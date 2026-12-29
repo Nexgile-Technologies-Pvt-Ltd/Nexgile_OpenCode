@@ -43,6 +43,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   automation_call: 'specs.project.waits.chip.automationCall',
   question_set: 'specs.project.waits.chip.questionSet',
   rule_check: 'specs.project.waits.chip.ruleCheck',
+  rule_sample: 'specs.project.waits.chip.ruleCheck',
   expert_question: 'specs.project.waits.chip.expertQuestion',
   restricted_text: 'specs.project.waits.chip.restrictedText',
   contract_clause: 'specs.project.waits.chip.contractClause',
@@ -77,6 +78,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   automation_call: 'specs.project.waits.kind.automationCall',
   question_set: 'specs.project.waits.kind.questionSet',
   rule_check: 'specs.project.waits.kind.ruleCheck',
+  rule_sample: 'specs.project.waits.kind.ruleSample',
   expert_question: 'specs.project.waits.kind.expertQuestion',
   restricted_text: 'specs.project.waits.kind.restrictedText',
   contract_clause: 'specs.project.waits.kind.contractClause',
@@ -125,6 +127,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return memberQuestionsPath(orgSlug, wait.setId)
     case 'rule_check':
       return rulesFirstPath(orgSlug, projectKey)
+    case 'rule_sample':
+      return oldSystemStepPath(orgSlug, projectKey, wait.systemId, 'experts')
     case 'expert_question':
       return ruleChecksPath(orgSlug, projectKey)
     case 'restricted_text':
@@ -184,6 +188,8 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
       return [wait.number, apart(wait.title ?? wait.listName ?? '')].filter(Boolean).join(' ')
     case 'rule_check':
       return t('specs.project.attention.rulesWaiting', { count: wait.waiting })
+    case 'rule_sample':
+      return t('specs.ruleSamples.waiting.rules', { count: wait.waiting, number: formatNumber(wait.waiting) })
     case 'expert_question':
       return wait.waiting > 0 ? t('specs.project.attention.expertQuestionsWaiting', { count: wait.waiting }) : t('specs.project.attention.answersToRead', { count: wait.toRead })
     case 'restricted_text':
@@ -258,6 +264,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [asked, { text: t('specs.project.waits.questions', { count: wait.waiting }) }, ...due]
     case 'rule_check':
       return [asked, { text: t('specs.project.waits.rules', { count: wait.waiting }) }]
+    case 'rule_sample':
+      return [...(name ? [asked] : []), ...(wait.title ? [{ text: t('specs.ruleSamples.waiting.of', { name: wait.title }) }] : [])]
     case 'expert_question':
       return [asked]
     case 'restricted_text':

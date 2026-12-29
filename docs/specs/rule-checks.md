@@ -56,6 +56,10 @@ the **Features** page a link.
 
 A rule waits only for the person who was asked. Nobody else reads or answers in their place, the sender neither.
 
+This queue has the rules that somebody **sent** to the person. The rules of a [sample](#drawing-a-sample) wait on the old system's page. The
+queue therefore names each sample that has rules for the person, with how many it can give them now and the button **Grade them**, above its own
+rules or in place of "Nothing waits for you".
+
 | Answer | What becomes of it |
 | --- | --- |
 | **Right** | The rule is confirmed in the person's name, with the date, as if they had confirmed it in the section **Rules** |
@@ -166,6 +170,9 @@ somebody confirmed it before. The draw follows from a number that is kept with t
   still counts.
 - **An answer can be changed** as long as the sample is graded. The earlier one stays in the history.
 - **Without a connection** the answer is kept in the browser and sent as soon as there is one.
+- **A sample waits for its people** under [**Waits for you**](getting-started.md#waits-for-you) on the project's home, one line for each sample, with the number
+  of rules that it can give them now: not the ones that they answered, that others answered already, or that another person has in front of them.
+  The line goes when nothing is left for them or the sample has ended.
 
 ### When it is enough
 
@@ -212,7 +219,7 @@ A person's browser session only: no agent, automation or API token sends or answ
 | `GET …/rule-checks/areas` | `document.edit` | the features with their number of rules in each state, the people proposed for each, and everybody who can be asked |
 | `GET …/rule-checks/rules` | `document.edit` | the rules behind a number, each with everybody's answers |
 | `POST …/rule-checks/pass-on` | `document.edit` | `{ from, to, documentId? }`: what waits for `from` (null: accounts that are gone) waits for `to`, or for nobody (null) |
-| `GET …/rule-checks/mine` | `project.view` | one's own rules that wait, in the order of the Features page, each with its neighbours (`first`: the check somebody reads, in front while it waits), and with `proposal` what the agent reads in the code now; `show=answered` has the answers |
+| `GET …/rule-checks/mine` | `project.view` | one's own rules that wait, in the order of the Features page, each with its neighbours (`first`: the check somebody reads, in front while it waits), and with `proposal` what the agent reads in the code now, and `samples` (up to 20): the samples that have a rule for the person, each with its old system and how many; `show=answered` has the answers |
 | `PUT …/rule-checks/:checkId/answer` | `document.suggest` | `{ answer: right, text }`, `{ answer: wrong, text, right?, codeWrong? }`, `{ answer: unknown }` or `{ answer: not_mine, passTo? }` |
 
 The samples of [How sure can we be](#how-sure-can-we-be), all below `/api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples`:

@@ -128,6 +128,39 @@ export async function hold(tx: OrgTx, sampleId: string, userId: string, held: { 
     update rule_sample_people set sample_rule_id = ${held?.ruleId ?? null}, held_until = ${held?.until ?? null} where org_id = ${tx.orgId} and sample_id = ${sampleId} and user_id = ${userId}`
 }
 
+export interface SampleToGrade {
+  id: string
+  /** The old system on whose page it is graded. */
+  systemId: string
+  systemName: string
+  /** The rules that this person can grade now; of a rule that goes to two people also the second time. */
+  waiting: number
+  askedAt: Date
+  /** Null: nobody but themselves, or an account that is gone. */
+  askedById: string | null
+  askedByName: string | null
+}
+
+/** The samples in which a rule waits for this person, as {@link nextPlace} gives them out, the one they were asked about first before the others. */
+export async function samplesToGrade(tx: OrgTx, projectId: string, userId: string, now: Date): Promise<SampleToGrade[]> {
+  return tx.named('specs.rule_samples.to_grade')<SampleToGrade>`
+    select s.id, y.id as "systemId", y.name as "systemName", n.waiting, p.added_at as "askedAt", u.id as "askedById", left(u.display_name, 200) as "askedByName"
+    from rule_sample_people p
+    join rule_samples s on s.org_id = p.org_id and s.id = p.sample_id and s.ended_because is null
+    join lateral (
+      select o.id, o.name from old_systems o join old_system_repositories r on r.org_id = o.org_id and r.system_id = o.id
+      where o.org_id = s.org_id and o.project_id = s.project_id and r.repository_id = any(s.repository_ids) order by o.created_at, o.id limit 1) y on true
+    cross join lateral (
+      select count(*)::int as waiting from rule_sample_rules r
+      where r.org_id = s.org_id and r.sample_id = s.id and r.place <= s.size
+        and not exists (select 1 from rule_sample_grades g where g.org_id = r.org_id and g.sample_rule_id = r.id and g.user_id = p.user_id and g.replaced_at is null)
+        and not exists (select 1 from rule_sample_people h where h.org_id = r.org_id and h.sample_id = r.sample_id and h.sample_rule_id = r.id and h.user_id <> p.user_id and h.removed_at is null and h.held_until > ${now})
+        and (select count(*) from rule_sample_grades g where g.org_id = r.org_id and g.sample_rule_id = r.id and g.replaced_at is null and g.answer <> 'unknown') < case when r.is_double then 2 else 1 end) n
+    left join users u on u.id = p.added_by and u.id <> p.user_id
+    where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.user_id = ${userId} and p.removed_at is null and n.waiting > 0
+    order by p.added_at, s.id`
+}
+
 // ── the drawn rules and their grades ────────────────────────────────────────
 
 export async function layersOfSample(tx: OrgTx, sampleId: string): Promise<LayerRow[]> {

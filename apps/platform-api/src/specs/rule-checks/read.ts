@@ -25,6 +25,7 @@ import { ApiError } from '../../http/errors.ts'
 import { projectPeople, type ProjectPerson, type SpecsProjectRef } from '../authz.ts'
 import { arrangeFeatures, liveFeatures, type ArrangedFeature } from '../feature-tree.ts'
 import { checkableRules, type CheckableRule } from '../rule-certainty.ts'
+import { samplesToGrade } from '../rule-samples/store.ts'
 import { verdictOf, type Said } from './settle.ts'
 import { answeredBy, answersOf, checksById, checksOfRules, confirmersOf, countAnswered, mayAnswer, noCounts, waitingCounts, waitingFor, type AnswerRow, type CheckRow } from './store.ts'
 
@@ -104,14 +105,16 @@ export async function queueCounts(tx: OrgTx, projectId: string, userId: string):
 const invalidCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor' }] })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-export async function myChecks(tx: OrgTx, projectId: string, userId: string, query: z.output<typeof MyRuleChecksQuery>): Promise<MyRuleChecks> {
+/** `mayGrade`: samples are switched on, and the person may answer: what waits for them there is named beside their own queue. */
+export async function myChecks(tx: OrgTx, projectId: string, userId: string, query: z.output<typeof MyRuleChecksQuery>, { mayGrade, now }: { mayGrade: boolean; now: Date }): Promise<MyRuleChecks> {
   const [at, id] = query.cursor?.split('_') ?? []
   if (query.cursor !== undefined && (!at || Number.isNaN(Date.parse(at)) || !UUID.test(id ?? ''))) throw invalidCursor()
+  const samples = mayGrade ? (await samplesToGrade(tx, projectId, userId, now)).slice(0, L.samplesNamed).map(({ id: sampleId, systemId, systemName, waiting }) => ({ sampleId, systemId, systemName, waiting })) : []
   if (query.show === 'waiting') {
     const [waiting, order, answered] = [await waitingFor(tx, projectId, userId), await orderOf(tx, projectId), await countAnswered(tx, projectId, userId)]
     const front = (check: { id: string }) => (check.id === query.first ? 0 : 1)
     const page = waiting.sort((a, b) => front(a) - front(b) || compare(order, a, b)).slice(0, query.limit)
-    return { items: await viewChecks(tx, projectId, page.map((c) => c.id)), nextCursor: null, counts: { waiting: waiting.length, answered } }
+    return { items: await viewChecks(tx, projectId, page.map((c) => c.id)), nextCursor: null, counts: { waiting: waiting.length, answered }, samples }
   }
   const rows = await answeredBy(tx, projectId, userId, at && id ? { at: new Date(at), id } : null, query.limit + 1)
   const page = rows.slice(0, query.limit)
@@ -120,6 +123,7 @@ export async function myChecks(tx: OrgTx, projectId: string, userId: string, que
     items: await viewChecks(tx, projectId, page.map((r) => r.id)),
     nextCursor: rows.length > query.limit && last ? `${last.at.toISOString()}_${last.id}` : null,
     counts: await queueCounts(tx, projectId, userId),
+    samples,
   }
 }
 

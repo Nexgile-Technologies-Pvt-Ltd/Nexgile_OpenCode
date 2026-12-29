@@ -15,7 +15,7 @@ import { CheckCheck } from 'lucide-react'
 import type { MyRuleChecks, RuleCheck, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatNumber } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
+import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
@@ -31,7 +31,7 @@ import { loadOrgPeople } from '../org-people'
 import { asksNow, ExpertQuestions, MyAnswersToQuestions, QuestionsLoading, useMyExpertQuestions } from '../expert-interviews/MyExpertQuestions'
 import { HandbookOfCheck } from '../old-specs/RuleHandbook'
 import { WithProject } from '../pages/ProjectHomePage'
-import { asksForRulesFirst, featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
+import { asksForRulesFirst, featurePath, oldSystemStepPath, openPointPath, ruleCheckProgressPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { keepKeys, keysAreOn } from './keys'
 import { ANSWER_WORDS, checkProblem, storedWords, tookProposal } from './model'
@@ -127,6 +127,25 @@ export function NothingWaits({ counts, sending, headingRef, onAnswers }: { count
       </p>
       {done && <SecondaryButton onClick={onAnswers} data-rule-checks-see-answers="">{t('specs.ruleChecks.empty.see')}</SecondaryButton>}
     </ProjectEmpty>
+  )
+}
+
+/** OLD-5: samples of rules that the person was asked to grade: that is done on the page of the old system, so this one leads there. */
+export function SamplesToGrade({ samples, place }: { samples: MyRuleChecks['samples']; place: CheckPlace }) {
+  const { t, i18n } = useTranslation()
+  if (samples.length === 0) return null
+  return (
+    <ul role="list" className={`${SPECS_PANEL} divide-y divide-border`} data-rule-checks-samples={samples.length}>
+      {samples.map((s) => (
+        <li key={s.sampleId} className="flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" data-rule-checks-sample={s.waiting}>
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 className="text-label font-semibold">{t('specs.ruleSamples.waiting.title', { count: s.waiting, number: formatNumber(s.waiting, { locale: i18n.language || 'en' }) })}</h2>
+            <p className="text-label-sm text-foreground/70 wrap-anywhere">{t('specs.ruleSamples.waiting.how', { name: s.systemName })}</p>
+          </div>
+          <ShellLink href={oldSystemStepPath(place.orgSlug, place.projectKey, s.systemId, 'experts')} className={`${SECONDARY_BUTTON_CLASS} w-fit shrink-0`} data-rule-checks-grade="">{t('specs.ruleSamples.waiting.go')}</ShellLink>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -286,7 +305,7 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
         ) : (
           <>
             {check && <p className="text-label-sm text-foreground/70">{t('specs.ruleChecks.intro')}</p>}
-            <QueueProgress counts={queue.counts} sending={queue.sending.size} />
+            {(check || queue.samples.length === 0) && <QueueProgress counts={queue.counts} sending={queue.sending.size} />}
             {check ? (
               <RuleCard
                 key={`${check.id}:${queue.returned.has(check.id) ? 'back' : ''}`}
@@ -315,10 +334,11 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
                   keep(check.id)
                 } : null}
               />
-            ) : wasAsked.current && queue.counts.answered === 0 && queue.sending.size === 0 ? null : (
+            ) : (wasAsked.current && queue.counts.answered === 0 && queue.sending.size === 0) || queue.samples.length > 0 ? null : (
               <NothingWaits counts={queue.counts} sending={queue.sending.size} headingRef={emptyHeading} onAnswers={() => setShow('answered')} />
             )}
             {queue.note && <LastAnswer note={queue.note} place={place} onChange={mayAnswer && queue.note.check.answer ? change : null} />}
+            <SamplesToGrade samples={queue.samples} place={place} />
             {check && mayAnswer && (
               <label className="flex w-fit min-w-0 items-start gap-2 text-label-sm text-foreground/70 [@media(pointer:coarse)]:hidden">
                 <input

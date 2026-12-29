@@ -7,7 +7,7 @@ import type { Choices } from '../model'
 import { PassOnTo } from '../PassOnChecksDialog'
 import type { QueueNote, Returned } from '../queue'
 import { draftOf, RuleCard, type RuleCardProps } from '../RuleCard'
-import { AnswerRow, LastAnswer, NothingWaits, QueueProgress } from '../RuleChecksPage'
+import { AnswerRow, LastAnswer, NothingWaits, QueueProgress, SamplesToGrade } from '../RuleChecksPage'
 import { CodePlaces, RuleCode } from '../RuleCode'
 import { sendableRules } from '../SendRules'
 import { FIRST_STATES, SendForm, SentView, type SendFormProps } from '../SendChecksDialog'
@@ -135,6 +135,20 @@ describe('how far the person is', () => {
     expect(view(0, 0)).toBe('Nobody has sent you rules to check When somebody asks you whether a rule is right, you get a notification and find the rule here.')
     expect(view(0, 30)).toBe('Nothing waits for you You answered 30 rules. Thank you. See your answers')
     expect(view(1, 29, 1)).toStartWith('That was the last one. Storing your answers…')
+  })
+})
+
+describe('a sample that waits somewhere else', () => {
+  const place = { orgSlug: 'acme', projectKey: 'NEX' }
+  test('is named with its number, and the way leads to the page where it is graded', () => {
+    const html = render(<SamplesToGrade place={place} samples={[{ sampleId: id(1), systemId: id(2), systemName: 'The <old> till', waiting: 1_038 }, { sampleId: id(3), systemId: id(4), systemName: 'Letters', waiting: 1 }]} />)
+    expect(textOf(html)).toContain('1,038 rules wait for you to grade them')
+    expect(textOf(html)).toContain('1 rule waits for you to grade it')
+    expect(html).toContain('The &lt;old&gt; till')
+    expect(html).toContain(`href="/o/acme/specs/NEX/old-system?system=${id(2)}&amp;step=experts"`)
+  })
+  test('without one there is nothing', () => {
+    expect(render(<SamplesToGrade place={place} samples={[]} />)).toBe('')
   })
 })
 
