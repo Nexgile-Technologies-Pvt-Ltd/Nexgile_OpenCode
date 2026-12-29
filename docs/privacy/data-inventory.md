@@ -53,8 +53,7 @@ A row with two categories names which columns are which.
   archive's `manifest.json` says "not available yet".
 - `no`: never exported. For a credential, and for what the service needs to run and is about no one, the word is enough. A row with
   personal data or an organisation's content says why in a few words: `no: made again from the text`, `no: of the service, not of the
-  organisation`. The guard refuses a row that does not. What had no reason when the rule began (QAL-4) is in
-  `scripts/not-exported-yet.txt`, which only gets shorter.
+  organisation`. The guard refuses a row that does not (QAL-4).
 
 `EXPORTED_COLUMNS` in `apps/platform-api/src/privacy/export-tables.ts` lists every column each archive carries, and
 `apps/platform-api/src/privacy/__tests__/export.test.ts` fails when it and this column disagree.

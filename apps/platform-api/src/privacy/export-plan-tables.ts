@@ -749,12 +749,15 @@ export const PLAN_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
-  // AGT-6: the copy of a chat that its owner shared on a work item: the project's from then on, and in no export of the person
+  // AGT-6: the copy of a chat that its owner shared on a work item: the project's from then on, and in no export of the person. Without the steps of its
+  // answers: they name pages, files and lines of code by their ids, and the item's page says of them only what its reader may open
   spec_work_item_shared_chats: {
     columns: ['id', 'org_id', 'project_id', 'item_id', 'chat_id', 'title', 'message_count', 'text_chars', 'messages', 'shared_by', 'shared_at'],
     pageRows: 25,
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_work_item_shared_chats')<Row>`
-        select t.id, t.org_id, t.project_id, t.item_id, t.chat_id, t.title, t.message_count, t.text_chars, t.messages, t.shared_by, t.shared_at
+        select t.id, t.org_id, t.project_id, t.item_id, t.chat_id, t.title, t.message_count, t.text_chars, (
+            select coalesce(jsonb_agg(m.v - 'steps' order by m.i), '[]'::jsonb) from jsonb_array_elements(t.messages) with ordinality as m (v, i)) as messages,
+          t.shared_by, t.shared_at
         from spec_work_item_shared_chats t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

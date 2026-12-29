@@ -261,6 +261,17 @@ describe('demands, questions and plans in the export of an organisation', () => 
     expect((await exported(f.orgA.id, f.people.owner.userId)).notes).toEqual([])
   })
 
+  test('AGT-6: of a chat that was shared on a work item the words are there, not the steps of its answers', async () => {
+    const said = word('one', 'spec_work_item_shared_chats', 'messages')
+    const messages = [{ role: 'person', text: said }, { role: 'agent', text: 'By the 25th.', stepCount: 1, steps: [{ position: 0, kind: 'read', targetPath: 'payroll/salaries.sql' }] }]
+    await t.admin`update spec_work_item_shared_chats set message_count = 2, messages = ${JSON.stringify(messages)}::text::jsonb where project_id = ${f.project.id}`
+    const out = await exported(f.orgA.id, f.people.owner.userId)
+    const copies = out.rows('spec_work_item_shared_chats').filter((r) => r.project_id === f.project.id)
+    expect(copies.map((r) => r.messages)).toEqual(copies.map(() => [{ role: 'person', text: said }, { role: 'agent', text: 'By the 25th.', stepCount: 1 }]))
+    expect(copies.length).toBeGreaterThan(0)
+    expect(out.text).not.toContain('payroll/salaries.sql')
+  })
+
   test('SRC-6: of a proof whose file may not be opened at its source the words and the name stay out, the entry does not', async () => {
     await t.admin`update knowledge_files set access_state = 'unknown' where id = ${openFile}`
     try {

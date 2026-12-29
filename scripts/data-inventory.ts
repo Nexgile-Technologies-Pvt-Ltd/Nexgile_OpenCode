@@ -16,7 +16,6 @@ import { join, resolve } from 'node:path'
 export const ROOT = resolve(import.meta.dir, '..')
 export const MIGRATIONS_DIR = join(ROOT, 'packages', 'db', 'migrations')
 export const INVENTORY = join(ROOT, 'docs', 'privacy', 'data-inventory.md')
-export const NOT_EXPORTED_YET = join(ROOT, 'scripts', 'not-exported-yet.txt')
 
 export interface MigrationSource {
   name: string
@@ -209,9 +208,6 @@ export function withoutReason(markdown: string): string[] {
   }
   return [...tables].sort()
 }
-
-/** The tables that `scripts/not-exported-yet.txt` lists: one in a line, `#` begins a comment. */
-export const listedTables = (text: string): string[] => text.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter((l) => l !== '')
 
 if (import.meta.main) {
   const schema = schemaFromMigrations(readMigrations())

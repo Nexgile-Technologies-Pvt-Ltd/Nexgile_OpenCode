@@ -209,6 +209,21 @@ Its `manifest.json` lists every file, and says of each that could not be read th
 inventory are exactly what it holds. What they wrote inside an organisation together with others, such as documents, belongs to that
 organisation's export; point them to its owners.
 
+### "Something is missing in our export"
+
+First look at who asked for it: the archive is made with the eyes of that person, and `manifest.json` says under `notes` what it left out for them.
+Never fetch the missing part yourself. These are left out on purpose:
+
+- **a file copied from a document system** that this person may not open there, with everything that is quoted from it;
+- **a [list of demands](../specs/demands.md) for named people** when they are not one of them. Who manages the project can add themselves on
+  the list's page (the activity and the audit log say so) and ask for the export again;
+- **[restricted findings](../specs/security-findings.md)**, the rows of real test data, somebody's private area, and what the agent made of an
+  answer to which its person has not said yes: in nobody's export;
+- **secrets and tokens**, and what looks like one inside of a text (`[REDACTED]`).
+
+For everything else, find the table in the [data inventory](../privacy/data-inventory.md): the last column says whether it is exported, and if not,
+why. A table that says `org export` and is not in the archive is a bug: open an issue with the export's id, never with its content.
+
 ### An external submitter's feedback
 
 People who send feedback through a project's public form without an account (SAG-05) may give a name and an email.

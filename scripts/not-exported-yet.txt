@@ -1,7 +1,0 @@
-# QAL-4 (#2107): tables with something that people wrote, or that is about somebody, which are in no export and do not say why.
-# scripts/__tests__/data-inventory.test.ts refuses such a table that is not in this list, and a table in it that is done.
-# Nothing is added here. Whoever exports a table, or writes the reason into docs/privacy/data-inventory.md, takes its line out.
-
-# Part 4: knowledge and what comes from outside (dev170)
-
-# What is in no part: accounts, sign-ins, chats, designs, Studio (dev200)
