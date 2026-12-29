@@ -233,72 +233,74 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
   // before the first approval the items are made by it; without approvals, and for steps that came later, by hand
   const waits = step !== null && step.state !== 'approved' && totals.withoutItem > 0
   return (
-    <div className="plan" data-spec-plan="">
-      <section className="plan-card" aria-labelledby="plan-epic">
-        <div className="plan-epic">
-          <span className="plan-kind" data-kind="epic">{t('specs.plan.epic')}</span>
-          <h2 id="plan-epic" {...nameProps(plan.spec.title, 200)} />
-          {ticketsOf && <PlanTickets tickets={ticketsOf('epic')} />}
-          {totals.progress && <PlanProgressBar progress={totals.progress} />}
-        </div>
-        {nothing
-          ? <p className="p-5 text-label text-secondary" data-plan-empty="">{t('specs.plan.empty')} <ShellLink href={requirements} className="font-medium underline underline-offset-2">{t('specs.plan.emptyLink')}</ShellLink></p>
-          : (
-              <>
-                {choice && (
-                  <div className="plan-ask">
-                    <h3>{t('specs.plan.build.which')}</h3>
-                    <p>{t('specs.plan.build.whichHint')}</p>
-                  </div>
-                )}
-                <WorkPlanTree
-                  plan={plan}
-                  place={place}
-                  {...(ticketsOf ? { ticketsOf } : {})}
-                  {...(choice ? { lead: story => <input type="checkbox" checked={choice.chosen.some(one => one.id === story.id)} disabled={!choice.free.has(story.id)} onChange={event => choice.onChoose(story.id, event.target.checked)} aria-label={t('specs.plan.build.choice', { story: story.title || story.id })} data-build-story={story.id} /> } : {})}
-                />
-                {choice && choice.chosen.length > 0 && (
-                  <button type="button" className="plan-next" data-long={plan.stories.length > LONG_PLAN || undefined} onClick={() => document.getElementById(BUILD_CARD_TITLE)?.focus()} data-plan-next="">
-                    <span>{t('specs.plan.build.who', { count: choice.chosen.length })}</span>
-                  </button>
-                )}
-              </>
-            )}
-      </section>
-      <div className="plan-column">
-        {done && <Done>{done}</Done>}
-        {children}
-        <aside className="plan-card plan-side" aria-label={t('specs.plan.aboutLabel')} data-first={totals.withoutItem > 0 || undefined}>
-          <div>
-            <h2>{t(totals.progress ? 'specs.plan.follows' : 'specs.plan.becomes')}</h2>
-            <p>{t(totals.progress ? 'specs.plan.followsHint' : 'specs.plan.becomesHint')}</p>
+    <div className="plan-room">
+      <div className="plan" data-spec-plan="">
+        <section className="plan-card" aria-labelledby="plan-epic">
+          <div className="plan-epic">
+            <span className="plan-kind" data-kind="epic">{t('specs.plan.epic')}</span>
+            <h2 id="plan-epic" {...nameProps(plan.spec.title, 200)} />
+            {ticketsOf && <PlanTickets tickets={ticketsOf('epic')} />}
+            {totals.progress && <PlanProgressBar progress={totals.progress} />}
           </div>
-          <dl>
-            <div><dt><FileText aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.theSpec')}</dt><dd>{t('specs.plan.epic')}</dd></div>
-            <div><dt><ListChecks aria-hidden="true" size={17} strokeWidth={1.7} />{t(plan.spec.type === 'bugfix' ? 'specs.plan.aBugLine' : 'specs.plan.aRequirement')}</dt><dd>{t('specs.plan.story')}</dd></div>
-            <div><dt><Check aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.aStep')}</dt><dd>{t('specs.plan.task')}</dd></div>
-          </dl>
-          {option}
-          {waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} disabled={hold} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
-          {waits && !step.actions.includes('approve') && <p data-plan-waits-approval="">{t('specs.plan.waitsApproval', { file: step.file })}</p>}
-          {!waits && totals.withoutItem > 0 && (mayMake
-            ? (
-                <div className="grid gap-2">
-                  <p data-plan-new={totals.withoutItem}>{t('specs.plan.newTasks', { count: totals.withoutItem })}</p>
-                  <SecondaryButton onClick={onMake} disabled={busy || hold} aria-busy={busy} data-plan-make="">{t(busy ? 'specs.workItems.bar.creating' : 'specs.workItems.bar.create')}</SecondaryButton>
-                </div>
-              )
-            : <p>{t('specs.plan.newTasksRead', { count: totals.withoutItem })}</p>)}
-          {problem && <RequestError problem={problem} />}
-          {!nothing && <p className="plan-total" data-plan-total="">{t('specs.plan.total', { stories: t('specs.plan.stories', { count: totals.stories }), tasks: t('specs.plan.tasks', { count: totals.tasks }) })}</p>}
-          {totals.empty > 0 && totals.tasks > 0 && <p data-plan-uncovered={totals.empty}>{t('specs.plan.uncovered', { count: totals.empty })}</p>}
-          {totals.tasks === 0 && !nothing && <p data-plan-no-tasks="">{t('specs.plan.noTasks')}</p>}
-          <p className="flex flex-wrap gap-x-4 gap-y-1">
-            <ShellLink href={tasksDocument}>{t('specs.plan.openDocument')}</ShellLink>
-            {totals.progress && <ShellLink href={specWorkItemsPath(orgSlug, projectKey, plan.spec.id)}>{t('specs.plan.openItems')}</ShellLink>}
-          </p>
-        </aside>
-        {tickets}
+          {nothing
+            ? <p className="p-5 text-label text-secondary" data-plan-empty="">{t('specs.plan.empty')} <ShellLink href={requirements} className="font-medium underline underline-offset-2">{t('specs.plan.emptyLink')}</ShellLink></p>
+            : (
+                <>
+                  {choice && (
+                    <div className="plan-ask">
+                      <h3>{t('specs.plan.build.which')}</h3>
+                      <p>{t('specs.plan.build.whichHint')}</p>
+                    </div>
+                  )}
+                  <WorkPlanTree
+                    plan={plan}
+                    place={place}
+                    {...(ticketsOf ? { ticketsOf } : {})}
+                    {...(choice ? { lead: story => <input type="checkbox" checked={choice.chosen.some(one => one.id === story.id)} disabled={!choice.free.has(story.id)} onChange={event => choice.onChoose(story.id, event.target.checked)} aria-label={t('specs.plan.build.choice', { story: story.title || story.id })} data-build-story={story.id} /> } : {})}
+                  />
+                  {choice && choice.chosen.length > 0 && (
+                    <button type="button" className="plan-next" data-long={plan.stories.length > LONG_PLAN || undefined} onClick={() => document.getElementById(BUILD_CARD_TITLE)?.focus()} data-plan-next="">
+                      <span>{t('specs.plan.build.who', { count: choice.chosen.length })}</span>
+                    </button>
+                  )}
+                </>
+              )}
+        </section>
+        <div className="plan-column">
+          {done && <Done>{done}</Done>}
+          {children}
+          <aside className="plan-card plan-side" aria-label={t('specs.plan.aboutLabel')} data-first={totals.withoutItem > 0 || undefined}>
+            <div>
+              <h2>{t(totals.progress ? 'specs.plan.follows' : 'specs.plan.becomes')}</h2>
+              <p>{t(totals.progress ? 'specs.plan.followsHint' : 'specs.plan.becomesHint')}</p>
+            </div>
+            <dl>
+              <div><dt><FileText aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.theSpec')}</dt><dd>{t('specs.plan.epic')}</dd></div>
+              <div><dt><ListChecks aria-hidden="true" size={17} strokeWidth={1.7} />{t(plan.spec.type === 'bugfix' ? 'specs.plan.aBugLine' : 'specs.plan.aRequirement')}</dt><dd>{t('specs.plan.story')}</dd></div>
+              <div><dt><Check aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.aStep')}</dt><dd>{t('specs.plan.task')}</dd></div>
+            </dl>
+            {option}
+            {waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} disabled={hold} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
+            {waits && !step.actions.includes('approve') && <p data-plan-waits-approval="">{t('specs.plan.waitsApproval', { file: step.file })}</p>}
+            {!waits && totals.withoutItem > 0 && (mayMake
+              ? (
+                  <div className="grid gap-2">
+                    <p data-plan-new={totals.withoutItem}>{t('specs.plan.newTasks', { count: totals.withoutItem })}</p>
+                    <SecondaryButton onClick={onMake} disabled={busy || hold} aria-busy={busy} data-plan-make="">{t(busy ? 'specs.workItems.bar.creating' : 'specs.workItems.bar.create')}</SecondaryButton>
+                  </div>
+                )
+              : <p>{t('specs.plan.newTasksRead', { count: totals.withoutItem })}</p>)}
+            {problem && <RequestError problem={problem} />}
+            {!nothing && <p className="plan-total" data-plan-total="">{t('specs.plan.total', { stories: t('specs.plan.stories', { count: totals.stories }), tasks: t('specs.plan.tasks', { count: totals.tasks }) })}</p>}
+            {totals.empty > 0 && totals.tasks > 0 && <p data-plan-uncovered={totals.empty}>{t('specs.plan.uncovered', { count: totals.empty })}</p>}
+            {totals.tasks === 0 && !nothing && <p data-plan-no-tasks="">{t('specs.plan.noTasks')}</p>}
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <ShellLink href={tasksDocument}>{t('specs.plan.openDocument')}</ShellLink>
+              {totals.progress && <ShellLink href={specWorkItemsPath(orgSlug, projectKey, plan.spec.id)}>{t('specs.plan.openItems')}</ShellLink>}
+            </p>
+          </aside>
+          {tickets}
+        </div>
       </div>
     </div>
   )

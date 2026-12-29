@@ -1,4 +1,5 @@
 /* The plan of a spec: epic, stories, tasks (docs/specs/work-items.md). */
+.plan-room { container: plan-room / inline-size; min-width: 0; }
 .plan { --area: var(--product-specs); --tint: var(--product-specs-tint); display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); align-items: start; gap: 1.25rem; }
 .plan-card { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface-raised); }
 .plan small, .plan-epics small { color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.25rem; }
@@ -135,7 +136,7 @@
 .tickets-option > label:has(:checked) { --sign: var(--product-specs); }
 .tickets-option > label:has(:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
-.plan-epics { display: grid; gap: .875rem; }
+.plan-epics { container: plan-room / inline-size; display: grid; gap: .875rem; }
 .plan-epics .plan-epic > div { display: grid; min-width: 0; flex: 1 1 12rem; }
 .plan-epics h3 { font-size: var(--fs-copy); font-weight: 600; line-height: 1.5rem; overflow-wrap: anywhere; }
 .plan-epics h3 a:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -146,13 +147,14 @@
 .plan-epics > li > .plan-epic > button svg { transition: transform .15s ease; }
 .plan-epics > li > .plan-epic > button[aria-expanded='false'] svg { transform: rotate(-90deg); }
 
-@media (max-width: 60rem) {
+/* the room there is, not the window: menus, a list and a panel can stand beside the plan */
+@container plan-room (width < 56rem) {
   .plan { grid-template-columns: minmax(0, 1fr); }
   /* what is left to do stands above a long tree */
   .plan-column:has(> .plan-side[data-first]) { order: -1; }
   .plan-next { display: block; width: 100%; }
 }
-@media (max-width: 40rem) {
+@container plan-room (width < 36rem) {
   .plan-epic, .plan-ask, .plan-story { padding-inline: .875rem; }
   .plan-story { flex-wrap: wrap; gap: .5rem .625rem; }
   .plan-story > div { flex: 1 1 60%; }
