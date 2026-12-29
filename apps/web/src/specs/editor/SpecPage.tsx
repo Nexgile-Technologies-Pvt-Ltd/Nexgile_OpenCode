@@ -37,6 +37,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { askTicketSoon } from '../../shell/collab-ticket'
 import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { navigateShell } from '../../shell/router'
@@ -205,7 +206,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     if (!documentId) return
     const mine = ++documentRound.current
     const read = () => client.call('specs.document.get', { params: { orgId: org.orgId, documentId } })
-    if (!quiet && !lookAhead(client, 'document', documentId)) setDoc({ status: 'loading' })
+    if (!quiet && !lookAhead(client, 'document', documentId)) {
+      setDoc({ status: 'loading' })
+      // the text comes over its own connection: its ticket is asked for beside the details, not after them
+      if (client === platform) askTicketSoon(org.orgId, documentId)
+    }
     try {
       const value = quiet ? await read() : await aheadOr(client, 'document', documentId, read)
       if (mine === documentRound.current) setDoc((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))

@@ -7,6 +7,7 @@
  * - The session cookie is `HttpOnly` (PLT-03): no script reads it. The CSRF token comes from
  *   `GET /api/v1/me` (`session.ts` hands it to `setCsrfToken`) and lives in memory only; the client
  *   sends it as `X-CSRF-Token` on unsafe methods and fetches it again once after a 403 `csrf_invalid`.
+ *   The client of a document's live connection begins with the same one (`tabCsrfToken`).
  * - A 401 goes to the session (`session.ts`), which signs the tab out. A 401 `reauth_required`
  *   (PLT-03's `requireRecentAuth`, for example deleting an organisation long after signing in) is
  *   told apart by its body: the tab then shows `web.signIn.reauthRequired` and goes to its
@@ -178,10 +179,25 @@ export function setLegalNotAcceptedHandler(handler: () => void): void {
   legalNotAcceptedHandler = handler
 }
 
-/** The tab's client. TRC-9: it asks the person before a text that rests on restricted sources goes on, wherever that is. */
-export const platform: PlatformClient = askingClient(createWebPlatformClient({
+const tabClient = askingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
 }))
+let tabToken: string | null = null
+
+/** The tab's client. TRC-9: it asks the person before a text that rests on restricted sources goes on, wherever that is. */
+export const platform: PlatformClient = {
+  ...tabClient,
+  setCsrfToken(token) {
+    tabClient.setCsrfToken(token)
+    tabToken = token
+  },
+}
+
+/**
+ * The CSRF token that the session gave the tab's client (null before the first answer and once signed out), for a client
+ * of the tab's own that handles a 401 in another way: it need not ask `GET /api/v1/me` again. In memory only, like there.
+ */
+export const tabCsrfToken = (): string | null => tabToken

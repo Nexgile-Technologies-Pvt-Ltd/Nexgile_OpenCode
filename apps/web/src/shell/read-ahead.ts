@@ -5,7 +5,8 @@
  * project, the document of that spec. Each waited for the code of the area and then for the one before it, so on a
  * slow line the text came four round trips after the page. The address and the session name all three. So the route
  * table asks for them as it fetches the area's code (`shell/routes.tsx`), and the page takes what is there. Every other
- * page of a project begins with the project alone.
+ * page of a project begins with the project alone. With the document goes the ticket of its live connection, which
+ * brings the text (`collab-ticket.ts`).
  *
  * - An answer is taken once and is at most `KEPT_MS` old: whoever asks again (Retry, an event, coming back to the page)
  *   asks the server.
@@ -14,6 +15,7 @@
  *   comes after answers of its own (`OrgRoute.tsx`).
  */
 import type { PlatformClient, Spec, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
+import { askTicketSoon, forgetTickets } from './collab-ticket'
 import { platform } from './platform'
 import { sessionStore, type SessionSnapshot } from './session'
 
@@ -39,7 +41,7 @@ type Client = Pick<PlatformClient, 'call'>
 export class ReadAhead {
   private readonly kept = new Map<string, Kept>()
 
-  constructor(private readonly client: () => Client, private readonly now: () => number = Date.now) {}
+  constructor(private readonly client: () => Client, private readonly now: () => number = Date.now, private readonly askTicket: (orgId: string, documentId: string) => void = () => undefined) {}
 
   private ask<K extends Kind>(kind: K, id: string, read: () => Promise<Answers[K]>): Promise<Answers[K]> {
     const key = `${kind}:${id}`
@@ -85,7 +87,9 @@ export class ReadAhead {
       if (slug === null) return
       const spec = await this.ask('spec', `${project.id}:${slug}`, () => this.client().call('specs.specs.getBySlug', { params: { orgId, projectId: project.id, slug } }))
       const documentId = spec.documents.find(item => item.kind === at.document)?.id
-      if (documentId) void this.ask('document', documentId, () => this.client().call('specs.document.get', { params: { orgId, documentId } }))
+      if (!documentId) return
+      void this.ask('document', documentId, () => this.client().call('specs.document.get', { params: { orgId, documentId } }))
+      this.askTicket(orgId, documentId)
     } catch {
       // the page asks again and says what is wrong
     }
@@ -108,13 +112,17 @@ export function projectAddress(path: string): { org: string; project: string; sp
 }
 
 // The session's module reaches this one through the route table: both of its things are named when they are used, not here
-const readAhead = new ReadAhead(() => platform)
+const readAhead = new ReadAhead(() => platform, Date.now, (orgId, documentId) => askTicketSoon(orgId, documentId))
 let isWatching = false
 
 /** Asks for what the page at `path` needs, for the person of the tab. */
 export function startReadAhead(path: string): void {
   // Signing out (or a 401) forgets what was read for the person
-  if (!isWatching) sessionStore.subscribe(() => { if (sessionStore.snapshot().state !== 'signed-in') readAhead.forget() })
+  if (!isWatching) sessionStore.subscribe(() => {
+    if (sessionStore.snapshot().state === 'signed-in') return
+    readAhead.forget()
+    forgetTickets()
+  })
   isWatching = true
   void readAhead.start(path, sessionStore.snapshot())
 }
