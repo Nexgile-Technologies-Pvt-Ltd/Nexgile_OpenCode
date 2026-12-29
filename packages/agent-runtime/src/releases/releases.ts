@@ -657,6 +657,13 @@ export class StoredReleases implements Releases {
     return all.flatMap(({ pkg, isActive }) => (pkg ? [{ pkg, isActive }] : []))
   }
 
+  /** The same with the drafts that somebody tries, for whoever has to know that a name is nowhere. `isWhole` is false when one of them cannot be read. */
+  async everyInUse(areaId: string): Promise<{ packages: AgentPackage[]; isWhole: boolean }> {
+    const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx, { drafts: true }), 'releases.in_use')
+    const packages = (await Promise.all(releases.map(({ digest }) => this.load(areaId, digest)))).filter((pkg) => pkg !== null)
+    return { packages, isWhole: packages.length === releases.length }
+  }
+
   /**
    * Says inside of a transaction who needs a connection. After `lockReleases` in the same transaction it stays true until its end. The packages are
    * opened before, so that the transaction waits for none, but one that was activated in the meantime: that one is read in the transaction itself,

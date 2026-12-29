@@ -6,6 +6,8 @@ import { stoppedThing, type OpenStop, type Stop } from '../stops.ts'
 
 /** What can be stopped, and what names it. */
 const COVERS: Record<string, string | null> = { run: 'the id of the run', agent: 'its id in the package', workflow: 'its id in the package', tool: 'its id in the package', connection: 'its name in the area', model: 'the name of the model', area: null }
+/** Whether something in the area has the name of the stop. */
+interface About { covered: boolean | null; message: string | null; didYouMean: { covers: string; id: string } | null }
 /** What `--end` cancels. */
 const canceled = (covers: string): string => (covers === 'area' ? 'every open run' : covers === 'run' ? 'the run' : 'its open runs')
 
@@ -43,19 +45,19 @@ export const stop: Command = {
       const answer = await around.ask(`Cancel ${canceled(covers)}? This cannot be undone. Type yes: `, [`${name} at ${runtime.address}: ${stoppedThing({ covers, id: id ?? null })}`])
       if (answer.trim().toLowerCase() !== 'yes') throw new CommandError(EXIT.problem, 'not_wanted', 'Nothing was stopped.')
     }
-    const { stop } = await runtime.call<{ stop: Stop }>('/api/v1/areas/:area/stops', { method: 'POST', body: { covers, ...(isArea ? {} : { id }), form, reason, ...(call.switches.has('allow-reserve') ? { allowsReserve: true } : {}) } })
+    const { stop, covered, message, didYouMean } = await runtime.call<{ stop: Stop } & Partial<About>>('/api/v1/areas/:area/stops', { method: 'POST', body: { covers, ...(isArea ? {} : { id }), form, reason, ...(call.switches.has('allow-reserve') ? { allowsReserve: true } : {}) } })
     // It holds from here on. That nobody can say how much it covers is no reason to report anything else
     const now = await runtime.call<{ stops: OpenStop[] }>('/api/v1/areas/:area/stops').then(({ stops }) => stops.find(({ stopId }) => stopId === stop.stopId), () => undefined)
     const numbers = now && now.openRuns !== null && form === 'pause' ? ` It covers ${count(now.openRuns, 'open run')}.` : ''
-    // the Runtime takes any id, because the package can come later. A letter too much would be a stop that stops nothing
-    const mayBeNothing = !isArea && covers !== 'run' && !now?.openRuns
+    // The Runtime takes any id, because the package can come later, and says when nothing has it. One of before says nothing
+    const doubt = covered === undefined && !isArea && covers !== 'run' && !now?.openRuns ? `The Runtime takes every name. Look whether "${id}" is written as in the ${covers === 'connection' || covers === 'model' ? 'settings' : 'package'}: another name stops nothing.` : message
     return {
       exit: EXIT.ok,
-      json: { area, stop: { ...now, ...stop } },
+      json: { area, stop: { ...now, ...stop }, ...(covered !== undefined && { covered, message, didYouMean }) },
       lines: [stop.stopId],
       notes: [
         `Stopped in ${name}: ${stoppedThing(stop)}. ${form === 'end' ? `The Runtime cancels ${canceled(covers)} now, and nothing new of it begins.` : 'Nothing new of it begins, and what waits goes on when the stop is taken away.'}${numbers}`,
-        ...(mayBeNothing ? [`The Runtime takes every name. Look whether "${id}" is written as in the ${covers === 'connection' || covers === 'model' ? 'settings' : 'package'}: another name stops nothing.`] : []),
+        ...(doubt ? [doubt] : []),
         `To take it away: nexgile-agents stops lift ${stop.stopId} --reason <why>`,
       ],
     }

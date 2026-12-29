@@ -4687,7 +4687,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too. */
+  /** Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too. A name that nothing in the area has now is taken all the same, and the answer says so. */
   'stops.set': {
     params: {
       area: string
@@ -4711,6 +4711,12 @@ export interface ApiRoutes {
         by: string
         at: string
       }
+      covered: boolean | null
+      message: string | null
+      didYouMean: {
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area"
+        id: string
+      } | null
     }
   }
   /** Takes a stop away. What waited goes on by itself, unless another stop covers it. */

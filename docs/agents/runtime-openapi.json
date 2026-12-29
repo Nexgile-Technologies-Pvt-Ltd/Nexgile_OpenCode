@@ -38487,7 +38487,7 @@
       },
       "post": {
         "operationId": "stops.set",
-        "summary": "Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. \"pause\" lets nothing new begin; \"end\" cancels the runs too.",
+        "summary": "Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. \"pause\" lets nothing new begin; \"end\" cancels the runs too. A name that nothing in the area has now is taken all the same, and the answer says so.",
         "description": "Needs the role operator in the area.",
         "parameters": [
           {
@@ -38628,10 +38628,58 @@
                         "at"
                       ],
                       "additionalProperties": false
+                    },
+                    "covered": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "didYouMean": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "covers": {
+                              "type": "string",
+                              "enum": [
+                                "run",
+                                "agent",
+                                "workflow",
+                                "release",
+                                "tool",
+                                "connection",
+                                "model",
+                                "area"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "covers",
+                            "id"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "stop"
+                    "stop",
+                    "covered",
+                    "message",
+                    "didYouMean"
                   ],
                   "additionalProperties": false
                 }

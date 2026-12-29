@@ -166,7 +166,8 @@ async function openOthers(words: readonly string[], pkg: AgentPackage, around: S
   const others: Array<{ model: PackageModel; files: PackageFiles }> = []
   for (const word of words) {
     const { open, files, findings } = await readSide(word, around)
-    if (!open) return { findings }
+    // without a manifest it has no name, and a finding says so
+    if (!open?.model.manifest) return { findings }
     const { name } = open.model.manifest
     if (names.has(name)) throw wrongUse(name === pkg.manifest.name ? `--with names the other packages that this one uses, and ${word} is ${name} itself.` : `--with names ${name} twice.`)
     names.add(name)

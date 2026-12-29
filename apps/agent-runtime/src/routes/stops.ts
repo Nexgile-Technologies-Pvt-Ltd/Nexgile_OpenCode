@@ -8,6 +8,7 @@ import { Id, reason } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { runsOf, seesAllRuns } from '../runs/may-see.ts'
+import { coveredNow } from '../stop-names.ts'
 
 const COVERS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area'] as const
 const FORMS = ['pause', 'end'] as const
@@ -81,7 +82,7 @@ export const stopRoutes = [
     method: 'POST',
     path: '/api/v1/areas/:area/stops',
     who: { kind: 'roles', roles: ['operator'] },
-    summary: 'Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too.',
+    summary: 'Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too. A name that nothing in the area has now is taken all the same, and the answer says so.',
     body: z
       .strictObject({
         covers: z.enum(COVERS, { error: `is not one of ${COVERS.join(', ')}. Only the command on the server stops the whole Runtime` }),
@@ -96,7 +97,15 @@ export const stopRoutes = [
       }),
     status: 201,
     errors: ['conflict'],
-    answer: z.object({ stop: Stop }),
+    answer: z.object({
+      stop: Stop,
+      /** False: nothing in the area has this name now, so the stop holds nothing until something has it. Null: nobody could look. */
+      covered: z.boolean().nullable(),
+      /** What to do about it, in a sentence. Null when it covers something. */
+      message: z.string().nullable(),
+      /** What is there, and has a name like it. */
+      didYouMean: z.object({ covers: z.enum(COVERS), id: z.string() }).nullable(),
+    }),
     handle: async ({ runtime, area, caller, body }) => {
       const { covers, id = null, form, allowsReserve = false } = body
       const stop: NewStop = { covers, id, form, allowsReserve, reason: body.reason }
@@ -106,7 +115,7 @@ export const stopRoutes = [
         throw new HttpError(code, result.message, code === 'bad_request' ? { fields: [{ field, message: result.message }] } : {})
       }
       runtime.log.info('stop_set', { stop: result.stop.stopId, covers, id, form, by: result.stop.by })
-      return { stop: result.stop }
+      return { stop: result.stop, ...(await coveredNow(runtime, area, stop)) }
     },
   }),
   route({
