@@ -45,20 +45,20 @@ function OneComparison({ testTitle, title, groups, verdict, message, most, cases
         {results.length > 0 && (
           <details open={verdict === 'different' || undefined}>
             <summary className={SUMMARY}>{t('studio.releases.report.groups.results')}</summary>
-            {/* Ten groups are wider than a phone */}
+            {/* Ten groups are wider than a phone. A column is as wide as its longest word, so that none is broken, and a name without an end has 10 rem */}
             <div className="mt-1 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t('studio.releases.report.groups.table', { title })}>
               <table className="w-full max-w-2xl text-label-sm tabular-nums">
                 <thead>
                   <tr className="border-b border-border text-secondary">
                     <th scope="col" className="py-1 pe-2 text-start font-medium">{t('studio.releases.report.groups.what')}</th>
-                    {groups.map((group, column) => <th key={column} scope="col" dir="auto" className="px-2 py-1 text-end font-medium wrap-break-word">{group}</th>)}
+                    {groups.map((group, column) => <th key={column} scope="col" dir="auto" className="px-2 py-1 text-end font-medium"><span className="ms-auto block w-fit max-w-40 wrap-break-word">{group}</span></th>)}
                   </tr>
                 </thead>
                 <tbody>
                   {results.map(({ what, isShare, of, isTooLarge }, row) => (
                     <tr key={row} className="border-b border-border last:border-b-0" data-too-large={isTooLarge || undefined}>
-                      <th scope="row" dir="auto" className="py-1 pe-2 text-start align-top font-normal wrap-anywhere">
-                        {first(what)}
+                      <th scope="row" dir="auto" className="py-1 pe-2 text-start align-top font-normal">
+                        <span className="block w-fit max-w-60 wrap-break-word">{first(what)}</span>
                         {isTooLarge && <span className="block font-medium text-destructive">{t('studio.releases.report.groups.tooLarge')}</span>}
                       </th>
                       {of.map((number, column) => <td key={column} className="px-2 py-1 text-end align-top">{isShare ? share(number) : formatNumber(number)}</td>)}
