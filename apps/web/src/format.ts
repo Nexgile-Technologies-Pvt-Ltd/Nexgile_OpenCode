@@ -224,6 +224,16 @@ export function formatMoney(amountMinor: number, currency: string, options: Pick
   }
 }
 
+/**
+ * US dollars that an agent spent or may spend, the same on every page: "$1.20", "$1,234.50"; below a cent as many digits as say something
+ * ("$0.0042"), so that work that cost something never reads as if it cost nothing. `short`: a whole amount without its cents ("$5").
+ */
+export function formatDollars(amount: number, { locale, short = false }: Pick<FormatOptions, 'locale'> & { short?: boolean } = {}): string {
+  const digits = amount > 0 && amount < 0.01 ? 4 : 2
+  const options: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: short && Number.isInteger(amount) ? 0 : digits, maximumFractionDigits: digits }
+  return numberFormat(locale ?? activeLanguage(), options).format(amount > 0 ? Math.max(amount, 0.0001) : amount)
+}
+
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
 
 /**

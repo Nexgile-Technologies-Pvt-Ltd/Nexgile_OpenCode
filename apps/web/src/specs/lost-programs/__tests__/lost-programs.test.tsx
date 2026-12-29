@@ -58,7 +58,7 @@ describe('in words', () => {
     expect(new Set(sentences).size).toBe(PROGRAM_SESSION_ERRORS.length)
     for (const s of sentences) expect(s).not.toMatch(/specs\.|\{\{/)
     expect(said(sessionWords(session({ status: 'stopped', error: 'stopped', stoppedBy: EDDIE })))).toBe('Eddie Editor stopped the agent. What it had found is kept.')
-    expect(said(sessionWords(session({ status: 'failed', error: 'cost_limit' })))).toContain('its limit of 5.00 USD.')
+    expect(said(sessionWords(session({ status: 'failed', error: 'cost_limit' })))).toContain('its limit of $5.00.')
     expect((['queued', 'running', 'done'] as const).map((status) => said(sessionWords(session({ status }))))).toEqual(['The agent starts soon.', 'The agent goes through the program. What it finds appears below.', 'The agent has finished. What it found becomes rules once a person has accepted it.'])
     expect((['queued', 'running', 'done', 'failed', 'stopped'] as const).map((status) => sessionLive(session({ status })))).toEqual([true, true, false, false, false])
   })
@@ -281,11 +281,14 @@ describe('the page', () => {
   })
   test('how the last session ended, what it found, what it cost and who started it', () => {
     const text = textOf(panel({ session: session({ screens: 1, tries: 14 }) }))
-    for (const part of ['The agent has finished.', 'Described: 1 screen. Tried: 14 values.', 'Cost: 0.42 USD.', 'Started by Eddie Editor,']) expect(text).toContain(part)
-    // an account that was deleted, and a session that cost nothing
+    for (const part of ['The agent has finished.', 'Described: 1 screen. Tried: 14 values.', 'Cost: $0.42.', 'Started by Eddie Editor,']) expect(text).toContain(part)
+    // an account that was deleted, and a session of a model that nobody entered a price for
     const other = textOf(panel({ session: session({ startedBy: null, costUsd: 0 }) }))
-    expect(other).not.toContain('Cost')
+    expect(other).toContain('Cost: not known.')
+    expect(other).not.toContain('$')
     expect(other).not.toContain('Started by')
+    // one that ended before the agent did anything has no cost at all
+    expect(textOf(panel({ session: session({ status: 'failed', error: 'lost', costUsd: 0 }) }))).not.toContain('Cost')
   })
 
   const list = (over: Partial<LostProgram> = {}) => render(createElement(WantedPanel, { program: program(over), busy: false, onDo: noop, onAside: noop, onWish: noop, onNote: noop, onBack: noop }))

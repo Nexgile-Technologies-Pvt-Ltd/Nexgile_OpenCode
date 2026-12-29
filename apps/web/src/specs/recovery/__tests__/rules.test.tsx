@@ -275,7 +275,7 @@ describe('a run that only checks rules', () => {
     expect(facts({ estimate: { lowUsd: 1, highUsd: 2, basis: 'measured', areas: 0 }, timeLeft: null })).toContain('Worked out from the rules that were checked.')
     expect(facts({ timeLeft: null })).not.toMatch(/\barea|proposed|Questions/)
     // rules were read, and it cost nothing: the price is not known
-    expect(facts({ spentUsd: 0, timeLeft: null })).toContain('The price of this model is not known')
+    expect(facts({ spentUsd: 0, timeLeft: null })).toContain('Cost so far Not known')
     expect(withoutPrice(checkRun({ spentUsd: 0, rules: counts({ agree: 0, person: 0, decided: 0 }) }))).toBe(false)
   })
   test('never compares features; a run that writes checks its rules before it does', () => {

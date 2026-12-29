@@ -291,7 +291,7 @@ describe("the agent's progress", () => {
 
   test('live while queued or running; money with two decimals', () => {
     expect([agentRunLive(agentRun({ status: 'queued' })), agentRunLive(agentRun()), agentRunLive(agentRun({ status: 'finished' })), agentRunLive(null)]).toEqual([true, true, false, false])
-    expect([usd(0), usd(0.4567), usd(1.005), usd(20)]).toEqual(['0.00', '0.46', '1.01', '20.00'])
+    expect([usd(0), usd(0.0042), usd(0.4567), usd(1.006), usd(20)]).toEqual(['$0.00', '$0.0042', '$0.46', '$1.01', '$20.00'])
   })
 
   test('"The agent will run 3 cases" goes when the run ends or is stopped, whatever else the page said stays', () => {

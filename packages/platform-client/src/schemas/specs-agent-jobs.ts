@@ -725,6 +725,11 @@ export const AgentReadiness = z.strictObject({
    * `turned_off` when an owner turned it off and nothing else is set up, so the card can say so.
    */
   hostedModel: z.enum(['in_use', 'turned_off']).optional(),
+  /**
+   * Nobody entered a price for the model that the agent works with (one of a server of the organisation's own): what it does counts as
+   * 0 US dollars, so no estimate says what it costs and no amount stops it. Present only then, and never for a guest.
+   */
+  withoutPrice: z.literal(true).optional(),
 })
 export type AgentReadiness = z.infer<typeof AgentReadiness>
 

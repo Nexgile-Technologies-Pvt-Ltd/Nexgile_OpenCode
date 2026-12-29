@@ -95,7 +95,7 @@ export function SessionPanel({ projectId, program, busy, onStart, onStop }: { pr
             <p>{t(words.key, words.values)}</p>
             <p className="text-foreground/70">
               {t('specs.lostPrograms.session.found', { screens: t('specs.lostPrograms.screens', { count: session.screens, formatted: formatNumber(session.screens) }), tries: t('specs.lostPrograms.tries', { count: session.tries, formatted: formatNumber(session.tries) }) })}
-              {session.costUsd > 0 && ` ${t('specs.lostPrograms.session.costs', { cost: usd(session.costUsd) })}`}
+              {(session.costUsd > 0 || session.status === 'done') && ` ${session.costUsd > 0 ? t('specs.lostPrograms.session.costs', { cost: usd(session.costUsd) }) : t('specs.lostPrograms.session.costUnknown')}`}
               {` ${t(session.startedBy?.name ? 'specs.lostPrograms.session.startedBy' : 'specs.lostPrograms.session.startedAt', { name: session.startedBy?.name ?? '', time: formatDateTime(session.createdAt) })}`}
             </p>
           </div>

@@ -1,6 +1,6 @@
 /** What an owner or administrator may set up, and how far it is (docs/cloud/home.md). Without React. */
 import { SETUP_HANDOVER_COLLEAGUES, type OrgRole, type OrgSetup, type SetupHandover, type SetupHandoverStepName } from '@nexgile/platform-client'
-import { formatDate, formatMoney } from '../format'
+import { formatDate, formatDollars } from '../format'
 import { serverNow } from '../server-clock'
 import type { Words } from './waiting-words'
 
@@ -55,7 +55,7 @@ function handedLine(handovers: readonly SetupHandover[], now: number): Words | n
 /** Whether one more colleague may get it. */
 export const hasRoom = (step: Pick<SetupStep, 'handovers'>, now: number): boolean => step.handovers.filter(one => isOpen(one, now)).length < SETUP_HANDOVER_COLLEAGUES
 
-const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
+const usd = (amount: number) => formatDollars(amount)
 
 /**
  * The steps for this person. A personal space has nobody to invite and no company sign-in. A plan without a company sign-in

@@ -4,7 +4,7 @@
  * requests on the fake GitHub and from what the checks cost so far. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { CODE_DRIFT_OFFER_HIDDEN_DAYS, DifferenceChecks, DifferenceChecksCost } from '@nexgile/platform-client'
+import { CODE_DRIFT_OFFER_HIDDEN_DAYS, DifferenceChecks, DifferenceChecksCost, DifferenceOverview } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -253,6 +253,30 @@ describe('what it costs', () => {
     expect(now.merges.usd!).toBeCloseTo((spent / 10) * now.merged, 1)
     expect(Math.abs((now.merges.usd! / now.merged) * 10 - spent) / spent).toBeLessThan(0.5)
     expect(now.pullRequests).toEqual({ usd: 0, perMonth: 0 })
+  })
+
+  test('is not made up for a model that nobody entered a price for: neither a month, nor the first look, nor the changes of a design', async () => {
+    const s = await scene()
+    await links(s, s.design, s.file)
+    for (let i = 0; i < 3; i++) merged(s, 1 + i, s.file)
+    later()
+    const perDesign = async () => DifferenceOverview.parse((await app.call(P.owner, 'GET', path(s, '/overview'))).body).costPerDesignUsd
+    expect(await cost(s)).toMatchObject({ basis: 'estimate', first: { documents: 1 } })
+    expect(await perDesign()).toBeGreaterThan(0)
+    const [was] = (await w.t.admin`select p.default_connection_slug as slug from org_ai_policies p where p.org_id = ${A}`) as Array<{ slug: string | null }>
+    const slug = `own-${crypto.randomUUID().slice(-6)}`
+    await w.t.admin`
+      insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, base_url, models, default_model, key_ciphertext, key_last4)
+      values (${crypto.randomUUID()}, ${A}, ${slug}, 'Our own server', 'pi_compat', 'custom', 'https://models.shop.test/v1', '["ours"]'::jsonb, 'ours', ${Buffer.from('x')}, 'abcd')`
+    try {
+      await w.t.admin`insert into org_ai_policies (org_id, default_connection_slug) values (${A}, ${slug}) on conflict (org_id) do update set default_connection_slug = excluded.default_connection_slug`
+      later()
+      expect(await cost(s)).toMatchObject({ basis: null, merges: { usd: null }, pullRequests: { usd: null }, first: null, withoutPrice: true })
+      expect(await perDesign()).toBe(0)
+    } finally {
+      await w.t.admin`update org_ai_policies set default_connection_slug = ${was?.slug ?? null} where org_id = ${A}`
+      await w.t.admin`delete from org_ai_connections where org_id = ${A} and slug = ${slug}`
+    }
   })
 
   test('the check of pull requests costs for those that name a work item', async () => {

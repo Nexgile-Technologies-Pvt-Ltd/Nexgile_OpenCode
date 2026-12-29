@@ -12,6 +12,7 @@ import type { DifferenceChecks, DifferenceChecksCost, SpecProjectDetail } from '
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -249,6 +250,7 @@ export function monthOf(cost: DifferenceChecksCost, wants: { pullRequests: boole
 
 export function Cost({ cost, wants, asksMerges, t }: { cost: DifferenceChecksCost | 'unknown' | null; wants: { pullRequests: boolean; merges: boolean }; asksMerges: boolean; t: T }) {
   if (cost === null) return <p className="text-foreground/75" data-checks-cost="loading">{t('specs.differences.offer.cost.loading')}</p>
+  if (cost !== 'unknown' && cost.withoutPrice) return <p className="wrap-anywhere" data-checks-cost="unknown"><WithoutPrice of="cost" /></p>
   const month = cost === 'unknown' ? null : monthOf(cost, wants)
   const first = cost !== 'unknown' && wants.merges && asksMerges ? cost.first : null
   return (

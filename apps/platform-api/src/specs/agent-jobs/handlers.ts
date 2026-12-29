@@ -25,6 +25,7 @@ import { registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
 import { agentJobsEnvOf } from './env.ts'
+import { defaultHasNoPrice } from '../../modules/ai-settings/model-words.ts'
 import { agentReadiness } from './readiness.ts'
 import { registerStatusProposalResolver } from './status-proposal-handlers.ts'
 import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from './service.ts'
@@ -125,7 +126,8 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
           // ACC-5: Nexgile's own model counts when the platform offers it
           hosted: envOf().hostedModel ?? null,
         })
-        return guest ? { ready: answer.ready, reason: answer.reason, canFix: false, connection: null } : answer
+        if (guest) return { ready: answer.ready, reason: answer.reason, canFix: false, connection: null }
+        return answer.ready && answer.connection && (await defaultHasNoPrice(scope.tx)) ? { ...answer, withoutPrice: true as const } : answer
       },
     },
 

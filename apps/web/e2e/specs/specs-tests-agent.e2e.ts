@@ -511,7 +511,7 @@ test.describe('Run with agent with runner containers', () => {
         const answer = (await response.json()) as { agentRun: { costUsd: number } }
         await route.fulfill({ response, json: { ...answer, agentRun: { ...answer.agentRun, costUsd: 0.02 } } })
       })
-      await expect(editor.locator('[data-agent-run-cost]')).toHaveAttribute('data-agent-run-cost', '0.02', { timeout: 15_000 })
+      await expect(editor.locator('[data-agent-run-cost]')).toHaveAttribute('data-agent-run-cost', '$0.02', { timeout: 15_000 })
       await expect(editor.locator('[data-agent-run-cost]')).toContainText('It cost $0.02 of $')
       await editor.unroute(answers)
       await expect.poll(() => hasTool(editor, '[data-run-agent="on"]'), { timeout: 30_000 }).toBe(true)

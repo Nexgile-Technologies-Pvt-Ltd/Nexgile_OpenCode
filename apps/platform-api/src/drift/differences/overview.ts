@@ -10,6 +10,7 @@ import { DIFFERENCE_LIMITS, type DifferenceDocument, type DifferenceGroup, type 
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import type { z } from 'zod'
 import { startOfUtcMonth } from '../../automations/rules.ts'
+import { defaultHasNoPrice } from '../../modules/ai-settings/model-words.ts'
 import { pointDocuments } from '../../specs/open-points/store.ts'
 import { commitPage } from '../../specs/repo-sync/host-pages.ts'
 import { unreadJson, unreadRepositories } from '../../specs/repo-sync/unread.ts'
@@ -164,14 +165,14 @@ async function othersOf(tx: OrgTx, result: Record<string, unknown>): Promise<z.i
   ]
 }
 
-/** What the changes for one design cost about: what the organisation's last answers did. */
+/** What the changes for one design cost about: what the organisation's last answers did. 0 where nobody entered a price for the model. */
 async function costPerDesign(tx: OrgTx): Promise<number> {
   const [row] = await tx.named('drift.differences.cost_per_design')<{ usd: number | null }>`
     select (sum(x.usd) / nullif(sum(x.differences), 0))::float8 as usd from (
       select j.cost_usd as usd, jsonb_array_length(j.result->'differences') as differences from agent_jobs j
       where j.org_id = ${tx.orgId} and j.kind = ${DIFFERENCE_CHANGES_KIND} and j.status = 'succeeded' and j.cost_usd > 0 and jsonb_typeof(j.result->'differences') = 'array'
       order by j.finished_at desc limit ${COSTS_READ}) x`
-  return row?.usd ?? USD_PER_DESIGN
+  return row?.usd ?? ((await defaultHasNoPrice(tx)) ? 0 : USD_PER_DESIGN)
 }
 
 /** Whether the reader answers several together: not with a role on a part of the project, nor as a guest, who do not see every side. */

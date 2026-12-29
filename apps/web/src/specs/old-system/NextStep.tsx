@@ -7,7 +7,7 @@ import type { OldSystem, OldSystemNext, OldSystemStep, OldSystemStepName } from 
 import { AlertCard } from '../components/AlertCard'
 import { SENTENCE_LIMIT } from '../components/piece-text'
 import { usd } from '../recovery/model'
-import { AUTO_ERROR_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, wholeWords, whoseTurn } from './model'
+import { AUTO_ERROR_KEYS, AUTO_KEYS, AUTO_WITHOUT_PRICE_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, wholeWords, whoseTurn } from './model'
 
 const NEXT_KEYS = {
   sort: {
@@ -41,8 +41,10 @@ const AWAITED: ReadonlyArray<OldSystemStep['reason']> = ['documents_to_review', 
 /** Text that an agent wrote, and that somebody accepts where it stands. */
 export const isToAccept = (reason: OldSystemStep['reason']): boolean => reason === 'texts_to_accept' || reason === 'words_to_accept'
 
-export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAcceptAll, onGo, onShow, onAuto }: {
+export function NextStep({ system, isUnpriced = false, mayStart, mayBudget, userId, acceptHref, onAcceptAll, onGo, onShow, onAuto }: {
   system: Pick<OldSystem, 'steps' | 'next' | 'auto'>
+  /** Nobody entered a price for the agent's model: no step has a cost that is known, and no amount stops one. */
+  isUnpriced?: boolean
   mayStart: boolean
   /** Says what the steps may cost when they go on by themselves. */
   mayBudget: boolean
@@ -62,10 +64,10 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAc
   const goesOn = auto !== null && auto.error === null
   // what the line under it promises: a step goes on without a press, or only once a person has done something, or none is left
   const isMoving = next?.startsItself || steps.some((s) => s.state === 'unavailable' || s.reason === 'planning' || (s.state === 'going' && s.step !== 'experts' && s.step !== 'publish'))
-  const goesOnKey = isMoving ? 'specs.oldSystem.auto.on' : next || AWAITED.includes(stepOf(system, 'write').reason) || AWAITED.includes(stepOf(system, 'check').reason) ? 'specs.oldSystem.auto.after' : 'specs.oldSystem.auto.none'
+  const goesOnAs = isMoving ? 'on' : next || AWAITED.includes(stepOf(system, 'write').reason) || AWAITED.includes(stepOf(system, 'check').reason) ? 'after' : 'none'
   const autoLine = auto && (
     <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-auto={auto.error ?? 'on'}>
-      {t(goesOn ? goesOnKey : AUTO_ERROR_KEYS[auto.error!], { spent: usd(auto.spentUsd), budget: usd(auto.budgetUsd) })}
+      {t(!goesOn ? AUTO_ERROR_KEYS[auto.error!] : (isUnpriced ? AUTO_WITHOUT_PRICE_KEYS : AUTO_KEYS)[goesOnAs], { spent: usd(auto.spentUsd), budget: usd(auto.budgetUsd) })}
       {goesOn && auto.by?.name && <> {t('specs.oldSystem.auto.by', { name: auto.by.name })}</>}
     </p>
   )
@@ -78,7 +80,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAc
     const again = next.action !== 'plan' ? reasonWords(stepOf(system, next.step)) : null
     const what = again && stepOf(system, next.step).state === 'needs_you' ? t(again.key, again.values) : t(keys.text)
     const cost = [
-      ...(estimate ? [t('specs.oldSystem.next.cost', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })] : []),
+      ...(estimate ? [isUnpriced ? t('specs.agent.price.unknown') : t('specs.oldSystem.next.cost', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })] : []),
       ...(spentUsd > 0 ? [t('specs.oldSystem.next.spent', { spent: usd(spentUsd) })] : []),
     ]
     const sentences = itself ? [t('specs.oldSystem.next.itself'), ...cost, what] : [what, ...cost, ...(waitsForAmount && mayStart ? [t('specs.oldSystem.next.amountFirst')] : [])]
@@ -91,7 +93,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAc
       )
     }
     const { text, below } = inCard(sentences)
-    const whole = wholeWords(system, t, i18n.language || 'en')
+    const whole = isUnpriced ? '' : wholeWords(system, t, i18n.language || 'en')
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${next.step} ${next.action}`}>
         <AlertCard

@@ -259,8 +259,9 @@ describe('the job panel words', () => {
     expect(durationWords(3720, t)).toBe('1 h 02 min')
   })
 
-  test('cost in US dollars with 2 to 4 decimals', () => {
-    expect(costWords(0.0123, 'en')).toBe('$0.0123')
+  test('cost in US dollars, below a cent with the digits that say something', () => {
+    expect(costWords(0.0123, 'en')).toBe('$0.01')
+    expect(costWords(0.0042, 'en')).toBe('$0.0042')
     expect(costWords(1.2, 'en')).toBe('$1.20')
     expect(costWords(0, 'en')).toBe('$0.00')
     expect(costWords(0.5, 'not a locale!')).toBe('$0.50')

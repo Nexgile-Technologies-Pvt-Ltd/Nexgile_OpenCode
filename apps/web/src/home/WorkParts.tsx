@@ -3,7 +3,7 @@ import { ArrowRight, Bot, ChevronRight, Coins, FileText, GitBranch, History, Mes
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OrgHome, OrgHomeRecentEntry, OrgHomeRunEntry, OrgHomeTodayEntry, SpecPhase } from '@nexgile/platform-client'
-import { formatMoney, formatNumber, formatRelative } from '../format'
+import { formatDollars, formatNumber, formatRelative } from '../format'
 import { nameProps } from '../shell/display'
 import { ShellLink } from '../shell/ShellLink'
 import { specPath, workItemPath } from '../specs/paths'
@@ -11,7 +11,7 @@ import { studioProjectPath } from '../studio/paths'
 import type { HomeProduct } from './suggest-product'
 import { chatPath } from './waiting-words'
 
-const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
+const usd = (amount: number) => formatDollars(amount)
 
 const RUN_STATUS: Readonly<Record<OrgHomeRunEntry['status'], string>> = {
   queued: 'web.home.work.queued',

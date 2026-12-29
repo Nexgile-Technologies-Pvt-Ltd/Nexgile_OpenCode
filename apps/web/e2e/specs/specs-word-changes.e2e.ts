@@ -448,7 +448,8 @@ test.describe('With runner containers', () => {
     await field(editor, 'to').fill('Vertrag')
     await editor.locator('[data-words-language]').selectOption('de')
     await expect(editor.locator('[data-words-look="12"]')).toBeVisible()
-    await expect(editor.locator('[data-words-cost]')).toContainText('$')
+    // nobody entered a price for this model, so no amount is made up
+    await expect(editor.locator('[data-words-cost] [data-without-price="cost"]')).toBeVisible()
     await press(editor, 'try').click()
     await expect(state(editor, 'trial')).toBeVisible()
     await expect(now(editor)).toHaveText(w('now.trying_other', { number: 10 }))

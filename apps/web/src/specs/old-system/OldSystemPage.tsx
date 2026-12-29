@@ -18,6 +18,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { agentShortcutLabel, toggleAgentDrawer } from '../agent/chat/drawer-state'
+import { useWithoutPrice } from '../agent/without-price'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar } from '../components/PageBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -173,6 +174,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const { view, isOther, problem, seq, readAgain, show, leave } = useOldSystem(client, params, query.system)
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const isUnpriced = useWithoutPrice(project.id)
   /** The sorting or the comparison for which the page asks what it may cost. */
   const [starting, setStarting] = useState<string | null>(null)
   /** What came of the last "Accept all", of the text that a run wrote or of new words for rules. */
@@ -312,7 +314,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
               {isOther && <SkeletonRows rows={5} label={t('specs.oldSystem.loading')} />}
               {system && step && (
                 <>
-                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={accept?.href ?? null} onAcceptAll={accept?.all?.onPress} onGo={onGo} onShow={showWaiting} onAuto={() => setDialog('auto')} />
+                  <NextStep system={system} isUnpriced={isUnpriced} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={accept?.href ?? null} onAcceptAll={accept?.all?.onPress} onGo={onGo} onShow={showWaiting} onAuto={() => setDialog('auto')} />
                   {accepted && accepted.systemId === system.id && (accepted.isOfRules || accepted.runId === runId) && <RunOutcome words={accepted.words} at={accepted.at} client={client} stack={undo} runId={accepted.runId} onUndone={(words) => {
                     setAccepted({ ...accepted, words })
                     readAgain()

@@ -24,6 +24,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { JobTrouble } from '../agent/JobTrouble'
 import { OrConnectAi } from '../agent/missing-ai'
+import { useWithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
@@ -374,10 +375,13 @@ export interface AgentRunPanelProps {
 /** The agent's progress in the run's header: what it runs now, how far it is, what it cost, how it ended; and Stop. */
 export function AgentRunPanel({ answer, projectId, orgSlug, keyOf, stopping, problem, onStop }: AgentRunPanelProps) {
   const { t } = useTranslation()
+  const isUnpriced = useWithoutPrice(projectId ?? null)
   const a = answer.agentRun
   if (!a) return null
   const live = agentRunLive(a)
   const sentence = agentRunSentence(a, keyOf, t('specs.tests.assignee.former'))
+  // cases had their turn, and nobody says what that cost
+  const isUnknown = a.costUsd === 0 && (a.done > 0 || (live && isUnpriced))
   return (
     <div className={`flex flex-col gap-2 rounded-md border p-2 ${live ? 'border-accent/50 bg-accent/[0.06]' : 'border-border'}`} role="region" aria-label={t('specs.tests.agent.panelLabel')} data-agent-run={a.status} data-agent-run-error={a.errorCode ?? ''}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -391,8 +395,8 @@ export function AgentRunPanel({ answer, projectId, orgSlug, keyOf, stopping, pro
           </SecondaryButton>
         )}
       </div>
-      <p className="text-label-sm text-foreground/70" data-agent-run-cost={usd(a.costUsd)}>
-        {t(live ? 'specs.tests.agent.cost' : 'specs.tests.agent.costEnded', { cost: usd(a.costUsd), max: usd(a.maxCostUsd) })}
+      <p className="text-label-sm text-foreground/70" data-agent-run-cost={isUnknown ? 'unknown' : usd(a.costUsd)}>
+        {isUnknown ? t(live ? 'specs.tests.agent.costUnknown' : 'specs.tests.agent.costEndedUnknown') : t(live ? 'specs.tests.agent.cost' : 'specs.tests.agent.costEnded', { cost: usd(a.costUsd), max: usd(a.maxCostUsd) })}
         {a.startedBy?.name ? ` ${t('specs.tests.agent.startedBy', { name: a.startedBy.name })}` : ''}
       </p>
       {projectId && a.status === 'failed' && <JobTrouble projectId={projectId} errorCode={a.errorCode} at={a.createdAt} />}

@@ -6,6 +6,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AgentPrice } from '@nexgile/platform-client'
+import { defaultHasNoPrice } from '../../modules/ai-settings/model-words.ts'
 
 /** What an agent writes costs so many times what it reads. */
 export const WRITTEN = 4
@@ -22,8 +23,12 @@ export const ASSUMED = { low: 0.15, high: 3 } as const
 /** Read before every question: what the agent is told of itself, of the task and of the answer. */
 const BEFORE = 2_000
 
-/** What a question costs that starts with one press, as a range, for the words beside that press: so many tokens to read and to write, in so many turns. */
-export async function priceOfQuestion(tx: OrgTx, { read, write, turns = 1 }: { read: number; write: number; turns?: number }): Promise<AgentPrice> {
+/**
+ * What a question costs that starts with one press, as a range, for the words beside that press: so many tokens to read and to write, in so
+ * many turns. Null where nobody entered a price for the model: what it does counts as nothing, and a range would be made up.
+ */
+export async function priceOfQuestion(tx: OrgTx, { read, write, turns = 1 }: { read: number; write: number; turns?: number }): Promise<AgentPrice | null> {
+  if (await defaultHasNoPrice(tx)) return null
   const tokens = turns * BEFORE + read + write * WRITTEN
   const price = await tokenPrice(tx)
   const [low, high] = price === null ? [ASSUMED.low / 1e6, ASSUMED.high / 1e6] : [price * KNOWN.low, price * KNOWN.high]

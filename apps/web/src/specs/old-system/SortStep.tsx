@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { CodeSort, OldSystem } from '@nexgile/platform-client'
 import { formatNumber, formatPercent } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
@@ -20,10 +21,12 @@ import { useSorts } from './useSorts'
 
 const SHARE = ['business', 'mixed', 'technical'] as const
 
-function SortSummary({ sort, others, busy, mayStart, onStart, onStop }: { sort: CodeSort; /** Repositories of it that belong to another system. */ others: number; busy: boolean; mayStart: boolean; onStart(): void; onStop(): void }) {
+function SortSummary({ sort, isUnpriced, others, busy, mayStart, onStart, onStop }: { sort: CodeSort; isUnpriced: boolean; /** Repositories of it that belong to another system. */ others: number; busy: boolean; mayStart: boolean; onStart(): void; onStop(): void }) {
   const { t } = useTranslation()
   const n = (count: number) => ({ count, number: formatNumber(count) })
   const settled = SHARE.reduce((sum, kind) => sum + sort.kinds[kind].lines, 0)
+  // agents sorted pieces, and nobody says what that cost
+  const isUnknown = sort.spentUsd === 0 && (isUnpriced ? sort.state !== 'draft' : sort.settledBy.two.pieces + sort.settledBy.three.pieces > 0)
   const failed = sort.repositories.filter((r) => r.state === 'failed')
   const reading = sort.repositories.filter((r) => r.state === 'waiting' || r.state === 'reading')
   return (
@@ -54,8 +57,8 @@ function SortSummary({ sort, others, busy, mayStart, onStart, onStop }: { sort: 
       <Facts>
         {sort.businessShare && <Fact label={t('specs.codeSort.facts.business')}>{t('specs.codeSort.facts.businessOf', { lines: formatPercent(sort.businessShare.lines), pieces: formatPercent(sort.businessShare.pieces) })}</Fact>}
         {settled > 0 && <Fact label={t('specs.codeSort.facts.by')}>{t('specs.codeSort.facts.byWhom', { two: formatNumber(sort.settledBy.two.pieces), three: formatNumber(sort.settledBy.three.pieces), person: formatNumber(sort.settledBy.person.pieces) })}</Fact>}
-        {sort.budgetUsd !== null && <Fact label={t('specs.recovery.facts.costNow')}>{t('specs.recovery.facts.spentOf', { spent: usd(sort.spentUsd), budget: usd(sort.budgetUsd) })}</Fact>}
-        {sort.estimate && <Fact label={t('specs.codeSort.facts.left')}>{t('specs.oldSystem.next.cost', { low: usd(sort.estimate.lowUsd), high: usd(sort.estimate.highUsd) })}</Fact>}
+        {sort.budgetUsd !== null && <Fact label={t('specs.recovery.facts.costNow')}>{isUnknown ? t('specs.agent.price.notKnown') : t('specs.recovery.facts.spentOf', { spent: usd(sort.spentUsd), budget: usd(sort.budgetUsd) })}</Fact>}
+        {sort.estimate && <Fact label={t('specs.codeSort.facts.left')}>{isUnpriced ? <WithoutPrice of="cost" /> : t('specs.oldSystem.next.cost', { low: usd(sort.estimate.lowUsd), high: usd(sort.estimate.highUsd) })}</Fact>}
       </Facts>
       {others > 0 && <p className="text-label-sm text-foreground/70" data-code-sort-others={others}>{t('specs.codeSort.others', n(others))}</p>}
       {(mayStart || sort.allowed.includes('stop')) && (
@@ -89,6 +92,7 @@ function OneSort({ client, params, sort, system, seq, named, filter, onFilter, i
 }) {
   const id = useId()
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
+  const isUnpriced = useWithoutPrice(params.projectId)
   const at = { ...params, sortId: sort.id }
   const mayDecide = sort.allowed.includes('decide')
   // after the last question it stays: it says what was decided, and what else would follow
@@ -101,6 +105,7 @@ function OneSort({ client, params, sort, system, seq, named, filter, onFilter, i
       {named && <h3 id={id} className="text-label font-semibold wrap-anywhere">{sort.repositories.map((r) => r.fullName).join(', ')}</h3>}
       <SortSummary
         sort={sort}
+        isUnpriced={isUnpriced}
         others={sort.repositories.filter((r) => !system.repositories.some((one) => one.id === r.id)).length}
         busy={busy}
         mayStart={sort.allowed.includes('start') && offered !== sort.id}

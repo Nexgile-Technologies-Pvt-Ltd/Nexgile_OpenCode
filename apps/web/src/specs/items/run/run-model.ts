@@ -4,7 +4,7 @@
  * `run-model.test.ts` checks it. The platform decides which step is done (`cloud-run-steps.ts`); nothing here does.
  */
 import { isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
-import { formatList, formatNumber, numberFormat, startSentence } from '../../../format'
+import { formatDollars, formatList, formatNumber, numberFormat, startSentence } from '../../../format'
 import { MODEL_KIND_NAMES } from '../../model-words/model-words'
 import { awaitsPullRequest, threadGoesOn, waitsForOthers, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
 
@@ -92,10 +92,7 @@ export function timeWords(seconds: number, t: T, locale: string, display: 'long'
 }
 
 /** US dollars: "$1.40", "$5"; four digits below a cent, so that a run that spent something never says it spent nothing. */
-export function dollars(amount: number, locale: string): string {
-  const digits = amount > 0 && amount < 0.01 ? 4 : 2
-  return numberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number.isInteger(amount) ? 0 : digits, maximumFractionDigits: digits }).format(amount)
-}
+export const dollars = (amount: number, locale: string): string => formatDollars(amount, { locale, short: true })
 
 /**
  * The agents finished work, and it cost nothing: a model without a known price (one of a server of one's own). "$0 of $5" would say that the

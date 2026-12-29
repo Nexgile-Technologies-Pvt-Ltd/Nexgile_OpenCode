@@ -238,7 +238,7 @@ describe('what the answer cost', () => {
 
   test('small under a finished answer, with its helpers', () => {
     expect(cost({ costUsd: 0.42, helpers: [helper(1), helper(2), helper(3)] })).toBe('This answer cost $0.42, 3 helpers included')
-    expect(cost({ costUsd: 0.4167, helpers: [helper(1)] })).toBe('This answer cost $0.4167, 1 helper included')
+    expect(cost({ costUsd: 0.0041, helpers: [helper(1)] })).toBe('This answer cost $0.0041, 1 helper included')
     expect(cost({ costUsd: 1.2 })).toBe('This answer cost $1.20')
   })
 

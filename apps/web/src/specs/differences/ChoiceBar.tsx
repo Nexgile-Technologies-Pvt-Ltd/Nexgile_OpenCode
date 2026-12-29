@@ -102,7 +102,7 @@ export function ChoiceBar({ choice, may, most, costPerDesign, doing, problem, on
                   )}
                   {designs.length > 0 && may.changeDesigns && (
                     <span className="min-w-0 flex-1 text-secondary wrap-anywhere" data-choice-cost={costPerDesign * designs.length}>
-                      {t('specs.differences.list.youRead')} {t('specs.differences.list.about', { cost: usd(Math.max(0.01, costPerDesign * designs.length)) })}
+                      {t('specs.differences.list.youRead')}{costPerDesign > 0 && <> {t('specs.differences.list.about', { cost: usd(Math.max(0.01, costPerDesign * designs.length)) })}</>}
                     </span>
                   )}
                   <span className="review-dock-end">

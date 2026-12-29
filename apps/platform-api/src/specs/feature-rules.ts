@@ -815,7 +815,8 @@ export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
         traceProject(ctx, projectId)
         const { tx } = orgScope(ctx)
         const mayAsk = on('specs.rule_why') && on('specs.rule_evidence') && (await documentActionsOf(tx, ctx.principal!, params.documentId))?.actions.has('specs.document.suggest')
-        return mayAsk ? { ...list, whyPrice: await priceOfQuestion(tx, WHY_TOKENS) } : list
+        const whyPrice = mayAsk ? await priceOfQuestion(tx, WHY_TOKENS) : null
+        return whyPrice ? { ...list, whyPrice } : list
       },
     },
 

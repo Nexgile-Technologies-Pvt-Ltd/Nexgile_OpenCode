@@ -18,7 +18,7 @@ import {
   type RecoveryRunState,
   type RecoveryTimeLeft,
 } from '@nexgile/platform-client'
-import { formatMoney, formatNumber, typedNumber } from '../../format'
+import { formatDollars, formatNumber, typedNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
@@ -177,7 +177,7 @@ export const REPOSITORY_ERROR_KEYS = {
 } as const satisfies Record<RecoveryError, string>
 
 /** US dollars, to the cent. */
-export const usd = (amount: number): string => formatMoney(Math.round(amount * 100), 'USD')
+export const usd = (amount: number): string => formatDollars(amount)
 
 /** A range of time in the largest unit that says something: "3 to 5 hours". */
 export interface TimeWords {

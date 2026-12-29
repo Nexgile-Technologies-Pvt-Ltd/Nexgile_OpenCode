@@ -7,6 +7,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { costWords } from '../agent/model'
 import { usePress } from '../compare-systems/parts'
+import { WithoutPrice } from '../agent/without-price'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { bodyOf, formOf, formProblems, forksProblem, lostBy, startable, type ForkForm, type NamedFork } from './model'
@@ -100,7 +101,7 @@ export function EditForksDialog({ data, onSave, onClose }: { data: ProductForks;
 }
 
 /** Each fork with what is left to read and what that costs, apart from its state. */
-export function StartFields({ data, chosen, busy, onChange }: { data: Pick<ProductForks, 'forks'>; chosen: ReadonlySet<string>; busy: boolean; onChange(chosen: Set<string>): void }) {
+export function StartFields({ data, isUnpriced = false, chosen, busy, onChange }: { data: Pick<ProductForks, 'forks'>; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; chosen: ReadonlySet<string>; busy: boolean; onChange(chosen: Set<string>): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
@@ -133,7 +134,7 @@ export function StartFields({ data, chosen, busy, onChange }: { data: Pick<Produ
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-medium wrap-anywhere" dir="auto">{f.name}</span>
                     <span className="text-foreground/70">{t('specs.forks.start.reads', n(e!.items))} {t('specs.forks.start.files', n(e!.files))}</span>
-                    <span data-fork-start-cost="">{cost(e!.lowUsd, e!.highUsd)}</span>
+                    {!isUnpriced && <span data-fork-start-cost="">{cost(e!.lowUsd, e!.highUsd)}</span>}
                   </span>
                 </label>
               </li>
@@ -141,12 +142,13 @@ export function StartFields({ data, chosen, busy, onChange }: { data: Pick<Produ
           })}
         </ul>
       </fieldset>
-      <p className="text-label font-semibold" role="status" data-forks-start-sum={picked.length}>{picked.length === 0 ? t('specs.forks.start.nothing') : `${t('specs.forks.start.sum', n(picked.length))} ${cost(sum('lowUsd'), sum('highUsd'))}`}</p>
+      <p className="text-label font-semibold" role="status" data-forks-start-sum={picked.length}>{picked.length === 0 ? t('specs.forks.start.nothing') : isUnpriced ? `${t('specs.forks.start.sum', n(picked.length))} ${t('specs.agent.price.costNotKnown')}` : `${t('specs.forks.start.sum', n(picked.length))} ${cost(sum('lowUsd'), sum('highUsd'))}`}</p>
+      {isUnpriced && picked.length > 0 && <p className="text-label-sm"><WithoutPrice of="cost" /></p>}
     </>
   )
 }
 
-export function StartForksDialog({ data, onStart, onClose }: { data: ProductForks; onStart(comparisonIds: string[]): Promise<void>; onClose(): void }) {
+export function StartForksDialog({ data, isUnpriced, onStart, onClose }: { data: ProductForks; isUnpriced: boolean; onStart(comparisonIds: string[]): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState(() => new Set(startable(data).map((f) => f.compared!.id)))
   const { busy, problem, press } = usePress(() => {}, forksProblem)
@@ -171,7 +173,7 @@ export function StartForksDialog({ data, onStart, onClose }: { data: ProductFork
         </>
       }
     >
-      <StartFields data={data} chosen={chosen} busy={busy} onChange={setChosen} />
+      <StartFields data={data} isUnpriced={isUnpriced} chosen={chosen} busy={busy} onChange={setChosen} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

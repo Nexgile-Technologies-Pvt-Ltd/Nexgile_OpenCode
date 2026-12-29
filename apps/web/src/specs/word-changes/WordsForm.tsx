@@ -9,6 +9,7 @@ import { createIdempotencyKey, SPEC_TERM_LANGUAGES, WORD_CHANGE_LIMITS, type Spe
 import { formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { CardChoice } from '../components/CardChoice'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_FIELD, SPECS_FILTER_SELECT, SPECS_PANEL } from '../components/specs-styles'
@@ -169,6 +170,7 @@ export function WordsForm({ client, params, seq, form, onForm, otherId, onOther,
   }
   const writingFault = shown?.field === 'writing' ? t(faultWords(shown).key, faultWords(shown).values) : null
   const cost = costWords(found?.estimate ?? null)
+  const isUnpriced = useWithoutPrice(params.projectId)
   return (
     <div className="@container min-w-0" data-words-form={form.way}>
       <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(20rem,30rem)]">
@@ -242,7 +244,7 @@ export function WordsForm({ client, params, seq, form, onForm, otherId, onOther,
           <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-4">
             {found && !found.problem && !nothing && (
               <p className="text-label-sm wrap-anywhere" data-words-cost={found.estimate ? found.estimate.highUsd : 0}>
-                {t(cost.key, cost.values)}{found.trialUsd !== null && <> {t('specs.wordChanges.cost.trial', { amount: usd(found.trialUsd) })}</>}
+                {isUnpriced && found.estimate ? <WithoutPrice of="cost" /> : <>{t(cost.key, cost.values)}{found.trialUsd !== null && <> {t('specs.wordChanges.cost.trial', { amount: usd(found.trialUsd) })}</>}</>}
               </p>
             )}
             {otherId !== null && (

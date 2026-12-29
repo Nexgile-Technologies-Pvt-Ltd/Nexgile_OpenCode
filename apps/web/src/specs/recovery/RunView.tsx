@@ -19,6 +19,7 @@ import { ownersAtWork, ownersOfRun, peopleByOwner } from '../code-owners/model'
 import { RunOwners } from '../code-owners/RunOwners'
 import { useCodeOwners } from '../code-owners/useCodeOwners'
 import { USES_LINK } from '../code-uses/UsesResult'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -145,10 +146,11 @@ export function useStateText(userId: string) {
   }
 }
 
-export function RunFacts({ run, areas, onReview }: { run: RecoveryRun; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
+export function RunFacts({ run, isUnpriced = false, areas, onReview }: { run: RecoveryRun; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
   const { t } = useTranslation()
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
+  const hasNoPrice = withoutPrice(run) || (isUnpriced && run.spentUsd === 0)
   const over = isOver(run)
   const isCheck = isCheckRun(run)
   const worked = run.startedAt !== null
@@ -158,10 +160,10 @@ export function RunFacts({ run, areas, onReview }: { run: RecoveryRun; areas: re
   return (
     <dl className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-recovery-facts="">
       <Fact label={t(over ? 'specs.recovery.facts.cost' : 'specs.recovery.facts.costNow')} data-recovery-spent={run.spentUsd}>
-        {run.budgetUsd === null ? t('specs.recovery.facts.spent', { spent: usd(run.spentUsd) }) : t('specs.recovery.facts.spentOf', { spent: usd(run.spentUsd), budget: usd(run.budgetUsd) })}
-        {withoutPrice(run) && <span className="block" data-recovery-no-price="">{t('specs.recovery.facts.noPrice')}</span>}
+        {withoutPrice(run) ? t('specs.agent.price.notKnown') : run.budgetUsd === null ? t('specs.recovery.facts.spent', { spent: usd(run.spentUsd) }) : t('specs.recovery.facts.spentOf', { spent: usd(run.spentUsd), budget: usd(run.budgetUsd) })}
+        {hasNoPrice && <span className="block" data-recovery-no-price=""><WithoutPrice of="run" /></span>}
       </Fact>
-      {estimate && !withoutPrice(run) && (
+      {estimate && !hasNoPrice && (
         <Fact label={t('specs.recovery.facts.estimate')} data-recovery-estimate={estimate.basis}>
           {t('specs.recovery.facts.range', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
           <span className="block">{isCheck ? t(estimate.basis === 'measured' ? 'specs.recovery.check.measured' : 'specs.recovery.check.assumed') : estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
@@ -259,6 +261,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const { t } = useTranslation()
   const unusedOn = useFlag('specs.unused_code', org.orgId)
   const params: RunParams = { orgId: org.orgId, projectId: project.id, runId }
+  const isUnpriced = useWithoutPrice(project.id)
   const { run, areas, problem, read, show } = useRun(client, params)
   const readAgain = useCallback(() => void read(), [read])
   const { busy, problem: refused, send } = useSend(readAgain)
@@ -364,6 +367,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         {run.state !== 'planning' && run.state !== 'failed' && (
           <RunFacts
             run={run}
+            isUnpriced={isUnpriced}
             areas={areas}
             onReview={() => {
               onQuery({ show: 'review' })

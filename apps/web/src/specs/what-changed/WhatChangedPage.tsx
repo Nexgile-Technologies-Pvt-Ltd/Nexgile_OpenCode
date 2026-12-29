@@ -21,6 +21,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { JobTrouble } from '../agent/JobTrouble'
 import { costWords } from '../agent/model'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -109,6 +110,7 @@ function RunWords({ projectId, recheck, locale, differences }: { projectId: stri
   const { t } = useTranslation()
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const { state, estimate, items, spentUsd } = recheck
+  const isUnpriced = useWithoutPrice(projectId)
   // what a person said to be right is not read by the agent
   const read = items.filter((i) => i.state !== null && !saidByPerson(i))
   const code = recheck.error === null ? null : codeWords(recheck.error)
@@ -145,8 +147,12 @@ function RunWords({ projectId, recheck, locale, differences }: { projectId: stri
           <p className="min-w-0 text-label font-semibold wrap-anywhere" data-recheck-estimate={estimate.features}>{t('specs.whatChanged.start.title', n(estimate.features))}</p>
           <p className="max-w-3xl text-label-sm">{t('specs.whatChanged.start.text', n(estimate.files))}</p>
           <p className="max-w-3xl text-label-sm" data-recheck-cost="">
-            {t('specs.whatChanged.start.cost', { low: costWords(estimate.lowUsd, locale), high: costWords(estimate.highUsd, locale) })}{' '}
-            {t('specs.whatChanged.start.whole', { ...n(estimate.whole.features), low: costWords(estimate.whole.lowUsd, locale), high: costWords(estimate.whole.highUsd, locale) })}
+            {isUnpriced ? <WithoutPrice of="cost" /> : (
+              <>
+                {t('specs.whatChanged.start.cost', { low: costWords(estimate.lowUsd, locale), high: costWords(estimate.highUsd, locale) })}{' '}
+                {t('specs.whatChanged.start.whole', { ...n(estimate.whole.features), low: costWords(estimate.whole.lowUsd, locale), high: costWords(estimate.whole.highUsd, locale) })}
+              </>
+            )}
           </p>
         </>
       )}

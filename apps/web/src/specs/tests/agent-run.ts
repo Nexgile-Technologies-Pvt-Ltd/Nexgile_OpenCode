@@ -13,6 +13,7 @@
  *   again every few seconds while the agent runs.
  */
 import { productionEnvironment, TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN, TEST_AGENT_LIMITS, type StartTestAgentRunBody, type TestAgentRun, type TestAgentRunAnswer, type TestEnvironment, type TestRunAnswer } from '@nexgile/platform-client'
+import { formatDollars } from '../../format'
 import { codeOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -206,8 +207,8 @@ export interface Sentence {
   values: Record<string, string | number>
 }
 
-/** Money as the header shows it: two decimals, in US dollars. */
-export const usd = (n: number): string => (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2)
+/** Money as the header shows it. */
+export const usd = (n: number): string => formatDollars(n)
 
 /**
  * The progress line of the run's header: what the agent does now and how far it is, or how it ended. `keyOf` names an

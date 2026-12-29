@@ -9,7 +9,7 @@ import { LINK, once } from '../compare-systems/parts'
 import { shortSha } from '../design-docs/links-model'
 import { isAtWork, runWords } from './model'
 
-export function ForkPanel({ fork: f, base, rows, index, busy, onCompare, onStop }: { fork: ProductFork; base: string; rows: ProductForks['rows']; index: number; busy: boolean; onCompare(): void; onStop(): void }) {
+export function ForkPanel({ fork: f, isUnpriced = false, base, rows, index, busy, onCompare, onStop }: { fork: ProductFork; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; base: string; rows: ProductForks['rows']; index: number; busy: boolean; onCompare(): void; onStop(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
@@ -47,7 +47,7 @@ export function ForkPanel({ fork: f, base, rows, index, busy, onCompare, onStop 
             <p className="min-w-0 text-foreground/70 wrap-anywhere" data-fork-files={`${c.files.same} ${c.files.changed} ${c.files.missing} ${c.files.only}`}>{t('specs.forks.compared', { date: formatDate(c.at, { locale }), files: formatList(files, { locale }) })}</p>
             {c.estimate && (
               <p className="min-w-0 wrap-anywhere" data-fork-estimate={c.estimate.items}>
-                {t('specs.forks.toRead', n(c.estimate.items))} {t('specs.forks.cost', { low: costWords(c.estimate.lowUsd, locale), high: costWords(c.estimate.highUsd, locale) })}
+                {t('specs.forks.toRead', n(c.estimate.items))} {!isUnpriced && t('specs.forks.cost', { low: costWords(c.estimate.lowUsd, locale), high: costWords(c.estimate.highUsd, locale) })}
               </p>
             )}
             {c.spentUsd > 0 && <p className="text-foreground/70" data-fork-spent={c.spentUsd}>{t('specs.forks.spent', { cost: costWords(c.spentUsd, locale) })}</p>}

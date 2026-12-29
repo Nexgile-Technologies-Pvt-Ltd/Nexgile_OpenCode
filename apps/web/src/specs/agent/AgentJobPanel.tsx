@@ -97,6 +97,8 @@ export interface AgentJobPanelViewProps {
 function JobFacts({ job, now, locale }: { job: AgentJob; now: number; locale: string }) {
   const { t } = useTranslation()
   const final = !isActive(job)
+  // it did its work, and nobody says what that cost: a model without a price
+  const isUnknown = job.status === 'succeeded' && job.costUsd === 0
   const seconds = elapsedSeconds(job, now)
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-label-sm" data-agent-facts="">
@@ -110,10 +112,10 @@ function JobFacts({ job, now, locale }: { job: AgentJob; now: number; locale: st
           <dd className="min-w-0 truncate" data-agent-model="">{job.model}</dd>
         </>
       )}
-      {final && job.costUsd !== null && (
+      {final && job.costUsd !== null && (job.costUsd > 0 || isUnknown) && (
         <>
           <dt className="text-foreground/70">{t('specs.agent.panel.cost')}</dt>
-          <dd data-agent-cost={job.costUsd}>{costWords(job.costUsd, locale)}</dd>
+          <dd data-agent-cost={isUnknown ? 'unknown' : job.costUsd}>{isUnknown ? t('specs.agent.price.notKnown') : costWords(job.costUsd, locale)}</dd>
         </>
       )}
     </dl>

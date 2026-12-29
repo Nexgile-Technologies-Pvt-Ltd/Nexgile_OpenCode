@@ -34,7 +34,6 @@ import {
   runInCloudRequest,
   runInWorkspaceHref,
   runStatusKey,
-  usd,
   workspaceAfterRepository,
   workspacesFor,
   threadGoesOn,
@@ -562,7 +561,7 @@ describe('the run panel', () => {
     const text = textOf(html)
     expect(text).toContain('Alpha box')
     expect(text).toContain('nex-3-create-the-user-model')
-    expect(text).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.42', budget: '5.00' }))
+    expect(text).toContain(en('specs.cloudRun.panel.costValue', { spent: '$0.42', budget: '$5.00' }))
     expect(text).toContain('Dana Owner')
     expect(html).toContain(`href="/o/acme-dev/agents/w/${WS_A}?route=projects%2Fproject%2Fproj-1&amp;thread=thread-1"`)
     expect(html).toContain('data-run-open-thread=""')
@@ -794,7 +793,7 @@ describe('the run panel', () => {
     expect(textOf(panel([free, { ...free, id: 'b' }]))).toContain(en('specs.cloudRun.panel.noPrice'))
     expect(textOf(panel([free, { ...free, id: 'b' }]))).not.toContain('0.00')
     // at work, nothing says yet that it stays at nothing
-    expect(textOf(panel([run({ spentUsd: 0 })]))).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.00', budget: '5.00' }))
+    expect(textOf(panel([run({ spentUsd: 0 })]))).toContain(en('specs.cloudRun.panel.costValue', { spent: '$0.00', budget: '$5.00' }))
   })
 
   test('the helpers: active run, Open thread, amounts', () => {
@@ -804,10 +803,8 @@ describe('the run panel', () => {
     // a workspace of several repositories: the link names the run's project, not only the workspace; and the thread, which opens beside its chat
     expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: 'proj_7a7a8da6' }))).toBe('/o/acme-dev/agents/w/ws1?route=projects%2Fproject%2Fproj_7a7a8da6&thread=thr_1')
     expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: null }))).toBe('/o/acme-dev/agents/w/ws1')
-    expect(usd(0)).toBe('0.00')
-    expect(usd(0.004)).toBe('0.0040')
-    expect(usd(12.5)).toBe('12.50')
-    expect(costValues(run({ spentUsd: null, budgetUsd: 5 }))).toEqual({ spent: '0.00', budget: '5.00' })
+    expect(costValues(run({ spentUsd: null, budgetUsd: 5 }))).toEqual({ spent: '$0.00', budget: '$5.00' })
+    expect(costValues(run({ spentUsd: 0.004, budgetUsd: 12.5 }))).toEqual({ spent: '$0.0040', budget: '$12.50' })
   })
 })
 

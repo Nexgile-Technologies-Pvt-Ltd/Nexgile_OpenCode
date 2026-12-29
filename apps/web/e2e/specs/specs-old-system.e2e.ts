@@ -745,7 +745,7 @@ test.describe('To "Check", with runner containers', () => {
     await dialog(owner).getByLabel(en('specs.recovery.budget.label')).fill('10')
     await owner.keyboard.press('Enter')
     await expect(dialog(owner)).toHaveCount(0)
-    await expect(owner.locator('[data-old-auto="on"]')).toHaveText(new RegExp(`^${w('auto.none', { budget: '$10.00', spent: '$0.00' }).replace(/[.$]/g, '\\$&')}`))
+    await expect(owner.locator('[data-old-auto="on"]')).toContainText(w('auto.withoutPrice.none'))
     // somebody writes the rule in other words and says that its lines do what it says now. Nothing announces that: the page says that the
     // rule is checked by itself, and asks for no press
     await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/features/reminders`, editor.locator('[data-editor-ready="true"]'))

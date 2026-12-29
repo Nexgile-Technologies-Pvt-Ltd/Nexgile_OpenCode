@@ -5,6 +5,7 @@ import { CODE_SORT_LIMITS, createIdempotencyKey, OLD_SYSTEM_LIMITS, type CodeSor
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -117,6 +118,7 @@ export function SortStartDialog({ client, params, sort, onClose, onStale, onStar
   const fault = budgetFault(typed, sort.spentUsd)
   const shown = !touched || fault === null ? null : fault === 'wrong' ? t('specs.recovery.budget.wrong', { min: usd(CODE_SORT_LIMITS.budgetMinUsd), max: usd(CODE_SORT_LIMITS.budgetMaxUsd) }) : t('specs.oldSpecs.start.belowSpent', { spent: usd(sort.spentUsd) })
   const isFirst = sort.state === 'draft'
+  const isUnpriced = useWithoutPrice(params.projectId)
   return (
     <SettingsDialog
       name="code-sort-start"
@@ -125,7 +127,7 @@ export function SortStartDialog({ client, params, sort, onClose, onStale, onStar
         <>
           <p>
             {t('specs.codeSort.start.waiting', { count: sort.waiting.pieces, number: formatNumber(sort.waiting.pieces) })}
-            {sort.estimate && <> {t('specs.oldSystem.next.cost', { low: usd(sort.estimate.lowUsd), high: usd(sort.estimate.highUsd) })}</>}
+            {sort.estimate && !isUnpriced && <> {t('specs.oldSystem.next.cost', { low: usd(sort.estimate.lowUsd), high: usd(sort.estimate.highUsd) })}</>}
           </p>
           <p>{t('specs.codeSort.start.text')}</p>
         </>
@@ -147,6 +149,7 @@ export function SortStartDialog({ client, params, sort, onClose, onStale, onStar
       <Field id={id} label={t('specs.recovery.budget.label')} hint={sort.spentUsd > 0 ? t('specs.codeSort.start.hintSpent', { spent: usd(sort.spentUsd) }) : t('specs.codeSort.start.hint')} fault={shown}>
         <input id={id} inputMode="decimal" autoComplete="off" className={SPECS_FIELD} value={typed} disabled={busy} onChange={(event) => setTyped(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(id, true, shown !== null)} />
       </Field>
+      {isUnpriced && <p className="text-label-sm"><WithoutPrice of="amount" /></p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -166,6 +169,7 @@ export function AutoDialog({ client, params, system, onClose, onStale, onSaved }
   const id = useId()
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
   const { auto } = system
+  const isUnpriced = useWithoutPrice(params.projectId)
   const [on, setOn] = useState(true)
   const [typed, setTyped] = useState(() => (auto ? String(auto.budgetUsd) : ''))
   const [touched, setTouched] = useState(false)
@@ -178,7 +182,7 @@ export function AutoDialog({ client, params, system, onClose, onStale, onSaved }
         <>
           <p>{t('specs.oldSystem.auto.text')}</p>
           {auto && <p>{t('specs.oldSystem.auto.again', { spent: usd(auto.spentUsd), budget: usd(auto.budgetUsd) })}</p>}
-          {whole !== '' && <p data-old-system-auto-whole="">{whole}</p>}
+          {whole !== '' && !isUnpriced && <p data-old-system-auto-whole="">{whole}</p>}
         </>
       }
       busy={busy}
@@ -204,6 +208,7 @@ export function AutoDialog({ client, params, system, onClose, onStale, onSaved }
           <input id={id} inputMode="decimal" autoComplete="off" className={SPECS_FIELD} value={typed} disabled={busy} onChange={(event) => setTyped(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(id, true, shown !== null)} />
         </Field>
       )}
+      {on && isUnpriced && <p className="text-label-sm"><WithoutPrice of="amount" /></p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

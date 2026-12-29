@@ -79,7 +79,7 @@ import {
   type WorkItemType,
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
-import { dateTimeFormat, listFormat } from '../../format'
+import { dateTimeFormat, formatDollars, listFormat } from '../../format'
 import { serverNow } from '../../server-clock'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { everyPage, pageAt } from '../every-page'
@@ -801,9 +801,7 @@ export function runDuration(run: Pick<AutomationRun, 'startedAt' | 'finishedAt'>
 }
 
 /** An amount in US dollars: two decimals, four below a cent. */
-export function usdWords(amount: number): string {
-  return `$${amount > 0 && amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)}`
-}
+export const usdWords = (amount: number): string => formatDollars(amount)
 
 /** One line of what a run was allowed: a label key and its value (already in words). */
 export interface PermissionLine {
