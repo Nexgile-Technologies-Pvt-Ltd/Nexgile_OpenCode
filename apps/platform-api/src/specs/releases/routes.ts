@@ -154,7 +154,7 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        await deleteRelease(orgScope(ctx).tx, releasesEnv(deps), actorOf(ctx), params.releaseId, body.reason)
+        await deleteRelease(orgScope(ctx).tx, releasesEnv(deps), actorOf(ctx), params.releaseId, body.reason, body.state)
         return { deleted: true as const }
       },
     },

@@ -1,7 +1,8 @@
 /**
  * QAL (#1865): the server says no, and the page says why. `src/specs/__tests__/refusal-words.test.ts` holds that each of its reasons and
  * limits has words; here some of them are met in the app: a limit names itself, its number and what to do, and works again once there is
- * room; an item that somebody deleted, while the news of it does not arrive, says so at the first change.
+ * room; an item that somebody deleted, while the news of it does not arrive, says so at the first change; and a plan that somebody froze
+ * meanwhile is not deleted as a plan.
  */
 import { randomUUID } from 'node:crypto'
 import { VIEW_LIMITS } from '@nexgile/platform-client'
@@ -66,4 +67,32 @@ test('an item that somebody deleted, while the news of it does not arrive, says 
   await clientOf(team).call('specs.workItems.delete', { params: { orgId: team.orgId, key: item.key } })
   await setItemField(page, 'priority', 'urgent')
   await expect(page.getByRole('heading', { name: en('web.shell.notFound.title') })).toBeVisible()
+})
+
+test('a planned release that somebody froze while its Delete was open is not deleted: the dialog says what would go now', async ({ browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Shop', key: 'SHOP' })
+  const client = clientOf(team)
+  const params = { orgId: team.orgId, projectId: project.id }
+  await client.call('specs.specs.create', { params, body: { name: 'Keep the basket', type: 'feature' } }, { idempotencyKey: randomUUID() })
+  const { release } = await client.call('specs.releases.create', { params, body: { name: 'Winter', kind: 'release', date: '2030-01-15' } }, { idempotencyKey: randomUUID() })
+  const page = team.owner.page
+  await page.route(/\/events(\?|$)|\/stream(\?|$)/, (route) => route.abort())
+  consoleGuard.allow(/status of 409/)
+  consoleGuard.allow(/ERR_FAILED/)
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/releases`, page.locator('[data-release-delete]'))
+  await page.locator('[data-release-delete]').click()
+  const dialog = page.locator('dialog[open]')
+  await expect(dialog).toContainText(en('specs.releases.delete.plannedIntro'))
+  await dialog.locator('[data-release-delete-reason]').fill('We ship in spring')
+  await client.call('specs.releases.freeze', { params: { orgId: team.orgId, releaseId: release.id }, body: { version: release.version } })
+  await dialog.locator('[data-release-delete-confirm]').click()
+  await expect(dialog).toContainText(en('specs.releases.errors.frozenMeanwhile'))
+  await expect(dialog).toContainText(en('specs.releases.delete.frozenIntro'))
+  await expect(dialog.locator('[data-release-delete-reason]'), 'the reason is still there').toHaveValue('We ship in spring')
+  await expectNoSeriousViolations(page)
+  expect((await client.call('specs.releases.get', { params: { orgId: team.orgId, releaseId: release.id } })).release.state, 'nothing was deleted').toBe('frozen')
+  // who reads it and still wants it presses once more
+  await dialog.locator('[data-release-delete-confirm]').click()
+  await expect(page.locator('[data-releases-said]')).toHaveText(en('specs.releases.said.deleted', { name: 'Winter' }))
 })

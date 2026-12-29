@@ -293,6 +293,8 @@ export type FreezeReleaseBody = z.input<typeof FreezeReleaseBody>
 
 export const DeleteReleaseBody = z.strictObject({
   reason: z.string().trim().min(1).max(RELEASE_LIMITS.reasonChars).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' }),
+  /** What the person saw it as. A plan that somebody froze meanwhile is not deleted: 409 `version_conflict`, with the release as it is now. */
+  state: z.enum(RELEASE_STATES).optional(),
 })
 export type DeleteReleaseBody = z.input<typeof DeleteReleaseBody>
 

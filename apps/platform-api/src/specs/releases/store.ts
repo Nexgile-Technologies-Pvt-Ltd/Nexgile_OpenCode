@@ -287,10 +287,14 @@ export function registerReleaseGuard(name: string, guard: ReleaseGuard): () => v
   }
 }
 
-/** Deletes a release with a reason (see the file comment). 404; whatever a guard throws. */
-export async function deleteRelease(tx: OrgTx, env: ReleasesEnv, actor: SpecsChangeActor, releaseId: string, reason: string): Promise<void> {
+/**
+ * Deletes a release with a reason (see the file comment). 404; 409 `version_conflict` when the person deletes a plan (`seen`) that somebody
+ * froze meanwhile, because its documents would go for good; whatever a guard throws.
+ */
+export async function deleteRelease(tx: OrgTx, env: ReleasesEnv, actor: SpecsChangeActor, releaseId: string, reason: string, seen?: ReleaseRow['state']): Promise<void> {
   const row = await readRelease(tx, releaseId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
+  if (seen === 'planned' && row.state === 'frozen') throw new ApiError('version_conflict', 'The release was frozen since you opened it.', { details: { current: releaseJson(row) } })
   for (const guard of GUARDS.values()) await guard(tx, { id: row.id, projectId: row.projectId })
   const held = await tx.named('specs.releases.delete_documents')<{ versionId: string }>`
     delete from spec_release_documents where org_id = ${tx.orgId} and release_id = ${row.id} returning version_id as "versionId"`

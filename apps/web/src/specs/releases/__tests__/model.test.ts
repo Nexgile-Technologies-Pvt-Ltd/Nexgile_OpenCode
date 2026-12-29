@@ -51,6 +51,9 @@ describe('problems', () => {
     expect(releaseProblem(failed(409, 'release_name_taken'))).toEqual({ key: 'specs.releases.errors.nameTaken', field: 'name' })
     expect(releaseProblem(failed(409, 'version_conflict'))).toEqual({ key: 'specs.releases.errors.versionConflict', stale: true })
     expect(releaseProblem(failed(409, 'release_frozen')).stale).toBe(true)
+    // a plan that somebody froze while its "Delete" was open: what goes with it now is another thing
+    expect(releaseProblem(failed(409, 'version_conflict', { current: { state: 'frozen' } }))).toEqual({ key: 'specs.releases.errors.frozenMeanwhile', stale: true })
+    expect(releaseProblem(failed(409, 'version_conflict', { current: { state: 'planned' } })).key).toBe('specs.releases.errors.versionConflict')
     expect(releaseProblem(failed(409, 'release_blocked')).key).toBe('specs.releases.errors.blocked')
     expect(releaseProblem(failed(409, 'release_not_frozen')).key).toBe('specs.releases.errors.notFrozen')
     expect(releaseProblem(failed(403, 'feature_disabled')).key).toBe('specs.releases.errors.turnedOff')

@@ -30050,6 +30050,7 @@
   "specs.releases.errors.exportFiles": "This release has too many files to download as one zip file ({{max}} at most).",
   "specs.releases.errors.frozen": "This release is frozen: nothing of it can change.",
   "specs.releases.errors.frozenLimit": "A project keeps at most {{max}} frozen releases. An owner of the project can delete one that nobody needs.",
+  "specs.releases.errors.frozenMeanwhile": "Somebody has frozen this release since you opened it. Read above what goes with it now.",
   "specs.releases.errors.nameTaken": "A release of this project has this name already. Choose another name.",
   "specs.releases.errors.notFrozen": "This release is planned and not frozen yet, so it holds nothing to read.",
   "specs.releases.errors.plannedLimit": "A project keeps at most {{max}} planned releases. Delete one first.",

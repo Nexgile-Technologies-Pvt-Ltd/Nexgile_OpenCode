@@ -251,7 +251,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
       {dialog?.kind === 'new' && <ReleaseForm {...params} client={client} onClose={close} onSaved={({ release: r }) => done(t(r.state === 'frozen' ? 'specs.releases.said.frozen' : 'specs.releases.said.planned', { name: r.name }))} />}
       {dialog?.kind === 'change' && <ReleaseForm {...params} client={client} release={now(dialog.release)} onStale={() => void read(true)} onClose={close} onSaved={({ release: r }) => done(t('specs.releases.said.changed', { name: r.name }))} />}
       {dialog?.kind === 'freeze' && <FreezeDialog {...params} client={client} release={dialog.release} onClose={close} onFrozen={({ release: r }) => done(t('specs.releases.said.frozen', { name: r.name }))} />}
-      {dialog?.kind === 'delete' && <DeleteReleaseDialog orgId={org.orgId} client={client} release={dialog.release} onClose={close} onDeleted={() => done(t('specs.releases.said.deleted', { name: dialog.release.name }))} />}
+      {dialog?.kind === 'delete' && <DeleteReleaseDialog orgId={org.orgId} client={client} release={now(dialog.release)} onStale={() => void read(true)} onClose={close} onDeleted={() => done(t('specs.releases.said.deleted', { name: dialog.release.name }))} />}
       {dialog?.kind === 'policy' && list.status === 'ready' && <PolicyDialog {...params} client={client} policy={list.policy} onClose={close} onSaved={() => done(t('specs.releases.said.policy'))} />}
     </ProjectFrame>
   )
