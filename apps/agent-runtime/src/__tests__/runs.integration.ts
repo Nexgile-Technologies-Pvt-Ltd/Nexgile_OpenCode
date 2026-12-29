@@ -93,6 +93,9 @@ describe('the list', () => {
       } while (next)
       expect(seen.filter((id) => many.includes(id)).sort()).toEqual([...many].sort())
       expect(new Set(seen).size).toBe(seen.length)
+      // a list that ends with its page says so, and does not lead to an empty one
+      expect((await get(`${search}limit=${seen.length}`)).body).toMatchObject({ next: null, runs: { length: seen.length } })
+      expect((await get(`${search}limit=${seen.length - 1}`)).body.next).toBeString()
     }
   })
 

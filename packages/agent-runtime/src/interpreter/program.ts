@@ -1,7 +1,7 @@
 /** The program that the durable engine runs for every workflow of every package. */
 import { type DurableContext, type DurableEngine, type Json, RunCanceled, StepFailed } from '../contracts/index.ts'
 import { type CheckedWorkflow, checkedWorkflow } from './checked.ts'
-import { CannotRun, problemOf, StepProblem } from './problems.ts'
+import { CannotRun, OnlyAnotherVersion, problemOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
 import type { InterpreterServices, OthersOfRun, RunStart } from './services.ts'
 import { finish, WorkflowRun, writeNote, WRITING } from './workflow-run.ts'
@@ -23,9 +23,12 @@ export function registerInterpreter(engine: Pick<DurableEngine, 'register'>, ser
 
 export async function runWorkflow(ctx: DurableContext, begun: RunStart, services: InterpreterServices, decidesOnSigns = false) {
   const { scope } = begun
+  /** The run did nothing before now. */
+  let isNew = false
   const others = (await ctx.step(
     '@begin',
     async () => {
+      isNew = true
       const chosen = begun.parentRunId === null ? await chooseOthers(begun, services) : null
       const uses = await services.journal.runBegins(chosen ? { ...begun, uses: chosen.uses } : begun)
       if (begun.content) await writeNote(begun, services, { kind: 'system' }, null, 'input', begun.content)
@@ -48,7 +51,7 @@ export async function runWorkflow(ctx: DurableContext, begun: RunStart, services
   try {
     // these packages use each other without an end
     if (others?.problem) await ctx.step('@check', () => Promise.reject(new StepProblem('cannot_run', others.problem!.message)), { ...WRITING, retryOn: 'never' })
-    return await new WorkflowRun(ctx, start, await open(ctx, start, services), services, decidesOnSigns).all()
+    return await new WorkflowRun(ctx, start, await open(ctx, start, services, isNew), services, decidesOnSigns).all()
   } catch (error) {
     // A step that failed has written the end of the run already. Of a canceled run nothing can be written in here: `cancelRun` does it
     if (RunCanceled.is(error) || (StepFailed.is(error) && error.step !== '@check')) throw error
@@ -68,11 +71,18 @@ async function chooseOthers(start: RunStart, { others }: InterpreterServices): P
   }
 }
 
-/** The release was checked before it was installed. Should this one not run all the same, the run fails and says why. */
-async function open(ctx: DurableContext, { scope, workflow }: RunStart, { releases, clock }: InterpreterServices): Promise<CheckedWorkflow> {
+/**
+ * The release was checked before it was installed. Should this one not run all the same, a new run fails and says why. One that is on its way
+ * stands still with all that it waits for, and goes on when its release can be opened: were it to fail, nobody could answer its questions any
+ * more. So does a new one whose release only another version of the Runtime can read.
+ */
+async function open(ctx: DurableContext, { scope, workflow }: RunStart, { releases, clock }: InterpreterServices, isNew: boolean): Promise<CheckedWorkflow> {
   try {
-    return await readAgain(clock, async () => checkedWorkflow(await releases.open(scope.areaId, scope.releaseDigest), workflow), (error) => error instanceof CannotRun)
+    const opened = await readAgain(clock, async () => checkedWorkflow(await releases.open(scope.areaId, scope.releaseDigest), workflow), (error) => error instanceof CannotRun)
+    await ctx.goesOn()
+    return opened
   } catch (error) {
+    if (error instanceof OnlyAnotherVersion || (error instanceof CannotRun && !isNew && error.mends)) return await ctx.standStill(error.mends!, error.message)
     if (error instanceof CannotRun) await ctx.step('@check', () => Promise.reject(new StepProblem('cannot_run', error.message)), { ...WRITING, retryOn: 'never' })
     throw error
   }

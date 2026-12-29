@@ -24,6 +24,7 @@ import { tenderExcel } from '../../../platform-api/src/specs/demands/__tests__/t
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { goToProjectTab } from './support/project-tabs.ts'
@@ -333,6 +334,27 @@ test('what the agent proposed is accepted one by one or together; declined, it i
   await page.locator('[data-demand-view="demands"]').click()
   await expect(row(page, '1.1').locator('[data-status="accepted"]')).toBeVisible()
   await expect(row(page, '1.3').locator('[data-row-requirement]')).toHaveCount(0)
+  // an answer for a filter of before that comes too late changes neither the rows nor the number under them
+  await expect(page.locator('[data-demand-total="5"]')).toBeVisible()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const late = (url: URL) => url.pathname.endsWith('/demands') && url.searchParams.get('requirement') === 'proposed'
+  await page.route(late, async (route) => {
+    await held
+    await route.continue()
+  })
+  const asked = page.waitForRequest((request) => late(new URL(request.url())))
+  await page.locator('[data-demand-filter="requirement"]').selectOption('proposed')
+  await asked
+  await page.locator('[data-demand-filter="requirement"]').selectOption('')
+  await expect(rows(page)).toHaveCount(5)
+  const answered = page.waitForResponse((response) => late(new URL(response.url())))
+  release()
+  await (await answered).finished()
+  // drawn once more, as with every press on the page
+  await page.locator('[data-demand-tick-all]').check()
+  await holds(() => page.locator('[data-demand-total]').getAttribute('data-demand-total'), '5', 500, 'the number of demands')
+  await expect(rows(page)).toHaveCount(5)
 })
 
 test('a second version of the tender: other words, a new demand and one that is gone', async ({ page, browser, specsTeam }) => {

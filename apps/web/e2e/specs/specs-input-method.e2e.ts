@@ -84,7 +84,9 @@ for (const [role, email] of [['editor', EDITOR], ['commenter', COMMENTER]] as co
     await compose(system, ['に', 'にほ'])
     await caretAtEndOf(owner, 'works once.')
     await owner.keyboard.type(' Really.')
-    await expect(editorContent(page)).toContainText('Really.')
+    await expect.poll(() => editorContent(page).evaluate((content) => (content as HTMLElement & { editor: { getText(): string } }).editor.getText())).toContain('Really.')
+    // The word is not in the document of somebody who may only comment: drawn again, their line lost it. So it stands still until the word is done
+    await expect(editorContent(page)).toContainText(role === 'editor' ? 'Really.' : 'A link works once.にほ')
     await compose(system, ['にほん'])
     await system.send('Input.insertText', { text: '日本' })
     for (const at of [page, owner]) await expect.poll(marked(at, 'insert')).toBe('30分|日本')

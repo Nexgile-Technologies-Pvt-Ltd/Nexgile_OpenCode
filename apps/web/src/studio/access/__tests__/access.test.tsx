@@ -8,7 +8,7 @@ import { I18nextProvider } from 'react-i18next'
 import { PlatformApiError, StudioAccessEntry, STUDIO_PROJECT_RIGHTS, type MemberStanding, type PlatformErrorCode, type StudioProjectRight } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { AccessStore } from '../access-store'
+import { AccessStore, readParts } from '../access-store'
 import { aboutWho, accessProblem, MAY, mayInProject, MEANS, nameOfWho, RIGHT, ROLE, sinceWords } from '../access-words'
 import { Row } from '../MembersView'
 
@@ -162,5 +162,36 @@ describe('which answer counts', () => {
     answers[1]!.fail('gone')
     await second
     expect(store.getSnapshot()).toEqual({ value: 'there', error: 'gone', reading: false })
+  })
+})
+
+describe('a list of people in parts of two, while others change it', () => {
+  const reader = (list: string[], then: Record<number, () => void> = {}) => {
+    let asked = 0
+    return async (count: number) => {
+      const { items } = await readParts(async (part) => {
+        then[++asked]?.()
+        return { people: list.slice(part * 2, part * 2 + 2), total: list.length }
+      }, ({ people }) => people, count)
+      return `${items.join('')} ${asked}`
+    }
+  }
+
+  test('reads as many parts as somebody asked for, and none behind the end', async () => {
+    expect(await reader([...'abcde'])(2)).toBe('abcd 2')
+    expect(await reader([...'abcde'])(9)).toBe('abcde 3')
+    expect(await reader([])(3)).toBe(' 1')
+  })
+
+  test('somebody leaves the first part, or comes into it, while the second one is on its way: nobody is missing, and nobody stands there twice', async () => {
+    const [less, more] = [[...'abcde'], [...'bcde']]
+    expect(await reader(less, { 2: () => less.shift() })(2)).toBe('bcde 4')
+    expect(await reader(more, { 2: () => more.unshift('a') })(2)).toBe('abcd 4')
+  })
+
+  test('a list that never stands still is shown all the same', async () => {
+    const list = [...'abcdef']
+    const read = await reader(list, Object.fromEntries(Array.from({ length: 50 }, (_, at) => [at + 2, () => list.push('x')])))(3)
+    expect(read).toBe('abcdef 9')
   })
 })

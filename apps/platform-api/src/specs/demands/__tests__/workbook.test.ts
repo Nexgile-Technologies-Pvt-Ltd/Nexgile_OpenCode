@@ -154,8 +154,27 @@ describe('which columns an answer can go in', () => {
     ['完全响应,部分响应,不响应,无', { met: '完全响应', partly_met: '部分响应', refused: '不响应' }],
     ['无偏离,负偏离', { met: '无偏离', refused: '负偏离' }],
     ['是,否', { met: '是', refused: '否' }],
-    // letters that stand for anything are not taken for a state
+    ['vollständig erfüllt,teilweise erfüllt,nicht erfüllt', { met: 'vollständig erfüllt', partly_met: 'teilweise erfüllt', refused: 'nicht erfüllt' }],
+    ['Anforderung erfüllt,Bedingt erfüllt,Anforderung nicht erfüllt', { met: 'Anforderung erfüllt', partly_met: 'Bedingt erfüllt', refused: 'Anforderung nicht erfüllt' }],
+    ['vorhanden,nicht vorhanden', { met: 'vorhanden', refused: 'nicht vorhanden' }],
+    ['E,TE,NE', { met: 'E', partly_met: 'TE', refused: 'NE' }],
+    ['J,T,N', { met: 'J', partly_met: 'T', refused: 'N' }],
+    ['Conforme,Conforme avec réserve,Non conforme', { met: 'Conforme', partly_met: 'Conforme avec réserve', refused: 'Non conforme' }],
+    ['Totalement,En partie,Pas du tout', { met: 'Totalement', partly_met: 'En partie', refused: 'Pas du tout' }],
+    ['Respecté,Non respecté', { met: 'Respecté', refused: 'Non respecté' }],
+    ['Cumple,Cumple parcialmente,No cumple', { met: 'Cumple', partly_met: 'Cumple parcialmente', refused: 'No cumple' }],
+    ['Atendido,Parcialmente atendido,Não atendido', { met: 'Atendido', partly_met: 'Parcialmente atendido', refused: 'Não atendido' }],
+    ['可以满足,有条件满足,无法满足', { met: '可以满足', partly_met: '有条件满足', refused: '无法满足' }],
+    ['Supported,Compliant with exceptions,Not supported', { met: 'Supported', partly_met: 'Compliant with exceptions', refused: 'Not supported' }],
+    ['Meets,Does not meet', { met: 'Meets', refused: 'Does not meet' }],
+    ['Yes,No,Comment', { met: 'Yes', refused: 'No' }],
+    // letters that stand for anything are not taken for a state, nor are words of something else
     ['A,B,C', null],
+    ['N,E,S,W', null],
+    ['Teil 1,Teil 2', null],
+    ['Sales Department,IT Department', null],
+    ['Confidential,Non-confidential', null],
+    ['Not applicable,Not relevant', null],
   ])('a short scale to choose from, "%s", gives the states its words', (list, words) => {
     const rule = `<dataValidation type="list" sqref="C2:C9"><formula1>"${list}"</formula1></dataValidation>`
     const file = excelFile({ sheets: [{ name: 'Demands', rows: [['No.', 'Requirement', 'Lot'], ['1', 'Show orders', null], ['2', 'Print orders', null]], entryRules: [rule] }] })
@@ -167,6 +186,21 @@ describe('which columns an answer can go in', () => {
   test('the headings of a Chinese tender are known too (#1117)', () => {
     const file = excelFile({ sheets: [{ name: '需求', rows: [['编号', '需求描述', '满足情况', '证明材料', '偏离说明', '备注'], ['1', '显示订单', null, null, null, null], ['2', '打印订单', null, null, null, null]] }] })
     expect(describeWorkbook(file, [filled(2, {}, '需求'), filled(3, {}, '需求')], WORDS).sheets[0]!.suggested).toEqual({ state: 3, requirement: 4, reason: 5, answer: 6 })
+  })
+
+  test.each([
+    ['German', ['Erfüllt (ja/nein)', 'Erläuterung', 'Nachweis', 'Seite im Angebot', 'Begründung bei Abweichung'], { state: 3, answer: 4, requirement: 5, reason: 7 }],
+    ['German, of a town', ['Zusage', 'Angaben des Auftragnehmers', 'Preis des Bieters'], { state: 3, answer: 4 }],
+    ['French', ['Conformité (O/N)', 'Précisions du candidat', 'Référence', 'Écarts'], { state: 3, answer: 4, requirement: 5, reason: 6 }],
+    ['French, short', ['Respecté ?', 'Observations'], { state: 3, answer: 4 }],
+    ['Spanish', ['Cumple', 'Observaciones', 'Página de la oferta', 'Desviaciones'], { state: 3, answer: 4, reason: 6 }],
+    ['Portuguese', ['Atendimento (S/N)', 'Observações', 'Evidência', 'Desvios'], { state: 3, answer: 4, requirement: 5, reason: 6 }],
+    ['Portuguese, other words', ['Cumpre?', 'Esclarecimentos'], { state: 3, answer: 4 }],
+    ['English, the better word is not the first', ['Details', 'Vendor response', 'Page in the offer'], { answer: 4 }],
+    ['nothing of an answer', ['Price offered', 'Menge', 'Fecha', 'Points'], {}],
+  ])('the headings of a tender, %s', (_, headings, suggested) => {
+    const file = excelFile({ sheets: [{ name: 'Demands', rows: [['No.', 'Requirement', ...headings], ['1', 'Show orders', ...headings.map(() => null)], ['2', 'Print orders', ...headings.map(() => null)]] }] })
+    expect(describeWorkbook(file, [filled(2), filled(3)], WORDS).sheets[0]!.suggested).toEqual({ state: null, answer: null, requirement: null, reason: null, ...suggested })
   })
 
   test('the tender of the tests: its columns Answer and Comment are free', () => {

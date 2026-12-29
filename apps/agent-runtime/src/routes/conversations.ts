@@ -7,7 +7,7 @@
  */
 import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type Follow, type MessagesPage, type MessagesView, type MessageTaken, type TalkFrame, type TalkRefusal, type TalkRefused } from '@nexgile/agent-runtime/conversations'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { listOwnMarks, namesOfIds } from '@nexgile/agent-runtime/store'
+import { listOwnMarks, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { type Caller, noSuchArea } from '../http/caller.ts'
@@ -348,7 +348,7 @@ const PAGE = {
 }
 const ONE_WAY = 'Take "after" or "before", and not both'
 const Page = z.object(PAGE).refine(({ after, before }) => after === undefined || before === undefined, { error: ONE_WAY, path: ['before'] })
-const pageOf = ({ after, before, limit }: z.output<typeof Page>): MessagesPage => (after === undefined ? { before, limit } : { after, limit })
+const partAsked = ({ after, before, limit }: z.output<typeof Page>): MessagesPage => (after === undefined ? { before, limit } : { after, limit })
 
 const LIST = {
   package: Id.optional(),
@@ -357,8 +357,6 @@ const LIST = {
   before: Cursor.transform(({ at, id }) => ({ lastAt: at, id })).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 }
-/** The place behind the last one of a page, when there may be more. */
-const nextOf = (all: readonly ConversationView[], limit: number): string | null => (all.length === limit ? cursorOf(all.at(-1)!.lastAt, all.at(-1)!.id) : null)
 
 const Taken = z.object({
   conversation: Id,
@@ -474,8 +472,8 @@ export const conversationRoutes = [
         if (found.length === 0) await mineOf(runtime, area, caller, { limit: 1 })
         return { conversations: found, next: next && cursorOf(next.lastAt, next.id) }
       }
-      const conversations = await mineOf(runtime, area, caller, query)
-      return { conversations, next: nextOf(conversations, query.limit) }
+      const { page: conversations, last } = pageOf(await mineOf(runtime, area, caller, { ...query, limit: query.limit + 1 }), query.limit)
+      return { conversations, next: last ? cursorOf(last.lastAt, last.id) : null }
     },
   }),
   route({
@@ -571,7 +569,7 @@ export const conversationRoutes = [
     answer: Messages,
     example: { answer: EXAMPLE_MESSAGES },
     async handle({ runtime, area, caller, params, query }) {
-      const found = await runtime.conversations.messages(area, personOf(caller).id, params.conversation, pageOf(query))
+      const found = await runtime.conversations.messages(area, personOf(caller).id, params.conversation, partAsked(query))
       if (!found) throw noSuchConversation(caller, area)
       const { messages, ...page } = messagesOf(found)
       if (!hasFeature(runtime.settings, area, 'quality')) return { messages, ...page }
@@ -735,9 +733,9 @@ export const conversationRoutes = [
     answer: z.object({ conversations: z.array(Conversation.extend({ person: z.object({ id: z.string(), name: z.string().nullable() }) })), next: z.string().nullable(), /** The caller may read what is said, with `conversations.read`. */ mayRead: z.boolean() }),
     example: { answer: { conversations: [{ ...withoutTitle(EXAMPLE_CONVERSATION), person: { id: '0198a001-12aa-7b34-8c55-6d0e7f8a9b0c', name: 'Mia' } }], next: null, mayRead: false } },
     async handle({ runtime, area, caller, query: { person, ...filter } }) {
-      const all = await runtime.conversations.all(area, { ...filter, personId: person })
+      const { page: all, last } = pageOf(await runtime.conversations.all(area, { ...filter, limit: filter.limit + 1, personId: person }), filter.limit)
       const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(all.map(({ personId }) => personId))] }), 'conversations.names')
-      return { conversations: all.map((one) => ({ ...one, person: { id: one.personId, name: names.people[one.personId] ?? null } })), next: nextOf(all, filter.limit), mayRead: mayReadTexts(runtime, area, caller) }
+      return { conversations: all.map((one) => ({ ...one, person: { id: one.personId, name: names.people[one.personId] ?? null } })), next: last ? cursorOf(last.lastAt, last.id) : null, mayRead: mayReadTexts(runtime, area, caller) }
     },
   }),
   route({
@@ -753,7 +751,7 @@ export const conversationRoutes = [
     example: { answer: EXAMPLE_MESSAGES },
     async handle({ runtime, area, caller, params, query }) {
       assertMayRead(runtime, area, caller)
-      const found = await runtime.conversations.messagesFor(area, personOf(caller), params.conversation, pageOf(query))
+      const found = await runtime.conversations.messagesFor(area, personOf(caller), params.conversation, partAsked(query))
       if (!found) throw noSuchConversation(caller, area)
       return messagesOf(found)
     },

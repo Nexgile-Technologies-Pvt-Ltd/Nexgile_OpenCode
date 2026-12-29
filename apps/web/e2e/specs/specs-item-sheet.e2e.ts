@@ -681,6 +681,7 @@ test.describe('a work item beside its list', () => {
     }))
     // The tests of its line come after the item itself
     await expect(page.locator('[data-work-item="SHOP-2"] .item-chip')).toBeVisible()
+    await expect(page.locator('[data-work-item="SHOP-2"] .item-chip[data-waiting]')).toHaveCount(0)
     const onPage = await names(page.locator('[data-work-item="SHOP-2"]'))
     expect(onPage.length).toBeGreaterThan(5)
     const entries = async (at: Locator | Page) => {

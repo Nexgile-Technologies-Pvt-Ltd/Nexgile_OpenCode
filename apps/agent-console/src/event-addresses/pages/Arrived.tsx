@@ -42,7 +42,7 @@ export function Arrived({ area, address, asked, open, mayAct, changes, onTaken }
   useAfter(changes, known.refresh)
   const { arrivals = [], next = null } = known.data ?? {}
   const isSearched = only !== '' || find !== ''
-  const nothing = t(isSearched ? 'addresses.arrived.nothing' : before !== '' ? 'addresses.arrived.noMore' : 'addresses.arrived.none')
+  const nothing = t(before !== '' ? 'addresses.arrived.noMore' : isSearched ? 'addresses.arrived.nothing' : 'addresses.arrived.none')
   return (
     <section aria-labelledby="arrived" className="min-w-0 rounded-lg border bg-paper p-4">
       <h2 id="arrived" tabIndex={-1} className="mb-3 text-title">

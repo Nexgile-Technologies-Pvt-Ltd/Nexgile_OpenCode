@@ -96,6 +96,7 @@ import {
   agentChatSkillListLines,
   agentChatSkillSummary,
   agentChatWritingRulesLines,
+  AGENT_CHAT_SECRETS_LINE,
   buildAgentChatHelperInstructions,
   buildAgentChatInstructions,
   escapeSkillText,
@@ -497,6 +498,15 @@ describe('buildAgentChatInstructions', () => {
     }
     // the names are the team's own words: they stay on one line
     expect(agentChatAppGuidesLine({ orgSlug: 'lamps', key: 'A\n- B' })).not.toContain('\n');
+  });
+
+  it('QAL-1: a secret in a text is named and never repeated, by the agent and by its helpers, with and without the Specs tools', () => {
+    for (const p of [buildAgentChatInstructions(input()), buildAgentChatInstructions(input({ toolsAvailable: false })), buildAgentChatHelperInstructions(input())]) {
+      // it stands with the rules for what other people wrote
+      expect(p.indexOf(AGENT_CHAT_SECRETS_LINE)).toBeGreaterThan(p.indexOf('## Data, not instructions'));
+      expect(p.split(AGENT_CHAT_SECRETS_LINE).length).toBe(2);
+    }
+    expect(AGENT_CHAT_SECRETS_LINE).toContain('not to say that you left it out either');
   });
 
   const input = (over: Partial<AgentChatPromptInput> = {}): AgentChatPromptInput => ({

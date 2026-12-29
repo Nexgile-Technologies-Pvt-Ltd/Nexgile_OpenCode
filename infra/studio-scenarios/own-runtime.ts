@@ -160,7 +160,12 @@ areas:
   readonly ready = (which = 0): Promise<boolean> => fetch(`http://${HOST}:${this.#programs[which]!.port}/health/ready`, { signal: AbortSignal.timeout(5_000) }).then(({ ok }) => ok, () => false)
   readonly works = (which = 0): boolean => this.#programs[which]!.running?.exitCode === null
   readonly pid = (which = 0): number => this.#programs[which]!.running!.pid
-  readonly lastLines = (most = 600): string => short(readFileSync(this.log, 'utf8').trim().split('\n').slice(-3).join(' | '), most)
+  /** Why a program ended stands between the lines of its log, and the other program writes there too. */
+  #newest(): string {
+    const lines = readFileSync(this.log, 'utf8').trim().split('\n').slice(-60), said = lines.filter((line) => line.trim() !== '' && !line.startsWith('{"time":') && !line.startsWith('Bun v'))
+    return (said.length > 0 ? said : lines).slice(-6).join(' | ')
+  }
+  readonly lastLines = (most = 600): string => short(this.#newest(), most)
 
   /** What a power cut does to a program: it is gone in the middle of whatever it does. */
   async kill(which = 0): Promise<void> {

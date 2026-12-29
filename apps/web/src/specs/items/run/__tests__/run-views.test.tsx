@@ -93,7 +93,11 @@ describe('the box in the item', () => {
       expect(text(shown)).toContain('Too many requests. Try again in an hour.')
       expect(shown).not.toContain('data-run-now')
       expect(shown).not.toContain('data-run-end')
+      expect(shown).toContain('data-stage="aiWaits"')
     }
+    expect(text(box(waiting))).toContain('Cowork waits for the AI model')
+    expect(text(box(waiting))).not.toContain('Cowork builds this')
+    expect(text(page(waiting))).toContain('Waits for the AI model')
     expect(text(box(cloudRun({ errorCode: 'ai_failed', errorMessage: null })))).toContain(en('specs.cloudRun.waits.aiFailed'))
     // the bill comes before what follows from it
     const unpaid = text(box(cloudRun({ errorCode: 'ai_failed', errorMessage: '402 Payment Required: add credit to go on.' })))

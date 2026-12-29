@@ -71,6 +71,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
           {data.count > 0 && data.alsoAt !== null && <p className="max-w-prose text-label wrap-anywhere">{t('memories.mine.alsoAt', { service: visible(data.alsoAt) })}</p>}
           {data.count > 0 && <p className="text-label font-medium break-words">{`${t('memories.mine.count', { count: data.count, name: visible(me.name) })} ${t('memories.mine.agents', { count: data.agents })}`}</p>}
           {data.count + data.proposals.length === 0 && data.isSetUp && <Notice>{t('memories.mine.none')}</Notice>}
+          {data.count > 0 && data.entries.length === 0 && <Notice>{t('shell.list.emptyPage')}</Notice>}
           <ul className="space-y-4">
             {data.entries.map((entry) => {
               const params = { area, memory: entry.memory, number: String(entry.number) }

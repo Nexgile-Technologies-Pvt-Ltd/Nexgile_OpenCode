@@ -3,7 +3,7 @@
  * how long they stay, and the holds that keep a case for a legal case. docs/agents/files.md#all-files-of-an-area is the page.
  */
 import { type Deletion, FILE_COLUMNS, type FileLine, filesCsv, type ListedFile, MOST_FILES_DELETED, TIGHT } from '@nexgile/agent-runtime/area-files'
-import { type AreaFilesFilter, getRecordTime, namesOfIds } from '@nexgile/agent-runtime/store'
+import { type AreaFilesFilter, getRecordTime, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
 import { CSV_LANGUAGES } from '@nexgile/agent-runtime/usage'
 import { KIND_WORDS } from '@nexgile/agent-spec/file-kinds'
 import { z } from 'zod'
@@ -204,9 +204,9 @@ export const areaFileRoutes = [
         runtime.log.info('files_listed_as_csv', { area, by: caller.kind === 'nobody' ? null : caller.id })
         return new Response(asBody(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
       }
-      const { files, titles } = await first(runtime, area, query, { after: before && { addedAt: before.at, id: before.id }, limit })
+      const { files: found, titles } = await first(runtime, area, query, { after: before && { addedAt: before.at, id: before.id }, limit: limit + 1 })
+      const { page: files, last } = pageOf(found, limit)
       const [names, open] = await Promise.all([namesFor(runtime, area, files), openTo(runtime, area, caller, files.map(({ id }) => id))])
-      const last = files.length === limit ? files.at(-1) : undefined
       return Response.json(z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }).parse({
         files: files.map((file) => shown(file, whoOf(file, names, titles), titles, open.has(file.id))), next: last ? cursorOf(last.addedAt, last.id) : null, timeZone,
       }))

@@ -33,7 +33,7 @@ export async function closeStudio(request: APIRequestContext, org: StudioOrg): P
  * A group of new parts of Studio (plan #1959, `studio.gaps.<group>`), off by default like Studio. Close what a test opened. With `lib`, no short tour
  * comes to whoever asks: its card would lie on a page that the test is not about. A test of the tours (tours.e2e.ts) wants them.
  */
-export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht' | 'hst' | 'obs' | 'cnx' | 'mdl', on: boolean, { tours = false } = {}): Promise<void> {
+export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht' | 'chn' | 'hst' | 'obs' | 'cnx' | 'mdl', on: boolean, { tours = false } = {}): Promise<void> {
   const key = `studio.gaps.${group}` as const
   await setFlag(key, on ? '--allow-org' : '--remove-allow-org', org.slug)
   const client = platformClient(request)

@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, LEARNING_PLACE_EVENTS, LEARNING_PLACE_KINDS, SKILL_PROPOSAL_HINDERS, SKILL_PROPOSAL_KINDS, type SkillProposal, type SkillProposalSummary, type SkillTry } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import {
-  acceptWords, afterRead, allLines, answerProblemKey, answersThere, canTry, decidedWords, decideProblem, EVENT_KEYS, helpedWords, hinderWords, lineGroups, placeLink, proposalOfSheet, sawWords, scheduleWords, subjectLink, titleOf, TITLE_KEYS, TRY_HINDER_KEYS, waitingOf,
+  acceptWords, afterRead, allLines, answerProblemKey, answersThere, canTry, decidedWords, decideProblem, EVENT_KEYS, helpedWords, hinderWords, lineGroups, placeLink, proposalOfSheet, sawWords, scheduleWords, subjectLink, titleOf, TITLE_KEYS, triedKey, TRY_HINDER_KEYS, waitingOf,
 } from '../proposals-model'
 import { ChangeLines, ProposalCard, type ActsProps } from '../ProposalParts'
 
@@ -210,6 +210,11 @@ describe('a try', () => {
   test('how many answers are there counts those that failed too, and a failed one says why', () => {
     const question = { no: 1, chat: null, question: null }
     expect(answersThere({ questions: [{ ...question, now: answer('done'), changed: answer('failed') }, { ...question, no: 2, now: answer('works'), changed: answer('waits') }] })).toEqual({ there: 2, of: 4 })
+    // answers that cost nothing: nobody entered a price for the model; a try that has none cost nothing indeed
+    const tried = (costUsd: number, startedBy: string | null, state: 'done' | 'failed' = 'done') =>
+      en(triedKey({ costUsd, startedBy, questions: [{ ...question, now: answer(state), changed: answer('failed') }] }), { name: startedBy ?? '', when: 'today', cost: '$0.00' })
+    expect([tried(0, 'Olivia'), tried(0, null)]).toEqual(['Olivia tried it today. What it cost is not known.', 'Tried today. What it cost is not known.'])
+    expect([tried(0, 'Olivia', 'failed'), tried(0.2, null)]).toEqual(['Olivia tried it today. It cost $0.00.', 'Tried today. It cost $0.00.'])
     expect(answerProblemKey(answer('done'))).toBeNull()
     for (const code of [null, 'turn_failed', 'something_new', 'timeout']) expect(en(answerProblemKey(answer('failed', code))!)).not.toContain('specs.')
     for (const key of Object.values(TRY_HINDER_KEYS)) expect(en(key)).not.toBe(key)

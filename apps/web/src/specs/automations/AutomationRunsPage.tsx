@@ -29,7 +29,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationRunsPath, automationsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { firedWords, usdWords } from './model'
+import { firedWords, runCostWords } from './model'
 import { dollars, monthsKept, runsFilterOf, RUNS_OF_KEYS, type RunsFilter } from './overview-model'
 import { RunStatusBadge, TestRunBadge } from './parts'
 
@@ -106,6 +106,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
   const rowOf = ({ run, waits, automation }: Run): RowWords => {
     const fired = firedWords(run, locale, (key) => t(key), t('specs.automations.person.deleted'))
     const when = relativeTime(run.createdAt, now, locale) ?? run.createdAt
+    const cost = runCostWords(run, t('specs.agent.price.costNotKnown'))
     const status = <RunStatusBadge key="status" status={run.status} asks={waits} />
     return {
       id: run.id,
@@ -114,7 +115,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
       symbol: <Zap aria-hidden="true" className="size-4 text-foreground/70" />,
       second: t(fired.key, fired.values),
       chips: run.test ? [status, <TestRunBadge key="test" />] : [status],
-      facts: run.costUsd === null ? [when] : [usdWords(run.costUsd), when],
+      facts: cost === null ? [when] : [cost, when],
       actions: [{ id: 'automation', label: t('specs.automations.runsPage.openAutomation'), icon: Zap, href: automationPath(org.slug, project.key, automation.id) }],
     }
   }

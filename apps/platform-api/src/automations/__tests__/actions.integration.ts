@@ -34,7 +34,7 @@ import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type
 import { planSuggestions } from '../../specs/agent-jobs/block-diff.ts'
 import { registerDocumentJobKinds, writeBlockSuggestions } from '../../specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from '../../specs/agent-jobs/env.ts'
-import { agentJobKind, configureAgentJobs, finishJob, type AgentJobsEnv, type CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
+import { agentJobKind, configureAgentJobs, finishJob, keepJobUsage, type AgentJobsEnv, type CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { agentDayCost } from '../../specs/agent-jobs/limits.ts'
 import { readJob } from '../../specs/agent-jobs/store.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
@@ -848,6 +848,7 @@ describe('Pause all, the kill switch, Resume', () => {
     const queued = await runNow(job.id)
     const agentJobId = (await runRow(running.id)).agentJobId as string
     const cloudRunId = (await runRow(cloudRun.id)).threadRef.cloudRunId as string
+    await w.t.admin`update work_item_runs set spent_usd = 0.4 where id = ${cloudRunId}`
 
     const t0 = Date.now()
     const paused = await call(P.owner, 'POST', `${org()}/automations/pause`, {})
@@ -858,6 +859,10 @@ describe('Pause all, the kill switch, Resume', () => {
     expect(await agentJob(agentJobId)).toMatchObject({ status: 'canceled', errorCode: 'canceled' })
     expect(cloudStops).toContain(cloudRunId)
     expect(((await w.t.admin`select status, error_code as "errorCode" from work_item_runs where id = ${cloudRunId}`) as Array<Record<string, any>>)[0]).toEqual({ status: 'stopped', errorCode: 'thread_stopped' })
+    // QAL: what the work had cost until it was stopped stands at the run
+    expect([(await runRow(cloudRun.id)).costUsd, (await runRow(queued.id)).costUsd]).toEqual([0.4, null])
+    for (const costUsd of [0.05, 0.09]) await keepJobUsage(agentEnv, { id: agentJobId, orgId: A, kind: 'refine' }, { inputTokens: 10, outputTokens: 1, costUsd })
+    expect((await runRow(running.id)).costUsd).toBe(0.05)
     // the queued run's job does nothing; new runs are skipped
     await act(queued.id)
     expect((await runRow(queued.id)).status).toBe('canceled')

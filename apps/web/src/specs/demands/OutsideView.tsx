@@ -10,7 +10,7 @@ import { CHANGE_REQUEST_LIMITS, CONTRACT_SCOPE_MARKS, CONTRACT_SCOPE_TYPES, DEMA
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { FileCheck2 } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -146,12 +146,9 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
   const { t } = useTranslation()
   const id = useId()
   const params = { orgId: org.orgId, projectId: project.id }
-  const scope = useRef<ContractScope | null>(null)
-  const [rows, rowsList] = usePagedList<ContractScopeItem>(`${view} ${type ?? ''}`, async (cursor) => {
-    const page = await client.call('specs.contractScope.list', { params, query: { view, ...(type ? { type } : {}), ...(cursor ? { cursor } : {}) } })
-    scope.current = page
-    return page
-  })
+  const [rows, rowsList] = usePagedList<ContractScopeItem, ContractScope>(`${view} ${type ?? ''}`, async (cursor) =>
+    client.call('specs.contractScope.list', { params, query: { view, ...(type ? { type } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
   const latest = useRef(rowsList)
   latest.current = rowsList
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -176,7 +173,7 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
     setProblem(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- another view shows other rows
   }, [view, type])
-  const at = scope.current
+  const at = useSaidBeside(rows)
   const isOn = useFlag('specs.contract_scope', org.orgId)
   const mayMark = isOn && project.allowed.includes('document.edit')
   const requestsOn = useFlag('specs.change_requests', org.orgId)

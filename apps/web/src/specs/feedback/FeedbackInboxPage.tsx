@@ -325,9 +325,11 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   const read = useRef(0)
   const params = { orgId: org.orgId, projectId: project.id }
 
+  const themesRound = useRef(0)
   const loadThemes = useCallback(() => {
+    const mine = ++themesRound.current
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then(
-      (answer) => setThemes(answer.items),
+      (answer) => { if (mine === themesRound.current) setThemes(answer.items) },
       () => {},
     )
   }, [client, org.orgId, project.id])

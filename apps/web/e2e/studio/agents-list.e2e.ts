@@ -140,6 +140,30 @@ test('more than one page, strange names, a phone, and Studio turned off meanwhil
   await expect(page.getByRole('heading', { level: 1, name: en('web.flags.disabled') })).toBeVisible()
 })
 
+test('a colleague deletes a project whose agents stood on the first page: "Show more" leaves no agent out, and neither does choosing all', async ({ page, org }) => {
+  const client = platformClient(page.request)
+  const gone = await Promise.all(['Aaron', 'Abel'].map((title, n) => makeProject(page.request, org, title, [agent(100 + n, title)])))
+  await makeProject(page.request, org, 'Many', Array.from({ length: 53 }, (_, n) => agent(n)))
+  const wanted = Array.from({ length: 53 }, (_, n) => `Agent ${n}`).toSorted()
+  const remove = (nth: number) => client.call('studio.projects.delete', { params: { orgId: org.id, projectId: gone[nth]!.id } })
+  await openList(page, org)
+  await expect(names(page).first()).toHaveText('Aaron')
+  await expect(rows(page)).toHaveCount(50)
+  await remove(0)
+  await page.locator('[data-agents-more]').click()
+  await expect(rows(page)).toHaveCount(54)
+  expect((await names(page).allInnerTexts()).toSorted()).toEqual(['Abel', ...wanted])
+
+  await setGaps(page.request, org, 'lib', true)
+  await openRegistry(page, org)
+  await expect(registryNames(page).first()).toHaveText('Abel')
+  await page.locator('[data-choose-all]').check()
+  await remove(1)
+  await page.locator('[data-choose-rest]').click()
+  await expect(page.locator('[data-chosen="53"]')).toBeVisible()
+  expect((await registryNames(page).allInnerTexts()).toSorted()).toEqual(wanted)
+})
+
 test('without the switch nothing of the new page is there, and with it the old address goes on working', async ({ page, org }) => {
   const project = await makeProject(page.request, org, 'Orders', [agentFile('finder', 'Order finder', { tools: ['read:find-order'], description: 'Finds an order.' }), agentFile('writer', 'Letter writer')])
   await openList(page, org, '?search=order&does=looks&stage=draft')

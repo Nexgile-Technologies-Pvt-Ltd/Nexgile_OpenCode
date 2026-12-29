@@ -88,7 +88,9 @@ const whenItGoesWrong: Scenario[] = [
   row('PAG-205', 'Security', 'P0', 'Somebody who may only look opens every page', 'As a viewer, open each page and each view.', 'Every page opens. No button to save, delete or publish is there.', async () => {
     const id = await example()
     return `${await each([...PATHS, ...viewsOf(id)], opens(viewer, {}, async (window) => {
-      const buttons = await window.page.locator('main').getByRole('button', { name: /^(?:save|delete|publish|new project|connect|ask for)/i }).filter({ visible: true }).allInnerTexts()
+      const all = await window.page.locator('main').getByRole('button', { name: /^(?:save|delete|publish|new project|connect|ask for)/i }).filter({ visible: true }).allInnerTexts()
+      // whoever may read may take along what they read, and may ask for more
+      const buttons = all.filter((name) => !['Save as CSV', 'Save the project as a file', 'Ask for the role Editor'].includes(name.trim()))
       return buttons.length > 0 ? `a viewer has the buttons ${buttons.join(', ')}` : wrongWith(window)
     }))} pages`
   }),

@@ -16,7 +16,7 @@ export {
   COMPUTER_KEYS, COMPUTER_REASONS, type ComputerAct, type ComputerAnswer, type ComputerAsk, type ComputerAsks, type ComputerCall, type ComputerHand, type ComputerKey, type ComputerOpened, type ComputerPage, type ComputerPlace, type ComputerReason,
   type Computers, type ComputerSaid, type ComputerSight, type ComputerYes,
 } from './computers.ts'
-export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
+export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StandsFor, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
 export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
 export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'

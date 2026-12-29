@@ -1,9 +1,11 @@
 /** What an operator sees of the engine: runs that hang, and why. */
-import { ENGINE_SCHEMA, LIBRARY_SCHEMA, PUT_ASIDE, type EngineTables } from './tables.ts'
+import { ENGINE_SCHEMA, LIBRARY_SCHEMA, PUT_ASIDE, STANDS, STANDS_FOR, type EngineTables } from './tables.ts'
 
 export type RunTrouble =
-  /** No living worker knows the program of the run: a newer or an older version of the Runtime has to run. */
+  /** No living worker knows the program of the run, or none can read its release: a newer or an older version of the Runtime has to run. */
   | 'program_missing'
+  /** The release of the run cannot be opened: its files are gone or are not the ones that were installed. */
+  | 'release_missing'
   /** Nobody holds the run. Another worker takes it soon; when this stays, no worker is there. */
   | 'no_worker'
   /** A step failed, or what it needs is away, and it is tried again. */
@@ -56,7 +58,7 @@ export async function readOpenRuns(tables: EngineTables, options: { limit: numbe
                                                  'slow', t.ended_at is null and t.started_at < now() - make_interval(secs => $1)) order by t.started_at)
                  from ${ENGINE_SCHEMA}.steps t where t.run_id = s.workflow_uuid and not t.done) as steps,
               (select json_agg(json_build_object('signal', w.signal_name, 'until', w.until, 'since', w.opened_at) order by w.opened_at)
-                 from ${ENGINE_SCHEMA}.waits w where w.run_id = s.workflow_uuid and w.outcome is null) as waits
+                 from ${ENGINE_SCHEMA}.waits w where w.run_id = s.workflow_uuid and w.outcome is null and w.wait_key <> '${STANDS}') as waits
          from ${LIBRARY_SCHEMA}.workflow_status s
         -- in two parts, because the library has an index for each, and none for the three together: with those that are over, this is most of the table
         where s.status in ('PENDING', 'ENQUEUED') or s.status = 'DELAYED'
@@ -80,6 +82,8 @@ export async function readOpenRuns(tables: EngineTables, options: { limit: numbe
 
 function trouble(row: OpenRow): RunTrouble | null {
   if (!row.program_known) return 'program_missing'
+  if (row.steps?.some((s) => s.step === STANDS_FOR.version)) return 'program_missing'
+  if (row.steps?.some((s) => s.step === STANDS_FOR.release)) return 'release_missing'
   if (!row.held) return 'no_worker'
   if (row.steps?.some((s) => s.failures > 0)) return 'step_fails'
   return row.steps?.some((s) => s.slow) ? 'step_is_slow' : null

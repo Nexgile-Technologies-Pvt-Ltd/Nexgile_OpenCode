@@ -214,6 +214,9 @@ describe('which pages', () => {
     const changed = await w.sources.set(AREA, OLGA, BASE, id, { depth: 4, take: ['/guides/*'], leave: ['/guides/list-*', '/guides/4/'] }, { seen })
     expect(changed.open).toMatchObject({ number: 2, askedBy: { kind: 'person', id: 'olga' } })
     expect(await refused(w.sources.set(AREA, OLGA, BASE, id, { depth: 2 }, { seen }))).toEqual(['changed', expect.stringContaining('Somebody else has changed this source')])
+    expect(await refused(w.sources.set(AREA, OLGA, BASE, id, { title: 'Another name' }, { seen }))).toEqual(['changed', expect.stringContaining('Somebody else has changed this source')])
+    // the same request once more, because its answer got lost, is done already: no other reading begins
+    expect(await w.sources.set(AREA, OLGA, BASE, id, { depth: 4, take: ['/guides/*'], leave: ['/guides/list-*', '/guides/4/'] }, { seen })).toEqual(changed)
     await w.round()
     // the first page is there for its links only
     expect(await w.documents()).toEqual(['/guides/'])

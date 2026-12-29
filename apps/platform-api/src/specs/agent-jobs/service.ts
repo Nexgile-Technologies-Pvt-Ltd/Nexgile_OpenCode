@@ -23,7 +23,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelWord, type ModelWork } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobTools, SpecAgentSource } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobStop, SpecAgentJobTools, SpecAgentSource } from '@nexgile/spec-model'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -710,19 +710,53 @@ export async function cancelAgentJobWith(env: AgentJobsEnv, tx: OrgTx, jobId: st
   return { job: row, stopped: true }
 }
 
+/** What a runner says a turn used, with nothing in it that is no number. */
+export const turnUsage = (u: SpecAgentJobResult['usage']): NonNullable<FinishInput['usage']> => ({
+  ...(typeof u.model === 'string' && u.model ? { model: u.model } : {}),
+  inputTokens: Number.isFinite(u.inputTokens) ? u.inputTokens : 0,
+  outputTokens: Number.isFinite(u.outputTokens) ? u.outputTokens : 0,
+  costUsd: Number.isFinite(u.costUsd) ? u.costUsd : 0,
+})
+
 /**
- * Tells the job's runner to stop its turn (`specs:cancelAgentJob`), without waking a stopped runner. Best effort: a
- * runner that cannot be reached has no turn running for long (the turn's own timeout stops it).
+ * What the turn of a job cost that was stopped before its answer came: the money is spent, so the job says it, and the automation's run that
+ * it worked for, and it counts in the day (`agentDayCost`) and in the automation's month. Once for a job, and never over what its answer said.
  */
-export async function stopRunnerJob(env: AgentJobsEnv, job: Pick<AgentJobRow, 'id' | 'orgId' | 'workspaceId' | 'requestedBy' | 'automationId'>, runnerWorkspaceId: string | null): Promise<boolean> {
+export async function keepJobUsage(env: AgentJobsEnv, job: Pick<AgentJobRow, 'id' | 'orgId' | 'kind'>, usage: NonNullable<FinishInput['usage']>): Promise<void> {
+  try {
+    const rows = await env.db.withOrg(
+      job.orgId,
+      (tx) => tx.named('specs.agent_jobs.keep_usage')<{ costUsd: number; hasEnded: boolean }>`
+        with kept as (update agent_jobs set model = coalesce(model, ${cutCode(usage.model, 200)}), input_tokens = ${Math.max(0, Math.round(usage.inputTokens))}::int,
+            output_tokens = ${Math.max(0, Math.round(usage.outputTokens))}::int, cost_usd = ${roundUsd(Math.max(0, usage.costUsd))}::numeric
+          where id = ${job.id} and org_id = ${tx.orgId} and cost_usd is null
+          returning cost_usd, finished_at, automation_id),
+        run as (update automation_runs r set cost_usd = k.cost_usd from kept k
+          where r.org_id = ${tx.orgId} and r.automation_id = k.automation_id and r.agent_job_id = ${job.id} and r.finished_at is not null and r.cost_usd is null)
+        select cost_usd::float8 as "costUsd", finished_at is not null as "hasEnded" from kept`,
+      { name: 'specs.agent_jobs.keep_usage' },
+    )
+    // one that has not ended is observed with its cost when it does
+    if (rows[0]?.hasEnded) env.metrics.cost.observe({ kind: job.kind }, rows[0].costUsd)
+  } catch (err) {
+    env.logger.warn('Agent job: what a stopped turn cost could not be written down', { event: 'specs.agent_job.usage_lost', job_id: job.id, org_id: job.orgId, cost_usd: usage.costUsd, error: err instanceof Error ? err.name : 'error' })
+  }
+}
+
+/**
+ * Tells the job's runner to stop its turn (`specs:cancelAgentJob`), without waking a stopped runner, and keeps what the turn had cost. Best
+ * effort: a runner that cannot be reached has no turn running for long (the turn's own timeout stops it).
+ */
+export async function stopRunnerJob(env: AgentJobsEnv, job: Pick<AgentJobRow, 'id' | 'orgId' | 'kind' | 'workspaceId' | 'requestedBy' | 'automationId'>, runnerWorkspaceId: string | null): Promise<boolean> {
   if (!job.workspaceId || !runnerWorkspaceId) return false
   try {
-    const answer = await env.runnerCalls.callRunner<{ stopped?: boolean }>({ orgId: job.orgId, workspaceId: job.workspaceId }, 'specs:cancelAgentJob', [runnerWorkspaceId, job.id], {
+    const answer = await env.runnerCalls.callRunner<Partial<SpecAgentJobStop> | null>({ orgId: job.orgId, workspaceId: job.workspaceId }, 'specs:cancelAgentJob', [runnerWorkspaceId, job.id], {
       service: 'specs-agent',
       actingFor: actingForOf(job),
       wake: false,
       timeoutMs: 10_000,
     })
+    if (answer?.usage && typeof answer.usage === 'object') await keepJobUsage(env, job, turnUsage(answer.usage))
     return answer?.stopped === true
   } catch (err) {
     env.logger.info('Agent job: the runner was not told to stop', { event: 'specs.agent_job.cancel_unsent', job_id: job.id, org_id: job.orgId, reason: (err as { reason?: string }).reason ?? 'error' })

@@ -23,7 +23,7 @@ import { createContract, deleteContract } from '../../contracts/store.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
-import { retryMs } from '../events.ts'
+import { ProjectEventStreams, retryMs } from '../events.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
 import { compactDocument, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
@@ -1103,6 +1103,121 @@ describe('the project event stream (M3)', () => {
     await tick(100)
     expect(r.events.map((e) => e.id)).toEqual(expected)
     await r.close()
+  })
+
+  test('?readMs=: a new stream begins with what changed since the page began to read, and with nothing older', async () => {
+    const doc = docs[10]!
+    await serverLine(doc.id, 'A line that the page has read.')
+    const older = await newestActivity()
+    // the clock of the rows is the database's: this one was written a minute ago
+    await w.t.admin`update spec_activity set at = now() - interval '61 seconds' where project_id = ${projectId} and id <= ${older}::bigint and at > now() - interval '61 seconds'`
+    await serverLine(doc.id, 'A line from while the page was loading.')
+    const expected = (await activityAfter(older)).map((r) => r.id)
+    expect(expected.length).toBeGreaterThanOrEqual(1)
+
+    /** Of the documents: what has no row of its own is another test's. */
+    const heard = (...streams: EventStream[]) => streams.map((s) => s.events.filter((e) => e.type === 'document.changed').map((e) => e.id))
+    const said = await openEvents(P.viewer, { query: '?readMs=2000' })
+    const longest = await openEvents(P.viewer, { query: '?readMs=60000' })
+    const silent = await openEvents(P.editor)
+    const zero = await openEvents(P.editor, { query: '?readMs=0' })
+    await until(() => heard(said, longest).every((ids) => ids.length >= expected.length), 'what changed in between', 3000)
+    await until(() => silent.text.includes(': connected') && zero.text.includes(': connected'), 'the others connected')
+    await tick(200)
+    expect(heard(said, longest, silent, zero)).toEqual([expected, expected, [], []])
+
+    // from here on each of them hears the same, once
+    await serverLine(doc.id, 'A line for everybody.')
+    const all = (await activityAfter(older)).map((r) => r.id)
+    const next = all.slice(expected.length)
+    await until(() => heard(said)[0]!.length >= all.length && heard(silent)[0]!.length >= next.length, 'the next change', 3000)
+    await tick(100)
+    expect(heard(said, longest, silent, zero)).toEqual([all, all, next, next])
+
+    // with an event to go on from, that one counts
+    const resumed = await openEvents(P.commenter, { query: `?lastEventId=${all.at(-1)}&readMs=60000` })
+    await until(() => resumed.text.includes(': connected'), 'connected')
+    await tick(200)
+    expect(resumed.events).toEqual([])
+    for (const s of [said, longest, silent, zero, resumed]) await s.close()
+  })
+
+  test('?readMs=: a change that commits after the stream has opened is sent once, whenever it began', async () => {
+    const wrote = Promise.withResolvers<string>()
+    const gate = Promise.withResolvers<void>()
+    const done = w.t.db.withOrg(A, async (tx) => {
+      wrote.resolve((await recordSpecsEvent(tx, sctx, { projectId, ...ownerActor, actorUserId: ownerActor.userId, verb: 'specs.document.changed', objectType: 'spec_document', objectId: docs[0]!.id, data: { project_id: projectId, revision: 1, size_bytes: 1, previous_size_bytes: 1 } })).id)
+      await gate.promise
+    })
+    done.catch(wrote.reject)
+    const id = await wrote.promise
+    const s = await openEvents(P.viewer, { query: '?readMs=2000' })
+    await until(() => s.text.includes(': connected'), 'connected')
+    gate.resolve()
+    await done
+    await until(() => s.events.some((e) => e.id === id), 'the change that was still being written', 3000)
+    await tick(200)
+    expect(s.events.filter((e) => e.id === id)).toHaveLength(1)
+    await s.close()
+  })
+
+  test('?readMs=: what has no row is told to a stream that opens a moment later, and only to whom it belongs', async () => {
+    const own = (s: EventStream) => s.text.split('\n\n').filter((m) => m.startsWith('event: agents-at-work\n')).length
+    const files = (s: EventStream) => s.events.filter((e) => e.type === 'knowledge_file.changed').length
+    const told = (...streams: EventStream[]) => streams.map((s) => [own(s), files(s)])
+    // the instance listens, and what other tests told is long ago
+    const first = await openEvents(P.editor)
+    await until(() => first.text.includes(': connected'), 'connected')
+    await tick(2_200)
+    const before = await openEvents(P.editor, { query: '?readMs=2000' })
+    await tick(200)
+    expect(told(before)).toEqual([[0, 0]])
+
+    await w.t.admin`select pg_notify('agents_at_work', ${`${projectId}:${P.viewer.userId}`})`
+    await w.t.db.withOrg(A, (tx) => tellKnowledgeChanged(tx, projectId))
+    await until(() => files(before) === 1, 'the open stream')
+    const viewer = await openEvents(P.viewer, { query: '?readMs=2000' })
+    const commenter = await openEvents(P.commenter, { query: '?readMs=2000' })
+    const silent = await openEvents(P.commenter)
+    await until(() => files(viewer) === 1 && files(commenter) === 1, 'the hint of a moment ago', 1_500)
+    await until(() => silent.text.includes(': connected'), 'connected')
+    await tick(200)
+    expect(told(viewer, commenter, silent)).toEqual([[1, 1], [0, 1], [0, 0]])
+
+    await w.t.admin`select pg_notify('agents_at_work', ${projectId})`
+    await until(() => own(before) === 1, 'the open stream')
+    const later = await openEvents(P.commenter, { query: '?readMs=2000' })
+    await until(() => own(later) === 1, 'the agents of a moment ago', 1_500)
+    for (const s of [first, before, viewer, commenter, silent, later]) await s.close()
+  }, 15_000)
+
+  test('?readMs=: an instance that has only just begun to listen says what it cannot know', async () => {
+    const streams = new ProjectEventStreams({ db: w.t.db, logger: app.deps.logger })
+    const read = async (input: { readMs?: number }) => {
+      const stream = await w.t.db.withOrg(A, (tx) => streams.open(tx, { projectId, userId: P.viewer.userId, after: null, ...input }))
+      const reader = stream.getReader()
+      const s = { text: '' }
+      void (async () => {
+        for (let part = await reader.read(); !part.done; part = await reader.read()) s.text += new TextDecoder().decode(part.value)
+      })()
+      return s
+    }
+    try {
+      const silent = await read({})
+      const said = await read({ readMs: 60_000 })
+      await until(() => ['event: agents-at-work', 'knowledge_file.changed', 'feedback_item.changed'].every((one) => said.text.includes(one)), 'everything that may have come')
+      await tick(200)
+      expect(silent.text).toBe('retry: 3000\n: connected\n\n')
+    } finally {
+      await streams.close()
+    }
+  })
+
+  test('?readMs= is a whole number of at most a minute', async () => {
+    for (const readMs of ['-1', '1.5', '60001', 'x']) {
+      const r = await openEvents(P.viewer, { query: `?readMs=${readMs}` })
+      expect([readMs, r.status]).toEqual([readMs, 400])
+    }
   })
 
   test('two changes at the same moment: the one with the lower id, which commits last, still reaches every stream, once', async () => {

@@ -2,6 +2,7 @@
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -24,6 +25,7 @@ export function RoleTimes({ area }: { area: AreaOfMe }) {
   const named = useAnswer('people.roles', { params: { area: area.id } }).data?.roles.map(({ role }) => role) ?? RUNTIME_ROLES
   const { data } = known
   const go = (to: Partial<AskedTimes>): void => address.go(pathToTimes(area.id, to))
+  const nothing = nothingOn(t, asked.after, t('access.times.nothing'))
   return (
     <Page
       title={t('access.times')}
@@ -44,7 +46,7 @@ export function RoleTimes({ area }: { area: AreaOfMe }) {
         <ListForm
           values={{ search: asked.search, role: asked.role, day: asked.day }}
           from={asked.after}
-          found={data ? { count: data.times.length, hasMore: data.next !== null, nothing: t('access.times.nothing') } : null}
+          found={data ? { count: data.times.length, hasMore: data.next !== null, nothing } : null}
           send={t('runs.list.find')}
           onSend={(to) => go(to)}
         >
@@ -65,7 +67,7 @@ export function RoleTimes({ area }: { area: AreaOfMe }) {
             <input name="day" type="date" className={FIELD} />
           </ListField>
         </ListForm>
-        {data && (data.times.length === 0 ? <Notice>{t('access.times.nothing')}</Notice> : <TimesTable times={data.times} timeZone={data.timeZone} />)}
+        {data && (data.times.length === 0 ? <Notice>{nothing}</Notice> : <TimesTable times={data.times} timeZone={data.timeZone} />)}
         <ListPages
           label={t('access.times.pages')}
           back={asked.after ? { text: t('inbox.list.first'), go: () => go({ ...asked, after: '' }) } : null}

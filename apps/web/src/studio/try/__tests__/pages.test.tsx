@@ -50,6 +50,18 @@ describe('the start', () => {
     expect(page.match(/checked=""/g)).toHaveLength(1)
     expect(page).not.toContain('data-not-ready')
   })
+  test('begins in the area of the last try, and in the first one when nobody tried anything or that area is gone', () => {
+    const [area] = runtime().areas
+    const runtimes = { runtimes: [runtime({ areas: [{ ...area!, id: 'support' }, area!] })], limit: 5, ours: null }
+    const chosen = (more: Partial<ComponentProps<typeof StartForm>>) => /<option[^>]*selected=""[^>]*>(Berlin[^<]*)</.exec(show({ runtimes, ...more }))?.[1]
+    const last = tried(DONE)
+    expect(chosen({})).toBe('Berlin, area support')
+    expect(chosen({ last })).toBe('Berlin, area try-out')
+    expect(chosen({ last: { ...last, area: 'gone' } })).toBe('Berlin, area support')
+    expect(chosen({ last: { ...last, runtime: { ...last.runtime, id: IDS.created } } })).toBe('Berlin, area support')
+    // "Again" stays where that try was, wherever the last one ran
+    expect(chosen({ last, before: before({ one: { ...last, area: 'support' } }) })).toBe('Berlin, area support')
+  })
   test('without a Runtime: what to do, for somebody who may connect one and for somebody who may not', () => {
     const none = { runtimes: [], limit: 5, ours: null }
     expect(words(show({ runtimes: none }))).toContain('Connect one first.')

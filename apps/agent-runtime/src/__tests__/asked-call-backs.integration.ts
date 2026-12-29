@@ -239,6 +239,13 @@ describe('an address', () => {
     expect(await rest('GET', '/mine')).toEqual([200, mine])
     const [status, second] = await rest('POST', '', { url: at('two') })
     expect([status, second]).toEqual([200, { id: expect.any(String), taskId: task.id, url: at('two') }])
+    // the same once more, because its answer got lost, is the same one: otherwise each change would be told twice
+    expect(await rest('POST', '', { url: at('two') })).toEqual([200, second])
+    // with another thing to be known by it is another one
+    const [, known] = await rest('POST', '', { url: at('two'), token: 'made-up-token' })
+    expect((known as any).id).not.toBe((second as any).id)
+    expect(await rest('POST', '', { url: at('two'), token: 'made-up-token' })).toEqual([200, known])
+    expect(await rest('DELETE', `/${(known as any).id}`)).toEqual([200, {}])
     // the task that stands in the address counts, whatever the body says
     const elsewhere = (await begin('waits', { url: at() })).result.task.id
     const [, said] = await rest('POST', '', { id: 'said', taskId: elsewhere, url: at('two') })

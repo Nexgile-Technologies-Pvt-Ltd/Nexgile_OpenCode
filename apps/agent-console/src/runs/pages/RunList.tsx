@@ -3,6 +3,7 @@ import type { TextKey } from '../../i18n/index.ts'
 import { maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -47,7 +48,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
   const runs = known.data?.runs ?? []
   const seesAll = seesAllRuns(area.roles)
   const times = useTimes(runs.at(-1)?.createdAt, runs[0]?.createdAt)
-  const nothing = t(search || state || ended || before ? 'runs.list.nothing' : seesAll ? 'runs.list.empty' : 'runs.list.empty.own')
+  const nothing = nothingOn(t, before, t(search || state || ended ? 'runs.list.nothing' : seesAll ? 'runs.list.empty' : 'runs.list.empty.own'))
   const go = (query: Record<string, string>): void => {
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(areaPath(area.id, 'runs') + (text && `?${text}`))

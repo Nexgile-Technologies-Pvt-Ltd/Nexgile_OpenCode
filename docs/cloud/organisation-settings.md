@@ -262,7 +262,9 @@ and when the monthly limits reset. Owners and admins also see:
 - **Usage**: one row per meter, for this period or the previous one, with what was used, the limit and a bar with the
   percent. From 80% the row says "Over 80%"; at 100% it says "Limit reached" (PLT-11 warns at the same two levels, and
   a refused action names the limit it reached). Units follow the meter: runner time in hours and minutes, AI cost in
-  US dollars marked "(estimate)", storage in MB or GB (1 GB is 1,024 MB), counts as numbers.
+  US dollars marked "(estimate)", storage in MB or GB (1 GB is 1,024 MB), counts as numbers. Models that nobody entered a
+  price for ([organisation-ai.md](organisation-ai.md#the-models-of-a-server-of-your-own)) are named under the AI cost, which
+  does not hold what they did; when there was nothing else, it is "Not known".
 - **Day by day**: a meter, a range of days (UTC, at most 400) and a split (workspace, member, runner size or model),
   as a bar chart of the day totals and a table, newest day first (the first 500 rows; the export has all).
 - **Export CSV** downloads `usage-<organisation>-<from>-<to>.csv` with every meter for those days; its first line is

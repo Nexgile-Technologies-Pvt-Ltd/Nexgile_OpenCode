@@ -314,6 +314,7 @@ Each of the project agent's tools has a setting:
   or its automation deleted, every tool answers why it cannot be used.
 - The run ends with the agent's answer: **Succeeded** with the answer's cost, **Failed** with its reason (for example
   the cost limit), or **Canceled**. Pause all, the kill switch and deleting the automation cancel the answer.
+  What a run had cost until it was stopped stands at the run and counts in the automation's month.
 - An answer has up to 15 minutes, because nobody waits for it (a question in Ask the agent has 3).
 - The run's cost limit covers all of its answers (below). The organisation's agent cost for the day and Ask the
   agent's kill switch (`specs.agent_chat`) apply as for a person's question; the person's own questions per day do not
@@ -859,6 +860,12 @@ with all that they may cost. Once less than a tenth of a run's limit is left, th
 used up its cost limit for this month…") until the first day of the next month, or until somebody raises the limit. The
 automation stays on, and such a skipped run is not counted as a refusal. An automation with no such limit is held only by
 its limits of a run and of a day and by your organisation's.
+
+**A model without a price.** Where nobody entered a price for the model of a server of your own
+([The models of a server of your own](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own)), what a run costs is not known, and no
+limit in dollars stops it. The settings of the automation and the question before a line is switched on say so beside the amounts, no estimate
+is given, and a run that ended well says "Not known" where its cost would stand. The figures of the month say of how many runs the cost is
+not known.
 
 ## The loop guard
 

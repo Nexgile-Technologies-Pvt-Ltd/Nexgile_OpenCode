@@ -1,13 +1,20 @@
 /**
- * What a page loses with a contrast theme of the system (Windows; `forced-colors: active`). The browser then draws with the few colours that
- * the person chose and leaves out backgrounds and shadows (`packages/ui/src/styles/forced-colors.css` says it another way):
+ * For browser tests: what a page of the web app or of the Console loses with a contrast theme of the system (Windows; `forced-colors: active`).
+ * The browser then draws with the few colours that the person chose and leaves out backgrounds and shadows (`src/styles/forced-colors.css` says it
+ * another way):
  *
  * - A mark that is only a colour, such as a bar, a dot or the thumb of a switch, is still there.
  * - What is chosen, pressed or switched on looks chosen, and its words can be read.
  * - Signs and lines of a picture (SVG) stand out from what is behind them.
  * - Tab shows at every stop where the focus is.
  */
-import type { Page } from '@playwright/test'
+
+/** What is needed of Playwright's `Page`, which this package does not depend on. */
+interface Page {
+  evaluate<T>(run: () => T): Promise<T>
+  emulateMedia(options: { forcedColors: 'active' | null }): Promise<void>
+  keyboard: { press(key: string): Promise<void> }
+}
 
 /** `stops`: so many presses of Tab are looked at, from the page on; the bars around it are the same everywhere. None for what a press of Tab closes. */
 export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promise<string[]> {
@@ -115,7 +122,7 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
       return all
     })
     if (stops === 0) return [...new Set(lost)]
-    await page.evaluate(() => document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true }))
+    await page.evaluate(() => document.querySelector<HTMLElement>('#main, main')?.focus({ preventScroll: true }))
     for (let stop = 0; stop < stops; stop++) {
       await page.keyboard.press('Tab')
       const now = await page.evaluate(() => {

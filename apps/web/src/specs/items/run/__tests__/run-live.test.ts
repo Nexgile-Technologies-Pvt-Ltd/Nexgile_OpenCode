@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CLOUD_RUN_POLL_MS } from '../../cloud-run-model'
 import { RUN_OVER_POLL_MS, RUN_STEPS_POLL_MS } from '../run-model'
-import { AnswerOrder, keepReading, readAgainAfter, type Seen } from '../run-live'
+import { keepReading, readAgainAfter, type Seen } from '../run-live'
 import type { LabelStart } from '@nexgile/platform-client'
 import { before, cloudRun, finishedRun, labelStart, NOW, PR_URL, RUN_ID, step } from './fixtures'
 
@@ -49,22 +49,6 @@ describe('when a run is read again', () => {
     expect(readAgainAfter(cloudRun(), NOW, start({}))).toBe(RUN_STEPS_POLL_MS)
     expect(readAgainAfter(cloudRun(), NOW, start({ state: 'running', runId: RUN_ID }))).toBe(RUN_STEPS_POLL_MS)
     for (const state of ['refused', 'withdrawn', 'ended'] as const) expect(readAgainAfter(null, NOW, start({ state }))).toBeNull()
-  })
-})
-
-describe('the order of the answers', () => {
-  test('an answer to a question that was asked before one that is answered does not count', () => {
-    const order = new AnswerOrder()
-    const slowRead = order.ask()
-    const stop = order.ask()
-    expect(stop()).toBe(true)
-    expect(slowRead()).toBe(false)
-    expect(order.ask()()).toBe(true)
-  })
-  test('answers that come in turn all count', () => {
-    const order = new AnswerOrder()
-    const [first, second] = [order.ask(), order.ask()]
-    expect([first(), second()]).toEqual([true, true])
   })
 })
 

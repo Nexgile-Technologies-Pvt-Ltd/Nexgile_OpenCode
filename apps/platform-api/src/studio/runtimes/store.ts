@@ -3,7 +3,7 @@
  * link-service.ts and service.ts. Every function runs in the caller's organisation transaction.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
-import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay, takesOrder } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay, takesOrder, writingModels } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS as L, type StudioKeptBack, type StudioTestRuntime, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
 import { textList } from '../lists.ts'
 import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '../units/store.ts'
@@ -75,7 +75,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     // One by one: what else a Runtime says of an area is not for everybody (its databases, tables/places.ts), and a new field of the message would break the page
     areas: said?.areas.map((area) => ({
       id: area.id, isTest: area.isTest, open: area.open, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)),
-      models: area.models ?? [], files: area.files ?? false, chat: area.chat ?? false, code: area.code ?? 'not_here',
+      models: writingModels(area.models ?? []), files: area.files ?? false, chat: area.chat ?? false, code: area.code ?? 'not_here',
       pins: area.isTest && (r.link ?? 0) >= LINK_OF_PINS, texts: area.isTest && looksAtTexts(r),
     })) ?? [],
     ...(r.isTrial && { isTrial: true as const }),

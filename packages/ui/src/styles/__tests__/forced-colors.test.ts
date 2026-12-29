@@ -24,7 +24,7 @@ test('every token that it sets is one of tokens.css, and every colour is one of 
   const set = [...css.matchAll(/^\s*(--[a-z-]+):\s*([^;]+);/gm)]
   expect(set.length).toBeGreaterThan(20)
   expect(set.filter(([, name]) => !tokens.has(name!)).map(([, name]) => name)).toEqual([])
-  const SYSTEM = /^(Canvas|CanvasText|LinkText|GrayText|ButtonText|ButtonFace|Highlight|HighlightText|transparent)$/
+  const SYSTEM = /^(Canvas|CanvasText|LinkText|GrayText|ButtonText|ButtonFace|Highlight|HighlightText|transparent)( !important)?$/
   const colors = [...css.matchAll(/(?:^|[\s;{])(?:--[a-z-]+|(?:background|border|outline)?-?color|background|(?:border|outline):[^;]*solid)\s*:?\s*([^;:{}]+);/gm)].map(([, value]) => value!.trim())
   expect(colors.length).toBeGreaterThan(40)
   expect(colors.filter((value) => !SYSTEM.test(value))).toEqual([])

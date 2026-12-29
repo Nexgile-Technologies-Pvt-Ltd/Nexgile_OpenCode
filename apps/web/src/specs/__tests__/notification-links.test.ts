@@ -30,6 +30,22 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
   })
 
+  test('a decided suggestion opens the document with it, which is not in the text any more; a wrong id, or one of another notice, the document', () => {
+    const suggestionId = '0195D8A4-6c1e-7a00-8000-0000000000b2'
+    const at = `?suggestion=${suggestionId.toLowerCase()}`
+    const home = '/o/acme-dev/specs/NEX'
+    expect(link('specs.suggestion.decided', { ...FULL, suggestionId })).toBe(`${home}/s/dark-mode-toggle/requirements${at}`)
+    expect(link('specs.suggestion.decided', { ...FULL, specSlug: null, documentKind: 'feature', docName: 'returns', suggestionId })).toBe(`${home}/features/returns${at}`)
+    const documentId = '0195d8a4-6c1e-7a00-8000-0000000000f9'
+    expect(link('specs.suggestion.decided', { ...FULL, documentKind: 'contract', documentId, suggestionId })).toBe(`${home}/s/dark-mode-toggle/contract/${documentId}${at}`)
+    expect(link('specs.suggestion.decided', { ...FULL, documentKind: 'knowledge', documentId, suggestionId })).toBe(`/o/acme-dev/specs/knowledge/${documentId}${at}`)
+    // no document to open it in
+    expect(link('specs.suggestion.decided', { ...FULL, specSlug: null, documentKind: 'feature', suggestionId })).toBe(home)
+    for (const wrong of ['../x', '', null, 7]) expect(link('specs.suggestion.decided', { ...FULL, suggestionId: wrong })).toBe(`${home}/s/dark-mode-toggle/requirements`)
+    // the first of those that came may be decided long ago: the page opens at one that waits
+    expect(link('specs.suggestion.proposed', { ...FULL, suggestionId })).toBe(`${home}/s/dark-mode-toggle/requirements`)
+  })
+
   test('#1284: a document of the project itself opens on its own page, a comment with its thread', () => {
     const doc = { ...FULL, specSlug: null, docName: 'returns' }
     expect(link('specs.comment.mentioned', { ...doc, documentKind: 'feature' })).toBe('/o/acme-dev/specs/NEX/features/returns?thread=c0ffee-1')

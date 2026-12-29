@@ -9,6 +9,7 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -70,7 +71,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const times = timesIn(language, timeZone, runs.at(-1)?.createdAt ?? now, runs[0]?.createdAt ?? now)
   const found = numbers.data
   const count = found && (found.runs === found.of ? t('runs.find.count', { count: found.runs }) : t('runs.find.countOf', { count: found.runs, of: found.of }))
-  useHeard(() => (list.data && count !== undefined ? (runs.length === 0 ? t('runs.find.nothing') : count) : null), { when: JSON.stringify([filter, before]) })
+  useHeard(() => (list.data && count !== undefined ? (runs.length === 0 ? nothingOn(t, before, t('runs.find.nothing')) : count) : null), { when: JSON.stringify([filter, before]) })
   const pressedPath = ({ from: first, to: end, isBad }: Pressed): string => pathOf(withFields(withTime(filter, { from: first, to: end }), isBad ? { state: BAD } : {}))
   const isEmpty = found?.hasRuns === false
   const isBeside = useIsWide(BESIDE)
@@ -144,6 +145,8 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           )}
           {runs.length > 0 ? (
             <RunRows area={area.id} runs={runs} times={times} compared={compared} onCompared={setCompared} />
+          ) : before ? (
+            <Notice title={t('shell.list.emptyPage')} />
           ) : isEmpty ? (
             <Notice title={t(seesAll ? 'runs.list.empty' : 'runs.list.empty.own')}>
               <p>{t('runs.find.first')}</p>

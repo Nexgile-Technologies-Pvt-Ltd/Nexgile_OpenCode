@@ -217,6 +217,9 @@ describe('A reading', () => {
     expect(await code(w.facts.setMap(AREA, ROBOT, base, { kinds: map.kinds, links: map.links, trusted: [], version: 1 }))).toBe('person_only')
     expect(await code(w.facts.setMap(AREA, ROBOT, base, { kinds: map.kinds, links: map.links, trusted: ['hand'], version: 1 }))).toBe('done')
     expect(await code(w.facts.setMap(AREA, OLGA, base, { kinds: map.kinds, links: map.links, trusted: [], version: 1 }))).toBe('changed')
+    // the same request once more, because its answer got lost, is done already
+    expect(await code(w.facts.setMap(AREA, OLGA, base, { kinds: map.kinds, links: map.links, trusted: ['hand'], version: 1 }))).toBe('done')
+    expect((await w.facts.view(AREA, OLGA, base)).map.version).toBe(2)
     expect(await code(w.facts.setMap(AREA, OLGA, base, { kinds: map.kinds, links: map.links, trusted: [Bun.randomUUIDv7()], version: 2 }))).toBe('bad_kinds')
     expect(await code(w.facts.setMap(AREA, OLGA, base, { kinds: [], links: map.links, trusted: [], version: 2 }))).toBe('bad_kinds')
   })

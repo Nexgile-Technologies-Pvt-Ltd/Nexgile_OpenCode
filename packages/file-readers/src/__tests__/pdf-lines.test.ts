@@ -67,6 +67,19 @@ describe('the lines of a PDF page', () => {
     expect(linesOf([at('The word ', 0), at('שלום', 45), at(' means peace', 65)])).toBe('The word שלום means peace')
   })
 
+  test('more room below a line that ends a sentence ends the paragraph', () => {
+    /** Lines one below the other, each with the room above it. */
+    const page = (...lines: Array<[room: number, text: string]>) => { let y = 800; return linesOf(lines.map(([room, text]) => at(text, 0, (y -= room)))) }
+    expect(page([0, 'The data stays in the country.'], [20, 'An export would be welcome.'], [20, 'Nobody has to visit the town.'])).toBe('The data stays in the country.\n\nAn export would be welcome.\n\nNobody has to visit the town.')
+    // as much room as between the lines of a paragraph, also in a page that is typed with more of it
+    expect(page([0, 'The system stores each order and'], [12, 'its time. It is fast.'], [12, 'It shows them.'])).toBe('The system stores each order and\nits time. It is fast.\nIt shows them.')
+    const loose = page([0, 'The system stores each order and'], [22, 'its time and'], [22, 'the name of the clerk.'], [22, 'It shows them.'], [36, 'The town pays.'])
+    expect(loose).toBe('The system stores each order and\nits time and\nthe name of the clerk.\nIt shows them.\n\nThe town pays.')
+    // what goes on, a heading, a list below its sentence and what stands higher up are not cut off
+    expect(page([0, 'In Dr.'], [20, 'smith’s room'], [20, 'Rules'], [20, 'The system prints:'], [20, '• a list;'], [20, '• a bill.'], [-60, 'Must'])).toBe('In Dr.\nsmith’s room\nRules\nThe system prints:\n• a list;\n• a bill.\nMust')
+    expect(page([0, '系统必须打印。'], [20, '数据必须保存。'])).toBe('系统必须打印。\n\n数据必须保存。')
+  })
+
   test('a page without words, and pieces without a size', () => {
     expect(linesOf([])).toBe('')
     expect(linesOf([{ str: 'a', width: 0, transform: [] }, { str: 'b', width: 0, transform: [] }])).toBe('ab')
@@ -78,7 +91,7 @@ describe('the lines of a PDF page', () => {
       'REQ-001', 'The system must store each order for ten years.   must',
       'REQ-002', 'The system should answer within 10² ms, also when 5·10⁶ orders', 'are stored, and show a warning before that.', 'should',
       'REQ-003', 'The room of the servers must be cooled without CO₂.', 'must',
-      '1. The supplier must train the staff¹.', '2. The supplier must hand over the documents.',
+      '1. The supplier must train the staff¹.', '2. The supplier must hand over the documents.', '',
       'Year   Orders   Staff', '2026   12   500', '2027   14   520',
       'המערכת תרשום כל הזמנה 123 של ACME עם השעה',
     ])

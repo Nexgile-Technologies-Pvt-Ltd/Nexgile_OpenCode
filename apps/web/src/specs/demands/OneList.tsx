@@ -12,6 +12,7 @@ import { DEMAND_LIMITS, type ChangeDemandsBody, type ChangeDemandsResult, type C
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -160,21 +161,20 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
   const controlView = isControlView(view) ? view : null
   const rowsView = isControlView(view) || view === 'sections' ? null : view
   const query = rowsView ? demandQuery(rowsView, settled) : null
-  const total = useRef(0)
-  const [rows, rowsList] = usePagedList<Demand>(JSON.stringify(query), async (cursor) => {
-    if (query === null) return { items: [], nextCursor: null }
-    const page = await client.call('specs.demands.list', { params, query: { ...query, ...(cursor ? { cursor } : {}) } })
-    total.current = page.total
-    return page
-  })
+  // what an answer says beside its rows is read with them: a late answer of the view before says nothing here
+  const [rows, rowsList] = usePagedList<Demand, PageAnswer<Demand> & { total?: number }>(JSON.stringify(query), async (cursor) =>
+    query === null ? { items: [], nextCursor: null } : client.call('specs.demands.list', { params, query: { ...query, ...(cursor ? { cursor } : {}) } }),
+  )
+  const total = rows.page?.total ?? rows.items.length
   const controlsAsked = controlView && !isOrgPage ? controlQuery(controlView, settled) : null
-  const [controlNumbers, setControlNumbers] = useState<Pick<ControlPage, 'counts' | 'gaps' | 'total'> | null>(null)
-  const [controls, controlsList] = usePagedList<Control>(JSON.stringify(controlsAsked), async (cursor) => {
-    if (controlsAsked === null) return { items: [], nextCursor: null }
-    const page = await client.call('specs.controls.list', { params, query: { ...controlsAsked, ...(cursor ? { cursor } : {}) } })
-    setControlNumbers({ counts: page.counts, gaps: page.gaps, total: page.total })
-    return page
-  })
+  const [controls, controlsList] = usePagedList<Control, PageAnswer<Control> & Partial<Pick<ControlPage, 'counts' | 'gaps' | 'total'>>>(JSON.stringify(controlsAsked), async (cursor) =>
+    controlsAsked === null ? { items: [], nextCursor: null } : client.call('specs.controls.list', { params, query: { ...controlsAsked, ...(cursor ? { cursor } : {}) } }),
+  )
+  // the numbers of before stay until the next ones are there
+  const lastNumbers = useRef<Pick<ControlPage, 'counts' | 'gaps' | 'total'> | null>(null)
+  const { counts, gaps, total: allControls } = controls.page ?? {}
+  if (counts && gaps && allControls !== undefined) lastNumbers.current = { counts, gaps, total: allControls }
+  const controlNumbers = lastNumbers.current
   /** Counts the changes the organisation's matrix is read again for. */
   const [orgRound, setOrgRound] = useState(0)
   const readSections = useCallback(async (): Promise<readonly DemandSection[]> => (view === 'sections' || settled.section !== null ? (await client.call('specs.demandSections.list', { params })).items : []), [client, params, view, settled.section])
@@ -453,7 +453,7 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
           )}
           {rows.items.length > 0 && (
             <div className="flex min-w-0 flex-wrap items-center gap-3 text-label-sm">
-              <p className="text-foreground/70" data-demand-total={total.current}>{t('specs.demands.rows.shown', { shown: rows.items.length, total: total.current })}</p>
+              <p className="text-foreground/70" data-demand-total={total}>{t('specs.demands.rows.shown', { shown: rows.items.length, total })}</p>
               {mayTick && (
                 <label className="inline-flex items-center gap-2">
                   <input type="checkbox" className="size-4" checked={chosen.length === rows.items.length} onChange={(event) => setTicked(event.target.checked ? new Set(shownIds) : new Set())} data-demand-tick-all="" />

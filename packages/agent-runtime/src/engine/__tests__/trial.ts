@@ -85,3 +85,13 @@ export async function createTrialTable(sql: SQL): Promise<void> {
       stood_still boolean not null default false
     )`)
 }
+
+/** One step, for which the program has to read something that only the newer version knows. `worker` null: this is the older one. */
+export const readsProgram =
+  (worker: string | null, look: (runId: string) => void = () => {}): Program =>
+  async (ctx) => {
+    look(ctx.runId)
+    if (worker === null) return ctx.standStill('version', 'It has a step that this version does not know.')
+    await ctx.goesOn()
+    return ctx.step('one', async () => worker, STEP)
+  }

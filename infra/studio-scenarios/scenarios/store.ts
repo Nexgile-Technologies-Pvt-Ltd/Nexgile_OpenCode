@@ -21,9 +21,11 @@ const ready = READY.map(({ id, area, title }, index): Scenario => ({
   steps: `A new project gets the files of "${title}" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.`,
   expected: 'Every run of every test passes.',
   needs: needsModel,
+  // the Runtime plays the tests of one project after those of the others, and the model takes its time
+  minutes: 15,
   async run() {
-    const { counts, notPassed, rules } = await runTests(textsOf(await filesOfReady(id)), 'ready')
-    same(notPassed, [], 'what did not pass')
+    const { counts, notPassed, rules } = await runTests(textsOf(await filesOfReady(id)), 'ready', 14 * 60_000)
+    must(notPassed.length === 0, `what did not pass: ${notPassed.map(({ id, passed, runs, why }) => `${id} ${passed} of ${runs} (${short(why ?? '', 260)})`).join(' | ')}`)
     const broken = rules.filter(({ rule, outcome }) => outcome === 'broken' && rule !== TEAM)
     must(broken.length === 0, `rules that are broken: ${short(JSON.stringify(broken))}`)
     return `${counts.runs} of ${counts.runs} runs of ${counts.cases} tests passed`

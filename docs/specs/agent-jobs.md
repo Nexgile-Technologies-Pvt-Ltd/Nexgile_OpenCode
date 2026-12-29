@@ -49,7 +49,8 @@ or status proposals that a person accepts or rejects. The editor side is
   **Spec agent** badge, the name of the person who asked, and the run's model.
 - The **Agent** tab beside the document shows the document's newest job: its status (Queued, Starting, Running, Done,
   Failed, Cancelled, Not started), read out by screen readers as it changes; who started it; how long it has run; the
-  model; and, once it ended, what it cost. **Cancel job** is there for the person who started it and for project
+  model; and, once it ended, what it cost, also when somebody canceled it: what its turn had cost until then counts in the
+  day as well. **Cancel job** is there for the person who started it and for project
   Admins; the agent stops within seconds and nothing it was writing is suggested.
 - **Where the agent had to guess** (GRN-6): a draft or refine that had to assume something nothing it read said (a
   number, a limit, a rule, a name, a behaviour) leaves a comment on that passage saying what it assumed and what

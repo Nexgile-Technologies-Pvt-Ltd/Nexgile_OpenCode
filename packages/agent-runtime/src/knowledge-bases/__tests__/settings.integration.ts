@@ -290,6 +290,9 @@ describe('Settings are a part of a version', () => {
     await set({ limit: 8 }, EDDIE, seen)
     expect(await refused(set({ limit: 3, least: 0.3 }, OLGA, seen))).toMatchObject({ code: 'changed', message: expect.stringContaining('Somebody else') as never })
     expect((await get()).settings).toMatchObject({ limit: 8, least: 0 })
+    // the same request once more, because its answer got lost, is done already: no new version, and no refusal
+    const now = await get()
+    expect(await set({ limit: 8 }, EDDIE, seen)).toEqual(now)
     const all = await Promise.allSettled([4, 6, 7].map(async (limit) => set({ limit }, EDDIE, (await get()).seen)))
     expect(all.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
   })

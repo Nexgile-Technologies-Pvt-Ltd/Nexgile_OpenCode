@@ -2,6 +2,7 @@
 import { useId, useRef } from 'react'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -69,7 +70,7 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
   const go = (next: { show?: string; search?: string; after?: string }): void => address.go(sourcePath(area.id, base.id, source.id, { show, search, ...next }))
   const all = Object.values(data?.groups ?? {}).reduce((sum, count) => sum + count, 0)
   const isLong = useIsLong(search !== '' || all > 10)
-  const nothing = t('bases.sources.report.found', { count: 0 })
+  const nothing = nothingOn(t, after, t('bases.sources.report.found', { count: 0 }))
   const ways: Array<{ show: string; name: string; count: number }> = data
     ? [
         { show: 'all', name: t('bases.sources.report.all'), count: all },
@@ -100,7 +101,7 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
         </ListForm>
       )}
       <KnownPart known={known} isSecond>
-        {data && data.pages.length === 0 && <p className="text-label">{show === CHANGED.join(',') && search === '' ? t('bases.sources.report.same') : nothing}</p>}
+        {data && data.pages.length === 0 && <p className="text-label">{show === CHANGED.join(',') && search + after === '' ? t('bases.sources.report.same') : nothing}</p>}
         {data && data.pages.length > 0 && (
           <Table
             label={t(isOfFiles ? 'bases.sources.report.files' : 'bases.sources.report')}

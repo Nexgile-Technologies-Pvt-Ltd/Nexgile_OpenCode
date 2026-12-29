@@ -342,12 +342,14 @@ describe('specs:runAgentJob', () => {
   })
 
   it('cancels a running job, and answers stopped: false for a job it does not run', async () => {
-    const h = harness(() => { /* never answers */ })
+    const h = harness((t) => { t.setUsage({ inputTokens: 1200, outputTokens: 40, costUsd: 0.03 }) })
     await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
     expect(specAgentJobsRunning()).toBe(1)
     expect(await h.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, 'another-job')).toEqual({ stopped: false })
     const start = Date.now()
-    expect(await h.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toEqual({ stopped: true })
+    // the money is spent all the same: the answer says how much
+    const usage = { inputTokens: 1200, outputTokens: 40, costUsd: 0.03, model: 'deepseek-chat' }
+    expect(await h.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toEqual({ stopped: true, usage })
     const result = await h.finished()
     expect(Date.now() - start).toBeLessThan(5000)
     expect([result.ok, result.error, result.reply]).toEqual([false, 'canceled', undefined])
@@ -470,7 +472,7 @@ describe('specs:runAgentJob', () => {
       const canceled = harness(saying('Nothing.', () => {}))
       await canceled.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS }))
       while (canceled.sent.length < 2) await Bun.sleep(2)
-      expect(await canceled.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toEqual({ stopped: true })
+      expect(await canceled.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toMatchObject({ stopped: true })
       expect(await canceled.finished()).toMatchObject({ ok: false, error: 'canceled' })
       const dear = harness(saying('Nothing.', () => {}))
       await dear.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ prompt: ASKS, maxCostUsd: 0.15 }))
@@ -621,7 +623,7 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     let atPush: ReturnType<typeof r.leftovers> | null = null
     const h = harness(() => { /* never answers */ }, 20, { checkouts: r.checkouts, git: r.git, onPush: () => { atPush = r.leftovers() } })
     await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))
-    expect(await h.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toEqual({ stopped: true })
+    expect(await h.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toMatchObject({ stopped: true })
     expect(await h.finished()).toMatchObject({ ok: false, error: 'canceled' })
     expect(atPush!).toEqual(clean)
   }, CHECKOUT_TEST_MS)
@@ -951,7 +953,7 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
     const canceled = harness(() => { /* never answers */ })
     await canceled.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, withTools())
     expect(existsSync(sourceDir())).toBe(true)
-    expect(await canceled.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toEqual({ stopped: true })
+    expect(await canceled.call(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, WORKSPACE_ID, JOB)).toMatchObject({ stopped: true })
     expect((await canceled.finished()).error).toBe('canceled')
     expect(await sourceGone()).toBe(true)
 

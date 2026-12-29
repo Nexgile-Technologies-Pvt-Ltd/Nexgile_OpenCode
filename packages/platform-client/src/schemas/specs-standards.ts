@@ -201,6 +201,11 @@ export const StandardsOverview = z.strictObject({
   spentTodayUsd: z.number().min(0).nullable(),
   /** Today's limit leaves no room for another check: the rest waits until midnight UTC. */
   limitReached: z.boolean(),
+  /**
+   * Nobody entered a price for the organisation's model: what the checks cost is not known, and the limit stops none. Only for those who
+   * manage the standards. Absent otherwise, and from an older server.
+   */
+  withoutPrice: z.boolean().optional(),
 })
 export type StandardsOverview = z.infer<typeof StandardsOverview>
 

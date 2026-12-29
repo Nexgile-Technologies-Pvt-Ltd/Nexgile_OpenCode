@@ -60,6 +60,7 @@ import { recordUses } from '../../specs/skill-uses/record.ts'
 import { keepsNotes, notesForRun } from '../notes.ts'
 import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls, stillWaiting } from '../pending-calls.ts'
 import {
+  addStoppedCost,
   cloudRunOfRun,
   firedTrigger,
   lockRun,
@@ -808,6 +809,19 @@ export async function runStopJob(
   const cloudRun = cloudRunId ? await env.actions.stopCloudRun(orgId, cloudRunId) : false
   // AUTO-1: the answer of an agent_prompt run's chat ends `canceled`, and its runner is told
   const agentTurn = p.agentChatMessageId ? await env.actions.cancelAgentTurn(orgId, p.agentChatMessageId) : false
+  // The run ended first, so what its work had cost until now is not in it yet (an agent job writes its own: `keepJobUsage`)
+  if (cloudRun || agentTurn) {
+    await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        const spentUsd = cloudRun && cloudRunId ? (await readCloudRun(tx, cloudRunId))?.spentUsd : null
+        const answerUsd = agentTurn && p.agentChatMessageId ? (await readMessage(tx, p.agentChatMessageId))?.costUsd : null
+        const costUsd = addCost(spentUsd ?? null, answerUsd)
+        if (costUsd) await addStoppedCost(tx, p.runId, costUsd)
+      },
+      { name: 'automations.stopped_cost' },
+    )
+  }
   return { agentJob, cloudRun, agentTurn }
 }
 

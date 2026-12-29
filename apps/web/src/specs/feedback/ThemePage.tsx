@@ -26,6 +26,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, specPath, workItemPath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
@@ -231,17 +232,22 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
   const [choicesRound, setChoicesRound] = useState(0)
   const choices = useThemeChoices(client, org.orgId, project.id, choicesRound)
 
+  const order = useAnswerOrder()
+  const lists = useAnswerOrder()
   const read = useCallback(async () => {
+    const counts = order.ask()
+    const listsCount = lists.ask()
     try {
       const found = await findThemeByKey(client, org.orgId, project.id, themeKey)
-      if (!found) return setLoad({ status: 'notFound' })
+      if (!found) return counts() ? setLoad({ status: 'notFound' }) : undefined
       const answer = await client.call('specs.themes.get', { params: { orgId: org.orgId, themeId: found.id } })
-      setLoad({ status: 'ready', theme: answer.theme })
+      if (counts()) setLoad({ status: 'ready', theme: answer.theme })
       if (!withLists) return
       const [page, quoted] = await Promise.all([
         client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: { theme: found.id, limit: THEME_ITEMS_PAGE } }),
         client.call('specs.themeQuotes.list', { params: { orgId: org.orgId, themeId: found.id } }),
       ])
+      if (!listsCount()) return
       setItems(page.items)
       setMoreItems(page.nextCursor !== null)
       setQuotes(quoted)
@@ -249,7 +255,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
       const found = feedbackProblem(error)
       setLoad((current) => (current.status === 'ready' ? current : found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found }))
     }
-  }, [client, org.orgId, project.id, themeKey, withLists])
+  }, [client, lists, order, org.orgId, project.id, themeKey, withLists])
 
   useEffect(() => {
     void read()

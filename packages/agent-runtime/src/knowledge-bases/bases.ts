@@ -15,7 +15,7 @@ import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../searc
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
   addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
@@ -205,17 +205,20 @@ export class KnowledgeBases {
     return this.get(areaId, asker, id)
   }
 
-  /** Changes what is named, and nothing else of the settings. `seen`: what this one has looked at. When somebody else has changed it meanwhile, nothing is changed. */
+  /**
+   * Changes what is named, and nothing else of the settings. `seen`: what this one has looked at. When somebody else has changed it meanwhile, nothing
+   * is changed. Where all of it is so already nobody is refused: a request whose answer got lost is sent again.
+   */
   async set(areaId: string, asker: Asker, id: string, changed: Partial<BaseSettings>, { seen }: { seen?: string } = {}): Promise<BaseView> {
     const { store, clock } = this.parts
     await store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'set', { holds: true })
-      if (seen !== undefined && seen !== tokenOf(base)) throw new BaseRefused('changed', 'Somebody else has changed this knowledge base since you have opened it. Look at it once more, and then change it.')
       const next: BaseSettings = { ...settingsIn(base), ...changed }
       if (next.owner !== base.owner && !may.give) throw new BaseRefused('not_allowed', 'Only an administrator gives a knowledge base another owner.')
       const [before, after] = [saidOf(settingsIn(base)), saidOf(next)]
       const isSame = JSON.stringify([base.title, base.about, before]) === JSON.stringify([next.title, next.about, after])
       if (isSame) return
+      if (seen !== undefined && seen !== tokenOf(base)) throw new BaseRefused('changed', 'Somebody else has changed this knowledge base since you have opened it. Look at it once more, and then change it.')
       const at = clock.now()
       await setBase(tx, id, next, at)
       // nobody has to approve anything any more, so nothing waits
@@ -435,18 +438,19 @@ export class KnowledgeBases {
    * those who may read it there, whoever they are here. `notAsked`: the sources that could not say it now for some of them.
    */
   async documents(areaId: string, asker: Asker, id: string, { version, after = null, limit, ...looked }: Page<string> & Looked & { version?: number } = {}): Promise<{ version: number; documents: BaseDocumentRow[]; /** So many documents fit, on this page and on all others. */ count: number; /** Behind this name there are others. Null: that were all. */ next: string | null; notAsked: string[] }> {
+    const most = mostOf(limit)
     const read = () => this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'search', { orElse: 'change' })
       const edition = await editionFor(tx, base, may, version)
       if (edition === 0) return { version: 0, documents: [], count: 0 }
       const names = await this.there.namesOf(tx, base, readerOf(asker))
       const filter = { ...looked, edition, reader: may.change ? null : names, readerThere: names }
-      return { version: edition, documents: await listBaseDocuments(tx, base.shelf, { ...filter, after, ...(limit !== undefined && { limit }) }), count: await countBaseDocuments(tx, base.shelf, filter) }
+      return { version: edition, documents: await listBaseDocuments(tx, base.shelf, { ...filter, after, limit: most + 1 }), count: await countBaseDocuments(tx, base.shelf, filter) }
     }, 'bases.documents')
     const { found, closed, sources } = await readAsThere(this.there, areaId, id, read, ({ documents }) => documents.map(({ name }) => name))
-    const last = found.documents.at(-1)
-    const documents = found.documents.filter(({ name }) => !closed.has(name))
-    return { ...found, documents, count: found.count - (found.documents.length - documents.length), next: last && found.documents.length === pageOf(limit) ? last.name : null, notAsked: sources }
+    const { page, last } = pageOf(found.documents, most)
+    const isOpen = ({ name }: { name: string }): boolean => !closed.has(name)
+    return { ...found, documents: page.filter(isOpen), count: found.count - found.documents.filter((one) => !isOpen(one)).length, next: last?.name ?? null, notAsked: sources }
   }
 
   /**
@@ -555,15 +559,17 @@ export class KnowledgeBases {
 
   /** Which documents the version `to` has other than the version `from`: for whoever may see every document. */
   async compare(areaId: string, asker: Asker, id: string, { from, to, after = null, limit }: Page<string> & { from: number; to: number }): Promise<Differences & { /** Behind this name there are others. Null: that were all. */ next: string | null }> {
+    const most = mostOf(limit)
     const read = () => this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'change')
       // before the first version there was nothing
       for (const number of [from, to]) if (number !== base.startsAfter) await versionFor(tx, base, may, number)
       const readerThere = await this.there.namesOf(tx, base, readerOf(asker))
-      return compareEditions(tx, base.shelf, { from, to, after, readerThere, ...(limit !== undefined && { limit }) })
+      return compareEditions(tx, base.shelf, { from, to, after, readerThere, limit: most + 1 })
     }, 'bases.compare')
     const { found, closed } = await readAsThere(this.there, areaId, id, read, ({ documents }) => documents.map(({ name }) => name))
-    return { ...found, documents: found.documents.filter(({ name }) => !closed.has(name)), next: found.documents.length === pageOf(limit) ? found.documents.at(-1)!.name : null }
+    const { page, last } = pageOf(found.documents, most)
+    return { ...found, documents: page.filter(({ name }) => !closed.has(name)), next: last?.name ?? null }
   }
 
   /**
@@ -660,7 +666,7 @@ const hearsNumbers = (may: BaseRights, { roles }: Asker): boolean => may.change 
 const NO_NUMBERS = { added: null, changed: null, removed: null, documents: null, parts: null, words: null }
 
 /** As many as a list gives when nobody says how many, and at the most. */
-const pageOf = (limit = 50): number => Math.min(limit, 200)
+const mostOf = (limit = 50): number => Math.min(limit, 200)
 const namedIn = (rows: ReadonlyArray<Pick<VersionRow, 'named'>>): string[] => rows.flatMap(({ named }) => named.map(({ name }) => name))
 const notForYou = () => new BaseRefused('not_there', 'There is no such document in this version, or it is not for you.')
 

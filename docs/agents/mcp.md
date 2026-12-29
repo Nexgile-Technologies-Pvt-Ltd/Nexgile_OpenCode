@@ -269,8 +269,8 @@ When the area has [files](files.md), a tool can give some: a drawing, a scan, a 
 output:
   type: object
   properties:
-    file: { type: string, format: file, types: [pdf, image] }    # the first one
-    files: { type: array, items: { type: string, format: file } } # all of them, in their order
+    file: { type: string, format: file, types: [application/pdf, "image/*"] }    # the first one
+    files: { type: array, items: { type: string, format: file } }                # all of them, in their order
   required: [file]
 ```
 

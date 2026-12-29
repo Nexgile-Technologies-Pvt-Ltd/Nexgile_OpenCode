@@ -22,7 +22,7 @@ import { agentAtWork } from './support/changed-documents.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { pressStep, runDocumentAction, runSelectionAction } from './support/document-actions.ts'
 import { acceptAllChanges, agentQuestion, askAgent, firstStep, firstSteps, goOn, reviewDock } from './support/first-steps.ts'
-import { DESIGN, freeAddress, newShop, NOT_PAID, OPEN_QUESTION, openTheShop, RIGHT, TALK, TITLE, WRONG } from './support/new-shop.ts'
+import { DESIGN, freeAddress, MORE_WANTED, MORE_WRITTEN, newShop, NOT_PAID, OPEN_QUESTION, openTheShop, RIGHT, TALK, TITLE, WRONG } from './support/new-shop.ts'
 import { onePage } from './support/one-page-summary.ts'
 import { openPanel } from './support/side-panel.ts'
 import { seedDocument } from './support/spec-editor.ts'
@@ -320,7 +320,14 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await goOn(rosa, 'design')
       await expect(agentQuestion(rosa)).toHaveValue(/design/i, { timeout: 45_000 })
       await askAgent(rosa)
+      const text = rosa.locator('[data-spec-editor-content]')
+      await expect(text).toContainText(DESIGN['Testing Strategy']!, { timeout: 90_000 })
+      // one of them says too little: she says so before she decides, and it is written anew in its place
+      await askAgent(rosa, MORE_WANTED)
+      await expect(text).toContainText(`${DESIGN.Overview} ${MORE_WRITTEN}`, { timeout: 60_000 })
+      await expect(text.getByText(DESIGN.Overview!)).toHaveCount(1)
       await acceptAll(rosa, Object.keys(DESIGN).length)
+      await expect(text).toContainText(`${DESIGN.Overview} ${MORE_WRITTEN}`)
       await expect(rosa.locator('[data-spec-editor-content]')).toContainText('Nothing has to be pressed.')
       await approve(rosa, 'design')
       // the page that is agreed says what comes next, and leads there
@@ -357,6 +364,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       const waits = rosa.locator('[data-run-tries-again="ai_failed"]')
       await expect(waits).toContainText(NOT_PAID, { timeout: 120_000 })
       await expect(waits.locator('[data-run-ai-settings]')).toHaveAttribute('href', `/o/${org.slug}/settings/ai`)
+      await expect(rosa.locator('[data-run-stage="aiWaits"]')).toHaveText(en('specs.cloudRun.status.aiWaits'))
       await expect(rosa.locator('[data-run-now]')).toHaveCount(0)
       // her friend pays; she does not wait for the next try, and the same run goes on
       shop.refuse(false)
@@ -370,7 +378,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       // the video, or its pictures where the machine had no time to film
       await expect(rosa.locator('[data-run-film-video], [data-run-film-picture]').first()).toBeVisible({ timeout: 300_000 })
       await expect(rosa.locator('[data-run-done-when] [data-run-tried="holds"]')).toHaveCount(4)
-      await expect.poll(async () => (await fakeGithub.pullRequests(repository)).map((p) => p.state), { timeout: 120_000 }).toEqual(['open'])
+      await expect.poll(async () => (await fakeGithub.pullRequests(repository)).map((p) => [p.state, p.title]), { timeout: 120_000 }).toEqual([['open', `${KEY}-1: ${TITLE}`]])
     })
 
     await test.step('17. it goes into the shop', async () => {

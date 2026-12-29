@@ -260,6 +260,7 @@ export {
   type SpecAgentCheckoutRequest,
   type SpecAgentCheckoutError,
   type SpecAgentJobStart,
+  type SpecAgentJobStop,
   type SpecAgentJobKind,
   type SpecAgentSteeringTarget,
   type SpecAgentTarget,

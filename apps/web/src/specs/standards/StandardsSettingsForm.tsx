@@ -5,6 +5,7 @@ import { ListChecks, Plus, X } from 'lucide-react'
 import { STANDARDS_API_LIMITS, type PlatformClient, type Standards } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { costWords } from '../agent/model'
+import { WithoutPrice } from '../agent/without-price'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { SPECS_PANEL, SpecsSectionHeading } from '../components/SpecsScreen'
@@ -17,6 +18,8 @@ interface StandardsSettingsFormProps {
   orgId: string
   standards: Standards
   spentTodayUsd: number | null
+  /** Nobody entered a price for the organisation's model. */
+  isUnpriced: boolean
   onSaved(value: Standards): void
   /** Somebody else saved these settings meanwhile, or the person may not change them any more: the page reads again. */
   onChanged(): void
@@ -30,7 +33,7 @@ export function kindsWith(kinds: readonly string[], { out, put }: { out: readonl
 const NO_KINDS = { out: [], put: [] } as const
 const fieldsOf = (standards: Standards) => ({ enabled: standards.enabled, cost: String(standards.dailyCostUsd) })
 
-export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd, onSaved, onChanged }: StandardsSettingsFormProps) {
+export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd, isUnpriced, onSaved, onChanged }: StandardsSettingsFormProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   // what somebody else saves comes into the fields that this person left as they were
@@ -114,13 +117,14 @@ export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd,
                 inputMode="decimal"
                 autoComplete="off"
                 label={t('specs.standards.settings.dailyCost')}
-                hint={spentTodayUsd === null ? undefined : t('specs.standards.settings.spent', { spent: costWords(spentTodayUsd, i18n.language) })}
+                hint={isUnpriced || spentTodayUsd === null ? undefined : t('specs.standards.settings.spent', { spent: costWords(spentTodayUsd, i18n.language) })}
                 error={costError}
                 value={cost}
                 disabled={busy}
                 onChange={(event) => set({ cost: event.target.value })}
                 data-standards-cost=""
               />
+              {isUnpriced && <p className="mt-1.5 text-label-sm text-foreground/70"><WithoutPrice of="amount" /></p>}
             </div>
           </div>
           <div className="min-w-0 border-t border-border pt-4 lg:border-s lg:border-t-0 lg:ps-5 lg:pt-0">

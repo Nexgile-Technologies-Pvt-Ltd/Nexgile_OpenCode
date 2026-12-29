@@ -2,16 +2,16 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { readPackage } from '@nexgile/agent-spec/files'
-import type { TrustedKey } from '@nexgile/agent-spec/release'
+import { type TrustedKey, verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listReleasesToSearch, listTroubles, moveRun, putConnection, releaseForNewRun, releaseSpace, StoreError, takeShelf, type AreaTx } from '../../store/index.ts'
 import { addTestRun, createTestStore, openConnections, type TestStore } from '../../store/testing/index.ts'
 import { handbookFiles } from '../../testing/handbook.ts'
-import { CannotRun } from '../../interpreter/index.ts'
+import { CannotRun, OnlyAnotherVersion } from '../../interpreter/index.ts'
 import { setStopIn } from '../../stops/index.ts'
 import { OutsideRules } from '../../people/index.ts'
 import { type InstallResult, StoredReleases, type ReleasesOptions } from '../index.ts'
-import { exampleFiles, refundFiles, releaseOfFormat, type TestKey, testKey, testRelease } from '../testing/index.ts'
+import { exampleFiles, refundFiles, releaseOfLater, type TestKey, testKey, testRelease } from '../testing/index.ts'
 
 /** In the example, the agent reads invoices and the workflow books. */
 const NO_ACCESS = [
@@ -118,7 +118,7 @@ describe('install', () => {
     ['a wrong signature', async () => ({ archive: tampered(await testRelease(key), 'signature') }), 'bad_signature'],
     ['a changed file', async () => ({ archive: tampered(await testRelease(key), 'file') }), 'digest_differs', { package: 'refund', version: '1.0.0' }],
     ['another number in the test report', async () => ({ archive: tampered(await testRelease(key), 'report') }), 'digest_differs', { package: 'refund', version: '1.0.0' }],
-    ['a newer format of a newer builder', async () => ({ archive: await releaseOfFormat(key, 'nexgile.agents/v2') }), 'format_too_new'],
+    ['a newer format of a newer builder', async () => ({ archive: await releaseOfLater(key, { format: 'nexgile.agents/v2' }) }), 'format_too_new'],
     ['no test report', async () => ({ archive: await testRelease(key, { report: null }) }), 'test_report_missing', { package: 'refund', version: '1.0.0' }],
     ['no release at all', async () => ({ archive: new TextEncoder().encode('hello') }), 'not_a_release'],
     ['the first half of a release', async () => { const all = await testRelease(key); return { archive: all.slice(0, all.length / 2) } }, 'not_a_release'],
@@ -763,6 +763,29 @@ describe('open', () => {
     expect(await active()).toBe('1.0.0')
     await Bun.file(`${t.folder}/${area}/releases/${first.id}/${first.archive.digest}`).delete()
     expect(await releasesWith([key.trust]).active(area, 'refund')).toBeNull()
+  })
+
+  test.each([
+    ['has a step that this one does not know', { change: { 'workflows/refund.yaml': ['kind: agent', 'kind: teleport'] as [string, string] } }],
+    ['has another format', { format: 'nexgile.agents/v2' }],
+  ])('a release that a newer version has installed %s: a run hears that another version can read it, and it is read once', async (_name, how) => {
+    const { release } = await installed(await testRelease(key))
+    const later = await releaseOfLater(key, how)
+    const path = `${t.folder}/${area}/releases/${release.id}/${sha256(later)}`
+    await Bun.write(path, later)
+    const read = await verifyRelease(later, { keys: [key.trust] })
+    const digest = read.statement?.digest ?? release.digest
+    await sql`update releases set archive_digest = ${sha256(later)}, digest = ${digest} where id = ${release.id}`
+    const older = releasesWith([key.trust])
+    const opened = () => older.open(area, digest).then(() => null, (error: unknown) => error)
+    const error = (await opened()) as OnlyAnotherVersion
+    expect(error).toBeInstanceOf(OnlyAnotherVersion)
+    expect(error).toMatchObject({ mends: 'version', message: expect.stringMatching(/^refund 1\.0\.0 cannot be opened: /) })
+    expect(await older.load(area, digest)).toBeNull()
+    await Bun.file(path).delete()
+    expect(await opened()).toBe(error)
+    // what is missing can come back, so that is looked at again each time
+    expect(await releasesWith([key.trust]).open(area, digest).then(() => null, (e: unknown) => e)).toMatchObject({ mends: 'release', message: 'The files of refund 1.0.0 are missing in the object store.' })
   })
 
   test('checks what lies in the object store and in the database each time that a process opens it', async () => {

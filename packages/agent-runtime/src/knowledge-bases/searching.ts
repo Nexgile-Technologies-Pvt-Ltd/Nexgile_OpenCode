@@ -142,19 +142,20 @@ export class BaseSearching {
 
   /**
    * Changes what is named, and nothing else. It is a new version at once, unless the documents have to be cut in another way: then all of them are read
-   * once more first. `seen`: what this one has looked at. When somebody else has changed it meanwhile, nothing is changed.
+   * once more first. `seen`: what this one has looked at. When somebody else has changed it meanwhile, nothing is changed. Where all of it is so already
+   * nobody is refused: a request whose answer got lost is sent again.
    */
   async set(areaId: string, asker: Asker, id: string, changed: Partial<SearchSettings>, { seen }: { seen?: string } = {}): Promise<HowItSearches> {
     const { store, clock, ring } = this.parts
     const view = await store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
       const rebuild = await getRebuild(tx, id)
-      if (seen !== undefined && seen !== tokenOf(base, rebuild)) throw new BaseRefused('changed', 'Somebody else has changed how this knowledge base is searched since you have opened it. Look at it once more, and then change it.')
       const now = rebuild?.settings ?? base.settings
       const next: SearchSettings = { ...(now ?? EARLIER_SETTINGS), ...changed }
       const problem = settingsProblem(next)
       if (problem !== null) throw new BaseRefused('bad_settings', problem)
       if (now !== null && Bun.deepEquals(now, next)) return this.viewOf(tx, areaId, base)
+      if (seen !== undefined && seen !== tokenOf(base, rebuild)) throw new BaseRefused('changed', 'Somebody else has changed how this knowledge base is searched since you have opened it. Look at it once more, and then change it.')
       const madeBy = madeByOf(asker)
       const at = clock.now()
       if (base.latest === base.startsAfter) {

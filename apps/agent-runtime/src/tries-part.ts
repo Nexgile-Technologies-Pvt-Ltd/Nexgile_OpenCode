@@ -1,5 +1,6 @@
 /** Trying drafts of Studio (STU-10) in the program, and the part that ends tries that nobody watches and deletes the old ones. */
 import { pause } from '@nexgile/agent-runtime/clock'
+import { writesTexts } from '@nexgile/agent-runtime/models'
 import { Tries, type TriesOptions, type TryTimes } from '@nexgile/agent-runtime/tries'
 import type { Workflows } from './interpreter-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -20,13 +21,13 @@ interface Base extends Omit<TriesOptions, 'areas' | 'cancel'> {
   log: Log
 }
 
-/** The roles of the models of an area, with the name that goes to the vendor. */
-export const modelsIn = (areaSettings: AreaSettingsNow, area: string): Array<{ role: string; model: string }> =>
-  Object.entries(areaSettings.of(area, 'models')).map(([role, { model }]) => ({ role, model }))
+/** The roles of the models of an area, with the name that goes to the vendor. `writes: false`: no agent can answer with it. */
+export const modelsIn = (areaSettings: AreaSettingsNow, area: string): Array<{ role: string; model: string; writes?: false }> =>
+  Object.entries(areaSettings.of(area, 'models')).map(([role, choice]) => ({ role, model: choice.model, ...(!writesTexts(role, choice) && { writes: false }) }))
 
 export function createTries({ settings, areaSettings, workflows, systems, log, ...base }: Base, times?: Partial<TryTimes>): { tries: Tries; part: Part } {
   const { clock } = base
-  const tries = new Tries({ ...base, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, chat: hasFeature(settings, id, 'chat'), get models() { return modelsIn(areaSettings, id).map(({ role }) => role) } })), cancel: (request) => workflows.cancel(request) }, times)
+  const tries = new Tries({ ...base, areas: settings.areas.map(({ id, forTests }) => ({ id, forTests, chat: hasFeature(settings, id, 'chat'), get models() { return modelsIn(areaSettings, id).filter(({ writes }) => writes !== false).map(({ role }) => role) } })), cancel: (request) => workflows.cancel(request) }, times)
   const stopped = new AbortController()
   let loop = Promise.resolve()
   const run = async (): Promise<void> => {

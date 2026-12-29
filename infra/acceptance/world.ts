@@ -35,6 +35,7 @@ import { CLAIMS_SECRETS, claimsArea, daysGoBy, playReader } from './claims.ts'
 import { installDevices, openHandbook, playAdviser } from './handbook.ts'
 import { openHelpDesk } from './help-desk.ts'
 import { pressIn, shownIn } from '../../apps/agent-runtime/src/__tests__/cards-there.ts'
+import { freePort } from '../../apps/agent-runtime/src/__tests__/free-port.ts'
 import { INVOICES_SECRETS, openInvoiceDesk, playInvoiceReader } from './invoices.ts'
 import { startLine } from './line.ts'
 import { plainOffice, plainPages } from './plain-pages.ts'
@@ -99,9 +100,7 @@ after.push(async () => {
 })
 const programUrl = Object.assign(new URL(own.url), { username: login.name, password: login.password }).href
 
-const free = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
-const runtimePort = free.port!
-await free.stop(true)
+const runtimePort = await freePort()
 const address = `http://127.0.0.1:${runtimePort}`
 
 const helpDesk = HAS_HELP_DESK ? await openHelpDesk(folder) : null
@@ -212,9 +211,7 @@ const env = { PATH: process.env.PATH!, HOME: process.env.HOME, ...secrets }
 
 /** The service that prints a letter as a PDF, a program of its own with LibreOffice (docs/agents/files.md). It ends with this one. Without LibreOffice the letters have plain pages. */
 async function startOffice(): Promise<object> {
-  const probe = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
-  const port = probe.port!
-  await probe.stop(true)
+  const port = await freePort()
   const key = crypto.randomUUID() + crypto.randomUUID()
   writeFileSync(join(folder, 'office-key'), key, { mode: 0o600 })
   const service = { address: `http://127.0.0.1:${port}`, requireTls: false, key: { file: './office-key' } }

@@ -3,6 +3,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -93,7 +94,7 @@ export function EverythingTold({ area: { id: area } }: { area: AreaOfMe }) {
   // the names to choose from. Whoever sees only what they were told has none
   const names = useAnswer('alerts.list', { params: { area } }).data?.alerts.map(({ alert }) => alert) ?? []
   const go = (to: Partial<AskedTold>): void => address.go(pathToTold(area, to))
-  const nothing = t(asked.search + asked.alert + asked.state + asked.after === '' ? 'alerts.told.none.ever' : 'alerts.told.nothing')
+  const nothing = nothingOn(t, asked.after, t(asked.search + asked.alert + asked.state === '' ? 'alerts.told.none.ever' : 'alerts.told.nothing'))
   return (
     <Page title={t('alerts.told.title')} known={known} above={<BackToAlerts area={area} />}>
       <section aria-labelledby="everything" className="max-w-6xl">

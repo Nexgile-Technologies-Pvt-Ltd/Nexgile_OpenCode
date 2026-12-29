@@ -7,6 +7,7 @@ import { Dot } from '../../runs/pages/StateMark.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -30,7 +31,7 @@ export function Calls({ area: { id: area, roles } }: { area: AreaOfMe }) {
   const isAsked = asked.webhook + asked.state + asked.run + asked.before !== ''
   const go = (to: Partial<AskedCalls>): void => address.go(areaPath(area, 'programs', 'calls') + searchFor(to))
   const mayAgain = maySee({ needs: 'webhook_calls.send_again' }, roles)
-  const nothing = t(isAsked ? 'programs.calls.nothing' : 'programs.calls.none')
+  const nothing = nothingOn(t, asked.before, t(isAsked ? 'programs.calls.nothing' : 'programs.calls.none'))
   return (
     <Page title={t('programs.calls')} known={known}>
       <p className="mb-4">

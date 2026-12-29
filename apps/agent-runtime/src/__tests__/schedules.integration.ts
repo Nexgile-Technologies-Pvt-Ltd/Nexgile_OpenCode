@@ -65,6 +65,13 @@ describe('the list', () => {
     expect(await listed()).toMatchObject({ count: 2, schedules: [{ title: 'Every night' }, { id: OWN_ID, title: 'Read what came back', isOwn: true, isChanged: false, at: OWN_VALUE.at }] })
     expect(await listed('?limit=1')).toMatchObject({ schedules: [{}], next: NIGHTLY })
     expect(await listed(`?limit=1&after=${NIGHTLY}`)).toMatchObject({ schedules: [{ id: OWN_ID }], next: null })
+    // the last one of the page was paused while somebody looked at it: they go on behind it, and do not see the first ones again
+    expect((await ask('POST', `/${NIGHTLY}/pause`, { reason: 'We count the stock' })).status).toBeLessThan(300)
+    expect(await listed(`?state=on&limit=1&after=${NIGHTLY}`)).toMatchObject({ schedules: [{ id: OWN_ID }], next: null })
+    expect(await listed(`?state=paused&after=${OWN_ID}`)).toMatchObject({ schedules: [], next: null })
+    // one that was never there: from the beginning
+    expect(await listed('?state=on&after=nobody')).toMatchObject({ schedules: [{ id: OWN_ID }] })
+    await ask('POST', `/${NIGHTLY}/go-on`, {})
     expect((await listed('?search=CAME%20orders')).schedules.map(({ id }: { id: string }) => id)).toEqual([OWN_ID])
     expect(await listed('?search=nothing')).toMatchObject({ schedules: [], count: 2 })
     expect(await listed('?state=paused')).toMatchObject({ schedules: [], count: 2 })

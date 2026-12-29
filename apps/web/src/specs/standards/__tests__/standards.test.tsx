@@ -13,7 +13,7 @@ import { DesignStandardsStore, resetDesignStandards } from '../design-store'
 import { asksForPanel, panelShown } from '../index'
 import { checkProblem, costOf, dayFault, designGroups, DAY_FAULT_KEYS, EXCEPTION_STATE_KEYS, failureKey, FILE_PROBLEM_KEYS, GROUP_KEYS, LEVEL_KEYS, latestUntil, proposedUntil, standardsProblem, standardsShown, VERDICT_KEYS, withKind } from '../model'
 import { ProjectStandardsView } from '../ProjectStandardsSettings'
-import { kindsWith } from '../StandardsSettingsForm'
+import { kindsWith, StandardsSettingsForm } from '../StandardsSettingsForm'
 import { StandardsView } from '../StandardsPage'
 import { StandardsPanelView } from '../StandardsPanel'
 
@@ -217,6 +217,14 @@ describe('the Standards page', () => {
     const cut = show(standards(), { ...some, more: { mostBroken: 1240, requests: 0, ending: 0 } })
     expect([...cut.matchAll(/data-standards-more="(\d+)"/g)].map((m) => m[1])).toEqual(['1240'])
     expect(textOf(cut)).toContain('and 1,240 more')
+  })
+
+  test('QAL: the day\'s limit says what was spent, or that it stops nothing while nobody entered a price for the model', () => {
+    const form = (isUnpriced: boolean) => textOf(render(<StandardsSettingsForm client={{} as never} orgId={id(1)} standards={standards({ mayManage: true })} spentTodayUsd={isUnpriced ? 0 : 1.2} isUnpriced={isUnpriced} onSaved={noop} onChanged={noop} />))
+    expect(form(false)).toContain('$1.20')
+    expect(form(false)).not.toContain(en('specs.agent.price.noStop'))
+    expect(form(true)).toContain(en('specs.agent.price.noStop'))
+    expect(form(true)).not.toContain('$0.00')
   })
 
   test('off, and without a file: each says what to do next', () => {

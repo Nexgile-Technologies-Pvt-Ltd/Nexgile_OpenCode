@@ -25,7 +25,7 @@ import type { Suggestion } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { chooseMode, modesOffered } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
@@ -641,6 +641,67 @@ test('the Suggestions panel: in document order with author and source Person; th
   await expect(owner.locator('html')).toHaveClass(/dark/)
   await expect(decidedItems(await suggestionsPanel(owner))).toHaveCount(2, { timeout: 10_000 })
   await expectNoSeriousViolations(owner)
+})
+
+test('the owner rejects a suggestion and says why, and accepts one that takes another one away: the inbox of whoever suggested them says so, and opens them with the reason', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: COMMENTER, orgRole: 'editor' },
+  ])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  const suggest = (email: string, body: { kind: 'insert' | 'replace' | 'delete'; exact: string; text?: string }) =>
+    clientOf(team, team.people[email]).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: body.kind, anchor: { quote: { exact: body.exact } }, ...(body.text === undefined ? {} : { text: body.text }) } })
+  const minutes = await suggest(COMMENTER, { kind: 'replace', exact: '15 minutes', text: '30 minutes' })
+  const inside = await suggest(COMMENTER, { kind: 'replace', exact: 'a password', text: 'a secret' })
+  const whole = await suggest(EDITOR, { kind: 'delete', exact: ' without a password' })
+
+  await openDocument(owner, team, target, 'requirements')
+  const panel = await suggestionsPanel(owner)
+  const item = (id: string) => panel.locator(`[data-suggestions-pending] > [data-suggestion-id="${id}"]`)
+  const [open, form] = [item(minutes.id).locator('[data-suggestion-why]'), item(minutes.id).locator('[data-suggestion-rejecting]')]
+  // opened by mistake: Escape closes the field, and not the panel
+  await open.press('Enter')
+  await expect(form.getByLabel(en('specs.suggestions.panel.whyNot'))).toBeFocused()
+  await owner.keyboard.press('Escape')
+  await expect(form).toHaveCount(0)
+  await expect(open).toBeFocused()
+  await open.press('Enter')
+  await expect(form.locator('[data-suggestion-reject-why]')).toBeInViewport({ ratio: 1 })
+  await expectNoSeriousViolations(owner)
+  // the letters are keys of the review bar elsewhere
+  const reason = 'Legal wants 15 minutes, and x or j change nothing.\nAsk again in May.'
+  await owner.keyboard.type(reason.split('\n')[0]!)
+  await owner.keyboard.press('Enter')
+  await owner.keyboard.type(reason.split('\n')[1]!)
+  await form.locator('[data-suggestion-reject-why]').click()
+  await expect(item(minutes.id)).toHaveCount(0, { timeout: 10_000 })
+  const decided = (page: Page, id: string) => page.locator(`[data-suggestions-decided] > [data-suggestion-id="${id}"]`)
+  await expect(decided(owner, minutes.id).locator('[data-suggestion-decision-note]')).toContainText(reason)
+
+  await item(whole.id).locator('[data-suggestion-accept]').click()
+  await expect(pendingItems(panel)).toHaveCount(0, { timeout: 15_000 })
+  await expect(decided(owner, inside.id)).toHaveAttribute('data-suggestion-status', 'outdated')
+
+  const { decidedByName: deciderName } = await clientOf(team).call('specs.suggestions.get', { params: { orgId: team.orgId, suggestionId: minutes.id } })
+  const says = (key: string) => en(`web.notifications.email.specs.suggestion.decided.${key}`, { deciderName: deciderName!, count: 1 })
+  await openInbox(commenter, team)
+  const line = (text: string) => commenter.locator('[data-inbox-item]').filter({ hasText: text })
+  await expect(line(en('web.notifications.types.specs.suggestion.decided.title'))).toHaveCount(2, { timeout: 15_000 })
+  await expect(line(says('overtaken_one'))).toHaveCount(1)
+  await expect(commenter.locator('body')).not.toContainText('Legal wants')
+  await line(says('withReason')).locator('[data-inbox-link]').click()
+  await expectPanelOpen(commenter, 'suggestions')
+  await expect(decided(commenter, minutes.id)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
+  await expect(decided(commenter, minutes.id).locator('[data-suggestion-decision-note]')).toContainText(reason)
+  await expect(decided(commenter, minutes.id)).toBeInViewport()
+  await expectNoSeriousViolations(commenter)
+
+  await openInbox(commenter, team)
+  await line(says('overtaken_one')).locator('[data-inbox-link]').click()
+  await expect(decided(commenter, inside.id)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
+  await expect(decided(commenter, inside.id)).toContainText(en('specs.suggestions.panel.outdated'))
 })
 
 test('bulk: "Accept all from" one author accepts only theirs; a bulk that cannot be applied shows notApplied with Retry, and Retry accepts them (AC8, AC15)', async ({ page, browser, specsTeam, consoleGuard }) => {

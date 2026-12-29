@@ -61,6 +61,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
@@ -865,7 +866,9 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
     }
   }, [])
 
+  const order = useAnswerOrder()
   const load = useCallback(async (): Promise<TestCase | null> => {
+    const counts = order.ask()
     try {
       let id = caseId
       if (!id) {
@@ -877,14 +880,14 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         }
       }
       const answer = await client.call('specs.testCases.get', { params: { orgId: org.orgId, caseId: id } })
-      if (alive.current) setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
+      if (alive.current && counts()) setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
       return answer.testCase
     } catch (error) {
       const p = testsProblem(error)
-      if (alive.current) setState((s) => ({ ...s, status: p.gone || (p.notAllowed && !s.testCase) ? 'notFound' : s.testCase ? 'ready' : 'error', error }))
+      if (alive.current && counts()) setState((s) => ({ ...s, status: p.gone || (p.notAllowed && !s.testCase) ? 'notFound' : s.testCase ? 'ready' : 'error', error }))
       return null
     }
-  }, [caseId, client, key, number, org.orgId, project.id])
+  }, [caseId, client, key, number, order, org.orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -916,6 +919,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         const answer = await client.call('specs.testCases.update', { params: { orgId: org.orgId, caseId }, body: { ...change, version: named } })
         turns.stored(named, answer.testCase.version)
         if (!alive.current) return true
+        order.changed()
         setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
         turns.settled(change)
         setProblem(toAnswer(turns.reasons))

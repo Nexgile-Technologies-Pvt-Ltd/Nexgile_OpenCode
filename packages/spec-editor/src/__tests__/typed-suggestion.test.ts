@@ -35,7 +35,7 @@ const typed = (doc: ProseMirrorNode, at: { from: number; to: number }, text: str
   return { doc: now, ids }
 }
 const at = (pos: number) => ({ from: pos, to: pos })
-const accepted = (doc: ProseMirrorNode) => serializeSpecDoc(apply(doc, (tr) => void [...suggestionsIn(doc).keys()].forEach((id) => decideSuggestion(tr, id, 'accept'))).toJSON(), 'requirements').trim().split('\n').at(-1)
+const accepted = (doc: ProseMirrorNode) => serializeSpecDoc(apply(doc, (tr) => void [...suggestionsIn(doc).keys()].forEach((id) => decideSuggestion(tr, id, 'accept'))).toJSON()).trim().split('\n').at(-1)
 
 /** "15 minutes" replaced by "30 minuts", by the person themselves. */
 const replaced = () => apply(start(), (tr) => proposeSuggestion(tr, { id: 'mine', kind: 'replace', ...place(tr.doc, '15 minutes'), text: '30 minuts' }))

@@ -53,6 +53,7 @@ import { closeMessages } from '../support/notices.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
+import { shareModels } from '../support/workspace.ts'
 import { en } from '../support/session-checks.ts'
 import { chooseMode, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
@@ -571,6 +572,42 @@ test.describe('agent drafting with runner containers', () => {
     // the issue's limits: 90 s from a stopped runner, 30 s with a warm one
     expect(coldStartMs).toBeLessThan(90_000 + 30_000 /* three specs and jobs created first */)
     expect(warmStartMs + firstSuggestionMs).toBeLessThan(30_000)
+  })
+
+  test('QAL: a draft that somebody cancels says what it had cost until then, and that counts in what the agents may cost in the day', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(480_000)
+    const never = gate()
+    let askedAgain = 0
+    // the first answer holds no document, so the runner asks once more: the money of the first one is spent when somebody cancels
+    const model = await scriptedModel(body => {
+      if (lastUserText(body).includes('no code block tagged `markdown`')) {
+        askedAgain++
+        return { content: fenced(DRAFTED), holdUntil: never.promise }
+      }
+      return jobAsked(body) ? { content: 'First I have to think.' } : undefined
+    }, { reply: 'ok' })
+    try {
+      const team = await specsTeam(browser, [])
+      await shareModels(team.org, model, { [model.model]: { inputPrice: 0, outputPrice: 10_000 } }, model.model)
+      const target = await editorSpec(team, {}, 'AC')
+      await seedDocument(team, target.documents.requirements!, BEFORE)
+      const page = team.owner.page
+      const spentToday = async () => (await clientOf(team).call('ai.agentLimits.get', { params: { orgId: team.orgId } })).agentLimits.today.specsDayUsd
+      expect(await spentToday()).toBe(0)
+      await openDocument(page, team, target, 'requirements')
+      await runDocumentAction(page, 'agent.draft')
+      await expectPanelOpen(page, 'agent')
+      await panel(page).locator('[data-agent-submit]').click()
+      await expect.poll(() => askedAgain, { message: 'the runner asks for the document that the first answer did not hold', timeout: 240_000, intervals: [500] }).toBe(1)
+      await panel(page).locator('[data-agent-cancel]').click()
+      await expect(status(page)).toHaveText(statusLine('Draft', en('specs.agent.status.canceled')))
+      // five tokens of the answer at 10,000 US dollars for a million
+      await expect(panel(page).locator('[data-agent-cost]')).toHaveText('$0.05')
+      expect(await spentToday()).toBe(0.05)
+      expect(await pending(team, target.documents.requirements!)).toEqual([])
+    } finally {
+      never.open()
+    }
   })
 
   test("KB-1.2: Draft with agent reads the whole 80-page handbook through read_knowledge_file pages, Refine asked to use it searches first, and both cite sections the prompt's passages do not hold", async ({ browser, specsTeam, scriptedModel }) => {

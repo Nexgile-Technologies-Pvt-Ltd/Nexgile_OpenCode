@@ -618,8 +618,14 @@ async function notifyProposed(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionA
   })
 }
 
+/** Of suggestions that an accepted one overtook, those that are outdated now: the document's own check may have marked them before the decision was stored. */
+const outdatedOf = async (tx: OrgTx, ids: readonly string[]): Promise<SuggestionRow[]> => (await Promise.all(ids.map((id) => readRow(tx, id)))).filter((row): row is SuggestionRow => row?.status === 'outdated')
+
+/** What the author of a suggestion is told; `overtaken`: another one was accepted that took its text away or wrote other words for it. */
+const TOLD_AS = { accept: 'accepted', reject: 'rejected', overtaken: 'overtaken' } as const
+
 /** Each author is told once of what someone else decided of theirs in one call (`count` of them, the first's id). */
-async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, documentId: string, rows: readonly SuggestionRow[], decision: SuggestionDecisionName, callId: string): Promise<void> {
+async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, documentId: string, rows: readonly SuggestionRow[], decision: keyof typeof TOLD_AS, callId: string): Promise<void> {
   if (!env.notifier || rows.length === 0) return
   const byAuthor = new Map<string, SuggestionRow[]>()
   for (const r of rows) {
@@ -636,9 +642,10 @@ async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAc
       type: 'specs.suggestion.decided',
       orgId: tx.orgId,
       recipients: [author],
-      payload: { ...link, suggestionId: theirs[0]!.id, decision: decision === 'accept' ? 'accepted' : 'rejected', count: theirs.length, deciderName },
+      // that there is a reason, never the reason
+      payload: { ...link, suggestionId: theirs[0]!.id, decision: TOLD_AS[decision], count: theirs.length, deciderName, ...(decision === 'reject' && theirs.length === 1 && theirs[0]!.decisionNote?.trim() ? { hasReason: true as const } : {}) },
       actorId: actor.userId,
-      dedupeKey: `suggestion-decided:${callId}`,
+      dedupeKey: `suggestion-${decision === 'overtaken' ? decision : 'decided'}:${callId}`,
     })
   }
 }
@@ -1450,7 +1457,10 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       const decided = (await readRow(tx, id)) as SuggestionRow
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected', row: decided, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
       // a key of its own for each decision: one that was undone is decided again
-      await notifyDecided(env, tx, actor, row.documentId, [decided], decision, Bun.randomUUIDv7())
+      const callId = Bun.randomUUIDv7()
+      await notifyDecided(env, tx, actor, row.documentId, [decided], decision, callId)
+      // whoever wrote both knows that the one was about the other
+      await notifyDecided(env, tx, actor, row.documentId, (await outdatedOf(tx, overtaken)).filter((t) => t.authorUserId !== row.authorUserId), 'overtaken', callId)
       await suggestionsDecided(tx, row.projectId)
       const hidden = await tellAnswered(env, tx, actor, orgId, [decided])
       if (sourced) await activateSourcesInTx(tx, { documentId: row.documentId, suggestions: [{ id, changed: accepted !== null }], before: texts.before, after: texts.after, stored: copied }, now)
@@ -1797,7 +1807,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
   const callId = Bun.randomUUIDv7()
   const out = await env.db.withOrg(
     orgId,
-    async (tx): Promise<BulkResult & { outdated: number; hidden: SuggestionRow[] }> => {
+    async (tx): Promise<BulkResult & { hidden: SuggestionRow[] }> => {
       const doc = await readDocument(tx, documentId)
       if (!doc) throw new ApiError('not_found')
       const rows = await lockBulk(tx, documentId, input)
@@ -1864,8 +1874,8 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       for (const id of rivals) skipped.push({ id, reason: 'same_text' })
       for (const id of gone) skipped.push({ id, reason: 'outdated' })
       const sources = places && (await keepSources(tx, [...chosen.map((r) => r.id), ...overtaken], input.decision))
-      const outdated = await markOutdated(env, tx, [...gone, ...overtaken], () => doc.specId)
-      if (chosen.length === 0) return { decided: [], skipped, outdated, hidden: [] }
+      await markOutdated(env, tx, [...gone, ...overtaken], () => doc.specId)
+      if (chosen.length === 0) return { decided: [], skipped, hidden: [] }
       const now = new Date(env.now())
       await writeFills(tx, fills, now)
       await writeNested(tx, nested, now)
@@ -1884,12 +1894,13 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       const verb = input.decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected'
       for (const row of decided) await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb, row, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
       await notifyDecided(env, tx, actor, documentId, decided, input.decision, callId)
+      await notifyDecided(env, tx, actor, documentId, await outdatedOf(tx, overtaken), 'overtaken', callId)
       await suggestionsDecided(tx, doc.projectId)
       const hidden = await tellAnswered(env, tx, actor, orgId, decided)
       if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: edited.has(r.id) })), ...texts, stored: copied }, now)
       else if (input.decision === 'reject') await dropSourcesInTx(tx, chosen.map((r) => r.id), { rejected: true })
       await keepDecided(tx, actor, doc.projectId, { documentId, decision: input.decision, suggestionIds: chosen.map((r) => r.id), takenIds: overtaken, places, sources, decidedAt: now })
-      return { decided, skipped, outdated, hidden }
+      return { decided, skipped, hidden }
     },
     { userId: actor.userId, name: 'specs.suggestions.bulk_decide' },
   )

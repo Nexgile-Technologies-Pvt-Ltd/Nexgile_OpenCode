@@ -85,7 +85,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service', directory: true }, ctx)
   one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
-  for (const decision of ['accepted', 'rejected'] as const) {
+  one('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision: 'rejected', count: 1, hasReason: true }, ctx)
+  for (const decision of ['accepted', 'rejected', 'overtaken'] as const) {
     for (const count of [1, 3]) one('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision, count, deciderName: null }, ctx)
   }
   for (const source of ['agent', 'automation', 'mcp', 'api'] as const) {
@@ -729,6 +730,21 @@ describe('organisation detail', () => {
       expect(project.text).toContain('Open the document')
       expect(project.text).not.toContain('steering.md')
     }
+  })
+
+  test('a decided suggestion: who did what, that a reason was written, and the document with the suggestion', () => {
+    const data = SAMPLE_PAYLOADS['specs.suggestion.decided']
+    const email = (more: Partial<typeof data>) => renderEmail('specs.suggestion.decided', { ...data, count: 1, ...more }, ctxRecording().ctx)
+    const at = `/o/acme/specs/NEX/s/sign-in-links/requirements?suggestion=${data.suggestionId}`
+    expect(email({}).subject).toBe('Dana Owner accepted your suggestion')
+    expect(email({}).text).toContain(at)
+    expect(email({ decision: 'rejected' }).text).not.toContain('read why')
+    const why = email({ decision: 'rejected', hasReason: true })
+    expect(why.subject).toBe('Dana Owner rejected your suggestion and said why')
+    for (const part of ['Open the document to read why.', at]) expect(why.text).toContain(part)
+    expect(email({ decision: 'overtaken' }).subject).toBe('Dana Owner accepted another change of the same text, so your suggestion no longer applies')
+    // a document that has no page: its project, without the suggestion
+    expect(email({ specSlug: null, documentKind: 'feature' }).text).not.toContain('?suggestion=')
   })
 
   test('#1284: a comment on a document of the project itself opens its own page with the thread', () => {

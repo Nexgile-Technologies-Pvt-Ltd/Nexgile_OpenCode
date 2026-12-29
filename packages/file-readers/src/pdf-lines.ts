@@ -7,6 +7,7 @@
  * - a small digit above or below the line is one there too, `10²`, `H₂O`, `the shop¹`: neither `102` nor a line of its own;
  * - `REQ-` and `001` below it are one number again;
  * - the bullets of Word's fonts for signs are `•`;
+ * - a line that ends a sentence, with more room below it than between the lines of a paragraph, ends its paragraph: an empty line;
  * - a line of Arabic or Hebrew that is drawn from left to right is read from right to left.
  *
  * The pieces are read in the order in which the page draws them, as before: that is how a page with two columns stays readable.
@@ -111,6 +112,31 @@ function inReadingOrder(line: Piece[]): Piece[] {
   return out
 }
 
+/** The room below the last line of a paragraph: so many times that between two of its lines, which is so many sizes of its letters where the page has none to measure. */
+const MORE_ROOM = 1.25
+const USUAL_STEP = 1.3
+const SENTENCE_ENDS = /[.;:!?\u3002\uff1b\uff1a\uff01\uff1f]["'\u201d\u2019\u00bb)\]]*\s*$/
+/** What begins a line that goes on with the one above it, or an entry of its list. */
+const GOES_ON = /^\s*(?:\p{Ll}(?!\))|[\u2022\u25aa\u25ab\u25cf\u25cb\u25e6\u2023\u2043\u27a2\uf020-\uf0ff*\u2013\u2014-])/u
+
+/** The lines of a page as one text, with an empty line below each paragraph. */
+function inParagraphs(lines: readonly Piece[][]): string {
+  const texts = lines.map((line) => written(inReadingOrder(line)))
+  const steps = lines.map((line, i) => {
+    const next = lines[i + 1]?.[0]
+    const step = next && next.direction === line[0]!.direction ? line[0]!.across - next.across : 0
+    return step > 0 && step < line[0]!.size * 5 ? step : null
+  })
+  const inside = steps.filter((step, i): step is number => step !== null && texts[i]!.trim() !== '' && !SENTENCE_ENDS.test(texts[i]!) && GOES_ON.test(texts[i + 1]!)).sort((a, b) => a - b)
+  const usual = inside.length > 1 ? inside[Math.floor(inside.length / 2)]! : null
+  return texts.reduce((text, line, i) => {
+    if (i === 0) return line
+    const step = steps[i - 1] ?? null
+    const isEnd = step !== null && line.trim() !== '' && step > MORE_ROOM * (usual ?? USUAL_STEP * lines[i - 1]![0]!.size) && SENTENCE_ENDS.test(texts[i - 1]!) && !GOES_ON.test(line)
+    return `${text}\n${isEnd ? '\n' : ''}${line}`
+  }, '')
+}
+
 /** The text of a page: a new line where the pieces stand at another height, and what the gaps between them say. */
 export function linesOf(items: readonly PdfWords[]): string {
   const lines: Piece[][] = []
@@ -138,5 +164,5 @@ export function linesOf(items: readonly PdfWords[]): string {
     lines.push([piece])
     main = piece
   }
-  return lines.map((line) => written(inReadingOrder(line))).join('\n').replace(BROKEN_NUMBER, '$1').replace(SIGN_BULLET, '•')
+  return inParagraphs(lines).replace(BROKEN_NUMBER, '$1').replace(SIGN_BULLET, '•')
 }

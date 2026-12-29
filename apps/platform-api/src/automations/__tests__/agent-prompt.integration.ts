@@ -1056,12 +1056,18 @@ describe('the end of a run', () => {
     const p = await project()
     const a = await automation(p.id, { action: agentPrompt() })
     const run = await started((await runNow(a.id)).id)
+    // what the answer had cost until then, as the runner said it on the way
+    await w.t.admin`update spec_agent_chat_messages set cost_usd = 0.04 where id = ${run.messageId}`
     expect((await w.call(P.owner, 'POST', `${org()}/automations/pause`, {})).status).toBe(200)
     try {
       expect(await runRow(run.runId)).toMatchObject({ status: 'canceled', errorCode: 'org_paused' })
       const [stop] = await queued(STOP_JOB, 'runId', run.runId)
       await runJob(STOP_JOB, stop!, w.clock.now)
       expect(await answerOf(run.messageId)).toMatchObject({ status: 'canceled' })
+      // QAL: the run says it too, once
+      expect(await runRow(run.runId)).toMatchObject({ status: 'canceled', costUsd: 0.04 })
+      await runJob(STOP_JOB, stop!, w.clock.now)
+      expect(await runRow(run.runId)).toMatchObject({ costUsd: 0.04 })
     } finally {
       expect((await w.call(P.owner, 'POST', `${org()}/automations/resume`, {})).status).toBe(200)
     }

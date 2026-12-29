@@ -27,7 +27,7 @@
  * real-model variant is `skills-real/reverse-engineering.ts` in specs-skills-real.nightly.e2e.ts.
  */
 import type { Page } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import { join } from 'node:path'
 import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { platformScript, setFlag } from '../support/admin.ts'
@@ -138,9 +138,22 @@ async function savedRun(projectId: string): Promise<Record<string, any> | null> 
   return rows![0]?.state ?? null
 }
 
+/** The end of platform-api's log. On a stack that has run for days the whole of it is longer than a string can be. */
+function endOfLog(bytes = 64 * 1024 * 1024): string {
+  const file = openSync(PLATFORM_API_LOG, 'r')
+  try {
+    const { size } = fstatSync(file)
+    const end = Buffer.alloc(Math.min(size, bytes))
+    readSync(file, end, 0, end.length, size - end.length)
+    return end.toString('utf8')
+  } finally {
+    closeSync(file)
+  }
+}
+
 /** The caps platform-api gave each turn of the chat (`specs.agent_chat.turn_started`), oldest first. */
 function capsOf(chatId: string): Array<{ maxCostUsd: number; workflow: string }> {
-  return readFileSync(PLATFORM_API_LOG, 'utf8')
+  return endOfLog()
     .split('\n')
     .filter((l) => l.includes('specs.agent_chat.turn_started') && l.includes(chatId))
     .map((l) => JSON.parse(l.slice(l.indexOf('{'))) as { max_cost_usd: number; workflow_caps: string })

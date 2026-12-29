@@ -148,6 +148,8 @@ final class Line {
         more.putAll(asked.headers());
         // a second one could do something twice: it goes again only when nobody has taken the first
         var isOnce = method.equals("POST") && !more.containsKey("Idempotency-Key");
+        // the Runtime may have done it, and nobody has heard
+        var mayBeDone = false;
         var patient = new Time(given.patience);
         for (int tries = 0, begun = 0; ; tries++) {
             var pause = Duration.ofMillis((long) (Math.min(16_000, 500L << Math.min(tries, 6)) * ThreadLocalRandom.current().nextDouble(0.75, 1.25)));
@@ -172,10 +174,15 @@ final class Line {
                 time.sleep(Duration.ZERO);
                 var why = String.valueOf(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
                 if (error instanceof SSLException && why.contains("PKIX")) throw new NexgileException.NotReached("The certificate of " + address + " is not one that is trusted here. Name the authority of your company with certificates().");
-                if (isOnce && !(error instanceof ConnectException) || pause.compareTo(patient.left()) >= 0 || why.contains("407")) throw new NexgileException.NotReached(address + " did not answer: " + why);
+                var isTaken = !(error instanceof ConnectException);
+                if (isOnce && isTaken || pause.compareTo(patient.left()) >= 0 || why.contains("407")) throw new NexgileException.NotReached(address + " did not answer: " + why);
+                mayBeDone |= isTaken;
                 time.sleep(pause);
                 continue;
             }
+            // what is not there any more after such a try is what this one wanted
+            if (method.equals("DELETE") && mayBeDone && refused.status() == 404) return null;
+            mayBeDone |= refused.status() == 502 || refused.status() == 504;
             // a budget that is used up says when it is there again, and that can be next month
             var wait = refused.retryAfter() == null ? pause : refused.retryAfter().plusMillis(50);
             if (!AGAIN.contains(refused.status()) || isOnce && refused.status() != 429 || wait.compareTo(patient.left()) >= 0 || wait.compareTo(time.left()) >= 0) throw refused;

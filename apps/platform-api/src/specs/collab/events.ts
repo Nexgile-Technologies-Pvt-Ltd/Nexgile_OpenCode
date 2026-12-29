@@ -19,6 +19,9 @@
  *   other change is sent when its transaction commits.
  * - Resume: the SSE `id` is the highest id the stream sent; a reconnect with `Last-Event-ID` (or `?lastEventId=`) gets
  *   every row after it, and a new stream starts after the newest row. Rows below it that commit later are sent too.
+ * - A page reads what it shows while its stream is being opened, and the page may be the earlier one. So a new stream says how long ago the page
+ *   began to read (`?readMs=`), and starts with the rows since then: at worst the page reads once more than it had to. What has no row (the
+ *   hints, and what agents do) is remembered here for a minute (`ToldLately`).
  * - A heartbeat comment every 25 s; at most 5 open streams per person and project on an instance (the 6th answers
  *   429 `limit_reached`); the route answers 401 signed out and 404 for a project of another organisation or one the
  *   person cannot see (the route's `specs.document.read`, which every role that views a project has). KB-3: the
@@ -44,7 +47,7 @@
  *   What changed after the page read the project and before its stream was open is told at the opening: the page names the role it knows.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_CROWD, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
+import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_CROWD, SPECS_EVENT_STREAMS_PER_PROJECT, SPECS_EVENTS_READ_MS_MAX, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
 import { VERBS_TOLD_IN_PROJECT } from '../../audit/project-feed.ts'
 import { ApiError } from '../../http/errors.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../../modules/orgs/store.ts'
@@ -275,8 +278,48 @@ async function accessTo(tx: OrgTx, projectId: string, userId: string) {
   return access?.allowed.includes('document.read') ? { role: access.role, wholeProject: !access.areas && !access.guest, allowed: access.allowed.join(' ') } : null
 }
 
+/** Whose the news is: everybody's who sees the project, or one person's. */
+const EVERYBODY = ''
+
+/**
+ * What was told of the projects in the last `keepMs` and has no row to read it from again, for a stream that opens a moment later: the kind of
+ * news, whose it is, and when it came last. As many entries as there are kinds of news of the projects that somebody worked in lately.
+ */
+export class ToldLately {
+  /** By `<project> <kind> <person or nobody>`, the oldest first. */
+  private readonly at = new Map<string, number>()
+
+  constructor(
+    private readonly keepMs = SPECS_EVENTS_READ_MS_MAX,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  get size(): number {
+    return this.at.size
+  }
+
+  note(projectId: string, what: string, userId = EVERYBODY): void {
+    const now = this.now()
+    const key = `${projectId} ${what} ${userId}`
+    this.at.delete(key)
+    this.at.set(key, now)
+    for (const [old, at] of this.at) {
+      if (now - at <= this.keepMs) break
+      this.at.delete(old)
+    }
+  }
+
+  within(ms: number, projectId: string, what: string, userId = EVERYBODY): boolean {
+    const at = this.at.get(`${projectId} ${what} ${userId}`)
+    return at !== undefined && this.now() - at <= ms
+  }
+}
+
 /** The open event streams of this instance, and the one listener that wakes them. */
 export class ProjectEventStreams {
+  private readonly lately = new ToldLately()
+  /** Since when nothing was missed of what `lately` holds; null while nobody listens. */
+  private listeningSince: number | null = null
   private readonly byProject = new Map<string, Set<Stream>>()
   private readonly perPerson = new Map<string, number>()
   private listening: Promise<void> | null = null
@@ -298,23 +341,26 @@ export class ProjectEventStreams {
 
   /**
    * A new stream for `userId` (the route checked `specs.document.read`). `after` is `Last-Event-ID` or `?lastEventId=`;
-   * without it the stream starts after the project's newest row. `role`: the one that the page knows. Throws `TooManyEventStreams`.
+   * without it the stream starts after the project's newest row, or with those of the last `readMs` milliseconds. `role`: the one that the page
+   * knows. Throws `TooManyEventStreams`.
    */
-  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null; role?: SpecsRole }): Promise<ReadableStream<Uint8Array>> {
+  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null; role?: SpecsRole; readMs?: number }): Promise<ReadableStream<Uint8Array>> {
     if (this.closed) throw new ApiError('unavailable', 'The server is shutting down.')
     const key = `${input.userId}:${input.projectId}`
     const max = this.deps.maxPerPerson ?? SPECS_EVENT_STREAMS_PER_PROJECT
     if ((this.perPerson.get(key) ?? 0) >= max) throw new TooManyEventStreams()
     // an open stream hears every notification from now on (a failed listen leaves the 5 s reads)
     await this.listen()
-    // the rows of the last minute that are there now: the page reads what it shows once the stream is open. A row below
+    // the rows of the last minute that are there now, without those that the page may not have read. A row below
     // them that is not there yet belongs to a change that has not committed, and is sent when it has
     const after = input.after !== null ? BigInt(input.after) : null
+    const readMs = after === null ? (input.readMs ?? 0) : 0
     const lateMs = this.deps.lateMs ?? EVENTS_LATE_MS
     const [there] = await tx.named('specs.events.newest')<{ floor: string; ids: string }>`
       select f.id::text as floor, coalesce((select string_agg(x.id::text, ',' order by x.id) from (
         select a.id from spec_activity a where a.org_id = ${tx.orgId} and a.project_id = ${input.projectId} and a.id > f.id
           and (${input.after}::bigint is null or a.id <= ${input.after}::bigint)
+          and (${readMs} = 0 or a.at <= now() - make_interval(secs => ${readMs / 1000}))
         order by a.id desc limit ${EVENTS_READ_MEMORY}) x), '') as ids
       from (select coalesce((
         select b.id from spec_activity b where b.org_id = ${tx.orgId} and b.project_id = ${input.projectId}
@@ -328,6 +374,7 @@ export class ProjectEventStreams {
     // a resumed stream does not know what the part held before, so its first read says that it changed
     const part = areas && input.after === null ? await partOf(tx, input.projectId, input.userId) : ''
     const access = await accessTo(tx, input.projectId, input.userId)
+    const lately = this.newsOf(input.projectId, input.userId, readMs)
     const isKnown = input.role === undefined || input.role === access?.role
     this.perPerson.set(key, (this.perPerson.get(key) ?? 0) + 1)
     let controller: ReadableStreamDefaultController<Uint8Array> | null = null
@@ -340,8 +387,8 @@ export class ProjectEventStreams {
       allowed: isKnown ? access?.allowed ?? '' : '',
       last,
       rows,
-      agentsAtWork: null,
-      hints: new Set<Hint>(),
+      agentsAtWork: lately.agentsAtWork,
+      hints: lately.hints,
       closed: false,
       reading: null,
       again: false,
@@ -374,10 +421,22 @@ export class ProjectEventStreams {
         controller = c
         c.enqueue(utf8.encode(`retry: ${retryMs([...this.byProject.values()].reduce((n, of) => n + of.size, 0))}\n: connected\n\n`))
         // a resumed stream sends what it missed at once, and a page that knows another role hears that it is over
-        if (input.after !== null || !isKnown) void this.read(stream)
+        if (input.after !== null || !isKnown || readMs > 0) void this.read(stream)
       },
       cancel: () => this.drop(stream),
     })
+  }
+
+  /** What came without a row in the last `readMs`; everything that may have come, when nobody listened for a part of that time. */
+  private newsOf(projectId: string, userId: string, readMs: number): Pick<Stream, 'agentsAtWork' | 'hints'> {
+    const hints = Object.keys(HINTS) as Hint[]
+    if (readMs === 0) return { agentsAtWork: null, hints: new Set<Hint>() }
+    if (this.listeningSince === null || Date.now() - this.listeningSince < readMs) return { agentsAtWork: 'all', hints: new Set(hints) }
+    const isOwn = this.lately.within(readMs, projectId, AGENTS_AT_WORK_CHANNEL, userId)
+    return {
+      agentsAtWork: isOwn ? 'own' : this.lately.within(readMs, projectId, AGENTS_AT_WORK_CHANNEL) ? 'all' : null,
+      hints: new Set(hints.filter((hint) => this.lately.within(readMs, projectId, hint))),
+    }
   }
 
   private drop(stream: Stream): void {
@@ -400,6 +459,7 @@ export class ProjectEventStreams {
       this.deps.db.listen(MEMBERSHIP_CHANGED_CHANNEL, (payload) => this.membershipChanged(payload)),
     ])
       .then((subs) => {
+        this.listeningSince = Date.now()
         this.unlisten = async () => {
           for (const sub of subs) await sub.unlisten()
         }
@@ -419,11 +479,13 @@ export class ProjectEventStreams {
     const m = /^([0-9a-f-]{36}):([1-9][0-9]{0,18}|[a-z]+)$/i.exec(payload)
     if (!m) return
     const what = m[2] as string
-    const streams = this.byProject.get((m[1] as string).toLowerCase()) ?? []
+    const projectId = (m[1] as string).toLowerCase()
+    const streams = this.byProject.get(projectId) ?? []
     if (/^[1-9]/.test(what)) {
       const id = BigInt(what)
       for (const stream of streams) if (!stream.rows.has(id)) void this.read(stream)
     } else if (isHint(what)) {
+      this.lately.note(projectId, what)
       for (const stream of streams) {
         stream.hints.add(what)
         void this.read(stream)
@@ -442,10 +504,13 @@ export class ProjectEventStreams {
 
   private agentsAtWork(payload: string): void {
     const [projectId = '', userId] = payload.split(':')
+    this.lately.note(projectId, AGENTS_AT_WORK_CHANNEL, userId)
     for (const stream of this.byProject.get(projectId) ?? []) if (userId === undefined || stream.userId === userId) this.tellAgentsAtWork(stream, userId === undefined ? 'all' : 'own')
   }
 
+  /** The listener is there again: what came while it was away nobody knows. */
   private agentsAtWorkEverywhere(): void {
+    if (this.listeningSince !== null) this.listeningSince = Date.now()
     for (const set of this.byProject.values()) for (const stream of set) this.tellAgentsAtWork(stream, 'all')
   }
 

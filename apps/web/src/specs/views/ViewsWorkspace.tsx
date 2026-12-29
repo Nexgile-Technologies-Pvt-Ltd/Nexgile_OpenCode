@@ -36,6 +36,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { keepSheet, useSheet, withSheet } from '../components/sheet-address'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { NothingFound } from '../help/NothingFound'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { filterNames } from './filter-names'
 import { workItemProblem } from '../items/errors'
 import { ItemLink, itemSheet } from '../items/ItemLink'
@@ -341,19 +342,21 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const [viewBusy, setViewBusy] = useState(false)
   const [viewProblem, setViewProblem] = useState<SpecsProblem | null>(null)
   const wereRead = useRef(false)
+  const viewsOrder = useAnswerOrder()
   const loadViews = useCallback(async (): Promise<SavedView[] | null> => {
+    const counts = viewsOrder.ask()
     try {
       const out = project
         ? await client.call('specs.views.list', { params: { orgId: org.orgId, projectId: project.id } })
         : await client.call('specs.views.myWorkList', { params: { orgId: org.orgId } })
       wereRead.current = true
-      setViews(out.items)
+      if (counts()) setViews(out.items)
       return out.items
     } catch {
       setViews((v) => v ?? [])
       return null
     }
-  }, [client, org.orgId, project])
+  }, [client, org.orgId, project, viewsOrder])
   useEffect(() => {
     void loadViews()
   }, [loadViews])

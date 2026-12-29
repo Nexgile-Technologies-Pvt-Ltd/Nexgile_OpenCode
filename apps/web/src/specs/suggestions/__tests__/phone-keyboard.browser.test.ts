@@ -56,7 +56,7 @@ describe.skipIf(fixture.isMissing)('the keyboard of a phone with Android', () =>
   beforeAll(fixture.start, 120_000)
   afterAll(fixture.stop, 30_000)
 
-  /** A key, `edit` to go on in Editing, or a word written anew. */
+  /** A key, `edit`, `comment` or `colleague` (`input-method-entry.ts`), or a word written anew. */
   type Step = string | Parameters<typeof ownWord>[0]
   type Case = readonly [what: string, from: number, to: number, steps: readonly Step[], shown: string]
 
@@ -70,7 +70,7 @@ describe.skipIf(fixture.isMissing)('the keyboard of a phone with Android', () =>
       await run(`select(${from}, ${to})`)
       for (const step of steps) {
         if (typeof step !== 'string') await page.evaluate(ownWord, step)
-        else if (step === 'edit' || step === 'comment') await run(`${step}()`)
+        else if (step === 'edit' || step === 'comment' || step === 'colleague') await run(`${step}()`)
         else await page.keyboard.press(step)
         await pause(40)
       }
@@ -108,6 +108,7 @@ describe.skipIf(fixture.isMissing)('the keyboard of a phone with Android', () =>
   const asDraft = (shown: string) => shown.replace(/(\+[^+]*\+)(\[[^\]]*\])/, '$2$1')
   test.each(suggesting.filter(([what]) => !what.startsWith('a new word is taken back')).map((one) => [one[0], one] as const))('for who may only comment, in Suggesting %s', async (_, [what, from, to, steps, shown]) => {
     expect(await after([what, from, to, ['comment', ...steps], shown])).toBe(asDraft(shown))
+    expect(await after([what, from, to, ['comment', 'colleague', ...steps], shown]), "while a colleague's caret moves in the first line").toBe(asDraft(shown))
   }, 30_000)
 
   const editing: readonly Case[] = [
@@ -132,6 +133,28 @@ describe.skipIf(fixture.isMissing)('the keyboard of a phone with Android', () =>
     const paragraphs = (page: Page) => page.evaluate(() => [...document.querySelectorAll('p')].map((one) => one.textContent).join('|'))
     expect(await after(['', 24, 24, ['edit', 'Enter', 'x', 'Enter'], ''], paragraphs)).toBe('It ends after 15 minutes|x| of rest.|Never for long.|Rules hold.')
   }, 30_000)
+
+  test('for who may only comment a word that rests for a while is a draft, and the next letters go on behind it', async () => {
+    const rest = (page: Page) => page.evaluate(async () => {
+      const root = document.querySelector('[contenteditable]')!
+      const write = async (word: string, text: string) => {
+        root.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: word }))
+        document.execCommand('insertText', false, text)
+        await new Promise((done) => setTimeout(done, 40))
+      }
+      const shown = () => (window as unknown as { page: { shown(): string } }).page.shown()
+      await write('s', 's')
+      await write('so', 'o')
+      // ProseMirror waits five seconds
+      await new Promise((done) => setTimeout(done, 5_600))
+      const rested = shown()
+      await write('on', 'on')
+      root.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'on' }))
+      await new Promise((done) => setTimeout(done, 40))
+      return `${rested} | ${shown()}`
+    })
+    for (const others of [[], ['colleague']]) expect(await after(['', 14, 14, ['comment', ...others], ''], rest)).toBe('It ends after +so+15 minutes of rest. | It ends after +soon+15 minutes of rest.')
+  }, 60_000)
 
   test('for who may only comment, Backspace that finds nothing to delete takes a letter of the draft', async () => {
     // the caret stands behind the draft, which is no text of the document

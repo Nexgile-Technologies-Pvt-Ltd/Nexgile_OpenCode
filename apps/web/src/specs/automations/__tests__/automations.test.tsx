@@ -736,6 +736,12 @@ describe('the editor form', () => {
     expect(form({ draft: { ...d, bodyTemplate: ' ' } })).not.toContain('data-automation-body-no-json')
   })
 
+  test('a limit in dollars that stops nothing says so: no price for the model it works with, and no other one is chosen', () => {
+    const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'x', actionType: 'agent_prompt', agentInstructions: 'Look.' }
+    const says = (draft: Partial<AutomationDraft>, isUnpriced = true) => form({ draft: { ...d, ...draft }, isUnpriced }).includes('data-without-price="amount"')
+    expect([says({}), says({ modelWord: 'recommended' }), says({ modelWord: 'strong' }), says({ actionType: 'webhook' }), says({}, false)]).toEqual([true, true, false, false, false])
+  })
+
   test('CWK-7: how hard its work is: kept, sent only when it says something, and first what a skill or an item says', () => {
     const now = (model: string) => ({ model, insteadOf: null })
     const modelWords = { canChoose: true, isSet: true, words: { recommended: now('gpt-5.5'), strong: now('gpt-5.5-pro'), quick: now('gpt-5.5-mini') } }
@@ -964,6 +970,11 @@ describe('the run detail', () => {
     expect(text).toContain('$0.42')
     expect(text).toContain('What this run was allowed')
     expect(text).toContain('Role of the person it ran as Editor')
+    // no price of the model: what it cost is not known, and not nothing; a run that failed before the model was asked cost nothing
+    const costOf = (r: Partial<AutomationRun>) => /data-run-field="cost"[^>]*>.*?<dd[^>]*>(.*?)<\/dd>/s.exec(detail(run(r)))?.[1]?.replace(/<[^>]*>/g, '')
+    expect(costOf({ status: 'succeeded', costUsd: 0 })).toBe('Not known')
+    expect(costOf({ status: 'failed', costUsd: 0 })).toBe('$0.00')
+    expect(costOf({ status: 'running', costUsd: null })).toBe('—')
     expect(html).toContain('href="/o/acme-dev/specs/NEX/s/dark-mode/design"')
   })
 

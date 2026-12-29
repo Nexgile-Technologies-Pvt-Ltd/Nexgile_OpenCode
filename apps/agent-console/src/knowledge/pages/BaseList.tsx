@@ -115,7 +115,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
             { id: 'owner', name: t('bases.column.owner'), className: 'lg:min-w-28' },
             { id: 'documents', name: t('bases.column.documents') },
             { id: 'from', name: t('bases.column.from'), className: 'lg:min-w-28' },
-            ...(seesAgents ? [{ id: 'agents', name: t('bases.column.agents') }] : []),
+            ...(seesAgents ? [{ id: 'agents', name: t('bases.column.agents'), className: 'lg:min-w-28' }] : []),
             { id: 'changed', name: t('bases.column.changed') },
             { id: 'state', name: t('bases.column.state') },
           ]}

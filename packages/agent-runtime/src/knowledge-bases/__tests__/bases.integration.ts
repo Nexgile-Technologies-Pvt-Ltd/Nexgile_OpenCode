@@ -96,6 +96,13 @@ describe('A knowledge base', () => {
     const before = (await w.record()).length
     await w.bases.set(AREA, OLGA, base, { title: 'Rules for refunds' })
     expect((await w.record()).length).toBe(before)
+    // of two who have looked at the same the second one hears that somebody was faster. The same request once more, because its answer got lost, is done already
+    const { seen } = await w.bases.get(AREA, OLGA, base)
+    const once = await w.bases.set(AREA, OLGA, base, { title: 'Refunds', searchers: ['clerk'] }, { seen })
+    expect(once).toMatchObject({ title: 'Refunds', searchers: ['clerk'] })
+    expect(await w.bases.set(AREA, OLGA, base, { title: 'Refunds', searchers: ['clerk'] }, { seen })).toEqual(once)
+    expect((await w.record()).length).toBe(before + 1)
+    for (const other of [{ title: 'Mine' }, { title: 'Refunds', searchers: [] }]) expect(await refused(w.bases.set(AREA, OLGA, base, other, { seen }))).toBe('changed')
     expect(await w.bases.set(AREA, ADA, base, { owner: 'clerk' })).toMatchObject({ owner: 'clerk' })
     // she has no role in it any more
     expect(await refused(w.bases.get(AREA, OLGA, base))).toBe('not_there')

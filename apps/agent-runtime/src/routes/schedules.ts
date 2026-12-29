@@ -5,7 +5,7 @@
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { holidayCalendars, isOwnSchedule, nameOfPlace, type AreaSchedule, problemsOfKey, SCHEDULE_KEY, scheduleSchema, TIME_VALUES, valuesOfTime } from '@nexgile/agent-runtime/schedules'
 import type { ScheduleActor, ScheduleChange, ScheduleToSee } from '@nexgile/agent-runtime/triggers'
-import { getArea, getSettingProposal, ROLES, type ScheduleStartToSee } from '@nexgile/agent-runtime/store'
+import { getArea, getSettingProposal, pageOf, ROLES, type ScheduleStartToSee } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { actorOf, type Caller } from '../http/caller.ts'
@@ -161,14 +161,14 @@ export const scheduleRoutes = [
     }),
     async handle({ runtime, area, caller, query: { search, state, after, limit } }) {
       const all = (await runtime.schedules.list(area)).toSorted((a, b) => nameToSort(a).localeCompare(nameToSort(b), 'en') || (a.id < b.id ? -1 : 1))
-      const found = all.filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search)))
-      // whoever has seen one that is gone since then goes on at the beginning
-      const from = after === undefined ? 0 : found.findIndex(({ id }) => id === after) + 1
-      const page = found.slice(from, from + limit)
+      // The last one that somebody has seen may not fit any more, such as when it was paused since then: they go on behind its place all the same.
+      // Whoever has seen one that is gone goes on at the beginning
+      const place = after === undefined ? 0 : all.findIndex(({ id }) => id === after) + 1
+      const { page, last } = pageOf(all.slice(place).filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search))), limit)
       const who = await whoOf(runtime, area, peopleIn(page))
       const roles = rolesOf(caller, area)
       return {
-        timeZone: await zoneOf(runtime, area), schedules: page.map((one) => toSee(one, who)), next: found.length > from + limit ? page.at(-1)!.id : null, count: all.length, paused: all.filter((one) => one.state === 'paused').length,
+        timeZone: await zoneOf(runtime, area), schedules: page.map((one) => toSee(one, who)), next: last?.id ?? null, count: all.length, paused: all.filter((one) => one.state === 'paused').length,
         mayChange: mayChange(runtime, area, caller), mayAct: ACTS.roles.some((role) => roles.has(role)),
       }
     },

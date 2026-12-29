@@ -190,27 +190,27 @@ export class KnowledgeSources {
     return this.get(areaId, asker, base, id)
   }
 
-  /** Changes what is named. With other pages or another place, a reading that goes on is ended, and a new one begins at once. */
+  /**
+   * Changes what is named. With other pages or another place, a reading that goes on is ended, and a new one begins at once. `seen`: what this one has
+   * looked at. When somebody else has changed it meanwhile, nothing is changed. Where all of it is so already nobody is refused: a request whose answer
+   * got lost is sent again.
+   */
   async set(areaId: string, asker: Asker, base: string, id: string, changed: ChangedSource, { seen }: { seen?: string } = {}): Promise<SourceView> {
     const { store, clock } = this.parts
     const before = await store.inArea(areaId, async (tx) => {
       await baseFor(tx, asker, base, 'set')
       return sourceOf(tx, base, id)
     }, 'sources.may_set')
-    const isSeen = (source: SourceRow) => {
-      if (seen !== undefined && seen !== tokenOf(source)) throw new BaseRefused('changed', 'Somebody else has changed this source since you have opened it. Look at it once more, and then change it.')
-    }
-    isSeen(before)
     const { title: _title, repeats: _repeats, ...content } = changed
     const { kind, settings } = isSystem(before.kind) ? await this.otherPlace(areaId, asker, before, content) : await this.otherPages(areaId, asker, before, content)
     const isOther = await store.inArea(areaId, async (tx) => {
       const { base: row } = await baseFor(tx, asker, base, 'set', { holds: true })
       const source = await sourceOf(tx, base, id, { holds: true })
-      isSeen(source)
-      if (tokenOf(source) !== tokenOf(before)) throw new BaseRefused('changed', 'Somebody else has changed this source at the same moment. Look at it once more, and then change it.')
       const { title, repeats } = saidOf({ title: changed.title ?? source.title, repeats: changed.repeats === undefined ? source.repeats : changed.repeats })
-      const isOtherContent = !Bun.deepEquals(settings, before.settings)
+      const isOtherContent = !Bun.deepEquals(settings, source.settings)
       if (!isOtherContent && title === source.title && repeats === source.repeats) return false
+      if (seen !== undefined && seen !== tokenOf(source)) throw new BaseRefused('changed', 'Somebody else has changed this source since you have opened it. Look at it once more, and then change it.')
+      if (tokenOf(source) !== tokenOf(before)) throw new BaseRefused('changed', 'Somebody else has changed this source at the same moment. Look at it once more, and then change it.')
       if (isOtherContent && isSystem(kind)) {
         const twin = (await listSources(tx, base)).find((other) => other.id !== id && other.kind === kind && systemOf(other.settings).place === systemOf(settings).place)
         if (twin) throw new BaseRefused('source_exists', `The source "${twin.title}" of this knowledge base reads the same place. Change that one.`)

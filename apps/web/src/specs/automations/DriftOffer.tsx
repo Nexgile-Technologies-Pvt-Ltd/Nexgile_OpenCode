@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { CODE_DRIFT_OFFER_HIDDEN_DAYS, type CodeDriftOffer } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { repositoryWords, type DriftOfferDone, type DriftOfferPlace, type DriftOfferState, type DriftOfferStore } from './drift-offer'
@@ -25,6 +26,8 @@ export interface DriftOfferProps {
   store: Pick<DriftOfferStore, 'turnOn' | 'notNow'>
   orgSlug: string
   projectKey: string
+  /** Nobody entered a price for the model that the project's agent works with. */
+  isUnpriced?: boolean
   /** A link was followed: the drawer closes where it lies over the page. */
   onFollow?(): void
 }
@@ -42,7 +45,7 @@ export function MonthlyCostLine({ runs, costUsd }: { runs: number; costUsd: numb
 }
 
 /** What turning it on does and costs. */
-function OfferTerms({ offer }: { offer: CodeDriftOffer }) {
+function OfferTerms({ offer, isUnpriced }: { offer: CodeDriftOffer; isUnpriced: boolean }) {
   const { t } = useTranslation()
   const repositories = repositoryWords(offer.repositories.map((r) => r.fullName), (count) => t('specs.automations.driftOffer.more', { count }))
   return (
@@ -51,12 +54,12 @@ function OfferTerms({ offer }: { offer: CodeDriftOffer }) {
         {t('specs.automations.driftOffer.what', { count: offer.documents, repositories })}
       </p>
       {offer.checked > 0 && (
-        <p className="text-label-sm" data-drift-offer-cost={offer.estimatedCostUsd}>
-          {t('specs.automations.driftOffer.firstCheck', { count: offer.checked })}{' '}
-          {t('specs.automations.recommended.firstRun.cost', { estimate: usdWords(offer.estimatedCostUsd), max: usdWords(offer.maxCostUsd) })}
+        <p className="text-label-sm" data-drift-offer-cost={isUnpriced ? 'unknown' : offer.estimatedCostUsd}>
+          {t('specs.automations.driftOffer.firstCheck', { count: offer.checked })}
+          {!isUnpriced && ` ${t('specs.automations.recommended.firstRun.cost', { estimate: usdWords(offer.estimatedCostUsd), max: usdWords(offer.maxCostUsd) })}`}
         </p>
       )}
-      <MonthlyCostLine runs={offer.monthlyRuns} costUsd={offer.monthlyCostUsd} />
+      {isUnpriced ? <p className="text-label-sm"><WithoutPrice of="cost" /></p> : <MonthlyCostLine runs={offer.monthlyRuns} costUsd={offer.monthlyCostUsd} />}
       <p className="text-label-sm text-foreground/70">{t('specs.automations.driftOffer.asYou')}</p>
     </>
   )
@@ -172,7 +175,7 @@ export function DriftOfferCard(p: DriftOfferProps) {
       </h3>
       {offer && (
         <>
-          <OfferTerms offer={offer} />
+          <OfferTerms offer={offer} isUnpriced={p.isUnpriced === true} />
           <OfferButtons place="chat" p={p}>
             <NotNow place="chat" p={p} />
           </OfferButtons>

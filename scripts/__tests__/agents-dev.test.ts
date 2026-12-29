@@ -110,12 +110,20 @@ function freePort(): Promise<number> {
   })
 }
 
-/** A port for each part that nothing listens on, as the variables of the command. */
+/** A port for each part that nothing listens on, as the variables of the command. Some parts take the ports after theirs too, and no other part gets one of these. */
 async function freePorts(): Promise<Record<string, string>> {
-  const found = new Set<number>()
-  while (found.size < VARIABLES.length) found.add(await freePort())
-  const ports = [...found]
-  return Object.fromEntries(VARIABLES.map((variable, i) => [variable, String(ports[i])]))
+  for (;;) {
+    const found = new Set<number>()
+    while (found.size < VARIABLES.length) found.add(await freePort())
+    const ports = [...found]
+    const variables = Object.fromEntries(VARIABLES.map((variable, i) => [variable, String(ports[i])]))
+    try {
+      agentsPorts(variables)
+      return variables
+    } catch {
+      // two parts would share one: others, then
+    }
+  }
 }
 
 /** A process that does nothing, as something `stop` must not end. */

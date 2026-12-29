@@ -331,6 +331,11 @@ describe('the six lines', () => {
     expect(html).toContain('value="30"')
     // another line is not asked
     expect(of(lines({}, { asking: 'compare' }), 'sort')).not.toContain('data-line-ask')
+    // nobody entered a price for the model: no amount is made up, and the limit of the month says that it stops nothing
+    const free = textOf(of(lines({ lines: withLine('compare', { plan }) }, { asking: 'compare', isUnpriced: true }), 'compare'))
+    expect(free).toContain('runs may start in a day.')
+    expect(free).toContain('The agent does not stop at this amount now')
+    expect(free).not.toContain('$')
   })
 
   test('the limit as it is written', () => {

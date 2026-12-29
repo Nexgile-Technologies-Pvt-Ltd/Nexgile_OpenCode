@@ -9,6 +9,7 @@ import { areaPath } from '../../state/address.ts'
 import { nameOfEntry } from '../own-question.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -41,7 +42,7 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   // "in the next 24 hours" from when the list was opened: a time that goes on would be another question each time
   const query = useMemo(() => queryOf(filter, after, Date.now()), [key])
   const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every })
-  const nothing = t(filter.search ? 'inbox.list.notFound' : key === '' ? 'inbox.list.empty' : 'inbox.list.nothing')
+  const nothing = nothingOn(t, after, t(filter.search ? 'inbox.list.notFound' : key === '' ? 'inbox.list.empty' : 'inbox.list.nothing'))
   const roles = [...new Set([...place.area.roles, ...(filter.who.startsWith('role:') ? [filter.who.slice(5)] : [])])]
   const isAtWork = address.get().kind === 'work'
   return (
@@ -99,11 +100,13 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
 function Entries({ place, known, nothing, filter, after, go }: { place: Pick<InboxPlace, 'area'>; known: Shown<Answer<'inbox.list'>>; nothing: string; filter: Filter; after: string | null; go(filter: Filter, after?: string | null): void }) {
   const { t } = useTexts()
   const latest = known.data
-  const [shown, setShown] = useState<readonly Entry[]>([])
+  /** `next`: where the page after the shown ones begins. The newest answer can already have some of that page, in the place of those that were answered. */
+  const [shown, setShown] = useState<Pick<Answer<'inbox.list'>, 'entries' | 'next'>>({ entries: [], next: null })
   useEffect(() => {
-    if (latest) setShown((now) => (now.length === 0 ? latest.entries : now))
+    if (latest) setShown((now) => (now.entries.length === 0 ? latest : now))
   }, [latest])
-  const { entries, waiting } = stillList(shown, latest?.entries ?? [], latest?.next === null)
+  const { entries, waiting } = stillList(shown.entries, latest?.entries ?? [], latest?.next === null)
+  const next = shown.entries.length === 0 ? (latest?.next ?? null) : waiting > 0 || latest?.next != null ? shown.next : null
   const now = useNow()
   const times = useTimes(entries[0]?.entry.until, entries.at(-1)?.entry.until)
   const search = searchOf(filter, null)
@@ -111,7 +114,7 @@ function Entries({ place, known, nothing, filter, after, go }: { place: Pick<Inb
     <KnownPart known={known}>
       <Said isAside>
         {waiting > 0 && (
-          <Button className="mb-3" onClick={() => setShown(latest?.entries ?? [])}>
+          <Button className="mb-3" onClick={() => latest && setShown(latest)}>
             {t('inbox.list.new', { count: waiting })}
           </Button>
         )}
@@ -132,7 +135,7 @@ function Entries({ place, known, nothing, filter, after, go }: { place: Pick<Inb
       <ListPages
         label={t('inbox.list.pages')}
         back={after === null ? null : { text: t('inbox.list.first'), go: () => go(filter) }}
-        on={latest?.next ? { text: t('inbox.list.later'), go: () => go(filter, latest.next) } : null}
+        on={next ? { text: t('inbox.list.later'), go: () => go(filter, next) } : null}
       />
     </KnownPart>
   )

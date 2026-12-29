@@ -10,6 +10,7 @@ import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { failureOf, isHeard, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -41,6 +42,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
     void all.refresh()
   }
   const mayChange = mayChangeReleases(area.roles)
+  const nothing = nothingOn(t, before, t('agents.releases.none'))
   const shown = all.data?.releases ?? []
   const actives = active.data?.releases ?? []
   // one that is not there any more can still stand in a link
@@ -72,7 +74,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
         </Section>
         <Section title={t('agents.releases.all')}>
           {isLong && (
-            <ListForm values={{ package: name }} from={before} found={all.data ? { count: shown.length, hasMore: all.data.next !== null, nothing: t('agents.releases.none') } : null} send={t('inbox.list.show')} onSend={go}>
+            <ListForm values={{ package: name }} from={before} found={all.data ? { count: shown.length, hasMore: all.data.next !== null, nothing } : null} send={t('inbox.list.show')} onSend={go}>
               <ListField label={t('agents.releases.package')} className="min-w-0 basis-64">
                 <select name="package" className={FIELD}>
                   <option value="">{t('agents.releases.package.any')}</option>
@@ -87,7 +89,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
           )}
           <KnownPart known={all}>
             {shown.length === 0 ? (
-              <Notice>{t('agents.releases.none')}</Notice>
+              <Notice>{nothing}</Notice>
             ) : (
               <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
                 {shown.map((release) => (

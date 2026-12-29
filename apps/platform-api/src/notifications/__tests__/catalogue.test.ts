@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { ACTIONS } from '../../authz/actions.ts'
 import { GENERATED_PATH, generatedNotificationTypes } from '../../../scripts/notification-types.ts'
 import { NOTIFICATION_TYPE_NAME, NOTIFICATION_TYPES, publicNotificationTypes, ThreadNotificationPayload, titleKey, type NotificationTypeSpec } from '../catalogue.ts'
+import { PERSON_NAME_FIELDS } from '../privacy.ts'
 import { packEncrypted, unpackEncrypted } from '../email-data.ts'
 
 const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -40,6 +41,16 @@ describe('the catalogue', () => {
       expect([type, def.type, def.catchall?.def?.type]).toEqual([type, 'object', 'never'])
       for (const key of keysOf(spec.payload)) expect([type, key, FORBIDDEN_KEYS.test(key)]).toEqual([type, key, false])
     }
+  })
+
+  test('each name in a payload is that of a person, and goes with their account, or that of a thing', () => {
+    // the names of things: they stay as they were when somebody deletes their account
+    const things = new Set(['automationName', 'connectionName', 'docName', 'fileName', 'orgName', 'planName', 'projectName', 'providerName', 'sourceName', 'stepName', 'workspaceName'])
+    const named = new Set(ENTRIES.flatMap(([, spec]) => keysOf(spec.payload)).filter((key) => /Name$|^standsInFor$/.test(key)))
+    const people = new Set<string>(PERSON_NAME_FIELDS)
+    // a new field: write it into PERSON_NAME_FIELDS (privacy.ts) when a person is called by it, else into the list above
+    expect([...named].filter((key) => !people.has(key) && !things.has(key))).toEqual([])
+    expect([...people, ...things].filter((key) => !named.has(key))).toEqual([])
   })
 
   test('an address recipient only for a mandatory email type; sensitive data only for a type that sends email', () => {

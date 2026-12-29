@@ -81,6 +81,8 @@ export function interpretCommand(command: string, cwd: string): Effect {
     args = program === 'bun' ? args.slice(2) : args.slice(1)
     while (program.startsWith('-')) [program = '', ...args] = args // npx --yes eslint
   }
+  // the file of a package's own `tsc`: `bun ../../node_modules/typescript-7/bin/tsc --noEmit`
+  if ((program === 'bun' || program === 'node') && /(^|\/)node_modules\/typescript[\w-]*\/bin\/tsc$/.test(args[0] ?? '')) return typecheckEffect(dir, args.slice(1))
   if (program === 'bun' && args[0] === 'run') {
     const target = args.slice(1).find(a => !a.startsWith('-'))
     if (!target) return { kind: 'other' }

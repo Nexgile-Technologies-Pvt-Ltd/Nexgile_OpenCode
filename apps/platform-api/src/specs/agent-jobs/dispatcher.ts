@@ -77,7 +77,9 @@ import {
   finishJob,
   observeFinished,
   RETENTION_JOB,
+  keepJobUsage,
   stopRunnerJob,
+  turnUsage,
   WATCHDOG_JOB,
   type AgentJobBuildContext,
   type AgentJobOutcome,
@@ -241,13 +243,6 @@ export function resultOfPush(value: unknown): SpecAgentJobResult | null {
   if (typeof r.jobId !== 'string' || typeof r.ok !== 'boolean' || !r.usage || typeof r.usage !== 'object') return null
   return r as SpecAgentJobResult
 }
-
-const usageOf = (r: SpecAgentJobResult): NonNullable<FinishInput['usage']> => ({
-  ...(typeof r.usage.model === 'string' && r.usage.model ? { model: r.usage.model } : {}),
-  inputTokens: Number.isFinite(r.usage.inputTokens) ? r.usage.inputTokens : 0,
-  outputTokens: Number.isFinite(r.usage.outputTokens) ? r.usage.outputTokens : 0,
-  costUsd: Number.isFinite(r.usage.costUsd) ? r.usage.costUsd : 0,
-})
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0, ms)))
 
@@ -988,19 +983,24 @@ const RUNNER_ERRORS: Readonly<Record<string, AgentJobErrorCode>> = { cost_limit:
 
 /** The runner's answer: a failed turn ends with its code; a reply becomes suggestions through the kind. */
 async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAgentJobResult, plan: AgentJobRequestPlan): Promise<void> {
-  const usage = usageOf(result)
+  const usage = turnUsage(result.usage)
   if (!result.ok || typeof result.reply !== 'string') {
     const code = (result.error && RUNNER_ERRORS[result.error]) || 'turn_failed'
-    await endJob(env, job.orgId, job.id, {
+    const ended = await endJob(env, job.orgId, job.id, {
       status: code === 'canceled' ? 'canceled' : 'failed',
       errorCode: code,
       errorDetail: result.ok ? 'no_reply' : (result.detail ?? null),
       usage,
     })
+    // somebody stopped it meanwhile: what it cost is the same
+    if (!ended) await keepJobUsage(env, job, usage)
     return
   }
   const current = await asked(env, job, () => readStatus(env, job))
-  if (!current || current.finishedAt) return
+  if (!current || current.finishedAt) {
+    if (current) await keepJobUsage(env, job, usage)
+    return
+  }
   const kind = agentJobKind(job.kind)
   let outcome: AgentJobOutcome
   try {
@@ -1013,6 +1013,7 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }
   }
   const ended = await endJob(env, job.orgId, job.id, { ...endOf(outcome), usage })
+  if (!ended) await keepJobUsage(env, job, usage)
   if (!ended && outcome.suggestionCount) {
     // cancelled while its suggestions were written: they stay pending until a person accepts or rejects them (logged, ids only)
     env.logger.warn('Agent job ended before its suggestions were counted', { event: 'specs.agent_job.late_suggestions', job_id: job.id, org_id: job.orgId, suggestion_count: outcome.suggestionCount })

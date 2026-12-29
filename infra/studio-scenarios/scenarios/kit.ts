@@ -380,7 +380,7 @@ const runtime: Scenario[] = [
     await refused(['activate', `${name}@9.9.9`, '--reason', 'x'], 1, /9\.9\.9/, { env })
     return 'installed twice, active 1.0.0, 1.1.0, 1.0.0'
   }))),
-  row('KIT-042', 'Function', 'P1', 'Stop a tool and let it go on', 'Stop a workflow of an area by name, list the stops, lift it, and stop a name that no package has.', 'The stop is listed with its reason and gone after it was lifted. For the unknown name the command says that it stops nothing now.', async () => program(async (env) => {
+  row('KIT-042', 'Function', 'P1', 'Stop a tool and let it go on', 'Stop a workflow of an area by name, list the stops, lift it, and stop a name that no package has.', 'The stop is listed with its reason and gone after it was lifted. For the unknown name the command says that the stop holds nothing yet.', async () => program(async (env) => {
     const reason = `Scenario ${ref('stop')}`
     const { out } = await good(['stop', 'workflow', 'late', '--reason', reason], { env }), id = out.trim().split(/\s+/)[0]!
     try {
@@ -391,7 +391,7 @@ const runtime: Scenario[] = [
     must(!(await good(['stops'], { env })).out.includes(reason), 'the stop is still there')
     const unknown = await good(['stop', 'tool', 'book-refnd', '--reason', reason], { env })
     await good(['stops', 'lift', unknown.out.trim().split(/\s+/)[0]!, '--reason', 'Over'], { env })
-    must(/another name stops nothing/i.test(unknown.err), `for an unknown name it says ${short(unknown.err)}`)
+    must(/holds nothing yet/i.test(unknown.err), `for an unknown name it says ${short(unknown.err)}`)
     return 'stopped, listed, lifted'
   })),
   row('KIT-043', 'Negative', 'P0', 'A Runtime that is not there, or does not know the key', 'Ask with a wrong key, with none, with a key that ended, over http to another machine, at a port where nothing is, and at a server that is no Runtime.', 'Exit codes 3, 2, 3, 2, 4 and 4 or 1, each with a sentence, and never the key.', async () => {
@@ -448,7 +448,7 @@ const maps: Scenario[] = [
     const news = await good(args, { cwd: folder })
     same(await readFile(join(at, mine), 'utf8'), `# mine\n${first[mine]}`, 'the file changed by hand')
     must(/city/.test(`${news.out}${news.err}`), 'the news is not shown')
-    for (const [name, content] of [['nonsense', 'hello'], ['old', 'swagger: "2.0"\n'], ['loop', api('').replace('total: { type: number }', 'next: { $ref: "#/components/schemas/Order" }')]] as const) {
+    for (const [name, content] of [['nonsense', 'hello'], ['old', 'swaggerVersion: "1.2"\napis: []\n'], ['loop', api('').replace('total: { type: number }', 'next: { $ref: "#/components/schemas/Order" }')]] as const) {
       await writeFile(join(folder, `${name}.yaml`), content)
       const ended = await agents(['map', 'draft', 'shop', '--from-openapi', `${name}.yaml`, '--choose', '*', '--connection', 'shop', '--owner', 'role:head', '--from-day', '2027-01-01'], { cwd: folder })
       isClean(ended, `a description that is ${name}`)

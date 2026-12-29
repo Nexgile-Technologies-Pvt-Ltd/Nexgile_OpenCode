@@ -56,7 +56,9 @@ One check asks about at most 60 rules; a longer list takes several. Two checks o
 A check costs at most 0.50 USD, or what is left of the day's limit when that is less (with less than 0.10 USD left none
 starts), and counts as one agent job, so the organisation's own limits for agent jobs hold too
 ([agent-jobs.md](agent-jobs.md#limits-and-what-you-see)). When the day's limit for checks is reached the Standards page
-says so, and the rest follows after midnight UTC. A check that fails is tried again after six hours, or when the design
+says so, and the rest follows after midnight UTC. Where nobody entered a price for the model of a server of your own, the
+settings say that what a check costs is not known and that the day's limit stops none
+([organisation-ai.md](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own)). A check that fails is tried again after six hours, or when the design
 changes.
 
 It is on top of what a project set up itself: its automation

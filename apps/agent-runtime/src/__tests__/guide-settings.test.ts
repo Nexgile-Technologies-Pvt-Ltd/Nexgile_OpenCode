@@ -20,6 +20,12 @@ const SOUND_ONES = parse(SOUND) as Fields & { areas: { finance: Fields } }
 const PARTS: Readonly<Record<string, (value: Fields) => boolean>> = {
   models: (value) => 'connections' in value || 'areas' in value, studio: (value) => 'address' in value || 'key' in value, boxes: (value) => 'address' in value, checks: () => true, telemetry: () => true, encryptionKeys: () => true,
 }
+/** Connections as they stand in an area, `desk: { kind: app, … }`. The same names in `.nexgile-dev.yaml` have a `program` too. */
+const isConnection = (value: unknown): boolean => isFields(value) && typeof value.kind === 'string' && isFields(value.settings) && !('program' in value)
+const connectionsIn = (value: Fields): Fields | null => {
+  const named = isConnection(value) ? { example: value } : isFields(value.connections) ? value.connections : value
+  return Object.keys(named).length > 0 && Object.values(named).every(isConnection) ? named : null
+}
 const isOfTheFile = (value: Fields) => 'areas' in value || (Object.keys(value).length > 0 && Object.entries(value).every(([name, part]) => name in PARTS && (Array.isArray(part) || (isFields(part) && PARTS[name]!(part)))))
 
 /** Every variable that an example names is there, with a value that fits its name. */
@@ -33,14 +39,16 @@ const examplesOf = (text: string) => [...text.matchAll(/^( *)```ya?ml[^\n]*\n([\
   } catch {
     return [] // two files in one example, or only a piece of one
   }
-  return isFields(value) && isOfTheFile(value) ? [{ at, value }] : []
+  if (!isFields(value)) return []
+  const connections = connectionsIn(value)
+  return connections ? [{ at, value: { areas: { example: { connections, features: ['a2a', 'computers', 'connections', 'files', 'knowledge', 'outside_index'] } } } as Fields }] : isOfTheFile(value) ? [{ at, value }] : []
 })
 
 const pages = readdirSync(DOCS).filter((name) => name.endsWith('.md')).map((name) => ({ name, examples: examplesOf(readFileSync(join(DOCS, name), 'utf8')) })).filter(({ examples }) => examples.length > 0)
 
 test('the examples are found', () => {
   expect(pages.length).toBeGreaterThan(30)
-  expect(pages.flatMap(({ examples }) => examples).length).toBeGreaterThan(60)
+  expect(pages.flatMap(({ examples }) => examples).length).toBeGreaterThan(100)
 })
 
 test.each(pages)('$name: the program takes every example of the settings file', ({ examples }) => {
@@ -54,8 +62,8 @@ test.each(pages)('$name: the program takes every example of the settings file', 
       return []
     } catch (err) {
       if (!(err instanceof SettingsError)) throw err
-      // the secrets, templates and languages of an example lie in files of the company
-      return err.problems.filter(({ message }) => !/ENOENT|has no file/.test(message)).map(({ field, message }) => `example ${at + 1}: ${field} ${message}`)
+      // the secrets, templates and languages of an example lie in files of the company, and "SHA256:…" stands for the key of its server
+      return err.problems.filter(({ field, message }) => !/ENOENT|has no file/.test(message) && !field.endsWith('.host_key')).map(({ field, message }) => `example ${at + 1}: ${field} ${message}`)
     }
   })
   expect(problems).toEqual([])

@@ -322,7 +322,7 @@ function Did({ area, agent }: { area: AreaOfMe; agent: Agent }) {
               <time dateTime={at} className="text-secondary">
                 {times.moment(at)}
               </time>
-              <Link to={areaPath(area.id, 'runs', runId, ...(mayOpenActions(area.roles) ? ['actions', id] : []))} className="min-w-0 flex-1 break-words underline underline-offset-2">
+              <Link to={areaPath(area.id, 'runs', runId, ...(mayOpenActions(area.roles) ? ['actions', id] : []))} className="min-w-0 flex-1 basis-32 break-words underline underline-offset-2">
                 {visible(title ?? action)}
               </Link>
               <span className="inline-flex items-center gap-2 font-medium">

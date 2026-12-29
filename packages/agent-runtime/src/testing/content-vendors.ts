@@ -164,7 +164,7 @@ function google(where: string, body: Loose): Rules | null {
   const isTooLong = lengthOf(text) > 262_144 || text.includes('<skipped>')
   const found = (is: boolean) => ({ executionState: isTooLong ? 'EXECUTION_SKIPPED' : 'EXECUTION_SUCCESS', ...(isTooLong && { messageItems: [{ messageType: 'WARNING', message: 'Detection skipped as token limit exceeded.' }] }), matchState: is && !isTooLong ? 'MATCH_FOUND' : 'NO_MATCH_FOUND' })
   return {
-    faults: [...onlyWith(body, '', field, 'multiLanguageDetectionMetadata'), ...onlyWith(objectOf(body[field]), `${field}.`, 'text', 'byteItem'), ...(text === '' ? [`${field}.text: is empty`] : [])],
+    faults: [...onlyWith(body, '', field, 'multiLanguageDetectionMetadata'), ...onlyWith(objectOf(body.multiLanguageDetectionMetadata), 'multiLanguageDetectionMetadata.', 'sourceLanguage', 'enableMultiLanguageDetection'), ...onlyWith(objectOf(body[field]), `${field}.`, 'text', 'byteItem'), ...(text === '' ? [`${field}.text: is empty`] : [])],
     texts: [text],
     answer() {
       const harms = harmsIn(text)
@@ -198,6 +198,7 @@ function nvidia(where: string, body: Loose): Rules | null {
   const isBlocked = text.includes('<blocked>') || Object.keys(harmsIn(text)).length > 0
   return {
     faults: [
+      ...(text.isWellFormed() ? [] : ['messages: no UTF-8']),
       ...onlyWith(body, '', 'model', 'messages', 'guardrails'), ...onlyWith(guardrails, 'guardrails.', 'config', 'config_ids', 'rail_types', 'context', 'options'), ...(typeof body.model !== 'string' || body.model === '' ? ['model: is missing'] : []),
       ...(messages.length === 0 || messages.some(({ role, content }) => !['user', 'assistant', 'system'].includes(String(role)) || typeof content !== 'string') ? ['messages: are not as they should be'] : []), ...(config !== KNOWN.config ? ['guardrails.config_id: there is no such configuration'] : []),
     ],

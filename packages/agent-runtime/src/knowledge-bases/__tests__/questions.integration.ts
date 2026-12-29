@@ -168,7 +168,14 @@ describe('Questions that somebody writes, or brings in a table', () => {
     const other = await w.questions.set(AREA, EDDIE, base, a.id, { question: 'First, in other words?', seen: a.changedAt })
     expect(await refused(w.questions.set(AREA, EDDIE, base, a.id, { question: 'First, in mine?', right: [], seen: a.changedAt }))).toBe('changed')
     expect(await refused(w.questions.set(AREA, EDDIE, base, a.id, { isGood: true, seen: a.changedAt }))).toBe('changed')
-    expect(await w.questions.set(AREA, EDDIE, base, a.id, { question: 'First?', seen: other.changedAt })).toMatchObject({ question: 'First?' })
+    // the same request once more, because its answer got lost, is done already
+    const lost = { question: 'First, in newer words?', right: [{ document: 'refund', text: '14 days' }], seen: other.changedAt }
+    const once = await w.questions.set(AREA, EDDIE, base, a.id, lost)
+    const written = (await w.record()).length
+    expect([await w.questions.set(AREA, EDDIE, base, a.id, lost), (await w.record()).length]).toEqual([once, written])
+    expect(await refused(w.questions.set(AREA, EDDIE, base, a.id, { ...lost, right: [] }))).toBe('changed')
+    expect(await refused(w.questions.set(AREA, EDDIE, base, a.id, { ...lost, question: 'First, in mine?' }))).toBe('changed')
+    expect(await w.questions.set(AREA, EDDIE, base, a.id, { question: 'First?', seen: once.changedAt })).toMatchObject({ question: 'First?' })
     expect(await w.questions.remove(AREA, EDDIE, base, [a.id, Bun.randomUUIDv7()])).toBe(1)
     expect((await list()).questions.map(({ question }) => question)).toEqual(['Third?'])
   })

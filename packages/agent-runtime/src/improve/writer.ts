@@ -64,7 +64,7 @@ export async function writeWays(options: WriterOptions): Promise<Way[]> {
       if (!read.ok) throw new NoWriter(`The model that writes a change gave no answer that can be read. ${read.message}`)
       return ways
     }
-    messages.push(answer.message, { role: 'user', text: read.ok ? `None of these can be used: ${[...new Set(ways.map((way) => SAYS[way.left!]))].join(' ')}${guard.saidOf()} Write other ones, with the whole JSON value again.` : read.message })
+    messages.push(answer.message, { role: 'user', text: read.ok ? `None of these can be used: ${[...new Set(ways.map((way) => SAYS[way.left!]))].join(' ')}${guard.saidOf()} Write other ones, in the language of the instructions, with the whole JSON value again.` : read.message })
   }
 }
 
@@ -175,8 +175,9 @@ function questionOf({ pkg, group, cases, order: { refused, ways } }: WriterOptio
     ...agents.map(ofAgent),
     map.length > 0 ? `The business map of the package: ${map.join(', ')}` : 'The package has no business map.',
     documents.length > 0 ? `Its documents: ${documents.join(', ')}` : 'It brings no documents.',
-    ...(refused.length === 0 ? [] : [`People have said no to these, so do not write them again, in no other words either:\n${refused.map(({ edits, missing, why }) => `- ${JSON.stringify(edits ?? { missing })} Because: ${why}`).join('\n')}`]),
     markAsData('the cases', read.length === 0 ? 'There is nothing in them that you may read. Go by the name of the mistake.' : read.map(case_).join('\n\n')),
+    // last, because a model that has read twelve cases after it writes the same once more
+    ...(refused.length === 0 ? [] : [`People have said no to these, so do not write them again, in no other words either. What they said is how they want it:\n${refused.map(({ edits, missing, why }) => `- No to ${JSON.stringify(edits ?? { missing })}\n  They said: ${why}`).join('\n')}\nEach way does what they said, with every condition and every exception in its own text. A way that leaves one out is no way.`]),
     `Write ${ways === 1 ? 'one way' : `up to ${ways} different ways, the one that you trust most first`}.`,
   ].join('\n\n')
 }

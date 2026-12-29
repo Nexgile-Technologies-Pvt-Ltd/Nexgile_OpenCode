@@ -4,7 +4,7 @@
  * functions of `admin.ts` are over all areas.
  */
 export { isAway, isCertificateCode, isDown, openingError, StoreError, type StoreProblem } from './errors.ts'
-export type { AdminTx, AreaTx } from './internal.ts'
+export { pageOf, type AdminTx, type AreaTx } from './internal.ts'
 export { AccessProblem, AzureObjects, S3Objects, type AzureObjectsOptions, type S3ObjectsOptions } from './buckets.ts'
 export { FolderObjects, sha256, type ObjectStore } from './objects.ts'
 export { ACQUIRE_TIMEOUT_MS, assertAreaId, migrateStore, needsOf, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, usedBy, type MigrateStoreOptions, type NewerTables, type OpenStoreOptions, type Store, type UsedBy } from './open.ts'

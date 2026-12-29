@@ -22,14 +22,14 @@
   }
   &[data-stage=asks] { border-color: var(--info-border); background: var(--info-tint); }
   &[data-stage=failed] { border-color: var(--destructive-border); background: var(--destructive-tint); }
-  &:is([data-stage=stopped], [data-stage=waits], [data-stage=finished], [data-stage=closed]) { border-color: var(--border); background: transparent; }
+  &:is([data-stage=stopped], [data-stage=waits], [data-stage=aiWaits], [data-stage=finished], [data-stage=closed]) { border-color: var(--border); background: transparent; }
 }
 .run-box-icon { color: var(--accent-text); }
 .run-box[data-stage=asks] .run-box-icon { color: var(--info-text); }
 .run-box[data-stage=failed] .run-box-icon { color: var(--destructive-text); }
 .run-box:is([data-stage=ready], [data-stage=merged]) .run-box-icon { color: var(--success-text); }
 .run-box[data-trouble] .run-box-icon { color: var(--destructive-text); }
-.run-box:is([data-stage=stopped], [data-stage=waits], [data-stage=finished], [data-stage=closed]):not([data-trouble]) .run-box-icon { color: var(--text-secondary); }
+.run-box:is([data-stage=stopped], [data-stage=waits], [data-stage=aiWaits], [data-stage=finished], [data-stage=closed]):not([data-trouble]) .run-box-icon { color: var(--text-secondary); }
 .run-box-effort { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 /* What goes on now, and at the end of its line what a person can do; under it where there is no room */
 .run-box-foot {
@@ -96,6 +96,8 @@
   .run-state-icon[data-state=running], .run-box:is([data-stage=works], [data-stage=starting]) .run-box-icon { animation: run-turn 1.2s linear infinite; }
   /* It goes on, and nobody counted how far it is */
   .run-bars li[data-state=running] .run-bar > span:not([data-counted]) { animation: run-breathe 1.8s ease-in-out infinite; }
+  /* Nothing moves while it waits for its AI model: whoever sees a wheel turn waits too (QAL-1) */
+  [data-stage=aiWaits] :is(.run-state-icon, .run-bar > span) { animation: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .run-bar > span { transition: none; } }
 @keyframes run-turn { to { rotate: 360deg; } }

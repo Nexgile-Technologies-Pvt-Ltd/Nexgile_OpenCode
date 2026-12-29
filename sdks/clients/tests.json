@@ -477,15 +477,31 @@
     {
       "name": "a POST without a key goes only once, and with one again",
       "open": false,
-      "faults": [{"at": "^POST .*/workflows/echo/runs", "times": 1, "do": "lose"}, {"at": "^POST .*/workflows/by-order/runs", "times": 1, "do": "lose"}],
+      "faults": [{"at": "^POST .*/workflows/echo/runs", "times": 1, "do": "lose"}, {"at": "^POST .*/workflows/by-order/runs", "times": 1, "do": "lose"}, {"at": "^POST .*/schedules/", "times": 1, "do": "lose"}],
       "steps": [
         {"world": "key", "as": "key"},
         {"do": "open", "with": {"as": "finance", "area": "finance", "address": "${line}", "accessKey": "${key.key}"}},
+        {"do": "call", "with": {"operation": "agents.list"}},
         {"do": "call", "with": {"operation": "runs.start", "values": {"workflow": "echo"}, "body": {"input": {"order": "one"}}}, "fails": {"kind": "NotReached"}},
         {"world": "runsOf", "with": {"key": "${key.id}"}, "gives": 1},
         {"world": "seen", "with": {"at": "echo/runs"}, "gives": {"$length": 1}},
+        {"do": "call", "with": {"operation": "schedules.start", "values": {"schedule": "of-nobody"}}, "fails": {"kind": "NotReached"}},
+        {"world": "seen", "with": {"at": "^POST .*/schedules/"}, "gives": {"$length": 1}},
         {"do": "call", "with": {"operation": "runs.start", "values": {"workflow": "by-order"}, "body": {"input": {"order": "K-${unique}"}}, "headers": {"Idempotency-Key": "K-${unique}"}}, "gives": {"runId": {"$matches": "^[0-9a-f-]{36}$"}}},
         {"world": "runsOf", "with": {"key": "${key.id}"}, "gives": 2}
+      ]
+    },
+    {
+      "name": "what was deleted while the line broke is deleted, and no error",
+      "faults": [{"at": "^DELETE .*/files/", "times": 1, "do": "lose"}, {"at": "^DELETE .*/stops/", "times": 1, "do": "lose"}],
+      "steps": [
+        {"do": "call", "as": "file", "with": {"operation": "files.begin", "values": {"name": "letter.txt", "size": 5}}, "gives": {"received": 0}},
+        {"do": "call", "with": {"operation": "files.drop", "values": {"file": "${file.id}"}}, "gives": null},
+        {"world": "seen", "with": {"at": "^DELETE .*/files/"}, "gives": {"$length": 2}},
+        {"do": "call", "with": {"operation": "files.drop", "values": {"file": "${file.id}"}}, "fails": {"kind": "Refused", "status": 404}},
+        {"do": "call", "as": "stop", "with": {"operation": "stops.set", "values": {}, "body": {"covers": "workflow", "id": "of-${unique}", "form": "pause", "reason": "The night"}}, "gives": {"stop": {"covers": "workflow"}}},
+        {"do": "call", "with": {"operation": "stops.lift", "values": {"stop": "${stop.stop.stopId}"}, "body": {"reason": "The morning"}}, "gives": null},
+        {"world": "seen", "with": {"at": "^DELETE .*/stops/"}, "gives": {"$length": 2}}
       ]
     },
     {

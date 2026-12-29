@@ -23,6 +23,9 @@
  *   other drop, and read again what they show.
  * - What the person may do in the project may change between the page's reading of it and the opening of the stream. So the
  *   stream names the role that the page knows (`noteOwnRole`), and the server tells a page that knows another one at once.
+ * - A page reads what it shows while its stream is still being opened. What somebody changed between the two would be in neither, and the page
+ *   would show it wrongly until the next change. So a new stream names how long ago the page began to read (`readMs`), and the
+ *   server sends what changed since. Where the request itself waited long for a free connection, the subscribers read once more.
  * - In a crowd a page tells its subscribers of a change a little later, and of several at once (`crowd.ts`): the server says with the
  *   event how many pages hear it.
  * - A page that is online again, or whose computer slept, opens the stream again too (`comes-back.ts`): the old one may be dead
@@ -119,6 +122,8 @@ export interface SubscribeProjectEventsOptions {
   comesBack?: (listener: () => void) => () => void
   /** The time of `crowd.ts` (tests). */
   crowdClock?: CrowdClock
+  /** This computer's clock, for the time between two moments (tests). */
+  now?: () => number
 }
 
 function documentVisibility(): PageVisibility {
@@ -154,6 +159,14 @@ function documentDownloads(): PageDownloads {
     },
   }
 }
+
+/**
+ * What a new stream adds to the time since the page subscribed: for a change that was still being written when the page read (its
+ * row names the moment when it began), and for the way to the server. A request that takes longer than this may have missed something.
+ */
+export const READ_BEFORE_MS = 2_000
+/** `SPECS_EVENTS_READ_MS_MAX` of `@nexgile/platform-client`. */
+const READ_MS_MAX = 60_000
 
 const CLOSED = 2
 const EVENT_ID = /^[1-9][0-9]{0,18}$/
@@ -203,9 +216,9 @@ export function noteOwnRole(projectId: string, role: string): void {
   rolesRead.set(projectId, role)
 }
 
-export function projectEventsUrl(baseUrl: string, orgId: string, projectId: string, lastEventId: string | null, role?: string): string {
+export function projectEventsUrl(baseUrl: string, orgId: string, projectId: string, lastEventId: string | null, role?: string, readMs?: number): string {
   const path = `${baseUrl.replace(/\/$/, '')}/api/v1/orgs/${encodeURIComponent(orgId)}/spec-projects/${encodeURIComponent(projectId)}/events`
-  const query = [...(lastEventId && EVENT_ID.test(lastEventId) ? [`lastEventId=${lastEventId}`] : []), ...(role ? [`role=${encodeURIComponent(role)}`] : [])]
+  const query = [...(lastEventId && EVENT_ID.test(lastEventId) ? [`lastEventId=${lastEventId}`] : []), ...(role ? [`role=${encodeURIComponent(role)}`] : []), ...(readMs !== undefined ? [`readMs=${readMs}`] : [])]
   return query.length > 0 ? `${path}?${query.join('&')}` : path
 }
 
@@ -268,15 +281,24 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
   let asleep = visibility.hidden()
   /** Events may have been missed since the page read what it shows. */
   let missed = asleep
+  const now = opts.now ?? Date.now
+  const began = now()
   let reopening: ReturnType<typeof setTimeout>[] = []
 
   const connect = () => {
     timer = null
     if (stopped) return
     to.onStatus(attempt === 0 && !missed ? 'connecting' : 'reconnecting')
-    const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId, rolesRead.get(projectId)), { withCredentials: true })
+    const asked = now()
+    const readMs = lastId === null ? Math.min(READ_MS_MAX, Math.max(0, Math.round(asked - began)) + READ_BEFORE_MS) : undefined
+    const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId, rolesRead.get(projectId), readMs), { withCredentials: true })
     source = es
+    /** Its first request has no answer yet, and nobody was told that something may be missing. */
+    let isAsking = readMs !== undefined && attempt === 0 && !missed
     es.onopen = () => {
+      // the server does not know how long the request waited in the browser
+      if (isAsking && now() - asked > READ_BEFORE_MS) to.onStatus('reconnecting')
+      isAsking = false
       attempt = 0
       missed = false
       to.onStatus('open')
@@ -291,6 +313,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     es.addEventListener?.(AGENTS_AT_WORK_EVENT, (ev) => to.onAgentsAtWork(pagesOfAgentsAtWork(ev?.data)))
     es.onerror = () => {
       if (stopped || source !== es) return
+      isAsking = false
       if (es.readyState === CLOSED) {
         // the browser gave up on this one (an error answer): a new one, later, from the last event seen
         es.close()

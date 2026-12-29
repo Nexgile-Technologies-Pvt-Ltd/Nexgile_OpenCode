@@ -248,7 +248,7 @@ describe('the numbers of the month', () => {
     expect(o.figures.endedWell).toEqual({ now: of('ended_well', now).length, before: of('ended_well', before).length })
     expect(o.figures.waited).toEqual({ now: of('waited', now).length, before: of('waited', before).length, open: seeded.filter((r) => r.automationId !== elsewhere && r.status === 'waiting').length })
     expect(o.figures.cost).toMatchObject({ now: cost(of('cost', now)), before: cost(of('cost', before)), limitUsd: null })
-    expect(o.figures.cost.unknown).toBe(of('runs', now).filter((r) => r.cost === null && ['succeeded', 'failed', 'canceled'].includes(r.status)).length)
+    expect(o.figures.cost.unknown).toBe(of('runs', now).filter((r) => (r.cost === null && ['succeeded', 'failed', 'canceled'].includes(r.status)) || (r.cost === 0 && r.status === 'succeeded')).length)
     // each of them is something, else the test says nothing
     for (const figure of ['runs', 'ended_well', 'waited', 'cost'] as const) {
       for (const month of [now, before, monthsAgo(2)]) {
@@ -292,6 +292,9 @@ describe('the numbers of the month', () => {
     expect((await overview(p)).figures).toMatchObject({ runs: { now: 1 }, endedWell: { now: 0 }, cost: { now: 0, unknown: 0 } })
     await seed([{ automationId: id, status: 'failed', cost: null }])
     expect((await overview(p)).figures).toMatchObject({ runs: { now: 2 }, cost: { now: 0, unknown: 1 } })
+    // a model that nobody entered a price for: the run ended well and counts as 0 dollars; one that failed before the model was asked cost nothing
+    await seed([{ automationId: id, status: 'succeeded', cost: 0 }, { automationId: id, status: 'failed', cost: 0 }])
+    expect((await overview(p)).figures).toMatchObject({ runs: { now: 4 }, cost: { now: 0, unknown: 2 } })
   })
 
   test('a webhook has no cost that could be unknown, and needs no limit', async () => {

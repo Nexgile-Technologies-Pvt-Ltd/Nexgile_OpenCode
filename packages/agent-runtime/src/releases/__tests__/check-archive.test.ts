@@ -49,9 +49,9 @@ deadline: 1d
 
   test('a draft with a mistake is not called damaged: whoever tries it reads which file and line to mend', async () => {
     const card = new TextDecoder().decode(refundFiles().get('agent-package.yaml')).replace(/^description:.*\n(?: .*\n)*/m, '')
-    expect(await openByDigest(await archive(['agent-package.yaml', card]))).toEqual({ ok: false, message: expect.stringMatching(/^The check of the package finds an error: agent-package\.yaml:\d+: The field "description" is missing\./) })
+    expect(await openByDigest(await archive(['agent-package.yaml', card]))).toEqual({ ok: false, isWhole: true, message: expect.stringMatching(/^The check of the package finds an error: agent-package\.yaml:\d+: The field "description" is missing\./) })
     const damaged = await openByDigest((await archive()).slice(0, 500))
-    expect(damaged).toEqual({ ok: false, message: expect.not.stringContaining('finds an error') })
+    expect(damaged).toEqual({ ok: false, isWhole: false, message: expect.not.stringContaining('finds an error') })
   })
 
   test('what only waits for its owner comes behind the mistakes, so that a try can go on without it', async () => {

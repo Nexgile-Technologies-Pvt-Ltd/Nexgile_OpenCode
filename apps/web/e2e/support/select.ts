@@ -2,18 +2,18 @@
  * The keyboard in a dropdown (`<select>`). Where the browser can style one, the shell does
  * (apps/web/src/shell/select.css; Chromium and WebKit), and there an arrow key opens the list instead of changing the
  * value: a second one moves in it and Enter takes the option. Elsewhere (Firefox) the arrow key changes the value of
- * the closed dropdown. The value tells which it was. Playwright's WebKit on Linux (26.6) does nothing at an arrow key on
- * a styled dropdown: there Space opens the list.
+ * the closed dropdown, and nothing opens. Its style says which it is, not the value: that one may stay as it was until the
+ * service has answered. Playwright's WebKit on Linux (26.6) does nothing at an arrow key on a styled dropdown: there Space
+ * opens the list. Home and End are the same as the arrows, for the first and the last.
  */
 import { expect, type Locator } from '@playwright/test'
 
-/** Takes the option after (`ArrowDown`) or before (`ArrowUp`) the chosen one, with the keyboard only. */
-export async function pickWithArrow(select: Locator, key: 'ArrowDown' | 'ArrowUp'): Promise<void> {
+/** Takes the option after (`ArrowDown`) or before (`ArrowUp`) the chosen one, or the first (`Home`) or last (`End`) of all, with the keyboard only. */
+export async function pickWithArrow(select: Locator, key: 'ArrowDown' | 'ArrowUp' | 'Home' | 'End'): Promise<void> {
   const { keyboard } = select.page()
-  const before = await select.inputValue()
   await select.focus()
   await keyboard.press(key)
-  if ((await select.inputValue()) !== before) return
+  if ((await select.evaluate((el) => getComputedStyle(el).appearance)) !== 'base-select') return
   const opened = await expect.poll(() => select.evaluate((el) => el.matches(':open')), { timeout: 1_000 }).toBe(true).then(() => true, () => false)
   if (!opened) await keyboard.press('Space')
   // the focus goes to the chosen option, in WebKit a moment after the list shows: a key before it would be lost

@@ -496,8 +496,22 @@ test.describe('automations with runner containers', () => {
     const threads = await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })
     expect(threads.items.flatMap(x => x.comments).map(c => c.body)).toEqual([QUESTION])
     await expectNoSeriousViolations(page)
+    // nobody entered a price for this model: no page says that the runs cost nothing, and the limits say that they stop nothing
+    await expect(page.locator('[data-without-price="amount"]')).toContainText(en('specs.agent.price.noStop'))
     await note.locator('[data-automation-note-run]').click()
     await expect(page.locator('[data-automation-run-page]')).toBeVisible()
+    await expect(page.locator('[data-run-field="cost"]')).toContainText(en('specs.agent.price.notKnown'))
+    await page.goto(automationsPath(team.orgSlug, target.project.key))
+    await expect(page.getByText(en('specs.automations.figures.costUnknown_other', { count: 2 }))).toBeVisible()
+    await page.goto(`${automationsPath(team.orgSlug, target.project.key)}/runs`)
+    await expect(page.locator('[data-automation-runs-page]').getByText(en('specs.agent.price.costNotKnown'))).toHaveCount(2)
+    // and the page of the usage names the model
+    await expect.poll(async () => (await client.call('usage.summary', { params: { orgId: team.orgId } })).meters.find(m => m.meter === 'ai.cost_estimate_microusd')?.withoutPrice, { timeout: 60_000 }).toEqual([model.model])
+    await page.goto(`/o/${team.orgSlug}/settings/usage`)
+    const cost = page.locator('[data-usage-meter="ai.cost_estimate_microusd"]')
+    await expect(cost.locator('[data-usage-no-price]')).toContainText(model.model)
+    await expect(cost).toContainText(en('web.settings.usage.notKnown'))
+    await expectNoSeriousViolations(page)
   })
 })
 

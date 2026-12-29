@@ -78,7 +78,11 @@ export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: 
   const row = await getStop(tx, stopId)
   if (!row) return 'not_found'
   if (row.covers === 'runtime') return row.endedAt === null ? 'of_the_runtime' : 'over'
-  if (!(await endStop(tx, stopId, { by: nameOf(who), reason, at: clock.now() }))) return 'over'
+  if (!(await endStop(tx, stopId, { by: nameOf(who), reason, at: clock.now() }))) {
+    // the same request once more, because its answer got lost
+    const now = await getStop(tx, stopId)
+    return now?.endedBy === nameOf(who) && now.endReason === reason ? 'lifted' : 'over'
+  }
   await write(tx, clock, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason })
   return 'lifted'
 }

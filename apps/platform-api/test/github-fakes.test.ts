@@ -28,6 +28,7 @@ const GITHUB_ROUTES = /['"`]\/(app\/installations|installation\/repositories|log
 const WITHOUT: Readonly<Record<string, string>> = {
   'src/trackers/github/__tests__/github.integration.ts': 'GitHub Issues as a tracker of tickets: a made-up host of its own (test/fakes/fake-github-issues.ts), as Jira has',
   'src/specs/github/__tests__/pr-sync-hosts.integration.ts': 'the pull requests of GitLab, Azure DevOps and Bitbucket, each with its own made-up host',
+  'src/specs/github/__tests__/renamed.integration.ts': 'a repository that has another name, on any host: the rows are written as the services write them, and nothing is asked of a host',
 }
 
 describe('one fake GitHub', () => {

@@ -1552,6 +1552,9 @@ export interface SpecAgentJobResult {
  */
 export type SpecAgentJobStart = { sessionId: string; checkout?: { commit: string }; toolsReachable?: boolean } | { checkout: { error: SpecAgentCheckoutError } };
 
+/** The answer of `specs:cancelAgentJob`; `usage`: what the turn that it stopped had cost until then (absent from an older runner, and when no turn ran). */
+export type SpecAgentJobStop = { stopped: boolean; usage?: SpecAgentJobResult['usage'] };
+
 /**
  * KB-1.2: the source a job's session reads the Specs MCP server through, one per job: `specs-job-` and the last 12
  * letters and digits of the id (a UUIDv7's random part). Short, because a tool's name is `mcp__<slug>__<tool>` and

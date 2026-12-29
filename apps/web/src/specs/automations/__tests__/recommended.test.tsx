@@ -479,6 +479,13 @@ describe('SYNC-1.2: the first check Add may start', () => {
     expect(html).toMatch(/<select[^>]*disabled=""[^>]*data-recommended-repository=""/)
   })
 
+  test('where nobody entered a price for the model, the question makes up no cost', () => {
+    const text = textOf(section({ state: { status: 'ready', items: [DRIFT()], canManage: true }, isUnpriced: true, confirming: { entryId: DRIFT().id, repositoryId: REPO1 } }))
+    expect(text).toContain('What this costs is not known')
+    expect(text).not.toContain('Estimated cost')
+    expect(text).not.toContain('costs about')
+  })
+
   test('one document reads in the singular; past 30 it says the rest are named as not checked; while it is sent every button waits', () => {
     const one = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 1, estimatedCostUsd: 0.05, maxCostUsd: 0.5, monthlyRuns: 20, monthlyCostUsd: 1, repositories: [{ repositoryId: REPO1, documents: 1, estimatedCostUsd: 0.05, monthlyCostUsd: 1 }] } })
     expect(textOf(section({ state: { status: 'ready', items: [one], canManage: true }, confirming: { entryId: one.id, repositoryId: REPO1 } }))).toContain(

@@ -226,8 +226,8 @@ class Line:
             connection.close()
             raise
 
-    def open(self, method: str, path: str, query: Mapping[str, Any] | None = None, body: Any = None, headers: Mapping[str, str] | None = None, *, time_left: Time | None = None, seconds: float = 60) -> Answer:
-        """The answer to a request, when it is a yes."""
+    def open(self, method: str, path: str, query: Mapping[str, Any] | None = None, body: Any = None, headers: Mapping[str, str] | None = None, *, time_left: Time | None = None, seconds: float = 60, may_be_done: bool = False) -> Answer:
+        """The answer to a request, when it is a yes. `may_be_done`: the Runtime may have done it, and nobody has heard."""
         asked = {name: ("yes" if value is True else str(value)) for name, value in (query or {}).items() if value is not None}
         path = path + (f"?{urlencode(asked, quote_via=quote)}" if asked else "")
         given = {"Accept": "application/json", **(headers or {})}
@@ -251,13 +251,17 @@ class Line:
                 raise NotReached(f"The certificate of {self.address} is not one that is trusted here: {error.verify_message}. Name the authority of your company with ca_file.") from None
             except BROKEN as error:
                 self.broke(limit)
-                if (once and not isinstance(error, ConnectionRefusedError)) or pause >= patience.left() or "407" in str(error):
+                is_taken = not isinstance(error, ConnectionRefusedError)
+                if (once and is_taken) or pause >= patience.left() or "407" in str(error):
                     raise NotReached(f"{self.address} did not answer: {str(error) or type(error).__name__}") from None
+                may_be_done = may_be_done or is_taken
                 limit.sleep(pause)
                 continue
             if answer.status < 300:
                 return answer
             refused = self._refusal(answer)
+            refused._may_be_done = may_be_done
+            may_be_done = may_be_done or refused.status in (502, 504)
             # a budget that is used up says when it is there again, and that can be next month
             wait = pause if refused.retry_after is None else max(refused.retry_after, 0.05)
             if refused.status not in AGAIN or (once and refused.status != 429) or wait >= min(patience.left(), limit.left()):
@@ -290,7 +294,13 @@ class Line:
     def ask(self, method: str, path: str, query: Mapping[str, Any] | None = None, body: Any = None, headers: Mapping[str, str] | None = None, *, time_left: Time | None = None) -> Any:
         """The JSON of an answer. One that breaks in the middle is asked for once more."""
         for tries in range(5):
-            answer = self.open(method, path, query, body, headers, time_left=time_left)
+            try:
+                answer = self.open(method, path, query, body, headers, time_left=time_left, may_be_done=tries > 0)
+            except Refused as refused:
+                # what is not there any more after such a try is what this one wanted
+                if method == "DELETE" and refused.status == 404 and refused._may_be_done:
+                    return None
+                raise
             try:
                 with answer:
                     return answer.json()

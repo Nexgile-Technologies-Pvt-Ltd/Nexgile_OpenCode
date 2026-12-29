@@ -158,13 +158,18 @@ export function TemplatesSettings({ org, project, client, onNotAllowed: tellNotA
     [onNotAllowed],
   )
 
+  /** The newest reading of the list: the answer for the place that was chosen before says nothing any more. */
+  const listRound = useRef(0)
   const loadList = useCallback(async () => {
+    const mine = ++listRound.current
     try {
       const answer = scope === 'org'
         ? await client.call('specs.orgTemplates.list', { params: { orgId: org.orgId } })
         : await client.call('specs.templates.list', { params: { orgId: org.orgId, projectId: project.id } })
+      if (mine !== listRound.current) return
       setList({ status: 'ready', value: answer.items })
     } catch (error) {
+      if (mine !== listRound.current) return
       const problem = failed(error, null)
       // what is on the screen stays when only a later read fails
       setList(now => (now.status === 'ready' ? now : { status: 'error', problem }))

@@ -10,6 +10,7 @@ import { PRODUCT_MERGE_LIMITS, type MergeShow, type ProductMerge, type ProductMe
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
@@ -40,7 +41,6 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
   const [done, setDone] = useState<string | null>(null)
   const round = useRef(0)
-  const total = useRef(0)
   const me = useSession().session?.user.id ?? ''
   const members = useMembers(org, project.id, client)
   // the button shows again when a switch changes while the page is open
@@ -61,12 +61,11 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
     }
   }, [client, params, target])
   const asked = JSON.stringify([mergeId, query.show, query.q.trim()])
-  const [rows, list] = usePagedList<ProductMergeRow>(asked, async (cursor) => {
+  const [rows, list] = usePagedList<ProductMergeRow, PageAnswer<ProductMergeRow> & { total: number }>(asked, async (cursor) => {
     const q = query.q.trim()
-    const page = await client.call('specs.productMerges.rows', { params, query: { limit: PAGE, ...(query.show ? { show: query.show } : {}), ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
-    total.current = page.total
-    return page
+    return client.call('specs.productMerges.rows', { params, query: { limit: PAGE, ...(query.show ? { show: query.show } : {}), ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
   })
+  const total = rows.page?.total ?? 0
   useEffect(() => {
     void read()
     return () => {
@@ -203,7 +202,7 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
           {rows.status !== 'loading' && rows.items.length === 0 && !listProblem && <p className="text-label-sm text-foreground/70" data-merge-no-rows="">{t(query.show || query.q.trim() ? 'specs.productMerge.noMatch' : 'specs.productMerge.noRows')}</p>}
           {rows.items.length > 0 && (
             <>
-              <p className="text-label-sm text-foreground/80" data-merge-shown={rows.items.length} data-merge-total={total.current}>{t('specs.productMerge.shown', { count: total.current, formatted: formatNumber(total.current), shown: formatNumber(rows.items.length) })}</p>
+              <p className="text-label-sm text-foreground/80" data-merge-shown={rows.items.length} data-merge-total={total}>{t('specs.productMerge.shown', { count: total, formatted: formatNumber(total), shown: formatNumber(rows.items.length) })}</p>
               <ul className={LIST}>
                 {rows.items.map((r) => (
                   <Row

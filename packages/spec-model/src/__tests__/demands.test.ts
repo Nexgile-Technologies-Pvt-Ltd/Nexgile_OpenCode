@@ -3,7 +3,8 @@
  * versions of it.
  */
 import { describe, expect, test } from 'bun:test';
-import { compareDemands, restatedDemands, demandFinder, demandKindOf, demandNumberKey, demandPlaces, demandSections, missedPlaces, splitDemandNumber, type ComparedDemand, type DemandSourcePiece } from '../demands.ts';
+import { compareDemands, restatedDemands, demandFinder, demandNumberKey, demandPlaces, demandSections, missedPlaces, splitDemandNumber, type ComparedDemand, type DemandSourcePiece } from '../demands.ts';
+import { demandKindOf } from '../demand-words.ts';
 
 const short = (text: string, path: string[] = []) => demandPlaces(text, path).map((p) => [p.number, p.kind, p.text]);
 
@@ -378,6 +379,84 @@ describe('two versions of a source', () => {
     expect(demandNumberKey('3.2.1.')).toBe('3.2.1');
     expect(demandNumberKey('3.21')).not.toBe(demandNumberKey('3.2.1'));
     expect(demandNumberKey(null)).toBe('');
+  });
+});
+
+describe('the numbers of a tender in another language', () => {
+  test.each([
+    ['Exigence 12 : Le système doit imprimer.', 'Exigence 12'],
+    ['EX-12 : Le système doit imprimer.', 'EX-12'],
+    ['Art. 5 Le titulaire doit livrer.', 'Art. 5'],
+    ['Nr. 4.2 Das System muss drucken.', 'Nr. 4.2'],
+    ['§ 5 Abs. 2 Der Auftragnehmer muss haften.', '§ 5 Abs. 2'],
+    ['Artículo 4. El contratista deberá entregar.', 'Artículo 4'],
+    ['Cláusula 3.1 O fornecedor deve entregar.', 'Cláusula 3.1'],
+    ['1．系统必须打印。', '1'],
+    ['3 Das System muss drucken.', '3'],
+    // amounts and days
+    ['5 Jahre nach der Abnahme muss der Quellcode übergeben werden.', null],
+    ['100 Nutzer müssen gleichzeitig arbeiten können.', null],
+    ['1. März 2027: Bis dahin muss das System laufen.', null],
+    ['30 jours après la commande, le titulaire doit livrer.', null],
+    ['ca. 30 Nutzer müssen gleichzeitig arbeiten können.', null],
+    ['1．5倍的数据必须保存。', null],
+  ])('%s', (line, number) => expect(demandPlaces(line).map((p) => p.number)).toEqual([number]));
+
+  test('a chapter about users keeps its number', () => {
+    expect(splitDemandNumber('3 Nutzer und Rollen').number).toBe('3');
+    expect(splitDemandNumber('4 Benutzer').number).toBe('4');
+  });
+});
+
+describe('a table of a PDF in another language', () => {
+  const read = (...lines: string[]) => demandPlaces(lines.join('\n')).map((p) => [p.number, p.kind, p.text]);
+
+  test('its heading row is no demand, and a column of must and should counts behind a narrow gap and beside a short name', () => {
+    expect(read('3.1 Tableau', 'N°   Fonctionnalité   Priorité', 'F-01 Connexion avec le badge Obligatoire', 'F-02 Couleurs de la ville   Souhaitable', 'F-03 Application mobile   Facultatif')).toEqual([
+      ['F-01', 'must', 'Connexion avec le badge'],
+      ['F-02', 'should', 'Couleurs de la ville'],
+      ['F-03', 'should', 'Application mobile'],
+    ]);
+    expect(read('3.1 Tabelle', 'Nr.   Anforderung   Muss Soll', 'T1 Anmeldung mit dem Ausweis', 'T2 Farben der Stadt')).toEqual([['T1', 'must', 'Anmeldung mit dem Ausweis'], ['T2', 'must', 'Farben der Stadt']]);
+  });
+
+  test('without such a heading the last word belongs to the sentence', () => {
+    expect(read('F-01 Une copie du badge obligatoire', 'F-02 Couleurs de la ville')).toEqual([['F-01', 'must', 'Une copie du badge obligatoire'], ['F-02', 'must', 'Couleurs de la ville']]);
+  });
+
+  test('the name of a chapter above its first clause is no part of it', () => {
+    expect(read('3 Bedingungen', '§ 5 Abs. 2 Der Auftragnehmer haftet und muss Schäden melden.')).toEqual([['§ 5 Abs. 2', 'must', 'Der Auftragnehmer haftet und muss Schäden melden.']]);
+  });
+});
+
+describe('must and should as the tables of other languages say it', () => {
+  const read = (...rows: string[][]) => demandPlaces([rows[0]!, rows[0]!.map(() => '---'), ...rows.slice(1)].map((cells) => `| ${cells.join(' | ')} |`).join('\n')).map((p) => `${p.number} ${p.kind}`);
+
+  test.each([
+    ['German', ['Nr.', 'Anforderung', 'Art'], ['Muss-Kriterium', 'Soll-Kriterium']],
+    ['German, letters', ['Lfd. Nr.', 'Leistungsmerkmal', 'Kriterium'], ['A', 'B']],
+    ['French', ['N°', 'Exigence', 'Priorité'], ['Obligatoire', 'Souhaitable']],
+    ['Spanish', ['N.º', 'Requisito', 'Prioridad'], ['Alta', 'Deseable']],
+    ['Portuguese', ['N.º', 'Descrição do requisito', 'Prioridade'], ['Obrigatório', 'Desejável']],
+    ['Chinese', ['序号', '功能要求', '重要性'], ['必备', '可选']],
+    ['English', ['Ref', 'Requirement', 'Mandatory (Y/N)'], ['Y', 'N']],
+    ['English, a heading that says nothing', ['No', 'Requirement', 'Category'], ['Essential', 'Desirable']],
+  ])('%s', (_, headings, [must, should]) => expect(read(headings, ['1.1', 'Anmeldung mit Ausweis', must!], ['1.2', 'Export nach Excel', should!])).toEqual(['1.1 must', '1.2 should']));
+
+  test('a column for each, with a mark in one of them; one column alone says it of every row', () => {
+    const rows = [['1', 'Anmeldung mit Ausweis', 'x', '', ''], ['2', 'Export nach Excel', '', 'x', ''], ['3', 'Farben der Stadt', '', '', 'x']];
+    expect(read(['Nr.', 'Anforderung', 'Muss', 'Soll', 'Kann'], ...rows)).toEqual(['1 must', '2 should', '3 should']);
+    expect(read(['Nr.', 'Anforderung', 'Pflicht'], ...rows.slice(0, 2).map((r) => r.slice(0, 3)))).toEqual(['1 must', '2 should']);
+  });
+
+  test('letters as columns, and a sheet whose columns have no names', () => {
+    expect(read(['ID', 'Anforderung', 'M', 'S', 'C'], ['1', 'Anmeldung mit Ausweis', 'x', '', ''], ['2', 'Export nach Excel', '', 'x', ''])).toEqual(['1 must', '2 should']);
+    expect(read(['A', 'B', 'C'], ['1.1', 'The clerk must sign in with a badge.', 'x'], ['1.2', 'The clerk must print the list.', 'x'])).toEqual(['1.1 must', '1.2 must']);
+  });
+
+  test('yes and no of something else, and sizes, are no demands', () => {
+    expect(read(['No.', 'Shirt', 'S', 'M', 'L'], ['1', 'Blue shirt', 'x', 'x', ''], ['2', 'Red shirt', '', 'x', 'x'])).toEqual([]);
+    expect(read(['No.', 'Item name', 'In stock', 'Size'], ['1', 'Blue garden chair', 'yes', 'A'], ['2', 'Red garden table', 'no', 'B'])).toEqual([]);
   });
 });
 

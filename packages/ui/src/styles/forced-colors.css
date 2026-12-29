@@ -111,6 +111,11 @@
       background-color: transparent;
     }
     background-color: Highlight;
+    /* A class that has to win (`bg-success-tint!`) does so over this file too, and over an earlier layer it does not */
+    @layer base {
+      background-color: Highlight !important;
+      color: HighlightText !important;
+    }
     /* Inside the filled area the line of the focus takes the colour of the words */
     &:focus-visible {
       outline-color: HighlightText;

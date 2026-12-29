@@ -5,7 +5,7 @@
  */
 import { AMONG, type MeasurementView, MOST_COMPARED, MOST_DRAFTED, MOST_QUESTIONS, type QuestionView } from '@nexgile/agent-runtime/knowledge-bases'
 import { changedSettings } from '@nexgile/agent-runtime/search'
-import type { DraftingRow } from '@nexgile/agent-runtime/store'
+import { type DraftingRow, pageOf } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, Question, Search, Time } from '../http/fields.ts'
@@ -181,8 +181,9 @@ export const knowledgeQuestionRoutes = [
     }),
     async handle(ctx) {
       const { state, search, after, limit: most } = ctx.query
-      const { questions, count, counts, drafting } = await asked(ctx.runtime.questionsOfBases.list(...at(ctx), { state, words: search ?? null, after: after ?? null, limit: most }))
-      return { questions: await questionsOf(ctx, questions), count, counts: { ...counts, most: MOST_QUESTIONS }, drafting: drafting && (await draftingOf(ctx, drafting)), next: questions.length < most ? null : questions.at(-1)!.id }
+      const { questions: found, count, counts, drafting } = await asked(ctx.runtime.questionsOfBases.list(...at(ctx), { state, words: search ?? null, after: after ?? null, limit: most + 1 }))
+      const { page: questions, last } = pageOf(found, most)
+      return { questions: await questionsOf(ctx, questions), count, counts: { ...counts, most: MOST_QUESTIONS }, drafting: drafting && (await draftingOf(ctx, drafting)), next: last?.id ?? null }
     },
   }),
   route({
@@ -416,8 +417,9 @@ export const knowledgeQuestionRoutes = [
     answer: z.object({ measurement: Measurement, questions: z.array(Measured), count: z.int(), next: z.string().nullable() }),
     async handle(ctx) {
       const { only, after, limit: most } = ctx.query
-      const { measurement, questions, count } = await asked(ctx.runtime.measurements.questions(...at(ctx), ctx.params.number, { only, after: after ?? null, limit: most }))
-      return { measurement: await measurementOf(ctx, measurement), questions, count, next: questions.length < most ? null : questions.at(-1)!.id }
+      const { measurement, questions: found, count } = await asked(ctx.runtime.measurements.questions(...at(ctx), ctx.params.number, { only, after: after ?? null, limit: most + 1 }))
+      const { page: questions, last } = pageOf(found, most)
+      return { measurement: await measurementOf(ctx, measurement), questions, count, next: last?.id ?? null }
     },
   }),
   route({

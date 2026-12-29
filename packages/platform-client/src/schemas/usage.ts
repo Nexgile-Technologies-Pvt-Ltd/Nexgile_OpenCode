@@ -30,6 +30,8 @@ export const UsageMeter = z.enum(USAGE_METERS)
 export const USAGE_GROUP_BY = ['workspace', 'user', 'resourceClass', 'model', 'connectionKind', 'class', 'project'] as const
 
 export const USAGE_RANGE_MAX_DAYS = 400
+/** The most models without a price that a summary names. */
+export const USAGE_WITHOUT_PRICE_MAX = 20
 const Day = z.iso.date()
 
 const OrgParams = z.strictObject({ orgId: Id })
@@ -64,6 +66,8 @@ export const UsageSummary = z.strictObject({
       limit: z.number().int().min(0).nullable(),
       /** Of the limit, as quotas.check counts it (current period only). */
       percent: z.number().int().min(0).nullable(),
+      /** The AI cost only: models that were used in the period and counted as 0, because nobody entered a price for them. Absent without any, and from an older server. */
+      withoutPrice: z.array(z.string().max(400)).max(USAGE_WITHOUT_PRICE_MAX).optional(),
     }),
   ),
 })

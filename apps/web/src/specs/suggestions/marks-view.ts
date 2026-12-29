@@ -21,8 +21,8 @@ import { besideStruck } from './beside-struck'
 import { authorOf } from './panel-model'
 import type { SuggestionRecords } from './records'
 
-/** The presence colours (`colourOf` in platform-api's `specs/collab/socket.ts`: the same list and hash). */
-const COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626']
+/** The presence colours (`colourOf` in platform-api's `specs/collab/socket.ts`: the same list and hash). No red: new words of a person whose colour was red looked like a mistake or like something taken away (QAL-1). */
+const COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#64748b']
 
 export function suggestionColour(key: string): string {
   let h = 0

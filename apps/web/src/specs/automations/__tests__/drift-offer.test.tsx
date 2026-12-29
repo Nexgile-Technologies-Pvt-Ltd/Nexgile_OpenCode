@@ -185,6 +185,15 @@ describe('the card', () => {
     expect(html).toContain('data-drift-offer-card="offer"')
   })
 
+  test('where nobody entered a price for the model, no cost is made up', () => {
+    const html = render(createElement(DriftOfferCard, { ...props({ answer: OFFERED }), isUnpriced: true }))
+    const text = textOf(html)
+    expect(text).toContain('A first check starts now and reads 14 documents.')
+    expect(text).toContain('What this costs is not known')
+    expect(text).not.toContain('$')
+    expect(html).toContain('data-drift-offer-cost="unknown"')
+  })
+
   test('one document reads in the singular; no first check left to make names no cost of one', () => {
     const one = textOf(card({ answer: { ...OFFERED, offer: offer({ documents: 1, checked: 1, estimatedCostUsd: 0.05, repositories: [{ repositoryId: REPO1, fullName: 'acme/api', documents: 1, firstCheck: true }] }) } }))
     expect(one).toContain('linked from this design document, and comments where the document no longer matches')

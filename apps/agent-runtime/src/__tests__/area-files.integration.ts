@@ -51,6 +51,8 @@ describe('the list', () => {
       { id: one.file, name: 'Müller invoice.txt', type: 'text/plain', size: 50, addedAt: expect.any(String), who: { kind: 'key', name: 'The web shop' }, isDrawn: false, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: ['iban'], sameElsewhere: 0, mayOpen: true },
     ])
     expect(await listed({}, shop.anna)).toEqual({ files, next, timeZone })
+    // a list that ends with its page says so, and does not lead to an empty one
+    expect([(await listed({ limit: 3 })).next, (await listed({ limit: 2 })).next]).toEqual([null, expect.any(String)])
   })
 
   test('is searched by letters of a name, the beginning of a case, and the name of a person, and filtered by kind, origin, age and what was found', async () => {

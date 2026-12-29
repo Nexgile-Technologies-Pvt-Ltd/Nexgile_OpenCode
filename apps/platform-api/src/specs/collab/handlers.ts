@@ -71,7 +71,7 @@ export function collabHandlers(deps: AppDeps): Handlers<typeof SPECS_COLLAB_ROUT
         const header = ctx.headers.get('last-event-id')?.trim() ?? ''
         const after = EVENT_ID.test(header) ? header : (query.lastEventId ?? null)
         const userId = actorOf(ctx).userId
-        const body = await deps.db.withOrg(params.orgId, (tx) => streams.open(tx, { projectId: params.projectId, userId, after, ...(query.role ? { role: query.role } : {}) }), { userId, name: 'specs.events.open' })
+        const body = await deps.db.withOrg(params.orgId, (tx) => streams.open(tx, { projectId: params.projectId, userId, after, ...(query.role ? { role: query.role } : {}), ...(query.readMs !== undefined ? { readMs: query.readMs } : {}) }), { userId, name: 'specs.events.open' })
         return { body }
       },
     },

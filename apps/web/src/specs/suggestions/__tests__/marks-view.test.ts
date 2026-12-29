@@ -91,7 +91,16 @@ describe('who a suggestion is from', () => {
 
   test('colours are the presence colours of `colourOf` (the same hash and list as the server)', () => {
     expect(suggestionColour('')).toBe('#2563eb')
-    expect(suggestionColour('a')).toBe(['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626'][97 % 8])
+    expect(suggestionColour('a')).toBe(['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#64748b'][97 % 8])
+  })
+
+  test('nobody has a red one: new words that are underlined in red look like a mistake, or like something taken away (QAL-1)', () => {
+    const all = new Set(Array.from({ length: 200 }, (_, n) => suggestionColour(`person-${n}`)))
+    expect(all.size).toBe(8)
+    for (const colour of all) {
+      const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16)) as [number, number, number]
+      expect([colour, r > 180 && g < 80 && b < 80]).toEqual([colour, false])
+    }
   })
 })
 

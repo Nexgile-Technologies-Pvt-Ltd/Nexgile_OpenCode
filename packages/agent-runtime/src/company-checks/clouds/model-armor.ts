@@ -3,6 +3,8 @@
  *
  * - https://docs.cloud.google.com/model-armor/sanitize-prompts-responses
  * - https://docs.cloud.google.com/model-armor/reference/rest/v1/SanitizationResult
+ * - https://docs.cloud.google.com/model-armor/reference/rest/v1/MultiLanguageDetectionMetadata (read on 29 December 2026: without it, a template
+ *   that says nothing about languages reads every text as English)
  * - https://docs.cloud.google.com/model-armor/quotas (65,536 tokens for most filters; what is longer, a filter leaves out and says so)
  */
 import type { ContentHarm, HarmLevel } from '../../contracts/index.ts'
@@ -24,7 +26,8 @@ export function modelArmor({ target, project, location, template }: Pick<ModelAr
     // a sign of some languages is a token of its own
     longest: 60_000,
     async look(text, place, ask) {
-      const answer = place === 'to_system' ? await ask({ url: `${url}:sanitizeModelResponse`, body: { modelResponseData: { text } } }) : await ask({ url: `${url}:sanitizeUserPrompt`, body: { userPromptData: { text } } })
+      const [what, field] = place === 'to_system' ? ['sanitizeModelResponse', 'modelResponseData'] : ['sanitizeUserPrompt', 'userPromptData']
+      const answer = await ask({ url: `${url}:${what}`, body: { [field]: { text }, multiLanguageDetectionMetadata: { enableMultiLanguageDetection: true } } })
       const { filterMatchState, filterResults, invocationResult } = objectOf(objectOf(answer).sanitizationResult)
       if (filterMatchState !== MATCH && filterMatchState !== 'NO_MATCH_FOUND') throw new CloudUnclear('The answer has no "filterMatchState" that is known.')
       const finds = nothingFound()
@@ -59,7 +62,7 @@ function readFilter(name: string, result: Record<string, unknown>, text: string,
 
 function readPersonal(sdp: Record<string, unknown>, text: string, finds: CloudFinds): void {
   // a template either says where something stands, or gives the text back without it
-  const { executionState, matchState, findings, findingsTruncated, data, infoTypes } = objectOf(sdp.inspectResult ?? sdp.deidentifyResult)
+  const { executionState, matchState, findings, findingsTruncated, data, infoTypes } = objectOf(Object.values(sdp)[0])
   if (executionState === 'EXECUTION_SKIPPED') finds.isPartial = true
   if (matchState !== MATCH) return
   const changed = objectOf(data).text

@@ -50,7 +50,7 @@ const whichOnes = (tx: AreaTx, shelf: string, { edition, reader = null, readerTh
 /** By their names, those behind `after`. */
 export async function listBaseDocuments(tx: AreaTx, shelf: string, { after = null, limit, ...filter }: DocumentFilter & { after?: string | null; limit?: number }): Promise<BaseDocumentRow[]> {
   return all(await sqlOf(tx)<RawDocument>`
-    select ${documentColumns(tx)} from search_documents d where ${whichOnes(tx, shelf, filter)} and (${after}::text is null or d.name > ${after}::text) order by d.name limit ${pageSize(limit, 200, 50)}`).map(toDocument)
+    select ${documentColumns(tx)} from search_documents d where ${whichOnes(tx, shelf, filter)} and (${after}::text is null or d.name > ${after}::text) order by d.name limit ${pageSize(limit)}`).map(toDocument)
 }
 
 export async function countBaseDocuments(tx: AreaTx, shelf: string, filter: DocumentFilter): Promise<number> {
@@ -102,7 +102,7 @@ export async function compareEditions(tx: AreaTx, shelf: string, { from, to, aft
     ), other as materialized (
       select name, coalesce(is_now, was) as title, case when was is null then 'added' when is_now is null then 'removed' else 'changed' end as what, was is null or is_now is null or not is_same_text as is_other_text
       from pair where was is null or is_now is null or not (is_same_text and is_said_the_same)
-    ), page as (select * from other where ${after}::text is null or name > ${after}::text order by name limit ${pageSize(limit, 200, 50)})
+    ), page as (select * from other where ${after}::text is null or name > ${after}::text order by name limit ${pageSize(limit)})
     select (select count(*)::int from other where what = 'added') as added, (select count(*)::int from other where what = 'changed') as changed, (select count(*)::int from other where what = 'removed') as removed,
       coalesce((select jsonb_agg(jsonb_build_object('name', name, 'title', title, 'what', what, 'isOtherText', is_other_text) order by name) from page), '[]')::text as documents`)!
   return { ...row, documents: JSON.parse(row.documents) as DifferentDocument[] }

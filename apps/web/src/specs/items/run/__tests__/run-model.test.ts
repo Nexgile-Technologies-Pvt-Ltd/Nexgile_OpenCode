@@ -191,6 +191,13 @@ describe('what the run is for the reader', () => {
       expect(stageOf(cloudRun({ threadState: 'queued', changes: [{ round: 2, text: 'More.', askedBy: null, askedByName: null, at }] }), NOW)).toBe(stage)
     }
     expect(stageOf(cloudRun({ threadState: 'queued', startedAt: null }), NOW)).toBe('waits')
+    // its AI model does not answer: it does not build, and a run that ended is over whatever its code says
+    for (const errorCode of ['ai_limit', 'ai_failed']) {
+      expect(stageOf(cloudRun({ errorCode }), NOW)).toBe('aiWaits')
+      expect(stageOf(cloudRun({ errorCode, status: 'failed' }), NOW)).toBe('failed')
+      expect(stageOf(cloudRun({ errorCode, status: 'needs_you' }), NOW)).toBe('asks')
+    }
+    expect(stageOf(cloudRun({ errorCode: 'a_code_of_next_year' }), NOW)).toBe('works')
     expect(stageOf(cloudRun({ status: 'needs_you' }), NOW)).toBe('asks')
     expect(stageOf(finishedRun(), NOW)).toBe('ready')
     expect(stageOf(finishedRun({ prUrl: null }), NOW)).toBe('finished')

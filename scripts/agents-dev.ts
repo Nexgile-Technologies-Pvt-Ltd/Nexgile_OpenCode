@@ -812,7 +812,8 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       port: 'console',
       where: `${local(ports.console)}   (sign in here; a saved file of apps/agent-console shows at once)`,
       health: local(ports.console, '/'),
-      cmd: [BUN, 'run', 'dev', '--port', String(ports.console), '--strictPort'],
+      // `--bypass-lock`: Vite refuses to work twice in one clone, and a second set of parts with other ports and a folder of its own may
+      cmd: [BUN, 'run', 'dev', '--port', String(ports.console), '--strictPort', '--bypass-lock'],
       cwd: join(repoRoot, 'apps', 'agent-console'),
       env: { RUNTIME_URL: local(ports.runtime) },
     },

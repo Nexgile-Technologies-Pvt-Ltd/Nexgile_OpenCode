@@ -4458,7 +4458,7 @@ export interface ApiRoutes {
         workflow: string
         workflowTitle: string | null
         startedAt: string
-        trouble: "program_missing" | "no_worker" | "step_fails" | "step_is_slow"
+        trouble: "program_missing" | "release_missing" | "no_worker" | "step_fails" | "step_is_slow"
         steps: Array<{
           step: string
           attempt: number

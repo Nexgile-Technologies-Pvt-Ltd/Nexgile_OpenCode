@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Shield } from 'lucide-react'
-import { cloudRunAiWait, isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../../cloud/agents/CopyLinkButton'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDate } from '../../../format'
@@ -51,14 +51,13 @@ import './run.css'
 /** The item of the run, for its title and what became of the pull request; null until it is read, and when it cannot be. */
 function useItemOf(client: SpecsClient, orgId: string, itemKey: string): { item: WorkItemDetail | null; reload(): void } {
   const [item, setItem] = useState<WorkItemDetail | null>(null)
-  const isThere = useRef(true)
-  useEffect(() => {
-    isThere.current = true
-    return () => { isThere.current = false }
-  }, [])
+  // the newest reading; none once the page is left
+  const round = useRef(0)
+  useEffect(() => () => { round.current++ }, [])
   const reload = useCallback(() => {
+    const mine = ++round.current
     client.call('specs.workItems.get', { params: { orgId, key: itemKey } }).then(
-      (read) => { if (isThere.current) setItem(read) },
+      (read) => { if (mine === round.current) setItem(read) },
       () => {}, // the run says the rest, with the item's key for a title
     )
   }, [client, orgId, itemKey])
@@ -215,12 +214,12 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
       )}
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(chip.key)}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
       <div className="run-columns">
-        <section aria-labelledby="run-did" className="run-card" data-run-did="">
+        <section aria-labelledby="run-did" className="run-card" data-run-did="" data-stage={stage}>
           <header>
             <h2 id="run-did" className="text-body font-semibold">{t(isActiveCloudRunStatus(run.status) ? 'specs.cloudRun.page.doing' : 'specs.cloudRun.page.did')}</h2>
             {effort && <span className="text-label-sm text-foreground/70" data-run-effort="">{effort}</span>}
           </header>
-          {stage === 'works' && run.status === 'running' && !cloudRunAiWait(run) && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
+          {stage === 'works' && run.status === 'running' && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
           {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
           {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
           <RunNotes client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} run={run} now={now} />

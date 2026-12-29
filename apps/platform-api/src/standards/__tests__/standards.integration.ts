@@ -707,6 +707,22 @@ describe('checks by themselves', () => {
     expect(await refusal(P.editor, 'POST', `${org()}/documents/${one!.design}/standards/check`, {})).toEqual([409, 'conflict', 'empty_design'])
   })
 
+  test('QAL: nobody entered a price for the model: those who manage the standards are told, until a price is there', async () => {
+    const priced = (details: Record<string, { inputPrice?: number }> | null) =>
+      w.t.admin`update org_ai_connections set preset_id = ${details ? 'custom' : 'deepseek'}, base_url = ${details ? 'https://models.shop.test/v1' : null}, model_details = ${details ?? {}}::jsonb where org_id = ${A}`
+    const told = async (who?: Person) => (await overview(who)).withoutPrice
+    expect(await told()).toBeUndefined()
+    try {
+      await priced({})
+      expect(await told()).toBe(true)
+      expect(await told(P.architect)).toBeUndefined()
+      await priced({ 'deepseek-chat': { inputPrice: 0 } })
+      expect(await told()).toBeUndefined()
+    } finally {
+      await priced(null)
+    }
+  })
+
   test("the day's own limit: a person is told, the sweep waits for the next day; the overview says so", async () => {
     await noStandards()
     await mark(await aFile(TEN.slice(0, 2).join('\n')))

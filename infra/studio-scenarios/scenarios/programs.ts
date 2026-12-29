@@ -3,7 +3,7 @@ import { bench, invoice, PACKAGE, ref } from '../bench.ts'
 import { at, atWorkWith, DESK_URL, lead, parts, until } from '../parts.ts'
 import { API, owner, stranger } from '../people.ts'
 import { must, same, short, type Kind, type Priority, type Scenario } from '../scenario.ts'
-import { atTheEnd, ORG, project, runnable, studio } from '../studio.ts'
+import { atTheEnd, ORG, personalToken, project, runnable, studio } from '../studio.ts'
 
 const row = (id: string, kind: Kind, priority: Priority, title: string, steps: string, expected: string, run: () => Promise<string>, needs?: Scenario['needs']): Scenario => ({ id, area: 'programs', kind, priority, title, steps, expected, run, ...(needs && { needs }) })
 
@@ -57,24 +57,19 @@ const scenarios: Scenario[] = [
   }, parts('a2a')),
   row('PRG-002', 'Security', 'P0', 'A token of a person works with Studio, as far as it says and not further', 'Make a token that may only read, and one that may also write. Read the projects, make one, ask as a member of another organisation, and use a token that was taken back.', 'The first reads and cannot write. The second writes in the name of its person. Another organisation is not there. A token that was taken back opens nothing.', async () => {
     const by = await owner(), { orgId } = by.org(ORG), base = await studio(by), tokens = `/api/v1/orgs/${orgId}/me/api-tokens`
-    const token = async (scopes: string[]) => {
-      const { token: value, apiToken: { id } } = await by.take<{ token: string; apiToken: { id: string } }>(tokens, { method: 'POST', body: { name: `Scenario ${ref()}`, scopes, expiresInDays: 1 } })
-      atTheEnd(() => by.ask(`${tokens}/${id}`, { method: 'DELETE' }))
-      return { id, value }
-    }
     const call = (value: string, path: string, body?: unknown) => fetch(`${API}${path}`, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${value}`, 'content-type': 'application/json' }, ...(body !== undefined && { body: JSON.stringify(body) }) })
-    const reader = await token(['studio:read']), writer = await token(['studio:read', 'studio:write'])
+    const reader = await personalToken(by, ['studio:read']), writer = await personalToken(by, ['studio:read', 'studio:write'])
     const made = await project(runnable()), title = `Scenario by a program ${ref()}`
-    same((await call(reader.value, `${base}/projects/${made.id}`)).status, 200, 'reading')
-    const denied = await call(reader.value, `${base}/projects`, { title, description: '' })
+    same((await call(reader.token, `${base}/projects/${made.id}`)).status, 200, 'reading')
+    const denied = await call(reader.token, `${base}/projects`, { title, description: '' })
     same(denied.status, 403, 'writing with a token that only reads')
-    const written = await call(writer.value, `${base}/projects`, { title, description: '' }), { id } = (await written.json()) as { id: string }
+    const written = await call(writer.token, `${base}/projects`, { title, description: '' }), { id } = (await written.json()) as { id: string }
     same(written.status, 201, 'writing')
     atTheEnd(() => by.ask(`${base}/projects/${id}`, { method: 'DELETE' }))
     const abroad = (await stranger()).org('globex-dev').orgId
-    same((await call(writer.value, `/api/v1/orgs/${abroad}/studio/projects`)).status, 404, 'another organisation')
+    same((await call(writer.token, `/api/v1/orgs/${abroad}/studio/projects`)).status, 404, 'another organisation')
     await by.take(`${tokens}/${reader.id}`, { method: 'DELETE' })
-    same((await call(reader.value, `${base}/projects/${made.id}`)).status, 401, 'a token that was taken back')
+    same((await call(reader.token, `${base}/projects/${made.id}`)).status, 401, 'a token that was taken back')
     return `200, then 403 "${((await denied.json()) as { error: { code: string } }).error.code}", 201, 404 and 401`
   }),
 ]

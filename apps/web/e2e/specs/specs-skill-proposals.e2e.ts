@@ -462,7 +462,9 @@ test.describe('LRN-5: with runner containers', () => {
     await card(page, id).locator('[data-proposal-try]').click()
     await expect(sheet(page).locator('[data-sheet-title]')).toHaveText('Try: Skill "Write requirements"')
     await expect(sheet(page).locator('[data-try-questions] > li')).toHaveCount(5)
-    await expect(sheet(page).locator('[data-try-cost]')).toHaveText('5 questions, each answered twice. It costs $2.00 at most.')
+    // nobody entered a price for this model: no amount is made up
+    await expect(sheet(page).locator('[data-try-cost]')).toContainText('5 questions, each answered twice.')
+    await expect(sheet(page).locator('[data-try-cost] [data-without-price="cost"]')).toContainText(en('specs.agent.price.unknown'))
     const asksBefore = model.requests.length
     const written = async () => {
       const [docs, items, threads, suggestions] = await Promise.all([
@@ -488,6 +490,7 @@ test.describe('LRN-5: with runner containers', () => {
     await expect(sheet(page).locator('[data-try-state="failed"]')).toHaveCount(1)
     await expect(sheet(page).locator('[data-try-state="failed"]')).toContainText(en(`${L}try.noAnswer`))
     await expect(sheet(page).locator('[data-try-state="done"]')).toHaveCount(9)
+    await expect(sheet(page).locator('[data-try-answers] [role="status"]')).toContainText('What it cost is not known.')
     const good = sheet(page).locator('[data-try-question]').filter({ hasText: 'When the payment fails' })
     await expect(good).toHaveCount(4)
     await expect(good.first().locator('[data-try-answer="now"]')).not.toContainText('When the payment fails')

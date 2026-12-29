@@ -249,8 +249,14 @@ const byHand: Scenario[] = [
     const path = await window(await writer(), async (page) => {
       await goTo(page, `${HOME}/store`)
       await page.locator('[data-find-store]').fill('leave')
-      await page.locator('[data-store-shelf="ready"] [data-store-card]').getByRole('link', { name: 'Leave request' }).click()
-      await page.locator('[data-store-use]').click()
+      const card = page.locator('[data-store-card="leave-request"]')
+      await card.waitFor()
+      // the store with all projects has the button on the card, and the one of before on the page of the project
+      if ((await card.locator('[data-store-use]').count()) > 0) await card.locator('[data-store-use]').click()
+      else {
+        await card.getByRole('link').first().click()
+        await page.locator('[data-store-use]').click()
+      }
       await page.getByRole('dialog').getByRole('textbox').first().fill(title)
       await page.keyboard.press('Enter')
       await page.waitForURL(/\/studio\/projects\/[0-9a-f-]{36}$/)

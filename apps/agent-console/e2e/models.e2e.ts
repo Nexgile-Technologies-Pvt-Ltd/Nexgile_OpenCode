@@ -285,7 +285,7 @@ test('a model that is away says since when and when the next try is, by the cloc
     await route.fulfill({ response, json: said })
   })
   const { page } = await open(bench, context, 'forge', { name: 'Otto Operator', roles: ['operator'] })
-  await expect(row(page, 1)).toContainText(/Away since (29 Dec 2026, )?08:15\. The next try is at 08:23\./)
+  await expect(row(page, 1)).toContainText(/Away since (29 December 2026 at )?08:15\. The next try is at 08:23\./)
   await expect(row(page, 2)).not.toContainText('Away since')
   await expect(main(page)).toContainText('Days and times on this page are those of Asia/Tokyo, the time zone of this area.')
   await expectAccessible(page)

@@ -12,7 +12,7 @@
     "build:frames": "bun run frames/build.ts",
     "build": "NODE_OPTIONS=--max-old-space-size=8192 vite build",
     "preview": "vite preview",
-    "typecheck": "NODE_OPTIONS=--max-old-space-size=12288 tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "lint": "eslint src/ frames/ e2e/",
     "test:e2e:dev-runner": "playwright test --config e2e/dev-runner/playwright.config.ts",
     "test:by-ear": "bun ../agent-console/scripts/by-ear.ts --config ../web/e2e/by-ear/playwright.config.ts"

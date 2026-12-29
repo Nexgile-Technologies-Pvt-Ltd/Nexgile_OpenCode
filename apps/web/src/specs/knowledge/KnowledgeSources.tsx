@@ -17,7 +17,7 @@
  *
  * Each source is a `KnowledgeSourceRow`; the server decides every request, and its refusal is worded with `sourceProblem`.
  */
-import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -176,10 +176,13 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
     focusNext.current = null
   }, [sources, focusName])
 
-  // The button the dialog was opened from is gone once a source was counted, and stands in the heading then, or the other way round
+  // The button the dialog was opened from is gone once a source was counted, and stands in the heading then, or the other way round;
+  // the list may say so only after the dialog has closed, and the button there comes with the names of the systems
+  const hadDialog = useRef(false)
   useEffect(() => {
-    if (dialog === null && focusNext.current === null && isFocusLost()) connect.current?.focus()
-  }, [dialog])
+    if (dialog !== null) hadDialog.current = true
+    else if (hadDialog.current && focusNext.current === null && isFocusLost()) focusSoon(() => connect.current)
+  }, [dialog, asks])
 
   const params = (source: KnowledgeSource) => ({ orgId, sourceId: source.id })
 

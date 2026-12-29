@@ -36,7 +36,7 @@ import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { findTermUses } from '@nexgile/spec-model/terms'
-import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
+import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobStop } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { firstTimes, whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -193,7 +193,7 @@ beforeAll(async () => {
     // KB-1.2: a runner reached the Specs server for a request with mcp
     return { sessionId, ...(req.mcp ? { toolsReachable: true } : {}) }
   })
-  runner.onCall('specs:cancelAgentJob', () => ({ stopped: true }))
+  runner.onCall('specs:cancelAgentJob', () => stopAnswer())
   runners = createRunnerServices({
     config: w.config,
     db: w.t.db,
@@ -353,6 +353,9 @@ async function until(check: () => boolean | Promise<boolean>, what: string, ms =
   }
   return Date.now() - start
 }
+
+/** What the runner answers to a stop; a test may have it say what the turn had cost. */
+let stopAnswer: () => SpecAgentJobStop = () => ({ stopped: true })
 
 const callsOf = (channel: string) => runner.calls.filter((x) => x.kind === 'call' && x.channel === channel)
 const stopsOf = (jobId: string) => callsOf('specs:cancelAgentJob').filter((x) => x.args[1] === jobId)
@@ -1616,6 +1619,52 @@ describe('cancel', () => {
       { verb: 'specs.agent_job.canceled', actor: P.admin.userId },
       { verb: 'specs.agent_job.finished', actor: P.editor.userId },
     ])
+  })
+
+  test('QAL: a stopped job says what it had cost, and that counts in the day; an older runner says it with its late result; nothing is written twice', async () => {
+    const app = freshApp()
+    script = () => null
+    const today = async () => w.t.db.withOrg(A, (tx) => agentSpendToday(tx, A, w.clock.now))
+    const running = async () => {
+      const spec = await newSpec()
+      const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, app)
+      await runQueued()
+      return id
+    }
+    const stop = async (id: string) => (await app.call(P.editor, 'POST', `${jobPath(id)}/cancel`)).body.job
+    const usage = { model: 'm-1', inputTokens: 900, outputTokens: 30, costUsd: 0.07 }
+    const polls = env.waitPollMs!
+    try {
+      stopAnswer = () => ({ stopped: true, usage })
+      const before = await today()
+      const id = await running()
+      expect(await stop(id)).toMatchObject({ status: 'canceled', costUsd: 0.07, model: 'm-1' })
+      expect(await today()).toBeCloseTo(before + 0.07, 4)
+      // the result of the stopped turn comes too, and changes nothing
+      runner.push('specs:agentJobFinished', [ENGINE_WS, result(id, { ok: false, error: 'canceled', reply: undefined, usage: { ...usage, costUsd: 0.09 } })])
+      await agentJobWaitsIdle()
+      expect((await jobRow(id))!.costUsd).toBe(0.07)
+
+      // a runner of before answers without the cost, and its result comes before the wait looks at the job again
+      env.waitPollMs = 2_000
+      stopAnswer = () => {
+        runner.push('specs:agentJobFinished', [ENGINE_WS, result(older, { ok: false, error: 'canceled', reply: undefined, usage })])
+        return { stopped: true }
+      }
+      const older = await running()
+      await stop(older)
+      env.waitPollMs = polls
+      await agentJobWaitsIdle()
+      expect(await today()).toBeCloseTo(before + 0.14, 4)
+
+      // numbers that are none count as nothing
+      stopAnswer = () => ({ stopped: true, usage: { inputTokens: Number.NaN, outputTokens: 1, costUsd: Number.NaN } })
+      expect(await stop(await running())).toMatchObject({ status: 'canceled', costUsd: 0 })
+      expect(await today()).toBeCloseTo(before + 0.14, 4)
+    } finally {
+      env.waitPollMs = polls
+      stopAnswer = () => ({ stopped: true })
+    }
   })
 
   test('the person who asked cancels a queued job: it never reaches the runner', async () => {

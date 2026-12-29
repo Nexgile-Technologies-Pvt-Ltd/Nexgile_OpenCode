@@ -13,7 +13,8 @@
  * - A request with neither a folder nor a checkout nor `mcp` has all it needs in its prompt: its session has no tool at
  *   all (`setSessionPromptOnly`), so nothing that people wrote into that prompt can have it read a file or run a command.
  * - The session's cost is read every 2 seconds; at `maxCostUsd`, at `timeoutMs`, or on `specs:cancelAgentJob` the
- *   turn is stopped. A turn that ended above the cap between two reads also ends `cost_limit`.
+ *   turn is stopped. A turn that ended above the cap between two reads also ends `cost_limit`. The answer of
+ *   `specs:cancelAgentJob` says what the turn had cost (`usage`).
  * - `specs:agentJobFinished` (workspaceId, SpecAgentJobResult) goes to the connection that asked last, never to other
  *   clients: it carries the agent's raw answer, which platform-api parses and turns into suggestions. Then the session
  *   is deleted. Nothing here writes into the checkout.
@@ -52,6 +53,7 @@ import {
   type SpecAgentJobRequest,
   type SpecAgentJobResult,
   type SpecAgentJobStart,
+  type SpecAgentJobStop,
 } from '@nexgile/shared/specs'
 import { SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -86,6 +88,8 @@ const ANSWERS_KEPT = 10
 /** How long a job waits here for memory (the caller waits a minute for the start, and tries the job again later). */
 const ROOM_WAIT_MS = 40_000
 const ROOM_POLL_MS = 1_000
+/** How long a cancel waits for the end of the turn that it stopped, to say what the turn cost (the caller waits 10 s). */
+const CANCEL_USAGE_WAIT_MS = 3_000
 const SOURCE_PREFIX = 'specs-job-'
 const TAG = 'SPECS_AGENT_JOB'
 
@@ -112,6 +116,8 @@ interface RunningJob {
   /** KB-1.2: the job's Specs source, while its tools were reachable; `toolsReachable` of a job sent with `mcp`. */
   slug: string | null
   toolsReachable?: boolean
+  /** What the turn cost, once it ended. */
+  ended: Promise<SpecAgentJobResult['usage']>
   stop(reason: Exclude<SpecAgentJobError, 'turn_failed'>): Promise<void>
 }
 
@@ -390,7 +396,9 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         log.warn(`SPECS_AGENT_JOB: job ${req.jobId} could not stop session ${sessionId}: ${err instanceof Error ? err.name : 'error'}`)
       }
     }
-    const job: RunningJob = { sessionId, clientId, stop, slug, ...(checkout ? { commit: checkout.commit } : {}), ...(req.mcp ? { toolsReachable: slug !== null } : {}) }
+    let end: (usage: SpecAgentJobResult['usage']) => void = () => {}
+    const ended = new Promise<SpecAgentJobResult['usage']>((resolve) => { end = resolve })
+    const job: RunningJob = { sessionId, clientId, stop, ended, slug, ...(checkout ? { commit: checkout.commit } : {}), ...(req.mcp ? { toolsReachable: slug !== null } : {}) }
     running.set(req.jobId, job)
     log.info(`SPECS_AGENT_JOB: job ${req.jobId} started in session ${sessionId}${req.mcp ? ` (${slug ? 'with' : 'without'} the Specs tools)` : ''}`)
 
@@ -422,6 +430,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         clearTimeout(deadline)
       }
       const usage = usageOf(sessions, sessionId, req.model)
+      end(usage)
       let result: SpecAgentJobResult
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
       if (stopReason) result = { jobId: req.jobId, sessionId, ok: false, error: stopReason, usage }
@@ -460,7 +469,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     return startOf(job)
   }
 
-  server.handle(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, async (_ctx, workspaceId: string, jobId: unknown): Promise<{ stopped: boolean }> => {
+  server.handle(RPC_CHANNELS.specs.CANCEL_AGENT_JOB, async (_ctx, workspaceId: string, jobId: unknown): Promise<SpecAgentJobStop> => {
     if (!getWorkspaceByNameOrId(workspaceId)) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof jobId !== 'string') throw new TypeError('jobId must be a string')
     const job = running.get(jobId)
@@ -471,7 +480,11 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       return { stopped: true }
     }
     await job.stop('canceled')
-    log.info(`SPECS_AGENT_JOB: job ${jobId} canceled`)
-    return { stopped: true }
+    // The money is spent all the same, and who stopped the job no longer waits for its result
+    let late: ReturnType<typeof setTimeout> | undefined
+    const soFar = new Promise<SpecAgentJobResult['usage']>((resolve) => { late = setTimeout(() => resolve(usageOf(sessions, job.sessionId)), CANCEL_USAGE_WAIT_MS) })
+    const usage = await Promise.race([job.ended, soFar]).finally(() => clearTimeout(late))
+    log.info(`SPECS_AGENT_JOB: job ${jobId} canceled, cost ${usage.costUsd.toFixed(4)} USD`)
+    return { stopped: true, usage }
   })
 }

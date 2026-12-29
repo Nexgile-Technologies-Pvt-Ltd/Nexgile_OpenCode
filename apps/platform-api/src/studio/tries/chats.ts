@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { StudioLinkAnswer, TryChat } from '@nexgile/agent-spec/studio-link'
-import { TRY_TOLD } from '@nexgile/agent-spec/studio-link'
+import { TRY_TOLD, writingModels } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS as L, type StudioTryMessageFile, type StudioTryMessage, type StudioNewTry, type StudioTry, type StudioTryChat, type StudioTryChats } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -53,7 +53,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
   // an older Runtime does not say it, and is refused for its age
   if (said?.isTest && !said.chat && runtime!.link! >= LINK_OF_CHAT) refuse('chat_not_taken', `In the area "${area}" nobody can talk with an agent. Whoever runs the Runtime can add "chat" to "features" of the area in its settings.`)
-  const missing = said?.isTest ? models.find((role) => role !== null && !said.models?.some((model) => model.role === role)) : undefined
+  const missing = said?.isTest ? models.find((role) => role !== null && !writingModels(said.models ?? []).some((model) => model.role === role)) : undefined
   if (missing) refuse('model_unknown', `This area has no model "${missing}". Its administrator names the models in the settings of the Runtime.`)
 
   const files = await forOrder(tx, projectId, chat.files, { runtimeId, area })

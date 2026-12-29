@@ -8,7 +8,7 @@
  * 30 days. The files that were handed in for a try are in files.ts.
  */
 import type { OrgTx } from '@nexgile/db'
-import { type StudioLinkAnswer, type StudioLinkFile, StudioLinkOrder, TRY_LIMITS, TrySaid } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkAnswer, type StudioLinkFile, StudioLinkOrder, TRY_LIMITS, TrySaid, writingModels } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS as L, type StudioNewTry, type StudioTry, type StudioTryFile, StudioTryFiles, type StudioTryList, type StudioTryLook } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg } from '../../notifications/email-data.ts'
@@ -79,7 +79,7 @@ export async function startTries(env: TryEnv, tx: OrgTx, actor: StudioActor, pro
     input = typed.input
     files = filesForPage(typed.files)
   }
-  const missing = said?.isTest ? models.find((role) => role !== null && !said.models?.some((model) => model.role === role)) : undefined
+  const missing = said?.isTest ? models.find((role) => role !== null && !writingModels(said.models ?? []).some((model) => model.role === role)) : undefined
   if (missing) refuse('model_unknown', `This area has no model "${missing}". Its administrator names the models in the settings of the Runtime.`)
 
   const given = await filesForOrder(tx, projectId, files, { runtimeId, area })
