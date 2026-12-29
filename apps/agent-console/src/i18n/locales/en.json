@@ -10058,7 +10058,7 @@
   "runs.problem.not_valid": "The agent, its release or the person behind it was not valid any more.",
   "runs.problem.not_wanted": "A person has stopped it.",
   "runs.problem.nothing_done": "No worker brought a result, so there was nothing to put together.",
-  "runs.problem.outdated": "Its entry in the business map is outdated.",
+  "runs.problem.outdated": "Its entry in the business map does not hold today.",
   "runs.problem.over_limit": "The limit did not leave this amount.",
   "runs.problem.overdue": "The time for it was over.",
   "runs.problem.person_needed": "The system lets only a person do this, and no program.",

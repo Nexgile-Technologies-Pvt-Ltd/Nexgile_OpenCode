@@ -152,7 +152,7 @@ export const RecordingSchema = z.strictObject({
   format: z.literal(RECORDING_FORMAT),
   package: z.strictObject({ name: z.string(), version: z.string() }),
   /** Those of the area that change what a run does. */
-  settings: z.strictObject({ time_zone: z.string(), content: json.optional(), exchange_rates: json.optional() }),
+  settings: z.strictObject({ time_zone: z.string(), content: json.optional(), exchange_rates: json.optional(), /** The parts of the Runtime that were on and that a run can use. */ features: z.array(z.string().max(100)).max(100).optional() }),
   runs: z.array(run).min(1),
 })
 export type Recording = z.infer<typeof RecordingSchema>

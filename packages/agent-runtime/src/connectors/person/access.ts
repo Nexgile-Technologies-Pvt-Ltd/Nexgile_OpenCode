@@ -7,11 +7,11 @@ import type { RunScope } from '../../contracts/index.ts'
 import type { PostgresQuestions } from '../../people/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import {
-  addAccessQuestion, type AreaTx, changePersonAccess, deleteAccessOfGone, getPersonAccess, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, putPersonAccess,
+  addAccessQuestion, type AreaTx, changePersonAccess, deleteAccessOfGone, getConnection, getPersonAccess, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, putPersonAccess,
 } from '../../store/index.ts'
 import { type AccessState, type Came, type ConsentDeps, Consents, type GivenAccount, type Holder, type Kept, NoAccess } from '../consent.ts'
 import { CallFailure, NO_PERSON_ACCESS } from '../failure.ts'
-import { type Lacking, personSignInOf, rightsLacking } from '../sign-in.ts'
+import { calledTo, type Lacking, personSignInOf, rightsLacking } from '../sign-in.ts'
 
 /** So long a run waits for a person, who is reminded once in the middle of it. */
 const WAIT_MS = 14 * 86_400_000
@@ -137,13 +137,15 @@ export class PersonAccess {
   /** Asks the person to connect their account, for one request of a run. The same request gives the same question, until it is answered. */
   async ask({ scope, requestKey, connection, personId }: { scope: RunScope; requestKey: string; connection: string; personId: string }): Promise<Asked> {
     const { store, questions, clock, linkTo } = this.deps
+    const row = await store.inArea(scope.areaId, (tx) => getConnection(tx, connection), 'person_access.ask')
+    const called = calledTo(connection, row?.settings ?? {})
     for (let n = 1; n <= MOST_QUESTIONS; n++) {
       const end = new Date(clock.now().getTime() + WAIT_MS).toISOString()
       const question = await questions.ask({
         scope,
         requestKey: `${requestKey}/connect-${n}`,
-        title: `Connect your account of ${connection}`,
-        text: `This work is done for you, and "${connection}" is used with your own account and your own rights. Open this page and agree there. Then the work goes on by itself:\n${linkTo(scope.areaId, connection)}\n\nSay no here if you do not want that. Then this step is not done.`,
+        title: `Connect your account of ${called}`,
+        text: `This work is done for you, and "${called}" is used with your own account and your own rights. Open this page and agree there. Then the work goes on by itself:\n${linkTo(scope.areaId, connection)}\n\nSay no here if you do not want that. Then this step is not done.`,
         form: { type: 'object', properties: { connected: { type: 'boolean', title: 'My account is connected' } }, required: ['connected'] },
         people: { role: `person:${personId}`, standInRole: null, deadline: end, end },
       })

@@ -146,7 +146,10 @@ test('only an administrator of the area comes in, and nobody of another area hea
     const visit = await olivia.open(`${address}${page}`)
     expect([page, visit.status, visit.text.includes('<b>x')]).toEqual([page, 404, false])
   }
-  expect(titleOf(await olivia.open(`${address}${pageOf('own-tasks', {})}`))).toBe('Connect your account')
+  const ofOneself = await olivia.open(`${address}${pageOf('own-tasks', {})}`)
+  expect(titleOf(ofOneself)).toBe('Connect your account')
+  // the system by its own name: nobody outside the area knows what an administrator called the connection
+  expect(ofOneself.text).toContain('Todoist (own-tasks)')
   for (const page of ['uses', 'changes']) expect((await ask(olivia, 'GET', `${LIST}/nothing/${page}`)).status).toBe(404)
   for (const name of ['own-tasks', 'with-key', 'nothing']) expect((await ask(olivia, 'POST', `${LIST}/${name}/connect`)).status).toBe(404)
   expect((await ask(olivia, 'GET', `${AREA}/my-connections`)).body.connections.map(({ connection }: { connection: string }) => connection)).toEqual(['own-tasks'])

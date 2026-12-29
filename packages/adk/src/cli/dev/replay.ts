@@ -23,6 +23,8 @@ const PLACEHOLDERS: Record<string, unknown> = {
   app: { kind: 'app', test: true, secret: { env: 'NEXGILE_DEV_KEY' } },
   http: { kind: 'http', settings: { url: NOWHERE, sign_in: 'none' } },
   mcp: { kind: 'mcp', settings: { url: `${NOWHERE}/mcp`, sign_in: 'none' } },
+  servicenow: { kind: 'servicenow', settings: { url: NOWHERE, sign_in: { header: 'x-sn-apikey' } }, secret: { env: 'NEXGILE_DEV_KEY' } },
+  sftp: { kind: 'sftp', settings: { host: '127.0.0.1', port: 9, user: 'none', host_key: `SHA256:${'A'.repeat(43)}`, folder: '/', may_write: true }, secret: { env: 'NEXGILE_DEV_KEY' } },
   sql: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 9, database: 'none', user: 'none', tls: 'off' }, secret: { env: 'NEXGILE_DEV_KEY' } },
   web: { kind: 'web', settings: { sites: ['nothing.invalid'] } },
   worker: { kind: 'worker' },
@@ -40,17 +42,18 @@ function placeholderOf(name: string, { kind, app }: Connection, { reads = {}, ac
 }
 
 /** What a package needs, without a key and without an address: every answer comes from the recording. */
-export function settingsOfReplay({ settings: { time_zone, content, exchange_rates }, runs }: Recording, name: string, pkg: AgentPackage | null): DevFile {
+export function settingsOfReplay({ settings: { time_zone, content, exchange_rates, features: recorded = [] }, runs }: Recording, name: string, pkg: AgentPackage | null): DevFile {
   const connections = Object.entries(pkg?.connections?.connections ?? {}).flatMap(([name, connection]) => (Object.hasOwn(PLACEHOLDERS, connection.kind) ? [[name, placeholderOf(name, connection, pkg!)] as const] : []))
   const has = (kind: string) => connections.some(([, one]) => (one as { kind: string }).kind === kind)
-  const features = [
+  const features = [...new Set([
+    ...recorded,
     ...(has('a2a') ? ['a2a'] : []),
     ...(has('app') ? ['connections'] : []),
     ...(Object.values(pkg?.connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge') ? ['knowledge'] : []),
-    ...(runs.some(({ files }) => files?.some(isOfInput)) ? ['files'] : []),
+    ...(has('sftp') || runs.some(({ files }) => files?.some(isOfInput)) ? ['files'] : []),
     ...(has('web') ? ['web'] : []),
     ...(Object.values(pkg?.workflows ?? {}).some(({ kept }) => kept !== undefined) ? ['memory'] : []),
-  ]
+  ])].sort()
   const value = {
     timeZone: time_zone,
     ...(content === undefined ? {} : { content }),

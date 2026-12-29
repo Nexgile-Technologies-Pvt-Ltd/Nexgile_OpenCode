@@ -10058,7 +10058,7 @@
   "runs.problem.not_valid": "Der Agent, seine Version oder die Person dahinter war nicht mehr gültig.",
   "runs.problem.not_wanted": "Ein Mensch hat ihn angehalten.",
   "runs.problem.nothing_done": "Kein Teilagent hat ein Ergebnis gebracht, also gab es nichts zusammenzustellen.",
-  "runs.problem.outdated": "Der Eintrag in der Geschäftskarte ist veraltet.",
+  "runs.problem.outdated": "Der Eintrag in der Geschäftskarte gilt heute nicht.",
   "runs.problem.over_limit": "Das Limit hat diesen Betrag nicht mehr zugelassen.",
   "runs.problem.overdue": "Die Zeit dafür war vorbei.",
   "runs.problem.person_needed": "Das System lässt das nur einen Menschen tun und kein Programm.",

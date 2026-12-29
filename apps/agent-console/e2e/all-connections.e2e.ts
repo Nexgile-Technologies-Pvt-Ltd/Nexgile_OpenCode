@@ -1067,6 +1067,16 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
       await page.setViewportSize({ width, height: 900 })
       await nothingIsCut(page)
     }
+    if (app === 'asana') {
+      // what the Runtime refuses is said with the words that stand over the field, which come with the description of the system
+      const number = form.getByLabel(/^Number of your workspace/)
+      await number.fill('our workspace')
+      await confirmOnly(page, 'Connect it')
+      await expect(dialog(page).getByRole('alert')).toContainText(/Number of your workspace[^:]*:[^:]*: is not in the form that Asana needs/)
+      await dialog(page).getByRole('button', { name: 'Go back' }).click()
+      await expect(number).toHaveAttribute('aria-invalid', 'true')
+      await number.fill(work.asana)
+    }
     await confirm(page, 'Connect it')
     await testNow(page)
     await expect(card(page, 'Test')).toContainText(`“work-${app}” works.`)

@@ -21,7 +21,7 @@ import { endOfDay, momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { CERTIFICATE, type Draft, draftOf, emptyDraft, type Form, inOrder, isOtherClient, isShown, leadsElsewhere, NAME, partsIn, placeOf, type Problem, problemsOf, type SecretPart, settingsOf, SHOWS_CERTIFICATE } from '../form.ts'
-import { type FormWords, OF_SERVICE } from '../words.ts'
+import { type FormWords, labelIn, NO_WORDS, OF_SERVICE, type Words } from '../words.ts'
 import type { FieldsProps } from './Fields.tsx'
 import { Kept, NewSecretTimes, SecretFields } from './Secret.tsx'
 
@@ -402,27 +402,25 @@ export function WhyNot({ form, words: ofForm, way, failure: { error, isHeard }, 
     <Notice kind="bad" title={t(words ?? 'connect.refused.notUsable')}>
       {error.fields.length > 0 && (
         <ul className="mt-1 list-disc space-y-1 ps-5">
-          {error.fields.map(({ field, message }, index) => {
-            const label = labelOf(form, ofForm, way, field)
-            return (
-              <li key={index} className="wrap-anywhere">
-                {label && `${t(label)}: `}
-                {/* the Runtime says what is wrong with a value, and it speaks English */}
-                <span lang="en">{visible(message)}</span>
-              </li>
-            )
-          })}
+          {error.fields.map(({ field, message }, index) => (
+            <li key={index} className="wrap-anywhere">
+              {field !== '' && `${labelIn(t, wordsFor(form, ofForm, way, field), field)}: `}
+              {/* the Runtime says what is wrong with a value, and it speaks English */}
+              <span lang="en">{visible(message)}</span>
+            </li>
+          ))}
         </ul>
       )}
     </Notice>
   )
 }
 
-function labelOf(form: Form, words: FormWords, way: string, field: string) {
+/** What stands over a field on this page. */
+function wordsFor(form: Form, words: FormWords, way: string, field: string): Words {
   if (field.startsWith('secret.') || field.startsWith('parts.')) {
     const name = field.slice(field.indexOf('.') + 1)
-    return words.part({ name, isLong: name === 'key' && way !== 'signed_body' && way !== 'header' }).label
+    return words.part({ name, isLong: name === 'key' && way !== 'signed_body' && way !== 'header' })
   }
   const at = placeOf(form, way, field)
-  return at === null ? null : at === 'way' ? 'connect.signIn' as const : words.field(at).label
+  return at === null ? NO_WORDS : at === 'way' ? { ...NO_WORDS, label: 'connect.signIn' } : words.field(at)
 }

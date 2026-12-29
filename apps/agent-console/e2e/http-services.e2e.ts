@@ -257,6 +257,7 @@ test('a secret that does not fit is never kept: the page says at which field, an
   await secret(page, 'Certificate').fill(both(yardly.endsSoon))
   await confirm(page, 'Connect it')
   await expect(dialog(page).getByRole('alert')).toContainText('The Runtime cannot use this.')
+  await expect(dialog(page).getByRole('alert')).toContainText('Address: ')
   await dialog(page).getByRole('button', { name: 'Go back' }).click()
   await expect(where(page).getByLabel('Address', { exact: true })).toHaveAttribute('aria-invalid', 'true')
   await where(page).getByLabel('Address', { exact: true }).fill(yardly.encrypted)

@@ -63,7 +63,7 @@ connections:
 
 This is about the account of each person. One account for everything that an area does is connected [in the same way by an administrator](ready-connections.md#one-account-for-the-area).
 
-1. A run comes to a call for them, and they have not connected their account. The run waits, and they get a question in their inbox. In the [Console](console.md#a-question) it has the button **Connect your account**, and its text has the link.
+1. A run comes to a call for them, and they have not connected their account. The run waits, and they get a question in their inbox, which names the system and the connection. In the [Console](console.md#a-question) it has the button **Connect your account**, and its text has the link.
 2. It opens a page of the Runtime that says what happens. Whoever is not signed in goes over the sign-in first.
 3. The button leads to the service of the business system. There they agree.
 4. They come back, and every run that waited for this goes on by itself.
