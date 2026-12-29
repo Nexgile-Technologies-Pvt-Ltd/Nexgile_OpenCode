@@ -36,6 +36,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
@@ -276,18 +277,23 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const specs = useSpecsByName(org.orgId, project.id, client)
   const { picked, isTranslated, clear: clearPicked } = useBodySelection(bodyRef, load.status === 'ready' ? load.item.body : '')
 
+  const order = useAnswerOrder()
   const read = useCallback(async () => {
+    const counts = order.ask()
     try {
       const found = await findItemByKey(client, org.orgId, project.id, itemKey)
-      if (!found) return setLoad({ status: 'notFound' })
+      if (!found) return counts() ? setLoad({ status: 'notFound' }) : undefined
       const answer = await client.call('specs.feedback.get', { params: { orgId: org.orgId, itemId: found.id } })
+      if (!counts()) return
       setLoad({ status: 'ready', item: answer.item })
       setNow(serverNow())
     } catch (error) {
+      if (!counts()) return
       const found = feedbackProblem(error)
-      setLoad(found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found })
+      // what is on the screen stays when only a later read fails, and the next one asks again
+      setLoad((l) => (found.gone || found.notAllowed ? { status: 'notFound' } : l.status === 'ready' && found.retryable ? l : { status: 'error', problem: found }))
     }
-  }, [client, itemKey, org.orgId, project.id, setNow])
+  }, [client, itemKey, order, org.orgId, project.id, setNow])
 
   useEffect(() => {
     void read()
@@ -318,7 +324,9 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   // a theme that was made for this message a moment ago is one to choose from too
   const itsTheme = load.status === 'ready' ? load.item.theme : null
   useEffect(() => {
-    void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => setThemes(answer.items), () => {})
+    let isOver = false
+    void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => { if (!isOver) setThemes(answer.items) }, () => {})
+    return () => { isOver = true }
   }, [client, org.orgId, project.id, itsTheme?.id, itsTheme?.title])
   // the agent drawer reads this item first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'feedbackItem', itemId: load.item.id }, label: `${load.item.key} ${load.item.title}` } : null)
@@ -334,6 +342,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     setConflict(false)
     try {
       const answer = await client.call('specs.feedback.update', { params: { orgId: org.orgId, itemId: item.id }, body: { ...body, updatedAt: item.updatedAt } })
+      order.changed()
       setLoad({ status: 'ready', item: answer.item })
       onChanged?.()
     } catch (error) {

@@ -50,6 +50,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
 import { useNow } from '../../shell/use-now'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -684,10 +685,12 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     }
   }, [])
 
+  const order = useAnswerOrder()
   const loadRun = useCallback(async () => {
+    const counts = order.ask()
     try {
       const next = await client.call('specs.testRuns.get', { params: { orgId: org.orgId, runId } })
-      if (!alive.current) return null
+      if (!alive.current || !counts()) return null
       // a run of another project of the organisation is not this page's
       if (next.run.projectId !== project.id) {
         setStatus('notFound')
@@ -698,7 +701,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       setNow(serverNow())
       return next
     } catch (error) {
-      if (!alive.current) return null
+      if (!alive.current || !counts()) return null
       const p = testsProblem(error)
       if (p.gone) setStatus('notFound')
       else {
@@ -707,7 +710,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       }
       return null
     }
-  }, [client, org.orgId, project.id, runId, setNow])
+  }, [client, order, org.orgId, project.id, runId, setNow])
 
   const loadList = useCallback(
     async (f: ExecutionFilters, shown: () => number = () => 0) => {

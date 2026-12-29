@@ -22,6 +22,7 @@ import { CHANGED_MEANWHILE, SavedMeanwhile } from '../components/SavedMeanwhile'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { bothChanged } from '../edit-version'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
@@ -139,16 +140,18 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
   const [announcement, setAnnouncement] = useState('')
   const mayManage = projectAllows(project, 'project.manage')
 
+  const order = useAnswerOrder()
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
       const list = await client.call('specs.designCategories.list', { params: { orgId: org.orgId, projectId: project.id } })
-      setState({ status: 'ready', items: list.items })
+      if (counts()) setState({ status: 'ready', items: list.items })
       return list.items
     } catch (error) {
       setState(s => (s.status === 'ready' ? s : { status: 'error', error }))
       return null
     }
-  }, [client, org.orgId, project.id])
+  }, [client, order, org.orgId, project.id])
   useEffect(() => {
     void load()
   }, [load])

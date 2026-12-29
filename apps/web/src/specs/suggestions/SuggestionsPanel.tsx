@@ -48,6 +48,7 @@ import { showPlace } from '../editor/reveal'
 import type { SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useLinkedInView } from '../hooks/useStaysInSight'
 import { askForSuggestion, useAskedSuggestion } from './asked'
@@ -678,20 +679,22 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
     }
   }, [])
 
+  const decidedOrder = useAnswerOrder()
   const loadDecided = useCallback(async () => {
+    const counts = decidedOrder.ask()
     try {
       const [done, outdated] = await Promise.all([
         client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'decided', limit: decidedMost, order: 'desc' } }),
         client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'outdated', limit: decidedMost, order: 'desc' } }),
       ])
-      if (!alive.current) return
+      if (!alive.current || !counts()) return
       const both = [...done.items, ...outdated.items].sort((a, b) => ((b.decidedAt ?? b.updatedAt) < (a.decidedAt ?? a.updatedAt) ? -1 : 1))
       setDecided(both.slice(0, decidedMost))
       setHasMoreDecided(both.length > decidedMost || Boolean(done.nextCursor || outdated.nextCursor))
     } catch {
       // the Decided list is a convenience: the pending list and the document stay usable without it
     }
-  }, [client, ctx.documentId, ctx.orgId, decidedMost])
+  }, [client, ctx.documentId, ctx.orgId, decidedMost, decidedOrder])
   // the button moves away under the entries that it brought: the first of them gets the focus
   const moreFrom = useRef<string | null>(null)
   useEffect(() => {

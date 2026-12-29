@@ -20,12 +20,13 @@ import { formatNumber } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { useAnswerOrder } from '../hooks/answer-order'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { activeRunOf, awaitsPullRequest, canStop, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, trustHref } from './cloud-run-model'
 import { serverNow } from '../../server-clock'
-import { AnswerOrder, readAgainAfter, useReadAgain } from './run/run-live'
+import { readAgainAfter, useReadAgain } from './run/run-live'
 import { withoutPrice } from './run/run-model'
 import { asksInThread, OlderRuns, RUN_LINK, RunNotes, RunWays } from './run/RunNotes'
 
@@ -207,7 +208,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   const [stopping, setStopping] = useState(false)
   const [most, setMost] = useState<number>(RUNS_READ)
   const live = useRef(true)
-  const order = useRef(new AnswerOrder())
+  const order = useAnswerOrder()
   useEffect(() => {
     live.current = true
     return () => {
@@ -217,7 +218,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
 
   const reload = useCallback(async () => {
     if (!on) return
-    const counts = order.current.ask()
+    const counts = order.ask()
     try {
       const answer = await client.call('specs.cloudRuns.list', { params: { orgId, key: itemKey }, query: { limit: most } })
       if (!live.current || !counts()) return
@@ -231,7 +232,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
       setLoaded(true)
       if (!found.silent) setProblem({ ...found, retryable: true })
     }
-  }, [client, orgId, itemKey, on, most])
+  }, [client, order, orgId, itemKey, on, most])
 
   useEffect(() => {
     void reload()
@@ -245,7 +246,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
       const answer = await client.call('specs.cloudRuns.stop', { params: { orgId, runId: run.id } })
       if (!live.current) return
       // Asked for now: no read that began before counts any more
-      if (order.current.ask()()) setRuns(list => list.map(r => (r.id === answer.run.id ? answer.run : r)))
+      if (order.ask()()) setRuns(list => list.map(r => (r.id === answer.run.id ? answer.run : r)))
     } catch (error) {
       if (!live.current) return
       const found = specsProblem(error)

@@ -248,9 +248,10 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
     (key: string) => {
       setDialog({ kind: 'loading', key })
       client.call('specs.workItems.get', { params: { orgId: org.orgId, key } }).then(
-        (item) => setDialog({ kind: 'run', item }),
+        // two were pressed one after the other: the later one opens
+        (item) => setDialog((now) => (now?.kind === 'loading' && now.key === key ? { kind: 'run', item } : now)),
         (error: unknown) => {
-          setDialog(null)
+          setDialog((now) => (now?.kind === 'loading' && now.key === key ? null : now))
           setProblem(feedbackProblem(error))
         },
       )

@@ -51,14 +51,13 @@ import './run.css'
 /** The item of the run, for its title and what became of the pull request; null until it is read, and when it cannot be. */
 function useItemOf(client: SpecsClient, orgId: string, itemKey: string): { item: WorkItemDetail | null; reload(): void } {
   const [item, setItem] = useState<WorkItemDetail | null>(null)
-  const isThere = useRef(true)
-  useEffect(() => {
-    isThere.current = true
-    return () => { isThere.current = false }
-  }, [])
+  // the newest reading; none once the page is left
+  const round = useRef(0)
+  useEffect(() => () => { round.current++ }, [])
   const reload = useCallback(() => {
+    const mine = ++round.current
     client.call('specs.workItems.get', { params: { orgId, key: itemKey } }).then(
-      (read) => { if (isThere.current) setItem(read) },
+      (read) => { if (mine === round.current) setItem(read) },
       () => {}, // the run says the rest, with the item's key for a title
     )
   }, [client, orgId, itemKey])

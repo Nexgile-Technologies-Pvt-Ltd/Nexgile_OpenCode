@@ -43,6 +43,7 @@ import { useProjectEventsOf } from '../design-docs/links-store'
 import { historyAsked } from '../editor/browser-undo'
 import { choosingWords } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { installChangeCard, type ChangeCardView } from './change-card'
@@ -541,13 +542,15 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   }, [])
   const goesOn = !ctx.shared && !ctx.part && place !== null
   const [way, setWay] = useState<{ under: string; answer: PendingSuggestionsDocuments } | null>(null)
+  const wayOrder = useAnswerOrder()
   const readWay = useCallback(
     async (): Promise<PendingSuggestionsDocuments> => {
+      const counts = wayOrder.ask()
       const answer = await client.call('specs.suggestions.pendingDocuments', { params: { orgId, projectId }, query: pendingDocumentsQuery(filters, documentId) })
-      if (canRead.current) setWay({ under: filtersKey, answer })
+      if (canRead.current && counts()) setWay({ under: filtersKey, answer })
       return answer
     },
-    [client, documentId, filters, filtersKey, orgId, projectId],
+    [client, documentId, filters, filtersKey, orgId, projectId, wayOrder],
   )
   // one that fails is read again with the next event, or when Next is pressed
   const lookAhead = useCallback(() => void readWay().catch(() => undefined), [readWay])

@@ -117,14 +117,18 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const [hasAny, setHasAny] = useState<boolean | null>(null)
 
   const [news, newsList] = usePagedList<FeedbackSummary>(`${org.orgId}:${project.id}`, (cursor) => client.call('specs.feedback.list', { params, query: { status: 'new', theme: 'none', limit: NEW_ITEMS_PAGE, ...(cursor ? { cursor } : {}) } }))
+  /** The newest reading: one that was asked for earlier and answers later knows less. */
+  const themesRound = useRef(0)
   const readThemes = useCallback(async () => {
+    const mine = ++themesRound.current
     try {
       const answer = await client.call('specs.themes.list', { params, query: {} })
+      if (mine !== themesRound.current) return
       setThemes(answer.items)
       setThemesProblem(null)
       setNow(serverNow())
     } catch (error) {
-      setThemesProblem(feedbackProblem(error))
+      if (mine === themesRound.current) setThemesProblem(feedbackProblem(error))
     }
   }, [client, params, setNow])
   useEffect(() => void readThemes(), [readThemes])

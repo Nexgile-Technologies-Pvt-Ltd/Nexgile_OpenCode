@@ -61,6 +61,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_AREA as AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
@@ -756,7 +757,9 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     }
   }, [])
 
+  const order = useAnswerOrder()
   const load = useCallback(async (): Promise<TestBugAnswer | null> => {
+    const counts = order.ask()
     try {
       let id = bugId
       if (!id) {
@@ -773,14 +776,14 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
         if (alive.current) setState((s) => ({ ...s, status: 'notFound' }))
         return null
       }
-      if (alive.current) setState({ status: 'ready', answer, error: null })
+      if (alive.current && counts()) setState({ status: 'ready', answer, error: null })
       return answer
     } catch (error) {
       const p = testsProblem(error)
-      if (alive.current) setState((s) => ({ ...s, status: p.gone || (p.notAllowed && !s.answer) ? 'notFound' : s.answer ? 'ready' : 'error', error }))
+      if (alive.current && counts()) setState((s) => ({ ...s, status: p.gone || (p.notAllowed && !s.answer) ? 'notFound' : s.answer ? 'ready' : 'error', error }))
       return null
     }
-  }, [bugId, client, key, number, org.orgId, project.id])
+  }, [bugId, client, key, number, order, org.orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -804,6 +807,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
 
   /** After an answer of a change: the page shows the bug as the API answered, and its history again. */
   const settled = (answer: TestBugAnswer) => {
+    order.changed()
     setState({ status: 'ready', answer, error: null })
     void eventList.refresh()
   }

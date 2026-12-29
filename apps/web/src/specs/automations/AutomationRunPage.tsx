@@ -26,6 +26,7 @@ import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../compo
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
 import { allRepositories } from '../every-page'
+import { useAnswerOrder } from '../hooks/answer-order'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openThreadHref, RUN_STATUS_KEYS as CLOUD_RUN_STATUS_KEYS } from '../items/cloud-run-model'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -222,22 +223,28 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
   // a decision is sent once, also on a double click (the buttons are disabled only once React renders)
   const decidingRef = useRef(false)
 
+  const chatOrder = useAnswerOrder()
   const loadChat = useCallback(
     async (chatId: string) => {
+      const counts = chatOrder.ask()
       try {
         const detail = await client.call('specs.agentChats.get', { params: { orgId: org.orgId, chatId } })
-        setChat({ status: 'ready', messages: detail.messages })
+        if (counts()) setChat({ status: 'ready', messages: detail.messages })
       } catch (error) {
+        if (!counts()) return
         // deleted by its owner (a chat that is not theirs answers 404 too)
         setChat(codeOf(error) === 'not_found' ? { status: 'gone' } : { status: 'error', problem: specsProblem(error) })
       }
     },
-    [client, org.orgId],
+    [chatOrder, client, org.orgId],
   )
 
+  const order = useAnswerOrder()
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
       const answer = await client.call('specs.automations.run', { params: { orgId: org.orgId, runId } })
+      if (!counts()) return
       if (answer.automation.projectId !== project.id) throw Object.assign(new Error('not found'), { status: 404, code: 'not_found' })
       setLoaded({ status: 'ready', ...answer })
       // AUTO-1.3: the conversation, for the person it ran as only (chats are personal)
@@ -262,11 +269,13 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
           // the run is gone or not readable
         }
       }
-      setWork(next)
+      if (counts()) setWork(next)
     } catch (error) {
-      setLoaded({ status: 'error', error })
+      if (!counts()) return
+      // what is on the screen stays when only a later read fails, and the next one asks again
+      setLoaded((l) => (l.status === 'ready' && specsProblem(error).retryable ? l : { status: 'error', error }))
     }
-  }, [client, org.orgId, project.id, runId, me, loadChat])
+  }, [client, order, org.orgId, project.id, runId, me, loadChat])
 
   useEffect(() => {
     void load()
@@ -279,6 +288,7 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
     setCallProblem(null)
     try {
       const answer = await op()
+      order.changed()
       setLoaded((l) => (l.status === 'ready' ? { ...l, run: answer.run, pendingCalls: l.pendingCalls.map((c) => (c.id === callId ? answer.pendingCall : c)) } : l))
     } catch (error) {
       setCallProblem({ callId, problem: pendingCallProblem(error) })

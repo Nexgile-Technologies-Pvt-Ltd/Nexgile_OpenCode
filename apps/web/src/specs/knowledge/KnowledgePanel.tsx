@@ -66,6 +66,7 @@ import { useShellPath } from '../../shell/router'
 import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { folderPath, orderFolders } from './folders-model'
@@ -223,29 +224,35 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   )
 
   /** DSI-6: how many files of the place wait for a decision, for people who may decide. */
+  const undecidedOrder = useAnswerOrder()
   const loadUndecided = useCallback(async () => {
     if (!canManage) return
+    const counts = undecidedOrder.ask()
     const query = { limit: 100, personalData: 'undecided' as const }
     try {
       const page = projectId === null ? await client.call('specs.knowledge.org.list', { params: { orgId }, query }) : await client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query })
+      if (!counts()) return
       setUndecided({ count: page.items.length, more: page.nextCursor !== null })
       if (page.items.length === 0) setUndecidedOnly(false)
     } catch {
       // the list works without it
     }
-  }, [client, orgId, projectId, canManage])
+  }, [client, orgId, projectId, canManage, undecidedOrder])
 
+  const foldersOrder = useAnswerOrder()
   const loadFolders = useCallback(async () => {
     if (part) return null
+    const counts = foldersOrder.ask()
     try {
       const answer = projectId === null ? await client.call('specs.knowledge.org.folders.list', { params: { orgId } }) : await client.call('specs.knowledge.project.folders.list', { params: { orgId, projectId } })
-      setFolders(orderFolders(answer.folders))
+      // an older answer does not know a folder that was made since
+      if (counts()) setFolders(orderFolders(answer.folders))
       return answer.folders
     } catch {
       // the list still works without its folders
       return null
     }
-  }, [client, orgId, projectId, part])
+  }, [client, foldersOrder, orgId, projectId, part])
 
   useEffect(() => {
     void loadFolders()

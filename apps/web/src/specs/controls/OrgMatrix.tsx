@@ -3,11 +3,11 @@
  * one of the projects it is relevant for, and in every project the person can open. The other projects count too, and the
  * page says how many they are.
  */
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DemandList, OrgControl, OrgControlPage } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { Person } from '../demands/DemandDialog'
@@ -32,12 +32,10 @@ export interface OrgMatrixProps {
 export function OrgMatrix({ client, org, list, filters, people, me, round, hrefOf, onFilters }: OrgMatrixProps) {
   const { t } = useTranslation()
   const query = controlQuery('matrix', filters)
-  const [page, setPage] = useState<Omit<OrgControlPage, 'items' | 'nextCursor'> | null>(null)
-  const [rows, rowsList] = usePagedList<OrgControl>(JSON.stringify([list.id, query]), async (cursor) => {
-    const { items, nextCursor, ...rest } = await client.call('specs.controlLists.controls', { params: { orgId: org.orgId, listId: list.id }, query: { ...query, ...(cursor ? { cursor } : {}) } })
-    setPage(rest)
-    return { items, nextCursor }
-  })
+  const [rows, rowsList] = usePagedList<OrgControl, OrgControlPage>(JSON.stringify([list.id, query]), async (cursor) =>
+    client.call('specs.controlLists.controls', { params: { orgId: org.orgId, listId: list.id }, query: { ...query, ...(cursor ? { cursor } : {}) } }),
+  )
+  const page = useSaidBeside(rows)
   useEffect(() => {
     if (round > 0) void rowsList.refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- another list is read by itself

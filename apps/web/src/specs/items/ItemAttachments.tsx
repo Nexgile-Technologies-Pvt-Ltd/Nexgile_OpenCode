@@ -21,6 +21,7 @@ import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { FILE_ACCEPT } from '../comments/CommentAttachments'
 import { attachmentFailure, attachmentFailureKey, uploadAttachment, type AttachmentUploadError } from '../editor/attachments/upload'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
+import { useAnswerOrder } from '../hooks/answer-order'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ItemFold } from './ItemFold'
 
@@ -318,7 +319,9 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
   const alive = useRef(true)
   const addedIds = useRef<string[]>([])
 
+  const order = useAnswerOrder()
   const load = useCallback(async () => {
+    const counts = order.ask()
     setLoadFailed(false)
     try {
       const list =
@@ -329,11 +332,11 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
             : targetType === 'test_bug'
               ? await client.call('specs.testBugs.attachments', { params: { orgId, bugId: itemId } })
               : await client.call('specs.attachments.listForItem', { params: { orgId, key: itemKey } })
-      if (alive.current) setItems(list.items)
+      if (alive.current && counts()) setItems(list.items)
     } catch {
       if (alive.current) setLoadFailed(true)
     }
-  }, [client, itemId, itemKey, orgId, targetType])
+  }, [client, itemId, itemKey, order, orgId, targetType])
 
   useEffect(() => {
     alive.current = true
@@ -362,6 +365,7 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
       running.current.delete(id)
       setUpload(id, null)
       if (!addedIds.current.includes(ready.id)) addedIds.current.push(ready.id)
+      order.changed()
       setItems((before) => [...(before ?? []).filter((a) => a.id !== ready.id), ready])
     } catch (error) {
       if (!alive.current || !running.current.has(id) || r.controller.signal.aborted) return
@@ -391,6 +395,7 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
       running.current.clear()
       setUploads([])
       await Promise.all(ids.map((attachmentId) => client.call('specs.attachments.delete', { params: { orgId, attachmentId } }).catch(() => undefined)))
+      order.changed()
       if (alive.current) setItems((before) => (before ?? []).filter((a) => !ids.includes(a.id)))
     },
     view: {
@@ -423,6 +428,7 @@ export function useItemAttachments({ orgId, projectId, itemId, itemKey, client, 
             if (!alive.current) return
             setBusy(false)
             addedIds.current = addedIds.current.filter((x) => x !== attachment.id)
+            order.changed()
             setItems((before) => (before ?? []).filter((a) => a.id !== attachment.id))
           },
           (error: unknown) => {

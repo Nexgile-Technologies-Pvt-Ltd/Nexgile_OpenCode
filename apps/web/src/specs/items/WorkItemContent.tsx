@@ -33,6 +33,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { ButtonCannotSend } from '../feedback/connect/CannotSend'
 import { toAnswer, useDrawnAnew } from '../hooks/save-turns'
 import { useAgentsAtWorkEvents, useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { seesLess } from '../permissions'
 import { connectAgentPath, specPath, workItemPath } from '../paths'
 import { RunInCloudButton } from './RunInCloudButton'
@@ -157,18 +158,22 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
 
   const tell = useRef(onRead)
   tell.current = onRead
+  const order = useAnswerOrder()
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
       const item = await client.call('specs.workItems.get', { params: { orgId: org.orgId, key: itemKey } })
+      if (!counts()) return item
       setState({ status: 'ready', item, error: null })
       tell.current?.(item)
       return item
     } catch (error) {
+      if (!counts()) return null
       const p = workItemProblem(error)
       setState(s => ({ status: p.gone || p.notAllowed ? 'notFound' : s.item ? 'ready' : 'error', item: s.item, error }))
       return null
     }
-  }, [client, itemKey, org.orgId])
+  }, [client, itemKey, order, org.orgId])
 
   useEffect(() => {
     void load()
@@ -210,6 +215,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       try {
         const out = await op()
         if (out && typeof out === 'object' && 'key' in out && 'version' in out) {
+          order.changed()
           // IMP-10: a change's answer does not name the finding; the read did
           setState(s => ({ status: 'ready', item: { ...(s.item?.securityFinding ? { securityFinding: s.item.securityFinding } : {}), ...(out as WorkItemDetail) }, error: null }))
           tell.current?.(out as WorkItemDetail)

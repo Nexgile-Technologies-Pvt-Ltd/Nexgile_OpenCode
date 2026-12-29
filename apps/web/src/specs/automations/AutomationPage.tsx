@@ -47,6 +47,7 @@ import { allMembers, allRepositories, allSpecs } from '../every-page'
 import { useChoicesRound } from '../hooks/use-choices'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -354,13 +355,19 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     setForm((f) => formAfterRead(f, draftSource, me, browserTimezone()))
   }, [draftSource, me])
 
+  /** The state that is chosen now: an answer about the one before says nothing any more. */
+  const wantedRuns = useRef(status)
+  wantedRuns.current = status
+  const runsOrder = useAnswerOrder()
   const loadRuns = useCallback(
     async (more: string | null, again = false) => {
       if (!automationId) return
+      const counts = more ? () => true : runsOrder.ask()
       const page = await client.call('specs.automations.runs', { params: { orgId: org.orgId, automationId }, query: { limit: RUNS_PAGE_SIZE, ...(status ? { status } : {}), ...(more ? { cursor: more } : {}) } })
+      if (wantedRuns.current !== status || !counts()) return
       setRuns((r) => (more ? { items: [...r.items, ...page.items.filter((x) => !r.items.some((o) => o.id === x.id))], nextCursor: page.nextCursor } : again ? runsReadAgain(r, page) : { items: page.items, nextCursor: page.nextCursor }))
     },
-    [automationId, client, org.orgId, status],
+    [automationId, client, org.orgId, runsOrder, status],
   )
   useEffect(() => {
     void loadRuns(null).catch(() => undefined)
