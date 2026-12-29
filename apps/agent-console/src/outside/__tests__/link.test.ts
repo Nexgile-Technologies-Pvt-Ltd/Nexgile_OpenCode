@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { linkIn } from '../link.ts'
 
-const SECRET = 'ImMA9FUaUxzltS6XIgxv9jSakBP7K-DnBOVHoXQhc_A'
+const SECRET = 'ImMA9FUaUxzltS6XIgxv9jSakBP7K-DnBOVHoXQhc_A' // gitleaks:allow: a test value, not a secret (OPS-05)
 const LINK = `01a2bb0b-0793-73c9-9c2e-76e4c80c565d.12.${SECRET}`
 const WHOLE = { invitation: '01a2bb0b-0793-73c9-9c2e-76e4c80c565d', number: 12, secret: SECRET }
 

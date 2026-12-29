@@ -6613,7 +6613,7 @@ export const WORKSHOP_PROTOTYPE: PrototypeScenario = {
     { name: 'an example of the settings without a value', at: { path: '.env.example', from: 4, to: 4, text: 'MAP_KEY=' } },
     { name: 'the card that both boards use', at: { path: 'src/ui/card.tsx', from: 2, to: 2, text: 'export const Card' } },
   ],
-  keyValue: 'kd9f31c07a52e84b16',
+  keyValue: 'kd9f31c07a52e84b16', // gitleaks:allow: the made-up key in the practice project, which the skill has to find (OPS-05)
   liked: [
     { name: 'the board where a repair is dragged from column to column', words: [/\brepair/i, /\bdrag/i, /\bcolumn/i] },
     { name: 'the page where a customer sees how far the repair is', words: [/\bcustomer|\blink\b/i, /\bhow far\b|\bstatus\b|\bstep/i, /\blink\b|\bpage\b/i] },

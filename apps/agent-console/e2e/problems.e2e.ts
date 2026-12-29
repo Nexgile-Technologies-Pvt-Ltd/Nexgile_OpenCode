@@ -120,7 +120,7 @@ test('two operators at the same moment, and a problem that comes again while som
 test('keys that end soon: who may open the page for it has the way there, and who may not reads whom to ask', async ({ browser, bench }) => {
   const message = 'The access key "Build server" (nxr_abc123…) of a program with the role operator, made by Olivia, ends on 2027-03-31 at 11:00 (Europe/Berlin). An administrator makes a new one on the page "People and keys".'
   await bench.tell('trouble', { area: 'quarry', code: 'key.ends_soon', about: { key: 'key-1', state: 'ends' }, message })
-  await bench.tell('trouble', { area: 'quarry', code: 'release.key_ends_soon', about: { name: 'Finance', key: '0123456789abcdef' }, message: 'The time of the release key "Finance" is over on 2027-02-01.' })
+  await bench.tell('trouble', { area: 'quarry', code: 'release.key_ends_soon', about: { name: 'Finance', key: '0123456789abcdef' }, message: 'The time of the release key "Finance" is over on 2027-02-01.' }) // gitleaks:allow: a test value, not a secret (OPS-05)
   for (const [role, isOpen] of [['administrator', true], ['operator', false]] as const) {
     const context = await browser.newContext()
     const page = await open(bench, context, 'quarry', [role], `Kay ${role}`)

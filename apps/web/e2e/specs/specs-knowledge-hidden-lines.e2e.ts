@@ -17,7 +17,7 @@ import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, sp
 
 /** Key shapes, joined at run time so that no scanner sees one in the source. */
 const AWS_KEY = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
-const KEY_LINE = 'IBAAKCAQEA7Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz9Xc8Vb7Nm6Qw5E'
+const KEY_LINE = 'IBAAKCAQEA7Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz9Xc8Vb7Nm6Qw5E' // gitleaks:allow: a test value, not a secret (OPS-05)
 const PRIVATE_KEY = [['-----BEGIN ', 'RSA PRIVATE KEY-----'].join(''), ...Array.from({ length: 25 }, (_, i) => `MIIEow${String(i).padStart(2, '0')}${KEY_LINE}`), ['-----END ', 'RSA PRIVATE KEY-----'].join('')]
 const prose = (count: number, word: string) => Array.from({ length: count }, (_, i) => `Step ${i + 1}: restart the ${word} service and look at its log.`)
 const VIEWER = 'viewer@acme.test'

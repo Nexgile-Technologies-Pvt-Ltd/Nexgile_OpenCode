@@ -862,7 +862,7 @@ changed, also by a `git push` or through the API, to an address of this machine 
 gitlab() { curl -s --cacert infra/.data/fake-gitlab/tls/cert.pem "https://localhost:4111/_dev/$1" "${@:2}"; }
 gitlab ''                                                          # what is there, and every command
 gitlab project -d '{"project":"acme/platform/tickets"}'            # another project; "rename", "archived", "remove"
-gitlab token -d '{"token":"glpat-made-up-second-token","group":"acme","scopes":["read_api","read_repository"],"expiresAt":"2027-01-31"}'
+gitlab token -d '{"token":"glpat-made-up-second","group":"acme","scopes":["read_api","read_repository"],"expiresAt":"2027-01-31"}'
 # The address and the secret are those that Webhook shows for the connection
 gitlab webhook -d '{"of":"acme","url":"http://localhost:5180/api/v1/webhooks/gitlab/<id>","secret":"<secret>"}'
 gitlab commit -d '{"project":"acme/platform/api","branch":"feature/a","files":{"src/a.ts":"one\n"}}'

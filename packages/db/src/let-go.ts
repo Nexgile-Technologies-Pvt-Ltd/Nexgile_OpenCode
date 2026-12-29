@@ -14,7 +14,9 @@ export const LET_GO_MS = 30_000
  * A session that waits for a row has to end sooner than the one that holds it. Otherwise it gets the row, for a program that is gone as well,
  * and holds it for the same time again.
  */
-export const letGoSql = (ms = LET_GO_MS): string => `
+export const letGoSql = (ms = LET_GO_MS): string => {
+  if (!Number.isSafeInteger(ms) || ms < 1) throw new TypeError(`A time to wait is a whole number of milliseconds, not ${ms}`)
+  return `
   with ours (name, most) as (values
     ('idle_in_transaction_session_timeout', ${ms}),
     -- a sign of life after 10 seconds without a word, then every 5, and the end after 20 without an answer
@@ -26,10 +28,14 @@ export const letGoSql = (ms = LET_GO_MS): string => `
     select ours.name, ours.most from ours join pg_settings s on s.name = ours.name where s.setting::bigint not between 1 and ours.most
   )
   select count(set_config(name, most::text, false)) from looser`
+}
 
 export const tellToLetGo = (connection: SQL, ms?: number): PromiseLike<unknown> => connection.unsafe(letGoSql(ms))
 /** The same as a part of another statement. */
-export const letGoPart = (connection: SQL, ms?: number): SQL.Query<unknown> => connection.unsafe(`(${letGoSql(ms)})`)
+export const letGoPart = (connection: SQL, ms?: number): SQL.Query<unknown> =>
+  // The text is a constant of the program with one whole number in it, which `letGoSql` checks (OPS-05 custom rules).
+  // nosemgrep: sql-built-from-strings
+  connection.unsafe(`(${letGoSql(ms)})`)
 
 /** For one transaction that is silent for longer than the others. What is stricter in the settings of the server stays here too. */
 export const staySilent = (tx: SQL, ms: number): PromiseLike<unknown> => tx`

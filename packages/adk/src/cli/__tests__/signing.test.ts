@@ -97,7 +97,7 @@ describe('sign', () => {
   })
 
   test('never prints a key, also when it cannot be used', async () => {
-    for (const key of ['hidden-word', '-----BEGIN PRIVATE KEY-----\nhidden-word\n-----END PRIVATE KEY-----', '-----BEGIN ENCRYPTED PRIVATE KEY-----\nhidden-word\n-----END ENCRYPTED PRIVATE KEY-----', read('k.pem.pub')]) {
+    for (const key of ['hidden-word', '-----BEGIN PRIVATE KEY-----\nhidden-word\n-----END PRIVATE KEY-----', '-----BEGIN ENCRYPTED PRIVATE KEY-----\nhidden-word\n-----END ENCRYPTED PRIVATE KEY-----', read('k.pem.pub')]) { // gitleaks:allow: a test value, not a secret (OPS-05)
       const { exit, out, error } = await cli.call(['sign', 'p', ...BY], { cwd, env: { NEXGILE_SIGNING_KEY: key, NEXGILE_DEBUG: '1' } })
       expect({ exit, out, says: error.startsWith('NEXGILE_SIGNING_KEY: This ') }).toEqual({ exit: 1, out: '', says: true })
       expect(error).not.toContain('hidden-word')

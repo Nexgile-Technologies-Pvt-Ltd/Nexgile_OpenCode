@@ -413,7 +413,7 @@ describe('sentences for the chapters', () => {
 
   test('the first look of our agent asks for them, once; they show in the outline and on the page of the file', async () => {
     const id = await add('Long.md', manual(TEN))
-    reply = () => answer([{ chapter: 1, about: 'What the first desk does, about chapter one.' }, { chapter: 3, about: '  Returns\n of gifts. ' }, { chapter: 99, about: 'none' }, { chapter: 4, about: 'The key is AKIAIOSFODNN7EXAMPLE and aws_secret_access_key = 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' }])
+    reply = () => answer([{ chapter: 1, about: 'What the first desk does, about chapter one.' }, { chapter: 3, about: '  Returns\n of gifts. ' }, { chapter: 99, about: 'none' }, { chapter: 4, about: 'The key is AKIAIOSFODNN7EXAMPLE and aws_secret_access_key = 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' }]) // gitleaks:allow: a test value, not a secret (OPS-05)
     // another app than our agents does not start one
     await as(P.viewer, (call) => call('read_knowledge_outline', { fileId: id }))
     expect(await jobsOf(id)).toEqual([])

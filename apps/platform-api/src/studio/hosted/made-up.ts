@@ -27,7 +27,12 @@ export class MadeUpMachines implements TrialMachines {
 
   private folderOf = (trialId: string): string => join(this.o.folder ?? join(tmpdir(), 'nexgile-trials'), trialId)
   private secretOf = ({ trialId, machineId }: Pick<TrialMachine, 'trialId' | 'machineId'>): string => join(this.folderOf(trialId), `${machineId}.json`)
-  private databaseOf = (trialId: string): string => `trial_${trialId.replaceAll('-', '')}`
+  /** The name stands in statements, where it cannot be a value: nothing but letters, digits and "_" comes through. */
+  private databaseOf = (trialId: string): string => {
+    const name = `trial_${trialId.replaceAll('-', '')}`
+    if (!/^\w{7,60}$/.test(name)) throw new Error('This is no id of a trial.')
+    return name
+  }
 
   async makeSpace({ trialId }: TrialMachine): Promise<void> {
     await mkdir(this.folderOf(trialId), { recursive: true, mode: 0o700 })
@@ -106,7 +111,10 @@ export class MadeUpMachines implements TrialMachines {
     const database = this.databaseOf(trialId)
     const sql = new SQL(this.o.database, { max: 1 })
     try {
+      // `databaseOf` refuses a name with anything but letters, digits and "_" (OPS-05 custom rules).
+      // nosemgrep: sql-built-from-strings
       await sql.unsafe(`drop database if exists ${database} with (force)`)
+      // nosemgrep: sql-built-from-strings
       for (const login of ['owner', 'program']) await sql.unsafe(`drop role if exists ${database}_${login}`)
     } finally {
       await sql.close()

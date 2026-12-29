@@ -103,7 +103,7 @@ describe('a table comes out of a project', () => {
     await broken(points(['then: { points: 10 }', 'then: { points: "ten" }']).content, { reason: 'table', why: 'mistake', field: 'table.rows.0.then.points' })
     // two rows with one name
     await broken(points(['id: very-late', 'id: late']).content, { reason: 'table' })
-    await broken(points(['With the points of the row above, 40.', `The key is ${['sk', 'ant', 'api03', 'A1b2C3d4E5f6G7h8'.repeat(6)].join('-')}`]).content, { reason: 'secret', field: 'table.rows.1.note' })
+    await broken(points(['With the points of the row above, 40.', `The key is ${['sk', 'ant', 'api03', 'A1b2C3d4E5f6G7h8'.repeat(6)].join('-')}`]).content, { reason: 'secret', field: 'table.rows.1.note' }) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(await t.list()).toEqual([])
     // and the project is as it was, without a number of a version
     expect(await t.file(from)).not.toContain('version:')

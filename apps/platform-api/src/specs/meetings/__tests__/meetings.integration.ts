@@ -744,11 +744,11 @@ describe('what the agent answers', () => {
 
   test('words that nobody said, a number that nobody named, a credential and a page that is not there are left out, and it says how many', async () => {
     const shop = await newShop()
-    const file = await addMeeting(shop, { ...WEEKLY_MEETING, lines: [...WEEKLY_MEETING.lines, ['00:05:10', 'Adam', 'The key is ghp_0123456789abcdefghijABCDEFGHIJ012345 by the way.']] })
+    const file = await addMeeting(shop, { ...WEEKLY_MEETING, lines: [...WEEKLY_MEETING.lines, ['00:05:10', 'Adam', 'The key is ghp_0123456789abcdefghijABCDEFGHIJ012345 by the way.']] }) // gitleaks:allow: a test value, not a secret (OPS-05)
     agent.script = saying([
       { ...base, text: 'THE SYSTEM SHALL keep the basket for ever', short: 'never said', quote: 'We keep the basket for ever and ever.' },
       { ...base, text: 'THE SYSTEM SHALL try the merge 17 times', short: 'a number', quote: 'I want the merge to be tried again when it fails.' },
-      { ...base, text: 'THE SYSTEM SHALL use ghp_0123456789abcdefghijABCDEFGHIJ012345', short: 'a key', quote: 'The key is ghp_0123456789abcdefghijABCDEFGHIJ012345 by the way.' },
+      { ...base, text: 'THE SYSTEM SHALL use ghp_0123456789abcdefghijABCDEFGHIJ012345', short: 'a key', quote: 'The key is ghp_0123456789abcdefghijABCDEFGHIJ012345 by the way.' }, // gitleaks:allow: a test value, not a secret (OPS-05)
       { ...base, text: 'IF the merge of the two baskets fails THEN THE SYSTEM SHALL try it again', short: 'said', quote: 'I want the merge to be tried again when it fails.' },
     ])
     good(await press(P.eddie, shop, file))

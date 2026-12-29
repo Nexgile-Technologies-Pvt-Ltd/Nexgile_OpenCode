@@ -57,7 +57,7 @@ describe('the end is held back while a value could begin in it', () => {
     ['numbers that are no card any more', 'In 2024 we sold 40 cars for 1,204.50 EUR ', 'In 2024 we sold 40 cars for 1,204.50 EUR '],
     ['a key', 'Use sk-ant-', 'Use '],
     ['what comes behind the word Bearer', 'Send Bearer ', 'Send '],
-    ['a private key until its last line', '-----BEGIN PRIVATE KEY-----\nMIIEvQ\nand so on ', ''],
+    ['a private key until its last line', '-----BEGIN PRIVATE KEY-----\nMIIEvQ\nand so on ', ''], // gitleaks:allow: a test value, not a secret (OPS-05)
     ['half of a character', 'Hello \uD83D', 'Hello '],
     ['a space of a page that is half written', 'Card 4006&nb', 'Card '],
     ['a Chinese character that an accent may follow', '例子是中国', '例子是中'],

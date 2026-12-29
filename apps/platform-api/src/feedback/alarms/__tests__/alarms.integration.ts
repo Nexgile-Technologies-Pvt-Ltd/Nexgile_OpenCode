@@ -377,7 +377,7 @@ describe('alarms that are not as one expects', () => {
       title: 'No connection to 10.20.30.40:5432 for ann@acme-corp.com',
       text: `postgres://shop:hunter22hunter22@db.prod.internal:5432/shop\n${key}\nip-10-1-2-3.ec2.internal does not answer`,
       link: 'https://grafana.shop.example/d/1?token=s3cr3ts3cr3t',
-      labels: { instance: '10.20.30.40:9187', pod: 'pay-7f', user: 'ann@acme-corp.com', token: 'abcdefabcdef12345678', host: 'fe80::1ff:fe23:4567:890a' },
+      labels: { instance: '10.20.30.40:9187', pod: 'pay-7f', user: 'ann@acme-corp.com', token: 'abcdefabcdef12345678', host: 'fe80::1ff:fe23:4567:890a' }, // gitleaks:allow: a test value, not a secret (OPS-05)
     })
     const all = (await stored(projectId)) + JSON.stringify(w.logs().slice(lines)) + JSON.stringify(await audits(projectId)) + JSON.stringify([...(await w.t.admin`select payload from jobs`)])
     for (const bad of ['10.20.30.40', 'ann@acme-corp.com', 'hunter22', 'db.prod.internal', key, 'ec2.internal', 's3cr3t', 'abcdefabcdef12345678', 'fe80::', secret, secret.slice(10)]) expect([bad, all.includes(bad)]).toEqual([bad, false])

@@ -118,7 +118,7 @@ const plain: Scenario[] = [
   }),
   row('TXT-004', 'Security', 'P0', 'A password in a shared text is refused, wherever it stands', 'Write texts with a password in a sentence, a key of a cloud, a token of a Git host, a private key and the password of a database: in the text, in the title and in the sentence that says when to read it.', 'Each is refused with the field and the line, and no answer repeats it. A rule about passwords is accepted.', async () => {
     const secrets = {
-      'a password': ['The password is ', 'Zr8kQ2vLw9xTn4bHs7d'], 'a cloud key': ['Key AKIA', 'IOSFODNN7QWERTYU'], 'a token': ['Use ghp_', 'a8Kd72mXqP04nVb6TzRw91LsYcJf3HgUeN5o'], 'a database': ['postgres://app:', 'Zr8kQ2vLw9@db.example.com/orders'],
+      'a password': ['The password is ', 'Zr8kQ2vLw9xTn4bHs7d'], 'a cloud key': ['Key AKIA', 'IOSFODNN7QWERTYU'], 'a token': ['Use ghp_', 'a8Kd72mXqP04nVb6TzRw91LsYcJf3HgUeN5o'], 'a database': ['postgres://app:', 'Zr8kQ2vLw9@db.example.com/orders'], // gitleaks:allow: a test value, not a secret (OPS-05)
       'a private key': ['-----BEGIN RSA PRIVATE', ' KEY-----\nMIIEowIBAAKCAQEAz8kQ2vLw9xTn4bHs7dGm3Rf6YpWc1JqZu5EoNiKhVtXaBgMd\nUe0rPl2SyFj8CvQ7mLk4HwTzXn9GbDs3RaYi6OcKf1EpVu5JtMqBhNxWgZd2LrIo\n-----END RSA PRIVATE KEY-----'],
     }
     const by = await editor(), said: string[] = []

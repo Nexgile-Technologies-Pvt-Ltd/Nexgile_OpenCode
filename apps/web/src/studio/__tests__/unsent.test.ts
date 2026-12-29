@@ -144,7 +144,7 @@ describe('the fields of one form (#2040)', () => {
 describe('what is never kept', () => {
   test('a key that may be a private one', () => {
     expect(mayStay('-----BEGIN PUBLIC KEY-----\nMCow\n-----END PUBLIC KEY-----')).toBe(true)
-    for (const text of ['-----BEGIN PRIVATE KEY-----\nMC4C', '-----BEGIN PUBLIC KEY-----\nx\n-----BEGIN PRIVATE KEY-----', 'MC4CAQAwBQYDK2VwBCIEIA', '']) expect(mayStay(text), text).toBe(false)
+    for (const text of ['-----BEGIN PRIVATE KEY-----\nMC4C', '-----BEGIN PUBLIC KEY-----\nx\n-----BEGIN PRIVATE KEY-----', 'MC4CAQAwBQYDK2VwBCIEIA', '']) expect(mayStay(text), text).toBe(false) // gitleaks:allow: a test value, not a secret (OPS-05)
   })
   test('a file of several megabytes', () => {
     expect(isToKeep({ as: 'file', name: 'x.json', bytes: 5_000_000, value: {} })).toBe(false)

@@ -291,7 +291,7 @@ describe('the desk', () => {
 
   test('takes no key: not in a text, not under a name that says so, and nothing of it stays', async () => {
     const program = await start()
-    const key = ['sk', 'ant', 'api03', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-')
+    const key = ['sk', 'ant', 'api03', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-') // gitleaks:allow: a test value, not a secret (OPS-05)
     const answer = await change(program, 'owners', ['a', `with ${key}`])
     expect(answer).toMatchObject({ code: 'not_usable', problems: [{ path: [1], message: 'looks like a key or a password' }] })
     expect(JSON.stringify(answer)).not.toContain(key)

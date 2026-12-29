@@ -219,7 +219,7 @@ describe('what the agent found', () => {
     const projectId = await aProject()
     await record(projectId, [{ topic: 'audit', finding: 'missing', note: `key AKIA${'ABCDEFGHIJKLMNOP'} ${'x'.repeat(TOPIC_LIMITS.noteChars)}` }])
     const note = topicOf(await get(projectId), 'audit').found!.note!
-    expect(note).not.toContain('AKIAABCDEFGHIJKLMNOP')
+    expect(note).not.toContain('AKIAABCDEFGHIJKLMNOP') // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(Array.from(note)).toHaveLength(TOPIC_LIMITS.noteChars)
   })
 

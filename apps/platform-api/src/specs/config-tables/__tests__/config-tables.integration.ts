@@ -119,7 +119,7 @@ describe('an export is imported', () => {
   })
 
   test('a password is never stored, and a single address in a note is hidden', async () => {
-    const secret = 'Tr0ub4dor-and-3'
+    const secret = 'Tr0ub4dor-and-3' // gitleaks:allow: a test value, not a secret (OPS-05)
     const rows = [['SETTING', 'VALUE', 'NOTE'], ['SMTP_PASSWORD', secret, ''], ['MAX_ORDERS', '7', `ask ${ADDRESS} first`]]
     expect(await check(rows)).toMatchObject({ hidden: 2, columns: [{ found: null }, { found: null }, { found: null }] })
     await create(rows, { key: ['SETTING'] })

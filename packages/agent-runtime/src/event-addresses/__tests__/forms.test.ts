@@ -58,7 +58,7 @@ const WAYS: Array<{ name: string; sign: Sign; secret?: string; proof: string | '
   { name: 'GitHub', sign: { form: 'github' }, proof: 'x-hub-signature-256' },
   { name: 'GitLab with a signing token', sign: { form: 'gitlab' }, secret: `whsec_${Buffer.from('0123456789abcdef0123456789abcdef').toString('base64')}`, proof: 'webhook-signature', hasTime: true },
   { name: 'GitLab with a secret token', sign: { form: 'gitlab' }, proof: 'x-gitlab-token', isBare: true },
-  { name: 'Stripe', sign: { form: 'stripe' }, secret: 'whsec_12345678901234567890123456789012', proof: 'stripe-signature', hasTime: true },
+  { name: 'Stripe', sign: { form: 'stripe' }, secret: 'whsec_12345678901234567890123456789012', proof: 'stripe-signature', hasTime: true }, // gitleaks:allow: a test value, not a secret (OPS-05)
   { name: 'Shopify', sign: { form: 'shopify' }, proof: 'x-shopify-hmac-sha256' },
   { name: 'Slack', sign: { form: 'slack' }, proof: 'x-slack-signature', hasTime: true },
   { name: 'Jira', sign: { form: 'jira' }, proof: 'x-hub-signature' },

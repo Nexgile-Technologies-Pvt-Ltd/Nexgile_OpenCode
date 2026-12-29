@@ -9,7 +9,7 @@ const FILES: Record<string, string> = {
   'src/reminder.ts': "import { DAYS_LATE } from './limits'\n\nexport function reminder(late: number) {\n  return late > DAYS_LATE ? letter(late) : null\n}\n",
   'src/limits.ts': `${filler(120)}\nexport const DAYS_LATE = 14\n`,
   'src/letter.ts': 'export function letter(late: number) {\n  return `5.00 after ${late}`\n}\n',
-  'src/secret.ts': "const api = 'AKIAIOSFODNN7EXAMPLZ'\nexport const FEE = 5\n",
+  'src/secret.ts': "const api = 'AKIAIOSFODNN7EXAMPLZ'\nexport const FEE = 5\n", // gitleaks:allow: a test value, not a secret (OPS-05)
   'lib/letter.ts': 'export function letter() {}\n',
 }
 const files = (more: Record<string, string> = {}, asked: string[] = []): CodeFiles => {
@@ -47,7 +47,7 @@ describe('the code of some rules', () => {
   test('has no credential in it', async () => {
     const { blocks } = await codeOfRules(files(), [rule('1', [place('src/secret.ts', 2)])])
     expect(blocks[0]!.code).toContain('FEE = 5')
-    expect(blocks[0]!.code).not.toContain('AKIAIOSFODNN7EXAMPLZ')
+    expect(blocks[0]!.code).not.toContain('AKIAIOSFODNN7EXAMPLZ') // gitleaks:allow: a test value, not a secret (OPS-05)
   })
   test('of a file that is gone there is none, and the rule says why; one place that is there is enough', async () => {
     const one = await codeOfRules(files(), [rule('1', [place('src/gone.ts', 1)]), rule('2', [place('src/gone.ts', 1), place('src/letter.ts', 2)]), rule('3', [place('src/letter.ts', 900)])])

@@ -532,7 +532,7 @@ describe('the key', () => {
     contains(show({ mayChange: false }), ['There is no limit.'])
   })
   test('a private key is known before it leaves the browser', () => {
-    for (const text of ['-----BEGIN PRIVATE KEY-----\nabc', '-----BEGIN OPENSSH PRIVATE KEY-----', '-----BEGIN ENCRYPTED PRIVATE KEY-----', 'begin private key']) expect(isPrivateKey(text)).toBe(true)
+    for (const text of ['-----BEGIN PRIVATE KEY-----\nabc', '-----BEGIN OPENSSH PRIVATE KEY-----', '-----BEGIN ENCRYPTED PRIVATE KEY-----', 'begin private key']) expect(isPrivateKey(text)).toBe(true) // gitleaks:allow: a test value, not a secret (OPS-05)
     for (const text of ['', KEY.publicKey, 'MCowBQYDK2VwAyEA']) expect(isPrivateKey(text)).toBe(false)
   })
 })

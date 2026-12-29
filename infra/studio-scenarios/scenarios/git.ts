@@ -111,7 +111,7 @@ export default [
     const { id, folder } = await connected(), key = `AKIA${'Z7Q4X2M9K3B8T6W1'}`
     const { version, files } = await newest(id), skill = files.find(({ path }) => path.endsWith('SKILL.md')) ?? { path: 'agents/letter-reader.yaml', content: contentOf(files, 'agents/letter-reader.yaml') }
     const put = async (base: number, content: string) => must((await save(await editor(), id, base, [{ path: skill.path, content }])).status === 200, 'it was not saved')
-    await put(version, `${skill.content}\n# aws_access_key_id = ${key}\n# aws_secret_access_key = wJalrXUtnFEMIK7MDENGbPxRfiCYzzzzzzzzzzzz\n`)
+    await put(version, `${skill.content}\n# aws_access_key_id = ${key}\n# aws_secret_access_key = wJalrXUtnFEMIK7MDENGbPxRfiCYzzzzzzzzzzzz\n`) // gitleaks:allow: a test value, not a secret (OPS-05)
     const { problem } = await stopped(id, 'secret')
     same(problem!.files?.[0]?.path, skill.path, 'the file')
     await put(version + 1, `${skill.content}\n# Nothing secret here\n`)

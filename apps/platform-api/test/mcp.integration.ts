@@ -904,7 +904,7 @@ describe('knowledge (SAG-02)', () => {
       await w.t.admin`update knowledge_files set withdrawn_at = null, withdrawn_reason = null where id = ${kept}`
 
       // an address that holds a secret goes no further than the file's own page
-      await set('https://docs.example.test/leave?token=abcdefghijklmnop1234567890', 'current')
+      await set('https://docs.example.test/leave?token=abcdefghijklmnop1234567890', 'current') // gitleaks:allow: a test value, not a secret (OPS-05)
       for (const answer of [(await search()).hit, (await call(c, 'read_knowledge_file', { fileId: kept })).structuredContent]) {
         expect(answer.sourceName).toBe('Company handbook')
         expect(answer).not.toHaveProperty('sourceUrl')
