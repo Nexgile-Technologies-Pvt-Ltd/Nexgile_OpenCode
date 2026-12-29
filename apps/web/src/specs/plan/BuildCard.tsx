@@ -32,6 +32,7 @@ import { useModelWords } from '../model-words/use-model-words'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
 import { mustConnectFirst, RunNeedsModel, useRunModel } from '../items/run-model'
+import { RunHasNoLimit } from '../items/RunLimitField'
 import { confirmIn, workspaceMaker } from '../new-workspace'
 import { personLabel, type Pickable } from '../org-people'
 import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
@@ -167,7 +168,7 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
             </div>
           )
         : <p className="build-code" data-build-repository=""><GitPullRequest aria-hidden="true" size={17} strokeWidth={1.7} /><span className="font-mono" {...nameProps(repository.fullName, 200)} /></p>}
-      <fieldset className="build-limit" disabled={busy}>
+      {isWithoutPrice(options, choice.model ?? null) ? <RunHasNoLimit /> : <fieldset className="build-limit" disabled={busy}>
         <legend>{t('specs.plan.build.limit')}</legend>
         <div>
           {limitChoices(options).map(usd => (
@@ -177,10 +178,8 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
             </label>
           ))}
         </div>
-        {isWithoutPrice(options, choice.model ?? null)
-          ? <p data-build-no-price="">{t('specs.cloudRun.simple.limitWithoutPrice')}</p>
-          : stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
-      </fieldset>
+        {stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
+      </fieldset>}
       {waits.length > 0 && <p data-build-waits="">{t('specs.plan.build.startsAfter', { keys: formatList(waits.slice(0, 5)), count: stories.length })}</p>}
       <NobodyBuilds place={place} tasks={alone} />
       {choice.workspaceId === '' && <p data-build-new-workspace="">{t('specs.plan.build.newWorkspace')}</p>}

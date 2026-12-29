@@ -452,6 +452,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       ) : newest && (
         <CloudRunPanelView
           ref={runPanel}
+          client={client}
+          orgId={org.orgId}
           orgSlug={org.slug}
           projectKey={project.key}
           runs={cloudRuns.runs}

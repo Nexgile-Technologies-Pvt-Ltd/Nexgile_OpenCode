@@ -7067,6 +7067,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.cloudRuns.list': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, query: { limit: '20' } })),
   'specs.cloudRuns.get': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
   'specs.cloudRuns.askForChange': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id }, body: { text: 'B was here' } })),
+  'specs.cloudRuns.tryNow': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
   'specs.cloudRuns.film': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId } })),
   'specs.cloudRuns.filmVideo': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId } })),
   'specs.cloudRuns.filmPicture': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id, filmId: r.filmId, place: '0' } })),

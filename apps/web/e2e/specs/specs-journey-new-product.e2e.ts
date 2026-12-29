@@ -369,12 +369,11 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await expect(waits).toContainText(NOT_PAID, { timeout: 120_000 })
       await expect(waits.locator('[data-run-ai-settings]')).toHaveAttribute('href', `/o/${org.slug}/settings/ai`)
       await expect(rosa.locator('[data-run-now]')).toHaveCount(0)
-      // her friend pays; she does not wait for the next try
+      // her friend pays; she does not wait for the next try, and the same run goes on
       shop.refuse(false)
-      await rosa.locator('[data-run-stop]').click()
-      await rosa.locator('[data-run-try-again]').click({ timeout: 60_000 })
-      await runDialog(rosa).locator('[data-run-start]').click({ timeout: 30_000 })
-      await rosa.locator('[data-cloud-run]:not([data-run-status="stopped"]) [data-run-watch]').click({ timeout: 60_000 })
+      await waits.locator('[data-run-try-now]').click()
+      await expect(waits).toHaveCount(0, { timeout: 30_000 })
+      await expect(rosa.locator('[data-run-now]')).toBeVisible()
     })
 
     await test.step('16. she sees it work, without reading code', async () => {

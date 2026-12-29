@@ -45,9 +45,11 @@ import { runSentences, runWords } from '../model'
 import { createBody, fieldsOf, initialFields, RunInCloudForm, type RunFields } from '../RunInCloudDialog'
 import { RunInCloudFields } from '../RunInCloudFields'
 import { confirmIn, KEPT_FOR_MS, workspaceMaker } from '../../new-workspace'
+import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { ME, OTHER } from './fixtures'
 
 const noop = () => {}
+const CLIENT = { call: () => { throw new Error('not here') } } as unknown as SpecsClient
 const now = Date.parse('2026-12-03T12:00:00.000Z')
 const WS_A = '00000000-0000-4000-8000-00000000aa01'
 const WS_B = '00000000-0000-4000-8000-00000000aa02'
@@ -144,7 +146,7 @@ function form(overrides: FormOverrides = {}, isNew: boolean | 'folded' = false):
 }
 
 function panel(runs: CloudRun[], overrides: { me?: string; allowed?: readonly string[]; stopping?: boolean } = {}): string {
-  return render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={runs} me={overrides.me ?? ME} allowed={overrides.allowed ?? ALLOWED.editor} now={now} stopping={overrides.stopping} onStop={noop} />)
+  return render(<CloudRunPanelView client={CLIENT} orgId="org" orgSlug="acme-dev" projectKey="NEX" runs={runs} me={overrides.me ?? ME} allowed={overrides.allowed ?? ALLOWED.editor} now={now} stopping={overrides.stopping} onStop={noop} />)
 }
 
 describe('the Run in cloud button', () => {
@@ -388,12 +390,14 @@ describe('the dialog on the new screens', () => {
   /** The words that stand there before anybody unfolds anything. */
   const atFirst = (html: string) => textOf(html.replace(/<details[\s\S]*<\/details>/, ''))
 
-  test('a model without a price: it is said before the start that the limit stops nothing, for the word that is chosen now', () => {
+  test('a model without a price: no field for a limit that would stop nothing, but that the run has none, for the word that is chosen now', () => {
     const [promise, truth] = [en('specs.cloudRun.simple.limitHint', { max: 50 }), en('specs.cloudRun.simple.limitWithoutPrice')]
     const old = en('specs.cloudRun.dialog.budgetHint', { max: 50 })
     const opts = options({ ...oneRepository, withoutPrice: ['strong'] })
     const says = (overrides: FormOverrides, isNew: boolean) => {
-      const text = textOf(form({ options: opts, ...overrides }, isNew))
+      const html = form({ options: opts, ...overrides }, isNew)
+      const text = textOf(html)
+      expect(html.includes('data-run-field="budget"')).toBe(!text.includes(truth))
       return { promises: text.includes(isNew ? promise : old), warns: text.includes(truth) }
     }
     for (const isNew of [true, false]) {
@@ -401,6 +405,8 @@ describe('the dialog on the new screens', () => {
       expect(says({ itemModel: 'strong' }, isNew)).toEqual({ promises: false, warns: true })
       expect(says({ itemModel: 'strong', values: { model: 'quick' } }, isNew)).toEqual({ promises: true, warns: false })
       expect(says({ values: { model: 'strong' } }, isNew)).toEqual({ promises: false, warns: true })
+      // a limit that was refused stays where it can be put right
+      expect(says({ values: { model: 'strong' }, budgetProblem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } }, isNew)).toEqual({ promises: true, warns: false })
     }
   })
 
@@ -547,7 +553,7 @@ describe('the run panel', () => {
     expect(html).toContain('data-run-open-thread=""')
     // the heading takes the focus for View run
     expect(html).toMatch(/<h2[^>]*tabindex="-1"/)
-    expect(render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={[]} me={ME} allowed={[]} now={now} onStop={noop} />)).toBe('')
+    expect(render(<CloudRunPanelView client={CLIENT} orgId="org" orgSlug="acme-dev" projectKey="NEX" runs={[]} me={ME} allowed={[]} now={now} onStop={noop} />)).toBe('')
   })
 
   test('a run whose thread waits for its turn in the workspace is queued, not running, and says why', () => {
@@ -602,7 +608,7 @@ describe('the run panel', () => {
 
   test('an item in review leads to the pull request of its run; one that is done does not', () => {
     const runs = [run({ status: 'finished', prUrl: 'https://github.com/acme/app/pull/12' })]
-    const view = (inReview: boolean) => render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={runs} me={ME} inReview={inReview} allowed={[]} now={now} onStop={noop} />)
+    const view = (inReview: boolean) => render(<CloudRunPanelView client={CLIENT} orgId="org" orgSlug="acme-dev" projectKey="NEX" runs={runs} me={ME} inReview={inReview} allowed={[]} now={now} onStop={noop} />)
     expect(view(true)).toMatch(/<a href="https:\/\/github.com\/acme\/app\/pull\/12"[^>]*data-run-review=""[^>]*>Review the pull request</)
     expect(view(false)).not.toContain('data-run-review')
   })
@@ -620,7 +626,7 @@ describe('the run panel', () => {
 
   test('a finished run whose thread got more to do says that it works again, and asks when it waits for the person', () => {
     const finished = (threadState: string, over: object = {}) => run({ status: 'finished', threadState, prUrl: 'https://github.com/acme/app/pull/12', finishedAt: '2026-12-03T10:00:00.000Z', ...over })
-    const view = (r: CloudRun) => render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={[r]} me={ME} inReview allowed={[]} now={now} onStop={noop} />)
+    const view = (r: CloudRun) => render(<CloudRunPanelView client={CLIENT} orgId="org" orgSlug="acme-dev" projectKey="NEX" runs={[r]} me={ME} inReview allowed={[]} now={now} onStop={noop} />)
     for (const state of ['working', 'queued']) {
       const html = view(finished(state))
       expect(textOf(html)).toContain(en('specs.cloudRun.panel.worksAgain'))

@@ -70,12 +70,12 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   ...o,
 })
 const NOW = Date.parse('2026-12-03T10:05:00Z')
-const view = (o: Partial<RunView> = {}): RunView => ({ mayOpen: true, seesCosts: true, steps: true, mayAsk: false, now: NOW, ...o })
+const view = (o: Partial<RunView> = {}): RunView => ({ mayOpen: true, seesCosts: true, steps: true, mayAsk: false, mayTryNow: false, now: NOW, ...o })
 
 describe('the routes', () => {
   test('the session routes of the organisation, in ROUTES; both ways to create answer 202, take Idempotency-Key and a small body', () => {
     const ids = Object.keys(HANDOFF_ROUTES)
-    expect(ids).toEqual(['specs.cloudRuns.options', 'specs.cloudRuns.create', 'specs.cloudRuns.list', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.get', 'specs.cloudRuns.askForChange', 'specs.cloudRuns.stop', 'specs.cloudRuns.film', 'specs.cloudRuns.filmVideo', 'specs.cloudRuns.filmPicture', 'specs.cloudRuns.publicPicture', 'specs.cloudRuns.find'])
+    expect(ids).toEqual(['specs.cloudRuns.options', 'specs.cloudRuns.create', 'specs.cloudRuns.list', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.get', 'specs.cloudRuns.askForChange', 'specs.cloudRuns.stop', 'specs.cloudRuns.tryNow', 'specs.cloudRuns.film', 'specs.cloudRuns.filmVideo', 'specs.cloudRuns.filmPicture', 'specs.cloudRuns.publicPicture', 'specs.cloudRuns.find'])
     for (const id of ids) expect((ROUTES as Record<string, unknown>)[id]).toBe((HANDOFF_ROUTES as Record<string, unknown>)[id])
     // a Git host fetches the picture of a pull request without a sign-in; a link that names only the run is looked up in the person's organisations
     const others: Record<string, [string, string]> = { 'specs.cloudRuns.publicPicture': ['public', 'org'], 'specs.cloudRuns.find': ['session', 'user'] }
@@ -86,6 +86,8 @@ describe('the routes', () => {
     expect([stories.method, stories.path, stories.status, stories.idempotency, stories.maxBodyBytes]).toEqual(['POST', '/api/v1/orgs/:orgId/specs/:specId/cloud-runs', 202, 'supported', 8192])
     const change = HANDOFF_ROUTES['specs.cloudRuns.askForChange']
     expect([change.method, change.path, change.status, change.idempotency, change.maxBodyBytes]).toEqual(['POST', '/api/v1/orgs/:orgId/cloud-runs/:runId/changes', 202, 'supported', 32768])
+    const again = HANDOFF_ROUTES['specs.cloudRuns.tryNow']
+    expect([again.method, again.path]).toEqual(['POST', '/api/v1/orgs/:orgId/cloud-runs/:runId/try-now'])
     expect(HANDOFF_ROUTES['specs.cloudRuns.stop'].path).toBe('/api/v1/orgs/:orgId/cloud-runs/:runId/stop')
   })
 
@@ -108,6 +110,8 @@ describe('the routes', () => {
     expect(CLOUD_RUN_LIVE_READS).toEqual({ key: 'user', limit: 240, windowSeconds: 60 })
     expect(h['specs.cloudRuns.askForChange'].authz).toMatchObject({ action: 'specs.workItem.write', orgFrom: 'params.orgId' })
     expect(h['specs.cloudRuns.askForChange'].rateLimit).toBe(CLOUD_RUN_CHANGES)
+    expect(h['specs.cloudRuns.tryNow'].authz).toMatchObject({ action: 'specs.workItem.write', orgFrom: 'params.orgId', transaction: 'authz-only' })
+    expect(h['specs.cloudRuns.tryNow'].rateLimit).toBe(CLOUD_RUN_STOPS)
     expect(h['specs.cloudRuns.stop'].authz).toMatchObject({ action: 'specs.project.view', transaction: 'authz-only' })
     expect(h['specs.cloudRuns.stop'].rateLimit).toBe(CLOUD_RUN_STOPS)
     for (const id of ['specs.cloudRuns.create', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.askForChange', 'specs.cloudRuns.stop'] as const) expect(h[id].audit).toEqual({ none: expect.stringContaining('work_item.cloud_run_') })

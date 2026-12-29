@@ -8,6 +8,7 @@
  * - Answers that take seconds, that refuse and that never come; the same words sent twice are one request; a late answer
  *   does not bring a stopped run back.
  * - A run that ended because the AI did not answer: an owner connects a provider there or reads what the provider said, an editor reads who can.
+ * - A run that waits to ask its AI model again: **Try now**, what is said until the run answers, a workspace that does not answer, and who has no button.
  * - A story of five items, the runs before, a run from before there were steps, and the screens of before.
  * - 1440 to 320 pixels, the zoom of 200 %, a finger, the keyboard alone, less motion.
  */
@@ -523,4 +524,85 @@ test('every width, the zoom of 200 %, a finger, the keyboard alone and less moti
   } finally {
     await phone.close()
   }
+})
+
+test('a run waits because its AI model did not answer: Try now has it asked at once', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, at, item, pageOf } = await anItem(browser, specsTeam, page)
+  const waits = cloudRunAnswer(at, { errorCode: 'ai_failed', errorMessage: '402 Payment Required: add credit to go on.', mayTryNow: true })
+  const works = { ...waits, errorCode: null, errorMessage: null, mayTryNow: false, updatedAt: ago(0) }
+  const answers = await answerCloudRuns(page, [waits])
+  const button = page.locator('[data-run-try-now]')
+  const said = page.locator('[data-run-tries-again] [role="status"]')
+
+  for (const [url, there] of [[item, box(page)], [pageOf(waits), did(page)]] as const) {
+    await test.step(`${url}: it says that the model is asked, once for two presses, until the run goes on`, async () => {
+      answers.runs = [waits]
+      answers.asked = []
+      await openShown(page, team, url, there)
+      await expect(there).toContainText('402 Payment Required')
+      for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await fits(page, `${url} at ${width} px`)
+      }
+      await expectNoSeriousViolations(page)
+      await button.focus()
+      await page.keyboard.press('Enter')
+      await expect(said).toHaveText(en('specs.cloudRun.waits.askedNow'))
+      await expect(button).toBeDisabled()
+      await page.keyboard.press('Enter')
+      await expectNoSeriousViolations(page)
+      // the same run read again is no answer to it
+      await holds(() => said.textContent(), en('specs.cloudRun.waits.askedNow'), 3000, 'what is said')
+      expect(answers.asked).toEqual([{ what: 'try' }])
+
+      // the model refused again: it waits again, and can be asked again
+      answers.runs = [{ ...waits, updatedAt: ago(0) }]
+      await expect(button).toBeEnabled()
+      await expect(said).toHaveText('')
+      await button.click()
+      await expect(said).toHaveText(en('specs.cloudRun.waits.askedNow'))
+      answers.runs = [works]
+      await expect(there.locator('[data-run-now]')).toBeVisible()
+      await expect(page.locator('[data-run-tries-again]')).toHaveCount(0)
+      // whoever pressed it stays at the run
+      await expect.poll(() => there.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+      expect(answers.asked).toHaveLength(2)
+    })
+  }
+
+  await test.step('a workspace that does not answer, and a right that is gone: said in words, and the button stays', async () => {
+    answers.runs = [waits]
+    consoleGuard.allow(/status of (503|403)/)
+    await openShown(page, team, item, box(page))
+    for (const [status, code, words] of [[503, 'unavailable', en('specs.cloudRun.waits.notReached')], [403, 'forbidden', en('specs.project.errors.forbidden')]] as const) {
+      answers.instead = async (route, what) => {
+        if (what !== 'try') return false
+        await route.fulfill({ status, json: { error: { code, message: 'No.' } } })
+        return true
+      }
+      await button.click()
+      await expect(said).toHaveText(words)
+      await expect(button).toBeEnabled()
+    }
+    answers.instead = undefined
+  })
+
+  await test.step('no button for who may not, and at a limit for who may', async () => {
+    answers.runs = [{ ...waits, mayTryNow: false }]
+    await openShown(page, team, item, box(page))
+    await expect(box(page)).toContainText(en('specs.cloudRun.waits.aiFailed'))
+    await expect(button).toHaveCount(0)
+    answers.runs = [{ ...waits, errorCode: 'ai_limit' }]
+    await openShown(page, team, item, box(page))
+    await expect(button).toBeVisible()
+  })
+
+  await test.step('it asked often enough and failed: a new run is one press away', async () => {
+    answers.runs = [{ ...waits, status: 'failed', threadState: 'failed', errorCode: 'thread_failed', finishedAt: ago(0), mayTryNow: false }]
+    await openShown(page, team, pageOf(waits), did(page))
+    await expect(button).toHaveCount(0)
+    await page.locator('[data-run-try-again]').click()
+    await expect(page.locator('dialog[data-settings-dialog="run-in-cloud"]')).toBeVisible({ timeout: 30_000 })
+  })
 })

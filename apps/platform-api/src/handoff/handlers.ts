@@ -12,6 +12,8 @@
  *   Admin may stop it; 60 a minute): the run ends `stopped` in its own transaction, then the runner stops the thread.
  * - `specs.cloudRuns.askForChange` (`specs.workItem.write` on the run's project, and owner or editor of its workspace; 20 an hour;
  *   `Idempotency-Key`; OPS-16's `specs.run_steps` gates it): `askForChange` of changes.ts, answered 202 `{ run }`.
+ * - `specs.cloudRuns.tryNow` (`specs.workItem.write` on the run's project, and owner or editor of its workspace; 60 a minute): a run
+ *   that waits for its AI model asks it now (try-now.ts). The runner is called after the transaction.
  * - What a run costs is told to who may change the project's work items; its steps while `specs.run_steps` is on (`runsFor`).
  * - `specs.cloudRuns.storyOptions` and `.createForStories`: the same for stories of a spec (stories.ts); a request makes a run
  *   for each story, all or none, and the person's hourly number counts each of them.
@@ -44,6 +46,7 @@ import { runResource } from './run-resource.ts'
 import { budgetBounds, configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { createStoryRuns, storyRunOptions } from './stories.ts'
 import { activeRunOfItem, listRunsOfItem, readRun, runJson, type RunRow } from './store.ts'
+import { mayTryNow, runToTryNow, tellToTryNow } from './try-now.ts'
 import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 /** Step 14's route rules. */
@@ -119,7 +122,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
     const steps = env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId })
     const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), userId, ctx.org!.role)
     const out: CloudRun[] = []
-    for (const r of runs) out.push(runJson(r, { mayOpen: open.has(r.workspaceId), seesCosts, steps, mayAsk: steps && mayChange && (await mayAskForChange(tx, r, userId)), now: env.now() }))
+    for (const r of runs) out.push(runJson(r, { mayOpen: open.has(r.workspaceId), seesCosts, steps, mayAsk: steps && mayChange && (await mayAskForChange(tx, r, userId)), mayTryNow: mayChange && (await mayTryNow(tx, r, userId)), now: env.now() }))
     return out
   }
   const runFor = async (ctx: RequestContext, tx: OrgTx, run: RunRow): Promise<{ run: CloudRun }> => ({ run: (await runsFor(ctx, tx, [run]))[0]! })
@@ -240,6 +243,28 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
         const run = await askForChange(envOf(), tx, { runId: params.runId, text: body.text, userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) })
         traceProject(ctx, run.projectId)
         return runFor(ctx, tx, run)
+      },
+    },
+
+    'specs.cloudRuns.tryNow': {
+      authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: runResource, transaction: 'authz-only' },
+      rateLimit: CLOUD_RUN_STOPS,
+      audit: { none: 'the AI model is asked a little earlier than the run would by itself; nothing of the run changes' },
+      async handle(ctx, { params }) {
+        const env = envOf()
+        const { userId } = actorOf(ctx)
+        const read = () =>
+          deps.db.withOrg(
+            params.orgId,
+            async (tx) => {
+              const run = await runToTryNow(tx, params.runId, userId)
+              return { run, answer: await runFor(ctx, tx, run) }
+            },
+            { userId, name: 'handoff.runs.try_now' },
+          )
+        const before = await read()
+        traceProject(ctx, before.run.projectId)
+        return (await tellToTryNow(env, before.run, userId)) ? (await read()).answer : before.answer
       },
     },
 

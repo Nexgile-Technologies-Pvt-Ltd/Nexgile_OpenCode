@@ -11,11 +11,15 @@ import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
 import { mayConnect } from '../../agent/missing-ai'
 import { ShellLink } from '../../components/parts'
 import { useNewScreens } from '../../hooks/useNewScreens'
+import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { awaitsPullRequest, HELD_KEYS, openThreadHref, resumeHref, runEndKey, threadGoesOn, trustHref, waitsForOthers, waitsForRoom, waitsForWork } from '../cloud-run-model'
+import { TryNow } from './TryNow'
 
 export const RUN_LINK = 'inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-label-sm hover:bg-foreground/5'
 
 export interface RunNotesProps {
+  client: SpecsClient
+  orgId: string
   orgSlug: string
   projectKey: string
   run: CloudRun
@@ -25,7 +29,7 @@ export interface RunNotesProps {
 /** Nothing moves until someone answers in the thread, and this person can open it. */
 export const asksInThread = (orgSlug: string, run: CloudRun): boolean => (run.status === 'needs_you' || threadGoesOn(run) === 'asks') && openThreadHref(orgSlug, run) !== null
 
-export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
+export function RunNotes({ client, orgId, orgSlug, projectKey, run, now }: RunNotesProps) {
   const { t } = useTranslation()
   const end = runEndKey(run)
   const trust = trustHref(orgSlug, projectKey, run)
@@ -49,6 +53,7 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
           <p className="font-medium">{t(CLOUD_RUN_AI_WAITS[wait])}</p>
           {run.errorMessage && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
           {wait === 'ai_failed' && mayRepair && <ShellLink href={`/o/${encodeURIComponent(orgSlug)}/settings/ai`} className={`self-start ${RUN_LINK}`} data-run-ai-settings="">{t('specs.agent.setup.openSettings')}</ShellLink>}
+          {run.mayTryNow && <TryNow key={run.id} client={client} orgId={orgId} run={run} />}
         </div>
       )}
       {run.status === 'finished' && run.mode === 'chat' && <p className="text-label-sm" data-run-answered="">{t('specs.cloudRun.panel.answered')}</p>}
@@ -68,7 +73,7 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
 }
 
 /** Trust the repository, open the workspace, open the thread: each only for who can, and when it helps. */
-export function RunWays({ orgSlug, projectKey, run }: Omit<RunNotesProps, 'now'>) {
+export function RunWays({ orgSlug, projectKey, run }: Omit<RunNotesProps, 'client' | 'orgId' | 'now'>) {
   const { t } = useTranslation()
   const trust = trustHref(orgSlug, projectKey, run)
   const resume = resumeHref(orgSlug, run)

@@ -8,6 +8,7 @@
  * another thread, who sees the costs, a person's stop, a change that begins the second round (the same thread, branch and pull request),
  * its refusals, two people at once, the limits of the organisation, a runner that does not answer or lost the thread, and a run that
  * finished without ever saying how its steps ended.
+ * Also a run that waits for its AI model, and Try now.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -16,7 +17,9 @@ import { RunnerCallError } from '../src/modules/runners/call-runner.ts'
 import { DISPATCH_JOB, RESYNC_EVERY_MS, RESYNC_JOB, ROOM_JOB, WAITING_JOB, WATCHDOG_JOB } from '../src/handoff/service.ts'
 import type { RunRow } from '../src/handoff/store.ts'
 import { WAITING_MAX_MS } from '../src/handoff/stories.ts'
-import { handoffWorld, type HandoffWorld, type StepsEvent } from './helpers/handoff-world.ts'
+import { TRY_NOW_WORDS } from '../src/handoff/try-now.ts'
+import { ENGINE_WS, handoffWorld, RUNNER_PROJECT, type HandoffWorld, type StepsEvent } from './helpers/handoff-world.ts'
+import type { Person } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(30_000)
 
@@ -195,6 +198,56 @@ describe('a run whose AI model does not answer', () => {
     expect(code).toBe('ai_failed')
     expect(message).toContain('Invalid key')
     expect(message).not.toContain(key)
+  })
+
+  const told = (runId: string) => h.runner.calls.filter((c) => c.channel === 'threads:sendToThread' && c.args[2] === runId)
+  const mayTryNow = async (who: Person, runId: string) => (await h.get(who, runId)).body.run?.mayTryNow
+
+  test('Try now tells its thread to go on, for whoever may change the item and work in the workspace; nothing of the run is written', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    await h.event(run, { state: 'working' })
+    expect(await mayTryNow(h.P.dana, run.id)).toBe(false)
+    await h.event(run, { state: 'working', stopReason: 'ai_failed', summary: 'Payment required.' })
+    expect(await mayTryNow(h.P.dana, run.id)).toBe(true)
+    const before = await h.row(run.id)
+    const answer = await h.tryNow(h.P.dana, run.id)
+    expect([answer.status, answer.body.run.id, answer.body.run.errorCode]).toEqual([200, run.id, 'ai_failed'])
+    expect(told(run.threadId!)).toEqual([expect.objectContaining({ args: [ENGINE_WS, RUNNER_PROJECT, run.threadId, TRY_NOW_WORDS], actingFor: { userId: h.P.dana.userId }, wake: false, target: { orgId: h.A, workspaceId: run.workspaceId } })])
+    expect(await h.row(run.id)).toEqual(before)
+    // it goes on: its next report says so, and nobody can press again
+    await h.event(run, { state: 'working', spentUsd: 0.4 })
+    expect([await said(run.id), await mayTryNow(h.P.dana, run.id)]).toEqual([['running', null, null], false])
+    expect((await h.tryNow(h.P.dana, run.id)).status).toBe(200)
+    await h.event(run, { state: 'finished', pr: h.pr(312), summary: 'Done.' })
+    expect((await h.tryNow(h.P.dana, run.id)).body.run.status).toBe('finished')
+    expect(told(run.threadId!)).toHaveLength(1)
+  })
+
+  test('nobody else: an editor without the workspace, a viewer of it, a Viewer of the project, another organisation, and a run that is not there', async () => {
+    const own = await h.running(h.P.dana, (await h.newItem()).key)
+    const shared = await h.running(h.P.dana, (await h.newItem()).key, { workspaceId: h.WS.shared })
+    for (const run of [own, shared]) await h.event(run, { state: 'working', stopReason: 'ai_limit', summary: REFUSED })
+    for (const run of [own, shared]) for (const who of [h.P.ravi, h.P.viewer]) expect(await mayTryNow(who, run.id)).toBe(false)
+    expect((await h.tryNow(h.P.ravi, own.id)).body.error).toMatchObject({ code: 'forbidden', details: { workspaceRole: null } })
+    expect((await h.tryNow(h.P.ravi, shared.id)).body.error).toMatchObject({ code: 'forbidden', details: { workspaceRole: 'viewer' } })
+    expect((await h.tryNow(h.P.viewer, own.id)).status).toBe(403)
+    expect((await h.tryNow(h.P.outsider, own.id)).status).toBe(404)
+    expect((await h.tryNow(h.P.dana, Bun.randomUUIDv7())).status).toBe(404)
+    expect([...told(own.threadId!), ...told(shared.threadId!)]).toEqual([])
+  })
+
+  test('a workspace that does not answer, or an older one that does not know the call: the answer says so, and the run waits as before', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    await h.event(run, { state: 'working', stopReason: 'ai_limit', summary: REFUSED })
+    for (const failure of [new RunnerCallError('workspace_unavailable', 'It is stopped.'), new RunnerCallError('refused', 'Not here.', 'NOT_OFFERED_IN_CLOUD'), new RunnerCallError('runner_error', 'Thread not found')]) {
+      h.runner.onCall('threads:sendToThread', () => { throw failure })
+      const { status, body } = await h.tryNow(h.P.dana, run.id)
+      expect([status, body.error.code, body.error.details]).toEqual([503, 'unavailable', { reason: failure.reason }])
+      expect(await said(run.id)).toEqual(['running', 'ai_limit', REFUSED])
+      expect(await mayTryNow(h.P.dana, run.id)).toBe(true)
+    }
+    h.runner.onCall('threads:sendToThread', () => 'resumed')
+    expect((await h.tryNow(h.P.dana, run.id)).status).toBe(200)
   })
 })
 

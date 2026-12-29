@@ -1260,6 +1260,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.cloudRuns.filmPicture': { action: 'project.view', ok: 404, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}/films/${crypto.randomUUID()}/pictures/0`) },
   // the scene's run still waits in the queue, which takes no change yet
   'specs.cloudRuns.askForChange': { action: 'workItem.write', ok: 409, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/changes`, { text: 'Say which file is broken.' }) },
+  // it does not wait for its AI model: it is answered as it is, and nothing is told
+  'specs.cloudRuns.tryNow': { action: 'workItem.write', ok: 200, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/try-now`) },
   'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },
   // SAG-08 status proposals (the rest of their cases: src/specs/agent-jobs/__tests__/checks.integration.ts): a finished
   // check of the scene's spec with one open done proposal on its first item; each allowed caller decides a fresh one

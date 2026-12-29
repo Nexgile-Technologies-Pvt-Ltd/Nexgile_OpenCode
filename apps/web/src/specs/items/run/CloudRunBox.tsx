@@ -93,7 +93,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
       {/* The numbers change every few seconds: read aloud is only which step it is at */}
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(STAGE_TITLES[stage])}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
       {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
-      <RunNotes orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
+      <RunNotes client={client} orgId={orgId} orgSlug={orgSlug} projectKey={projectKey} run={run} now={now} />
       <RunAiTrouble client={client} orgId={orgId} orgSlug={orgSlug} run={run} />
       {toldSteps.map((step) => (
         <p key={step.step} className="text-label-sm" data-run-failed={step.state === 'failed' ? step.step : undefined} data-run-unchecked={step.state === 'failed' ? undefined : step.step}>

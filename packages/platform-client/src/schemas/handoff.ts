@@ -9,6 +9,7 @@
  * POST   /api/v1/orgs/:orgId/specs/:specId/cloud-runs             specs.cloudRuns.createForStories  as `create` (202; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/cloud-runs/:runId                    specs.cloudRuns.get       specs.project.view
  * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/stop               specs.cloudRuns.stop      the person who asked, the workspace's owner or a project Admin
+ * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/try-now            specs.cloudRuns.tryNow    who may change the item and work in the run's workspace
  * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/changes            specs.cloudRuns.askForChange  as `create` (202; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId                  specs.cloudRuns.film         specs.project.view (CWK-5)
  * GET    /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/video            specs.cloudRuns.filmVideo    the same; 302 to the object storage
@@ -234,6 +235,8 @@ export const CloudRun = z.strictObject({
   changes: z.array(CloudRunChange).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** You can ask for a change now (`askForChange`). */
   mayAskForChange: z.boolean(),
+  /** It waits to ask its AI model again, and you can have it asked now (`tryNow`). Absent from an older server. */
+  mayTryNow: z.boolean().optional(),
   /** One of `CLOUD_RUN_ERRORS` for `failed`, `stopped` and `refused` (a thread stopped at its budget: `budget_reached`); one of `CLOUD_RUN_AI_WAITS` while a running one waits for its AI model. */
   errorCode: z.string().max(40).nullable(),
   /** Masked thread text or the runner's message, at most 2,000 characters (a run that finished without a pull request: its summary; one that waits for its AI model: what the provider said). */
@@ -396,6 +399,16 @@ export const HANDOFF_ROUTES = {
     id: 'specs.cloudRuns.stop',
     method: 'POST',
     path: '/api/v1/orgs/:orgId/cloud-runs/:runId/stop',
+    params: RunParams,
+    response: CloudRunAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Its thread was told to ask the AI model again now. A run that waits no more is answered as it is, and nothing is told; 503 `unavailable`: its workspace does not answer. */
+  'specs.cloudRuns.tryNow': defineRoute({
+    id: 'specs.cloudRuns.tryNow',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/try-now',
     params: RunParams,
     response: CloudRunAnswer,
     auth: 'session',

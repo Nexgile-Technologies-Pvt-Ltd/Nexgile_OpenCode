@@ -177,7 +177,7 @@ function TestsOfLine({ id, line, found, state, tests, problem, onProblem, now, l
             </TestRow>
           ))}
         </ul>
-      ) : <p className="text-secondary">{t(line.text === null ? 'specs.workItems.lines.gone' : 'specs.workItems.lines.noTest')}</p>}
+      ) : <p className="text-secondary">{t(line.text === null ? 'specs.workItems.lines.gone' : found.tried ? 'specs.workItems.lines.noTestTried' : 'specs.workItems.lines.noTest')}</p>}
       {found.tried && <p data-line-tried-seen="">{t('specs.workItems.lines.triedSaid')} <span dir="auto">{found.tried.sentence}</span></p>}
       {total > found.tests.length && <p className="text-secondary">{t('specs.workItems.fields.more', { count: total - found.tests.length })}</p>}
       {!state.runs && found.tests.length > 0 && <p className="text-secondary" data-line-tests-hidden="">{t('specs.workItems.lines.hidden')}</p>}

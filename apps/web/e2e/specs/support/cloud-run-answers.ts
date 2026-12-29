@@ -107,20 +107,20 @@ export interface RunAnswers {
   runs: CloudRun[]
   /** What came of the last label that asked for the agent (CWK-6). */
   labelStart: LabelStart | null
-  /** Each request that changed something: `stop`, or the words of a change with its key. */
-  asked: Array<{ what: 'stop' } | { what: 'change'; text: string; key: string | null }>
+  /** Each request that changed something: `stop`, `try` (Try now), or the words of a change with its key. */
+  asked: Array<{ what: 'stop' | 'try' } | { what: 'change'; text: string; key: string | null }>
   /** Answers a request itself when it returns true. */
-  instead?: (route: Route, what: 'read' | 'stop' | 'change') => Promise<boolean>
+  instead?: (route: Route, what: 'read' | 'stop' | 'try' | 'change') => Promise<boolean>
 }
 
 /** Answers the page's questions about cloud runs from `runs`, which a test changes as it likes. */
 export async function answerCloudRuns(page: Page, runs: CloudRun[]): Promise<RunAnswers> {
   const state: RunAnswers = { runs, labelStart: null, asked: [] }
-  await page.route(/\/api\/v1\/orgs\/[^/]+\/(work-items\/[^/]+\/cloud-runs|cloud-runs\/[^/]+(\/(stop|changes))?)(\?|$)/, async (route) => {
+  await page.route(/\/api\/v1\/orgs\/[^/]+\/(work-items\/[^/]+\/cloud-runs|cloud-runs\/[^/]+(\/(stop|changes|try-now))?)(\?|$)/, async (route) => {
     const request = route.request()
     const { pathname } = new URL(request.url())
-    const what = pathname.endsWith('/stop') ? 'stop' : pathname.endsWith('/changes') ? 'change' : 'read'
-    if (what === 'stop') state.asked.push({ what })
+    const what = pathname.endsWith('/stop') ? 'stop' : pathname.endsWith('/try-now') ? 'try' : pathname.endsWith('/changes') ? 'change' : 'read'
+    if (what === 'stop' || what === 'try') state.asked.push({ what })
     if (what === 'change') state.asked.push({ what, text: (request.postDataJSON() as { text: string }).text, key: request.headers()['idempotency-key'] ?? null })
     if (await state.instead?.(route, what)) return
     if (pathname.includes('/work-items/')) return route.fulfill({ json: { runs: state.runs, labelStart: state.labelStart } })

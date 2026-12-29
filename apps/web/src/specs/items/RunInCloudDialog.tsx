@@ -30,7 +30,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
+import { mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
 import { confirmIn, workspaceMaker } from '../new-workspace'
@@ -41,6 +41,7 @@ import { choiceFor, createProblem, createWorkspaceHref, forgetRun, isAboutFolded
 import { runSentences, type Words } from './model'
 import { mustConnectFirst, RunNeedsModel, useRunModel } from './run-model'
 import { RunInCloudFields } from './RunInCloudFields'
+import { RunLimitField } from './RunLimitField'
 import { RunWarnings } from './RunWarnings'
 
 export interface RunFields {
@@ -175,16 +176,15 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
         data-run-field="baseBranch"
       />
 
-      <TextField
+      <RunLimitField
         id={`${id}-budget`}
+        options={options}
+        model={values.model ?? itemModel}
         label={t('specs.cloudRun.dialog.budget')}
-        hint={isWithoutPrice(options, values.model ?? itemModel) ? t('specs.cloudRun.simple.limitWithoutPrice') : t('specs.cloudRun.dialog.budgetHint', { max: options.maxBudgetUsd })}
-        error={budgetProblem ? t(budgetProblem.key, budgetProblem.values) : null}
+        hint={t('specs.cloudRun.dialog.budgetHint', { max: options.maxBudgetUsd })}
         value={values.budget}
-        inputMode="decimal"
-        autoComplete="off"
-        onChange={event => onChange({ budget: event.target.value })}
-        data-run-field="budget"
+        problem={budgetProblem}
+        onChange={budget => onChange({ budget })}
       />
 
       {mayChooseModel(modelWords) && (
