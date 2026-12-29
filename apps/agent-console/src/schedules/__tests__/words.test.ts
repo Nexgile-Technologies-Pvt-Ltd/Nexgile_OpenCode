@@ -3,7 +3,9 @@ import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { askedOf, listQuery, NOTHING, pathTo } from '../asked.ts'
 import { soon } from '../pages/use-soon.ts'
-import { catchUpWords, dayTime, endedWords, leaveOutWords, messageKey, nameOf, type Start, took, toneOf, whyWords } from '../words.ts'
+import { settingWords } from '../setting-words.ts'
+import { leaveOutWords } from '../when.ts'
+import { catchUpWords, dayTime, endedWords, messageKey, nameOf, type Start, took, toneOf, whyWords } from '../words.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 /** Intl puts spaces into numbers and dates at which no line breaks. */
@@ -87,4 +89,15 @@ test('the page asks more often while a run is at work or a time is about to come
   const at = (ms: number) => new Date(NOW + ms).toISOString()
   const one = (part: object) => soon([{ state: 'on', nextAt: at(3_600_000), last: null, ...part }], NOW)
   expect([one({}), one({ nextAt: at(20_000) }), one({ nextAt: at(-10_000) }), one({ nextAt: at(20_000), state: 'stopped' }), one({ nextAt: null }), one({ last: start({ run: run('running') }) }), one({ last: start({ run: run('waiting') }) }), soon([], NOW)]).toEqual([30_000, 5000, 5000, 30_000, 30_000, 5000, 30_000, 30_000])
+})
+
+test('whoever has to agree to a change reads the setting in words', () => {
+  const whole = { title: 'Letters\u202E', at: ['0 7 * * 1-5'], timeZone: 'Europe/Berlin', leaveOut: { holidays: 'de-be', days: ['2026-12-31'] }, input: { order: { time: 'day' } } }
+  expect(settingWords(en, whole)).toBe('Letters[U+202E]: Every working day at 07:00, Berlin, not on public holidays of Germany (DE-BE), not on one day of its own')
+  expect(settingWords(de, { at: ['30 2 * * *'], leaveOut: { holidays: 'at' } })).toBe('Jeden Tag um 02:30, nicht an Feiertagen: Österreich')
+  // a text that no form can show stays one
+  expect(settingWords(en, { at: ['0 7 24 12 *', '5 5 5 5 *'] })).toBe('0 7 24 12 *; 5 5 5 5 *')
+  // what a newer version may write
+  expect(settingWords(en, { at: 7, title: 7, leaveOut: { holidays: 7, days: 7 } })).toBeNull()
+  for (const value of [null, { catchUp: 'none' }, { leaveOut: null }]) expect(settingWords(en, value)).toBeNull()
 })

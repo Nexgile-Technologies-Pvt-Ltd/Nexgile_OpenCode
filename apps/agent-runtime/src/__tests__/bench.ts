@@ -209,7 +209,7 @@ const TOUR_AREAS = ['compass', 'sextant', 'astrolabe', 'quadrant', 'gnomon']
 for (const [i, id] of TOUR_AREAS.entries()) BUDGET_AREAS[id] = { parts: ['budgets', 'knowledge', 'memory', 'quality', 'settings', 'tours', 'usage'], ...(i < 2 && { settings: '    budgets: { all: { for: area, per: day, money: "20.00", atEnd: wait } }\n' }) }
 // and those with alerts (OBS-4): for the normal way twice, for what goes wrong, for many, where two people have to agree, where the file holds them and no page changes them, and one in which the buttons are pressed
 const ALERT_PARTS = ['alerts', 'budgets', 'connections', 'quality', 'settings', 'usage']
-for (const id of ['penny', 'ducat', 'thaler', 'tuppence', 'moidore']) BUDGET_AREAS[id] = { parts: ALERT_PARTS }
+for (const id of ['penny', 'ducat', 'thaler', 'tuppence', 'moidore', 'doubloon']) BUDGET_AREAS[id] = { parts: ALERT_PARTS }
 BUDGET_AREAS.groat = { parts: ALERT_PARTS, settings: '    twoPeople: [alerts]\n' }
 BUDGET_AREAS.sixpence = { parts: ALERT_PARTS, settings: '    locked: [alerts]\n    alerts: { runs-fail: { when: { kind: runs_failed, percent: 5 }, tell: [{ by: email, roles: [operator] }] } }\n' }
 // and those of the schedules (FLW-1): the normal way, a new one, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in `metronome`

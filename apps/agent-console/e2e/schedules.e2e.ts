@@ -292,6 +292,8 @@ test('where two people have to agree, a new schedule and other times wait until 
   await second.page.goto(`${bench.address}/areas/belltower/changes`)
   const waits = main(second.page).getByRole('region', { name: 'Waits for another administrator' })
   await expect(waits).toContainText('Finance wants it')
+  // whoever has to agree reads it in words
+  await expect(waits).toContainText('Monthly report: First day of the month at 07:00, Tokyo')
   await expectAccessible(second.page)
   for (const { id, digest } of (await second.api('GET', 'settings/proposals')).body.proposals) expect((await second.api('POST', `settings/proposals/${id}/approve`, { digest })).status).toBe(200)
   await other.close()
@@ -404,7 +406,7 @@ test('what does not fit is said at its field, by the Runtime too, and nothing th
   expect((await api('GET', `schedules/${gone}`)).status).toBe(404)
 })
 
-test('a release without the workflow: the schedules say so, start nothing, and the alert leads to the page', async ({ context, bench }) => {
+test('a release without the workflow: the schedule of the area says so, starts nothing, and can be taken away', async ({ context, bench }) => {
   await release(bench, 'carillon')
   const { page, api } = await open(bench, context, 'carillon')
   const id = await make(api, 'carill0n', { title: 'Letters of a day' })

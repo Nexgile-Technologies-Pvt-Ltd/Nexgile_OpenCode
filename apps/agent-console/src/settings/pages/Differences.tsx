@@ -1,12 +1,16 @@
 /** What a change makes different, field by field. */
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { type Difference, listChanges, readableValue, shortValue } from '../words.ts'
 
 const MOST_IN_A_LIST = 30
+/** With its words, which most pages that show a setting have no use for. */
+const SCHEDULE = { path: 'schedules/value', load: async () => (await withLateTexts(import('../../schedules/pages/ScheduleValue.tsx'), 'schedules')).ScheduleValue }
 
-/** `isCut`: the Runtime left some out. `now`: nothing is behind it yet, so it says what would be. */
-export function Differences({ differences, isCut, isAhead = false }: { differences: readonly Difference[]; isCut: boolean; isAhead?: boolean }) {
+/** `name`: of the setting, so that all of its value stands there in words where nothing was before. `isCut`: the Runtime left some out. `isAhead`: nothing is behind it yet, so it says what would be. */
+export function Differences({ name, differences, isCut, isAhead = false }: { name: string; differences: readonly Difference[]; isCut: boolean; isAhead?: boolean }) {
   const { t } = useTexts()
   if (differences.length === 0) return <p className="text-label text-secondary">{t('changes.differences.none')}</p>
   return (
@@ -15,7 +19,7 @@ export function Differences({ differences, isCut, isAhead = false }: { differenc
         {differences.map((one) => (
           <li key={one.path.join('\n')} className="min-w-0 rounded-md border border-subtle px-3 py-2 text-label">
             {one.path.length > 0 && <p className="font-mono text-mono-ui wrap-anywhere text-secondary">{one.path.map(visible).join(' › ')}</p>}
-            <Sides difference={one} isAhead={isAhead} />
+            <Sides name={one.path.length === 0 ? name : ''} difference={one} isAhead={isAhead} />
           </li>
         ))}
       </ul>
@@ -24,7 +28,7 @@ export function Differences({ differences, isCut, isAhead = false }: { differenc
   )
 }
 
-function Sides({ difference, isAhead }: { difference: Difference; isAhead: boolean }) {
+function Sides({ name, difference, isAhead }: { name: string; difference: Difference; isAhead: boolean }) {
   const { t } = useTexts()
   const list = listChanges(difference)
   const sides = list
@@ -35,7 +39,7 @@ function Sides({ difference, isAhead }: { difference: Difference; isAhead: boole
       {sides.map(([side, value]) => (
         <div key={side} className="contents">
           <dt className="text-secondary">{t(side)}</dt>
-          <dd className="min-w-0 wrap-anywhere">{list ? <Several values={value as readonly string[]} /> : <Value value={value} />}</dd>
+          <dd className="min-w-0 wrap-anywhere">{list ? <Several values={value as readonly string[]} /> : <Value name={name} value={value} />}</dd>
         </div>
       ))}
     </dl>
@@ -60,6 +64,7 @@ export function Value({ value, name = '' }: { value: unknown; name?: string }) {
   return (
     <>
       {short !== null && <bdi className="wrap-anywhere">{short}</bdi>}
+      {short === null && name.startsWith('schedules.') && <OpenPage page={SCHEDULE} value={value} />}
       {!isWhole && (
         <details>
           <summary className="cursor-pointer py-1 text-label underline underline-offset-2 pointer-coarse:py-3">{texts.t('changes.value.show')}</summary>

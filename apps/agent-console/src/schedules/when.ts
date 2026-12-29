@@ -152,3 +152,17 @@ export function whenWords({ t, language }: Pick<Texts, 't' | 'language'>, lines:
       return t(`schedules.when.${every}` satisfies TextKey, { at })
   }
 }
+
+/** `place`: what the place of these holidays is called. */
+export interface LeaveOut {
+  holidays?: string
+  place?: Readonly<Record<Language, string>>
+  days?: readonly string[]
+}
+
+/** On which days it does not start: "not on public holidays of Germany, Berlin". */
+export function leaveOutWords({ t, language }: Pick<Texts, 't' | 'language'>, leaveOut: LeaveOut | null): string[] {
+  if (!leaveOut) return []
+  const { holidays, place, days = [] } = leaveOut
+  return [...(holidays === undefined ? [] : [t('schedules.not.holidays', { place: place?.[language] ?? holidays })]), ...(days.length > 0 ? [t('schedules.not.days', { count: days.length })] : [])]
+}

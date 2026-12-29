@@ -69,13 +69,6 @@ export function whyWords({ t }: Pick<Texts, 't'>, { outcome, why, times }: Pick<
   return t(refusalText({ code: 'conflict', reason: why }, false) ?? 'schedules.why.refused')
 }
 
-/** On which days it does not start: "not on public holidays of Germany, Berlin". */
-export function leaveOutWords({ t, language }: Pick<Texts, 't' | 'language'>, leaveOut: Schedule['leaveOut']): string[] {
-  if (!leaveOut) return []
-  const { holidays, place, days = [] } = leaveOut
-  return [...(holidays === undefined ? [] : [t('schedules.not.holidays', { place: place?.[language] ?? holidays })]), ...(days.length > 0 ? [t('schedules.not.days', { count: days.length })] : [])]
-}
-
 /** What becomes of times that nobody started in time. */
 export const catchUpWords = ({ t }: Pick<Texts, 't'>, catchUp: Schedule['catchUp']): string => (typeof catchUp === 'object' ? t('schedules.catchUp.all', { count: catchUp.all }) : t(`schedules.catchUp.${catchUp}` satisfies TextKey))
 
