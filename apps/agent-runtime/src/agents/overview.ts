@@ -161,6 +161,8 @@ export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | '
   ])
   const closed = await closedFor(runtime.store, area, new Set(agents.map(({ pkg }) => pkg)))
   const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
+  // another copy of the Runtime may have changed a model a moment ago
+  await runtime.areaSettings.look()
   const models: ModelsOfArea = runtime.areaSettings.of(area, 'models')
   const answering = new Map(identities.filter(({ kind }) => kind === 'agent').map((row) => [keyOf(row.package, row.id), row]))
   const costs = new Map(numbers.costs.agents.map((row) => [keyOf(row.package, row.agent), row]))

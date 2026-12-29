@@ -150,6 +150,8 @@ export const usageRoutes = [
     example: { answer: EXAMPLE },
     async handle({ runtime, area, caller, query }) {
       const { store, clock, areaSettings } = runtime
+      // another copy of the Runtime may have changed them a moment ago
+      await areaSettings.look()
       const { months: keptMonths, byPerson } = areaSettings.of(area, 'usage')
       const isAllowed = maySeePeople(caller, area)
       if (NAMES_PEOPLE.includes(query.by) && !isAllowed) throw new HttpError('forbidden', 'What each person has used is shown to administrators and auditors of the area. Ask for it by package, agent, workflow, release, model, cost centre or day.', { reason: 'people' })

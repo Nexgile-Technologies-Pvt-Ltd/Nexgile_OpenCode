@@ -155,6 +155,8 @@ export const memoryRoutes = [
       timeZone: z.string(),
     }),
     async handle({ runtime, area, query: { search, package: name, agent } }) {
+      // another copy of the Runtime may have changed the model that searches a moment ago
+      await runtime.areaSettings.look()
       const { entries, about, agents, more, without } = await runtime.memory.find(area, { text: search, package: name ?? null, agent: agent ?? null, limit: LIMIT, most: MOST_ABOUT })
       const names = await namesIn(runtime, area, entries.flatMap(({ person }) => person ?? []))
       return {

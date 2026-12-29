@@ -192,6 +192,8 @@ export const caseTestRoutes = [
       counts: z.object({ draft: z.int(), asked: z.int(), agreed: z.int(), sent: z.int() }),
     }),
     async handle({ runtime, area, query: { state, search, before } }) {
+      // another copy of the Runtime may have switched it a moment ago
+      await runtime.areaSettings.look()
       const { rows, counts, timeZone } = await runtime.store.inArea(area, async (tx) => ({
         timeZone: (await getArea(tx))!.timeZone,
         rows: await listCaseTests(tx, { ...(state && { states: [state] }), ...(search && { search }), ...(before && { before: { madeAt: before.at, id: before.id } }), limit: ON_A_PAGE + 1 }), counts: await countCaseTests(tx),
@@ -234,6 +236,8 @@ export const caseTestRoutes = [
     async handle({ runtime, area, caller, params: { test: id } }) {
       const { row, timeZone } = await runtime.store.inArea(area, async (tx) => ({ row: await getCaseTest(tx, id), timeZone: (await getArea(tx))!.timeZone }), 'case_tests.get')
       if (!row) throw noSuchTest()
+      // another copy of the Runtime may have switched it a moment ago
+      await runtime.areaSettings.look()
       const words = await wordsFor(runtime, area, row.runId, caller)
       const found = await runtime.caseTests.open(area, id)
       if (!found) throw noSuchTest()

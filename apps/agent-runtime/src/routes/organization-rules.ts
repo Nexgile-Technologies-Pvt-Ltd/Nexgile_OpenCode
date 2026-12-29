@@ -89,7 +89,11 @@ export const organizationRulesRoutes = [
     feature: FEATURE,
     summary: 'The rules of the whole organisation: which version holds in every area of this Runtime, what of it does not hold here, and whether newer ones come in from Studio by themselves.',
     answer: Rules,
-    handle: ({ runtime, area, caller }) => rulesIn(runtime, area, caller),
+    async handle({ runtime, area, caller }) {
+      // another copy of the Runtime may have taken a version a moment ago
+      await runtime.organizationRules.look()
+      return rulesIn(runtime, area, caller)
+    },
   }),
   route({
     id: 'organization_rules.take',

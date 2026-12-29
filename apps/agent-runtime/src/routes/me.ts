@@ -190,6 +190,8 @@ export const meRoutes = [
     handle: async ({ runtime, area }) => {
       const found = await runtime.store.inArea(area, (tx) => getArea(tx))
       if (!found) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
+      // another copy of the Runtime may have changed them a moment ago
+      await Promise.all([runtime.organizationRules.look(), runtime.areaSettings.look()])
       const content = runtime.areaSettings.of(area, 'content')
       const { places, marks, own, topics, readable, shownToPeople, harm, sources } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null

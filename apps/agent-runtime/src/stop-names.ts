@@ -10,11 +10,13 @@ const WAIT_MS = 3_000
 
 export interface NamesOf {
   releases: Pick<StoredReleases, 'everyInUse'>
-  areaSettings: Pick<AreaSettingsNow, 'of'>
+  areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>
   log: Pick<Log, 'warn'>
 }
 
 async function namesNow({ releases, areaSettings }: NamesOf, area: string): Promise<NamesNow> {
+  // another copy of the Runtime may have added a connection a moment ago
+  await areaSettings.look()
   return {
     ...(await releases.everyInUse(area)),
     connections: [...Object.keys(areaSettings.of(area, 'connections')), ...Object.keys(areaSettings.of(area, 'modelConnections'))],

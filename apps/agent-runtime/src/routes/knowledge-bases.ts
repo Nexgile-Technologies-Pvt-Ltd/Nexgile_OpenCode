@@ -831,7 +831,11 @@ export const knowledgeBaseRoutes = [
     summary: 'How a knowledge base is searched: by words, by meaning or by both, how many parts an agent gets, the lowest score, and how its documents are cut. While a new index is being made, also how far that is.',
     params: BasePath,
     answer: HowSearched,
-    handle: async (ctx) => howOf(ctx, await asked(ctx.runtime.searching.get(...at(ctx)))),
+    handle: async (ctx) => {
+      // another copy of the Runtime may have changed the models of the area a moment ago
+      await ctx.runtime.areaSettings.look()
+      return howOf(ctx, await asked(ctx.runtime.searching.get(...at(ctx))))
+    },
   }),
   route({
     id: 'knowledge_bases.set_settings',

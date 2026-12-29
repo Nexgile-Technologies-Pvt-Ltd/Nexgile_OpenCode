@@ -200,6 +200,8 @@ export const areaFileRoutes = [
       json: { 200: z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }) },
     },
     async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query } }) {
+      // another copy of the Runtime may have changed how long files stay a moment ago
+      await runtime.areaSettings.look()
       const timeZone = zoneOf(runtime, area)
       if (format === 'csv') {
         const { filter, files, titles } = await first(runtime, area, query, { limit: LINES_AT_ONCE })
@@ -239,6 +241,8 @@ export const areaFileRoutes = [
       const isFiltered = Object.values(query).some((value) => value !== undefined)
       const roles = rolesOf(caller, area)
       if (isFiltered && !READERS.roles.some((role) => roles.has(role))) throw new HttpError('forbidden', `This needs the role ${READERS.roles.join(' or ')} in this area.`)
+      // another copy of the Runtime may have changed how long files stay a moment ago
+      await runtime.areaSettings.look()
       const now = runtime.clock.now()
       const [{ files, bytes, most }, found, time, record] = await Promise.all([
         ofArea.space(area), isFiltered ? ofArea.space(area, filterOf(query, now)) : null, ofArea.time(area), runtime.store.inArea(area, (tx) => getRecordTime(tx, now), 'area_files.time'),

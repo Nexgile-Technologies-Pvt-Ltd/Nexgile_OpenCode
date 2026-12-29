@@ -311,7 +311,7 @@ export const connectionRoutes = [
       const [standing, states, indexes, packages, identities, bases] = isOn
         ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>()])
         : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>()]
-      const [users, all] = [usersOfConnections(packages, identities), runtime.savedConnections.overview(area)]
+      const [users, all] = [usersOfConnections(packages, identities), await runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
       const stateOf = (name: string) => {

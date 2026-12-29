@@ -64,6 +64,18 @@ const stateOf = async (runId: string) => (await api(mia, 'GET', `runs/${runId}`)
 /** A version that works without any connection. */
 const without = () => activate(program, workflow())
 
+test('one that was taken away is added again under its name, and once more because the answer got lost: it is there, and nobody is blamed', async () => {
+  const add = (caller = ada) => call(program, caller, 'PUT', `${AREA}/connections/again`, { ...HTTP(), secret: { token: 'key-1' }, test: false, replaces: null, reason: 'We need it' })
+  expect((await add()).status).toBe(200)
+  expect((await remove('again')).status).toBe(200)
+  const added = await add()
+  expect(added.status).toBe(200)
+  expect(await add()).toMatchObject({ status: 200, body: added.body })
+  // whoever has not seen it is told that there is one
+  expect(await add(await addPerson(program, 'Bo', { finance: ['administrator'] }))).toMatchObject({ status: 409 })
+  expect((await remove('again')).status).toBe(200)
+})
+
 test('what an active release needs stays, and stays of its kind, and everything else of it can change', async () => {
   expect((await save('shop')).status).toBe(200)
   await openFilesIn('finance', program, HTTP_FILES, [READS])

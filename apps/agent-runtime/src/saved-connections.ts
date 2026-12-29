@@ -130,8 +130,9 @@ export class SavedConnections {
   }
 
   /** Of all connections of the area, by their names, what a list says about them. `system`: of a database, a document system or an index, what people call it. */
-  overview(areaId: string): Map<string, { from: 'file' | 'page'; test: boolean; system: string | null }> {
+  async overview(areaId: string): Promise<Map<string, { from: 'file' | 'page'; test: boolean; system: string | null }>> {
     const { now } = this.options
+    await now.look()
     return new Map(now.of(areaId).all.map(({ name, kind, settings, test }) => [name, { from: now.savedBy(areaId, name) === null ? 'file' : 'page', test: test !== undefined, system: kind === 'sql' ? titleOfDatabase(settings.system) : kind === 'document_system' ? aboutSystem(settings.system as SystemName).title : kind === 'index' ? aboutStore(settings.store as CompanyIndexSettings['store']).title : null }]))
   }
 

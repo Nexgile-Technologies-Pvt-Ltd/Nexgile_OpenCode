@@ -362,7 +362,7 @@ export const modelRoutes = [
     }),
     async handle({ runtime, area, caller }) {
       // another copy of the Runtime may have made a change a moment ago
-      await runtime.areaSettings.look()
+      await Promise.all([runtime.organizationRules.look(), runtime.areaSettings.look()])
       const [{ roles, connections, newOnes, ...found }, studio] = [await rolesOfArea(runtime, area), await studioForTests(runtime)]
       const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, levels, setting, usedBy }) => [...usedBy.flatMap(({ tests }) => tests?.last?.askedBy ?? []), ...[...models, ...(levels ? [levels.easy, levels.hard, levels.decides] : [])].flatMap((one) => [one?.test?.byId ?? [], one?.price?.changed?.by ?? []].flat()), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
       const said = <T extends { by: string }>(one: T | null | undefined) => (one ? { ...one, by: { id: one.by, name: names.get(one.by) ?? null } } : null)
@@ -427,7 +427,7 @@ export const modelRoutes = [
     }),
     async handle({ runtime, area }) {
       // another copy of the Runtime may have made a change a moment ago
-      await runtime.areaSettings.look()
+      await Promise.all([runtime.organizationRules.look(), runtime.areaSettings.look()])
       const { models, ...found } = await catalogueOf(runtime, area)
       const names = await namesIn(runtime, area, models.flatMap(({ price, usedIn, facts }) => [price?.changed?.by ?? [], ...usedIn.map((one) => one.price?.changed?.by ?? []), facts?.waits?.by ?? []].flat()))
       const by = (id: string) => ({ id, name: names.get(id) ?? null })

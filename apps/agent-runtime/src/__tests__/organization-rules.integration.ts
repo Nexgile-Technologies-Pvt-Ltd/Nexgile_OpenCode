@@ -101,6 +101,19 @@ describe('on the page', () => {
     expect(JSON.stringify([content, body])).not.toContain('Bluebird')
   })
 
+  test('and the next page says so, also when another copy of the Runtime answers that has not looked since', async () => {
+    const program = await start()
+    const second = await t.start({ parts: () => [] }, settings)
+    programs.push(second)
+    const admin = await everywhere(program)
+    expect((await upload(program, admin, 8, { ...HIDES, models: { names: ['made-up-large'] } })).status).toBe(200)
+    expect((await call(second, admin, 'GET', RULES)).body.version).toMatchObject({ number: 8 })
+    expect((await upload(program, admin, 9, { ...HIDES, models: { names: ['made-up-large'] } })).status).toBe(200)
+    expect((await call(second, admin, 'GET', '/api/v1/areas/sales')).body.content.organization).toMatchObject({ number: 9 })
+    expect((await call(program, admin, 'PUT', `${RULES}/from-studio`, { takes: false, reason: 'We take each one by hand' })).status).toBe(200)
+    expect((await call(second, admin, 'GET', RULES)).body).toMatchObject({ version: { number: 9 }, choice: { reason: 'We take each one by hand' } })
+  })
+
   test('only for whoever administers every area; everybody else reads, and an area without the part has no such page', async () => {
     const program = await start()
     const [one, viewer, stranger] = [await addPerson(program, 'one', { finance: ['administrator'], sales: ['operator'] }), await addPerson(program, 'viewer', { finance: ['auditor'] }), await addPerson(program, 'stranger', { sales: ['administrator'] })]

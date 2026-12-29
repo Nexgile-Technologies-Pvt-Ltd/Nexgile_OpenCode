@@ -27,6 +27,8 @@ export const workRoutes = [
     }),
     example: { answer: { name: 'Acme agents', colour: '#00857a', sign: 'A', about: null, contact: 'it-help@acme.test', textsFor: [] } },
     async handle({ runtime, area }) {
+      // another copy of the Runtime may have changed them a moment ago
+      await runtime.areaSettings.look()
       const { name = null, colour = null, sign = null, about = null, contact = null } = runtime.areaSettings.of(area, 'work')
       return { name, colour, sign, about, contact, textsFor: [...(runtime.settings.areas.find(({ id }) => id === area)?.conversations.textsFor ?? [])] }
     },

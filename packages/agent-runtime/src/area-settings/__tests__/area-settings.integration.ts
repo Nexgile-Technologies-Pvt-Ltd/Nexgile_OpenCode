@@ -329,6 +329,20 @@ describe('the desk', () => {
     expect(codeOf(await change(program, 'rule', 5, 1))).toBe('unchanged')
   })
 
+  test('a new one with the name of one that was taken away is one change too when it is asked for twice, and nobody else writes over it', async () => {
+    const program = await start()
+    const off = (replaces: number) => program.desk.goBack('finance', { name: 'colours.floor', to: 0, replaces, by: 'bo', reason: 'no floor' })
+    await change(program, 'colours.floor', 'grey')
+    await off(1)
+    expect(await change(program, 'colours.floor', 'red', 2)).toEqual({ kind: 'changed', number: 3 })
+    // a page that has seen none asks again, because the answer got lost
+    expect(await change(program, 'colours.floor', 'red')).toEqual({ kind: 'changed', number: 3 })
+    expect([codeOf(await change(program, 'colours.floor', 'blue')), codeOf(await change(program, 'colours.floor', 'red', null, 'bo'))]).toEqual(['behind', 'behind'])
+    // on top of one that was there, it is another change
+    expect(await change(program, 'colours.floor', 'blue', 3)).toEqual({ kind: 'changed', number: 4 })
+    expect(codeOf(await change(program, 'colours.floor', 'blue'))).toBe('behind')
+  })
+
   test('says beforehand what would come of a change, and writes nothing', async () => {
     const program = await start()
     const wouldBe = (name: string, value: Json, replaces: number | null = null) => program.desk.wouldBe('finance', { name, value, replaces, by: 'ada', reason: 'why not' })

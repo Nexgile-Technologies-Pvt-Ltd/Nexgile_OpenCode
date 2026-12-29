@@ -225,6 +225,8 @@ export const releaseRoutes = [
         }
       }, 'releases.get')
       if (!found) throw refused({ reason: 'not_found', message: 'There is no such release in this area.' })
+      // another copy of the Runtime may have changed a model a moment ago
+      await runtime.areaSettings.look()
       const missing = await runtime.releases.missing(area, found.digest)
       const tests = missing && (await runtime.releases.tests(area, found.digest))
       const report = tests?.report ?? null

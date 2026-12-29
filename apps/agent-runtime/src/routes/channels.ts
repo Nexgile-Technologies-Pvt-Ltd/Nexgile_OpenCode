@@ -25,7 +25,9 @@ const Kind = z.string().max(40)
 const Offer = z.string().max(200)
 
 /** The channels of the area, with what each is called. */
-function channelsIn({ channels }: Runtime, area: string): Map<string, string> {
+async function channelsIn({ areaSettings, channels }: Runtime, area: string): Promise<Map<string, string>> {
+  // another copy of the Runtime may have added one a moment ago
+  await areaSettings.look()
   const all = channels.inArea(area)
   if (all === null) throw new HttpError('not_found', 'Channels are switched off in this area.')
   return new Map(all.map(({ channel }) => [channel.kind, channel.title]))
@@ -121,7 +123,7 @@ export const channelRoutes = [
       others: z.array(z.object({ channel: z.string(), title: z.string() })),
     }),
     async handle({ runtime, area }) {
-      const titles = channelsIn(runtime, area)
+      const titles = await channelsIn(runtime, area)
       const { savedChannels, channels, store } = runtime
       const [rows, agents, lacking] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.lacking(area)]
       const order = [...titles.keys()]
@@ -145,7 +147,7 @@ export const channelRoutes = [
     errors: ['not_found', 'unavailable'],
     answer: z.object({ outcome: z.enum(['sent', 'not_linked']) }),
     async handle({ runtime, area, params: { channel }, body, caller }) {
-      channelsIn(runtime, area)
+      await channelsIn(runtime, area)
       const { id, name } = caller as PersonCaller
       const outcome = await runtime.channels.sendTest(area, channel, { id, name }, body.language).catch((err: unknown) => {
         if (err instanceof ChannelProblem) throw new HttpError('unavailable', 'The chat program does not take a message at the moment.', { reason: err.code })
@@ -173,7 +175,7 @@ export const channelRoutes = [
     errors: ['not_found'],
     answer: z.object({ timeZone: z.string(), links: z.array(Link.extend({ /** Null: they have not shown who they are, and get no answers. */ person: z.object({ id: Id, name: z.string(), email: z.string().nullable() }).nullable() })), next: z.string().nullable() }),
     async handle({ runtime, area, query: { channel, state, search, after, limit } }) {
-      const titles = channelsIn(runtime, area)
+      const titles = await channelsIn(runtime, area)
       const found = await runtime.store.inArea(area, (tx) => listWhoIsWho(tx, { kinds: [...titles.keys()], kind: channel, ...(state && { linked: state === 'linked' }), search, after, limit: limit + 1 }), 'channels.people')
       const links = found.slice(0, limit)
       return { timeZone: zoneOf(runtime, area), links: links.map(({ kind, ...row }) => ({ ...row, channel: kind, channelTitle: titles.get(kind)! })), next: found.length > limit ? cursorOf(links.at(-1)!.lastAt, links.at(-1)!.id) : null }
@@ -189,7 +191,7 @@ export const channelRoutes = [
     errors: ['not_found'],
     answer: null,
     async handle({ runtime, area, params: { link }, caller }) {
-      channelsIn(runtime, area)
+      await channelsIn(runtime, area)
       const { id } = personOf(caller)
       if (!(await runtime.channels.links.undo(area, link, id))) throw new HttpError('not_found', undone)
       runtime.log.info('channel_unlinked', { area, link, by: id })
@@ -204,7 +206,7 @@ export const channelRoutes = [
     errors: ['not_found'],
     answer: z.object({ timeZone: z.string(), channels: z.array(z.object({ channel: z.string(), title: z.string() })), links: z.array(Link) }),
     async handle({ runtime, area, caller }) {
-      const titles = channelsIn(runtime, area)
+      const titles = await channelsIn(runtime, area)
       const links = await runtime.store.inArea(area, (tx) => listWhoIsWho(tx, { kinds: [...titles.keys()], personId: personOf(caller).id }), 'channels.mine')
       return { timeZone: zoneOf(runtime, area), channels: [...titles].map(([channel, title]) => ({ channel, title })), links: links.map(({ kind, ...row }) => ({ ...row, channel: kind, channelTitle: titles.get(kind)! })) }
     },
@@ -219,7 +221,7 @@ export const channelRoutes = [
     answer: { own: 'A page with the number', or: { 303: 'The way to a new sign-in: yours is older than the link', 400: 'A page: the link is over', 403: 'A page: you have no role in the area any more' } },
     async handle(ctx) {
       const { runtime, area, query: { link }, caller } = ctx
-      channelsIn(runtime, area)
+      await channelsIn(runtime, area)
       const { id, name, email, signedInAt } = caller as PersonCaller
       const offer = await runtime.channels.links.look(area, link)
       if (offer && signedInAt < offer.madeAt) return redirect(signInFor(runtime.settings.address.path, { area, link }), [], 303)
@@ -239,7 +241,7 @@ export const channelRoutes = [
     errors: ['not_found'],
     answer: null,
     async handle({ runtime, area, params: { link }, caller }) {
-      channelsIn(runtime, area)
+      await channelsIn(runtime, area)
       const { id } = personOf(caller)
       if (!(await runtime.channels.links.undo(area, link, id, { mine: true }))) throw new HttpError('not_found', undone)
       runtime.log.info('channel_unlinked', { area, link, by: id })
