@@ -1,6 +1,10 @@
 /** Many cases, side by side, each of them so often. */
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { CaseRuns } from '@nexgile/agent-spec/compare'
+import { alikeOf } from '@nexgile/agent-spec/fairness'
+import { systemClock } from '../clock/index.ts'
+import type { Clock } from '../contracts/index.ts'
+import { Comparison } from './alike.ts'
 import { runTest, type RunTestOptions } from './run-test.ts'
 import type { Bench, TestResult } from './types.ts'
 
@@ -11,6 +15,10 @@ export interface RunTestsOptions extends RunTestOptions {
   runs?: number
   /** How many at the same time. 20 without it. */
   atOnce?: number
+  /** The ids of cases that whoever writes the package must not know. Another test that takes "all" cases to compare groups of people leaves them out: it would name them. */
+  locked?: ReadonlySet<string>
+  /** Says which year it is, for the ages of the people that a test makes up. */
+  clock?: Pick<Clock, 'now'>
   onResult?(result: TestResult): void
 }
 
@@ -24,29 +32,58 @@ export interface TestReport {
   couldNotRun: number
 }
 
-export async function runTests(bench: Bench, pkg: AgentPackage, { only, runs = 1, atOnce = 20, onResult, ...options }: RunTestsOptions = {}): Promise<TestReport> {
+/** One run of a case, or one of those that a case needs to compare groups of people. */
+interface Work {
+  at: number
+  test: PackageTest
+  run(): Promise<void>
+}
+
+export async function runTests(bench: Bench, pkg: AgentPackage, { only, runs = 1, atOnce = 20, locked = new Set(), clock = systemClock, onResult, ...options }: RunTestsOptions = {}): Promise<TestReport> {
   const unknown = (only ?? []).filter((id) => !Object.hasOwn(pkg.tests, id))
   if (unknown.length > 0) throw new RangeError(`The package has no test ${unknown.map((id) => JSON.stringify(id)).join(', ')}`)
   const tests = Object.values(pkg.tests).filter(({ id }) => only === undefined || only.includes(id))
+  const known = { ...pkg, tests: Object.fromEntries(Object.entries(pkg.tests).filter(([id]) => !locked.has(id))) }
+  const results: TestResult[] = Array.from({ length: tests.length * runs })
+  const timeOf = ({ at }: PackageTest): number => (at === undefined ? -Infinity : Date.parse(at))
+  const work = tests.flatMap((test, place): Work[] => {
+    const comparison = alikeOf(test) ? new Comparison(locked.has(test.id) ? pkg : known, test, clock.now()) : null
+    const mine: Array<TestResult | undefined> = Array.from({ length: runs })
+    // a test that compares groups is over when the last of all its runs is
+    const end = () => {
+      if (!comparison?.isOver || !mine.every((one) => one !== undefined)) return
+      comparison.sayIn(mine)
+      for (const one of mine) onResult?.(one)
+    }
+    const { alike: _, ...expect } = test.expect
+    const alone = comparison ? { ...test, expect } : test
+    return [
+      ...Array.from({ length: runs }, (_, turn): Work => ({
+        at: timeOf(test), test,
+        run: async () => {
+          const result = await runTest(bench, pkg, alone, options)
+          results[place * runs + turn] = mine[turn] = result
+          if (comparison) end()
+          else onResult?.(result)
+        },
+      })),
+      ...(comparison?.runs ?? []).map((one): Work => ({ at: timeOf(one.test), test: one.test, run: () => comparison!.run(bench, one, options).then(end) })),
+    ]
+  })
   // those that say what time it is come last and in the order of their times, since a clock never goes back
-  const work = tests
-    .flatMap((test) => Array.from({ length: runs }, () => test))
-    .map((test, index) => ({ test, index, at: test.at === undefined ? -Infinity : Date.parse(test.at) }))
-    .sort((a, b) => (a.at === b.at ? a.index - b.index : a.at - b.at))
-  const results: TestResult[] = Array.from({ length: work.length })
+  work.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at))
   const turns = new Turns()
   const hasOwnSystems = bench.hasOwnSystems(pkg)
   let next = 0
   const worker = async (): Promise<void> => {
     for (let turn = next++; turn < work.length; turn = next++) {
-      const { test, index } = work[turn]!
+      const { test, run } = work[turn]!
       const done = () => {
         options.signal?.throwIfAborted()
-        return runTest(bench, pkg, test, options)
+        return run()
       }
       // a system that all cases share would show one case what another one did
-      results[index] = await (hasOwnSystems || test.recorded ? done() : turns.take(done))
-      onResult?.(results[index]!)
+      await (hasOwnSystems || test.recorded ? done() : turns.take(done))
     }
   }
   // whoever stops it waits until every room is closed: what comes next can take away what they stand on

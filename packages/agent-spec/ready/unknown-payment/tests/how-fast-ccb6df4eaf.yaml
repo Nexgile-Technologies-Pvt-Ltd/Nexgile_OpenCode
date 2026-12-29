@@ -1,0 +1,11 @@
+id: how-fast-ccb6df4eaf
+title: "how-fast: card_away false, gave_away false, how online, day something else, today 2025-10-21"
+description: "The rule gives an error, and the run stops. Row long-ago: The text is not written like \"yyyy-MM-dd\": at character 1 a number with 4 digits is expected."
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:dfbdd188b970ecad4e9a33b00df98767fa81495844dbd7305fcba33691d260c9
+  test: sha256:21d380366d612a9eef9fdf527dbe06539d29228172d33da8decdf0a35f7e008f
+at: 2026-01-15T12:00:00Z
+input: { card_away: false, gave_away: false, how: online, day: something else, today: 2025-10-21 }
+expect: { state: failed }

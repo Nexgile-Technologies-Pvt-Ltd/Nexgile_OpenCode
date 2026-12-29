@@ -1,0 +1,17 @@
+id: when-to-order-11a049c995
+title: "when-to-order: left 15, per_day -1, smallest -1, price -0.01, days 0, delay 0"
+description: "per_day: one step below 0. smallest: one step below 0. price: one step below 0.00. days: exactly 0. delay: exactly 0."
+rule: when-to-order
+made_from:
+  entry: rule:when-to-order
+  digest: sha256:be8ab1d4565e0d30c40f0d736355958fe298344454b0190bbf388d39225706d2
+  test: sha256:321058542171d5b11b39bbfd914d85c19699e2102549c78672d44169027978ee
+at: 2026-01-15T12:00:00Z
+input: { left: 15, per_day: -1, smallest: -1, price: "-0.01", days: 0, delay: 0 }
+expect:
+  state: done
+  output:
+    - ${output.order} == false
+    - ${output.too_late} == false
+    - ${output.pieces} == -1
+    - ${output.costs} == 0.01

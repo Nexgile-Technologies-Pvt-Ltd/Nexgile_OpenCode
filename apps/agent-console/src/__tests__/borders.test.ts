@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { currentRoutesText, ROUTES_FILE } from '../../scripts/api-routes.ts'
 import { startSize } from '../../scripts/size-budget.ts'
 import { API_ROUTES } from '../api/routes.ts'
-import { type AreaOfMe, beginsAtWork, isInNavigation, maySee, PAGES, seesAllRuns } from '../pages/index.ts'
+import { type AreaOfMe, beginsAtWork, isInNavigation, maySee, PAGE_GROUPS, PAGES, seesAllRuns } from '../pages/index.ts'
 
 const SRC = join(import.meta.dir, '..')
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
@@ -52,6 +52,14 @@ test('the document has the two places that the Runtime writes into', () => {
   expect(text).toContain('<base href="/">')
   expect(text).toContain('<meta name="runtime-build" content="">')
   expect(text).not.toMatch(/<script(?![^>]* src=)|<style/)
+})
+
+test('the pages of a group stand together, in the order of the groups', () => {
+  expect(PAGES.map(({ group }) => group).filter((group, at, all) => group !== all[at - 1])).toEqual([...PAGE_GROUPS])
+  const of = (group: string) => PAGES.filter((page) => page.group === group && !page.isByLink).map(({ path }) => path)
+  expect(of('work').slice(0, 3)).toEqual(['overview', 'inbox', 'runs'])
+  expect(of('knowledge')).toEqual(['knowledge-bases', 'files', 'pages', 'memory'])
+  expect(of('setUp').at(-1)).toBe('access')
 })
 
 test('each page has an address of its own, and shows for the roles that may ask for what is on it', async () => {

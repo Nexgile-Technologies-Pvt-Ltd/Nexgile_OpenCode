@@ -1,0 +1,21 @@
+id: in-words
+title: What the second agent has found
+input:
+  type: object
+  properties:
+    not_in_facts: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+    against_facts: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+  required: [not_in_facts, against_facts]
+output:
+  type: object
+  properties:
+    not_in_facts: { type: string }
+    against_facts: { type: string }
+  required: [not_in_facts, against_facts]
+expressions:
+  not_in_facts: join(${input.not_in_facts}, '; ')
+  against_facts: join(${input.against_facts}, '; ')
+state: approved
+source: { kind: document, ref: documents/how-we-write.md, place: Only what is true }
+owner: role:shop-lead
+valid: { from: 2026-01-01, until: null }

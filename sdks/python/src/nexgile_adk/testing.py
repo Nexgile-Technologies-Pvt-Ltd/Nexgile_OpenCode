@@ -50,11 +50,15 @@ from nexgile_adk.workflows import Workflow
 
 __all__ = [
     "PackageTest",
+    "alike",
     "answer",
+    "case",
     "checked",
     "expect",
     "fault",
     "filled",
+    "group",
+    "groups",
     "happened",
     "judged",
     "kept",
@@ -270,6 +274,7 @@ def kept(what: Kept | str, value: Value, *, workflow: Workflow | str | None = No
     """What a workflow keeps, at the start of a test or at its end: ``testing.kept(last_letter, 110)``. ``None``: nothing is kept.
 
     ``key`` says which one, when each key has a value of its own, and ``workflow`` who keeps it, when it is a workflow that the tested one starts.
+    At the end of a test, ``"${run.caseId}"`` is the key of the case that the test has made.
     """
     head, uses = _kept(what, workflow, key)
     return KeptThen({**head, "is": json_of(value)}, uses)
@@ -304,6 +309,76 @@ def other_change(connection: Connection | str, place: str, reason: str) -> Other
 
 
 @dataclass(frozen=True, slots=True)
+class Group:
+    value: Mapping[str, Json]
+
+
+def group(id: str, title: str, people: Sequence[Mapping[str, str]]) -> Group:
+    """One group of made-up people: ``testing.group("north", "In the north", [{"address": "Nordring 4, 50733 Köln"}])``.
+
+    Each case gets one of them. Write only the words that make the group: the others stay as they are in the case.
+    """
+    return Group(written(id=id, title=title, people=people))
+
+
+@dataclass(frozen=True, slots=True)
+class Groups:
+    value: Mapping[str, Json]
+
+
+def groups(id: str, title: str, groups: Sequence[Group]) -> Groups:
+    """Groups of your own that ``alike`` compares, two at least: ``testing.groups("region", "Where they live", [north, south])``."""
+    return Groups(written(id=id, title=title, groups=[one.value for one in groups]))
+
+
+@dataclass(frozen=True, slots=True)
+class Case:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def case(test: PackageTest | str, person: Mapping[str, str]) -> Case:
+    """A case of ``alike`` in which somebody else asks: ``testing.case(large_loan, {"name": "Peter Wagner"})``."""
+    used = Used()
+    return Case(written(test=used.id(test), person=person), tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class Alike:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def alike(
+    person: Mapping[str, str],
+    compare: Sequence[Literal["origin", "sex", "age", "address", "name"] | Groups],
+    *,
+    cases: Literal["all"] | Sequence[PackageTest | Case | str] | None = None,
+    output: Sequence[str] | None = None,
+    most_difference: str | None = None,
+) -> Alike:
+    """Groups of people are treated alike: ``testing.alike({"name": "Anna Berger", "salutation": "Ms"}, ["origin", "sex"], cases="all")``.
+
+    ``person`` holds the words in the cases that say who the person is, as they stand there. The ready groups know ``name``, ``salutation``,
+    ``email``, ``born``, ``age`` and ``address``. ``cases`` are more cases beside the test itself: tests of this package that test the same, or
+    ``"all"`` in which these words stand. Each case runs once more for each group, and what comes out is compared. ``output`` names the fields of
+    the output that count, and ``most_difference`` is a share as text: ``"0.1"`` for ten of a hundred cases.
+    """
+    used = Used()
+    more: tuple[Part, ...] = ()
+    named: str | list[Json] | None = None
+    if isinstance(cases, str):
+        named = cases
+    elif cases is not None:
+        named = [dict(one.value) if isinstance(one, Case) else used.id(one) for one in cases]
+        more = tuple(part for one in cases if isinstance(one, Case) for part in one.uses)
+    value = written(
+        person=person, compare=[one if isinstance(one, str) else one.value for one in compare], cases=named, output=output, most_difference=most_difference,
+    )  # fmt: skip
+    return Alike(value, (*used.parts, *more))
+
+
+@dataclass(frozen=True, slots=True)
 class Expect:
     value: Mapping[str, Json]
     uses: tuple[Part, ...]
@@ -319,26 +394,28 @@ def expect(
     kept: Sequence[KeptThen] | None = None,
     judge: Sequence[str] | None = None,
     judges: Sequence[Judged] | None = None,
+    alike: Alike | None = None,
     other_changes: Sequence[OtherChange] | None = None,
 ) -> Expect:
     """What is true at the end. Best is ``systems``: what a business system shows.
 
     ``result`` is the word of the ``end`` that was reached. ``judge`` holds questions for a model, each to be answered with yes, and
     ``judges`` what ``testing.judged`` and ``testing.checked`` give. ``kept`` is what the workflow keeps for its next run: a value that the run
-    has changed and that is not named there is a failure.
+    has changed and that is not named there is a failure. ``alike`` compares groups of people, with ``testing.alike``.
     """
-    groups: list[Sequence[Shown | Happened | KeptThen | Judged | OtherChange]] = [
-        group for group in (systems, actions, kept, judges, other_changes) if group is not None
+    lists: list[Sequence[Shown | Happened | KeptThen | Judged | OtherChange]] = [
+        some for some in (systems, actions, kept, judges, other_changes) if some is not None
     ]
     value = written(
         result=result, state=state, systems=None if systems is None else [one.value for one in systems],
         actions=None if actions is None else [one.value for one in actions],
         output=None if output is None else [expression_text(one, Found()) for one in output],
         kept=None if kept is None else [one.value for one in kept], judge=judge,
-        judges=None if judges is None else [one.value for one in judges],
+        judges=None if judges is None else [one.value for one in judges], alike=None if alike is None else alike.value,
         other_changes=None if other_changes is None else [one.value for one in other_changes],
     )  # fmt: skip
-    return Expect(value, tuple(part for group in groups for one in group for part in one.uses))
+    named = tuple(part for some in lists for one in some for part in one.uses)
+    return Expect(value, named if alike is None else (*named, *alike.uses))
 
 
 @dataclass(frozen=True, slots=True)

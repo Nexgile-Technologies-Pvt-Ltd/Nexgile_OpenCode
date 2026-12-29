@@ -1,0 +1,17 @@
+id: in-german
+title: A letter in German gets a German answer
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "59.00", status: paid, description: Pullover }]
+input:
+  returnId: r-12
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "59.00"
+  delivered: 2026-11-02
+  arrived: 2026-11-09
+  found: wrong-item
+  letter: Ich hatte Blau bestellt, gekommen ist Rot. Ich möchte mein Geld zurück.
+expect: { result: paid-back, actions: [{ action: pay-back, times: 1, with: { reason: wrong-item } }] }

@@ -1,0 +1,15 @@
+id: contract-pays-7f8ed146b5
+title: "contract-pays: contract part, cause accident"
+description: No row fits, so the output for all other cases is given.
+rule: contract-pays
+made_from:
+  entry: rule:contract-pays
+  digest: sha256:1574f6cc4e43ff214278a8d82896d9b75149d5f65b23368b1d8b38674a8a883b
+  test: sha256:fc576068063341e8d860838cd9a74e2dc6154b76d9c50d9d886636567ea051c3
+at: 2026-01-15T12:00:00Z
+input: { contract: part, cause: accident }
+expect:
+  state: done
+  output:
+    - ${output.pays} == false
+    - ${output.why} == 'The part cover does not pay for an accident.'

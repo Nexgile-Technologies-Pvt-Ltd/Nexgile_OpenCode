@@ -1,12 +1,13 @@
 /**
  * Where Studio's notifications lead (#1580): the page of the release that waits, or that was decided; the agents for which nobody
  * answers (LIB-1); the content rules of the organisation (SAF-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4); and the note that names
- * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the trial that ends soon (HST-1); and the page over all Runtimes (OBS-5). Imported by
+ * somebody (FLW-8); the unit that nobody looks after any more (ORG-3); the trial that ends soon (HST-1); the page over all Runtimes (OBS-5); the entry of the business map whose answer was not right (DAT-6); and what the
+ * organisation gives to others (LIB-4). Imported by
  * `notifications/runtime.ts`, so every alert and inbox row has the link before the area ever loaded.
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
+import { matchStudioRoute, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioGivingPath, studioPath, studioProjectPath, studioTrialPath, studioUnitsPath } from './paths'
 import { placeOf, queryOf } from './release/place'
 
 /** An id that is none leads to the next page above: the project's releases, or Studio. */
@@ -28,10 +29,23 @@ export function studioNoteLink(item: Pick<InboxItem, 'payload'>, org: { slug: st
   return route.page === 'project' ? studioProjectPath(org.slug, route.projectId, 'picture', { note: payloadString(item, 'noteId') }) : studioPath(org.slug)
 }
 
+/** The number or the table in the business map, where the answers stand that were not right. */
+export function studioAnswerLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}/map`)
+  const [kind, id] = [payloadString(item, 'kind'), payloadString(item, 'entryId')]
+  return route.page === 'project' ? studioProjectPath(org.slug, route.projectId, route.view, { entry: kind && id ? `${kind}/${id}` : null }) : studioPath(org.slug)
+}
+
 /** The unit. An id that is none leads to the page with all of them. */
 export function studioUnitLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
   const route = matchStudioRoute(`units/${payloadString(item, 'unitId') ?? ''}`)
   return studioUnitsPath(org.slug, route.page === 'units' ? route.unitId : null)
+}
+
+/** The project here that was made from one that is gone (LIB-4). */
+export function studioProjectLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const route = matchStudioRoute(`projects/${payloadString(item, 'projectId') ?? ''}`)
+  return route.page === 'project' ? studioProjectPath(org.slug, route.projectId) : studioPath(org.slug)
 }
 
 registerNotificationLink('studio.release.', studioReleaseLink)
@@ -41,5 +55,9 @@ registerNotificationLink('studio.access.', studioAccessLink)
 registerNotificationLink('studio.lock.', studioAccessLink)
 registerNotificationLink('studio.note.', studioNoteLink)
 registerNotificationLink('studio.unit.', studioUnitLink)
+registerNotificationLink('studio.answer.', studioAnswerLink)
+registerNotificationLink('studio.given.decided', (_, org) => studioGivingPath(org.slug))
+registerNotificationLink('studio.given.answered', (_, org) => studioGivingPath(org.slug, { part: 'reported' }))
+registerNotificationLink('studio.given.ended', studioProjectLink)
 registerNotificationLink('studio.trial.', (_, org) => studioTrialPath(org.slug))
 registerNotificationLink('studio.all_runtimes.', (_, org) => studioAllRuntimesPath(org.slug))

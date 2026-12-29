@@ -137,7 +137,8 @@ import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
 import { syncFeatureRules } from './feature-rules.ts'
 import { nameForWordsOfNow, wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
-import { configChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
+import { knownDifferences, type KnownDifference } from './source-changes/known-differences.ts'
+import { configChangesShown, frameChangesShown, knownDifferencesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import { keepsSpeakerNames, pathWithoutNames } from './speaker-names.ts'
@@ -832,6 +833,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   }
   // code is shown to people of the project only, as snippets are, and not to those a document was shared with
   const code = role ? await codeOf(tx, rows.flatMap((r) => (r.kind === 'code' ? [r.id] : []))) : new Map<string, RequirementSourceCode>()
+  const differences = !at && code.size > 0 && knownDifferencesShown(tx.orgId) ? await knownDifferences(tx, [...code.keys()]) : new Map<string, KnownDifference>()
   // the stored frames and their pictures too: a role on the project, whatever the reader may do in Figma
   const frames = role ? await framesOf(tx, rows.flatMap((r) => (r.kind === 'frame' ? [r.id] : [])), !at && frameChangesShown(tx.orgId), new Date()) : new Map<string, ShownFrame>()
   // what somebody imported of the customer's database, as the tables themselves: a role on the project
@@ -930,7 +932,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         }
         case 'code': {
           const lines = code.get(r.id)
-          return full(lines ? { code: lines, url: lines.url } : {})
+          return full(lines ? { code: lines, url: lines.url, ...(differences.has(r.id) ? { difference: differences.get(r.id)! } : {}) } : {})
         }
         case 'frame': {
           const shown = frames.get(r.id)
@@ -1358,6 +1360,9 @@ async function confirmSharedSource(tx: OrgTx, sourceId: string, changedAt: Date,
   return said
 }
 
+const knownDifferenceWords = ({ number, state }: KnownDifference): string =>
+  state === 'code_wrong' ? `Difference ${number} says that this code is wrong. Until it is changed, its lines cannot become what the text rests on.` : `Difference ${number} is about these lines. Say there which side is right.`
+
 /** Lines that no push changed, named for words that the rule no longer has: they do what it says now, when those are the words that the person read. */
 function wordsOfNow(row: Pick<SourceRow, 'anchorText'>, { code }: RequirementSource, words: string): 'taken' | 'again' | 'as_it_was' | 'gone' {
   if (row.anchorText !== words) return 'again'
@@ -1392,6 +1397,8 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       // nobody says of words they cannot read that they are still right
       if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')
       if (body.changedAt === undefined && !isCode) throw new ApiError('validation_failed', 'Only lines of code are named for the words of a rule: send changedAt.')
+      // these lines would become what the text rests on, while they are known to say something else
+      if (before!.difference) throw new ApiError('conflict', knownDifferenceWords(before!.difference), { details: { reason: 'known_difference', difference: before!.difference.number, state: before!.difference.state } })
       const changedAt = new Date(body.changedAt ?? at)
       const about = isCode ? (body.words === undefined ? 'code' : 'words') : row.kind === 'frame' || row.kind === 'config_row' || row.kind === 'measurement' || row.kind === 'shared' ? row.kind : row.kind === 'knowledge' ? askedOf(before!) : 'file'
       const words = CONFIRM_WORDS[about]
@@ -1421,6 +1428,18 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
     },
     { userId: actor.userId, name: 'specs.sources.confirm' },
   )
+}
+
+/** A source as somebody may read it who may say whether it still holds: 404 and 403 as for `confirmSource`. */
+export async function sourceToJudge(tx: OrgTx, principal: Principal, documentId: string, sourceId: string): Promise<{ projectId: string; source: RequirementSource }> {
+  const access = await documentActionsOf(tx, principal, documentId)
+  const doc = access ? await readSourceDocument(tx, documentId) : null
+  if (!access || !doc) throw new ApiError('not_found')
+  const reader = readerOf(principal)
+  if (!mayConfirmSources(access) || !(await hasProjectRole(tx, reader, doc.projectId))) throw new ApiError('forbidden')
+  const row = (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null)
+  if (!row) throw await removedBy(tx, documentId, sourceId)
+  return { projectId: doc.projectId, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, [row]))[0]! }
 }
 
 /**

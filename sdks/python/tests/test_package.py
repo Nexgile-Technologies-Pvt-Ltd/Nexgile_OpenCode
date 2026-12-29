@@ -51,6 +51,7 @@ from nexgile_adk import (
     other_agent,
     other_workflow,
     person,
+    planning,
     policy,
     questions,
     read,
@@ -1094,3 +1095,42 @@ def test_steps_with_a_score_say_how_they_are_right() -> None:
     assert ranked["items"] == "${input.lines}"
     assert (improved["score"], improved["good_from"], improved["agent"]) == ({"rule": "points", "field": "points"}, "4", "writer")
     assert "with" not in improved
+
+
+def test_a_step_that_plans_its_own_work() -> None:
+    cost = money("0.05", "EUR")
+
+    def plain(w: Steps) -> None:
+        done = w.plan("offer", "writer", goal="One letter.", at_once=2, max=6, budget=cost, tools=[])
+        w.end("done", when=done.output.rounds > 1)
+
+    written, _ = steps_of(plain)
+    assert (written["kind"], written["agent"], written["goal"], written["tools"], written["at_once"], written["max"]) == (
+        "plan", "writer", "One letter.", [], 2, 6,
+    )  # fmt: skip
+    assert not {"with", "rounds", "worker", "approval", "timeout"} & set(written)
+
+    def whole(w: Steps) -> None:
+        w.plan(
+            "offer", "writer", {"letter": w.input.id}, goal="One letter.", at_once=2, max=6, rounds=1, budget=cost, budget_tokens=500, tools=[a_read()],
+            worker=planning.one_worker(model="small", max_model_calls=3, timeout="2m", budget=cost, budget_tokens=50),
+            approval=planning.looked_at(role("head"), "4h", stand_in=role("boss"), give_up="1d"), timeout="9m", on_failure="continue",
+        )  # fmt: skip
+
+    (written,) = steps_of(whole)
+    assert written["tools"] == ["read:get-order"]
+    assert written["worker"] == {
+        "model": "small", "max_model_calls": 3, "timeout": "2m", "budget": {"money": {"amount": "0.05", "currency": "EUR"}, "tokens": 50},
+    }  # fmt: skip
+    assert written["approval"] == {"to": "role:head", "deadline": "4h", "stand_in": "role:boss", "give_up": "1d"}
+    assert (written["rounds"], written["timeout"], written["on_failure"], written["budget"]["tokens"]) == (1, "9m", "continue", 500)
+
+    def wrong(w: Steps, **more: object) -> None:
+        w.plan("offer", "writer", goal="One letter.", at_once=2, max=6, budget=cost, **cast(dict[str, Any], more))
+
+    assert says(lambda: steps_of(lambda w: wrong(w, worker="small"))).startswith(
+        '`worker` of the step "offer" says what one of them has at most:'
+    )
+    assert says(lambda: steps_of(lambda w: wrong(w, approval=role("head")))).startswith(
+        '`approval` of the step "offer" says who looks at the plan:'
+    )

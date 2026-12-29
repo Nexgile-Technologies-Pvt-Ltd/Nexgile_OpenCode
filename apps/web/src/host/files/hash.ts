@@ -7,6 +7,7 @@
  * The platform's create route takes the hash, the signed PUT is bound to it, and PLT-17's
  * `storage.verify` and the runner's import check it again, so a changed byte on the way is refused.
  */
+import { bytesOf, FileGone } from './file-gone'
 import { createSha256 } from './sha256'
 
 /** How much of the file one step reads. */
@@ -27,12 +28,12 @@ function aborted(signal: AbortSignal | undefined): void {
 /** What is hashed: a Blob (a browser `File`), read through `slice`. */
 export type HashSource = Pick<Blob, 'size' | 'slice'>
 
-/** Lower-case hex SHA-256 of a Blob (a `File`), read one slice at a time (the next while one is hashed). */
+/** Lower-case hex SHA-256 of a Blob (a `File`), read one slice at a time (the next while one is hashed). Throws `FileGone` when it cannot be read any more. */
 export async function hashBlob(blob: HashSource, options: HashOptions = {}): Promise<string> {
   const step = options.sliceBytes ?? HASH_SLICE_BYTES
   const hasher = createSha256()
   const read = (offset: number) => {
-    const reading = blob.slice(offset, Math.min(offset + step, blob.size)).arrayBuffer()
+    const reading = bytesOf(blob.slice(offset, Math.min(offset + step, blob.size)))
     // A read left behind by an abort fails on its own: that is not an error of the page
     reading.catch(() => {})
     return reading
@@ -40,7 +41,7 @@ export async function hashBlob(blob: HashSource, options: HashOptions = {}): Pro
   let next = blob.size > 0 ? read(0) : null
   for (let offset = 0; offset < blob.size; offset += step) {
     aborted(options.signal)
-    const bytes = new Uint8Array(await next!)
+    const bytes = await next!
     const end = Math.min(offset + step, blob.size)
     next = end < blob.size ? read(end) : null
     hasher.update(bytes)
@@ -59,7 +60,7 @@ export interface HashRequest {
 export type HashReply =
   | { type: 'progress'; done: number; total: number }
   | { type: 'done'; sha256: string }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; gone?: boolean }
 
 /** A worker as `hashInWorker` uses it (a test passes its own). */
 export interface HashWorker {
@@ -111,7 +112,7 @@ export function hashInWorker(file: HashSource, options: HashOptions & { worker?:
         return
       }
       if (reply.type === 'done') finish(() => resolve(reply.sha256))
-      else finish(() => reject(new Error(reply.message || 'The file could not be read')))
+      else finish(() => reject(reply.gone ? new FileGone() : new Error(reply.message || 'The file could not be read')))
     }
     running.onerror = () => finish(() => reject(new Error('The file could not be read')))
     // A `File` is sent as a handle; the worker reads it

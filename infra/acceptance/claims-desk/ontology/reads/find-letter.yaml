@@ -1,0 +1,27 @@
+id: find-letter
+title: Look whether a letter is in the archive
+description: By the digest of its bytes, so nobody mistakes another letter with the same name for it.
+object: document
+connection: archive
+call: { method: GET, path: /files, query: { folder: Claims, sha256: "${input.letter.sha256}" } }
+input:
+  type: object
+  properties:
+    letter: { type: string, title: The letter, format: file }
+  required: [letter]
+output:
+  type: object
+  properties:
+    files:
+      type: array
+      items:
+        type: object
+        properties:
+          id: { type: string }
+          name: { type: string }
+        required: [id, name]
+  required: [files]
+state: approved
+source: { kind: service, ref: archive, place: "GET /files" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

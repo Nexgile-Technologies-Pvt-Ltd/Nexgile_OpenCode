@@ -1,0 +1,30 @@
+id: how-fast
+title: How fast does somebody go there?
+input:
+  type: object
+  properties:
+    what: { type: string, enum: [road, lamp, traffic-light, tree, cover, rubbish, furniture, other] }
+    could_hurt: { type: boolean }
+  required: [what, could_hurt]
+output:
+  type: object
+  properties:
+    urgency: { type: string, enum: ["1", "2", "3"] }
+    how_fast: { type: string }
+    call: { type: boolean }
+  required: [urgency, how_fast, call]
+table:
+  fits: first
+  rows:
+    - { id: could-hurt, when: { could_hurt: true }, then: { urgency: "1", how_fast: today within 2 hours, call: true } }
+    - { id: cover, when: { what: cover }, then: { urgency: "1", how_fast: today within 2 hours, call: true } }
+    - { id: road, when: { what: [road, traffic-light, tree] }, then: { urgency: "2", how_fast: within 3 days, call: false } }
+  otherwise: { urgency: "3", how_fast: within 2 weeks, call: false }
+state: approved
+source:
+  kind: document
+  ref: documents/damage-in-the-street.md
+  place: How fast
+  quote: Traffic lights and holes in a road are repaired within 3 days.
+owner: role:workshop-lead
+valid: { from: 2026-01-01, until: null }

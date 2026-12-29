@@ -11,22 +11,22 @@ const about = (more: Partial<Parameters<typeof liveDraft>[0]> = {}) => ({ title:
 describe('the message', () => {
   test('something was broken: what they told us, that it is fixed, since when and in which version', () => {
     expect(liveDraft(about())).toEqual({
-      subject: 'Fixed: The basket is empty after a reload',
-      words: 'You told us about this: The basket is empty after a reload.\n\nIt is fixed since 12 January, with version 4.12. Thank you for telling us.',
+      subject: 'Fixed: “The basket is empty after a reload”',
+      words: 'You told us about this: “The basket is empty after a reload”.\n\nIt is fixed since 12 January, with version 4.12. Thank you for telling us.',
     });
   });
 
   test('something was missing: it is there', () => {
     expect(liveDraft(about({ kind: 'wish', title: 'Pay with a voucher.', version: null }))).toEqual({
-      subject: 'It is there: Pay with a voucher',
-      words: 'You asked us for this: Pay with a voucher.\n\nIt is there since 12 January. Thank you for telling us.',
+      subject: 'It is there: “Pay with a voucher”',
+      words: 'You asked us for this: “Pay with a voucher”.\n\nIt is there since 12 January. Thank you for telling us.',
     });
   });
 
   test('not known which of the two: words that are right for both', () => {
     expect(liveDraft(about({ kind: null, title: 'Prices change on the last page' }))).toEqual({
-      subject: 'Solved: Prices change on the last page',
-      words: 'You wrote to us about this: Prices change on the last page.\n\nIt is solved since 12 January, with version 4.12. Thank you for telling us.',
+      subject: 'Solved: “Prices change on the last page”',
+      words: 'You wrote to us about this: “Prices change on the last page”.\n\nIt is solved since 12 January, with version 4.12. Thank you for telling us.',
     });
   });
 
@@ -63,13 +63,13 @@ describe('the message', () => {
   test('a very long title is cut, in the subject and in the words, never through a character', () => {
     const draft = liveDraft(about({ title: '😀 basket '.repeat(60) }));
     expect([...draft.subject].length).toBeLessThanOrEqual(LIVE_MESSAGE_LIMITS.subjectChars);
-    expect(draft.subject).toEndWith('…');
+    expect(draft.subject).toEndWith('…”');
     expect([...draft.words].length).toBeLessThan(400);
     expect(`${draft.subject}${draft.words}`.isWellFormed()).toBe(true);
   });
 
   test('line breaks and characters that nobody sees are taken out of a title', () => {
-    expect(liveDraft(about({ title: 'The basket\n\tis \u202eempty\u200b' })).subject).toBe('Fixed: The basket is empty');
+    expect(liveDraft(about({ title: 'The basket\n\tis \u202eempty\u200b' })).subject).toBe('Fixed: “The basket is empty”');
   });
 });
 

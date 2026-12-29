@@ -810,12 +810,15 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
   creator, for a new one.
 - If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** ("Paused:
   its person lost access") and its creator, the run-as person and the project's Admins and Owners are told. It runs
-  again as soon as another member takes it over: open it, choose yourself under **Runs as** and save, or choose another
+  again as soon as another member takes it over: open it, choose yourself under **Run as** and save, or choose another
   member, who then presses **Take over** (only the member who was asked has that button). The Automations page tells
   that member so in a card above its numbers, and everybody else in the automation's row ("Waits for …"). **Turn on** is refused until
   then ("Ask a member to take it over first"), except when the person has access again. **Pass on** asks one person to
   take over everything somebody looked after, their automations among it ([handover.md](handover.md)); these stay
   paused until that person presses **Take over**.
+- Whoever takes over agrees to what they read. If somebody changed the automation since the page was opened, **Take
+  over** changes nothing, shows it as it is now, and asks to press again (`POST …/run-as/accept` with `seen`, the
+  `updatedAt` that was read; 409 `version_conflict` when it is another).
 - Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
   succeeds starts the count again, and **Turn on** ends the pause.
 

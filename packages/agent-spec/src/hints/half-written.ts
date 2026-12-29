@@ -114,6 +114,9 @@ function stepOf(value: Fields, name: string): Step {
       step.max = typeof value.max === 'number' ? value.max : PACKAGE_LIMITS.candidates
       break
     }
+    case 'plan':
+      if (Array.isArray(value.tools)) step.tools = texts(value.tools)
+      break
     case 'workflow': {
       // one of another package: its shapes stand in the step itself
       const { input: takes, output: gives } = fieldsOf(value.expects)

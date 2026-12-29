@@ -175,6 +175,35 @@ describe.skipIf(fixture.isMissing)('a list of rows of one line', () => {
     })
   }, 60_000)
 
+  test('a row that is deleted after a question in a dialog: the row that took its place has the focus at once', async () => {
+    await open(async (page) => {
+      await page.goto(`${page.url()}?asks`)
+      await page.addStyleTag({ content: STYLES })
+      await page.locator('[data-row="r1"]').waitFor()
+      const remove = async (id: string, how: 'button' | 'right button') => {
+        if (how === 'button') await page.locator(`[data-row="${id}"] [data-row-menu]`).click()
+        else await page.locator(`[data-row="${id}"]`).click({ button: 'right' })
+        await entry(page, 'delete').click()
+        await page.locator('dialog').waitFor()
+        // where the focus is in the moment the row goes
+        const next = page.evaluate((gone) => new Promise<string>((resolve) => new MutationObserver(() => {
+          if (document.querySelector(`[data-row="${gone}"]`)) return
+          setTimeout(() => resolve((document.activeElement as HTMLElement).closest<HTMLElement>('[data-row]')?.dataset.row ?? document.activeElement!.tagName), 50)
+        }).observe(document.body, { childList: true, subtree: true })), id)
+        await page.locator('dialog').getByRole('button', { name: 'Delete' }).click()
+        return next
+      }
+      expect(await remove('r2', 'button')).toBe('r3')
+      expect(await remove('r6', 'right button')).toBe('r5')
+      // whoever says no is back at the menu of the row
+      await page.locator('[data-row="r4"] [data-row-menu]').click()
+      await entry(page, 'delete').click()
+      await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click()
+      await focusIs(page, 'r4 menu')
+      expect((await state(page)).calls).toEqual(['delete r2', 'delete r6'])
+    })
+  }, 60_000)
+
   test('of 2,000 rows it draws those in view; the end, a place far down and the way back all have their rows', async () => {
     await open(async (page) => {
       const drawn = () => page.locator('[data-row]').count()

@@ -40,6 +40,7 @@ from nexgile_adk import (
     model,
     money,
     person,
+    planning,
     policy,
     proposals,
     questions,
@@ -307,6 +308,16 @@ by_function = action(
 
 letter = template("everything.docx", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.docx"))
 
+how_we_write = skill(
+    "how-we-write",
+    "How we write to customers. Read it before you write to one.",
+    "# How we write\n\nShort sentences. The answer comes first, and then the reason.\n",
+)
+our_products = skill(
+    "our-products",
+    "What our products are called.",
+    '# Our products\n\nA "Kit" is a box with parts, and a "Set" is one that is put together.\n',
+)
 helper = agent(
     "helper",
     description="Looks and acts.",
@@ -317,6 +328,7 @@ helper = agent(
     tools=[one_order, close_order, may_close],
     knows=[order, may_close],
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
+    always_read=[how_we_write, our_products],
     memory=memory(
         "How the order is packed.",
         about="orderId",
@@ -513,7 +525,13 @@ def everything(w: Steps) -> Mapping[str, Value]:
         score=scoring.by_rule(may_close, lambda c: {"country": c.output.text}, field="who"), good_from="4.5", at_once=2, max=6, without_gain=2,
         budget=money("1.00", "EUR"), budget_tokens=200_000, timeout="10m", on_failure="stop",
     )  # fmt: skip
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[better], when=True, on_failure="stop")
+    shared = w.plan(
+        "shared", helper, {"orderId": "a"}, description="Then.", after=[better], when=True, goal="Look at it.", tools=[one_order], at_once=2, max=6, rounds=2,
+        worker=planning.one_worker(model="main", max_model_calls=5, timeout="2m", budget=money("0.10", "EUR"), budget_tokens=50_000),
+        approval=planning.looked_at(LEAD, "2h", stand_in=HEAD, give_up="3h"), budget=money("1.00", "EUR"), budget_tokens=200_000, timeout="10m",
+        on_failure="stop",
+    )  # fmt: skip
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[shared], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")

@@ -16,16 +16,17 @@ import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { TEST_RUN_STATUSES, TEST_SYSTEMS, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction, type TestSystem } from '@nexgile/platform-client'
+import { TEST_RUN_STATUSES, TEST_SYSTEMS, type SkippedTestCase, type SpecProjectDetail, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction, type TestSystem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { useNow } from '../../shell/use-now'
+import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -37,6 +38,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { testRunPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { roleThatCounts, seesLess } from '../permissions'
+import { useProjectMembers } from '../project-people'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { isTestEvent, readAsLong, testsRights, type TestsRights } from './model'
@@ -175,6 +177,7 @@ export function TestRunsView(props: TestRunsViewProps) {
         </div>
       )}
       <Filters filters={filters} people={props.people} systems={props.systems} onFilters={props.onFilters} before={nav} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />
+      <FoundSaid isFiltered={hasRunFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.runs.total', { count: list.total }) : t('specs.tests.runs.noMatch')} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={3} label={t('specs.tests.runs.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
@@ -240,14 +243,12 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const [filters, setFilters] = useInAddress(runFiltersOf, runFiltersSearch)
   const [list, setList] = useState<RunsList>(EMPTY_LIST)
   const [creating, setCreating] = useState(false)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const read = useRef(0)
   const systemsOn = useFlag('specs.rule_tests', org.orgId)
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
+  const members = useProjectMembers(client, org.orgId, project.id)
   const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
-  const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const people = useMemo(() => members.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members])
   const rights = testsRights(list.allowed)
 
   const load = useCallback(
@@ -265,7 +266,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
         setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
       }
     },
-    [client, org.orgId, project.id],
+    [client, org.orgId, project.id, setNow],
   )
 
   useEffect(() => {

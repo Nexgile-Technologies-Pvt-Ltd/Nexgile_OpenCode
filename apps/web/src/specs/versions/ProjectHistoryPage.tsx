@@ -73,6 +73,8 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const [namesFailed, setNamesFailed] = useState(false)
   const [namesRound, setNamesRound] = useState(0)
   const [people, setPeople] = useState<ReadonlyMap<string, string>>(new Map())
+  /** The documents and the people are read, or could not be. */
+  const [isNamed, setNamed] = useState({ documents: false, people: false })
   const { session } = useSession()
   const me = session?.user.id ?? null
   const search = useShellSearch()
@@ -87,12 +89,13 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     const params = { orgId: org.orgId, projectId: project.id }
     const missing = (error: unknown) => live && specsProblem(error).retryable && setNamesFailed(true)
     setNamesFailed(false)
-    void Promise.allSettled(PROJECT_DOC_QUERIES.map((query) => client.call('specs.projectDocs.list', { params, query }))).then((lists) => {
+    const documents = Promise.allSettled(PROJECT_DOC_QUERIES.map((query) => client.call('specs.projectDocs.list', { params, query }))).then((lists) => {
       if (!live) return
       setProjectDocs(lists.flatMap((list) => (list.status === 'fulfilled' ? list.value.items : [])))
       for (const list of lists) if (list.status === 'rejected') missing(list.reason)
     })
-    client.call('specs.contracts.ofProject', { params }).then((list) => live && setContracts(list.items), missing)
+    const agreed = client.call('specs.contracts.ofProject', { params }).then((list) => live && setContracts(list.items), missing)
+    void Promise.all([documents, agreed]).then(() => live && setNamed((now) => ({ ...now, documents: true })))
     return () => {
       live = false
     }
@@ -104,7 +107,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
       if (!live) return
       setMembers(list.items)
       setPeople(new Map(peopleOf(list).flatMap(({ userId, displayName }) => (displayName ? [[userId, displayName]] : []))))
-    }, () => undefined)
+    }, () => undefined).then(() => live && setNamed((now) => ({ ...now, people: true })))
     return () => {
       live = false
     }
@@ -283,7 +286,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
             {fields}
           </fieldset>
         )}
-        {shows === 'all' && <EverythingDone client={client} orgId={org.orgId} projectId={project.id} filters={done} lookup={lookup} at={at} />}
+        {shows === 'all' && <EverythingDone client={client} orgId={org.orgId} projectId={project.id} filters={done} lookup={lookup} at={at} isNamed={isNamed.documents && isNamed.people && specs.status !== 'loading'} />}
         {shows === 'versions' && page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
         {shows === 'versions' && page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
         {shows === 'versions' && page.status === 'ready' && groups.length === 0 && <ProjectEmpty icon={History} data-history-empty=""><p className="text-label-sm text-muted-foreground">{t('specs.versions.timeline.empty')}</p></ProjectEmpty>}

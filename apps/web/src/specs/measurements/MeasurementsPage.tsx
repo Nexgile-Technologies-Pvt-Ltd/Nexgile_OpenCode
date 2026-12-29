@@ -28,6 +28,7 @@ import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featuresPath, placeHref, sourcesToCheckPath, specPath } from '../paths'
 import { SYSTEM_KEYS } from '../quality/labels'
+import { spreadsheetOf } from '../spreadsheet'
 import { askAboutMeasurements, useMeasurementsAgent } from './ask-agent'
 import { ImportDialog, TargetsDialog } from './dialogs'
 import { canHaveTarget, measurementsProblem, openPlaces, periodWords, valueWords } from './model'
@@ -242,7 +243,7 @@ function MeasurementsOf({ org, project, client }: { org: CurrentOrg; project: Sp
           <>
             {!value.enabled && <Notice tone="info">{t('specs.measurements.off')}</Notice>}
             <MeasurementList value={value} at={at} />
-            {value.enabled && value.mayEdit && <WhatToMeasure system={system} onSystem={setSystem} onTemplate={(s) => saveBlobAs(new Blob([measurementTemplate(s)], { type: 'text/csv' }), 'measurements.csv')} />}
+            {value.enabled && value.mayEdit && <WhatToMeasure system={system} onSystem={setSystem} onTemplate={(s) => saveBlobAs(new Blob([spreadsheetOf(measurementTemplate(s))], { type: 'text/csv' }), 'measurements.csv')} />}
             <ImportList imports={value.imports} total={value.importsInAll} mayEdit={value.mayEdit} onDelete={(one) => setDialog({ kind: 'delete', one })} />
           </>
         )}

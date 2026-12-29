@@ -6,7 +6,7 @@
 import { useCallback, useDeferredValue, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Store } from 'lucide-react'
-import { summariesOfReady } from '@nexgile/agent-spec/app-store'
+import { searchWords, summariesOfReady } from '@nexgile/agent-spec/app-store'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, roleAllows, STUDIO_STORE_AREAS, type StudioStoreEntry } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
@@ -21,12 +21,14 @@ import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { FIELD } from '../ontology/parts'
 import { studioPath } from '../paths'
 import { UnitMark } from '../units/parts'
 import { useWhileOn } from '../while-on'
+import { AllProjects } from './AllProjects'
 import { AreaMark, SmallFlow, StateMark } from './parts'
 import { findIn, ownShelves, pathOf, readyOnShelf, wantedOf, wantedPath, type OnShelf, type Wanted } from './shelf'
 import { AREAS, holdsWords, personWords } from './store-words'
@@ -174,15 +176,17 @@ function OpenStore({ client }: { client: StudioClient }) {
   const read = useCallback((signal: AbortSignal) => client.call('studio.store.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
   const own = useRead(read)
   const { value: summaries } = useRead(summariesOfReady)
-  const ready = useMemo(() => readyOnShelf(summaries), [summaries])
+  const { value: words } = useRead(searchWords)
+  // One list with the projects for each industry too (LIB-4)
+  const isAll = useGap('lib', org.orgId)
+  const ready = useMemo(() => readyOnShelf(summaries, isAll), [summaries, isAll])
   const off = useWhileOn(own.error, org.orgId)
   if (off) return off
-  return (
-    <StoreView
-      entries={own.value?.entries ?? null} error={own.error} onRetry={own.again} ready={ready} wanted={wanted} orgSlug={org.slug} isPersonal={org.personal === true}
-      onWanted={(next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true })} mayPutIn={roleAllows(org.role, 'studio.project.create')} mayApprove={memberAllows(org, 'studio.store.approve')}
-    />
-  )
+  const view: StoreViewProps = {
+    entries: own.value?.entries ?? null, error: own.error, onRetry: own.again, ready, wanted, orgSlug: org.slug, isPersonal: org.personal === true,
+    onWanted: (next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true }), mayPutIn: roleAllows(org.role, 'studio.project.create'), mayApprove: memberAllows(org, 'studio.store.approve'),
+  }
+  return isAll ? <AllProjects {...view} client={client} words={words} /> : <StoreView {...view} />
 }
 
 /** Another organisation starts anew: nothing of the one before shows. */

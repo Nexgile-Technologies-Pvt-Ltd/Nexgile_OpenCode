@@ -52,6 +52,7 @@ const card = (page: Page) => page.locator('[data-change-card]')
 const at = (page: Page, state: string) => page.locator(`[data-new-change="${state}"]`)
 const way = (page: Page, name: 'write' | 'code' | 'documents') => page.locator('[data-empty-ways]').getByRole('button', { name: w(`ways.${name}`) })
 const pageOf = (team: SpecsTeam, key: string) => `${stack.web}/o/${team.orgSlug}/specs/${key}/new`
+const requirementsOf = (team: SpecsTeam, key: string) => `${stack.web}/o/${team.orgSlug}/specs/${key}/requirements`
 const chatIn = (page: Page) => new URL(page.url()).searchParams.get('chat')
 const dropped = (page: Page, files: ReadonlyArray<{ name: string; mimeType: string; buffer: Buffer }>) =>
   field(page).evaluate((box, given) => {
@@ -127,8 +128,13 @@ test('without an AI key: nothing is asked before the idea, the words stay until 
   await page.emulateMedia({ colorScheme: null })
 
   // elsewhere and back, a reload, a second tab; somebody else sees none of it
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items`, page.locator('#main h1, #main h2').first())
-  await openShown(page, team, pageOf(team, 'SHOP'), field(page))
+  const nothingYet = page.locator('[data-place-empty="specs"]')
+  await openShown(page, team, requirementsOf(team, 'SHOP'), nothingYet)
+  await expect(nothingYet).toContainText(en('specs.help.empty.requirements.begun.heading'))
+  await expect(nothingYet).toContainText(IDEA.slice(0, 80))
+  await expect(nothingYet).not.toContainText(en('specs.help.empty.requirements.draft'))
+  await expectNoSeriousViolations(page)
+  await nothingYet.locator('[data-begun-change]').click()
   await expect(field(page)).toHaveValue(IDEA)
   await reloadShown(page, team, field(page))
   await expect(field(page)).toHaveValue(IDEA)
@@ -343,10 +349,13 @@ test('the card: nothing is made before the person agrees, what they change count
     await expect(page.locator('[data-change-words]')).toHaveText(IDEA)
     await expect(page.getByText(w('sentence.card'))).toBeVisible()
     expect(await specsOf(team, project.id)).toEqual([])
-    // elsewhere and back (QAL-1): the proposal still waits, at its own address
-    await page.goto(specsPaths.project(team.orgSlug, 'SHOP'))
-    await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })
-    await openShown(page, team, pageOf(team, 'SHOP'), card(page))
+    // elsewhere and back (QAL-1): Requirements offers to go on, and the proposal still waits, at its own address
+    const begun = page.locator('[data-begun-says]')
+    await openShown(page, team, requirementsOf(team, 'SHOP'), begun)
+    await expect(begun).toContainText(IDEA.slice(0, 80))
+    await expectNoSeriousViolations(page)
+    await begun.locator('[data-begun-change]').click()
+    await expect(card(page)).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('[data-change-words]')).toHaveText(IDEA)
     expect(chatIn(page)).toBe(chat)
     // another change in mind: an empty field, and the browser's way back to the proposal
@@ -354,6 +363,11 @@ test('the card: nothing is made before the person agrees, what they change count
     await expect(field(page)).toHaveValue('')
     await expect(field(page)).toBeFocused()
     expect(chatIn(page)).toBeNull()
+    // nothing is begun now
+    const beside = await page.context().newPage()
+    await openShown(beside, team, requirementsOf(team, 'SHOP'), beside.getByRole('treegrid', { name: en('specs.contents.label') }))
+    await expect(beside.locator('[data-begun-change]')).toHaveCount(0)
+    await beside.close()
     await page.goBack()
     await expect(card(page)).toBeVisible({ timeout: 30_000 })
     // the proposal of the last visit is slow to come, and the person writes already: it does not come in the middle of their words

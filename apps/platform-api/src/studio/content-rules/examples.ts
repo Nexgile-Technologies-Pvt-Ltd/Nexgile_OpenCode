@@ -141,9 +141,11 @@ export async function beginWith(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, n
   const open = await openVersion(tx)
   const from = open ?? (await newestSigned(tx))
   const before = from ? await rulesOf(env, tx, from) : {}
-  const rules = addRules(before, beginning.rules)
+  const { sets, ...own } = before
+  const beside = sets && { sets }
+  const rules = { ...addRules(own, beginning.rules), ...beside }
   // `save` says when somebody was faster, or when the version waits for a second person
-  if (JSON.stringify(addRules(before, {})) !== JSON.stringify(rules)) await save(env, tx, actor, { ...seen, rules })
+  if (JSON.stringify({ ...addRules(own, {}), ...beside }) !== JSON.stringify(rules)) await save(env, tx, actor, { ...seen, rules })
 
   const taken = new Set(kept.flatMap(({ row }) => (row.beginning === beginning.id ? [row.beginningNumber] : [])))
   const added = beginning.examples.flatMap((example, i) => (taken.has(i + 1) || kept.some((one) => isAbout(one.example, example)) ? [] : [{ example, number: i + 1, chars: example.text.length }]))

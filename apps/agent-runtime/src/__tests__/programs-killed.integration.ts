@@ -11,7 +11,11 @@ import { activate } from './orders.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 import { calls, type CallingWorld, callingWorld, FOLLOWS, STARTS, WORKFLOWS } from './programs-world.ts'
 
-setDefaultTimeout(240_000)
+/** So many runs begin. `PROGRAMS_RUNS=2000` makes 10,000 events, which takes about ten minutes. */
+const RUNS = Number(process.env.PROGRAMS_RUNS ?? 200)
+const FALLS = Math.max(55, Math.round(RUNS / 10))
+
+setDefaultTimeout(240_000 + (RUNS - 200) * 400)
 
 let w: CallingWorld
 let line: Proxy
@@ -95,15 +99,19 @@ async function untilAll(what: string, missing: () => unknown[], withinMs = 90_00
   for (const last = Date.now() + withinMs; missing().length > 0; await Bun.sleep(100)) if (Date.now() > last) throw new Error(`${what}: ${JSON.stringify(missing().slice(0, 3))} of ${missing().length}`)
 }
 
-test('three programs are killed more than 50 times while 200 runs begin, wait and end: each event is in the stream once, and each call arrives', async () => {
+test(`three programs are killed more than 50 times while ${RUNS} runs begin, wait and end: each event is in the stream once, and each call arrives`, async () => {
+  // whoever is called has a bad day too: it breaks at every ninth call that is new to it
+  const known = new Set<string>()
+  const refused = new Set<string>()
+  w.receiver.says = ({ id }) => (known.has(id) || known.add(id).size % 9 !== 0 ? 200 : (refused.add(id), 500))
   const follows = [new EventReader(anyone, shop, FOLLOWS), new EventReader(anyone, shop, `${FOLLOWS}?events=run.waits,run.done,run.failed`)]
-  const { result, falls } = await whileFalling(3, 55, async () => {
+  const { result, falls } = await whileFalling(3, FALLS, async () => {
     for (const one of follows) void one.stay()
     await untilAll('they follow', () => follows.filter(({ last }) => last === null))
-    return await Promise.all(Array.from({ length: 200 }, (_, n) => oneRun(n)))
+    return await Promise.all(Array.from({ length: RUNS }, (_, n) => oneRun(n)))
   })
   async function oneRun(n: number) {
-    await Bun.sleep(Math.random() * 45_000)
+    await Bun.sleep(Math.random() * Math.max(45_000, RUNS * 90))
     const waits = n % 4 === 0
     const { runId } = await ask(shop, 'POST', STARTS(waits ? 'asks' : 'returns'), { input: { order: `K-${n}` }, ...(n % 10 === 0 && { webhook: { address: w.receiver.address(`run-${n}`) } }) })
     const own = n % 5 === 0 ? new EventReader(anyone, shop, `/api/v1/areas/finance/runs/${runId}/events`) : null
@@ -130,7 +138,7 @@ test('three programs are killed more than 50 times while 200 runs begin, wait an
     expect(numbers.get(runId)).toEqual(countTo(wanted(waits)))
     if (own) expect([own.status, own.events.map(({ id }) => Number(id))]).toEqual([204, countTo(wanted(waits))])
   }
-  expect(few!.events.length).toBe(200 + 50)
+  expect([all!.events.length, few!.events.length]).toEqual([RUNS * 5, RUNS * 1.25])
   // each call at least once, a second time with the same number, and those of a run in their order
   const got = (path: string, run: string) => w.receiver.got.filter((one) => one.path === path && one.body.data.run === run)
   const wants = result.flatMap(({ n, runId, waits }) => ['/area', ...(n % 10 === 0 ? [`/run-${n}`] : [])].flatMap((path) => [...(waits ? ['run.waits'] : []), 'run.done'].map((type) => ({ path, runId, type }))))
@@ -140,9 +148,13 @@ test('three programs are killed more than 50 times while 200 runs begin, wait an
     expect(first.map(({ body }) => body.type)).toEqual(wants.filter((one) => one.path === path && one.runId === runId).map(({ type }) => type))
   }
   expect(new Set(w.receiver.got.map(({ id }) => id)).size).toBe(wants.length)
+  await untilAll('what was refused', () => [...refused].filter((id) => w.receiver.got.filter((one) => one.id === id).length < 2))
+  expect(refused.size).toBe(Math.floor(wants.length / 9))
+  const again = w.receiver.got.length - wants.length
+  w.receiver.says = 200
   for (const one of follows) one.close()
   for (const program of running) await end(program, 'SIGTERM')
-  console.log(`${falls} falls, ${w.receiver.got.length - wants.length} of ${wants.length} calls came twice, the stream was opened ${all!.times} times`)
+  console.log(`${all!.events.length} events, ${falls} falls, ${wants.length} calls, ${refused.size} refused, ${again} again with the same number, the stream was opened ${all!.times} times`)
 })
 
 test('the database is away for 30 seconds: the streams stay open, and afterwards everything is there once', async () => {

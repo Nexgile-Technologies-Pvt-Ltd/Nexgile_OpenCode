@@ -296,7 +296,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
       if (next) openedFrom.current = null
       setOpen(next)
     }}>
-      <Menu.Trigger ref={button} aria-haspopup={hasSearch ? 'dialog' : undefined} className={className} aria-label={words} title={words} {...data}>
+      <Menu.Trigger ref={button} aria-haspopup={hasSearch ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data}>
         {goesOn ? <RingAround><Ellipsis className="size-4" /></RingAround> : <Ellipsis aria-hidden="true" />}
       </Menu.Trigger>
       <Menu.Portal>

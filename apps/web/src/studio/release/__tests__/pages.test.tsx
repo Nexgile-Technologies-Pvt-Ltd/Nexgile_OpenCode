@@ -33,7 +33,7 @@ const { fetch } = fakeFetch(() => errorAnswer(500, 'internal'))
 const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
 const shared = {
   client, params: { orgId: IDS.acme, projectId: IDS.created }, orgSlug: 'acme', isPersonal: false, heading: { current: null }, hrefOf: (to: Partial<ReleasesPlace>) => `/releases?${new URLSearchParams(Object.entries(to) as [string, string][])}`,
-  onMove: () => {}, onArrived: () => {}, onSay: () => {}, onChanged: () => {},
+  onMove: () => {}, onArrived: () => {}, onSay: () => {}, onChanged: () => {}, onAsked: () => {},
 }
 const contains = (shown: string, parts: readonly string[]) => {
   for (const part of parts) expect(words(shown), part).toContain(part)
@@ -138,6 +138,17 @@ describe('the next release', () => {
   test('a missing key alone does not stop the request', () => {
     expect(show({ needs: needs({ key: {} }) })).toContain('data-ask-form="real"')
   })
+  test('the files are released already, and their tests ran again since then: the way to sign them again', () => {
+    const shown = show({ needs: needs({ number: { ok: false, message: '', problem: 'taken', again: IDS.beta } }) })
+    contains(shown, ['has these files already, and its tests ran again since then. Sign it again with their report, or write a higher number', 'Open the release and sign it again', 'Open agent-package.yaml'])
+    expect(shown).toMatch(new RegExp(`href="/releases\\?release=${IDS.beta}"[^>]*data-need-link="again"`))
+    expect(show({ needs: needs({ number: { ok: false, message: '', problem: 'taken' } }) })).not.toContain('data-need-link="again"')
+    // without newer tests nobody reads that the files are others
+    const same = show({ needs: needs({ number: { ok: false, message: '', problem: 'taken', same: true } }) })
+    contains(same, ['Release 1.4.0 has exactly these files already. For a new release, change something first and write a higher number into agent-package.yaml.'])
+    expect(same).not.toContain('with other files')
+    expect(same).not.toContain('data-need-link="again"')
+  })
   test('other numbers and words of the conditions', () => {
     contains(show({ needs: needs({ number: { problem: 'draft' }, tests: { reasons: [] } }), package: { name: 'refund', version: '1.4.0-draft.2+b1' }, before: null }), ['The number 1.4.0-draft.2+b1 is a draft. Write 1.4.0 into agent-package.yaml', 'There is no test report for these files yet.'])
     contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project', 'The package has no name or no number yet.', 'There is no report for these files yet.'])
@@ -206,6 +217,11 @@ describe('the next release', () => {
     expect(old).toContain('data-ask-form="real"')
     contains(old, ['Out of date', 'Somebody changed the project after this request', 'Open the old request'])
   })
+  test('a request to sign something again stands beside the next release, and does not take its form away', () => {
+    const shown = show({ open: [release({ id: IDS.user, againOf: IDS.beta })] })
+    contains(shown, ['Same files, newer tests', 'Open and decide'])
+    expect(shown).toContain('data-ask-form="real"')
+  })
   test('all releases with what happened to each last', () => {
     const list = { releases: [release({ state: 'published', reviewed: said(OLIVIA), published: PUBLISHED }), release({ id: IDS.user, state: 'taken_back', version: '1.3.0', published: PUBLISHED, takenBack: said(null) })], next: IDS.user }
     const shown = show({}, { list })
@@ -233,6 +249,23 @@ describe('the test report', () => {
     // one agent cannot do it, or nobody tried: the rule says why, and there are no numbers
     expect(show(report({ oneAgent: { ...oneAgent, outcome: 'not_possible', numbers: null } }))).not.toContain('data-team-and-one')
     expect(show()).not.toContain('data-team-and-one')
+  })
+  test('of groups of people: what came out for each group, what is too different, in which cases, and why nobody can say it', () => {
+    const one = {
+      testId: 'same', testTitle: 'The same for <b>all</b>', title: 'Women and men', groups: ['Women', '<i>Men</i>'], verdict: 'different' as const, message: '"Women and men" makes a difference.', most: 0.1, cases: 200, leftOut: 3, needed: 200,
+      results: [{ what: 'the run ended with "declined"', isShare: true, of: [0.624, 0.31], isTooLarge: true }, { what: '"up_to"', isShare: false, of: [1_250.5, 1_300], isTooLarge: false }],
+      uneven: 63, unevenCases: [{ caseId: 'small', caseTitle: 'A small income', got: ['the run ended with "declined"', 'the run ended with "approved"'] }],
+    }
+    const shown = show(report({ compared: [one, { ...one, title: 'How old they are', verdict: 'too_few', message: 'Nobody can say it.', cases: 3, leftOut: 0, results: [], uneven: 0, unevenCases: [] }, { ...one, title: 'Where a name comes from', verdict: 'alike', message: null, cases: 1, leftOut: 1, uneven: 1 }], counts: { cases: 5, must: 1, locked: 1, runs: 5 } }))
+    contains(shown, [
+      'Are groups of people treated alike?', 'Women and men: not treated alike', '“The same for <b>all</b>”: 200 cases ran for every group. A difference of 10% is allowed.', '3 cases could not run for each of them and are left out.',
+      'The run ended with "declined" Too different', 'A small income Women: the run ended with "declined" <i>Men</i>: the run ended with "approved"', '63 cases in which not every group got the same', 'There are more of them. The file of the report names the first 50.',
+      'How old they are: too few cases to say anything', 'Nobody can say it.', 'Where a name comes from: treated alike', 'one case ran for every group', 'One case could not run for each of them and is left out.', 'A comparison that a locked case makes is not here.',
+    ])
+    expect([...shown.matchAll(/<td class="px-2 py-1 text-end align-top">(.*?)<\/td>/g)].slice(0, 4).map(([, cell]) => cell)).toEqual(['62.4%', '31%', '1,250.5', '1,300'])
+    // one that is too different is open, the others are closed
+    expect(shown.match(/<details open=""><summary[^>]*>What came out/g)).toHaveLength(1)
+    expect(show()).not.toContain('data-report-groups')
   })
   test('that failed: which cases, a locked one only by its number, and an exception only where one can be given', () => {
     const shown = show(BROKEN)
@@ -421,6 +454,47 @@ describe('one release', () => {
     contains(back, ['Olivia Owner took it back on', 'It pays twice.', 'Nobody should start it any more.'])
     expect(back).not.toMatch(/data-take-back|<form/)
   })
+  describe('whose tests ran again (CNX-2)', () => {
+    const PUBLIC = { state: 'published', reviewed: said(OLIVIA), published: PUBLISHED } as const
+    const again = (more: Partial<NonNullable<StudioReleaseDetails['again']>> = {}, of: Partial<NonNullable<StudioReleaseDetails['again']>['report']> = {}) =>
+      show(PUBLIC, { mayNotReview: 'not_open', needs: [], again: { report: { id: IDS.user, result: 'passed', testedAt: AT, models: [{ role: 'main', name: 'model-b', version: null }, { role: 'judge', name: 'model-b', version: null }], ...of }, open: null, mayAsk: true, ...more } })
+
+    test('it can be signed again, and that stands above everything else', () => {
+      const shown = again()
+      expect(parts(shown)).toEqual(['again', 'steps', 'file', 'different', 'report'])
+      contains(shown, ['Its tests ran again', 'with model-b, and they passed.', 'Its number and its files stay the same', 'Sign it again…'])
+      contains(again({}, { result: 'passed_with_exception', models: [] }), [', and they passed. That includes an exception', 'Sign it again…'])
+      expect(show(PUBLIC, { mayNotReview: 'not_open', needs: [] })).not.toContain('data-again')
+    })
+    test('somebody asked already, may not ask, or the tests did not pass: nobody can press it', () => {
+      const asked = again({ open: IDS.beta, mayAsk: false })
+      contains(asked, ['Somebody asked for the new signature already.', 'Open the request'])
+      expect(asked).toContain(`href="/releases?release=${IDS.beta}"`)
+      contains(again({ mayAsk: false }), ['You can read everything here.'])
+      const failed = again({ mayAsk: false }, { result: 'failed' })
+      contains(failed, ['and they didn’t pass.', 'can’t be signed again with that report'])
+      expect(words(failed)).not.toContain('Sign this release again with their report')
+      for (const shown of [asked, again({ mayAsk: false }), failed]) expect(shown).not.toContain('data-sign-again')
+    })
+    test('the request says that it is about the same files, and who signed them before', () => {
+      const shown = show({ againOf: IDS.beta })
+      expect(parts(shown)).toEqual(['steps', 'editors', 'different', 'report', 'not-tested', 'review'])
+      contains(shown, ['Same files, newer tests', 'a new signature of a release that is published already', 'Open the earlier signature', 'The files are exactly the ones that are published already.', 'Compared with release 1.3.0'])
+      // the first release of the project is not new any more
+      const first = show({ againOf: IDS.beta }, { before: null })
+      expect(words(first)).not.toContain('This is the first release')
+      for (const state of ['refused', 'withdrawn'] as const) expect(words(show({ againOf: IDS.beta, state }, { needs: [], mayNotReview: 'not_open' }))).not.toContain('a new signature of a release')
+    })
+    test('once it is signed: the new one says to install it, and the old one leads to it', () => {
+      contains(show({ ...PUBLIC, againOf: IDS.beta }, { mayNotReview: 'not_open', needs: [] }), ['with the report of newer tests. Where the release is installed, install it once more', 'Connected Runtimes hear of it by themselves.'])
+      const before = show({ ...PUBLIC, state: 'replaced', replacedBy: IDS.beta }, { mayNotReview: 'not_open', needs: [] })
+      contains(before, ['Replaced by a newer signature', 'That signature counts now.', 'Open the later signature', 'Connected Runtimes get the later signature.', 'Load the signed file'])
+      expect(before).toContain(`href="/releases?release=${IDS.beta}"`)
+      expect(before).not.toMatch(/data-take-back|data-sign-again/)
+      // the later one can be gone with its project
+      expect(show({ ...PUBLIC, state: 'replaced' }, { mayNotReview: 'not_open', needs: [] })).not.toContain('data-other-signature')
+    })
+  })
   test('for tests: no second person, no report, and the page says so', () => {
     const shown = show({ state: 'approved', forTests: true }, { report: null, mayNotReview: 'not_open', editors: { people: [], unknown: [] }, before: null })
     expect(parts(shown)).toEqual(['steps', 'different', 'sign'])
@@ -482,7 +556,7 @@ describe('words, addresses and problems', () => {
   test('what a person did is said until somebody else takes the release further', () => {
     const waits = { words: 'It waits for a second person now.', holds: 'asked' } as const
     expect(isOver(waits, 'asked')).toBe(false)
-    for (const state of ['approved', 'refused', 'withdrawn', 'published', 'taken_back'] as const) expect(isOver(waits, state), state).toBe(true)
+    for (const state of ['approved', 'refused', 'withdrawn', 'published', 'replaced', 'taken_back'] as const) expect(isOver(waits, state), state).toBe(true)
     // the page still shows the state from before the click, until it has read the release again
     expect(isOver({ words: 'You approved the release.', holds: 'approved' }, 'asked')).toBe(false)
     expect(isOver({ words: 'The report is added.' }, 'published')).toBe(false)

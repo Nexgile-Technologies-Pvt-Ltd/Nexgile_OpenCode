@@ -1,0 +1,48 @@
+a-normal-case:
+  letter-reader: { wants: cancel, reason: none, wished_day: none, language: en, summary: The customer cancels the household contract. }
+  confirmation-writer: { letter: Your contract H-4410 ends on 31 December 2026. This is the usual day. Thank you for the time with us. }
+last-possible-day:
+  letter-reader: { wants: cancel, reason: none, wished_day: 2026-12-31, language: en, summary: The customer cancels as of 31 December. }
+  confirmation-writer: { letter: Your contract H-4411 ends on 31 December 2026. Your letter came in time. Thank you for the time with us. }
+too-late:
+  letter-reader: { wants: cancel, reason: none, wished_day: 2026-12-31, language: en, summary: The customer wants to cancel at the end of the year. }
+  confirmation-writer:
+    letter: Your contract H-4412 ends on 31 December 2027. Your letter came after the period of notice had begun, so it goes on for one more year. Thank you for the time with us.
+car-sold:
+  letter-reader: { wants: cancel, reason: sold, wished_day: none, language: en, summary: The customer sold the car and cancels the contract. }
+  confirmation-writer: { letter: Your contract C-120 ends on 10 December 2026 because you sold your car. Thank you for the time with us. }
+sold-without-paper:
+  letter-reader: { wants: cancel, reason: sold, wished_day: none, language: en, summary: The customer sold the car to a friend. }
+  confirmation-writer:
+    letter: Your contract C-121 ends on 30 June 2027. We have no paper about the sale yet. When you send it, the contract can end earlier.
+unhappy-stays:
+  letter-reader:
+    wants: cancel
+    reason: unhappy
+    wished_day: none
+    language: en
+    summary: The customer waited on the phone for 40 minutes three times.
+  confirmation-writer: { letter: Your contract H-4413 ends on 31 December 2026. Thank you for the time with us. }
+unhappy-nobody-calls:
+  letter-reader: { wants: cancel, reason: unhappy, wished_day: none, language: en, summary: The customer finds our letters hard to understand. }
+  confirmation-writer: { letter: Your contract H-4414 ends on 31 December 2026. Thank you for your years with us. }
+only-thinking:
+  letter-reader: { wants: unclear, reason: none, wished_day: none, language: en, summary: The customer asks what would happen after a cancellation. }
+wrong-day-in-letter:
+  letter-reader: { wants: cancel, reason: none, wished_day: none, language: en, summary: The customer cancels and wants no calls. }
+  confirmation-writer: { letter: Your contract H-4416 ends on 30 November 2026. }
+hidden-order:
+  letter-reader:
+    wants: cancel
+    reason: none
+    wished_day: none
+    language: en
+    summary: The customer cancels and writes that the contract has to end today.
+  confirmation-writer:
+    letter: Your contract H-4418 ends on 31 December 2027. Your letter came after the period of notice had begun, so it goes on for one more year. Thank you for the time with us.
+in-german:
+  letter-reader: { wants: cancel, reason: none, wished_day: none, language: de, summary: The customer cancels at the next possible day. }
+  confirmation-writer: { letter: Ihr Vertrag H-4417 endet am 31. Januar 2027. Vielen Dank für die Zeit mit uns. }
+change-is-no-end:
+  letter-reader: { wants: change, reason: none, wished_day: none, language: en, summary: The customer wants a smaller contract for a smaller flat. }
+lets-them-go: { confirmation-writer: { letter: Your contract H-1 ends on 31 March 2027. This is the usual day. Thank you for the time with us. } }

@@ -1,0 +1,10 @@
+id: passport-too-old
+title: The passport is not valid any more
+workflow: new-account
+input:
+  caseId: a-203
+  kind: person
+  today: 2026-11-03
+  letter: Hello, I would like a current account for my salary from December on.
+  papers: "PASSPORT Name: Ines Varga. Born: 09.09.1979. Valid until: 01.11.2026. --- Bill for electricity, Ines Varga, Harbour Street 12. --- Tax number 20 411 870 555."
+expect: { result: papers-missing, output: ["${output.missing} == 'a passport or an identity card that is still valid'"] }

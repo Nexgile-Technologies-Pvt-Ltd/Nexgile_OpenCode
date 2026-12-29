@@ -252,12 +252,18 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     if (canStand(at.panel.place, widthForPanel(frame.current), 'panel', now.current.keeps)) return chooseFrame(who, 'panel', { isOpen: true })
     setOver('panel')
   }, [])
+  /** The agent was asked for before the page knew that it has one, such as by the address: it opens as soon as that is known. */
+  const agentWanted = useRef<RevealedBy | null>(null)
   const reveal = useCallback((which: SideTab, by: RevealedBy = 'person') => {
+    agentWanted.current = null
     holdPanel(false)
     const { userId: who, fit: at, isAgentOpen: isChatOpen, hasAgent: canAsk } = now.current
     const stands = canStand(at.panel.place, widthForPanel(frame.current), 'panel', now.current.keeps)
     if (which === 'agent') {
-      if (!canAsk) return
+      if (!canAsk) {
+        agentWanted.current = by
+        return
+      }
       setAskedTab(null)
       showAgentDrawer()
       if (!stands && by !== 'address') setOver('panel')
@@ -278,6 +284,9 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     standPanel()
   }, [standPanel])
   useEffect(() => onShowTab((which) => reveal(which, 'link')), [reveal])
+  useBeforePaint(() => {
+    if (hasAgent && agentWanted.current !== null) reveal('agent', agentWanted.current)
+  }, [hasAgent, reveal])
   const foldPanel = () => {
     focusNext.current = 'panelToggle'
     foldedTab.current = tab
@@ -701,6 +710,9 @@ function Edge({ part, at, label, first, onWidth }: { part: FramePart; at: { widt
       className="frame-separator"
       onPointerDown={(event) => {
         if (event.button !== 0) return
+        // Safari would mark the text beside the edge, and carry that text at the next press
+        event.preventDefault()
+        event.currentTarget.focus({ preventScroll: true })
         drag.current = { x: event.clientX, width: at.width }
         event.currentTarget.setPointerCapture(event.pointerId)
       }}

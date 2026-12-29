@@ -29,7 +29,7 @@ describe('the settings of the box service', () => {
       maker: { kind: 'docker', address: 'unix:///var/run/docker.sock', gvisor: 'runsc' },
       name: 'agents', most: 10, warm: 2, waitMs: 60_000, processors: 1,
       limits: { seconds: 60, memory: 512 * 1024 * 1024, processes: 64, disk: 100 * 1024 * 1024, output: 1024 * 1024, files: 100 },
-      sitesInside: [], unreachable: [], endsWithInput: false, folder: '/etc/nexgile-agents', browser: null, network: { noProxy: [], insideHosts: [], otherProxies: [], certificates: [] },
+      sitesInside: [], unreachable: [], endsWithInput: false, folder: '/etc/nexgile-agents', browser: null, computers: null, network: { noProxy: [], insideHosts: [], otherProxies: [], certificates: [] },
     })
   })
 
@@ -38,6 +38,14 @@ describe('the settings of the box service', () => {
     expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}" }`).browser).toEqual({ image, most: 4, warm: 1, processors: 2, limits: { seconds: 80, memory: 1536 * 1024 * 1024, processes: 400, disk: 300 * 1024 * 1024, output: 256 * 1024, files: 50 } })
     expect(read(`${LEAST}docker: {}\nbrowser: { image: "${image}", most: 1, warm: 0, limits: { memoryMb: 800 } }`).browser).toMatchObject({ most: 1, warm: 0, limits: { memory: 800 * 1024 * 1024, seconds: 80 } })
     expect(problemsOf(() => read(`${LEAST}docker: {}\nbrowser: { image: agent-browser, sites: [] }`)).join('\n')).toMatch(/browser\.image \(line \d+\): is not the name of an image[^]*browser[^]*sites/)
+  })
+
+  test('computers that stay open have limits of their own, and the image of the browser', () => {
+    const browser = `browser: { image: "registry.example.com/nexgile/agent-browser@sha256:${'b'.repeat(64)}" }`
+    expect(read(`${LEAST}docker: {}\n${browser}\ncomputers: {}`).computers).toEqual({ most: 4, processors: 2, limits: { seconds: 5400, memory: 1536 * 1024 * 1024, processes: 400, disk: 300 * 1024 * 1024, output: 256 * 1024, files: 50 } })
+    expect(read(`${LEAST}docker: {}\n${browser}\ncomputers: { most: 1, limits: { seconds: 86400 } }`).computers).toMatchObject({ most: 1, limits: { seconds: 86_400 } })
+    expect(problemsOf(() => read(`${LEAST}docker: {}\n${browser}\ncomputers: { limits: { seconds: 86401 } }`)).join('\n')).toContain('computers.limits.seconds')
+    expect(problemsOf(() => read(`${LEAST}docker: {}\ncomputers: {}`)).join('\n')).toContain('needs "browser"')
   })
 
   test('the lines to the sites go through the proxy of the company', () => {

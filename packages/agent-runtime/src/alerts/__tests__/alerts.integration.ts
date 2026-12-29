@@ -314,7 +314,7 @@ describe('a way that does not work', () => {
     expect(w.receiver.got).toEqual([])
     expect((await troubles())[0]!.message).toContain('its address or its secret is missing')
     // it leads into the own network, and the settings do not allow that
-    const strict = w.desk({ sending: { fetch, inside: { insideHosts: [], env: {} }, withinMs: 1_000 } })
+    const strict = w.desk({ sending: { fetch, inside: { insideHosts: [], isOverProxy: () => false }, withinMs: 1_000 } })
     expect(await strict.test('finance', 'x', [w.rules.away!.tell[0]!], { secrets: { [wayKey(w.rules.away!.tell[0]!)]: SECRET }, by: w.person('ann') })).toMatchObject([{ ok: false, code: 'host_inside' }])
     w.receiver.says = () => new Response(null, { status: 307, headers: { location: w.receiver.address('elsewhere') } })
     expect(await desk.test('finance', 'x', [w.rules.away!.tell[0]!], { secrets: { [wayKey(w.rules.away!.tell[0]!)]: SECRET }, by: w.person('ann') })).toMatchObject([{ ok: false, status: 307, code: 'redirect' }])

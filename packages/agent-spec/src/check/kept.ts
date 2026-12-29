@@ -1,6 +1,6 @@
 /** What a workflow keeps from one run for the next one (docs/agents/kept-values.md): whether a step and a test use it in a way that fits. */
 import { closest } from '../expr/index.ts'
-import { checkData, filePath, itemsOfKept, looseData, REMEMBER_WAYS, type DataSchema, type KeptValue, type PackageTest, type ProblemPath, type RememberStep, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { CASE_OF_TEST, checkData, filePath, itemsOfKept, looseData, REMEMBER_WAYS, type DataSchema, type KeptValue, type PackageTest, type ProblemPath, type RememberStep, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 import { HERE, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -114,6 +114,8 @@ function checkInTest(known: Known, test: PackageTest, one: InTest, path: Problem
   if ((one.key !== undefined) !== (kept.key !== undefined)) {
     wrong(kept.key === undefined ? ['key'] : [], kept.key === undefined ? `All runs share one value of "${one.name}", and the test names a key.` : `Each key has a value of "${one.name}" of its own, and the test does not say which key.`, kept.key === undefined ? `Take "key" out ${HERE}.` : `Add "key" ${HERE}, with the value of ${kept.key} in this test.`)
   }
+  if (one.key?.includes('${') && one.key !== CASE_OF_TEST) wrong(['key'], `A test writes a key as it is. Only "${CASE_OF_TEST}" can stand for one, the case that this test has made.`, `Write the value of ${kept.key} in this test ${HERE}.`)
+  else if (one.key === CASE_OF_TEST && path[0] === 'kept') wrong(['key'], 'Before a test begins, there is no case that could have kept something.', `Take this out ${HERE}, or write the key of another case.`)
   const { is } = one
   const lists = ['has', 'has_not'].flatMap((name) => { const entries = (one as Record<string, unknown>)[name]; return entries === undefined ? [] : [[name, entries as unknown[]] as const] })
   const item = itemsOfKept(kept)

@@ -1,0 +1,8 @@
+id: a-normal-case
+title: The flu season needs twice as many swabs
+workflow: weekly-order
+input:
+  listId: o-1203
+  note: Flu is everywhere now, we need twice as many swabs as in October.
+  stock: [{ item: Swabs, left: 200, per_week: 50, pack: 100, price: "18.00", days: 7 }]
+expect: { result: order, output: ["contains(${output.order}, '2 x Swabs')", "decimal(${output.sum}) == 36"] }

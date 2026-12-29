@@ -3,7 +3,7 @@
  * and an existing one with something added. What people wrote in a block stays as they wrote it: only the lines that change
  * are written again.
  */
-import { isMap, isScalar, isSeq, parseDocument, Document, type YAMLSeq } from 'yaml';
+import { isMap, isScalar, isSeq, parseDocument, Document, type YAMLMap, type YAMLSeq } from 'yaml';
 import { DESIGN_BLOCK_LIMITS, designBlockNameKey, parseDesignBlock, type PartKind } from './design-blocks.ts';
 
 /** What a component depends on, and what for. */
@@ -52,11 +52,17 @@ export function componentSource(c: NewComponent): string {
   return new Document(value).toString(WRITE).trimEnd();
 }
 
+/** A key of `ORDER` that is not there comes after the ones before it. */
+function insert(doc: Document.Parsed, map: YAMLMap, key: string, value: string): void {
+  const at = map.items.findLastIndex((pair) => ORDER.slice(0, ORDER.indexOf(key)).includes(String(isScalar(pair.key) ? pair.key.value : pair.key)));
+  map.items.splice(at + 1, 0, doc.createPair(key, value) as (typeof map.items)[number]);
+}
+
 /**
- * A block's YAML with more in it: what it depends on, the places of its code, and its kind where it says none. Null when the
+ * A block's YAML with more in it: what it depends on, the places of its code, and its kind and what it is for where it says none. Null when the
  * block does not read, or when all of it is there already.
  */
-export function addToComponentSource(source: string, add: { part?: PartKind | null; code?: readonly string[]; dependsOn?: readonly ComponentUse[] }): string | null {
+export function addToComponentSource(source: string, add: { part?: PartKind | null; responsibility?: string | null; code?: readonly string[]; dependsOn?: readonly ComponentUse[] }): string | null {
   const read = parseDesignBlock('component', source);
   if (!read.ok || read.block.kind !== 'component') return null;
   const block = read.block;
@@ -76,6 +82,11 @@ export function addToComponentSource(source: string, add: { part?: PartKind | nu
   };
   if (add.part && !block.part) {
     doc.set('kind', add.part);
+    changed = true;
+  }
+  if (add.responsibility && block.responsibility === null) {
+    if (doc.has('responsibility')) doc.set('responsibility', add.responsibility);
+    else insert(doc, doc.contents, 'responsibility', add.responsibility);
     changed = true;
   }
   if (code.length > 0) {
@@ -105,12 +116,10 @@ export function changeComponentSource(source: string, to: { title?: string; resp
   const doc = parseDocument(source, { version: '1.2', schema: 'core' });
   if (!isMap(doc.contents)) return null;
   const map = doc.contents;
-  /** A key that is not there comes after the ones before it in `ORDER`. */
   const write = (key: 'title' | 'responsibility', value: string | null) => {
     if (value === null) return void doc.delete(key);
     if (doc.has(key)) return doc.set(key, value);
-    const at = map.items.findLastIndex((pair) => ORDER.slice(0, ORDER.indexOf(key)).includes(String(isScalar(pair.key) ? pair.key.value : pair.key)));
-    map.items.splice(at + 1, 0, doc.createPair(key, value) as (typeof map.items)[number]);
+    insert(doc, map, key, value);
   };
   let changed = false;
   if (to.title !== undefined && to.title !== (title ?? name)) {

@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, TABLE_FILE_CONTENT_TYPES, TABLE_FILE_FAULTS, Timestamp } from './common.ts'
 
 export const RULE_TEST_LIMITS = {
   /** The name of another system. */
@@ -98,7 +98,7 @@ export const OPEN_POINT_TESTS_LISTED = 20
 export const TEST_RESULT_COLUMNS = ['case', 'result', 'comment'] as const
 export type TestResultColumn = (typeof TEST_RESULT_COLUMNS)[number]
 /** Why nothing of a file was read (400 `validation_failed`, `details.reason`). */
-export const TEST_RESULTS_FILE_FAULTS = ['not_a_table', 'characters', 'column_missing', 'column_twice', 'too_many_rows'] as const
+export const TEST_RESULTS_FILE_FAULTS = [...TABLE_FILE_FAULTS, 'not_a_table', 'column_missing', 'column_twice', 'too_many_rows'] as const
 export type TestResultsFileFault = (typeof TEST_RESULTS_FILE_FAULTS)[number]
 /** Why a row was refused; the other rows were taken. */
 export const TEST_RESULT_ROW_FAULTS = ['cells', 'case_missing', 'case_unknown', 'case_twice', 'result_unknown', 'comment_missing', 'comment_too_long', 'comment_secret', 'comment_personal_data', 'characters', 'not_yours'] as const
@@ -184,7 +184,7 @@ export const SPECS_RULE_TESTS_ROUTES = {
     scopes: ['specs:write'],
     scope: 'org',
     maxBodyBytes: RULE_TEST_LIMITS.importBytes,
-    rawBody: { contentTypes: ['text/csv'], timeoutSeconds: 120 },
+    rawBody: { contentTypes: TABLE_FILE_CONTENT_TYPES, timeoutSeconds: 120 },
   }),
   'specs.testRuns.exportCases': defineRoute({
     id: 'specs.testRuns.exportCases',

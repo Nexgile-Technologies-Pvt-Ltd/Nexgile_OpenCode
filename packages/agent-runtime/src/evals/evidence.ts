@@ -19,6 +19,14 @@ export interface SeenRun {
   events: readonly RunEvent[]
 }
 
+/** What the agent of a step has answered, by the kind of the step. Null: no agent works in it. */
+export function answerIn(kind: string, output: Json): { answer: Json } | null {
+  if (kind === 'agent') return { answer: output }
+  // beside the answer, these say how they came to it
+  const field = kind === 'improve' ? 'best' : kind === 'plan' ? 'result' : null
+  return field && { answer: typeof output === 'object' && output !== null && !Array.isArray(output) ? (output[field] ?? null) : null }
+}
+
 /** An agent that begins anew after an error writes under a key of its own: `assess/attempt-2`. */
 export const withoutAttempt = (key: string): string => key.replace(/\/attempt-\d+(?=\/|$)/, '')
 
@@ -64,9 +72,15 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
           if (agent && texts.length > 0) remembered.push({ agent: agent.agent, texts })
           break
         }
+        case 'job.asked': {
+          // the workers of a plan work for its agent: what they have asked and read stands behind its one answer
+          const agent = at.get(event.plan)
+          if (agent) at.set(event.step, agent)
+          break
+        }
         case 'step.finished': {
           const helper = steps.some(({ key }) => key === event.step) ? undefined : at.get(event.step)
-          if (helper) Object.assign(helper, { output: event.output, isDone: event.result === 'done' })
+          if (helper?.step === event.step) Object.assign(helper, { output: event.output, isDone: event.result === 'done' })
           const other = fromOutside.get(event.step)
           if (other && event.result === 'done') tools.push({ ...other, output: event.output })
           break

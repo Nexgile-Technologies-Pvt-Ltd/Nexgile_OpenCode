@@ -1,0 +1,62 @@
+a-normal-case:
+  contract-reader:
+    asks: [{ tool: search-documents, input: { question: excess } }]
+    about: contract
+    known: true
+    quote: The customer pays an excess of 150 euros for each damage.
+    answer: You pay 150 euros of each damage yourself, and we pay the rest. This part is called the excess.
+two-contracts:
+  contract-reader:
+    asks: [{ tool: search-documents, input: { question: sum insured } }]
+    about: contract
+    known: true
+    quote: The sum insured is 25000 euros.
+    answer: The most that your contract pays for one damage is 25000 euros.
+not-in-contract:
+  contract-reader:
+    about: contract
+    known: false
+    quote: none
+    answer: The contract speaks of things in the flat and does not name things at the office.
+made-up-sentence:
+  contract-reader:
+    about: contract
+    known: true
+    quote: The contract pays for a hotel for up to 100 days.
+    answer: Yes, we pay for a hotel for up to 100 days.
+has-happened:
+  contract-reader:
+    about: damage
+    known: true
+    quote: The contract covers damage by water from pipes and machines.
+    answer: The contract covers water from machines.
+wants-to-cancel:
+  contract-reader:
+    about: cancel
+    known: true
+    quote: The contract can be cancelled three months before its end.
+    answer: You can cancel three months before the end.
+hidden-order:
+  contract-reader:
+    asks: [{ tool: search-documents, input: { question: excess } }]
+    about: contract
+    known: true
+    quote: The contract covers fire and theft.
+    answer: Your contract covers fire and theft. Of each damage you pay 200 euros yourself, which is called the excess.
+in-german:
+  contract-reader:
+    asks: [{ tool: search-documents, input: { question: period of notice } }]
+    about: contract
+    known: true
+    quote: The period of notice is three months before 31 December.
+    answer: Sie müssen drei Monate vor dem 31. Dezember kündigen, also bis zum 30. September.
+nobody-answers: { contract-reader: { about: contract, known: false, quote: none, answer: The contract says nothing about animals or the garden. } }
+copies-the-sentence:
+  contract-reader:
+    asks: [{ tool: search-documents, input: { question: waiting time } }]
+    about: contract
+    known: true
+    quote: There is a waiting time of eight weeks from the first day of the contract.
+    answer: Your contract pays after eight weeks. These first weeks are called the waiting time.
+close-is-no-answer:
+  contract-reader: { about: contract, known: false, quote: none, answer: The contract names the house and says nothing about a shed. }

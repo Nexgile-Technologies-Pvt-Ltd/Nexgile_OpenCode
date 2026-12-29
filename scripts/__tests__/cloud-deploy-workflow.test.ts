@@ -111,6 +111,8 @@ describe('cloud-deploy.yml and cloud-rollback.yml', () => {
   })
 
   test('route: nothing deploys until NEXGILE_CLOUD_DEPLOY is on; a hand run promotes a runner image by full SHA; a push goes through deploy.ts route', () => {
+    // without it a push takes no machine at all: GitHub reads the variable itself, and a skipped `route` skips the rest
+    expect(deploy.jobs.route!.if).toBe("${{ vars.NEXGILE_CLOUD_DEPLOY == 'on' }}")
     const script = deploy.jobs.route!.steps.find(s => s.id === 'route')!.run!
     const work = mkdtempSync(join(tmpdir(), 'cloud-deploy-route-'))
     try {

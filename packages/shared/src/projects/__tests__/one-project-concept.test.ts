@@ -174,7 +174,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isUsageSplitKey = (key: string) => key === 'web.settings.usage.daily.groupProject' || key === 'web.settings.usage.daily.deletedProject';
   // STU-1 (#1402), ADR 0033: a project of Studio holds the versions of business agents; only the web app has the area
   // ORG-1 (#2053), ORG-4 (#2056): and the notices that an Owner or Admin let themselves into one, and that one is locked, say so
-  const isStudioKey = (key: string) => key.startsWith('studio.') || key.startsWith('web.apiTokens.scopes.studio') || ['types.studio.access.', 'email.studio.access.', 'types.studio.lock.', 'email.studio.lock.', 'inbox.studioLock.', 'types.studio.note.', 'email.studio.note.', 'inbox.noteNamed'].some((start) => key.startsWith(`web.notifications.${start}`));
+  const isStudioKey = (key: string) => key.startsWith('studio.') || key.startsWith('web.apiTokens.scopes.studio') || ['types.studio.access.', 'email.studio.access.', 'types.studio.given.', 'email.studio.given.', 'types.studio.lock.', 'email.studio.lock.', 'inbox.studioLock.', 'types.studio.note.', 'email.studio.note.', 'inbox.noteNamed'].some((start) => key.startsWith(`web.notifications.${start}`));
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
   const saysProject = (value: string) => /\bprojects?\b(?!\s+ID\b)/i.test(value);
 

@@ -1,0 +1,22 @@
+/** The tests of Nexgile OpenCode that show what the program does for every agent, whatever the rules say. `sets.test.ts` looks that each one is there. */
+const RUNTIME = 'packages/agent-runtime/src'
+
+export const PROVEN_BY = {
+  /** Every rule for texts of a set, with its examples and the real checks. */
+  texts: { file: `${RUNTIME}/content-checks/alone/__tests__/sets.test.ts`, name: 'all its examples are right' },
+  /** The area of a Runtime that keeps its record too short, or for ever, is named. */
+  days: { file: 'packages/agent-spec/src/content-rules/__tests__/sets.test.ts', name: 'the days of a record: an area that keeps it too short, or for ever, is named' },
+  judgesAGroup: { file: 'apps/agent-runtime/src/__tests__/judges-a-group.integration.ts', name: 'reaches the person, and the record has a note about it, without its words' },
+  groups: { file: 'packages/agent-spec/src/fairness/__tests__/compare.test.ts', name: 'an agent that treats two groups differently is found, and one that does not is not blamed' },
+  approvals: { file: `${RUNTIME}/people/__tests__/approvals.integration.ts`, name: 'asked, given and used; the run is told, and every step is in the record' },
+  stops: { file: `${RUNTIME}/stops/__tests__/stored-stops.integration.ts`, name: 'stands in the record of its area with who and why, and so does its end; one of the Runtime in every open area' },
+  record: { file: `${RUNTIME}/record/__tests__/check.integration.ts`, name: 'passes for a record that nobody touched, before and after a list, and says how much no list covers' },
+  forged: { file: `${RUNTIME}/record/__tests__/check.integration.ts`, name: 'find what the chain alone cannot: a run that was written again with right digests' },
+  decisions: { file: `${RUNTIME}/telemetry/__tests__/decision.test.ts`, name: 'gets what was decided, the rule, who can look at it again and how to ask for that' },
+  once: { file: `${RUNTIME}/gateway/__tests__/attempts.integration.ts`, name: 'twenty times from two workers and ten runs: one call, one amount, one result for all' },
+  areas: { file: `${RUNTIME}/store/__tests__/areas.integration.ts`, name: 'no function reaches a row of another area' },
+  persons: { file: 'apps/agent-runtime/src/__tests__/sign-in.integration.ts', name: 'a person with an address of the settings has its role, in any case of the letters, and only when the service says that it is verified' },
+  releases: { file: `${RUNTIME}/releases/__tests__/tests-of-release.integration.ts`, name: 'a release whose tests are no proof is not activated' },
+  found: { file: `${RUNTIME}/record/__tests__/find.integration.ts`, name: 'names the cases with one of the texts, which of them, where it stands, and nothing of the others' },
+  forgotten: { file: `${RUNTIME}/record/__tests__/deletion.integration.ts`, name: 'is gone from every table, the object store and the engine, and the record still holds' },
+} as const

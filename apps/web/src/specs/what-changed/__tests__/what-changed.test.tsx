@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_JOB_ERRORS, FeatureRecheck, FeatureRecheckItem, RECHECK_REASONS, type LatestFeatureRecheck, type RecheckFinding } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import { codeWords, groupOf, groupsOf, isAtWork, isQuiet, maySettle, recheckProblem } from '../model'
 import { WhatChangedView } from '../WhatChangedPage'
 
@@ -34,7 +35,7 @@ const recheck = (over: Partial<FeatureRecheck> = {}): FeatureRecheck =>
 const nothing = () => {}
 const view = (over: Partial<LatestFeatureRecheck> = {}) => {
   const data: LatestFeatureRecheck = { recheck: null, enabled: true, mayLook: true, ...over }
-  return render(<WhatChangedView data={data} place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} mayLook={data.mayLook} busy={false} onLook={nothing} onStart={nothing} onStop={nothing} onSettle={nothing} onTakeLines={nothing} />)
+  return render(<WhatChangedView projectId="p" data={data} place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} mayLook={data.mayLook} busy={false} onLook={nothing} onStart={nothing} onStop={nothing} onSettle={nothing} onTakeLines={nothing} />)
 }
 const finding = (over: Partial<RecheckFinding> = {}): RecheckFinding => ({ verdict: 'changed', ref: 'REQ-REF-001', before: 'Above 500 euros.', after: 'Above 300 euros.', why: 'The limit is 300.', suggestion: { id: id(50), status: 'pending' }, asked: [], ...over })
 const estimate = { features: 2, files: 5, lowUsd: 0.2, highUsd: 1, whole: { features: 40, files: 900, lowUsd: 8, highUsd: 40 } }
@@ -119,6 +120,12 @@ describe('one feature', () => {
     // settled: nothing is left to say
     expect(html).not.toContain('data-recheck-settle="')
   })
+  test('a rule that people decided to be right has no suggestion, and leads to that decision', () => {
+    const html = view({ recheck: recheck({ state: 'done', endedAt: T0, items: [changed({ state: 'done', findings: [finding({ suggestion: null, decided: 3 })] })] }) })
+    expect(textOf(html)).toContain(`${en('specs.whatChanged.suggestion.decided')} Open difference 3`)
+    expect(textOf(html)).not.toContain(en('specs.whatChanged.suggestion.none'))
+    expect(html).toMatch(/data-recheck-suggestion="decided">[^<]*<a[^>]*href="[^"]*\/differences\/3"/)
+  })
   test('what the people who were asked have answered; nobody is asked any more once it is decided', () => {
     const person = (n: number, name: string, said?: RecheckFinding['asked'][number]['said']) => ({ id: id(n), name, ...(said ? { said } : {}) })
     const words = (over: Partial<RecheckFinding>) => textOf(view({ recheck: recheck({ state: 'done', endedAt: T0, items: [changed({ state: 'done', findings: [finding(over)] })] }) }))
@@ -171,5 +178,17 @@ describe('codes in words', () => {
     expect(recheckProblem(refusal('conflict', 409, { reason: 'recheck_active' }))).toMatchObject({ key: 'specs.whatChanged.refused.active', stale: true })
     expect(recheckProblem(refusal('conflict', 409, { reason: 'recheck_state' }))).toMatchObject({ key: 'specs.whatChanged.refused.state', stale: true })
     expect(recheckProblem(refusal('agent_not_ready', 409)).key).toStartWith('specs.agent.errors.')
+  })
+})
+
+describe('the AI provider refuses', () => {
+  const shown = (items: FeatureRecheckItem[]) => {
+    const data: LatestFeatureRecheck = { recheck: recheck({ state: 'done', createdAt: minutesAgo(3), lookedAt: minutesAgo(3), items }), enabled: true, mayLook: true }
+    return renderRefused(<WhatChangedView projectId={REFUSED_PROJECT} data={data} place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} mayLook busy={false} onLook={nothing} onStart={nothing} onStop={nothing} onSettle={nothing} onTakeLines={nothing} />)
+  }
+  test('once for all the features that the agent could not read', async () => {
+    const failed = (n: number, error: string) => changed({ feature: { ...item().feature, id: id(900 + n) }, state: 'failed', error })
+    expect(refusals(await shown([failed(1, 'turn_failed'), failed(2, 'turn_failed')]))).toBe(1)
+    expect(refusals(await shown([failed(1, 'cost_limit')]))).toBe(0)
   })
 })

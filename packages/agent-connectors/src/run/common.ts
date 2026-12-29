@@ -37,3 +37,9 @@ const inOrder = (all: readonly string[]): string => JSON.stringify(all.filter((o
 
 /** Whether the system has said that there is no such record, or that it shows none. */
 export const isNotThere = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'not_found'
+
+/** For a system that has no version of a record: what is in it is its version. */
+export async function versionOf(what: Json): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(what)))
+  return [...new Uint8Array(digest)].slice(0, 16).map((one) => one.toString(16).padStart(2, '0')).join('')
+}

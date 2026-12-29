@@ -1,0 +1,15 @@
+id: savings-plan
+title: A savings plan has more time
+workflow: complaint
+input:
+  complaintId: B-503
+  arrived: 2026-11-02
+  text: Your adviser sold me a savings plan and never spoke of the costs. I lost 6200 euros and I expect an explanation.
+answers:
+  - step: ask-head
+    by: role:complaints-lead
+    value: { result: partly, answer: The costs stand on page 3 of your contract. We would like to explain them to you in person. }
+    after: 3d
+expect:
+  result: answered
+  output: ["not is_missing(${output.last_day}) and ${output.last_day} == 2026-12-07", "not is_missing(${output.who}) and ${output.who} == 'head'"]

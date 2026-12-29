@@ -1,0 +1,12 @@
+id: only-thinking
+title: Somebody only thinks about it, and nothing is cancelled
+workflow: cancel
+input:
+  letterId: k-808
+  arrived: 2026-08-03
+  contract: H-4415
+  ends: 2026-12-31
+  notice_months: 3
+  shown: false
+  letter: I wonder whether I still need H-4415. What would happen if I cancelled it?
+expect: { result: to-a-person }

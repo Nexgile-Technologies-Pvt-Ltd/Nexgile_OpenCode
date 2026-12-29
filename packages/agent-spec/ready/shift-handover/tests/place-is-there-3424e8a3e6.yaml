@@ -1,0 +1,11 @@
+id: place-is-there-3424e8a3e6
+title: "place-is-there: page something else, where missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"place-is-there\", at \"where\". The field \"where\" is missing. where: missing."
+rule: place-is-there
+made_from:
+  entry: rule:place-is-there
+  digest: sha256:46b3851344b70be6a3ce47a24ce1e2854b9fe93f4530d161f228fed5d26cc5f6
+  test: sha256:c8906547225e77cb44558a27a56008697d6f776a057db59fbb0b0f1b04150412
+at: 2026-01-15T12:00:00Z
+input: { page: something else }
+expect: { state: failed }

@@ -189,7 +189,7 @@ export function AccessDialog({ client, orgId, projectId, member: given, people, 
           {t('specs.areas.dialog.willSee', { count: titles.length, name, features: formatList(titles, { locale: i18n.language || 'en' }) })}
         </p>
       )}
-      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void save() : undefined} retrying={busy} />
+      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void save() : undefined} retrying={busy} sends />
     </SettingsDialog>
   )
 }

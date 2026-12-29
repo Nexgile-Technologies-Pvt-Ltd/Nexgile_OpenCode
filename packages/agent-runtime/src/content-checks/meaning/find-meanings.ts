@@ -16,8 +16,8 @@ export interface FoundMeaning {
   kind: MeaningKind
   start: number
   end: number
-  /** All of it are words of a language too, and no title stands before them: `Hands`, `Hold A Letter`, but also `Rose`. */
-  areWords?: true
+  /** It is more likely a thing than a person: `Hands`, `Hold A Letter`, `Vektorillustration`, but also `Rose`. */
+  isHardlyAName?: true
 }
 
 /** How sure the model has to be. Chosen with the measurements of `docs/adr/0038-personal-data-by-meaning.md`. */
@@ -58,6 +58,12 @@ const THINGS = set(`
   docker kubernetes kafka jenkins redis grafana loki prometheus jira confluence helm terraform ansible postgres postgresql mysql sqlite mongodb cassandra electron figma cloudflare
   microsoft google amazon apple oracle siemens bosch windows linux ubuntu debian excel outlook word teams slack android chrome firefox safari python java kotlin swift ruby ada pascal haskell markdown unicode
   internet online euro dollar gmbh iban bic pdf html json xml http https api url uri`)
+/** First names that many people have and the lists of the model do not. */
+const MORE_FIRST_NAMES = set(`
+  aarav abebe adanna aiko akemi akiko aliya asuka ayaka ayako ayame ayesha chikondi chiyo daichi daiki deepika ebube ganesh haruki haruto hideki hinata hiroko hiroshi hiroto ichiro ishaan jihoon jiho jisoo jiwoo
+  jyoti kabir kaito kamau kasumi katsuo kazuki kazuo keita kenichi kiyoshi koji kumiko kunal kyoko makoto mariko masahiro masako masashi mayumi meera megumi michiko midori minjun minseo miyuki momoko mthunzi nandini
+  naoki naoko natalya nobuko noriko osamu preeti prisha priya reiko ruchi ryota sandhya sanjana santosh satoshi sayaka seojun shigeru shinji shweta somchai soo-jin sumiko sunila swetlana tadashi takeshi takumi themba
+  tomoko tomomi toshiro wanjiru xiaoming yoshiko yui yuka yuki yukiko yuko yumi yuto yuuki jiyeon eunji hyejin sunhee mingyu dongwoo aigerim dilnoza farida dariush yevhen taras hennadiy`)
 /** Who somebody is to somebody, or in the case. It stands before a name and is none. */
 const ROLES = set(`
   mann ehemann ehefrau frau sohn tochter bruder schwester mutter vater onkel tante neffe nichte enkel kollege kollegin nachbar nachbarin mieter mieterin vermieter kunde kundin patient patientin fahrer fahrerin zeuge zeugin klager klagerin beklagter antragsteller antragstellerin versicherter versicherte kontoinhaber kontoinhaberin empfanger absender ansprechpartner ansprechpartnerin sachbearbeiter sachbearbeiterin mitarbeiter mitarbeiterin arzt arztin anwalt anwaltin notar gutachter gutachterin betreuer betreuerin schuler schulerin
@@ -71,6 +77,7 @@ const ARTICLES = set('ein eine einen einem einer eines kein keine keinen a an un
 const LARGE = /^(?:(?:[dlo]|dell|all|dall)['’])?\p{Lu}/u
 const LETTER = /^\p{L}/u
 const NUMBER = /^\p{N}/u
+const knows = (lists: Weights['lists'], name: keyof Weights['lists'], plain: string): boolean => lists[name].has(plain) || (name.startsWith('first') && MORE_FIRST_NAMES.has(plain))
 const isLarge = (word: Word | undefined): boolean => word !== undefined && LARGE.test(word.text)
 
 interface Span {
@@ -126,7 +133,7 @@ export function* findInWindows(text: string, weights: Weights): Generator<void, 
       const { what, start, end } = labels[next]!
       if (start >= from && end <= to) inside.push({ what, start: start - from, end: end - from })
     }
-    for (const { kind, start, end, areWords } of findIn(text.slice(from, to), weights, inside, seen)) found.push({ kind, start: start + from, end: end + from, ...(areWords && { areWords }) })
+    for (const { kind, start, end, isHardlyAName } of findIn(text.slice(from, to), weights, inside, seen)) found.push({ kind, start: start + from, end: end + from, ...(isHardlyAName && { isHardlyAName }) })
     from = to
     yield
   }
@@ -180,7 +187,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     i = Math.max(i, last - 1, first - 1)
   }
 
-  const inLists = (i: number, ...names: Array<keyof typeof lists>) => names.some((name) => lists[name].has(plainOf(words[i]!.text)))
+  const inLists = (i: number, ...names: Array<keyof typeof lists>) => names.some((name) => knows(lists, name, plainOf(words[i]!.text)))
   const isNoun = (i: number) => isCommon(i) || inLists(i, 'large')
   // `Swetlana Sommer`, `Hugo enviará`: the lists know the name, and the model does not speak against it
   for (let i = 0; i < words.length; i++) {
@@ -188,7 +195,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     const next = words[i + 1]
     const isPair = isLarge(next) && next!.start === words[i]!.end + 1 && text[words[i]!.end] === ' ' && !COMPANY.has(plainOf(words[i + 2]?.text ?? ''))
     const isNamed = i > 0 && NAMED.has(plainOf(words[i - 1]!.text))
-    if (isPair && inLists(i, 'firstOften', 'first') && (inLists(i + 1, 'family') || !isNoun(i + 1)) && nameChance(i) + nameChance(i + 1) >= (isNoun(i) && isNoun(i + 1) ? 0.4 : 0.1)) {
+    if (isPair && inLists(i, 'firstOften', 'first') && (inLists(i + 1, 'family') || !isNoun(i + 1)) && nameChance(i) + nameChance(i + 1) >= (isNoun(i) && isNoun(i + 1) ? 0.4 : inLists(i, 'firstOften') && !isNoun(i) ? (isCommon(i + 1) && next!.text.length < 4 ? 0.1 : 0) : 0.1)) {
       names.push({ first: i, last: i + 2 })
       i++
     } else if (isNamed ? inLists(i, 'first', 'family') : inLists(i, 'firstOften') && nameChance(i) >= (isNoun(i) ? 0.2 : 0.05)) names.push({ first: i, last: i + 1 })
@@ -226,7 +233,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     while (from < to && isEdge(from, false)) from++
     while (to > from && isEdge(to - 1, true)) to--
     if (from >= to) continue
-    if (!isLargeIn(from, to) && !words.slice(from, to).every((word) => lists.first.has(plainOf(word.text)) || lists.family.has(plainOf(word.text)))) continue
+    if (!isLargeIn(from, to) && !words.slice(from, to).every((_, k) => inLists(from + k, 'first', 'family'))) continue
     if (to - from === 1 && !titled.has(from) && isNoun(from) && nameChance(from) < 0.4) continue
     if (COMPANY.has(plainOf(words[to]?.text ?? ''))) continue
     if (to - from === 1 && !titled.has(from)) {
@@ -291,6 +298,11 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     }
   }
 
+  // `Herr Müller`, `Cook Lucía Morales`: the name can begin at a later word
+  const areHardly = (first: number, last: number): boolean =>
+    !words.slice(first, last).some((_, k) => titled.has(first + k)) &&
+    isHardlyAName(words.slice(first, last).map(({ text }, k) => ({ text, chance: nameChance(first + k) })), lists) &&
+    (last - first < 3 || areHardly(first + 1, last))
   const found: FoundMeaning[] = []
   const addresses = addressesIn(text, hits.filter(({ meaning }) => meaning === 'ADR' || meaning === 'LOC').map(({ meaning, first, last }) => ({ isStreet: meaning === 'ADR', start: words[first]!.start, end: words[last - 1]!.end })))
   for (const { start, end } of labelled.address) {
@@ -306,9 +318,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     // `Karl-Marx-Allee 12` is a place, `Lindenstraße` too
     if (addresses.some((one) => one.start < end && start < one.end)) continue
     if (!titled.has(first) && labelled.nobody.some((one) => one.start <= start && end <= one.end)) continue
-    let areWords = true
-    for (let i = first; i < last && areWords; i++) areWords = !titled.has(i) && (isNoun(i) || !LETTER.test(words[i]!.text))
-    found.push({ kind: 'name', start, end, ...(areWords && { areWords }) })
+    found.push({ kind: 'name', start, end, ...(areHardly(first, last) && { isHardlyAName: true }) })
   }
   const userNames = [...labelled.user_name, ...userNamesIn(text, (word) => lists.small.has(plainOf(word)))]
   for (const { meaning, first, last } of hits) if (meaning === 'USR' && !(last - first === 1 && isCommon(first))) userNames.push({ start: words[first]!.start, end: words[last - 1]!.end })
@@ -321,6 +331,71 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     if (!found.some((other) => other.start < end && start < other.end)) found.push({ kind: 'user_name', start, end })
   }
   return found.sort((a, b) => a.start - b.start)
+}
+
+/** `Sachlicher`, `Trocknung`, `Illustriere`: no name ends like this. */
+const ENDS_OF_WORDS = /(?:ung|ungen|heit|keit|schaft|tion|tionen|lich|isch|los|tauglich)(?:e[rnsm]?)?$|ieren?$|iert$|less$|meter$/
+
+/** Colours and what a text about a picture speaks of: `Ocker`, `Pastelltöne`, `Isometrie-Stil`, `Schulungsfolien`. */
+const OF_PICTURES =
+  /(?:stil|(?<!s)tone|illustration|illustrationen|grafik|grafiken|folien?|palette|optik|ansicht|zeichnung|hintergrund|bild|bilder|plakat|skizze|piktogramme?|symbole?|farben?|flachen?|schrift|design|look|raum|saal|halle|kabel|karton|schild|regal|tisch|wagen)$|^(?:ocker|turkis|beige|anthrazit|petrol|mint|violett|koralle|senf|creme|indigo|magenta|cyan|ochre|teal|navy|taupe|mauve|khaki|sepia|pastell?|vektor|isometrie)/
+
+/**
+ * Whether a find is more likely a thing than a person. A text for people hides it all the same, since a hidden word costs little there. Where a name refuses
+ * the whole text, `Vektorillustration`, `Farben Blau` and `Floor Drain` must not: German writes every noun with a capital, and so does a label.
+ */
+function isHardlyAName(all: ReadonlyArray<{ text: string; chance: number }>, lists: Weights['lists']): boolean {
+  if (all.some(({ text }) => !/[\p{L}.'’-]/u.test(text))) return true
+  const words = all.filter(({ text }) => LARGE.test(text)).map(({ text, chance }) => {
+    const plain = plainOf(text)
+    const isIn = (...names: Array<keyof typeof lists>) => names.some((name) => knows(lists, name, plain))
+    return {
+      chance,
+      isWord: isIn('small', 'large'),
+      isFirst: isIn('first'),
+      isOften: isIn('firstOften'),
+      isFamily: isIn('family'),
+      isFamilyOften: isIn('familyOften'),
+      isThing: ENDS_OF_WORDS.test(plain) || isCompound(plain, lists),
+      isOfPictures: OF_PICTURES.test(plain),
+      isLikeAnAdjective: /e[rnsm]?$/.test(plain),
+    }
+  })
+  if (words.length === 0) return true
+  const chance = words.reduce((sum, one) => sum + one.chance, 0) / words.length
+  const [first, last] = [words[0]!, words.at(-1)!]
+  if (last.isOfPictures && (first === last || !first.isOften || first.isWord)) return true
+  if (words.length === 1) {
+    if (first.isThing && chance < 0.9) return true
+    if (first.isOften) return first.isWord && chance < 0.2
+    if (first.isWord) return true
+    if (first.isFirst) return chance < 0.22
+    return chance < (first.isFamilyOften ? 0.6 : first.isFamily ? 0.8 : 0.45)
+  }
+  // `Ilka Klein` is somebody, `Daniel Kim` mostly, `Kwame King` too, `Rebar Stack` seldom and `Pipe Bench` never
+  if (last.isWord) {
+    if (first.isOften) return first.isWord && chance < 0.2
+    return first.isWord || first.isThing || chance < (first.isFirst ? 0.5 : 0.7)
+  }
+  const isThing = last.isThing && !last.isFamily
+  // `Friedrich Amselbach`, `Claire Beaumarchand`
+  if (first.isOften && !(first.isWord && isThing)) return false
+  if (first.isFirst) return chance < (first.isWord && isThing ? 0.3 : 0.2)
+  // `Schlichter Aufbau`, `Dock Leveler`
+  return chance < (isThing && (first.isThing || first.isLikeAnAdjective) ? 0.9 : 0.3)
+}
+
+/** `Vektorillustration`, `Kühlkette`, `Millstone`: it ends with a word of the language, and so does what stands before it. */
+function isCompound(plain: string, { small, large, family }: Weights['lists']): boolean {
+  const isWord = (part: string): boolean => small.has(part) || large.has(part)
+  const lastPart = plain.slice(plain.lastIndexOf('-') + 1)
+  if (lastPart !== plain) return isWord(lastPart) && !family.has(lastPart)
+  for (let at = 3; at <= plain.length - 4; at++) {
+    if (!isWord(plain.slice(at))) continue
+    const head = plain.slice(0, at)
+    if (plain.length - at >= 6 || isWord(head) || (/(?:s|n|en|es|er|e)$/.test(head) && isWord(head.replace(/(?:en|es|er|s|n|e)$/, '')))) return true
+  }
+  return false
 }
 
 /** The words between two places of the text. */

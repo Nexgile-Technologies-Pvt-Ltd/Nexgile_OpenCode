@@ -229,7 +229,28 @@ describe('what is counted', () => {
     expect(await set({ before_merge: true }), 'only in a pull request').toEqual([1, 1])
     expect(await set({})).toEqual([0, 2])
     await expectSame(owner, p)
-    expect(await set({ state: 'text_wrong', decided_at: now }), 'decided, not put right yet').toEqual([0, 2])
+    // decided: it no longer counts as one that nobody looked at, and the list says what is still to come
+    const list = async () => (await rowsOf(owner, p, 'designs', 'all')).items.map((i) => [i.kind, i.done, i.waiting, i.decided ?? false])
+    const decidedOf = async () => {
+      const { designs } = await stagesOf(owner, p)
+      return designs.state === 'counted' ? (designs.decided ?? 0) : null
+    }
+    const right = (position: number | null) => w.t.admin`update drift_differences set right_position = ${position} where id = ${difference}`
+    expect(await set({ state: 'code_wrong', decided_at: now }), 'the design is right, the code follows').toEqual([1, 1])
+    // (the system design names a file that is gone: that waits, whatever was decided)
+    expect([await decidedOf(), await list()]).toEqual([1, [['system_design', false, true, false], ['design', true, false, true]]])
+    await expectSame(owner, p)
+    expect(await set({ state: 'text_wrong', decided_at: now }), 'the texts are still to change').toEqual([0, 1])
+    expect([await decidedOf(), await list()]).toEqual([1, [['system_design', false, true, false], ['design', false, false, true]]])
+    await right(2)
+    expect(await set({ state: 'text_wrong', decided_at: now }), 'the design is the one that is right').toEqual([1, 1])
+    await right(1)
+    expect(await set({ state: 'text_wrong', decided_at: now }), 'it says the same as the one that is right').toEqual([1, 1])
+    await w.t.admin`update drift_difference_places set value = 'once' where difference_id = ${difference} and position = 2`
+    expect(await set({ state: 'text_wrong', decided_at: now }), 'it does not').toEqual([0, 1])
+    await right(null)
+    expect(await set({ state: 'text_wrong', decided_at: now, before_merge: true }), 'only in a pull request').toEqual([1, 1])
+    expect(await decidedOf()).toBe(0)
     expect(await set({ state: 'not_a_difference', decided_at: now, decide_reason: 'Both are fine' })).toEqual([1, 1])
     expect(await set({ state: 'gone', ended_at: now, ended_why: 'agree' })).toEqual([1, 1])
     await w.t.admin`update drift_difference_places set gone_at = now() where difference_id = ${difference} and position = 2`

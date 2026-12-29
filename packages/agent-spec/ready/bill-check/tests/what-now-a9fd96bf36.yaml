@@ -1,0 +1,15 @@
+id: what-now-a9fd96bf36
+title: "what-now: adds_up true, open 100.00, wrong something else"
+description: The row "wrong-lines" decides.
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:0c43b9b2eab7276f3d69751ea955dec9b0a5cce551c99f00007bb2dfcf7dd7d5
+  test: sha256:daf85ec2fafda8333e482d51e675d836a4466235a3692fd1aeed32dab8a60394
+at: 2026-01-15T12:00:00Z
+input: { adds_up: true, open: "100.00", wrong: something else }
+expect:
+  state: done
+  output:
+    - ${output.pay} == false
+    - ${output.why} == 'Lines for 100.00 euros do not fit the list.'

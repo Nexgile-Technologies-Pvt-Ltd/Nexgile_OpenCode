@@ -36,6 +36,13 @@ function withOwnFields(a: Record<string, any>): void {
   a.actions['read-task'].output.properties.own = { type: 'object', title: 'Own fields', properties: {} }
   a.actions['read-task'].own_fields = { of: { kind: 'task' }, output: 'own' }
 }
+/** What a company has set up there: its projects, and the sections of one. */
+function withChoices(a: Record<string, any>): void {
+  const about = (en: string) => ({ title: { en, de: en }, docs: 'https://docs.example.com/projects', right: 'data:read' })
+  a.choices = { project: about('Project'), section: { ...about('Section'), within: { project: 'needed' } } }
+  Object.assign(a.actions['read-task'].input.properties, { project: { type: 'string', title: 'Project' }, sections: { type: 'array', title: 'Sections', items: { type: 'string' } }, most: { type: 'integer', title: 'Most' } })
+  a.actions['read-task'].choices = { project: 'project', sections: 'section' }
+}
 /** An action with a file in its input. */
 const fileIn = (app: Record<string, any>): Record<string, any> => {
   const action = app.actions['finish-task']
@@ -120,6 +127,15 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a refusal that means something of its own', (a) => { a.refusals = { code: 'code', codes: { X: 'tea_time' } } }, 'refusals.codes.X'],
   ['a status that is no refusal', (a) => { a.refusals = { code: 'code', codes: { X: 'not_found' }, statuses: { '200': 'not_found' } } }, 'refusals.statuses'],
   ['fields that need a right nobody explains', (a) => { withOwnFields(a); a.fields_of.right = 'fields' }, '"rights" does not say what "fields" is.'],
+  ['a choice for a field that is not there', (a) => { withChoices(a); a.actions['read-task'].choices.other = 'project' }, '"other" has to be a field of the input, with a text or a list of texts.'],
+  ['a choice for a number', (a) => { withChoices(a); a.actions['read-task'].choices.most = 'project' }, '"most" has to be a field of the input, with a text or a list of texts.'],
+  ['a choice that the system does not have', (a) => { withChoices(a); a.actions['read-task'].choices.project = 'board' }, '"choices" of the system has no "board".'],
+  ['a choice of a start that the system does not have', (a) => { withChoices(a); a.starts['task-finished'].choices = { project: 'board' } }, '"choices" of the system has no "board".'],
+  ['a choice that no field takes', (a) => { withChoices(a); delete a.actions['read-task'].choices.sections }, 'No action and no start has a field for it.'],
+  ['a choice within something that is not there', (a) => { withChoices(a); a.choices.section.within = { board: 'needed' } }, 'There is no other choice "board".'],
+  ['a choice within itself', (a) => { withChoices(a); a.choices.section.within = { section: 'optional' } }, 'There is no other choice "section".'],
+  ['two choices within each other', (a) => { withChoices(a); a.choices.project.within = { section: 'optional' } }, 'is within'],
+  ['a choice that needs a right nobody explains', (a) => { withChoices(a); a.choices.project.right = 'projects' }, '"rights" does not say what "projects" is.'],
   ['a meaning that nobody knows', (a) => { a.refusals = { code: 'error', codes: { X: 'too_late' } } }, 'refusals.codes.X'],
   ['a mark without a look', (a) => { a.actions['finish-task'].repeat = 'look'; a.actions['finish-task'].request.body = { mark: '${run.attempt}' } }, 'Beside "repeat: look" stands "look"'],
   ['a field that the input does not have', (a) => { a.actions['finish-task'].request.body.commands[0].args.id = '${input.taks}' }, 'Nothing here has the name "input.taks".'],
@@ -152,9 +168,12 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a start whose time can be missing', (a) => { a.starts['task-finished'].output.required = ['task', 'title'] }, '"finishedAt" says what is new, so it has to be there each time.'],
   ['a start with one name for everything', (a) => { a.starts['task-finished'].ask.id = 'task' }, 'Without a field, all entries would be the same one.'],
   ['a start with the id of an action', (a) => { a.starts['read-task'] = a.starts['task-finished'] }, 'An action has this id already.'],
+  ['a start that asks again after an event that holds the entry itself', (a) => { a.starts['task-finished'].ask.behind = '1m' }, 'asks again after it'],
   ['an event that only tells and holds something', (a) => { a.starts['task-finished'].event.tells_only = true }, 'holds no entry'],
   ['an event that shows nothing of its sender', (a) => { delete a.starts['task-finished'].event.signature }, 'Say how an event shows who sent it'],
   ['an event whose time in the body nobody signed', (a) => { Object.assign(a.starts['task-finished'].event.signature, { of: '{time}', time: { at: 'sent' } }) }, 'counts only when the body is signed'],
+  ['an event whose time beside the signature nobody signed', (a) => { Object.assign(a.starts['task-finished'].event.signature, { part: 'v1', of: '{body}', time: { part: 't' } }) }, 'A time counts only when it is signed'],
+  ['an event with something beside the signature, and nobody knows which is the signature', (a) => { Object.assign(a.starts['task-finished'].event.signature, { of: '{part:t}.{body}', time: { part: 't' } }) }, 'Say under which name the signature is.'],
   ['an event that shows it in two ways', (a) => { withToken(a).signature = structuredClone(good.starts!['task-finished']!.event!.signature) }, 'Say how an event shows who sent it'],
   ['an event that brings the secret and a signature', (a) => { withSecretInside(a).signature = structuredClone(good.starts!['task-finished']!.event!.signature) }, 'One of the three.'],
   ['an entry that nobody has signed', (a) => { delete withSecretInside(a).tells_only }, 'Write "tells_only: true".'],
@@ -244,6 +263,7 @@ const TAKEN: Array<[string, Change]> = [
   ['a mark among others', (a) => { withLook(a); a.actions['finish-task'].look.mark = 'labels' }],
   ['a record that gets its number from us', (a) => { withLook(a); a.actions['finish-task'].request.body = { id: '${run.uuid}' }; a.actions['finish-task'].look.request = { method: 'GET', path: '/tasks', query: { id: '${run.uuid}' } } }],
   ['fields that a company has added', withOwnFields],
+  ['what a company has set up, one within another', withChoices],
   ['a function that makes a question', (a) => { a.actions['read-task'].prepare = 'question'; a.actions['read-task'].request = { method: 'POST', path: '/search', body: '${made.question}', as: 'text' } }],
   ['codes that say more than the status', (a) => { a.refusals = { code: ['*', 'code'], codes: { X: 'day_used_up' } } }],
   ['refusals told apart by their words and by their status, with the words that say more', (a) => { a.refusals = { code: [0, 'code'], codes: { X: 'day_used_up' }, unless: [{ code: 'X', says: 'at once', means: 'too_many_calls' }], statuses: { '409': 'still_running' }, details: [{ at: [0, 'errors', '*'], says: '{field}: {message}' }] } }],
@@ -253,12 +273,14 @@ const TAKEN: Array<[string, Change]> = [
   ['what a person agrees to, in the words of the site', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.sign_in.consent.scope = 'https://${settings.site}.example.com/use offline_access' }],
   ['a value of a linked record', (a) => { a.actions['read-task'].answer.fields.title = { linked: 'content.text' } }],
   ['an older start beside the new one', (a) => { a.older_starts = { 'task-finished': [structuredClone(a.starts['task-finished'])] }; a.starts['task-finished'].version = '2' }],
+  ['a start that asks again when the answers may be behind the event', (a) => { delete a.starts['task-finished'].event.value; a.starts['task-finished'].event.tells_only = true; a.starts['task-finished'].ask.behind = '1m' }],
   ['a start that only hears that something is new', (a) => { delete a.starts['task-finished'].event.value; a.starts['task-finished'].event.tells_only = true }],
   ['a start whose sender shows a token, and that is asked for again and again', (a) => { withToken(a) }],
   ['an event that brings the secret, from a system that is told the address by a function', (a) => { withSecretInside(a) }],
   ['a signature with a secret of its own, from a system that is told the address by a function', (a) => { const { event } = a.starts['task-finished']; delete event.page; event.signature.secret = 'own'; event.renew = { every: '1d', code: 'tell-of-tasks' } }],
   ['a function in place of the question of a start', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; delete ask.answer; ask.code = 'since' }],
   ['an event whose time stands in the body', (a) => { a.starts['task-finished'].event.signature.time = { at: ['sent', 'at'] } }],
+  ['an event whose time stands beside the signature', (a) => { Object.assign(a.starts['task-finished'].event.signature, { part: 'v1', of: '{part:t}.{body}', time: { part: 't' } }) }],
   ['a key with a setting beside it', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'x' } }; a.sign_in.key.as = { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } }],
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['a key that is a part of the address, and the bot of a channel, which never gets what only a person can have', (a) => { a.sign_in.key.as = { path: '/bot' }; a.sign_in.channel = true; a.rights['data:read'].of_program = null }],

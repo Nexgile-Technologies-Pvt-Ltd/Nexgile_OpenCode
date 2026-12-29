@@ -1,0 +1,12 @@
+id: same-place-e4bcf3835f
+title: "same-place: where something else, day 2026-01-15"
+rule: same-place
+made_from:
+  entry: rule:same-place
+  digest: sha256:7fd18daeff63a86e46c7c166143b4f5755c3f6d923f75d95a19a1940d25489f1
+  test: sha256:9cb638a2604afca686b09bddf13fa3578f802c9429a702c3a4aab2269b69adbc
+at: 2026-01-15T12:00:00Z
+input: { where: something else, day: 2026-01-15 }
+expect:
+  state: done
+  output: ["${output.place} == 'something else'", "${output.month} == '2026-01'"]

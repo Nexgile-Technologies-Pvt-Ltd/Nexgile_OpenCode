@@ -19,7 +19,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type PastVersion, type ReleaseOpenPoint, type ReleaseRequirementScope, type ReleaseSpec, type ReleaseTestCase, type ReleaseWorkItem } from '@nexgile/platform-client'
-import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { fileTitle } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { assetPath } from '../attachment-names.ts'
@@ -318,7 +318,7 @@ export async function exportRelease(env: ArchiveEnv, orgId: string, actor: Specs
         data: { projectId: release.projectId, releaseId: release.id, documents: documents.length, files: files.length, bytes: bytes.byteLength },
         meta: actor.meta,
       })
-      return { bytes, fileName: `${projectKey.toLowerCase()}-${slugifySpecName(release.name) || release.kind}.zip`, projectId: release.projectId }
+      return { bytes, fileName: `${projectKey.toLowerCase()}-${fileTitle(release.name) || release.kind}.zip`, projectId: release.projectId }
     },
     { userId: actor.userId, name: 'specs.releases.export' },
   )

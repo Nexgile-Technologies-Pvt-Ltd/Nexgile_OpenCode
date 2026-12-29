@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: new-customer
+version: "1.0.0"
+title: Welcome a new customer
+description: Somebody wants to open an account. An agent reads what they sent, a rule says which papers are missing, and a second agent looks for the name in your lists. When everything is there and no list has the name, the account can be opened. In every other case a person decides, or the customer gets a list of what is missing.
+owner: role:accounts-lead

@@ -1,0 +1,8 @@
+id: late-without-a-number
+title: The agent alone counts a week when nobody says how long
+agent: news-reader
+input:
+  supplier: Cog Brothers
+  message: GEAR-7 is late, we are very sorry. We cannot say yet when it comes.
+  parts: [GEAR-7]
+expect: { output: ["${output.part} == 'GEAR-7'", "${output.more_days} == 7"] }

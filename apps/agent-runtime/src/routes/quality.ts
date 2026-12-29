@@ -11,7 +11,7 @@ import {
   averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, judgesFor, keyOfJudge, LONGEST_WHY, LOWEST, markRun, marksWithWords, type QualityWarning, type ReadMark, reasonsOf, round1, warningsOf, weekOf,
 } from '@nexgile/agent-runtime/quality'
 import {
-  type AgentOfPackage, compareMarks, countRunsOfAgents, getArea, type JudgedRunRow, listActivations, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listQualityDays, listRuns, namesOfIds, type QualityDayRow, type RunSummary,
+  type AgentOfPackage, compareMarks, countRunsOfAgents, getArea, type JudgedRunRow, listActivations, listEventsOfFamily, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listQualityDays, listRuns, namesOfIds, type QualityDayRow, type RunSummary, WRONG_ANSWERS,
 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { agentsInUse, type AgentInUse } from '../agents/in-use.ts'
@@ -135,7 +135,9 @@ const JudgedBy = JudgeNamed.extend({
   reason: z.string().nullable(),
   at: Time,
 })
-const Mark = z.object({ by: ChangedBy, good: z.boolean(), why: z.string().nullable(), at: Time, isMine: z.boolean() })
+/** What was wrong about an answer out of tables: the number itself, the time that it is about, or which rows count. */
+const Wrong = z.enum(WRONG_ANSWERS)
+const Mark = z.object({ by: ChangedBy, good: z.boolean(), wrong: Wrong.nullable(), why: z.string().nullable(), at: Time, isMine: z.boolean() })
 const JudgedRun = z.object({
   run: Id,
   ...RunNames,
@@ -194,7 +196,7 @@ async function marksFor(runtime: Runtime, area: string, run: { runId: string; ca
   const me = caller.kind === 'person' ? caller.id : null
   const marks: ReadMark[] = await marksWithWords(runtime.quality.words, area, [run], ({ personId }) => words === 'shown' || personId === me)
   const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: marks.map(({ personId }) => personId), keys: [] }), 'quality.names')
-  return marks.map(({ personId, isGood, why, at }) => ({ by: { id: personId, name: names.people[personId] ?? null }, good: isGood, why, at, isMine: personId === me }))
+  return marks.map(({ personId, isGood, wrong, why, at }) => ({ by: { id: personId, name: names.people[personId] ?? null }, good: isGood, wrong, why, at, isMine: personId === me }))
 }
 
 export const qualityRoutes = [
@@ -373,18 +375,20 @@ export const qualityRoutes = [
       /** For each agent whose work was judged in it. */
       judged: z.array(JudgedRun),
       marks: z.array(Mark),
+      /** It has asked tables of the business map, so a mark can say what was wrong about its answer. */
+      ofTables: z.boolean(),
       /** It is over and no test, and the caller is a person. */
       mayMark: z.boolean(),
       ...OfCaseTest,
     }),
     async handle({ runtime, area, caller, params: { run: runId } }) {
       const own = runsOf(caller, area)
-      const { run, rows } = await runtime.store.inArea(area, async (tx) => ({ run: (await listRuns(tx, { ids: [runId], limit: 1, ...own }))[0], rows: await listJudgedRuns(tx, { runId }) }), 'quality.run')
+      const { run, rows, asked } = await runtime.store.inArea(area, async (tx) => ({ run: (await listRuns(tx, { ids: [runId], limit: 1, ...own }))[0], rows: await listJudgedRuns(tx, { runId }), asked: (await listEventsOfFamily(tx, runId, ['database.asked'])).events.length }), 'quality.run')
       if (!run) throw noSuchRun()
       const seesAll = own.forPerson === undefined
       const words = await wordsFor(runtime, area, runId, caller)
       const marks = await marksFor(runtime, area, { runId, caseId: run.caseId }, caller, words)
-      return { judged: seesAll ? await shownRuns(runtime, area, rows, [run], caller) : [], marks: marks.filter(({ isMine }) => seesAll || isMine), mayMark: caller.kind === 'person' && run.endedAt !== null && !run.isTest, ...(await caseTestsOf(runtime, area, seesAll ? [run] : [], caller))(runId, words) }
+      return { judged: seesAll ? await shownRuns(runtime, area, rows, [run], caller) : [], marks: marks.filter(({ isMine }) => seesAll || isMine), ofTables: asked > 0, mayMark: caller.kind === 'person' && run.endedAt !== null && !run.isTest, ...(await caseTestsOf(runtime, area, seesAll ? [run] : [], caller))(runId, words) }
     },
   }),
   route({
@@ -393,14 +397,14 @@ export const qualityRoutes = [
     path: '/api/v1/areas/:area/runs/:run/mark',
     feature: 'quality',
     who: { kind: 'any_role', people: true },
-    summary: 'Says whether a run was good, with one line why. A person has one mark for a run, and a new one takes the place of the old one. The work in a run with a bad mark is always judged, where the area judges it.',
+    summary: 'Says whether a run was good, with one line why. A person has one mark for a run, and a new one takes the place of the old one. The work in a run with a bad mark is always judged, where the area judges it. With `wrong`, whoever answers for the numbers and tables of the answer hears of it.',
     params: RunPath,
-    body: z.strictObject({ good: z.boolean(), why: z.string().trim().max(LONGEST_WHY).optional() }),
+    body: z.strictObject({ good: z.boolean(), /** Only with `good: false`. */ wrong: Wrong.optional(), why: z.string().trim().max(LONGEST_WHY).optional() }).refine(({ good, wrong }) => !good || wrong === undefined, { message: 'An answer that was good has nothing wrong about it.', path: ['wrong'] }),
     answer: null,
     errors: ['conflict'],
-    async handle({ runtime, area, caller, params: { run: runId }, body: { good, why } }) {
+    async handle({ runtime, area, caller, params: { run: runId }, body: { good, wrong, why } }) {
       if (!(await runtime.store.inArea(area, (tx) => isThere(tx, runId, caller, area), 'quality.mark'))) throw noSuchRun()
-      if (!(await markRun(runtime.quality.words, area, { runId, personId: personOf(caller).id, mark: { isGood: good, why } }))) throw new HttpError('conflict', 'This run goes on, or it is a test. Say what you think of it when it is over.', { reason: 'not_over' })
+      if (!(await markRun(runtime.quality.words, area, { runId, personId: personOf(caller).id, mark: { isGood: good, wrong, why } }))) throw new HttpError('conflict', 'This run goes on, or it is a test. Say what you think of it when it is over.', { reason: 'not_over' })
     },
   }),
   route({

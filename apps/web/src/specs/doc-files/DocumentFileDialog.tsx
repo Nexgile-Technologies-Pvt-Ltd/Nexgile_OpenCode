@@ -3,7 +3,7 @@
  * ticked at first), then the file being made, then its download, which also starts by itself once. The file is a job of the server: closing the
  * dialog does not stop it, and a page's file or a parity plan's tells the person when it is ready.
  *
- * `DocumentFileDialogHost` stands once in the Specs area and opens for `openFileDialog`.
+ * `DocumentFileDialogHost.tsx` stands once in the Specs area and opens it for `openFileDialog`.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +15,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { FileProgress } from './FileProgress'
 import { useVariantChoice } from '../variants/VariantChoice'
-import { askForFile, fileDownloadPath, fileProblem, isFinished, isOfCommonText, partsFor, refusedAtOnce, startDownload, useFileDialogRequest, usualPaper, variantsOf, type FileDialogRequest, type FileTarget } from './model'
+import { askForFile, fileDownloadPath, fileProblem, isFinished, isOfCommonText, partsFor, refusedAtOnce, startDownload, usualPaper, variantsOf, type FileTarget } from './model'
 import { useDocumentFile } from './useDocumentFile'
 
 type FileClient = Pick<PlatformClient, 'call'>
@@ -232,18 +232,4 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
       {now && !problem && <FileProgress file={now} mayClose={target.of === 'page' || target.of === 'parity' || target.of === 'cutover'} />}
     </SettingsDialog>
   )
-}
-
-/** Opens the dialog a button asked for; `place` is the address in the area, and leaving it closes the dialog. */
-export function DocumentFileDialogHost({ place, client }: { place: string; client?: FileClient }) {
-  const request = useFileDialogRequest()
-  // a request from before this page is not for it
-  const [seen, setSeen] = useState(request?.seq ?? 0)
-  const [opened, setOpened] = useState<{ request: FileDialogRequest; place: string } | null>(null)
-  if (request && request.seq !== seen) {
-    setSeen(request.seq)
-    setOpened({ request, place })
-  }
-  if (!opened || opened.place !== place) return null
-  return <DocumentFileDialog key={opened.request.seq} orgId={opened.request.orgId} target={opened.request.target} onClose={() => setOpened(null)} {...(client ? { client } : {})} />
 }

@@ -1,0 +1,17 @@
+id: last-day-39d0f78283
+title: "last-day: special true, special_why something else, in_time true, ends 2026-01-15, a_month_later 2026-01-15, a_year_later 2026-01-15, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:87d01b5b6cac62b1090e59aecb2d69d7adf39fed30c57cba7ec46ecbdfbf5eca
+  test: sha256:a9fd1f428f53b3acc4cf3a2493f47288f7ab240fa9a204c3588705873fdc8577
+at: 2025-12-31T12:00:00Z
+input:
+  special: true
+  special_why: something else
+  in_time: true
+  ends: 2026-01-15
+  a_month_later: 2026-01-15
+  a_year_later: 2026-01-15
+expect: { state: failed }

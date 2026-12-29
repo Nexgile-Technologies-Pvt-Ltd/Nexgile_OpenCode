@@ -1,0 +1,10 @@
+id: cracks
+title: A crack in a part of a brake, and the lot is stopped
+workflow: bad-parts
+input:
+  complaintId: Q-1403
+  delivery: Lot 90002, half of it is still in our warehouse.
+  email: One of your brake levers BL-3 from lot 90002 broke in our test. We see a fine crack in two more. Nobody was hurt so far.
+answers:
+  - { step: ask-head, by: "role:quality-lead", value: { lot: stopped, send: "yes" }, after: 25m }
+expect: { result: answered, output: ["not is_missing(${output.level}) and ${output.level} == 'danger'"] }

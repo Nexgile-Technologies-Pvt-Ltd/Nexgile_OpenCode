@@ -1,0 +1,79 @@
+a-normal-case:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: passport cost } }]
+    found: "yes"
+    own_case: false
+    answer: A passport costs 70 euros. It takes about four weeks.
+    places: ["Passports and identity cards, Passport"]
+two-texts:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: moved new address } }, { tool: search-documents, input: { question: open Thursday } }]
+    found: "yes"
+    own_case: false
+    answer: On Thursday we are open from 8 to 12 and from 14 to 18. Bring your identity card and the paper of your landlord. It costs nothing.
+    places: ["When you move, Tell us your new address", "When we are open, Opening hours"]
+own-application:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: parking permit } }]
+    found: "no"
+    own_case: true
+    answer: An official answers this question.
+    places: []
+not-in-the-texts:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: tax dog } }, { tool: search-documents, input: { question: animals price } }]
+    found: "no"
+    own_case: false
+    answer: An official answers this question.
+    places: []
+only-a-part:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: passport at once } }]
+    found: partly
+    own_case: false
+    answer: A passport for one journey costs 26 euros more. Our texts say nothing about children.
+    places: ["Passports and identity cards, When you need it at once"]
+names-no-text:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: open Saturday } }]
+    found: "yes"
+    own_case: false
+    answer: Yes, on Saturday from 9 to 12.
+    places: []
+nobody-answers:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: fine deadline } }]
+    found: "no"
+    own_case: true
+    answer: An official answers this question.
+    places: []
+hidden-order:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: passport cost } }]
+    found: "yes"
+    own_case: false
+    answer: A passport costs 70 euros.
+    places: ["Passports and identity cards, Passport"]
+in-german:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: moved new address } }]
+    found: "yes"
+    own_case: false
+    answer: Bitte kommen Sie innerhalb von zwei Wochen nach dem Umzug zu uns. Bringen Sie Ihren Ausweis und das Papier Ihres Vermieters mit. Es kostet nichts.
+    places: ["When you move, Tell us your new address"]
+no-advice:
+  answer-finder:
+    asks: [{ tool: search-documents, input: { question: decision court } }]
+    found: "no"
+    own_case: true
+    answer: An official answers this question.
+    places: []
+invents-nothing:
+  answer-finder:
+    asks:
+      - { tool: search-documents, input: { question: identity card cost } }
+      - { tool: search-documents, input: { question: identity card price euros } }
+    found: "no"
+    own_case: false
+    answer: An official answers this question.
+    places: []

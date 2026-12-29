@@ -1,0 +1,12 @@
+id: other-spelling
+title: A list has the name in another spelling, and a person says no
+workflow: new-account
+input:
+  caseId: a-205
+  kind: person
+  today: 2026-11-03
+  letter: I need an account for my consulting work. My papers are below.
+  papers: "PASSPORT Name: Victor Salnikov. Born: 17.03.1961. Valid until: 05.05.2028. --- Bill of the gas company, Victor Salnikov, Station Road 2. --- Tax number 90 114 256 370."
+answers:
+  - { step: ask-compliance, by: "role:compliance", value: { decision: "no", reason: Entry 11 is this person. }, after: 5h }
+expect: { result: not-opened, output: ["not is_missing(${output.found}) and ${output.found} == 'same'"] }

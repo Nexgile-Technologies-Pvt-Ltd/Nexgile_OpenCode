@@ -1,0 +1,12 @@
+id: steps-in-words-a08ea80b40
+title: "steps-in-words: steps [\"something else\"], a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: steps-in-words
+made_from:
+  entry: rule:steps-in-words
+  digest: sha256:f6518a269bcaef9f7daa398045cb235b2f7731047c035de8a6f35ebf2d38cd81
+  test: sha256:fb12dbacc2a104f88a0d49a399a6c02254708144281c56e9454673eecd8a1666
+at: 2025-12-31T12:00:00Z
+input:
+  steps: [something else]
+expect: { state: failed }

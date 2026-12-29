@@ -433,7 +433,8 @@ class Builder {
         const agent = helper?.helper ?? (step ? agentOfStep(step) : null)
         const is = agent === null || !Object.hasOwn(this.pkg.agents, agent) ? undefined : this.pkg.agents[agent]!.memory
         if (agent === null || !is) continue
-        const input = helper?.input ?? run.steps.find((one) => one.key === key)?.input
+        // the planner and the workers of a plan remember with what their step was given
+        const input = helper?.input ?? run.steps.find((one) => one.key === key.replace(/\/(plan|workers|together)[-/]\d+$/, ''))?.input
         const about = is.about === undefined || typeof input !== 'object' || input === null || Array.isArray(input) ? undefined : input[is.about]
         for (const text of Array.isArray(event.output.texts) ? event.output.texts : []) {
           if (typeof text !== 'string' || written.has(text.trim())) continue

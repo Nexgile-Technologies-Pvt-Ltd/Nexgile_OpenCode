@@ -1,0 +1,11 @@
+id: a-normal-case
+title: Oil on the floor is on top of the page
+workflow: handover
+input:
+  shiftId: s-1602
+  notes:
+    - { by: Line 3, at: "13:50", text: "Oil on the floor behind mixer 4, we have put sand on it." }
+    - { by: Line 3, at: "13:55", text: Mixer 3 cleaned. }
+answers:
+  - { step: ask-danger, by: "role:next-shift-lead", value: { read: "yes" }, after: 5m }
+expect: { result: handed-over, output: ["${output.dangerous}", "starts_with(${output.page}, 'Danger: oil')"] }

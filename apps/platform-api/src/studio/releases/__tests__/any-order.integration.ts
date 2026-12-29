@@ -10,6 +10,7 @@
  *   - nobody approves what they wrote themselves, and whoever wrote nothing is never told that they did;
  *   - a signed file has the bytes that were approved, and a Runtime that knows the key takes it;
  *   - a number stands for one set of files, in two projects of one name too;
+ *   - the files of a release can be signed again when their tests ran again since then, by the same rules, and then exactly one of its signatures counts;
  *   - each step is in the audit log once, by whom it was, in the order in which it counted;
  *   - and in the end nobody is stuck: whoever does what the page asks for gets a release.
  *
@@ -25,7 +26,7 @@ import { keyOf as keyInMap, REFUND } from '../../ontology/__tests__/map-world.ts
 import { packageReading } from '../../reading/index.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import {
-  APPROVERS, beforeOf, entryOf, fileOf, follows, HEAD, isOpen, keyOf, linesOf, look, missing, NEEDED, newest, newestReport, PARCEL, type Op, type Project, type Release, type Said, type Seen, type Who, withTitle, type World, writersOf, written,
+  APPROVERS, beforeOf, entryOf, fileOf, follows, HEAD, isOpen, keyOf, linesOf, look, missing, NEEDED, newest, newestReport, PARCEL, type Op, type Project, type Release, type Said, type Seen, signableAgain, type Who, withTitle, type World, writersOf, written,
 } from './any-order-model.ts'
 import { DAY, releasesWorld, reportOf, type PackageFiles, type ReleasesWorld } from './releases-world.ts'
 
@@ -37,7 +38,7 @@ const [FIRST = 1, LAST = process.env.ANY_ORDER ? FIRST : 10] = (process.env.ANY_
 /** A few words only, so that somebody often writes what stood there before. */
 const TITLES = ['One', 'Two', 'Three']
 /** What stands there before the random steps, one after the other: most of what can go wrong needs approvals first. */
-const STARTS = ['nothing', 'release', 'old words', 'a file is gone', 'map'] as const
+const STARTS = ['nothing', 'release', 'old words', 'a file is gone', 'map', 'signed'] as const
 const NUMBERS = ['1.0.0', '1.1.0', '2.0.0']
 const PARCEL_FILE = 'id: parcel\ntitle: Parcel\ntable: public.parcel\nkey: [id]\nfields: { id: { type: integer } }\nstate: draft\nsource: { kind: database, ref: ledgerly, place: public.parcel }\nowner: role:finance-head\nvalid: { from: 2020-01-01, until: null }\n'
 const AGENT = 'agents/letter-reader.yaml'
@@ -100,7 +101,7 @@ class Story {
     const some = (deed: () => Promise<Step | null>, ...often: number[]): Array<() => Promise<Step | null>> => Array.from({ length: random.one(often) }, () => deed)
     this.deeds = [
       ...some(() => this.onward(), 6, 10, 14), ...some(async () => this.edits(), 2, 4), ...some(async () => this.restores(), 1, 2, 3), ...some(() => this.decides(), 2, 4), ...some(() => this.approvesTogether(), 0, 1),
-      ...some(async () => this.addsReport(), 0, 1), ...some(async () => this.asks(), 1, 3), ...some(() => this.goesOn(), 1, 3), ...some(async () => this.takesBack(), 0, 1), ...some(async () => this.setsKey(), 0, 0, 1),
+      ...some(async () => this.addsReport(), 0, 1), ...some(async () => this.asks(), 1, 3), ...some(() => this.goesOn(), 1, 3), ...some(async () => this.takesBack(), 0, 1), ...some(() => this.signsAgain(), 0, 2, 4), ...some(async () => this.setsKey(), 0, 0, 1),
       ...some(async () => this.setsDays(), 0, 0, 1), ...some(async () => this.removes(), 0, 0, 1),
     ]
   }
@@ -156,6 +157,19 @@ class Story {
     const [id] = this.world.projects.keys()
     if (start === 'map' || start === 'a file is gone') await this.approvesAll(id!)
     if (start === 'release') await this.comesTo(id!, 'approved')
+    if (start === 'signed') {
+      await this.comesTo(id!, 'published')
+      // the tests run again, some of them fail, and somebody asks for the new signature
+      const project = this.world.projects.get(id!)!
+      await this.does([this.addsReport(project, project.versions.length, this.random.chance(0.2), 0)!])
+      const [release] = this.world.releases.filter(({ state }) => state === 'published')
+      if (release) await this.does([this.again(release, 'editor')])
+      for (const step of ['approve', 'sign'] as const) {
+        const open = this.world.releases.find((one) => one.againOf !== null && isOpen(one))
+        if (open && this.random.chance(0.6)) await this.does([await this.releaseStep(open, step, this.who(...APPROVERS))])
+      }
+      this.deeds.push(...Array.from({ length: 8 }, () => () => this.signsAgain()), ...Array.from({ length: 6 }, () => () => this.goesOn()))
+    }
     if (start === 'a file is gone') {
       const { files } = newest(this.world.projects.get(id!)!)
       const path = this.random.one([...files.keys()].filter((one) => entryOf(one)))
@@ -322,13 +336,24 @@ class Story {
   private async goesWrong(release: Release): Promise<Step | null> {
     const project = this.world.projects.get(release.project)!
     if (release.state === 'asked') {
-      const wrote = APPROVERS.filter((who) => writersOf(this.world, project).has(who))
+      const wrote = APPROVERS.filter((who) => writersOf(this.world, project, release).has(who))
       return wrote.length === 0 ? this.onward(project) : this.releaseStep(release, 'approve', this.who(...wrote))
     }
-    const isSpoilt = release.key !== keyOf(newest(project)) || missing(this.world, project, false, release.reportId).sure.length > 0
+    const isSpoilt = (release.againOf === null && release.key !== keyOf(newest(project))) || missing(this.world, project, false, release.reportId, release).sure.length > 0
     if (this.random.chance(isSpoilt ? 0.8 : 0.1)) return this.releaseStep(release, 'sign', this.who(...APPROVERS))
     const testsAgain = (): Step | null => this.addsReport(project, project.versions.length, this.random.chance(0.8), 0)
     return this.random.one([testsAgain, testsAgain, () => this.setsDays(), () => this.edits(project)])()
+  }
+  /** The tests of a release run again, and somebody asks for one more signature with their report. */
+  private async signsAgain(): Promise<Step | null> {
+    const release = this.random.one([null, ...this.world.releases.filter(({ state, forTests }) => state === 'published' && !forTests), ...(this.random.chance(0.1) ? this.world.releases : [])])
+    const project = release && this.world.projects.get(release.project)!
+    if (!project || project.isDeleted) return null
+    if (newestReport(project, release.key)?.id === release.reportId && release.key === keyOf(newest(project)) && this.random.chance(0.9)) return this.addsReport(project, project.versions.length, this.random.chance(0.2), 0)
+    return this.again(release, this.who('editor', 'editor', 'admin', 'second', 'viewer'), this.random.chance(0.1) ? this.random.one([...project.reports.map(({ id }) => id), Bun.randomUUIDv7()]) : undefined)
+  }
+  private again(release: Release, who: Who, report = newestReport(this.world.projects.get(release.project)!, release.key)?.id ?? Bun.randomUUIDv7()): Step {
+    return this.step({ kind: 'signAgain', project: release.project, release: release.id, who, report }, 'POST', this.url(release.project, `/releases/${release.id}/again`), { words: 'Another model.', report })
   }
   private async takesBack(): Promise<Step | null> {
     const published = this.world.releases.filter(({ state }) => state === 'published')
@@ -356,7 +381,7 @@ class Story {
     const page = await this.get(this.url(project.id, '/release'), 'admin')
     const wrote = new Set((page.editors.people as Array<{ person: { id: string } }>).map(({ person }) => this.nameOf(person.id)))
     const others = APPROVERS.filter((who) => !wrote.has(who))
-    const open = this.world.releases.find((one) => one.project === project.id && !one.forTests && isOpen(one) && one.key === keyOf(newest(project)))
+    const open = this.world.releases.find((one) => one.project === project.id && !one.forTests && one.againOf === null && isOpen(one) && one.key === keyOf(newest(project)))
     const need = (page.needs as Array<{ code: string; ok: boolean }>).find(({ ok, code }) => !ok && code !== 'key')?.code
     if (open?.state === 'approved') {
       const { needs } = await this.get(this.url(project.id, `/releases/${open.id}`), 'admin')
@@ -426,6 +451,9 @@ class Story {
         ;({ world } = next)
       }
       if (!world) continue
+      // two requests of one person at the same moment: their ids say which one was first
+      const ids = world.releases.map(({ id }) => id)
+      if (JSON.stringify(ids) !== JSON.stringify(ids.toSorted())) { wrong.push('the ids of the releases say another order'); continue }
       const inProject = (all: typeof rows): string => JSON.stringify([...Map.groupBy(all, ({ target }) => target)].map(([target, of]) => [target, of.map(({ who, action }) => [who, action])]).sort())
       if (inProject(rows) !== inProject(found)) { wrong.push(`the audit log says ${inProject(found)}, and it is ${inProject(rows)}`); continue }
       this.world = world
@@ -454,7 +482,12 @@ class Story {
       if (project.isDeleted) continue
       const { releases } = await this.get(this.url(project.id, '/releases'))
       const model = this.world.releases.filter((one) => one.project === project.id).toReversed()
-      expect(releases.map(({ id, state, isOutdated, version, projectVersion }: any) => [id, state, isOutdated, version, projectVersion])).toEqual(model.map((one) => [one.id, one.state, isOpen(one) && one.key !== keyOf(newest(project)), one.number, one.of]))
+      expect(releases.map(({ id, state, isOutdated, version, projectVersion, againOf = null, replacedBy = null }: any) => [id, state, isOutdated, version, projectVersion, againOf, replacedBy])).toEqual(model.map((one) => [
+        one.id, one.state, isOpen(one) && one.againOf === null && one.key !== keyOf(newest(project)), one.number, one.of, one.againOf, (one.state === 'replaced' && model.find(({ againOf, signedWith }) => againOf === one.id && signedWith !== null)?.id) || null,
+      ]))
+      // one signature of a number counts
+      const counts = model.filter(({ state, forTests }) => state === 'published' && !forTests).map((one) => one.number)
+      expect(counts).toEqual([...new Set(counts)])
     }
     this.texts.clear()
     for (const release of this.world.releases) if (release.state === 'published' && !this.signed.has(release.id)) await this.isSigned(release)
@@ -490,16 +523,21 @@ class Story {
     // whoever wrote something is named, and nobody who never did
     expect([...writersOf(this.world, project)].filter((one) => !wrote.has(one))).toEqual([])
     expect([...wrote].filter((one) => !project.touched.has(one))).toEqual([])
-    const isApproved = this.world.releases.some((one) => one.project === id && one.state === 'approved' && !one.forTests && one.key === keyOf(newest(project)))
+    const isApproved = this.world.releases.some((one) => one.project === id && one.state === 'approved' && !one.forTests && one.againOf === null && one.key === keyOf(newest(project)))
     const nobodyElse = !isApproved && APPROVERS.every((one) => wrote.has(one)) ? ['second_person'] : []
     const codes = (needs: Array<{ ok: boolean; code: string }>): string[] => needs.filter(({ ok }) => !ok).map(({ code }) => code)
     const { sure } = missing(this.world, project, false)
+    // the tests of what is published can run again. Whoever wrote it allows nothing for them, and the page says that it can be signed again
+    const released = this.world.releases.find((one) => one.project === id && one.state === 'published' && !one.forTests && one.key === keyOf(newest(project)))
+    const wroteIt = released ? writersOf(this.world, project, { of: released.of, againOf: released.id }) : wrote
+    if (released && APPROVERS.includes(who) && !project.touched.has(who)) expect(page.may.allow).toBe(true)
+    expect(page.needs.find(({ code }: { code: string }) => code === 'number').again ?? null).toBe(signableAgain(this.world, project)?.id ?? null)
     expect({
       version: page.version, needs: codes(page.needs), needsForTests: codes(page.needsForTests), before: page.before?.id ?? null, report: page.report?.id ?? null, open: page.open.map((one: any) => one.id).sort(), may: page.may,
     }).toEqual({
       version: project.versions.length, needs: [...sure.filter((code) => code !== 'second_person'), ...nobodyElse], needsForTests: missing(this.world, project, true).sure, before: beforeOf(this.world, project)?.id ?? null, report: newestReport(project)?.id ?? null,
       open: this.world.releases.filter((one) => one.project === id && isOpen(one)).map((one) => one.id).sort(),
-      may: { ask: who !== 'viewer', addReport: who !== 'viewer', askForTests: APPROVERS.includes(who), allow: APPROVERS.includes(who) && !wrote.has(who) },
+      may: { ask: who !== 'viewer', addReport: who !== 'viewer', askForTests: APPROVERS.includes(who), allow: APPROVERS.includes(who) && !wroteIt.has(who) && (!released || page.may.allow) },
     })
     return project
   }
@@ -548,9 +586,22 @@ class Story {
     return true
   }
 
+  /** Somebody waits for one more signature: whoever wrote nothing in that version approves it, and it is signed, however far the project went on. */
+  private async finishes(id: string): Promise<void> {
+    const now = (): Release => this.world.releases.find((one) => one.id === id)!
+    const project = this.world.projects.get(now().project)!
+    const wrote = writersOf(this.world, project, now())
+    const others = APPROVERS.filter((who) => !wrote.has(who))
+    if (missing(this.world, look(project), false, now().reportId, now()).sure.length > 0 || others.length === 0) return
+    if (now().state === 'asked') await this.does([await this.releaseStep(now(), 'approve', this.random.one(others))])
+    await this.does([await this.releaseStep(now(), 'sign', this.who(...APPROVERS))])
+    expect(now().state).toBe('published')
+  }
+
   /** Nobody is stuck: whoever does what the page asks for gets a release, for tests when everybody who may approve has written something. */
   async ends(): Promise<void> {
     await this.signIn()
+    for (const { id } of this.world.releases.filter((one) => one.againOf !== null && isOpen(one))) await this.finishes(id)
     for (const id of this.world.projects.keys()) {
       if (!await this.comesTo(id, 'published')) this.say('nobody is left who could approve it')
       const { files } = StudioPackage.parse(await this.get(this.url(id, `/versions/${this.world.projects.get(id)!.versions.length}/package`)))
@@ -562,10 +613,12 @@ class Story {
     expect(numbers.filter(({ n }) => n > 1)).toEqual([])
   }
   get released(): number { return this.signed.size }
+  /** How many of them were one more signature of the same files. */
+  get signedAgain(): number { return this.world.releases.filter(({ againOf, signedWith }) => againOf !== null && signedWith !== null).length }
 }
 
 test('whatever people do in Studio at the same moment, nothing is lost and nothing is released that nobody else approved', async () => {
-  let released = 0
+  let [released, again] = [0, 0]
   for (let seed = FIRST; seed <= LAST; seed++) {
     const story = new Story(randomOf(seed), `any-${seed}-${Date.now().toString(36)}`)
     try {
@@ -576,8 +629,11 @@ test('whatever people do in Studio at the same moment, nothing is lost and nothi
       throw new Error(`ANY_ORDER=${seed}: ${(error as Error).message}\n${story.told.map((line, at) => `  ${at + 1}. ${line}`).join('\n')}`, { cause: error })
     }
     released += story.released
-    if (process.env.ANY_ORDER) console.info(`${seed}: ${story.told.length} steps, ${story.released} releases`)
+    again += story.signedAgain
+    if (process.env.TOLD) await Bun.write(`/tmp/o/told-${seed}.txt`, story.told.join('\n'))
+    if (process.env.ANY_ORDER) console.info(`${seed}: ${story.told.length} steps, ${story.released} releases, ${story.signedAgain} of them again`)
   }
   // otherwise nothing of this was tested. In one order alone it can be that all who may approve have written something
   if (LAST > FIRST) expect(released).toBeGreaterThan(0)
+  if (LAST - FIRST >= STARTS.length - 1) expect(again).toBeGreaterThan(0)
 })

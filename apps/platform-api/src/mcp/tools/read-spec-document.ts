@@ -215,7 +215,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       values: row && !input.offset && configChangesShown(tx.orgId) ? await tableValuesNote(tx, row.id) : null,
       shared: row?.kind === 'requirements' && !input.offset && sharedChangesShown(tx.orgId) ? await sharedRequirementsNote(tx, ctx.principal.userId, row.id) : null,
       goals: row && on(GOALS_FLAG) ? await goalsNote(tx, { id: row.id, kind: row.kind, projectId: found.hit.projectId }) : null,
-      certainty: row?.kind === 'feature' && relied ? await ruleCertaintyNote(tx, row.id, at) : null,
+      certainty: row?.kind === 'feature' && relied ? await ruleCertaintyNote(tx, row.id, at, on('specs.rule_evidence')) : null,
     }
   })
   if (!doc || !variant) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)

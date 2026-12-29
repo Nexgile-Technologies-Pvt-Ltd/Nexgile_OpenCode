@@ -1,0 +1,10 @@
+id: large-order
+title: A large order, and a person says yes
+workflow: weekly-order
+input:
+  listId: o-1204
+  note: From Monday on we have two more rooms, so half as many masks again.
+  stock: [{ item: Masks, left: 100, per_week: 1000, pack: 500, price: "62.00", days: 14 }]
+answers:
+  - { step: ask-lead, by: "role:supplies-lead", value: { decision: "yes" }, after: 3h }
+expect: { result: order, output: ["contains(${output.order}, '15 x Masks')", "decimal(${output.sum}) == 930"] }

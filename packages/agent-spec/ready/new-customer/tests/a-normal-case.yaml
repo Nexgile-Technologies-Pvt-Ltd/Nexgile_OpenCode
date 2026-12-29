@@ -1,0 +1,10 @@
+id: a-normal-case
+title: Everything is there, and no list has the name
+workflow: new-account
+input:
+  caseId: a-201
+  kind: person
+  today: 2026-11-03
+  letter: I moved to your town in October and would like to open an account. All papers are attached.
+  papers: "PASSPORT Name: Lena Brookmann. Born: 14.05.1990. Valid until: 02.02.2031. --- Water company, bill of 12 October 2026 for Lena Brookmann, Mill Lane 4. --- Tax number 41 552 903 118."
+expect: { result: welcome, output: ["${output.missing} == 'nothing'", "not is_missing(${output.found}) and ${output.found} == 'none'"] }

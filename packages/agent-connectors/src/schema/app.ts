@@ -7,6 +7,7 @@
  * names the version that it was tested with. (docs/agents/ready-connections.md)
  */
 import { z } from 'zod'
+import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
 import { entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
@@ -72,6 +73,7 @@ const ProgramSignInSchema = z.strictObject({
   asks_rights: z.literal(true).describe('The rights of the actions are asked for with "scope", with a space between two. Without it, whoever registers the program gives them to it.').optional(),
   audience: line(500).optional(),
   told_in: z.enum(['scope', 'nowhere']).optional(),
+  in_header: HeaderNameSchema.describe('The token goes in this header as it is, for a system that does not take it in "Authorization: Bearer".').optional(),
 })
 /** An account of a program that works in the name of people without asking them (a signed grant, RFC 7523). The settings hold it to a list of them. */
 const ServiceAccountSchema = z.strictObject({
@@ -85,21 +87,36 @@ const ServiceAccountSchema = z.strictObject({
 const CertificateSignInSchema = z
   .strictObject({
     token_url: address,
-    as: z.enum(['client', 'grant', 'bearer']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there. "bearer": it goes in the header, nothing is in the body, and the system makes the key itself. So an app works that somebody has installed over there.'),
+    as: z.enum(['client', 'grant', 'bearer', 'saml']).describe('"client": the token stands for the secret of the program. "grant": the token is the permission itself, for one account that an administrator has allowed over there. "saml": so is this, and it is no token but a signed statement in SAML 2.0 (RFC 7522). "bearer": it goes in the header, nothing is in the body, and the system makes the key itself. So an app works that somebody has installed over there.'),
     algorithm: z.enum(['RS256', 'PS256', 'ES256']),
     certificate_as: z.enum(['x5t', 'x5t#S256', 'x5c']).describe('How the token names the certificate, for a system that finds the key by it.').optional(),
-    audience: address.describe('For whom the token is. Without it, for the address that gives the access.').optional(),
+    audience: line(500).describe('For whom the token is, as an address or as the word that the system wants to read. Without it, for the address that gives the access.').optional(),
     seconds: z.int().min(30).max(3600).describe('How long the token holds, for a system that takes no longer ones.').optional(),
     account: z.strictObject({ title: WordsSchema, example: line(200), pattern: line(200).refine(isPattern, { error: 'This is no pattern.' }).optional() }).describe('For "grant" and "bearer": what the settings call the account, as "user". The address of a "bearer" has it as ${account}.').optional(),
     answer: z.strictObject({ token: PlaceSchema, ends_at: PlaceSchema.describe('Where the time stands at which it ends.') }).describe('Only for "bearer": where the token stands in the answer, which has words of its own.').optional(),
+    statement: z
+      .strictObject({
+        issuer: line(200).describe('Who makes the statement, as the system wants to read it.'),
+        says: z.record(line(100), line(500)).describe('What else it says, such as api_key: "${client}", the id of the program.'),
+        beside: z.record(line(100), line(500)).describe('Fields beside it in the question for the token, such as company_id: "${settings.company}".').optional(),
+      })
+      .describe('Only for "saml".')
+      .optional(),
     scope: line(500).optional(),
     told_in: z.enum(['scope', 'nowhere']).optional(),
     page: link.describe('Where an administrator gives the certificate to the program, when this is another page than "rights_page".').optional(),
   })
-  .refine(({ as, account }) => (as !== 'client') === (account !== undefined), { error: 'A "grant" and a "bearer" are for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
+  .refine(({ as, account }) => (as !== 'client') === (account !== undefined), { error: 'A "grant", a "saml" and a "bearer" are for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
+  .refine(({ as, statement, audience, algorithm }) => (as === 'saml') === (statement !== undefined) && (as !== 'saml' || (audience !== undefined && algorithm === 'RS256')), { error: 'A "saml" is signed with RS256, and says in "statement" who makes it and in "audience" for whom. Nothing else has a "statement".', path: ['statement'] })
   .refine(({ as, audience, scope, certificate_as }) => as !== 'bearer' || [audience, scope, certificate_as].every((one) => one === undefined), { error: 'A "bearer" says only who the app is: it has no "audience", no "scope" and no "certificate_as".', path: ['as'] })
   .refine(({ as, answer }) => (as === 'bearer') === (answer !== undefined), { error: 'Say with "answer" where a "bearer" finds its token. The others get it as OAuth 2.0 has it.', path: ['answer'] })
   .refine(({ as, token_url }) => (as === 'bearer') === token_url.includes('${account}'), { error: 'The address of a "bearer" has the account in it, as ${account}. No other one has.', path: ['token_url'] })
+
+/** What a field of an answer is called in it: `name`, or `manager.name` inside of another one. A list is as its entries. */
+const PersonalSchema = z
+  .record(z.string().regex(/^[A-Za-z]\w{0,59}(\.[A-Za-z]\w{0,59}){0,5}$/), z.enum(CONTENT_SHAPES))
+  .refine((value) => Object.keys(value).length > 0, { error: 'Name at least one field.' })
+  .describe('Fields of the output that say something about a person, and what: { name: name, "manager.name": name, birthDate: birth_date }. The content rules of an area then find it there also when the value itself does not show it.')
 
 const RightSchema = z.strictObject({
   title: WordsSchema,
@@ -217,6 +234,8 @@ export type OwnFields = z.infer<typeof OwnFieldsSchema>
 export const REPEATS = ['key', 'look', 'never'] as const
 export type Repeat = (typeof REPEATS)[number]
 
+const ChosenSchema = z.record(FieldNameSchema, IdSchema).describe('A field of the input, and which of the "choices" of the system it takes: { project: project, state: state }.')
+
 export const ActionDescriptionSchema = z
   .strictObject({
     version: z.string().regex(/^[1-9][0-9]{0,3}$/, { error: 'A version is a whole number in quotes: "1".' }),
@@ -233,11 +252,13 @@ export const ActionDescriptionSchema = z
     person_only: z.literal(true).describe('Over there only the account of a person can do it, although a program can have the right for something else. An action whose right only a person can have needs no such line.').optional(),
     input: ObjectDataSchema,
     output: DataSchemaSchema,
+    personal: PersonalSchema.optional(),
     codes: CodesSchema.optional(),
     bounds: z.record(FieldNameSchema, BoundSchema).describe('Fields of the input that an area can hold to a list.').optional(),
     record: line(500).describe('Names the record that it reads or changes: "task/{task}". A read and a change with the same name are about the same record, and the change is refused when somebody else was faster.').optional(),
     holds_version: z.literal(true).describe('The system takes no version with a change. The function in "prepare" or "code" reads the record right before it and holds it against ${run.version}, as the request would say it elsewhere.').optional(),
     own_fields: OwnFieldsSchema.describe('Fields that a company has added over there.').optional(),
+    choices: ChosenSchema.optional(),
     prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request. It may read something first.').optional(),
     request: RequestSchema.optional(),
     code: IdSchema.describe('The function in src/run/<app>.ts that does it, when one request cannot.').optional(),
@@ -247,19 +268,23 @@ export const ActionDescriptionSchema = z
   .superRefine((action, ctx) => actionProblems(action, ctx))
 export type ActionDescription = z.infer<typeof ActionDescriptionSchema>
 
+const PartNameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,29}$/)
 const SignatureSchema = z
   .strictObject({
     header: HeaderNameSchema,
     form: z.enum(['base64', 'hex']),
     before: line(50).describe('What stands in front of it, such as "sha256=".').optional(),
-    of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}". "{address}" is our address that gets the event.'),
+    part: PartNameSchema.describe('The header says several things, with commas between them, as "t=1700000000,v1=5257a8". The signature is what it says under this name. It can say several, and one that is right is enough.').optional(),
+    of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}". "{part:t}" is what the header of the signature says under "t", and "{address}" is our address that gets the event.'),
     time: z
-      .union([HeaderNameSchema, z.strictObject({ at: PlaceSchema.describe('The place in the body, when the whole body is signed.') })])
-      .describe('The header with the time that is signed, or its place in the body: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.')
+      .union([HeaderNameSchema, z.strictObject({ at: PlaceSchema.describe('The place in the body, when the whole body is signed.') }), z.strictObject({ part: PartNameSchema.describe('What the header of the signature calls it.') })])
+      .describe('The header with the time that is signed, its place in the body, or its name in the header of the signature: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.')
       .optional(),
     secret: z.enum(['client_secret', 'own']).describe('"client_secret": the one of the program. "own": one that is only for events.'),
   })
-  .refine(({ of, time }) => typeof time !== 'object' || of.includes('{body}'), { path: ['time'], message: 'A time in the body counts only when the body is signed.' })
+  .refine(({ of, time }) => typeof time !== 'object' || !('at' in time) || of.includes('{body}'), { path: ['time'], message: 'A time in the body counts only when the body is signed.' })
+  .refine(({ of, time }) => typeof time !== 'object' || !('part' in time) || of.includes(`{part:${time.part}}`), { path: ['time'], message: 'A time counts only when it is signed: name it in "of", as "{part:t}".' })
+  .refine(({ part, of }) => part !== undefined || !of.includes('{part:'), { path: ['part'], message: '"of" names something that the header says beside the signature. Say under which name the signature is.' })
   .describe('HMAC with SHA-256 over the bytes of the event.')
 export type AppSignature = z.infer<typeof SignatureSchema>
 
@@ -290,7 +315,10 @@ const EventSchema = z
     question: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,49}$/).describe('Before the system sends anything, it asks the address with this name behind the "?", and wants the text of it back.').optional(),
     inside: PlaceSchema.describe('The event comes in a message of another service, at this place, as JSON in Base64.').optional(),
     list: z.union([z.literal(true), PlaceSchema]).describe('The body is a list of events, or has one at this place, and what follows is about each of them.').optional(),
-    is: z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }).describe('Which events mean this start. Others are taken and forgotten. Without it, each one means it.').optional(),
+    is: z
+      .union([z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }), z.strictObject({ at: PlaceSchema, begins_with: line(200) })])
+      .describe('Which events mean this start. Others are taken and forgotten. Without it, each one means it. "begins_with" is for a number of a record that says what kind of record it is.')
+      .optional(),
     account: PlaceSchema.describe('Where the event says whose it is. It has to be the account of the connection.').optional(),
     account_by: z.literal('name').describe('The event says it as people do, such as with the address of a mailbox, and not with the id of the account.').optional(),
     value: PlaceSchema.describe('Where the entry stands in the event. Without it, the event is the entry.').optional(),
@@ -325,6 +353,7 @@ export const StartDescriptionSchema = z
     output: ObjectDataSchema.describe('What the workflow gets.'),
     codes: CodesSchema.optional(),
     fields: FieldsSchema.optional(),
+    choices: ChosenSchema.optional(),
     only: z.record(FieldNameSchema, FieldNameSchema).describe('A field of the input, and the field of the output that has to be the same when it is given.').optional(),
     event: EventSchema.describe('The system tells us by itself.').optional(),
     ask: z
@@ -333,6 +362,7 @@ export const StartDescriptionSchema = z
         prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request.').optional(),
         open_end: z.literal(true).describe('For a request that a function makes: it names no end, so a shorter time gives no fewer entries.').optional(),
         whole_minutes: z.literal(true).describe('The system tells a time only to the minute. What happens in the minute in which the workflow is switched on is then told too, also when it was some seconds before.').optional(),
+        behind: DurationSchema.describe('So long the system may leave out of its answers what an event has already told. After an event, we then ask again a few times until this time is over.').optional(),
         request: RequestSchema.optional(),
         code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that gives the entries of this time.').optional(),
         answer: AnswerSchema.optional(),
@@ -363,6 +393,7 @@ export const StartDescriptionSchema = z
     if (inId.length === 0) ctx.addIssue({ code: 'custom', path: ['ask', 'id'], message: 'Without a field, all entries would be the same one.' })
     const time = Object.hasOwn(names, start.ask.time) ? names[start.ask.time]! : null
     if (time && !(time.type === 'string' && time.format === 'date-time')) ctx.addIssue({ code: 'custom', path: ['ask', 'time'], message: `"${start.ask.time}" has to be a text with "format: date-time".` })
+    if (start.ask.behind !== undefined && !start.event?.tells_only) ctx.addIssue({ code: 'custom', path: ['ask', 'behind'], message: 'Only a start whose event tells that something is new asks again after it.' })
     if (start.event?.tells_only && start.event.value !== undefined) ctx.addIssue({ code: 'custom', path: ['event', 'value'], message: 'An event that only tells that something is new holds no entry.' })
     if (request && answer === undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'Say where the entries stand in the answer.' })
     if (answer && answer.list === undefined && answer.value !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'The answer is a list. Write "list".' })
@@ -445,6 +476,21 @@ export const AppDescriptionSchema = z
       .refine(({ kinds, by_name: byName }) => kinds === undefined || byName === undefined, { error: 'Where the kinds are listed, nobody has to write one. Say "kinds" or "by_name".' })
       .describe('The system says which fields its records have in this company, and what can be chosen there. The functions are in src/run/<app>.ts.')
       .optional(),
+    choices: z
+      .record(
+        IdSchema,
+        z.strictObject({
+          title: WordsSchema.describe('What one of them is called: "State".'),
+          docs: link,
+          right: NeededSchema.describe('What an account has to be allowed so that somebody can choose.'),
+          within: z
+            .record(IdSchema, z.enum(['needed', 'optional']))
+            .describe('Of which other choice they are: the lists of one board. "needed": without it, nobody can say them. "optional": without it, they are those of all.')
+            .optional(),
+        }),
+      )
+      .describe('What a company has set up over there and what the input of an action names: its projects, its states. Whoever builds an agent chooses among them in place of typing a word. Never people, and never records. The functions are in src/run/<app>.ts.')
+      .optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),
     older: z.record(IdSchema, z.array(ActionDescriptionSchema).min(1)).describe('Versions before, for releases that name them.').optional(),
     starts: z.record(IdSchema, StartDescriptionSchema).optional(),
@@ -455,9 +501,17 @@ export type AppDescription = z.infer<typeof AppDescriptionSchema>
 
 type Report = { addIssue(issue: { code: 'custom'; message: string; path: Array<string | number> }): void }
 
+/** Whether a text, or a list of texts, stands there in an answer. */
+function textsAt(schema: DataSchema | undefined, [field, ...inside]: readonly string[]): boolean {
+  if (schema?.type === 'array') return textsAt(schema.items, field === undefined ? [] : [field, ...inside])
+  if (field === undefined) return schema?.type === 'string'
+  return schema?.type === 'object' && textsAt(schema.properties[field], inside)
+}
+
 function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Report): void {
   const say = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
-  const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record, prepare, own_fields: own } = action
+  const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record, prepare, own_fields: own, personal = {} } = action
+  for (const path of Object.keys(personal)) if (!textsAt(output, path.split('.'))) say(['personal', path], 'No text of the output is called so.')
   if (changes && undo === undefined) say(['undo'], 'Name the action that takes it back, or write null.')
   if (changes && repeat === undefined) say(['repeat'], 'Say what happens when it is sent twice: key, look or never.')
   if (action.unseen && (!changes || repeat === 'look')) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')
@@ -558,6 +612,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
     rights(path, start.right)
     rightsWith(path, start)
+    choicesAreThere(path, start)
     requests(path, [start.ask, start.fields])
     if (referencesIn([start.fields, start.ask.answer]).some(([root]) => root === 'made') && (start.ask.prepare === undefined || start.event)) say([...path, 'fields'], 'Only a start that asks can name ${made.…} in a place, and "prepare" has to make it.')
     const { event, ask } = start
@@ -571,10 +626,21 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   if (app.account.is_setting !== undefined) requests(['account', 'is_setting'], `\${settings.${app.account.is_setting}}`)
   if (app.fields_of) rights(['fields_of'], app.fields_of.right)
+  const offered = new Set<string>()
+  const choicesAreThere = (path: Array<string | number>, { choices = {}, input }: Pick<ActionDescription, 'choices' | 'input'>) => {
+    for (const [field, choice] of Object.entries(choices)) {
+      offered.add(choice)
+      const shape = Object.hasOwn(input.properties, field) ? input.properties[field] : undefined
+      const one = shape?.type === 'array' ? shape.items : shape
+      if (one?.type !== 'string') say([...path, 'choices', field], `"${field}" has to be a field of the input, with a text or a list of texts.`)
+      if (!Object.hasOwn(app.choices ?? {}, choice)) say([...path, 'choices', field], `"choices" of the system has no "${choice}".`)
+    }
+  }
   for (const [id, action] of Object.entries(app.actions)) {
     const path = ['actions', id]
     rights(path, action.right)
     rightsWith(path, action)
+    choicesAreThere(path, action)
     if (action.own_fields && !app.fields_of) say([...path, 'own_fields'], 'Nobody can say which fields there are. Write "fields_of".')
     if (action.own_fields && 'kind' in action.own_fields.of && app.fields_of?.kinds && !Object.hasOwn(app.fields_of.kinds, action.own_fields.of.kind)) say([...path, 'own_fields', 'of'], `"fields_of" has no kind "${action.own_fields.of.kind}".`)
     requests(path, [action.request, action.answer, action.look])
@@ -591,7 +657,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   for (const [id, olds] of Object.entries(app.older ?? {})) {
     const versions = [app.actions[id]?.version, ...olds.map(({ version }) => version)]
     if (new Set(versions).size !== versions.length) say(['older', id], 'Two of its versions have the same number.')
-    olds.forEach((action, index) => { rights(['older', id, index], action.right); rightsWith(['older', id, index], action); requests(['older', id, index], [action.request, action.answer, action.look]) })
+    olds.forEach((action, index) => { rights(['older', id, index], action.right); rightsWith(['older', id, index], action); choicesAreThere(['older', id, index], action); requests(['older', id, index], [action.request, action.answer, action.look]) })
   }
   for (const [id, start] of Object.entries(app.starts ?? {})) {
     startIsRight(['starts', id], start)
@@ -603,6 +669,16 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (new Set(versions).size !== versions.length) say(['older_starts', id], 'Two of its versions have the same number.')
     olds.forEach((start, index) => startIsRight(['older_starts', id, index], start))
   }
+  for (const [id, { right, within = {} }] of Object.entries(app.choices ?? {})) {
+    rights(['choices', id], right)
+    for (const other of Object.keys(within)) {
+      if (!Object.hasOwn(app.choices!, other) || other === id) say(['choices', id, 'within', other], `There is no other choice "${other}".`)
+      // what a choice is within has to be asked for before it, so there is an end
+      else if (Object.hasOwn(app.choices![other]!.within ?? {}, id)) say(['choices', id, 'within', other], `"${other}" is within "${id}" already.`)
+      offered.add(other)
+    }
+  }
+  for (const id of Object.keys(app.choices ?? {})) if (!offered.has(id)) say(['choices', id], 'No action and no start has a field for it.')
   const { person } = app.sign_in.service_account ?? {}
   const older = (all: Record<string, Array<ActionDescription | StartDescription>> | undefined, from: string) => Object.entries(all ?? {}).flatMap(([id, olds]) => olds.map((one, index) => [[from, id, index], one] as const))
   const all = [...Object.entries(app.actions).map(([id, one]) => [['actions', id], one] as const), ...Object.entries(app.starts ?? {}).map(([id, one]) => [['starts', id], one] as const), ...older(app.older, 'older'), ...older(app.older_starts, 'older_starts')]

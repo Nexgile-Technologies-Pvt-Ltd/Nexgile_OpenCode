@@ -1,0 +1,13 @@
+id: special-reason-bb2fdd5718
+title: "special-reason: reason sold, shown true, on the first day"
+description: The row "sold" decides. This is the first day on which the rule holds.
+rule: special-reason
+made_from:
+  entry: rule:special-reason
+  digest: sha256:0804e1d587040b6f48082d985c43166cacba750c18acaa4e4b6e340997758db6
+  test: sha256:6f260415211b54ac186b2e35dd07c48fcafc9b58a038ea4d79d6b274425229d5
+at: 2026-01-01T12:00:00Z
+input: { reason: sold, shown: true }
+expect:
+  state: done
+  output: ["${output.special} == true", "${output.why} == 'You sold what was insured.'"]

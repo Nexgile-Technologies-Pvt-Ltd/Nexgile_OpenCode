@@ -57,7 +57,7 @@ const CLOUD_PAGES = [
 ] as const
 
 /** OPS-09's Specs help pages, step 4 of the issue. */
-const SPECS_PAGES = ['specs-getting-started', 'specs-editing', 'specs-approvals', 'specs-work-items', 'specs-agents', 'specs-mcp'] as const
+const SPECS_PAGES = ['specs-getting-started', 'specs-places', 'specs-editing', 'specs-approvals', 'specs-work-items', 'specs-agents', 'specs-knowledge', 'specs-sharing', 'specs-mcp'] as const
 
 async function withSite<T>(fn: (outDir: string) => Promise<T>): Promise<T> {
   const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))

@@ -23,7 +23,7 @@ import { serverNow } from '../../server-clock'
 import { SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, isOddityKind, isSettledPoint, OPEN_POINT_LIMITS, type OpenPoint, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type OpenPointState, type SpecProjectDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
+import { createIdempotencyKey, isOddityKind, isSettledPoint, OPEN_POINT_LIMITS, type OpenPoint, type OpenPointAlike, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type OpenPointState, type SpecProjectDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -42,13 +42,14 @@ import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { DecideDialog as OldDifferenceDialog } from '../old-specs/DecideDialog'
 import { oldSpecsSearch } from '../old-specs/model'
-import { designDocPath, odditiesPath, oldSpecsPlanPath, openPointsPath, questionSetPath } from '../paths'
+import { designDocPath, odditiesPath, oldSpecsPlanPath, openPointPath, openPointsPath, questionSetPath } from '../paths'
 import { seesLess } from '../permissions'
 import { QUESTION_SETS_FLAG } from '../question-sets/model'
 import { startSearch } from '../question-sets/start'
 import { Submitter } from '../submission'
 import { useVersionTimes } from '../versions/parts'
 import { askAboutPoints, usePointsAgent } from './agent'
+import { AlikeSection, sameAnswer, waits, type AlikeOfPoint, type SameAnswer } from './AlikePoints'
 import { CheckedDialog, DecideDialog, EditDialog, ReasonDialog, TextArea, type Outcome, type TextChange } from './dialogs'
 import { LinkDialog } from './LinkDialog'
 import { dueFault, eventText, eventWords, isQuestion, mayChangeAfter, mayChangePoint, pointProblem, pointRights, stateKey, today, type PointProblem, type PointRights } from './model'
@@ -121,6 +122,8 @@ export interface PointViewProps {
   /** OLD-4: the comparison with an old handbook that waits for the same decision: its answers are given here in the words of its list. */
   comparisonHref?: string | null
   onAccept(): void
+  /** Gives this point the answer of another one about the same sentence, in the dialog of that answer; null: it has none for this point. */
+  onSame?: ((other: OpenPointAlike) => (() => void) | null) | null
   /** Writes the decision to the project's decision log. */
   onLog(): void
   /** Asks the agent for the changes the decision needs. */
@@ -132,11 +135,11 @@ export interface PointViewProps {
   onComment(body: string): Promise<boolean>
 }
 
-export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, comparisonHref = null, odditiesOn = true, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, comparisonHref = null, odditiesOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
-  const { point, history, log, tests } = detail
+  const { point, history, log, tests, alike = [] } = detail
   const mayChange = mayChangePoint(rights, me, point)
   // what was decided is opened again first; who relies on it, where it is and until when are not
   const mayChangeLater = odditiesOn && mayChangeAfter(rights, point)
@@ -145,7 +148,9 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
   const behaviour = point.kind === 'behaviour'
   // a rule that left the text is nothing to decide about any more
   const oddity = point.kind === 'oddity'
-  const undecided = point.state === 'open' || point.state === 'proposed'
+  const undecided = waits(point)
+  /** Where somebody decided about the same sentence last. */
+  const known = alike.find((other) => other.decision !== null)
   /** Decided in the words of the comparison: "the code is right" or "the handbook is right", as in its list. */
   const ofHandbook = comparisonHref !== null && rights.edit && undecided
   const judged = oddity ? odditiesOn : behaviour && rulesOn && point.rule?.now != null
@@ -180,6 +185,11 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
             </p>
           )}
           {point.state === 'proposed' && !ofHandbook && <p className="text-label-sm text-foreground/70">{t(assumption ? (rights.edit ? 'specs.openPoints.assumption.proposedEditor' : 'specs.openPoints.assumption.proposed') : behaviour ? (rights.edit ? 'specs.openPoints.rule.proposedEditor' : 'specs.openPoints.page.proposed') : oddity ? (rights.edit ? 'specs.oddities.proposedEditor' : 'specs.oddities.proposed') : rights.edit ? 'specs.openPoints.page.proposedEditor' : 'specs.openPoints.page.proposed')}</p>}
+          {undecided && known && (
+            <p className="min-w-0 text-label-sm wrap-anywhere" data-point-alike-known={known.key}>
+              {t('specs.openPoints.alike.known')} <ShellLink href={openPointPath(at.orgSlug, at.projectKey, known.number)} className={SPECS_LINK_WRAP}><span className="font-mono">{known.key}</span> <span dir="auto">{known.title}</span></ShellLink>
+            </p>
+          )}
           {point.state === 'open' && point.verdict === 'unknown' && <p className="text-label-sm" data-point-unknown="">{t(oddity ? 'specs.oddities.unknown' : 'specs.openPoints.rule.unknown')}</p>}
           {/* anyone in the project can be made the owner, and the mail asks them to settle it: say what their role lets them do */}
           {point.state === 'open' && point.ownerId === me && !rights.edit && rights.comment && <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>}
@@ -253,6 +263,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
             <SideCards point={point} at={at} />
           </section>
         )}
+        <AlikeSection at={at} alike={alike} busy={busy} onSame={undecided && rights.edit ? onSame : null} />
         <div className={`${SPECS_SECTION} empty:hidden`}><TestsOfPoint tests={tests} at={at} /></div>
         <div className={`${SPECS_SECTION} empty:hidden`}>{resting}</div>
         <section aria-labelledby={`${id}-history`} className={SPECS_SECTION}>
@@ -368,6 +379,8 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   const version = useRef(new HeldVersion<string>())
   /** The difference that a dialog in the words of its comparison is about. */
   const asked = useRef<OpenPointDetail['oldDifference']>(null)
+  /** The answer of another point that the dialog starts with. */
+  const taken = useRef<SameAnswer | null>(null)
   /** A change went through that may take away the button it was made with. */
   const changed = useRef(false)
   const on = useFlag('specs.open_points', org.orgId)
@@ -473,6 +486,19 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   const { detail } = state
   const { point } = detail
   const comparison = oldSpecsOn ? detail.oldDifference : null
+  const alike: AlikeOfPoint | undefined = detail.alike && { points: detail.alike, rulesOn, bugsOn }
+  const openDialog = (next: PointDialog, start: SameAnswer | null = null) => {
+    // held while the dialog is open: a decision of somebody else takes it from the page, and the answer says so
+    asked.current = comparison
+    taken.current = start
+    setProblem(null)
+    setDialog(next)
+  }
+  const sameAs = (other: OpenPointAlike) => {
+    if (!waits(point) || (point.kind === 'behaviour' && !rulesOn)) return null
+    const same = sameAnswer(point, other, { isOldDifference: comparison !== null, reason: t('specs.openPoints.alike.reasonAs', { key: other.key, reason: other.decision?.reason ?? '' }) })
+    return same && (() => openDialog(same.dialog, same.start))
+  }
   const updatedAt = version.current.of(point.updatedAt, dialog !== null)
   const decide = (body: Outcome, idempotencyKey: string) => change(() => client.call('specs.openPoints.decide', { params, body: { ...body, updatedAt } }, { idempotencyKey }))
   const update = (body: TextChange | Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>) => client.call('specs.openPoints.update', { params, body: { ...body, updatedAt } })
@@ -538,12 +564,8 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           onLog={() => press((idempotencyKey) => client.call('specs.openPoints.log', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.logged'))}
           onAskAgent={(from) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t('specs.openPoints.agent.changesRequest', { key: point.key }), null, from)}
           onAccept={() => press((idempotencyKey) => client.call('specs.openPoints.decide', { params, body: { outcome: 'accepted', updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.accepted'))}
-          onOpen={(next) => {
-            // held while the dialog is open: a decision of somebody else takes it from the page, and the answer says so
-            asked.current = comparison
-            setProblem(null)
-            setDialog(next)
-          }}
+          onOpen={openDialog}
+          onSame={sameAs}
           onChange={(body) => void run(() => update(body), t('specs.openPoints.said.saved'))}
           onUnlink={setUnlinking}
           onComment={(body) =>
@@ -559,17 +581,19 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           }
         />
       </div>
-      {dialog === 'decide' && <DecideDialog point={point} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.decided'))} />}
+      {dialog === 'decide' && <DecideDialog point={point} alike={alike} start={taken.current} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.decided'))} />}
       {(dialog === 'confirmed' || dialog === 'wrong') && <CheckedDialog outcome={dialog} point={point} onClose={close} onSend={decide} onDone={() => done(t(dialog === 'confirmed' ? (isQuestion(point) ? 'specs.openPoints.said.answered' : 'specs.openPoints.said.confirmed') : 'specs.openPoints.said.wrong'))} />}
-      {(dialog === 'dismissed' || dialog === 'reopened') && <ReasonDialog outcome={dialog} point={point} onClose={close} onSend={decide} onDone={() => done(t(dialog === 'dismissed' ? 'specs.openPoints.said.dismissed' : 'specs.openPoints.said.reopened'))} />}
-      {dialog === 'keep' && <KeepRuleDialog point={point} odditiesOn={odditiesOn} onClose={close} onSend={decide} onDone={() => done(t(point.kind === 'oddity' ? 'specs.oddities.said.kept' : 'specs.openPoints.said.kept'))} />}
-      {dialog === 'fix' && <FixRuleDialog point={point} bugsOn={bugsOn} odditiesOn={odditiesOn} onClose={close} onSend={decide} onDone={(next) => done(t(next.point.fix?.bug ? 'specs.openPoints.said.toFixBug' : 'specs.openPoints.said.toFix', { bug: next.point.fix?.bug?.key ?? '' }))} />}
+      {(dialog === 'dismissed' || dialog === 'reopened') && <ReasonDialog outcome={dialog} point={point} alike={alike} onClose={close} onSend={decide} onDone={() => done(t(dialog === 'dismissed' ? 'specs.openPoints.said.dismissed' : 'specs.openPoints.said.reopened'))} />}
+      {dialog === 'keep' && <KeepRuleDialog point={point} odditiesOn={odditiesOn} alike={alike} start={taken.current} onClose={close} onSend={decide} onDone={() => done(t(point.kind === 'oddity' ? 'specs.oddities.said.kept' : 'specs.openPoints.said.kept'))} />}
+      {dialog === 'fix' && <FixRuleDialog point={point} bugsOn={bugsOn} odditiesOn={odditiesOn} alike={alike} start={taken.current} onClose={close} onSend={decide} onDone={(next) => done(t(next.point.fix?.bug ? 'specs.openPoints.said.toFixBug' : 'specs.openPoints.said.toFix', { bug: next.point.fix?.bug?.key ?? '' }))} />}
       {(dialog === 'code' || dialog === 'handbook' || dialog === 'expert') && asked.current && (
         <OldDifferenceDialog
           client={client}
           params={{ orgId: org.orgId, projectId: project.id, planId: asked.current.planId }}
           outcome={dialog}
           chosen={[asked.current.id]}
+          alike={alike}
+          startReason={taken.current?.reason}
           onLeaveOut={close}
           onClose={close}
           onStale={() => void load(true)}

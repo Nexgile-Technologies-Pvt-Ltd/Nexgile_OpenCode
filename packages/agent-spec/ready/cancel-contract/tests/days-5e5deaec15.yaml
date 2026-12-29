@@ -1,0 +1,16 @@
+id: days-5e5deaec15
+title: "days: arrived 2025-12-16, ends 2025-12-16, notice_months 1"
+description: "notice_months: one step above 0."
+rule: days
+made_from:
+  entry: rule:days
+  digest: sha256:09ae4e653725400d9101f18c997b1f4ca8b9cbef84a9929bd7724e4b12652775
+  test: sha256:b0e78f906bf20f0941235a13eec7df5c89497a4a9e8660a07eb16d130ac7f90e
+at: 2026-01-15T12:00:00Z
+input: { arrived: 2025-12-16, ends: 2025-12-16, notice_months: 1 }
+expect:
+  state: done
+  output:
+    - ${output.in_time} == false
+    - ${output.a_month_later} == 2025-12-16
+    - ${output.a_year_later} == 2026-12-16

@@ -1,0 +1,13 @@
+id: what-is-left-56b53bbf81
+title: "what-is-left: income 0.50, rent 0.50, other_rates 0.50, people 10, rate 0.50, on the first day"
+description: This is the first day on which the rule holds.
+rule: what-is-left
+made_from:
+  entry: rule:what-is-left
+  digest: sha256:fb844231102c20f9d14d5d482d4472f710be0d3ae17a02b61545f7e8ea0290c1
+  test: sha256:dc1d7939b6818b71294461f0643a7edb67341139808ed4bdcc8c97d47d36895b
+at: 2026-01-01T12:00:00Z
+input: { income: "0.50", rent: "0.50", other_rates: "0.50", people: 10, rate: "0.50" }
+expect:
+  state: done
+  output: ["${output.needs} == 4000", "${output.left} == -4001.00"]

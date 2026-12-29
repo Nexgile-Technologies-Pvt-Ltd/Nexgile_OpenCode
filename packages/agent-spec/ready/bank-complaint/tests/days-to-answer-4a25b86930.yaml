@@ -1,0 +1,13 @@
+id: days-to-answer-4a25b86930
+title: "days-to-answer: topic payment"
+description: The row "soon" decides.
+rule: days-to-answer
+made_from:
+  entry: rule:days-to-answer
+  digest: sha256:372dcedcc2022b1407c98102eb048f77e0c293765c6b7f10532ef898d2170409
+  test: sha256:d99eae4d589c0e55ba912a66e77f44b83c020ba901e068333bca59c92e86d06b
+at: 2026-01-15T12:00:00Z
+input: { topic: payment }
+expect:
+  state: done
+  output: ["${output.days} == 15"]

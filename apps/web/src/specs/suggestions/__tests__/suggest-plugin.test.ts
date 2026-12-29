@@ -268,6 +268,25 @@ describe('installSuggestWriter', () => {
     expect(plugins()).toHaveLength(0)
   })
 
+  test('a word of an input method over marked text: the text is struck before the word begins, which stands in front of it', () => {
+    const { editor, view, plugins } = fakeEditor(stateOf())
+    const off = installSuggestWriter(editor as never, { mine: new Set(), onNew: () => undefined, onRefused: () => undefined, newId: () => 'w1' })
+    const plugin = plugins()[0] as unknown as { props: { handleDOMEvents: { compositionstart(v: unknown): boolean } } }
+    const begins = () => plugin.props.handleDOMEvents.compositionstart(Object.assign(view, { editable: true }))
+    const from = at(view.state, ' of inactivity')
+    const to = from + ' of inactivity'.length
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+    expect(begins()).toBe(false)
+    expect(suggestionsIn(view.state.doc).get('w1')).toMatchObject({ deleted: ' of inactivity', inserted: '' })
+    expect([view.state.selection.empty, view.state.selection.from]).toEqual([true, from])
+    // the word goes into the same suggestion, and without marked text nothing is struck
+    expect(begins()).toBe(false)
+    view.dispatch(view.state.tr.insertText('分'))
+    expect(suggestionsIn(view.state.doc).size).toBe(1)
+    expect(suggestionsIn(view.state.doc).get('w1')).toMatchObject({ deleted: ' of inactivity', inserted: '分' })
+    off()
+  })
+
   test('Enter in a paragraph is a line break in the text; in a heading it is refused; Backspace at a block’s start does nothing', () => {
     const { editor, view, plugins } = fakeEditor(stateOf())
     const refused: SuggestRefusal[] = []

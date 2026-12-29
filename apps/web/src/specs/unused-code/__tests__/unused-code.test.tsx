@@ -103,7 +103,7 @@ describe('an import', () => {
     expect(words[USAGE_LIST_REFUSALS.indexOf('too_many_names')]).toContain('60,000 names, and 50,000 is the most')
     expect(said(refused(422, 'usage_list_refused', { reason: 'constructor' }))).toBe('This file cannot be used as a list of what was called.')
     expect(said(refused(413, 'payload_too_large'))).toContain('at most 10 MB')
-    expect(said(new FileGone())).toContain('cannot be read any more')
+    expect(said(new FileGone())).toContain('is gone or was changed')
     expect(said(refused(409, 'limit_reached', { limit: 'usage_lists_per_project', max: 100 }))).toContain('100 lists, which is the most')
     expect(said(refused(409, 'limit_reached', { limit: 'unused_code_kept', max: 2000 }))).toContain('At most 2,000 pieces of code')
     expect(said(refused(403, 'feature_disabled', { flag: 'specs.unused_code' }))).toContain('turned off for now')

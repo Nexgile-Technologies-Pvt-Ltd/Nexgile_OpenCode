@@ -1498,9 +1498,9 @@ describe('email settings (PLT-12)', () => {
   delete noEmail.PLATFORM_SMTP_URL
   delete noEmail.PLATFORM_EMAIL_FROM
 
-  test('defaults: log in development (files in .data/emails of the service folder), memory in test, smtp in staging and production; 600 a minute', () => {
+  test('defaults: log in development (files in .data/emails of the service folder), memory in test, smtp in staging and production; 600 a minute, 20 an hour to one person', () => {
     const dev = load({ ...noEmail }).email
-    expect(dev).toEqual({ provider: 'log', smtpUrl: null, requireTls: false, from: 'Nexgile <no-reply@nexgile.localhost>', replyTo: null, dir: resolve(process.cwd(), '.data/emails'), maxPerMinute: 600 })
+    expect(dev).toEqual({ provider: 'log', smtpUrl: null, requireTls: false, from: 'Nexgile <no-reply@nexgile.localhost>', replyTo: null, dir: resolve(process.cwd(), '.data/emails'), maxPerMinute: 600, maxPerPersonHour: 20 })
     expect(load({ ...noEmail, NEXGILE_ENV: 'test' }).email.provider).toBe('memory')
     expect(load({ ...BASE, ...prod }).email).toMatchObject({ provider: 'smtp', smtpUrl: 'smtps://smtp.example.com:465', requireTls: true, from: 'Nexgile <no-reply@example.com>' })
     // the local stack: smtp to Mailpit without TLS is fine in development
@@ -1523,6 +1523,10 @@ describe('email settings (PLT-12)', () => {
     expect(all({ PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>\r\nBcc: x@y.z' })).toContain('PLATFORM_EMAIL_FROM: must be an address')
     expect(all({ PLATFORM_EMAIL_REPLY_TO: 'not an address' })).toContain('PLATFORM_EMAIL_REPLY_TO: must be an address')
     expect(all({ PLATFORM_EMAIL_MAX_PER_MINUTE: '0' })).toContain('PLATFORM_EMAIL_MAX_PER_MINUTE')
+    // the test people of a developer's stack get more than a person may
+    expect(load({ ...noEmail, PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: '10000' }).email.maxPerPersonHour).toBe(10_000)
+    for (const NEXGILE_ENV of ['staging', 'production']) expect(problems({ ...prod, NEXGILE_ENV, PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: '10000' }).join('\n')).toContain(`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: must be 20 in ${NEXGILE_ENV}`)
+    expect(load({ ...BASE, ...prod, PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: '20' }).email.maxPerPersonHour).toBe(20)
     expect(all({ PLATFORM_EMAIL_PROVIDR: 'smtp' })).toContain('PLATFORM_EMAIL_PROVIDR is not a platform-api setting')
   })
 

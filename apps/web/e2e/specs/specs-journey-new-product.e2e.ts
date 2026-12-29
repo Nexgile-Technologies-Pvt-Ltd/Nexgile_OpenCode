@@ -336,6 +336,8 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await acceptAll(rosa, Object.keys(DESIGN).length)
       await expect(rosa.locator('[data-spec-editor-content]')).toContainText('Nothing has to be pressed.')
       await approve(rosa, 'design')
+      // the page that is agreed says what comes next, and leads there
+      await expect(rosa.locator('[data-document-alert="approval-next"]').getByRole('link')).toHaveAttribute('href', /\/tasks($|\?)/, { timeout: 15_000 })
     })
 
     await test.step('13. the pieces of work, and what must be true before each is finished', async () => {

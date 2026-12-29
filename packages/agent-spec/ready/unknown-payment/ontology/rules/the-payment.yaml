@@ -1,0 +1,38 @@
+id: the-payment
+title: The payment that is meant
+input:
+  type: object
+  properties:
+    payments:
+      type: array
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          id: { type: string, maxLength: 40 }
+          day: { type: string, maxLength: 10 }
+          amount: { type: string, format: decimal, currency: EUR }
+          shop: { type: string, maxLength: 200 }
+          how: { type: string, enum: [online, shop, cash-machine, transfer] }
+        required: [id, day, amount, shop, how]
+    payment: { type: string, minLength: 1, maxLength: 40 }
+  required: [payments, payment]
+output:
+  type: object
+  properties:
+    found: { type: boolean }
+    amount: { type: string, format: decimal, currency: EUR }
+    day: { type: string }
+    shop: { type: string }
+    how: { type: string }
+  required: [found, amount, day, shop, how]
+expressions:
+  found: "len(where(${input.payments}, \"id\", \"==\", ${input.payment})) == 1"
+  amount: "sum(where(${input.payments}, \"id\", \"==\", ${input.payment}), \"amount\")"
+  day: "join(pick(where(${input.payments}, \"id\", \"==\", ${input.payment}), \"day\"), \", \")"
+  shop: "join(pick(where(${input.payments}, \"id\", \"==\", ${input.payment}), \"shop\"), \", \")"
+  how: "join(pick(where(${input.payments}, \"id\", \"==\", ${input.payment}), \"how\"), \", \")"
+state: approved
+source: { kind: document, ref: documents/unknown-payments.md, place: Cases }
+owner: role:fraud-lead
+valid: { from: 2026-01-01, until: null }

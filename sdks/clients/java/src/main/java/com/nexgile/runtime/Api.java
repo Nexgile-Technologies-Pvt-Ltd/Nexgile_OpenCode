@@ -71,6 +71,7 @@ public final class Api {
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
         sources.list_changes GET /api/v1/areas/{area}/source-changes
         sources.get_changes GET /api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}
+        sources.list_not_right GET /api/v1/areas/{area}/answers-not-right
         knowledge_bases.list GET /api/v1/areas/{area}/knowledge-bases
         knowledge_bases.make POST /api/v1/areas/{area}/knowledge-bases
         knowledge_bases.get GET /api/v1/areas/{area}/knowledge-bases/{base}
@@ -118,6 +119,16 @@ public final class Api {
         knowledge_bases.measurement_file GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file
         knowledge_bases.people GET /api/v1/areas/{area}/knowledge-bases/{base}/people
         knowledge_bases.search_of_run GET /api/v1/areas/{area}/runs/{run}/searches/{receipt}
+        knowledge_facts.view GET /api/v1/areas/{area}/knowledge-bases/{base}/facts
+        knowledge_facts.set_kinds PUT /api/v1/areas/{area}/knowledge-bases/{base}/facts/kinds
+        knowledge_facts.read POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/readings
+        knowledge_facts.change_reading POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/readings/{number}
+        knowledge_facts.waiting GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/waiting
+        knowledge_facts.of_document GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/documents/{document}
+        knowledge_facts.things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things
+        knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
+        knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
+        knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
         knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
@@ -253,7 +264,7 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
-     * @param features a2a, alerts, answer_sources, budgets, channels, chat, connections, event_addresses, files, flows, hosted, knowledge, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web; can be null
+     * @param features a2a, alerts, answer_sources, budgets, channels, chat, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web; can be null
      */
     public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features) {
         static MeAreas of(Object json) {
@@ -1037,14 +1048,37 @@ public final class Api {
 
     /**
      * Of {@code runs.get}.
+     */
+    public record RunInfoNamesStepsPlanMoney(String amount, String currency) {
+        static RunInfoNamesStepsPlanMoney of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesStepsPlanMoney(As.read(it, "amount", As::text), As.read(it, "currency", As::text));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
+     * @param tokens can be null
+     * @param timeoutMs can be null
+     */
+    public record RunInfoNamesStepsPlan(String goal, Long max, Long atOnce, Long rounds, RunInfoNamesStepsPlanMoney money, Long tokens, Long timeoutMs) {
+        static RunInfoNamesStepsPlan of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunInfoNamesStepsPlan(As.read(it, "goal", As::text), As.read(it, "max", As::whole), As.read(it, "atOnce", As::whole), As.read(it, "rounds", As::whole), As.read(it, "money", RunInfoNamesStepsPlanMoney::of), As.read(it, "tokens", As::whole), As.read(it, "timeoutMs", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.get}.
      * @param parent can be null
      * @param branch can be null
      * @param classes can be null
+     * @param plan can be null
      */
-    public record RunInfoNamesSteps(String title, String kind, String parent, String branch, Map<String, String> classes) {
+    public record RunInfoNamesSteps(String title, String kind, String parent, String branch, Map<String, String> classes, RunInfoNamesStepsPlan plan) {
         static RunInfoNamesSteps of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoNamesSteps(As.read(it, "title", As::text), As.read(it, "kind", As::text), As.read(it, "parent", As::text), As.read(it, "branch", As::text), As.read(it, "classes", As.map(As::text)));
+            return new RunInfoNamesSteps(As.read(it, "title", As::text), As.read(it, "kind", As::text), As.read(it, "parent", As::text), As.read(it, "branch", As::text), As.read(it, "classes", As.map(As::text)), As.read(it, "plan", RunInfoNamesStepsPlan::of));
         }
     }
 

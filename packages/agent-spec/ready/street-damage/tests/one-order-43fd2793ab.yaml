@@ -1,0 +1,11 @@
+id: one-order-43fd2793ab
+title: "one-order: what road, place something else, month something else, message something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: one-order
+made_from:
+  entry: rule:one-order
+  digest: sha256:ef4ae04195bad16a92a087af3c756c88c0defed143fde56ea4cd06421e354c1d
+  test: sha256:b9675d3e99e1cb203cbaa5b8e7c5b024f0bffc1f26018b8eaf75a1f62775747b
+at: 2025-12-31T12:00:00Z
+input: { what: road, place: something else, month: something else, message: something else }
+expect: { state: failed }

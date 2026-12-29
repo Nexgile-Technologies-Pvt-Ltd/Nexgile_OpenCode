@@ -9,7 +9,8 @@ import { describe, expect, test } from 'bun:test'
 import type { Editor } from '@tiptap/core'
 import { EditorState, type Plugin, type PluginKey, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema, splitSpecBlocks } from '@nexgile/spec-editor'
-import { blockOfSearch, blockPosition, followSearchBlock, onSearchJump, openSearchResult, SEARCH_BLOCK_WAIT_MS, SEARCH_HIGHLIGHT_MS, searchHighlightKey, searchHighlightPlugin, takeSearchWords, wordRanges } from '../jump'
+import { blockOfSearch, onSearchJump, openSearchResult, takeSearchWords } from '../jump'
+import { blockPosition, followSearchBlock, SEARCH_BLOCK_WAIT_MS, SEARCH_HIGHLIGHT_MS, searchHighlightKey, searchHighlightPlugin, wordRanges } from '../jump-in-text'
 import { commentResult, documentResult, DOC_ID, marked, THREAD_ID } from './fixtures'
 
 const schema = specSchema('requirements')

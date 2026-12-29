@@ -1,0 +1,13 @@
+id: one-order-79fcfa99ec
+title: "one-order: what road, place something else, month something else, message something else, on the first day"
+description: No row fits, so the output for all other cases is given. This is the first day on which the rule holds.
+rule: one-order
+made_from:
+  entry: rule:one-order
+  digest: sha256:ef4ae04195bad16a92a087af3c756c88c0defed143fde56ea4cd06421e354c1d
+  test: sha256:b61fcd3b8249960cc73c40870a39dec3d9fc9e1be115f0b5061eb579e4b778ce
+at: 2026-01-01T12:00:00Z
+input: { what: road, place: something else, month: something else, message: something else }
+expect:
+  state: done
+  output: ["${output.about} == 'road at something else in something else'"]

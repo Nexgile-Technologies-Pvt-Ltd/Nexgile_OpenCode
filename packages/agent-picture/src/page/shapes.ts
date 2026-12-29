@@ -1,5 +1,5 @@
 /** The outline and the icon of each kind of step. Together with the word on the card they tell the kinds apart without a colour. */
-import { AppWindow, ArrowDownWideNarrow, Bookmark, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, FilePenLine, Flag, Gauge, GitFork, ListOrdered, Package, Repeat2, Scale, SquareFunction, Table2, Tags, Target, UserRound, Workflow, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownWideNarrow, Bookmark, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, FilePenLine, Flag, Gauge, GitFork, ListOrdered, Network, Package, Repeat2, Scale, SquareFunction, Table2, Tags, Target, UserRound, Workflow, type LucideIcon } from 'lucide-react'
 import type { StepKind } from '@nexgile/agent-spec/schema'
 import type { PictureStep } from '../picture.ts'
 import type { FactName } from '../size.ts'
@@ -9,7 +9,7 @@ export const START_ICON = CirclePlay
 export const FACT_ICONS: Partial<Record<FactName, LucideIcon>> = { limit: Gauge, approval: UserRound }
 export const KIND_ICONS: Readonly<Record<StepKind, LucideIcon>> = {
   agent: Bot, read: Database, rule: Scale, action: AppWindow, ask: UserRound, choose: GitFork, parallel: Columns3, each: ListOrdered, repeat: Repeat2,
-  classify: Tags, rank: ArrowDownWideNarrow, improve: Target, wait: Clock, data: Table2, script: CodeXml, code: SquareFunction, remember: Bookmark, 'write-file': FilePenLine, workflow: Workflow, end: Flag,
+  classify: Tags, rank: ArrowDownWideNarrow, improve: Target, plan: Network, wait: Clock, data: Table2, script: CodeXml, code: SquareFunction, remember: Bookmark, 'write-file': FilePenLine, workflow: Workflow, end: Flag,
 }
 export const iconOf = (known: StepKind | null): LucideIcon => (known ? KIND_ICONS[known] : CircleHelp)
 /** The one of a step: a flow of another package is a box that somebody else has packed. */
@@ -32,6 +32,8 @@ export function shapeOf(known: StepKind | null, width: number, height: number): 
     case 'rank': return { outline: rounded(width, height, 22), more: `M${width - 20} ${height / 2 - 12}H${width - 5}M${width - 20} ${height / 2}H${width - 9}M${width - 20} ${height / 2 + 12}H${width - 13}` }
     // Several answers behind each other
     case 'improve': return { outline: rounded(width - 5, height - 5, 20, 0, 5), behind: rounded(width - 5, height - 5, 20, 5, 0) }
+    // Soft, with one line that becomes three beside its text: it shares its work out
+    case 'plan': return { outline: rounded(width, height, 22), more: `M${width - 10} ${height / 2 - 14}V${height / 2 + 14}M${width - 10} ${height / 2 - 14}H${width - 3}M${width - 10} ${height / 2}H${width - 3}M${width - 10} ${height / 2 + 14}H${width - 3}` }
     case 'read': return { outline: corners([10, 0], [width, 0], [width - 10, height], [0, height]) }
     case 'rule': return { outline: corners([12, 0], [width - 12, 0], [width, height / 2], [width - 12, height], [12, height], [0, height / 2]) }
     case 'action': return { outline: rounded(width, height, 4), more: `M6 0V${height}` }

@@ -84,6 +84,9 @@ export function mostOfRun(pkg: Parts, workflow: string, limits: LimitsOfPackages
       // whatever an answer and its judges cost, the step has no more than its own budget
       case 'improve':
         return each((use) => within(use, limitOf(step.budget)))(add(each((use) => times(use, step.max))(ofAgent(pkg, step.agent)), { ...limitOf(step.budget), agents: new Map() }))
+      // however many workers it has, they share the budget of the step
+      case 'plan':
+        return { ...limitOf(step.budget), agents: new Map([[step.agent, limitOf(step.budget)]]) }
       case 'classify':
       case 'rank':
         return { ...limitOf(step.budget), agents: new Map() }
@@ -97,7 +100,18 @@ export function mostOfRun(pkg: Parts, workflow: string, limits: LimitsOfPackages
       case 'each':
       case 'repeat':
         return each((use) => times(use, step.max))(ofSteps(pkg, step.steps, above))
-      default:
+      // they ask no model and hold no steps. A new kind that does either needs its line above, or nothing is set aside for it
+      case 'read':
+      case 'rule':
+      case 'action':
+      case 'ask':
+      case 'wait':
+      case 'data':
+      case 'script':
+      case 'write-file':
+      case 'code':
+      case 'remember':
+      case 'end':
         return NOTHING
     }
   }

@@ -1,0 +1,34 @@
+id: all-there-ab0b906cb8
+title: "all-there: found [{\"there\":true,\"where\":\"something else\"…"
+description: "found: 20 items."
+rule: all-there
+made_from:
+  entry: rule:all-there
+  digest: sha256:cc735334b424f24f3d9e55efaba7a6eeec6f0694d4415bcc337ad93b5eea0b0c
+  test: sha256:29ddee0d5bc138f44b90df2c2b5f36d1f7a48902cb12d710330c5870135c9cf4
+at: 2026-01-15T12:00:00Z
+input:
+  found:
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+expect:
+  state: done
+  output: ["${output.whole} == true", "${output.missing} == ''"]

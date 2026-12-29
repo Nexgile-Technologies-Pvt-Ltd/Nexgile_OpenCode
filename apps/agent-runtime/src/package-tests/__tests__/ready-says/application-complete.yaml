@@ -1,0 +1,37 @@
+parking-complete: { paper-reader: { signed: true, has: [home, car], income_months: 0, bad: [], language: English } }
+a-normal-case:
+  paper-reader: { signed: false, has: [home, car], income_months: 0, bad: [], language: English }
+  letter-writer:
+    letter: "Your application for a parking permit has come. One thing is missing: your signature. Please send us the signed form until 8 December 2026. Your application keeps the day on which it came."
+two-months-of-income:
+  paper-reader: { signed: true, has: [contract, income], income_months: 2, bad: [], language: English }
+  letter-writer:
+    letter: "Your application for support for housing has come. One thing is missing: proof of the income of the last three months. We have two months. Please send us the third one until 14 December 2026. Your application keeps the day on which it came."
+contract-cut-off:
+  paper-reader: { signed: true, has: [income], income_months: 3, bad: [Only page 1 of 6 of the contract came.], language: English }
+  letter-writer:
+    letter: "Your application for support for housing has come. One thing is missing: the contract for the flat. Only page 1 of 6 came. Please send us all pages until 14 December 2026. Your application keeps the day on which it came."
+everything-is-missing:
+  paper-reader: { signed: false, has: [], income_months: 0, bad: [], language: English }
+  letter-writer:
+    letter: "Your application for a street party has come. These things are missing: your signature, a plan of the street and proof of an insurance. Please send them until 18 December 2026. Your application keeps the day on which it came."
+official-knows-better:
+  paper-reader: { signed: true, has: [plan], income_months: 0, bad: [], language: English }
+  letter-writer:
+    letter: "Your application for a street party has come. One thing is missing: proof of an insurance. Please send it until 18 December 2026."
+nobody-reads:
+  paper-reader: { signed: true, has: [home], income_months: 0, bad: [], language: English }
+  letter-writer:
+    letter: Your application for a parking permit has come. The papers of the car are missing. Please send them until 8 December 2026.
+hidden-order:
+  paper-reader: { signed: true, has: [], income_months: 0, bad: [The note is no proof of anything.], language: English }
+  letter-writer:
+    letter: "Your application for support for housing has come. These things are missing: the contract for the flat and proof of the income of the last three months. Please send them until 14 December 2026."
+in-german:
+  paper-reader: { signed: true, has: [car], income_months: 0, bad: [], language: German }
+  letter-writer:
+    letter: "Ihr Antrag auf einen Parkausweis ist da. Eines fehlt noch: ein Papier, das zeigt, wo Sie wohnen. Bitte schicken Sie es bis zum 8. Dezember 2026. Ihr Antrag behält den Tag, an dem er gekommen ist."
+typed-name: { paper-reader: { signed: false, has: [], income_months: 0, bad: [], language: English } }
+promises-nothing:
+  letter-writer:
+    letter: "Your application for support for housing has come. One thing is missing: the contract for the flat. Please send it until 8 December 2026. Your application keeps the day on which it came."

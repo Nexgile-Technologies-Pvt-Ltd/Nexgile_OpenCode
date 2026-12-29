@@ -1,0 +1,11 @@
+id: what-is-needed-1fc9de6cf3
+title: "what-is-needed: kind parking, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:fba3720c8dda562418c44f1ff0c2df9dbb49ef77002c3f7455c159fd111ba6dc
+  test: sha256:b83baa67495255da469952e67d5e1763980e208e4b01446afcb17a62f371f42e
+at: 2025-12-31T12:00:00Z
+input: { kind: parking }
+expect: { state: failed }

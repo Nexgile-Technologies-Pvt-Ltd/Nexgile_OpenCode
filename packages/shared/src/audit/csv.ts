@@ -22,9 +22,29 @@ export function spreadsheetText(value: string): string {
  * cell with a quote, comma or line break is quoted with its quotes doubled.
  */
 export function csvCell(value: unknown): string {
+  return written(value, /[",\n\r]/)
+}
+
+function written(value: unknown, quoted: RegExp): string {
   if (value === undefined || value === null) return ''
   const text = typeof value === 'string' ? value : JSON.stringify(value)
   // Neutralize spreadsheet formulas (CSV injection) and quote when needed
   const safe = FORMULA.test(text) ? `'${text}` : text
-  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+  return quoted.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
+
+/**
+ * What stands between two cells of a file that people open in a spreadsheet. Excel takes the character that the computer's
+ * region has for lists: a semicolon wherever a number is written 1,5, and in Switzerland, where it is written 1.5
+ * (`semicolon_point`). There it puts a line with commas into one single cell.
+ */
+export type CsvSeparator = 'comma' | 'semicolon' | 'semicolon_point'
+
+/** A whole table for a spreadsheet: a byte order mark, so that Excel reads UTF-8, and each line with CRLF at its end. */
+export function csvFile(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma'): string {
+  const [between, quoted] = separator === 'comma' ? [',', /[",\n\r]/] as const : [';', /[";,\n\r]/] as const
+  return `\uFEFF${rows.map(cells => `${cells.map(cell => written(cell, quoted)).join(between)}\r\n`).join('')}`
+}
+
+/** A number of such a table as the spreadsheet reads it: where people write 4,5 Excel takes `4.5` for the 4th of May. */
+export const csvNumber = (value: number, separator: CsvSeparator = 'comma'): string => (separator === 'semicolon' ? String(value).replace('.', ',') : String(value))

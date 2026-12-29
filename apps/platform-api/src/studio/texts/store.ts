@@ -2,7 +2,7 @@
 import { isProgram } from '@nexgile/agent-spec/schema'
 import type { SkillNotice } from '@nexgile/agent-spec/skills'
 import { forNobody, type OrgTx } from '@nexgile/db'
-import type { StudioSkillSource, StudioTextInfo, StudioTextUse, StudioTextVersion } from '@nexgile/platform-client'
+import type { StudioSkillSource, StudioTextInfo, StudioTextRead, StudioTextUse, StudioTextVersion } from '@nexgile/platform-client'
 import { textList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '../units/store.ts'
@@ -24,6 +24,8 @@ export interface TextRow extends InUnit {
   state: VersionState
   /** The newest version of all, when it waits for somebody to look at it. */
   waiting: number | null
+  /** For new projects (LIB-3), with how their agents read it. */
+  proposed: StudioTextRead | null
 }
 export type VersionState = 'open' | 'waits' | 'refused'
 
@@ -49,6 +51,7 @@ export const textJson = (t: TextRow): StudioTextInfo => ({
   older: t.older,
   ...(t.waiting !== null && { waiting: t.waiting }),
   ...unitOfThing(t),
+  ...(t.proposed !== null && { proposed: t.proposed }),
 })
 
 /**
@@ -90,7 +93,7 @@ export const newestOf = (tx: OrgTx) => tx.fragment`(select case when n.state = '
 
 const textsWith = (tx: OrgTx) => tx.fragment`
   t.id, t.name, t.version, v.title, v.description, v.characters, v.note, v.written_by as "writtenBy", w.display_name as "writtenByName", v.written_at as "writtenAt",
-  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, v.state, ${newestOf(tx)} as waiting, ${unitColumns(tx)}
+  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, v.state, ${newestOf(tx)} as waiting, t.proposed, ${unitColumns(tx)}
   from studio_texts t join studio_text_versions v on v.org_id = t.org_id and v.text_id = t.id and v.version = t.version left join users w on w.id = v.written_by
     ${unitJoin(tx, tx.fragment`t.unit_id`)} left join ${inUse(tx)} on n.text_id = t.id`
 
@@ -106,6 +109,7 @@ export interface HeldText extends Pick<TextRow, 'name' | 'version' | 'unitId' | 
   /** The number of the newest version, whatever became of it. */
   newest: number
   audience: 'everybody' | 'projects'
+  proposed: StudioTextRead | null
 }
 /** Holds the text until the end of the transaction: `change` alone, or `use` together with others who take it over. */
 export async function lockText(tx: OrgTx, id: string, to: 'change' | 'use'): Promise<HeldText | null> {
@@ -115,7 +119,7 @@ export async function lockText(tx: OrgTx, id: string, to: 'change' | 'use'): Pro
   if (!held) return null
   // read once it is held: a version that somebody wrote or approved meanwhile counts
   const [row] = await tx.named('studio.texts.held')<HeldText>`
-    select t.name, t.version, t.unit_id as "unitId", t.audience, v.state, (select max(version) from studio_text_versions n where n.org_id = t.org_id and n.text_id = t.id) as newest
+    select t.name, t.version, t.unit_id as "unitId", t.audience, t.proposed, v.state, (select max(version) from studio_text_versions n where n.org_id = t.org_id and n.text_id = t.id) as newest
     from studio_texts t join studio_text_versions v on v.org_id = t.org_id and v.text_id = t.id and v.version = t.version where t.org_id = ${tx.orgId} and t.id = ${id}`
   return row ?? null
 }

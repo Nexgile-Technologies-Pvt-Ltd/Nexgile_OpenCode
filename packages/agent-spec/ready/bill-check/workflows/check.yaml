@@ -1,0 +1,140 @@
+id: check
+title: Check a bill
+time_zone: Europe/Berlin
+case:
+  key: ${input.billId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-inbox, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    billId: { type: string, minLength: 1, maxLength: 80, title: Number of the bill }
+    bill: { type: string, minLength: 1, maxLength: 20000, title: The text of the bill }
+  required: [billId, bill]
+steps:
+  - id: read
+    title: Read the bill
+    kind: agent
+    agent: bill-reader
+    with: { bill: "${input.bill}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: lines
+    title: Hold each line against the list
+    kind: each
+    items: ${steps.read.output.lines}
+    at_once: 5
+    max: 100
+    steps:
+      - { id: fee, title: Look up the code, kind: rule, rule: fee-of, with: { code: "${item.code}" } }
+      - id: often
+        title: How often on this day?
+        kind: rule
+        rule: on-this-day
+        with: { lines: "${steps.read.output.lines}", code: "${item.code}", day: "${item.day}" }
+      - id: fits
+        title: Is the line right?
+        kind: rule
+        rule: line-fits
+        with:
+          known: ${steps.fee.output.known}
+          price: ${steps.fee.output.price}
+          most: ${steps.fee.output.most}
+          times: ${item.times}
+          on_day: ${steps.often.output.times}
+          sum: ${item.sum}
+    output:
+      sum: ${item.sum}
+      fits: ${steps.fits.output.fits}
+      words: "${item.code} on ${item.day}, ${item.sum} euros: ${steps.fits.output.why}"
+  - id: total
+    title: Add up what is right
+    kind: rule
+    rule: add-up
+    with: { lines: "${steps.lines.output}", total: "${steps.read.output.total}" }
+  - id: next
+    title: Can it be paid?
+    kind: rule
+    rule: what-now
+    with: { adds_up: "${steps.total.output.adds_up}", open: "${steps.total.output.open}", wrong: "${steps.total.output.wrong}" }
+  - id: clear
+    title: Is everything right?
+    kind: choose
+    branches:
+      - id: pay
+        title: Everything fits
+        when: ${steps.next.output.pay}
+        steps:
+          - id: pay
+            title: Ready to be paid
+            kind: end
+            result: pay
+            message: The bill ${input.billId} is right. ${steps.total.output.right} euros can be paid.
+    otherwise: { steps: [] }
+  - id: question
+    title: Draft the question
+    kind: agent
+    agent: question-writer
+    with: { number: "${input.billId}", wrong: "${steps.next.output.why} ${steps.total.output.wrong}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: ask-billing
+    title: A person looks at it
+    kind: ask
+    to: role:billing-team
+    question: "Bill ${input.billId}. ${steps.next.output.why} ${steps.total.output.wrong}. Right are ${steps.total.output.right} euros. The question to the practice would be: ${steps.question.output.letter}"
+    form:
+      - id: decision
+        label: What do we do?
+        kind: choice
+        required: true
+        options:
+          - { value: ask, label: Send the question }
+          - { value: pay, label: Pay the whole bill. I know why }
+          - { value: part, label: Pay only what is right }
+      - { id: note, label: A note for the file, kind: text, max_length: 1000 }
+    deadline: 3d
+    stand_in: role:billing-lead
+    give_up: 14d
+    on_failure:
+      steps:
+        - id: ask-billing-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has decided about the bill ${input.billId} yet. Nothing is paid.
+      then: stop
+  - id: said
+    title: What the person said
+    kind: choose
+    branches:
+      - id: said-pay
+        title: Pay all of it
+        when: ${steps.ask-billing.output.decision} == 'pay'
+        steps:
+          - id: pay-all
+            title: The whole bill is paid
+            kind: end
+            result: pay
+            message: The bill ${input.billId} is paid with ${steps.read.output.total} euros. A person of the billing team decided it.
+      - id: said-part
+        title: Pay what is right
+        when: ${steps.ask-billing.output.decision} == 'part'
+        steps:
+          - id: pay-in-part
+            title: Only what is right is paid
+            kind: end
+            result: pay-in-part
+            message: "${steps.total.output.right} euros of the bill ${input.billId} are paid. Not paid: ${steps.total.output.wrong}."
+    otherwise:
+      title: Ask the practice
+      steps:
+        - { id: asked, title: The question goes out, kind: end, result: asked, message: "${steps.question.output.letter}" }
+output:
+  right: ${steps.total.output.right}
+  open: ${steps.total.output.open}
+  wrong: ${steps.total.output.wrong}
+  why: ${steps.next.output.why}
+deadline: 30d
+budget:
+  money: { amount: "0.15", currency: EUR }

@@ -1,0 +1,27 @@
+id: what-is-missing
+title: What is missing?
+input:
+  type: object
+  properties:
+    signed: { type: boolean }
+    has: { type: array, maxItems: 10, items: { type: string, maxLength: 40 } }
+    income_months: { type: integer }
+    first: { type: string }
+    second: { type: string }
+    months: { type: integer }
+  required: [signed, has, income_months, first, second, months]
+output:
+  type: object
+  properties:
+    first: { type: boolean }
+    second: { type: boolean }
+    complete: { type: boolean }
+  required: [first, second, complete]
+expressions:
+  first: not contains(${input.has}, ${input.first})
+  second: not contains(${input.has}, ${input.second}) or ${input.income_months} < ${input.months}
+  complete: ${input.signed} and contains(${input.has}, ${input.first}) and contains(${input.has}, ${input.second}) and ${input.income_months} >= ${input.months}
+state: approved
+source: { kind: document, ref: documents/what-applications-need.md, place: When something is missing }
+owner: role:office-lead
+valid: { from: 2026-01-01, until: null }

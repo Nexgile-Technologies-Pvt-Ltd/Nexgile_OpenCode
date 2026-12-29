@@ -8,6 +8,7 @@
  */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { madeBy } from './made.ts'
+import type { TextKey } from '../i18n/index.ts'
 import { goesBack, indexRun, type RunIndex, type StepState } from './run-index.ts'
 import { sentenceOf, startedRun, type Tone } from './sentence.ts'
 import { nameIn, type RunEventView, type ValueState } from './types.ts'
@@ -114,14 +115,14 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
     return group
   }
 
-  /** The group of a step that holds others. Its text comes at the end, when it is known how many there were. */
-  const groupOf = (holder: StepState): StoryGroup => groupIn(() => listFor(holder), holder.key, holder, '')
+  /** The group of a step that holds others. Its text comes at the end, when it is known how many there were. `first`: an agent can have worked for long before it asked somebody. */
+  const groupOf = (holder: StepState, first = holder): StoryGroup => groupIn(() => listFor(holder), holder.key, first, '')
 
   /** The list in which the lines of a step stand. */
   function listFor(step: StepState): StoryItem[] {
     const { callerKey, id } = placeOf(step.key)
     const caller = callerKey === null ? undefined : index.steps.get(callerKey)
-    if (caller) return groupIn(() => groupOf(caller).items, `helper ${step.key}`, step, words.sentence('runs.story.helper', { helper: words.step(step.key) })).items
+    if (caller) return groupIn(() => groupOf(caller, step).items, `helper ${step.key}`, step, step.kind === 'worker' ? words.step(step.key) : words.sentence('runs.story.helper', { helper: words.step(step.key) })).items
 
     let inner = id
     let holder = step.holder === null ? undefined : index.steps.get(step.holder)
@@ -194,6 +195,7 @@ const itemKey = (loop: StepState, place: number): string => `${loop.key} item ${
 const placeIn = (step: StepState, loop: StepState): number => placeOf(step.key).places[placeOf(loop.key).places.length] ?? 0
 
 type ItemState = 'done' | 'failed' | 'open' | 'broken'
+const WORKERS = [['done', 'runs.story.workersDone'], ['failed', 'runs.story.workersFailed'], ['broken', 'runs.story.workersBroken'], ['open', 'runs.story.workersOpen']] as const satisfies ReadonlyArray<readonly [ItemState, TextKey]>
 const TONES: Record<ItemState, Tone> = { done: 'good', failed: 'bad', open: 'waiting', broken: 'plain' }
 
 /** As bad as the worst step in it. */
@@ -227,12 +229,26 @@ function headlines(index: RunIndex, groups: ReadonlyMap<string, StoryGroup>, wor
     }
   }
 
+  /** By the step that plans: those who do its work. */
+  const workers = Map.groupBy([...index.steps.values()].filter(({ kind }) => kind === 'worker'), ({ holder }) => holder)
   for (const step of index.steps.values()) {
     const helper = groups.get(`helper ${step.key}`)
     if (helper) helper.tone = TONES[together([step], index)]
     const group = groups.get(step.key)
     if (!group) continue
     const name = words.step(step.key)
+    const team = workers.get(step.key)
+    if (team) {
+      const count = (state: ItemState): number => team.filter((one) => together([one], index) === state).length
+      const said = WORKERS.flatMap(([state, text]) => (count(state) > 0 ? [words.t(text, { count: count(state) })] : []))
+      group.text = words.sentence('runs.story.loop', { step: name, counts: said.join(', ') })
+      group.tone = count('open') > 0 ? 'waiting' : count('failed') > 0 ? 'bad' : 'plain'
+      // they begin side by side, and any of them can be the first in the record
+      const numbers = new Map(team.map(({ key }) => [`helper ${key}`, words.workerOf(key) ?? 0]))
+      const placeIn = (item: StoryItem): number => (item.kind === 'group' ? (numbers.get(item.key) ?? 0) : 0)
+      group.items.sort((a, b) => placeIn(a) - placeIn(b))
+      continue
+    }
     if (!isLoop(step)) {
       group.text = words.sentence(step.kind === 'parallel' ? 'runs.story.branches' : 'runs.story.helpers', { step: name })
       group.tone = step.result === 'done' ? 'plain' : TONES[together([step], index)]

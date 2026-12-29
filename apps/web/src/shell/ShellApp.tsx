@@ -25,6 +25,7 @@ import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { OrgRoute } from './OrgRoute'
 import { KeptTyping } from './KeptTyping'
+import { NewerApp } from './NewerApp'
 import { ReauthNotice } from './ReauthNotice'
 import { RestrictedAskHost } from './RestrictedAskHost'
 import { RouteAnnouncer } from './RouteAnnouncer'
@@ -103,6 +104,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
         </ShellFrame>
       )}
       <ReauthNotice />
+      <NewerApp />
       <KeptTyping />
       <RestrictedAskHost />
       <RouteAnnouncer />

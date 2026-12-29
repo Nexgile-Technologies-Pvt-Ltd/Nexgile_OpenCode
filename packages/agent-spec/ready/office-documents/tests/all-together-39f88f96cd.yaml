@@ -1,0 +1,270 @@
+id: all-together-39f88f96cd
+title: "all-together: found [{\"number\":\"something else\",\"words\":\"so…"
+description: "found: 50 items."
+rule: all-together
+made_from:
+  entry: rule:all-together
+  digest: sha256:c829700413861a5b76a63131c2d13e5498616b6c932acf78ccdf24b27fda524c
+  test: sha256:c074f526a21aa8f1a9058e4cdc6c2276b3ee85b6ac969ab704e60e0d50ba9314
+at: 2026-01-15T12:00:00Z
+input:
+  found:
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+    - number: something else
+      words: something else
+      lawyer: true
+      others_first: true
+      pages: 1
+expect:
+  state: done
+  output:
+    - ${output.lawyer} == true
+    - ${output.others_first} == true
+    - ${output.months} == 2
+    - ${output.pages} == 50
+    - ${output.costs} == 4.00
+    - ${output.words} == 'something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else / something else'

@@ -1,5 +1,156 @@
 # Written from the strict made-up ClickUp (infra/dev/fake-apps/clickup.ts): what it answers.
 settings: { workspace: "9010000001" }
+choices:
+  list:
+    - asks:
+        - request: { method: GET, path: /space }
+          answer:
+            spaces:
+              - { id: "901200000001", name: Product, private: false, color: null, admin_can_manage: true, archived: false, statuses: [] }
+              - { id: "901200000002", name: Office, private: false, color: null, admin_can_manage: true, archived: false, statuses: [] }
+        - request: { method: GET, path: /space/901200000001/folder }
+          answer: &answer1
+            folders:
+              - id: "901300000004"
+                name: Website
+                orderindex: 0
+                override_statuses: false
+                hidden: false
+                space: { id: "901200000001", name: Product, access: true }
+                task_count: "0"
+                archived: false
+                statuses: []
+                lists:
+                  - id: "901400000005"
+                    name: Shop
+                    orderindex: 0
+                    content: What is wrong in the shop, and what is new.
+                    status: null
+                    priority: null
+                    assignee: null
+                    task_count: 4
+                    due_date: null
+                    start_date: null
+                    folder: { id: "901300000004", name: Website, hidden: false, access: true }
+                    space: { id: "901200000001", name: Product, access: true }
+                    archived: false
+                    override_statuses: true
+                    statuses:
+                      - { id: sc901400000005_aXy0, status: to do, color: "#87909e", orderindex: 0, type: open }
+                      - { id: sc901400000005_bXy1, status: in progress, color: "#5f55ee", orderindex: 1, type: custom }
+                      - { id: sc901400000005_cXy2, status: in review, color: "#f8ae00", orderindex: 2, type: custom }
+                      - { id: sc901400000005_dXy3, status: complete, color: "#008844", orderindex: 3, type: closed }
+                  - id: "901400000006"
+                    name: Ideas
+                    orderindex: 1
+                    content: ""
+                    status: null
+                    priority: null
+                    assignee: null
+                    task_count: 1
+                    due_date: null
+                    start_date: null
+                    folder: { id: "901300000004", name: Website, hidden: false, access: true }
+                    space: { id: "901200000001", name: Product, access: true }
+                    archived: false
+                    override_statuses: true
+                    statuses: [ { id: sc901400000006_aXy0, status: open, color: "#87909e", orderindex: 0, type: open }, { id: sc901400000006_bXy1, status: closed, color: "#5f55ee", orderindex: 1, type: closed } ]
+        - request: { method: GET, path: /space/901200000001/list }
+          answer: &answer2
+            lists:
+              - id: "901400000007"
+                name: Tasks
+                orderindex: 2
+                content: ""
+                status: null
+                priority: null
+                assignee: null
+                task_count: 0
+                due_date: null
+                start_date: null
+                folder: { id: "9014000000070", name: hidden, hidden: true, access: true }
+                space: { id: "901200000001", name: Product, access: true }
+                archived: false
+                override_statuses: true
+                statuses:
+                  - { id: sc901400000007_aXy0, status: to do, color: "#87909e", orderindex: 0, type: open }
+                  - { id: sc901400000007_bXy1, status: in progress, color: "#5f55ee", orderindex: 1, type: custom }
+                  - { id: sc901400000007_cXy2, status: in review, color: "#f8ae00", orderindex: 2, type: custom }
+                  - { id: sc901400000007_dXy3, status: complete, color: "#008844", orderindex: 3, type: closed }
+        - { request: { method: GET, path: /space/901200000002/folder }, answer: { folders: [] } }
+        - request: { method: GET, path: /space/901200000002/list }
+          answer: &answer3
+            lists:
+              - id: "901400000008"
+                name: Tasks
+                orderindex: 3
+                content: ""
+                status: null
+                priority: null
+                assignee: null
+                task_count: 1
+                due_date: null
+                start_date: null
+                folder: { id: "9014000000080", name: hidden, hidden: true, access: true }
+                space: { id: "901200000002", name: Office, access: true }
+                archived: false
+                override_statuses: true
+                statuses: [ { id: sc901400000008_aXy0, status: before, color: "#87909e", orderindex: 0, type: open }, { id: sc901400000008_bXy1, status: after, color: "#5f55ee", orderindex: 1, type: closed } ]
+      gives:
+        - { value: Shop, title: Shop, about: Product / Website }
+        - { value: Ideas, title: Ideas, about: Product / Website }
+        - { value: Product / Tasks, title: Tasks, about: Product }
+        - { value: Office / Tasks, title: Tasks, about: Office }
+  state:
+    - within: { list: Shop }
+      asks:
+        - request: { method: GET, path: /space }
+          answer:
+            spaces:
+              - { id: "901200000001", name: Product, private: false, color: null, admin_can_manage: true, archived: false, statuses: [] }
+              - { id: "901200000002", name: Office, private: false, color: null, admin_can_manage: true, archived: false, statuses: [] }
+        - { request: { method: GET, path: /space/901200000001/folder }, answer: *answer1 }
+        - { request: { method: GET, path: /space/901200000001/list }, answer: *answer2 }
+        - { request: { method: GET, path: /space/901200000002/folder }, answer: { folders: [] } }
+        - { request: { method: GET, path: /space/901200000002/list }, answer: *answer3 }
+        - request: { method: GET, path: /list/901400000005 }
+          answer: &answer4
+            id: "901400000005"
+            name: Shop
+            orderindex: 0
+            content: What is wrong in the shop, and what is new.
+            status: null
+            priority: null
+            assignee: null
+            task_count: 4
+            due_date: null
+            start_date: null
+            folder: { id: "901300000004", name: Website, hidden: false, access: true }
+            space: { id: "901200000001", name: Product, access: true }
+            archived: false
+            override_statuses: true
+            statuses:
+              - { id: sc901400000005_aXy0, status: to do, color: "#87909e", orderindex: 0, type: open }
+              - { id: sc901400000005_bXy1, status: in progress, color: "#5f55ee", orderindex: 1, type: custom }
+              - { id: sc901400000005_cXy2, status: in review, color: "#f8ae00", orderindex: 2, type: custom }
+              - { id: sc901400000005_dXy3, status: complete, color: "#008844", orderindex: 3, type: closed }
+      gives: [ { value: to do, title: to do }, { value: in progress, title: in progress }, { value: in review, title: in review }, { value: complete, title: complete } ]
+  tag:
+    - within: { list: Shop }
+      asks:
+        - request: { method: GET, path: /space }
+          answer:
+            spaces:
+              - { id: "901200000001", name: Product, private: false, color: null, admin_can_manage: true, archived: false, statuses: [] }
+              - { id: "901200000002", name: Office, private: false, color: null, admin_can_manage: true, archived: false, statuses: [] }
+        - { request: { method: GET, path: /space/901200000001/folder }, answer: *answer1 }
+        - { request: { method: GET, path: /space/901200000001/list }, answer: *answer2 }
+        - { request: { method: GET, path: /space/901200000002/folder }, answer: { folders: [] } }
+        - { request: { method: GET, path: /space/901200000002/list }, answer: *answer3 }
+        - { request: { method: GET, path: /list/901400000005 }, answer: *answer4 }
+        - request: { method: GET, path: /space/901200000001/tag }
+          answer: { tags: [ { name: urgent, tag_fg: "#ffffff", tag_bg: "#000000" }, { name: internal, tag_fg: "#ffffff", tag_bg: "#000000" }, { name: "customer: kunde gmbh", tag_fg: "#ffffff", tag_bg: "#000000" } ] }
+      gives: [ { value: urgent, title: urgent }, { value: internal, title: internal }, { value: "customer: kunde gmbh", title: "customer: kunde gmbh" } ]
 account: { request: { method: GET, path: /user }, answer: { user: { id: 81206613, username: Eddie Editor, email: editor@acme.test } }, name: Eddie Editor, id: "81206613" }
 fields_of:
   kind: task

@@ -42,6 +42,7 @@ import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge
 import { createSuggestStore, type SuggestStore } from './suggest-store'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
 import { serverNow } from '../../server-clock'
+import { useNow } from '../../shell/use-now'
 
 export const INBOX_PAGE_SIZE = 50
 const SEARCH_SETTLE_MS = 300
@@ -315,7 +316,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null)
   const [composing, setComposing] = useState(false)
   const [sent, setSent] = useState<{ key: string } | null>(null)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const read = useRef(0)
   const params = { orgId: org.orgId, projectId: project.id }
 
@@ -341,7 +342,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         setList((current) => ({ ...current, status: 'error', problem: feedbackProblem(error), more: false }))
       }
     },
-    [client, org.orgId, project.id],
+    [client, org.orgId, project.id, setNow],
   )
 
   // the search waits until typing settles

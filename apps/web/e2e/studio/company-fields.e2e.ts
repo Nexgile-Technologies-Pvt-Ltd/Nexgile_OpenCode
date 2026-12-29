@@ -168,6 +168,44 @@ test.describe('with a Runtime', () => {
     }
   })
 
+  test('a list of SharePoint is named by its address, and its columns stand in the action', async ({ page, org }) => {
+    const LIST = 'https://fabrikam.sharepoint.com/sites/finance/Lists/Approvals'
+    const project = await newProject(page, org)
+    const runtime = await systems(page, org)
+    try {
+      await take(page, org, project, 'microsoft-365/action/make-list-item')
+      const name = page.locator('[data-own-kind-name]')
+      // nobody can list all lists of a company, so nothing offers to
+      await expect(look(page, 'kinds')).toHaveCount(0)
+      await look(page, 'fields').click()
+      await expect(name).toBeFocused()
+      await name.fill('Approvals')
+      await look(page, 'fields').click()
+      await expect(own(page)).toContainText('This is neither the address of a list')
+      await name.fill(`${LIST}/AllItems.aspx`)
+      await name.press('Enter')
+      await look(page, 'fields').click()
+      const [goesIn, comesBack] = ['input', 'output'].map((way) => page.locator(`[data-own-list="${way}"]`))
+      await expect(row(goesIn!, 'Status')).toContainText('Rejected')
+      for (const field of ['Title', 'Amount', 'Status', 'Due']) await box(goesIn!, field).check()
+      await box(comesBack!, 'Status').check()
+      await expectNoSeriousViolations(page)
+      await picture(page, '6-list')
+      await page.locator('[data-ready-title]').fill('Enter it into the list')
+      await page.locator('[data-ready-add]').click()
+      await expect(thing(page, 'actions/enter-it-into-the-list')).toBeVisible()
+      await isSaved(page)
+      const made = await fileOf(page, org, project, 'ontology/actions/enter-it-into-the-list.yaml')
+      expect(made).toContain(LIST)
+      expect(made).toMatch(/Amount: .*format: decimal/)
+      expect(made).toMatch(/enum: \[Open, Approved, Rejected\]/)
+      // what is written into the file is what the check of the package knows: nothing is wrong with it
+      await expect(page.locator('[data-thing="actions/enter-it-into-the-list"] [data-severity="error"]')).toHaveCount(0)
+    } finally {
+      await runtime.close()
+    }
+  })
+
   test('what goes wrong is said, can be stopped, and works at the next press', async ({ page, org }) => {
     const project = await newProject(page, org)
     const runtime = await systems(page, org)

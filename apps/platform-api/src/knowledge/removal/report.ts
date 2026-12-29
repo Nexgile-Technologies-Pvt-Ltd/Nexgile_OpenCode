@@ -178,6 +178,11 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
     select e.id::text as id, (select v.title from studio_store_versions v where v.org_id = e.org_id and v.entry_id = e.id and v.state = 'approved' order by v.number desc limit 1) as title,
       '/studio/store/' || e.id as path, e.withdrawn_at is not null as gone
     from studio_store_entries e where e.org_id = ${tx.orgId} and e.id = any(${uuids(ids)}::uuid[])`,
+  // LIB-4: the title that others saw. One that nobody approved is for who sent it
+  studio_given: (tx, ids) => tx.named('knowledge.removals.studio_given')<Named>`
+    select g.id::text as id, (select v.title from studio_given_versions v where v.org_id = g.org_id and v.given_id = g.id and v.state in ('approved', 'ended') order by v.number desc limit 1) as title,
+      '/studio/store/giving' as path, g.ended_at is not null as gone
+    from studio_given_projects g where g.org_id = ${tx.orgId} and g.id = any(${uuids(ids)}::uuid[])`,
   studio_text: (tx, ids) => tx.named('knowledge.removals.studio_texts')<Named>`
     select t.id::text as id, v.title, '/studio/texts/' || t.id as path from studio_texts t join studio_text_versions v on v.org_id = t.org_id and v.text_id = t.id and v.version = t.version
     where t.org_id = ${tx.orgId} and t.id = any(${uuids(ids)}::uuid[])`,

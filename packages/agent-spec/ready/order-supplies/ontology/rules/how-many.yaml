@@ -1,0 +1,28 @@
+id: how-many
+title: How many packs?
+description: What is there has to last until the delivery comes and three weeks longer.
+input:
+  type: object
+  properties:
+    left: { type: integer }
+    per_week: { type: integer }
+    percent: { type: integer }
+    pack: { type: integer, minimum: 1, maximum: 100000 }
+    price: { type: string, format: decimal, currency: EUR }
+    days: { type: integer, title: Days until the delivery comes }
+  required: [left, per_week, percent, pack, price, days]
+output:
+  type: object
+  properties:
+    packs: { type: integer }
+    costs: { type: string, format: decimal, currency: EUR }
+    lasts_days: { type: integer, title: How many days the stock lasts }
+  required: [packs, costs, lasts_days]
+expressions:
+  packs: max(round((${input.per_week} * (100 + ${input.percent}) * (${input.days} + 21) / 700 - ${input.left}) / ${input.pack} + 0.4999), 0)
+  costs: max(round((${input.per_week} * (100 + ${input.percent}) * (${input.days} + 21) / 700 - ${input.left}) / ${input.pack} + 0.4999), 0) * decimal(${input.price})
+  lasts_days: round(${input.left} * 700 / max(${input.per_week} * (100 + ${input.percent}), 1))
+state: approved
+source: { kind: document, ref: documents/how-we-order.md, place: How much, quote: we order whole packs until it does }
+owner: role:supplies-lead
+valid: { from: 2026-01-01, until: null }

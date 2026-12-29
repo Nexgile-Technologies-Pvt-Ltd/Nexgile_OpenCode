@@ -13,6 +13,8 @@
  *   agents/outside/:outsideId      one of those
  *   store                          the app store (#1775), of which `?search=`, `?area=` and `?needs=` find some
  *   store/ready/:readyId           one of the ready projects that come with Nexgile
+ *   store/given/:givenId           one that another organisation gave (LIB-4), in its newest version or in `?version=`
+ *   store/giving                   what the own organisation gives to others, and what the person reported (`?part=reported`)
  *   texts                          the shared texts (#1771)
  *   texts/new                      the form for a new one
  *   texts/:textId                  one of them
@@ -39,7 +41,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -70,6 +72,8 @@ export function matchStudioRoute(rest: string): StudioRoute {
     if (parts.length === 1) return { page: 'store' }
     if (parts.length === 2 && isId(first!)) return { page: 'storeEntry', entryId: first!.toLowerCase() }
     if (parts.length === 3 && first === 'ready' && READY_ID.test(second!)) return { page: 'ready', readyId: second! }
+    if (parts.length === 3 && first === 'given' && isId(second!)) return { page: 'given', givenId: second!.toLowerCase() }
+    if (parts.length === 2 && first === 'giving') return { page: 'giving' }
     return { page: 'notFound' }
   }
   if (parts[0] === 'texts') {
@@ -135,6 +139,9 @@ export const studioStorePath = (orgSlug: string, place: Place = {}): string => `
 /** `place`: the step or the file that is open there, and for an entry its version. */
 export const studioReadyPath = (orgSlug: string, readyId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/ready/${readyId}${queryOf(place)}`
 export const studioStoreEntryPath = (orgSlug: string, entryId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/${entryId}${queryOf(place)}`
+export const studioGivenPath = (orgSlug: string, givenId: string, place: Place = {}): string => `${studioPath(orgSlug)}/store/given/${givenId}${queryOf(place)}`
+/** What the own organisation gives. `part=reported`: opened at what the person reported about projects of others. `send`: an entry of the own store that somebody wants to send. */
+export const studioGivingPath = (orgSlug: string, place: { part?: 'reported'; send?: string } = {}): string => `${studioPath(orgSlug)}/store/giving${queryOf(place)}`
 export const studioTextsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/texts`
 export const studioNewTextPath = (orgSlug: string): string => `${studioTextsPath(orgSlug)}/new`
 export const studioTextPath = (orgSlug: string, textId: string): string => `${studioTextsPath(orgSlug)}/${textId}`

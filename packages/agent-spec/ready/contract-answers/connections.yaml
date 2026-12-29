@@ -1,0 +1,1 @@
+connections: { documents: { kind: documents, title: Words of insurance, access: itself } }

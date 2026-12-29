@@ -9,6 +9,7 @@ import { useOnce } from '../once'
 import { dollars } from '../runtimes/runtime-words'
 import { FIELD, LABEL, Refused, SUMMARY, useStep, WordsField } from './parts'
 import { useUnsentText } from '../unsent'
+import { ReportGroups } from './ReportGroups'
 import { ReportJudges } from './ReportJudges'
 import { nameOr, percentWords, timeWords } from './words'
 
@@ -59,6 +60,7 @@ export function Report({ orgId, report, onAllow, fix }: { orgId: string; report:
       </ul>
       {report.oneAgent?.numbers && <TeamAndOne {...report.oneAgent.numbers} />}
       <ReportJudges orgId={orgId} report={report} />
+      <ReportGroups report={report} />
       {comparedWith && <p dir="auto" className="text-label-sm text-secondary">{t('studio.releases.report.comparedWith', { version: comparedWith.version })}</p>}
       {counts.locked > 0 && <p className="text-label-sm text-secondary" data-report-locked={counts.locked}>{t('studio.releases.report.locked', { count: counts.locked, number: formatNumber(counts.locked) })}</p>}
       {reserves.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{formatList(reserves.map(({ name, passed }) => t(passed ? 'studio.releases.report.reservePassed' : 'studio.releases.report.reserveFailed', { name })))}</p>}

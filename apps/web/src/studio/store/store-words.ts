@@ -1,6 +1,7 @@
 /** The words and icons of the app store (#1775): its areas, what a project holds and needs, and why something was refused. */
 import type { TFunction } from 'i18next'
-import { Handshake, Headset, Landmark, MonitorCog, Scale, Truck, Users, type LucideIcon } from 'lucide-react'
+import { Building2, Factory, Handshake, Headset, HeartPulse, Landmark, MonitorCog, PiggyBank, Scale, ShoppingBag, Truck, Umbrella, Users, type LucideIcon } from 'lucide-react'
+import type { Industry } from '@nexgile/agent-spec/app-store'
 import { StudioStoreRefusal, type StudioPerson, type StudioStoreArea, type StudioStoreSummary } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
@@ -16,6 +17,15 @@ export const AREAS: Readonly<Record<StudioStoreArea, { label: string; icon: Luci
   legal: { label: 'studio.store.area.legal', icon: Scale },
 }
 
+export const INDUSTRY_WORDS: Readonly<Record<Industry, { label: string; icon: LucideIcon }>> = {
+  bank: { label: 'studio.store.industry.bank', icon: PiggyBank },
+  insurance: { label: 'studio.store.industry.insurance', icon: Umbrella },
+  health: { label: 'studio.store.industry.health', icon: HeartPulse },
+  factory: { label: 'studio.store.industry.factory', icon: Factory },
+  shop: { label: 'studio.store.industry.shop', icon: ShoppingBag },
+  'public-office': { label: 'studio.store.industry.publicOffice', icon: Building2 },
+}
+
 const HOLDS: Readonly<Record<keyof StudioStoreSummary['holds'], string>> = {
   agents: 'studio.store.holds.agents', workflows: 'studio.store.holds.workflows', rules: 'studio.store.holds.rules', actions: 'studio.store.holds.actions',
   documents: 'studio.store.holds.documents', tests: 'studio.store.holds.tests',
@@ -23,6 +33,9 @@ const HOLDS: Readonly<Record<keyof StudioStoreSummary['holds'], string>> = {
 /** "2 agents", "1 rule", "10 tests": what is there, and nothing of which there is none. */
 export const holdsWords = (t: TFunction, holds: StudioStoreSummary['holds']): string[] =>
   (Object.keys(HOLDS) as (keyof StudioStoreSummary['holds'])[]).filter((part) => holds[part] > 0).map((part) => t(HOLDS[part], { count: holds[part], number: formatNumber(holds[part]) }))
+
+/** "42 tests". */
+export const testsWords = (t: TFunction, count: number): string => t('studio.store.holds.tests', { count, number: formatNumber(count) })
 
 export const personWords = (t: TFunction, person: StudioPerson | null): string => person?.name ?? t('studio.changes.maker.nobody')
 

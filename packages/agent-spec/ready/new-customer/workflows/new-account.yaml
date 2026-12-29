@@ -1,0 +1,133 @@
+id: new-account
+title: Open an account
+time_zone: Europe/Berlin
+case:
+  key: ${input.caseId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-website, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    caseId: { type: string, minLength: 1, maxLength: 80, title: Number of the request }
+    kind: { type: string, enum: [person, company], title: Who opens the account }
+    today: { type: string, format: date, title: The day on which it came in }
+    letter: { type: string, minLength: 1, maxLength: 10000, title: What the customer writes }
+    papers: { type: string, maxLength: 30000, title: The text of the papers that came with it }
+  required: [caseId, kind, today, letter, papers]
+steps:
+  - id: read
+    title: Read the letter and the papers
+    kind: agent
+    agent: paper-reader
+    with: { letter: "${input.letter}", papers: "${input.papers}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: papers
+    title: Is every paper there?
+    kind: rule
+    rule: papers-needed
+    with:
+      kind: ${input.kind}
+      papers: ${steps.read.output.papers}
+      knows_until: ${steps.read.output.knows_until}
+      identity_until: ${steps.read.output.identity_until}
+      today: ${input.today}
+  - id: complete
+    title: Is something missing?
+    kind: choose
+    branches:
+      - id: missing
+        title: Something is missing
+        when: ${steps.papers.output.missing} != 'nothing'
+        steps:
+          - id: papers-missing
+            title: Ask the customer for it
+            kind: end
+            result: papers-missing
+            message: Thank you for your request ${input.caseId}. To open your account we still need ${steps.papers.output.missing}.
+    otherwise: { steps: [] }
+  - id: names
+    title: Is the name in a list?
+    kind: agent
+    agent: list-checker
+    with: { name: "${steps.read.output.name}", born: "${steps.read.output.born}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: next
+    title: Who decides about the name?
+    kind: rule
+    rule: next-step
+    with: { found: "${steps.names.output.found}", note: "${steps.read.output.note}" }
+  - id: clear
+    title: Can the account be opened?
+    kind: choose
+    branches:
+      - id: nothing-found
+        title: No list has the name
+        when: ${steps.next.output.way} == 'open'
+        steps:
+          - id: welcome
+            title: The account can be opened
+            kind: end
+            result: welcome
+            message: Welcome, ${steps.read.output.name}. Everything is there, and we open your account.
+    otherwise: { steps: [] }
+  - id: ask-compliance
+    title: The compliance team decides
+    kind: ask
+    to: role:compliance
+    question: "${steps.read.output.name}, born ${steps.read.output.born}. ${steps.next.output.why} Entry: ${steps.names.output.entry}. ${steps.names.output.why} Note from the papers: ${steps.read.output.note}"
+    form:
+      - id: decision
+        label: What do we do?
+        kind: choice
+        required: true
+        options:
+          - { value: open, label: It is somebody else. Open the account }
+          - { value: "no", label: Do not open it }
+      - { id: reason, label: "Why? This stays in the file, and the customer does not read it", kind: text, required: true, max_length: 1000 }
+    deadline: 24h
+    stand_in: role:compliance-lead
+    give_up: 5d
+    on_failure:
+      steps:
+        - id: ask-compliance-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Your request ${input.caseId} needs more time. We write to you as soon as somebody has looked at it.
+      then: stop
+  - id: said
+    title: What the compliance team said
+    kind: choose
+    branches:
+      - id: said-open
+        title: Open it
+        when: ${steps.ask-compliance.output.decision} == 'open'
+        steps:
+          - id: open-after-look
+            title: The account can be opened
+            kind: end
+            result: welcome
+            message: Welcome, ${steps.read.output.name}. Everything is there, and we open your account.
+    otherwise:
+      title: Do not open it
+      steps:
+        - id: not-opened
+          title: A person said no
+          kind: end
+          result: not-opened
+          message: We cannot open an account for the request ${input.caseId}. You can ask us to look at it again.
+output:
+  name: ${steps.read.output.name}
+  missing: ${steps.papers.output.missing}
+  found: ${steps.names.output.found}
+  entry: ${steps.names.output.entry}
+deadline: 14d
+budget:
+  money: { amount: "0.25", currency: EUR }
+decides_about:
+  person: the person or company that wants an account
+  review:
+    by: role:compliance-lead
+    how: Write to the accounts team within 30 days. Somebody who has not decided about it before looks at it again.

@@ -69,7 +69,7 @@ const isAccount = (written: string): boolean => {
  * The comments that no page shows. One in a code block is an example of code, which a page shows as it is written. Where it is not certain that a
  * page shows it, it counts.
  */
-function commentsIn(text: string): number[] {
+export function commentsIn(text: string): number[] {
   const comments = [...text.matchAll(COMMENT)].filter(([, words]) => (words!.match(/\p{L}/gu)?.length ?? 0) >= COMMENT_LETTERS).map(({ index }) => index)
   if (comments.length === 0 || WEB_PART.test(text)) return comments
   const shown: Array<[start: number, end: number]> = []

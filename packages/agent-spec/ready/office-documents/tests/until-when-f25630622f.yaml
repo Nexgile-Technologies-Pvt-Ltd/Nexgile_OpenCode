@@ -1,0 +1,11 @@
+id: until-when-f25630622f
+title: "until-when: arrived 2026-01-15, months 10, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: until-when
+made_from:
+  entry: rule:until-when
+  digest: sha256:3406d5fe6f8282f191b710c049a9e61048808ab1a0394c2ac4d678e53e9c0f39
+  test: sha256:2d69529c7ba4a827e2b6b962b7d738a043b64326fffe0f295730938418c7cf8b
+at: 2025-12-31T12:00:00Z
+input: { arrived: 2026-01-15, months: 10 }
+expect: { state: failed }

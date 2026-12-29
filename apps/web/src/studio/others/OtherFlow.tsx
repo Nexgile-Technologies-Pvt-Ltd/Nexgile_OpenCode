@@ -13,7 +13,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
 import { formatNumber } from '../../format'
 import type { Context } from '../canvas/facts'
-import { FOCUS, Problem, Reading } from '../changes/parts'
+import { FOCUS, Problem, Reading, SaidHere } from '../changes/parts'
 import { shapeLines, speakerOf } from '../data-words'
 import { PANEL_BUTTON, PANEL_LABEL } from '../edit/panel'
 import type { Editing } from '../edit/use-editing'
@@ -114,7 +114,7 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
           </>
         )}
       </Labelled>
-      {isMany && word !== '' && <p role="status" className="text-label-sm text-secondary" data-other-found={found.length}>{t('studio.others.found', { count: found.length })}</p>}
+      <SaidHere>{isMany && word !== '' && <p className="text-label-sm text-secondary" data-other-found={found.length}>{t('studio.others.found', { count: found.length })}</p>}</SaidHere>
       {state === 'reading' && <Reading text={t('studio.others.reading')} />}
       {state === 'failed' && <Problem error={others.error} onRetry={others.again} />}
       {state === 'there' && !isOther && open.length === 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-no-others="">{t('studio.others.none', { name: caller })}</p>}

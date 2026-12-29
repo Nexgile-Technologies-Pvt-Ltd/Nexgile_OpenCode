@@ -11,6 +11,7 @@
 import { markdownOf, treeOf } from '@nexgile/agent-spec/text-tree'
 import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
+import { type ChoicesOf, eachOnce, mayBeWithin, MOST_CHOICES } from './choices.ts'
 import { isText } from './common.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { decoded, outsideOfCode, withMentions } from './mentions.ts'
@@ -327,6 +328,37 @@ const findProjects: AppFunction = async ({ input, ask, limit }) => {
   const all = await pagesOf(async (after) => (await graph({ ask }, query, { filter, after })).projects!, { most: limit + 1 })
   return { projects: all.slice(0, limit + 1).map((one) => ({ project: one.name!, state: partOf(one.status, 'name'), lead: whoIs(one.lead).person, due: one.targetDate ?? null, teams: nodesIn(one.teams).map(({ key }) => key!), link: one.url! })) }
 }
+
+/** What a company has set up. Teams have states and labels of their own, and projects can belong to several. */
+export const CHOICES: ChoicesOf = {
+  async team({ ask }) {
+    const query = `query ($after: String) { teams(first: ${PAGE}, after: $after) { nodes { key name } ${PAGE_INFO} } }`
+    return (await pagesOf(async (after) => (await graph({ ask }, query, { after })).teams!, { most: MOST_CHOICES })).map(({ key, name }) => ({ value: String(key), title: String(name) }))
+  },
+  async state(parts) {
+    const query = `query ($filter: WorkflowStateFilter, $after: String) { workflowStates(filter: $filter, first: ${PAGE}, after: $after) { nodes { name type position } ${PAGE_INFO} } }`
+    const all = await pagesOf(async (after) => (await graph(parts, query, { filter: teamOf(parts), after })).workflowStates!, { most: MOST_CHOICES })
+    // in the order in which work goes through them
+    const stage = ({ type }: JsonObject) => Object.values(STAGES).flat().indexOf(String(type))
+    return eachOnce(all.sort((a, b) => stage(a) - stage(b) || Number(a.position) - Number(b.position)).map(({ name }) => ({ name: String(name) })))
+  },
+  async label(parts) {
+    const { team } = teamOf(parts)
+    const query = `query ($filter: IssueLabelFilter, $after: String) { issueLabels(filter: $filter, first: ${PAGE}, after: $after) { nodes { name isGroup parent { name } } ${PAGE_INFO} } }`
+    const all = await pagesOf(async (after) => (await graph(parts, query, { filter: team === undefined ? {} : labelsIn(team as Filter), after })).issueLabels!, { most: MOST_CHOICES })
+    const labels = all.filter(({ isGroup }) => isGroup !== true)
+    // two groups can have a label with the same name
+    const isTwice = (name: Json | undefined) => labels.filter((one) => isLike(one.name, String(name))).length > 1
+    return eachOnce(labels.map(({ name, parent }) => ({ name: isObject(parent) && isTwice(name) ? `${String(parent.name)}/${String(name)}` : String(name), ...(isObject(parent) && { about: String(parent.name) }) })))
+  },
+  async project(parts) {
+    const { team } = teamOf(parts)
+    const query = `query ($filter: ProjectFilter, $after: String) { projects(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { id name status { type } } ${PAGE_INFO} } }`
+    const all = await pagesOf(async (after) => (await graph(parts, query, { filter: team === undefined ? {} : { accessibleTeams: { some: team } }, after })).projects!, { most: MOST_CHOICES })
+    return eachOnce(all.filter(({ status }) => !['completed', 'canceled'].includes(String(partOf(status, 'type')))).map(({ name }) => ({ name: String(name) })))
+  },
+}
+const teamOf = (parts: Parameters<ChoicesOf[string]>[0]): Filter => { const team = mayBeWithin(parts, 'team'); return team === null ? {} : { team: teamLike(team) } }
 
 // ── Changes ───────────────────────────────────────────────────────────────────
 

@@ -285,7 +285,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 /** A folder, or the record that has the files. */
@@ -310,6 +310,10 @@ export const order: Phrase = (value, say) => {
     ? say.t('studio.changes.value.noOrder')
     : columns.map((one) => say.t('studio.changes.value.orderColumn', { column: raw(fieldsOf(one).column), direction: word('direction')(fieldsOf(one).direction, say) })).join(', ')
 }
+
+/** Which values of the results are more important, the most important first: "level: now, today, later". */
+export const importance: Phrase = (value, say) =>
+  Object.entries(fieldsOf(value)).map(([field, values]) => say.t('studio.changes.value.importance', { field, values: itemsOf(values).map((one) => any(one, say)).join(', ') })).join('; ')
 
 // --- The business map -------------------------------------------------------------------------------------------------------------------
 
@@ -386,7 +390,7 @@ export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
-  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
+  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
 /** How many steps, also inside others. */

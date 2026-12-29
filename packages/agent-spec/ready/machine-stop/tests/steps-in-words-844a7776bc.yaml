@@ -1,0 +1,11 @@
+id: steps-in-words-844a7776bc
+title: "steps-in-words: steps missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"steps-in-words\", at \"steps\". The field \"steps\" is missing. steps: missing."
+rule: steps-in-words
+made_from:
+  entry: rule:steps-in-words
+  digest: sha256:f6518a269bcaef9f7daa398045cb235b2f7731047c035de8a6f35ebf2d38cd81
+  test: sha256:bcf93bd2f191fd8c696973e08e7df1b816f82a19c1fcfd52c30cd178b8bc4a31
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

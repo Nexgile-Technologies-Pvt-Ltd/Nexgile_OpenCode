@@ -1,5 +1,18 @@
 # What Confluence of a data center gets and what it answers. Pages, people and numbers are made up.
 settings: { host: confluence.acme.test/confluence }
+choices:
+  space:
+    - asks:
+        - request: { method: GET, path: /rest/api/space, query: { status: current, expand: homepage, limit: "100" } }
+          answer:
+            results:
+              - { id: 65568, key: SALES, name: Sales, type: global, status: current }
+              - { id: 65888, key: OPS, name: Operations, type: global, status: current }
+              - { id: 66016, key: ~MIA, name: Mia Member, type: personal, status: current }
+            start: 0
+            limit: 100
+            size: 3
+      gives: [ { value: SALES, title: Sales }, { value: OPS, title: Operations } ]
 account:
   request: { method: GET, path: /rest/api/user/current }
   answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }

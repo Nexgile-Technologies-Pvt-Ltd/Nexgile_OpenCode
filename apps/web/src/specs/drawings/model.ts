@@ -8,6 +8,7 @@ import { marksOfDrawing, slidesOfDrawing } from '@nexgile/spec-model/drawings'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { fileText } from '../file-text'
 import type { DrawingPin } from './bridge'
 import { DRAWING_SIZES, type DrawingSize } from './sizes'
 
@@ -103,12 +104,13 @@ export function pinsOf(comments: ReadonlyArray<DrawingComment & { number: number
 
 // ---- a page of one's own ----
 
-export type PageFault = 'type' | 'tooLarge' | 'empty' | 'notText'
+export type PageFault = 'type' | 'tooLarge' | 'empty' | 'notText' | 'gone'
 export const PAGE_FAULT_KEYS: Readonly<Record<PageFault, string>> = {
   type: 'specs.drawings.upload.fault.type',
   tooLarge: 'specs.drawings.upload.fault.tooLarge',
   empty: 'specs.drawings.upload.fault.empty',
   notText: 'specs.drawings.upload.fault.notText',
+  gone: 'specs.project.errors.fileGone',
 }
 
 /** What the browser can say of a file before it is sent; the service looks at the page itself. */
@@ -118,16 +120,19 @@ export function pageFault(file: Pick<File, 'name' | 'size'>): PageFault | null {
   return file.size > DRAWINGS_LIMITS.htmlBytes ? 'tooLarge' : null
 }
 
-/** The text of the file, or null for one that is no text in UTF-8. */
-export async function readPage(file: Blob): Promise<string | null> {
+/** The text of the file, or what is wrong with it. */
+export async function readPage(file: File): Promise<{ html: string } | PageFault> {
+  const wrong = pageFault(file)
+  if (wrong) return wrong
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+    const html = await fileText(file, { isPage: true })
+    return html === null ? 'notText' : html.trim() === '' ? 'empty' : { html }
   } catch {
-    return null
+    return 'gone'
   }
 }
 
-export const nameOfFile = (name: string): string => name.replace(/\.html?$/i, '').replace(/[_\s]+/g, ' ').trim().slice(0, DRAWINGS_LIMITS.titleChars)
+export const nameOfFile = (name: string): string => name.replace(/\.html?$/i, '').replace(/[_\s]+/g, ' ').trim().slice(0, DRAWINGS_LIMITS.titleChars).replace(/[\uD800-\uDBFF]$/, '')
 /** A page with slides in it is slides, unless the person says otherwise. */
 export const kindOfPage = (html: string): DrawingKind => (slidesOfDrawing(html) > 0 && marksOfDrawing(html).length === 0 ? 'slides' : 'clickable')
 

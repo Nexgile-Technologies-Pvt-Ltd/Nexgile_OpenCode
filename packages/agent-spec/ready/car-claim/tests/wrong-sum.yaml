@@ -1,0 +1,16 @@
+id: wrong-sum
+title: The garage has added it up wrongly
+workflow: check-bill
+input:
+  claimId: c-104
+  contract: full
+  cause: animal
+  own_share: "300.00"
+  damage: A deer ran in front of the car at night. The left headlight and the wing are broken.
+  bill: "Garage Waldrand, bill 12. Headlight, 1 piece: 610.00. Wing, 1 piece: 340.00. Work, 4 hours at 130.00: 520.00. To pay before taxes: 1740.00 euros."
+answers:
+  - step: ask-clerk
+    by: role:claims-clerk
+    value: { decision: pay, words: The right sum is 1470 euros. We pay it without your own share. }
+    after: 2h
+expect: { result: pay, output: ["${output.why} == 'The lines do not add up to the sum of the bill.'"] }

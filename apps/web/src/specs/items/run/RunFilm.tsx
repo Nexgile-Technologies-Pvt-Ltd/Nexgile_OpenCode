@@ -273,8 +273,11 @@ const Pictures = forwardRef<FilmHandle, FilmParts>(function Pictures({ orgId, ru
   )
 })
 
-/** For who cannot see it: under each chapter what the agent saw, and what it did, with the seconds of the video. */
-function InWords({ chapters, film, hasVideo }: { chapters: readonly Chapter[]; film: CloudRunFilm; hasVideo: boolean }) {
+/**
+ * For who cannot see it: under each chapter what the agent saw, and what it did, with the seconds of the video. The time of a chapter shows
+ * that place, as in the list of the lines: with the words open, that list is far below them (QAL-1).
+ */
+function InWords({ chapters, film, hasVideo, onShow }: { chapters: readonly Chapter[]; film: CloudRunFilm; hasVideo: boolean; onShow(key: string): void }) {
   const { t } = useTranslation()
   const parts = toldSteps(chapters, film.steps)
   if (parts.length === 0) return null
@@ -286,7 +289,7 @@ function InWords({ chapters, film, hasVideo }: { chapters: readonly Chapter[]; f
         {parts.map(({ chapter, steps }) => (
           <li key={chapter?.key ?? 'before'} data-run-film-told={chapter?.key ?? 'before'}>
             {chapter
-              ? <p>{time(chapter.second!)}<strong className="font-semibold" dir="auto">{chapter.text}</strong> <span>({t(RESULT_WORDS[chapter.result])})</span></p>
+              ? <p>{hasVideo && <button type="button" className="run-tried-time me-2" onClick={() => onShow(chapter.key)} aria-label={t('specs.cloudRun.film.watchFrom', { time: clockTime(chapter.second!), text: chapter.text })} data-run-film-from={chapter.second}><Play aria-hidden="true" className="size-3" />{clockTime(chapter.second!)}</button>}<strong className="font-semibold" dir="auto">{chapter.text}</strong> <span>({t(RESULT_WORDS[chapter.result])})</span></p>
               : <p><strong className="font-semibold">{t('specs.cloudRun.film.before')}</strong></p>}
             {steps.length > 0 && (
               <ol>
@@ -328,6 +331,9 @@ export interface RunFilmProps {
 /** Nothing for a film without a video and without pictures: `noVideoKey` says why, where the lines are. */
 export const RunFilm = forwardRef<FilmHandle, RunFilmProps>(function RunFilm({ orgId, runId, note, film, problem, onRetry, chapters, seconds, prUrl, heading: Heading, startAt = null, onChapter, onPlace, onLost }, handle) {
   const { t } = useTranslation()
+  const shown = useRef<FilmHandle>(null)
+  const show = (key: string) => shown.current?.show(key)
+  useImperativeHandle(handle, () => ({ show }))
   const hasVideo = note.video === 'there' && note.id !== null
   const parts = { orgId, runId, chapters, onChapter }
   const noVideo = noVideoKey(note)
@@ -342,7 +348,7 @@ export const RunFilm = forwardRef<FilmHandle, RunFilmProps>(function RunFilm({ o
           {hasVideo && prUrl && <a href={prUrl} target="_blank" rel="noopener noreferrer" className="text-label-sm" data-run-film-pr="">{t('specs.cloudRun.film.alsoInPullRequest')}</a>}
         </div>
         {noVideo && <p className="text-label-sm text-foreground/70" data-run-film-no-video="">{t(noVideo)}</p>}
-        {film && <InWords chapters={chapters} film={film} hasVideo={hasVideo} />}
+        {film && <InWords chapters={chapters} film={film} hasVideo={hasVideo} onShow={show} />}
         {problem && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
       </div>
     </section>
@@ -350,7 +356,7 @@ export const RunFilm = forwardRef<FilmHandle, RunFilmProps>(function RunFilm({ o
   if (hasVideo) {
     const length = film?.seconds ?? seconds
     return frame(
-      <Player ref={handle} key={note.id} {...parts} filmId={note.id!} seconds={length} startAt={startAt} poster={film && first ? pictureUrl(orgId, runId, film.id, first.place) : undefined} onPlace={onPlace} onLost={onLost} />,
+      <Player ref={shown} key={note.id} {...parts} filmId={note.id!} seconds={length} startAt={startAt} poster={film && first ? pictureUrl(orgId, runId, film.id, first.place) : undefined} onPlace={onPlace} onLost={onLost} />,
       length === null ? t('specs.cloudRun.film.title') : t('specs.cloudRun.film.titleWithLength', { time: clockTime(length) }),
     )
   }
@@ -368,5 +374,5 @@ export const RunFilm = forwardRef<FilmHandle, RunFilmProps>(function RunFilm({ o
       t(isComing ? 'specs.cloudRun.film.title' : 'specs.cloudRun.film.pictures'),
     )
   }
-  return frame(<Pictures ref={handle} key={film.id} {...parts} filmId={film.id} />, t('specs.cloudRun.film.pictures'))
+  return frame(<Pictures ref={shown} key={film.id} {...parts} filmId={film.id} />, t('specs.cloudRun.film.pictures'))
 })

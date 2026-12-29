@@ -1,0 +1,9 @@
+id: own-application
+title: Somebody asks how far their application is
+workflow: question
+input:
+  questionId: q-3
+  question: I applied for a parking permit three weeks ago. Do I get it?
+answers:
+  - { step: ask-official, by: "role:official", value: { answer: We are looking at your application this week. You get a letter. }, after: 5h }
+expect: { result: answered-by-official, output: ["${output.way} == 'official'"] }

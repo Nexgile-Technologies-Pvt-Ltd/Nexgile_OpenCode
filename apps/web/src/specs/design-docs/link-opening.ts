@@ -13,7 +13,7 @@
  */
 import { Plugin } from '@tiptap/pm/state'
 import type { DocumentLink } from '@nexgile/platform-client'
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import { guestSlugOfPath } from '../../guest/paths'
 import { navigateShell } from '../../shell/router'
 import { linkStatusKey } from './LinkStatusDecorations'

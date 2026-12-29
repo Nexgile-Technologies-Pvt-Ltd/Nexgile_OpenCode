@@ -18,7 +18,7 @@ import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
-import { emptyBase, knownBase, newBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameSource } from './knowledge-base.ts'
+import { emptyBase, FACT_KINDS, knownBase, newBase, newFactBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameFactBase, sameSource } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
 import { recordedRun, scopeOf } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
@@ -30,6 +30,7 @@ import { ADDRESSES, arrivalIn, BY_SHOP, shopIn } from './event-address-things.ts
 import { NIGHTLY, nightsIn, SCHEDULES } from './schedule-things.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
+import { wrongAnswer } from './wrong-answer.ts'
 
 export interface RouteFixture {
   /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker; or only the key of an agent of another kit. `own`: everybody who is signed in, for what is theirs. */
@@ -678,6 +679,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/retry-step`, body: { step: 'book', reason: 'The bank answers again' } }),
   },
+  // this run plans nothing. What they do with one that does is in run-plans.integration.ts
+  'runs.tell_plan': { who: ['operator'], keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/plan/words`, body: { step: 'book', words: 'The bank answers again' } }) },
+  'runs.stop_worker': { who: ['operator'], keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/plan/stop-worker`, body: { step: 'book/workers/1' } }) },
   'runs.repeat_look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat?step=${FIRST_STEP}` }) },
   'runs.repeat': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat`, body: { step: FIRST_STEP, reason: 'The shop answers again' } }) },
   'runs.failed': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/failed') },
@@ -852,6 +856,20 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.measurement_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/file?language=en` }) },
   // the area has no such connection to a document system: document-systems.integration.ts has one
   'knowledge_bases.source_places': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameBase(program)).path}/source-places?connection=nobodys` }) },
+  'knowledge_facts.view': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts` }) },
+  'knowledge_facts.set_kinds': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/facts/kinds`, body: { ...FACT_KINDS, trusted: [], kindsVersion: 0 } }) },
+  'knowledge_facts.read': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newFactBase(program)).path}/facts/readings`, body: { mostUsd: 1, again: true } }) },
+  'knowledge_facts.change_reading': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newFactBase(program, { hasReading: true })).path}/facts/readings/1`, body: { do: 'stop' } }) },
+  'knowledge_facts.waiting': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/waiting?limit=5` }) },
+  'knowledge_facts.of_document': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, document } = await sameFactBase(program); return { path: `${path}/facts/documents/${document}?state=approved` } } },
+  // a program approves nothing, and says of no two names that they mean the same
+  'knowledge_facts.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, fact } = await newFactBase(program); return { path: `${path}/facts/decisions`, body: { facts: [fact], was: 'approved', is: 'refused' } } } },
+  'knowledge_facts.things': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/things?search=p&kind=part&limit=5` }) },
+  'knowledge_facts.around': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => { const { path, part } = await sameFactBase(program); return { path: `${path}/facts/things/${part}?each=5` } } },
+  'knowledge_facts.pairs': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/pairs?state=open&limit=5` }) },
+  // nobody has asked whether these two are the same
+  'knowledge_facts.decide_pair': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/pairs/decisions`, body: { one: part, two: unit, was: 'open', is: 'same' } } } },
+  'knowledge_facts.ask': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/questions`, body: { question: 'Which units is P-20 built into?' } }) },
   'knowledge_bases.sources': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameSource(program)).path}/sources` }) },
   'knowledge_bases.add_source': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/sources`, body: { title: 'Help pages', repeats: '0 3 * * 1', website: { start: [NO_SITE], take: ['/guides/*'], leave: [], depth: 2, most: 50, files: true, connection: null } } }) },
   'knowledge_bases.source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '') },
@@ -884,6 +902,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'sources.get_changes': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedSource(program) }) },
   // the owner of the entry is a role that the caller has
   'sources.confirm': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedSource(program, { owner: roles[0] ?? 'finance-lead' })}/confirm`, body: CONFIRMED }) },
+  'sources.list_not_right': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/answers-not-right') },
+  'sources.end_not_right': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await wrongAnswer(program, { owner: roles[0] })}/seen`, body: { upTo: new Date(program.runtime.clock.now().getTime() + 1000).toISOString() } }) },
   'tools.list_changes': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/tool-changes') },
   'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
   // whoever is not the owner is refused by the route itself: here every role that calls is one

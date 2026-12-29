@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { codeOf, statusOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testsPath } from '../paths'
@@ -78,6 +79,12 @@ export function refusesCounts(error: unknown): boolean {
   return codeOf(error) === 'feature_disabled' || status === 403 || status === 404
 }
 
+/** Null: none stand beside the criteria. */
+function showCounts(editor: CriterionTestsEditor, counts: CriterionCounts | null): void {
+  if (editor.isDestroyed || !criterionTestsKey.getState(editor.state)) return
+  editor.view.dispatch(setCriterionCounts(editor.state.tr, counts))
+}
+
 /** Starts reading the counts of `target` into `editor`; the function returned stops it. */
 export function startCriterionTests(editor: CriterionTestsEditor, target: CriterionTestsTarget, deps: CriterionTestsDeps): () => void {
   const settleMs = deps.settleMs ?? COUNTS_SETTLE_MS
@@ -89,8 +96,7 @@ export function startCriterionTests(editor: CriterionTestsEditor, target: Criter
   let timer: ReturnType<typeof setTimeout> | null = null
 
   const show = (counts: CriterionCounts | null) => {
-    if (stopped || editor.isDestroyed || !criterionTestsKey.getState(editor.state)) return
-    editor.view.dispatch(setCriterionCounts(editor.state.tr, counts))
+    if (!stopped) showCounts(editor, counts)
   }
 
   const load = async () => {
@@ -138,8 +144,11 @@ export function useCriterionTests(editor: Editor | null, target: Partial<Criteri
   const translate = useRef(t)
   translate.current = t
   const { orgId, projectId, specId, orgSlug, projectKey, kind } = target
+  // no editor: nothing is shown here, and a guest may not ask what the organisation has switched off
+  const isOn = useFlag('specs.tests', (editor && orgId) || null)
   useEffect(() => {
     if (!editor || editor.isDestroyed || !COUNTED_KINDS.has(kind) || !orgId || !projectId || !specId || !orgSlug || !projectKey) return
+    if (!isOn) return showCounts(editor, null)
     return startCriterionTests(editor, { orgId, projectId, specId, orgSlug, projectKey }, { api, t: (key, values) => translate.current(key, values) })
-  }, [api, editor, kind, orgId, orgSlug, projectId, projectKey, specId])
+  }, [api, editor, isOn, kind, orgId, orgSlug, projectId, projectKey, specId])
 }

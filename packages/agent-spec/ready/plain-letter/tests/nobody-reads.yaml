@@ -1,0 +1,10 @@
+id: nobody-reads
+title: No doctor reads it, and nothing is sent
+workflow: explain
+input:
+  letterId: p-1006
+  language: en
+  letter: Vaccination against tetanus and diphtheria was refreshed. Next one in 10 years.
+answers:
+  - { step: ask-doctor, answer: none }
+expect: { result: open }

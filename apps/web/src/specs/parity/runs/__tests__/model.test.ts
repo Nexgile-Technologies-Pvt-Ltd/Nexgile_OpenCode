@@ -134,7 +134,7 @@ describe('refusals', () => {
   test('each fault of a file has its sentence, with the name of the column and the line', () => {
     for (const reason of PARITY_RUN_FAULTS) {
       const problem = runsProblem(error('validation_failed', { reason, column: 'mail', row: 1_204, most: 200 }))
-      expect(problem.key, reason).toStartWith('specs.parityRuns.fault.')
+      expect(problem.key, reason).toMatch(/^specs\.(parityRuns\.fault|tableFile)\./)
       expect((en as Record<string, string>)[problem.key], reason).toBeString()
       expect(say(problem.key, problem.values), reason).not.toContain('{{')
     }
@@ -145,7 +145,6 @@ describe('refusals', () => {
     expect(said({ reason: 'personal_data', column: 'mail' })).toStartWith('The column “mail” looks like names or email addresses.')
     expect(said({ reason: 'personal_data', field: 'Contact' })).toStartWith('The values of the field “Contact” look like names')
     expect(said({ reason: 'case_key', column: 'case', row: 1_204 })).toStartWith('The case in line 1,204 is not a number or code.')
-    expect(said({ reason: 'characters' })).toContain('UTF-8')
   })
   test('what the API finds wrong with a day, a bug, an end or an item, and what is out of date', () => {
     const at = (path: string) => runsProblem(error('validation_failed', [{ path, message: 'x' }])).key

@@ -11,7 +11,7 @@
  *
  * Every step writes its audit row in its own transaction. No row, no log line and no notice holds a word of a rule: a list can be secret.
  */
-import { changesOfRules, type OrganizationRules, OrganizationRulesSchema, prepareRules, readRulesFile, signedRules, withoutSecrets } from '@nexgile/agent-spec/content-rules'
+import { changesOfWritten, isSameWritten, prepareRules, readRulesFile, setsInUse, signedRules, type OrganizationRules, withoutSecrets, withSets, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { bytesToSign } from '@nexgile/agent-spec/release'
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -28,10 +28,11 @@ import { activeKey, lockNumbers, namesOf, type KeyRow } from '../releases/store.
 import { releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { tellAllRuntimes } from '../runtimes/orders.ts'
 import { listRuntimes } from '../runtimes/store.ts'
-import { refuseStep, RULES_FILE_LABEL, RULES_LABEL, type RulesActor, rulesOf, seal, seesSecrets, unseal } from './env.ts'
+import { holdsOf, refuseStep, RULES_FILE_LABEL, RULES_LABEL, type RulesActor, rulesOf, seal, seesSecrets, unseal } from './env.ts'
 import type { ExamplesLookedAt } from './examples.ts'
 import { tellDecided, tellWaits } from './notices.ts'
 import { reachOf } from './reach.ts'
+import { readWritten } from './read-written.ts'
 import * as db from './store.ts'
 import type { RulesRow } from './store.ts'
 
@@ -66,9 +67,9 @@ function versionJson(row: RulesRow, names: ReadonlyMap<string, string | null>): 
   }
 }
 
-function atJson(actor: RulesActor, row: RulesRow, rules: OrganizationRules, before: { number: number; rules: OrganizationRules } | null, names: ReadonlyMap<string, string | null>): StudioContentRulesAt {
+function atJson(actor: RulesActor, row: RulesRow, rules: WrittenRules, before: { number: number; rules: WrittenRules } | null, names: ReadonlyMap<string, string | null>): StudioContentRulesAt {
   const shown = seesSecrets(actor) ? rules : withoutSecrets(rules)
-  const changes = changesOfRules(before?.rules ?? {}, rules)
+  const changes = changesOfWritten(before?.rules ?? {}, rules)
   return {
     version: versionJson(row, names), rules: shown as StudioContentRulesText, hasHidden: shown !== rules, since: before?.number ?? null,
     changes: changes.slice(0, L.changes), moreChanges: Math.max(0, changes.length - L.changes),
@@ -140,27 +141,22 @@ export async function fileOf(env: ReleaseEnv, tx: OrgTx, number: number): Promis
 const shownDraft = async (tx: OrgTx, row: RulesRow | null) => ({ draft: row && versionJson(row, await namesOf(tx, idsOf([row]))) })
 const wasChanged = async (tx: OrgTx, row: RulesRow | null) => refuseStep('changed', 'Somebody changed these rules meanwhile. Look at them again.', await shownDraft(tx, row))
 
-const readRules = (written: StudioContentRulesText): OrganizationRules => {
-  const read = OrganizationRulesSchema.safeParse(written)
-  if (read.success) return written as OrganizationRules
-  throw new ApiError('validation_failed', 'Something in these rules is wrong.', {
-    details: read.error.issues.slice(0, 50).map(({ path, message }) => ({ path: ['rules', ...path].join('.'), message: message.slice(0, 500) })),
-  })
-}
-const saysTheSame = (a: OrganizationRules, b: OrganizationRules): boolean => changesOfRules(a, b).length === 0
+const byHand = (env: ReleaseEnv, actor: RulesActor) => ({ by: actor.userId, now: env.now() })
 
-async function begin(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, rules: OrganizationRules, newest: RulesRow | null, backTo: number | null): Promise<void> {
+async function begin(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, rules: WrittenRules, newest: RulesRow | null, backTo: number | null): Promise<void> {
   const [id, number] = [Bun.randomUUIDv7(), (newest?.number ?? 0) + 1]
   await db.insertDraft(tx, { id, number, backTo, rules: await seal(env, tx, RULES_LABEL, id, encoder.encode(JSON.stringify(rules))), userId: actor.userId, at: new Date(env.now()) })
   await record(env, tx, actor, 'studio.rules.saved', { number, revision: 1, backTo })
 }
 
 export async function save(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, body: StudioContentRulesSave): Promise<StudioContentRulesPage> {
-  const rules = readRules(body.rules)
   await db.lockRules(tx)
   const [open, newest] = [await db.openVersion(tx), await db.newestSigned(tx)]
+  const before = open ?? newest
+  const kept = before ? await rulesOf(env, tx, before) : {}
+  const rules = readWritten(body.rules, kept, byHand(env, actor))
   if (open) {
-    const isSame = JSON.stringify(await rulesOf(env, tx, open)) === JSON.stringify(rules)
+    const isSame = JSON.stringify(kept) === JSON.stringify(rules)
     if (isSame && open.state === 'draft') return pageOf(env, tx, actor)
     if (open.state !== 'draft') throw refuseStep('is_asked', 'This version waits for a second person. Take it back first, then change it.', await shownDraft(tx, open))
     if (body.draft === null) throw refuseStep('has_draft', 'Somebody has begun a new version meanwhile. Change that one.', await shownDraft(tx, open))
@@ -170,7 +166,7 @@ export async function save(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, body: 
     return pageOf(env, tx, actor)
   }
   if (body.draft !== null || body.newest !== (newest?.number ?? null)) throw await wasChanged(tx, null)
-  if (saysTheSame(newest ? await rulesOf(env, tx, newest) : {}, rules)) throw refuseStep('no_change', newest ? `This says the same as version ${newest.number}.` : 'This says nothing yet.')
+  if (isSameWritten(kept, rules)) throw refuseStep('no_change', newest ? `This says the same as version ${newest.number}.` : 'This says nothing yet.')
   await begin(env, tx, actor, rules, newest, null)
   return pageOf(env, tx, actor)
 }
@@ -183,7 +179,7 @@ export async function goBack(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, to: 
   if (open) throw refuseStep('has_draft', `Version ${open.number} is not finished yet. Throw it away first, or change it.`, await shownDraft(tx, open))
   const old = await known(tx, to)
   const rules = await rulesOf(env, tx, old)
-  if (saysTheSame(await rulesOf(env, tx, newest!), rules)) throw refuseStep('no_change', `Version ${newest!.number} says the same as version ${to}.`)
+  if (isSameWritten(await rulesOf(env, tx, newest!), rules)) throw refuseStep('no_change', `Version ${newest!.number} says the same as version ${to}.`)
   await begin(env, tx, actor, rules, newest, to)
   return pageOf(env, tx, actor)
 }
@@ -224,7 +220,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, { wo
   const row = await holdOpen(tx, seen, ['draft'], (open) => open?.state === 'asked' && isSeen(open, seen) && open.askedBy === actor.userId)
   if (!row) return pageOf(env, tx, actor)
   const newest = await db.newestSigned(tx)
-  if (saysTheSame(newest ? await rulesOf(env, tx, newest) : {}, await rulesOf(env, tx, row))) throw refuseStep('no_change', newest ? `This says the same as version ${newest.number}.` : 'This says nothing yet.')
+  if (isSameWritten(newest ? await rulesOf(env, tx, newest) : {}, await rulesOf(env, tx, row))) throw refuseStep('no_change', newest ? `This says the same as version ${newest.number}.` : 'This says nothing yet.')
   if (!(await activeKey(tx))) throw refuseStep('no_key', 'Nothing can be signed yet: this organisation has no key.')
   const others = (await releaseApprovalOf(tx)).personal ? [] : await db.othersWhoApprove(tx, [...handsIn(row), actor.userId])
   if (others.length === 0) throw refuseStep('nobody_else', 'Nobody else may approve this version. Somebody who wrote nothing in it needs the right to approve releases.')
@@ -254,7 +250,7 @@ const EXAMPLES_WORDS = ({ of, broken, notRun }: StudioRuleExamplesThen): string 
 /** The version as the approver saw it, before its examples run. Null: this person cannot approve it, and `approve` says what is wrong. */
 export async function rulesToApprove(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, seen: Seen): Promise<{ rules: OrganizationRules } | null> {
   const open = await db.openVersion(tx)
-  return isSeen(open, seen) && open.state === 'asked' && mayApproveReleaseOf(handsIn(open), actor.userId) ? { rules: await rulesOf(env, tx, open) } : null
+  return isSeen(open, seen) && open.state === 'asked' && mayApproveReleaseOf(handsIn(open), actor.userId) ? { rules: await holdsOf(env, tx, open) } : null
 }
 
 /**
@@ -280,9 +276,11 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, { w
   const at = new Date(env.now())
   const names = await db.organizationAndPeople(tx, [...handsIn(row), actor.userId])
   const named = (id: string | null) => (id === null ? NOBODY : nameInPackage({ email: names.emails.get(id) ?? null, userId: id }))
+  const rules = await rulesOf(env, tx, row)
+  const sets = setsInUse(rules).map((id) => ({ id, edition: rules.sets![id]!.edition }))
   const made = prepareRules({
     organization: { id: tx.orgId, name: names.organization }, number: row.number, time: at.toISOString(), reason: row.askedWords!,
-    written_by: [...new Set(row.writtenBy.slice(-L.writers).map(named))], approved_by: named(actor.userId), rules: await rulesOf(env, tx, row),
+    written_by: [...new Set(row.writtenBy.slice(-L.writers).map(named))], approved_by: named(actor.userId), ...(sets.length > 0 && { sets }), rules: withSets(rules),
   })
   if (!made.ok) throw new ApiError('conflict', `This version cannot be signed: ${made.message}`, { details: { reason: 'not_open' } })
   await db.setApproved(tx, row.id, { userId: actor.userId, at, words, examples, file: await seal(env, tx, RULES_FILE_LABEL, row.id, made.file) })

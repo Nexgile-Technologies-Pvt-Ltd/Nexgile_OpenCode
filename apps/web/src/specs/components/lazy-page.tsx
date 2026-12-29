@@ -8,6 +8,7 @@
  * for its promise in any case, and what stands there meanwhile, a menu and a grey outline, would be drawn for nothing.
  */
 import { lazy, useState, type ComponentType } from 'react'
+import { fetchCode } from '@nexgile/ui/lazy-part'
 
 const failed = new Set<() => void>()
 
@@ -20,7 +21,7 @@ type PageModule<P> = { default: ComponentType<P> }
 
 export function lazyPage<P extends object>(load: () => Promise<PageModule<P>>, there: () => PageModule<P> | null = () => null): ComponentType<P> {
   const again = () => { Page = make() }
-  const make = () => lazy(() => load().catch((error: unknown) => {
+  const make = () => lazy(() => fetchCode(load).catch((error: unknown) => {
     failed.add(again)
     throw error
   })) as unknown as ComponentType<P>

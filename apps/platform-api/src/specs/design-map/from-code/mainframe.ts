@@ -8,7 +8,8 @@
  * | --- | --- |
  * | a `JOB` of JCL | a job, with the programs that its steps run and what only these call |
  * | a program of CICS with a screen | the screens of its area, as one application; without one, a service |
- * | a main program that no job in the repository runs | a job that says so |
+ * | a main program that no job in the repository runs | a job that nothing in the repository starts, which its line says |
+ * | what the head of a job or a program says that it is for | its line, before what it runs (header-words.ts) |
  * | a program that two of them call | a piece |
  * | `EXEC SQL`, IMS, MQ, and a file that two of them name | a store |
  * | a step that sends files | a system of others |
@@ -19,7 +20,10 @@
 import type { DesignMapKind } from '@nexgile/platform-client'
 import { languageIn, MAINFRAME_READERS } from '@nexgile/shared/codebase-index/mainframe-code'
 import { nameKey } from '../build.ts'
+import { LINE_CHARS } from '../facts.ts'
 import type { FoundPart } from './find.ts'
+import { purposeOf } from './header-words.ts'
+import { isMainframeSource } from './mainframe-files.ts'
 import { nameOf, type RepositoryFiles } from './manifests.ts'
 
 /** Jobs, and programs without one, that are a box each; of more, one box for an area. */
@@ -28,13 +32,8 @@ export const ALONE = 15
 const SHARED = 12
 /** Files that a part names. */
 const PLACES = 12
-
-const ENDINGS = /\.(jcl|prc|cbl|cob|cobol|pli|pl1)$/i
-/** A member of a library has no ending; the library's name says what is in it. */
-const MEMBER = /(^|[/.])(\w*(cobol|cbl|jcl|cntl|proclib|pli|cics)\w*)\/[^/.]+$/i
-export const isMainframeSource = (path: string): boolean => ENDINGS.test(path) || MEMBER.test(path)
-/** Jobs before programs: they say which programs run. */
-export const isJobSource = (path: string): boolean => /\.(jcl|prc)$/i.test(path) || /(jcl|cntl|proclib)\w*\/[^/.]+$/i.test(path)
+/** Programs that the line of a job names. */
+const NAMED = 5
 
 const PLAIN_FOLDER = /^(\w*(cobol|cbl|cob|jcl|cntl|proclib|pli|pl1|cics)|src|source|sources|main|asm|hlasm|jobs?|batch|procs?|online|bms|maps?|programs?|pgms?|copybooks?|cpy|mainframe|zos|z-os|host|apps?|code)$/i
 /** What the folder of a file is about; '' where the names of its folders say only what kind of files they hold. */
@@ -48,21 +47,25 @@ const titled = (name: string): string => (/^[\p{Lu}\d@#$.]+$/u.test(name) ? name
 
 const LIBRARY_DD = /^(STEPLIB|JOBLIB|SYSLIB|STEPCAT|JOBCAT|SYSEXEC|SYSPROC|SYSIN|SYSTSIN|DBRMLIB|SYSLMOD|SYSPRINT)$/i
 const SENDS = /^(FTP|DMBATCH|XCOMJOB|SFTP|BPXBATSF)$/i
-const STORES: ReadonlyArray<[string, RegExp]> = [
-  ['Db2', /\bEXEC\s+SQL\b/i],
-  ['IMS', /\bEXEC\s+DLI\b|\bCALL\s+['"](CBLTDLI|AIBTDLI|PLITDLI|CEETDLI)['"]/i],
-  ['IBM MQ', /\bCALL\s+['"]MQ(CONN|OPEN|PUT1?|GET)['"]/i],
+const STORES: ReadonlyArray<[name: string, uses: RegExp, line: string]> = [
+  ['Db2', /\bEXEC\s+SQL\b/i, 'Database on the mainframe'],
+  ['IMS', /\bEXEC\s+DLI\b|\bCALL\s+['"](CBLTDLI|AIBTDLI|PLITDLI|CEETDLI)['"]/i, 'Database on the mainframe'],
+  ['IBM MQ', /\bCALL\s+['"]MQ(CONN|OPEN|PUT1?|GET)['"]/i, 'Messages between programs'],
 ]
 
 interface Job {
   name: string
+  /** What its head says that it is for. */
+  purpose: string | null
   file: string
   runs: Set<string>
   files: Set<string>
   sends: boolean
 }
+type Steps = Pick<Job, 'runs' | 'files' | 'sends'>
 interface Program {
   file: string
+  purpose: string | null
   names: string[]
   calls: Set<string>
   stores: string[]
@@ -75,16 +78,21 @@ interface Program {
 }
 
 const upper = (s: string) => s.toUpperCase()
+/** What it is for, then what is known of it besides. */
+const withPurpose = (purpose: string | null, line: string): string => (purpose === null ? line : `${purpose}${/[.!?…]$/.test(purpose) ? '' : '.'} ${line}`)
 const linesOf = (text: string): string[] => text.split(/\r\n|\r|\n/)
 
 /** The jobs and catalogued procedures of a file of JCL. */
-function jobsIn(file: string, lines: readonly string[]): { jobs: Job[]; procedures: Map<string, Omit<Job, 'name' | 'file'>> } {
+function jobsIn(file: string, lines: readonly string[]): { jobs: Job[]; procedures: Map<string, Steps> } {
   const jobs: Job[] = []
-  const procedures = new Map<string, Omit<Job, 'name' | 'file'>>()
-  const at = new Map<number, Omit<Job, 'name' | 'file'>>()
+  const procedures = new Map<string, Steps>()
+  const at = new Map<number, Steps>()
   for (const s of MAINFRAME_READERS.JCL!(lines)) {
     if (s.kind === 'job') {
-      const job: Job = { name: upper(s.name), file, runs: new Set(), files: new Set(), sends: false }
+      // its head begins with the comment above its card
+      let from = s.line - 1
+      while (from > 0 && lines[from - 1]!.startsWith('//*')) from--
+      const job: Job = { name: upper(s.name), file, purpose: purposeOf('JCL', lines.slice(from), [upper(s.name)]), runs: new Set(), files: new Set(), sends: false }
       jobs.push(job)
       at.set(s.line, job)
     } else if (s.kind === 'procedure') {
@@ -96,7 +104,7 @@ function jobsIn(file: string, lines: readonly string[]): { jobs: Job[]; procedur
       for (const [, name] of (s.text ?? '').matchAll(/(?:PGM=|PROC=|RUN PROGRAM\()([A-Z0-9@#$]+)/gi)) into?.runs.add(upper(name!))
     }
   }
-  let into: Omit<Job, 'name' | 'file'> | undefined
+  let into: Steps | undefined
   let dd = ''
   for (const [i, line] of lines.entries()) {
     into = at.get(i + 1) ?? into
@@ -122,6 +130,7 @@ function programIn(file: string, language: string, lines: readonly string[]): Pr
   const stem = upper(nameOf(file).replace(/\.[^.]*$/, ''))
   return {
     file,
+    purpose: purposeOf(language === 'PL/I' ? 'PL/I' : 'COBOL', lines, [...names, stem]),
     names: [...new Set([...names, stem])],
     calls,
     stores: STORES.filter(([, uses]) => uses.test(code)).map(([name]) => name),
@@ -145,7 +154,7 @@ interface Runs {
 /** The parts of a repository that runs on a mainframe; none for any other. */
 export function mainframeParts(repository: string, files: RepositoryFiles): FoundPart[] {
   const jobs: Job[] = []
-  const procedures = new Map<string, Omit<Job, 'name' | 'file'>>()
+  const procedures = new Map<string, Steps>()
   const programs: Program[] = []
   for (const path of [...files.texts.keys()].filter(isMainframeSource).sort()) {
     const lines = linesOf(files.texts.get(path)!)
@@ -164,11 +173,11 @@ export function mainframeParts(repository: string, files: RepositoryFiles): Foun
   // assembler says what it calls in too many ways; that somebody calls it is enough
   for (const path of files.paths) {
     const stem = upper(nameOf(path).replace(/\.(asm|hlasm)$/i, ''))
-    if (/\.(asm|hlasm)$/i.test(path) && !byName.has(stem)) byName.set(stem, { file: path, names: [stem], calls: new Set(), stores: [], files: new Set(), isOnline: false, hasScreen: false, isMain: false })
+    if (/\.(asm|hlasm)$/i.test(path) && !byName.has(stem)) byName.set(stem, { file: path, purpose: null, names: [stem], calls: new Set(), stores: [], files: new Set(), isOnline: false, hasScreen: false, isMain: false })
   }
 
   /** What a job runs, through the procedures that it names. */
-  const everyRun = (job: Omit<Job, 'name' | 'file'>): Omit<Job, 'name' | 'file'> => {
+  const everyRun = (job: Steps): Steps => {
     const all = { runs: new Set(job.runs), files: new Set(job.files), sends: job.sends }
     for (const name of all.runs) {
       const p = procedures.get(name)
@@ -191,9 +200,23 @@ export function mainframeParts(repository: string, files: RepositoryFiles): Foun
 
   const allRuns = jobs.map((j) => ({ ...j, ...everyRun(j) }))
   const named = (own: ReadonlySet<Program>) => [...own].map((p) => p.names[0]!)
-  const runsWords = (own: ReadonlySet<Program>): string | null => (own.size === 0 ? null : `Runs ${named(own).slice(0, 5).join(', ')}${own.size > 5 ? ` and ${own.size - 5} more` : ''}`)
+  const andMore = (names: readonly string[], all: number) => `${names.join(', ')}${all > names.length ? ` and ${all - names.length} more` : ''}`
+  /** The programs that a job runs, each with what it is for while there is room, where the job does not say what it is for itself. */
+  const runsWords = (job: (typeof allRuns)[number], own: ReadonlySet<Program>): string | null => {
+    const others = [...job.runs].filter((name) => !procedures.has(name))
+    if (own.size === 0) return others.length === 0 ? job.purpose : withPurpose(job.purpose, `Runs ${andMore(others.slice(0, NAMED), others.length)}, which ${others.length === 1 ? 'is' : 'are'} not in the repository`)
+    const short = `Runs ${andMore(named(own).slice(0, NAMED), own.size)}`
+    if (job.purpose !== null) return withPurpose(job.purpose, short)
+    let room = LINE_CHARS - short.length
+    const said = [...own].slice(0, NAMED).map((p) => {
+      const words = p.purpose === null ? '' : ` (${/^\p{Lu}\p{Ll}/u.test(p.purpose) ? p.purpose[0]!.toLowerCase() + p.purpose.slice(1) : p.purpose})`
+      room -= words.length
+      return `${p.names[0]!}${room < 0 ? '' : words}`
+    })
+    return `Runs ${andMore(said, own.size)}`
+  }
   const asOne = (group: typeof allRuns): Omit<Runs, 'name' | 'line'> => ({ kind: 'job', seenIn: [...new Set(group.map((j) => j.file))], programs: programsOf(group.flatMap((j) => [...j.runs])), files: new Set(group.flatMap((j) => [...j.files])), sends: group.some((j) => j.sends) })
-  if (allRuns.length <= ALONE) for (const j of allRuns) parts.push({ ...asOne([j]), name: j.name, line: runsWords(programsOf(j.runs)) })
+  if (allRuns.length <= ALONE) for (const j of allRuns) parts.push({ ...asOne([j]), name: j.name, line: runsWords(j, programsOf(j.runs)) })
   else inAreas(allRuns, (j) => j.file, (group, area) => ({ ...asOne(group), name: called(area, 'Batch jobs'), line: several(group.length, 'job', 'jobs') }))
 
   const run = new Set(parts.flatMap((p) => [...p.programs]))
@@ -205,17 +228,17 @@ export function mainframeParts(repository: string, files: RepositoryFiles): Foun
     ...ofPrograms(group),
     name: group.length === 1 ? group[0]!.names[0]! : called(area, 'Screens'),
     kind: 'application',
-    line: group.length === 1 ? 'Screens at a terminal' : `${group.length} programs with screens at a terminal`,
+    line: group.length === 1 ? withPurpose(group[0]!.purpose, 'Screens at a terminal') : `${group.length} programs with screens at a terminal`,
   }))
   inAreas(alone.filter((p) => p.isOnline && !p.hasScreen && !calledBy.has(p)), (p) => p.file, (group, area) => ({
     ...ofPrograms(group),
     name: group.length === 1 ? group[0]!.names[0]! : called(area, 'Online programs'),
     kind: 'service',
-    line: group.length === 1 ? 'A program of CICS without a screen' : `${group.length} programs of CICS without a screen`,
+    line: group.length === 1 ? withPurpose(group[0]!.purpose, 'A program of CICS without a screen') : `${group.length} programs of CICS without a screen`,
   }))
   const unstarted = alone.filter((p) => p.isMain && !p.isOnline && !p.hasScreen && !calledBy.has(p))
-  if (unstarted.length <= ALONE) for (const p of unstarted) parts.push({ ...ofPrograms([p]), name: p.names[0]!, kind: 'job', line: 'No job in the repository runs it' })
-  else inAreas(unstarted, (p) => p.file, (group, area) => ({ ...ofPrograms(group), name: called(area, 'Batch programs'), kind: 'job', line: `${several(group.length, 'program', 'programs')} that no job in the repository runs` }))
+  if (unstarted.length <= ALONE) for (const p of unstarted) parts.push({ ...ofPrograms([p]), name: p.names[0]!, kind: 'job', line: withPurpose(p.purpose, 'Nothing in the repository starts it') })
+  else inAreas(unstarted, (p) => p.file, (group, area) => ({ ...ofPrograms(group), name: called(area, 'Batch programs'), kind: 'job', line: `${group.length} programs that nothing in the repository starts` }))
 
   // what the programs of a part call, and what these call
   const usersOf = new Map<Program, Set<Runs>>()
@@ -244,15 +267,16 @@ export function mainframeParts(repository: string, files: RepositoryFiles): Foun
       return [p, { part: add(p.name, p.kind, p.line, [...p.seenIn, ...own.map((o) => o.file)], p.seenIn), own }] as const
     }),
   )
-  const pieces = new Map(shared.map(([p, users]) => [p, add(p.names[0]!, 'piece', `${users.size} parts call it`, [p.file], [p.file])] as const))
+  const pieces = new Map(shared.map(([p, users]) => [p, add(p.names[0]!, 'piece', withPurpose(p.purpose, `${users.size} parts call it`), [p.file], [p.file])] as const))
   for (const [p, users] of shared) for (const u of users) boxes.get(u)!.part.uses.push(pieces.get(p)!.key)
   for (const [p, piece] of pieces) for (const to of programsOf(p.calls)) if (to !== p && pieces.has(to)) piece.uses.push(pieces.get(to)!.key)
 
   // the stores: what the programs speak to, and the files that more than one part names
   const stores = new Map<string, FoundPart>()
+  const lineOfStore = (name: string) => STORES.find(([known]) => known === name)![2]
   const store = (name: string, line: string | null, seenIn: string): FoundPart => stores.get(name) ?? stores.set(name, add(name, 'store', line, [], [seenIn])).get(name)!
-  for (const { part, own } of boxes.values()) for (const p of own) for (const s of p.stores) part.uses.push(store(s, null, p.file).key)
-  for (const [p, piece] of pieces) for (const s of p.stores) piece.uses.push(store(s, null, p.file).key)
+  for (const { part, own } of boxes.values()) for (const p of own) for (const s of p.stores) part.uses.push(store(s, lineOfStore(s), p.file).key)
+  for (const [p, piece] of pieces) for (const s of p.stores) piece.uses.push(store(s, lineOfStore(s), p.file).key)
   const namedBy = new Map<string, Set<Runs>>()
   for (const p of parts) for (const f of p.files) namedBy.set(f, (namedBy.get(f) ?? new Set()).add(p))
   // CICS knows a file by a name of its own, which is the last word of the file's

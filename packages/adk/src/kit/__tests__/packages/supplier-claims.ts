@@ -239,6 +239,7 @@ const aSentenceMore = testCase('a-sentence-more', {
   expect: {
     result: 'claimed',
     output: ['${output.total} == 215.00', ({ output }) => output.letter.isMissing().not().and(output.table.isMissing().not())],
+    kept: [{ name: 'sentence', key: '${run.caseId}', is: 'Please close the boxes with tape.' }],
     actions: [{ action: sendClaim, times: 1, with: { order: 'O-4711', total: '215.00' } }],
   },
 })

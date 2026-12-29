@@ -1,0 +1,29 @@
+id: cases-of-payment
+title: Find the cases of a payment
+object: case
+connection: desk
+call:
+  table: incident
+  columns: { number: number, title: short_description, about: correlation_display, urgency: urgency }
+  where: [{ column: correlation_display, is: equals, value: "${input.about}" }]
+  limit: 5
+input:
+  type: object
+  properties:
+    about: { type: string, minLength: 1, maxLength: 100 }
+  required: [about]
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties:
+      number: { type: string }
+      title: { type: string }
+      about: { type: string }
+      urgency: { type: string }
+    required: [number, title, about, urgency]
+state: approved
+source: { kind: service, ref: desk, place: incident }
+owner: role:fraud-lead
+valid: { from: 2026-01-01, until: null }

@@ -44,8 +44,11 @@ describe('what a new session of the assistant is told', () => {
     const [on, off] = [PROJECT, { ...PROJECT, hasScores: false }].map((project) => assistantPrompt(project, [person('Sort the letters.')])) as [string, string]
     expect(on).toContain('use a step of the kind "classify" and not an agent')
     expect(on).toContain('such as ${steps.kind.output.score} < 0.8.')
+    expect(on).toContain('can be a step "plan": an agent writes the list of jobs')
+    expect(on).toContain('  - plans: ')
     expect(off).not.toContain('use a step of the kind "classify"')
-    expect(off).toContain('- Do not write steps of the kinds "classify", "rank" and "improve" into a package that has none of them: this organisation cannot use them yet.\n')
+    expect(off).not.toContain('can be a step "plan"')
+    expect(off).toContain('- Do not write steps of the kinds "classify", "rank", "improve" and "plan" into a package that has none of them: this organisation cannot use them yet.\n')
     expect(on).not.toContain('cannot use them yet')
   })
 
@@ -74,9 +77,11 @@ describe('what a new session of the assistant is told', () => {
   test('it has the sentences of an answer held against sources, and writes rules for texts, only where Studio offers it (SAF-5)', () => {
     const [on, off] = [PROJECT, { ...PROJECT, hasSources: false }].map((project) => assistantPrompt(project, [person('Write to the customer.')])) as [string, string]
     expect(on).toContain('gets the field "sources" with "every_sentence: true"')
-    expect(on).toContain('what the agent reads has to say it.\n- Each action')
-    expect(off).not.toContain('every_sentence')
-    expect(off).toContain('- Do not write the fields "sources" and "content_rules" into a package that has none of them: this organisation cannot use them yet.\n- Each action')
+    expect(on).toContain('what the agent reads has to say it.\n- A decision about people')
+    expect(on).toContain('Never ask for the group of a real person, and never let an agent guess it.\n- Each action')
+    expect(on).toContain('  - groups: a test that compares groups of people')
+    for (const words of ['every_sentence', 'expect.alike', '  - groups: ']) expect([words, off.includes(words)]).toEqual([words, false])
+    expect(off).toContain('- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.\n- Each action')
   })
 
   test('what it showed on a card stands in the conversation, so that "the first one" means something', () => {

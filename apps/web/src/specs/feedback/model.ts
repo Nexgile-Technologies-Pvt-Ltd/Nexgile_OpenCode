@@ -44,6 +44,7 @@ import {
 import { codeOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { FEEDBACK_TRIAGERS } from '../permissions'
+import { limitWords } from '../refusal-words'
 import { specsProblem } from '../specs-errors'
 import { ALARM_TOOL_NAMES } from './alarm-model'
 
@@ -297,6 +298,8 @@ export interface FeedbackProblem {
   gone?: boolean
   /** Trying again may work. */
   retryable?: boolean
+  /** Nothing answered a reading (`SpecsProblem`). */
+  unanswered?: boolean
   /** 409 `version_conflict`: someone changed the item since it was read (the item as it is now, from the answer). */
   conflict?: boolean
   /** 409 `stale`: a proposal's item was triaged since the run. */
@@ -366,7 +369,7 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
   if (code === 'stale' && detailString(error, 'field') === 'brief') return { key: 'specs.feedback.themes.field.briefChanged', field: 'brief', conflict: true }
   if (code === 'stale') return { key: 'specs.feedback.proposals.errors.stale', stale: true }
   if (code === 'invalid_target' && (detailString(error, 'reason') ?? reasonOf(error)) === 'no_new_items') return { key: 'specs.feedback.suggest.errors.noNewItems' }
-  if (code === 'limit_reached') return { key: 'specs.feedback.errors.limitReached' }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.feedback.errors.limitReached' }
   if (code === 'rate_limited' || status === 429) return { key: 'specs.feedback.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) }, retryable: true }
   if (code === 'feature_disabled') return { key: 'specs.feedback.errors.disabled' }
   const p = specsProblem(error)
@@ -377,6 +380,7 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
     ...(p.gone ? { gone: true } : {}),
     ...(p.retryable ? { retryable: true } : {}),
     ...(p.silent ? { silent: true } : {}),
+    ...(p.unanswered ? { unanswered: true } : {}),
   }
 }
 

@@ -1,0 +1,16 @@
+id: only-liability
+title: The contract does not pay, and a person says so
+workflow: check-bill
+input:
+  claimId: c-105
+  contract: liability
+  cause: accident
+  own_share: "0.00"
+  damage: I scratched the door on a wall in my own garage.
+  bill: "Garage Sued, bill 5. Painting the door, 3 hours at 170.00: 510.00. Sum: 510.00 euros."
+answers:
+  - step: ask-clerk
+    by: role:claims-clerk
+    value: { decision: "no", words: Your contract pays for damage that you do to others. It does not pay for your own car. }
+    after: 1d
+expect: { result: not-paid }

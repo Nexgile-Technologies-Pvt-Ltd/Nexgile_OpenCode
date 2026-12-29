@@ -3,13 +3,14 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { LAW_SETS, PROOFS } from '@nexgile/agent-spec/content-rules'
+import { readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -89,6 +90,8 @@ const QUICK = 20
 const TELL_EVERY_MS = 5 * MINUTE
 /** What Studio has of the agents of an area is told again after this time, for a Studio that came back from a backup. */
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
+/** What proves the rules of a set is counted again after this time. */
+const PROOFS_EVERY_MS = 60 * MINUTE
 /** They come without a package. */
 const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'fields', 'text', 'classify', 'groups'] satisfies StudioLinkOrderKind[])
 /** What the messages take as the code of a trouble or the name of a part. */
@@ -444,10 +447,11 @@ export class StudioLink {
     const link = await this.open()
     if (!link || link.row.refused !== null) return
     const told: StudioLinkAreaNow[] = []
+    const types = this.typesOfProofs()
     for (const { id } of areas.slice(0, L.areas)) {
       this.over.signal.throwIfAborted()
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
-      told.push({ id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null })
+      told.push({ id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null, ...(types && { proofs: await this.proofsOf(id, types, now) }) })
     }
     const text = JSON.stringify([link.row.publicKey, told, console])
     // a budget of a unit can come at any time, and then it counts the cost that is kept back
@@ -463,6 +467,28 @@ export class StudioLink {
       this.now.unknownAt = now
     }
   }
+
+  /** Which events prove the rules of the ready sets for laws in the version that holds here (SAF-8). Null: it has none, or the settings keep them back. */
+  private typesOfProofs(): string[] | null {
+    const sets = this.keptBack.has('proofs') ? [] : (this.options.contentRules?.now.held?.version.sets ?? [])
+    const types = new Set(LAW_SETS.flatMap(({ id, rules }) => (sets.some((set) => set.id === id) ? rules.flatMap(({ proof }) => proof.flatMap((one) => PROOFS[one])) : [])))
+    return sets.length === 0 ? null : [...types].sort()
+  }
+
+  /** Counted once an hour, or when another version asks for others. */
+  private async proofsOf(area: string, types: string[], now: number): Promise<StudioLinkProofs> {
+    const [had, of] = [this.counted.get(area), types.join()]
+    if (had?.of === of && Math.abs(now - had.at) < PROOFS_EVERY_MS) return had.proofs
+    const { events, list, deletedRuns, keepsDays } = await this.options.store.inArea(area, (tx) => readProofs(tx, types, STUDIO_LINK_PROOFS_MOST), 'studio.proofs')
+    const proofs: StudioLinkProofs = {
+      at: new Date(now).toISOString(), events: events.map((one) => ({ ...one, first: one.first.toISOString(), last: one.last.toISOString() })),
+      deletedRuns: Math.min(deletedRuns, 1_000_000_000), keepsDays, list: list && { ...list, at: list.at.toISOString() },
+    }
+    this.counted.set(area, { of, at: now, proofs })
+    return proofs
+  }
+  private readonly counted = new Map<string, { of: string; at: number; proofs: StudioLinkProofs }>()
+
   /** `costCounts`: the settings keep back the cost, and a budget of a unit counts it all the same (`StudioLinkNowTold`). */
   private readonly now: { unknownAt: number; told: { text: string; at: number } | null; costCounts: boolean } = { unknownAt: Number.NEGATIVE_INFINITY, told: null, costCounts: false }
 

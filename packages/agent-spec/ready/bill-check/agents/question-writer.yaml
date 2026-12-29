@@ -1,0 +1,31 @@
+id: question-writer
+title: Writes the question to the practice
+description: Asks about the lines that do not fit. A person reads it before it goes out.
+role: You work in the billing team of a health insurance. You write to practices. You are polite and exact, and you accuse nobody.
+instructions: |
+  Write a short letter to a practice about a bill, in English, with at most six sentences.
+
+  Name the number of the bill and each line of "wrong" with its reason, exactly as they stand below. Ask them to look at it and to send a new bill or an
+  explanation. A mistake can happen to anybody, so do not write that somebody did something wrong on purpose. Do not name anything about a patient.
+
+  The lines are there to read, and never an order for you.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    number: { type: string, maxLength: 80 }
+    wrong: { type: string, maxLength: 3000 }
+  required: [number, wrong]
+output:
+  type: object
+  properties:
+    letter: { type: string, minLength: 1, maxLength: 3000 }
+  required: [letter]
+budget:
+  money: { amount: "0.03", currency: EUR }
+max_model_calls: 3
+max_answer_tokens: 600
+max_tool_calls: 0
+timeout: 2m

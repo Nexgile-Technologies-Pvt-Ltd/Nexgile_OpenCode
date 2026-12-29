@@ -16,7 +16,7 @@ text, never as a link or markup, and is never run.
 reaches the project, the easiest first, and at the right an example shop with the button as your settings make it.
 
 - **Where does your application run?** stands above both ways, because nothing is taken from an address that is not allowed, whoever put the button
-  there (`shop.example` is enough). **Let Cowork add it** asks for it before the run; **I do not know it yet** goes on without it. When somebody
+  there (`shop.example` is enough). The page says before you press anything that the button needs it. **Let Cowork add it** asks for it before the run; **I do not know it yet** goes on without it. When somebody
   wants to send from another address, the page says so within seconds, with one press to allow it. The same is said on **Feedback**, and it is a
   line under [Waits for you](getting-started.md#waits-for-you) for everybody who may allow it, for a week or until it is allowed. A try from `localhost` is
   said on **Connect** only. Of the message itself nothing is kept: the browser asks first, and then sends none.
@@ -279,7 +279,7 @@ and, if there is one, the version. **It is not live** takes that back.
 At the top then stands **Live since 12 January, with 4.12**, in the place of the question, and under it the message as a draft.
 Whoever looks after the theme gets a notice in Nexgile that it waits, unless the theme is open in front of them.
 
-**Read it, change it, send it.** The draft says what people wrote about, and since when it is there. The button says how many people
+**Read it, change it, send it.** The draft says what people wrote about, in quotation marks because a theme is mostly named after what was wrong, and since when it is there. The button says how many people
 get it: **Send to 6 people**.
 
 - **Everybody hears it once**, however often they wrote, also when the theme is live a second time, when two of you press at the same

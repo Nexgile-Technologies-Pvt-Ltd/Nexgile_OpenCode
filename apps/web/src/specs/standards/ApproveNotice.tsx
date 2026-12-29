@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignStandards, PlatformClient } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { JobTrouble } from '../agent/JobTrouble'
 import { SpecsProblemNotice } from '../components/parts'
 import { designStandardsStore, type DesignStandardsState } from './design-store'
 import { failureKey, standardsShown } from './model'
@@ -27,7 +28,7 @@ export function approveWords(value: DesignStandards, t: (key: string, values?: R
   return words
 }
 
-export function ApproveNoticeView({ state, onCheck }: { state: DesignStandardsState; onCheck(): void }) {
+export function ApproveNoticeView({ projectId, state, onCheck }: { projectId: string; state: DesignStandardsState; onCheck(): void }) {
   const { t } = useTranslation()
   const { value } = state
   if (!value || !standardsShown(value)) return null
@@ -37,6 +38,7 @@ export function ApproveNoticeView({ state, onCheck }: { state: DesignStandardsSt
       {approveWords(value, t).map((words) => (
         <p key={words}>{words}</p>
       ))}
+      {value.state === 'failed' && <JobTrouble projectId={projectId} errorCode={value.reason} at={value.checkedAt} />}
       {due && value.mayCheck && (
         <div>
           <SecondaryButton onClick={onCheck} disabled={state.starting} aria-disabled={state.starting} data-approve-standards-check="">{t('specs.standards.panel.check')}</SecondaryButton>
@@ -47,8 +49,8 @@ export function ApproveNoticeView({ state, onCheck }: { state: DesignStandardsSt
   )
 }
 
-export function ApproveNotice({ client, orgId, documentId }: { client: Pick<PlatformClient, 'call'>; orgId: string; documentId: string }) {
+export function ApproveNotice({ client, orgId, projectId, documentId }: { client: Pick<PlatformClient, 'call'>; orgId: string; projectId: string; documentId: string }) {
   const store = designStandardsStore(client, orgId, documentId)
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
-  return <ApproveNoticeView state={state} onCheck={() => void store.check()} />
+  return <ApproveNoticeView projectId={projectId} state={state} onCheck={() => void store.check()} />
 }

@@ -27,6 +27,8 @@ const Head = z.object({
   reason: z.string().trim().min(1).max(2_000),
   written_by: z.array(PersonSchema).min(1).max(50),
   approved_by: PersonSchema,
+  /** The ready sets for laws that are on (SAF-8). What they ask for stands in the rules already. A program that does not know one says nothing of it. */
+  sets: z.array(z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/), edition: z.int().min(1) })).max(100).optional(),
 })
 export type RulesHead = z.infer<typeof Head>
 export interface RulesVersion extends RulesHead {

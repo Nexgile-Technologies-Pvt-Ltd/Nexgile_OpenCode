@@ -1,5 +1,151 @@
 # Written from the strict made-up Linear (infra/dev/fake-apps/linear.ts): what it answers.
 settings: {}
+choices:
+  team:
+    - asks:
+        - request: { method: POST, path: /graphql, body: { query: "query ($after: String) { teams(first: 100, after: $after) { nodes { key name } pageInfo { hasNextPage endCursor } } }", variables: { after: null } } }
+          answer: { data: { teams: { nodes: [ { key: ENG, name: Engineering }, { key: OPS, name: Operations } ], pageInfo: { hasNextPage: false, endCursor: cc10511b-bea7-4833-a57b-d847c6550b7d } } } }
+      gives: [ { value: ENG, title: Engineering }, { value: OPS, title: Operations } ]
+  state:
+    - asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: WorkflowStateFilter, $after: String) { workflowStates(filter: $filter, first: 100, after: $after) { nodes { name type position } pageInfo { hasNextPage endCursor } } }"
+              variables: { filter: {}, after: null }
+          answer:
+            data:
+              workflowStates:
+                nodes:
+                  - { name: Backlog, type: backlog, position: 0 }
+                  - { name: Todo, type: unstarted, position: 1 }
+                  - { name: In Progress, type: started, position: 2 }
+                  - { name: In Review, type: started, position: 3 }
+                  - { name: Done, type: completed, position: 4 }
+                  - { name: Canceled, type: canceled, position: 5 }
+                  - { name: Duplicate, type: duplicate, position: 6 }
+                  - { name: Triage, type: triage, position: 0 }
+                  - { name: Backlog, type: backlog, position: 1 }
+                  - { name: Todo, type: unstarted, position: 2 }
+                  - { name: Waiting, type: started, position: 3 }
+                  - { name: Done, type: completed, position: 4 }
+                  - { name: Canceled, type: canceled, position: 5 }
+                pageInfo: { hasNextPage: false, endCursor: 10222866-5cc8-4285-a0aa-1f5cb0659601 }
+      gives:
+        - { value: Triage, title: Triage }
+        - { value: Backlog, title: Backlog }
+        - { value: Todo, title: Todo }
+        - { value: In Progress, title: In Progress }
+        - { value: In Review, title: In Review }
+        - { value: Waiting, title: Waiting }
+        - { value: Done, title: Done }
+        - { value: Canceled, title: Canceled }
+        - { value: Duplicate, title: Duplicate }
+    - within: { team: ENG }
+      asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: WorkflowStateFilter, $after: String) { workflowStates(filter: $filter, first: 100, after: $after) { nodes { name type position } pageInfo { hasNextPage endCursor } } }"
+              variables: { filter: { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } }, after: null }
+          answer:
+            data:
+              workflowStates:
+                nodes:
+                  - { name: Backlog, type: backlog, position: 0 }
+                  - { name: Todo, type: unstarted, position: 1 }
+                  - { name: In Progress, type: started, position: 2 }
+                  - { name: In Review, type: started, position: 3 }
+                  - { name: Done, type: completed, position: 4 }
+                  - { name: Canceled, type: canceled, position: 5 }
+                  - { name: Duplicate, type: duplicate, position: 6 }
+                pageInfo: { hasNextPage: false, endCursor: 222aafbe-bf02-45f2-ae72-524b1838d524 }
+      gives:
+        - { value: Backlog, title: Backlog }
+        - { value: Todo, title: Todo }
+        - { value: In Progress, title: In Progress }
+        - { value: In Review, title: In Review }
+        - { value: Done, title: Done }
+        - { value: Canceled, title: Canceled }
+        - { value: Duplicate, title: Duplicate }
+  label:
+    - asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: IssueLabelFilter, $after: String) { issueLabels(filter: $filter, first: 100, after: $after) { nodes { name isGroup parent { name } } pageInfo { hasNextPage endCursor } } }"
+              variables: { filter: {}, after: null }
+          answer:
+            data:
+              issueLabels:
+                nodes:
+                  - { name: Bug, isGroup: false, parent: null }
+                  - { name: Feature, isGroup: false, parent: null }
+                  - { name: Area, isGroup: true, parent: null }
+                  - { name: Checkout, isGroup: false, parent: { name: Area } }
+                  - { name: Invoices, isGroup: false, parent: { name: Area } }
+                  - { name: "Customer: Kunde GmbH", isGroup: false, parent: null }
+                  - { name: On call, isGroup: false, parent: null }
+                pageInfo: { hasNextPage: false, endCursor: 2672dabf-9047-440a-a4c2-9be4da56be81 }
+      gives:
+        - { value: Bug, title: Bug }
+        - { value: Feature, title: Feature }
+        - { value: Checkout, title: Checkout, about: Area }
+        - { value: Invoices, title: Invoices, about: Area }
+        - { value: "Customer: Kunde GmbH", title: "Customer: Kunde GmbH" }
+        - { value: On call, title: On call }
+    - within: { team: ENG }
+      asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: IssueLabelFilter, $after: String) { issueLabels(filter: $filter, first: 100, after: $after) { nodes { name isGroup parent { name } } pageInfo { hasNextPage endCursor } } }"
+              variables: { filter: { or: [ { team: { "null": true } }, { team: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } ] }, after: null }
+          answer:
+            data:
+              issueLabels:
+                nodes:
+                  - { name: Bug, isGroup: false, parent: null }
+                  - { name: Feature, isGroup: false, parent: null }
+                  - { name: Area, isGroup: true, parent: null }
+                  - { name: Checkout, isGroup: false, parent: { name: Area } }
+                  - { name: Invoices, isGroup: false, parent: { name: Area } }
+                  - { name: "Customer: Kunde GmbH", isGroup: false, parent: null }
+                pageInfo: { hasNextPage: false, endCursor: f597a16e-b880-4a47-a57f-be3c747c1bca }
+      gives:
+        - { value: Bug, title: Bug }
+        - { value: Feature, title: Feature }
+        - { value: Checkout, title: Checkout, about: Area }
+        - { value: Invoices, title: Invoices, about: Area }
+        - { value: "Customer: Kunde GmbH", title: "Customer: Kunde GmbH" }
+  project:
+    - asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: ProjectFilter, $after: String) { projects(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { id name status { type } } pageInfo { hasNextPage endCursor } } }"
+              variables: { filter: {}, after: null }
+          answer:
+            data:
+              projects: { nodes: [ { id: 209e9cc9-8978-41a0-a1a8-81e62442523c, name: Pay with an invoice, status: { type: started } } ], pageInfo: { hasNextPage: false, endCursor: 209e9cc9-8978-41a0-a1a8-81e62442523c } }
+      gives: [ { value: Pay with an invoice, title: Pay with an invoice } ]
+    - within: { team: ENG }
+      asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: "query ($filter: ProjectFilter, $after: String) { projects(filter: $filter, first: 50, after: $after, orderBy: updatedAt) { nodes { id name status { type } } pageInfo { hasNextPage endCursor } } }"
+              variables: { filter: { accessibleTeams: { some: { or: [ { key: { eqIgnoreCase: ENG } }, { name: { eqIgnoreCase: ENG } } ] } } }, after: null }
+          answer:
+            data:
+              projects: { nodes: [ { id: 209e9cc9-8978-41a0-a1a8-81e62442523c, name: Pay with an invoice, status: { type: started } } ], pageInfo: { hasNextPage: false, endCursor: 209e9cc9-8978-41a0-a1a8-81e62442523c } }
+      gives: [ { value: Pay with an invoice, title: Pay with an invoice } ]
 account:
   request: { method: POST, path: /graphql, body: { query: "{ viewer { id name } }" } }
   answer: { data: { viewer: { id: e74f47a1-650a-4297-aa23-7117e743358d, name: Eddie Editor } } }

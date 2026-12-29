@@ -1,0 +1,21 @@
+id: same-place
+title: The same place is always written in the same way
+input:
+  type: object
+  properties:
+    where: { type: string }
+    day: { type: string, format: date }
+  required: [where, day]
+output:
+  type: object
+  properties:
+    place: { type: string }
+    month: { type: string }
+  required: [place, month]
+expressions:
+  place: lower(trim(${input.where}))
+  month: format_date(${input.day}, 'yyyy-MM')
+state: approved
+source: { kind: document, ref: documents/damage-in-the-street.md, place: One order for one place }
+owner: role:workshop-lead
+valid: { from: 2026-01-01, until: null }

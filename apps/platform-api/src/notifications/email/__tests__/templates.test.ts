@@ -76,6 +76,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('workspace.transferred', { ...SAMPLE_PAYLOADS['workspace.transferred'], byName: '' }, ctx)
   for (const reason of WORKSPACE_FAILURE_REASONS) one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'admin' }, ctx)
+  one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'viewer' }, ctx)
   for (const threshold of ['80', '100', 'grace'] as const) {
     for (const limitKey of ['runner.seconds.monthly', 'ai.cost_estimate_microusd.monthly'] as const) {
       one('quota.warning', { ...SAMPLE_PAYLOADS['quota.warning'], threshold, limitKey, stopsAt: threshold === 'grace' ? '2026-11-30T12:10:00.000Z' : null }, ctx)
@@ -217,9 +218,15 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
     one('studio.rules.waits', { ...SAMPLE_PAYLOADS['studio.rules.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed'] as const) one('studio.rules.decided', { ...SAMPLE_PAYLOADS['studio.rules.decided'], what }, { ...ctx, detail })
+    for (const what of ['number', 'time', 'rows'] as const) one('studio.answer.not_right', { ...SAMPLE_PAYLOADS['studio.answer.not_right'], what, actorName: what === 'rows' ? null : 'Eddie Editor' }, { ...ctx, detail })
     one('studio.note.named', { ...SAMPLE_PAYLOADS['studio.note.named'], actorName: null }, { ...ctx, detail })
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
     one('studio.trial.ends', SAMPLE_PAYLOADS['studio.trial.ends'], { ...ctx, detail })
+    // LIB-4: a project that goes to other organisations
+    for (const what of ['approved', 'refused', 'taken_down'] as const) one('studio.given.decided', { ...SAMPLE_PAYLOADS['studio.given.decided'], what }, { ...ctx, detail })
+    for (const what of ['sent', 'reported'] as const) one('studio.given.waits', { ...SAMPLE_PAYLOADS['studio.given.waits'], what }, { ...ctx, detail })
+    one('studio.given.ended', SAMPLE_PAYLOADS['studio.given.ended'], { ...ctx, detail })
+    one('studio.given.answered', SAMPLE_PAYLOADS['studio.given.answered'], { ...ctx, detail })
     // OBS-5: a first week, one without a run, and numbers that no Runtime tells
     const week = SAMPLE_PAYLOADS['studio.all_runtimes.weekly']
     for (const more of [{ runsBefore: null, costBefore: null, notReached: 0, without: 1 }, { runs: 0, failed: 0, runtimes: 1, without: 2 }, { runs: null, failed: null, costUsd: null, nobody: 0, behind: 0 }]) one('studio.all_runtimes.weekly', { ...week, ...more }, { ...ctx, detail })
@@ -420,7 +427,8 @@ describe('every type', () => {
 describe("a person's personal space (ADR 0014)", () => {
   // Nobody is invited to a personal space, joins it, leaves it on a day somebody set or is its guest, it has no single sign-on and it is not deleted by itself
   // (PERSONAL_SPACE_BLOCKED_ACTIONS), nobody shares a project of Studio there, no second person approves content rules, and who asks for documents would ask themselves, so these emails are never about one and keep the organisation's wording
-  const neverPersonal = (type: string) => type === 'invitation.received' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.')
+  // `studio.given.waits` goes to the people at Nexgile who check, and never from a personal space: it gives nothing to others
+  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'studio.given.waits' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.') || type === 'studio.given.decided'
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx
@@ -559,6 +567,9 @@ describe('links', () => {
     expect(e.text).toContain(`Unsubscribe from all emails: ${SAMPLE_PUBLIC_URL}/unsubscribe#t=all`)
     const inv = renderEmail('invitation.received', SAMPLE_PAYLOADS['invitation.received'], { ...ctx, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null })
     expect(urlsOf(inv.html)).toEqual([SAMPLE_PAYLOADS['invitation.received'].acceptUrl])
+    // QAL-1: whoever may only look is told what they can see, not of work with agents
+    const looks = renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'viewer' }, ctx)
+    expect([looks.text.includes('to see what they are working on'), looks.text.includes('agents'), inv.text.includes('to work with its agents and specs')]).toEqual([true, false, true])
   })
 })
 

@@ -1,0 +1,13 @@
+id: add-up-a1050c0f5c
+title: "add-up: lines [{\"packs\":1,\"costs\":\"100.00\",\"words\":\"s…, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:b842ece869eadb0973e835d4ca0b7c7f2ac78880e9c0881435d024d863b43018
+  test: sha256:aca492202d6abf0a82f765eba4a1c14402b09c54a38e218b1c0141e0a2970c6d
+at: 2025-12-31T12:00:00Z
+input:
+  lines:
+    - { packs: 1, costs: "100.00", words: something else }
+expect: { state: failed }

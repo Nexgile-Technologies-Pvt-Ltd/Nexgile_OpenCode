@@ -1,0 +1,21 @@
+id: what-first-5d348543c8
+title: "what-first: danger [{\"what\":\"something else\",\"where\":\"some…, open [{\"what\":\"something else\",\"where\":\"some…, unclear [\"something else\"], on the first day"
+description: This is the first day on which the rule holds.
+rule: what-first
+made_from:
+  entry: rule:what-first
+  digest: sha256:485e197063773bd3b00171a89f0bc08b4daf83a41119f6319179fd0fac771f0a
+  test: sha256:4e2f6e6946237498c64c6d46092746e03982ebf976ee6f6d6eeea623db3ee68a
+at: 2026-01-01T12:00:00Z
+input:
+  danger:
+    - { what: something else, where: something else }
+  open:
+    - { what: something else, where: something else, until: something else }
+  unclear: [something else]
+expect:
+  state: done
+  output:
+    - ${output.clear_up} == true
+    - ${output.dangerous} == true
+    - ${output.questions} == 'something else'

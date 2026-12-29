@@ -1,0 +1,10 @@
+id: company-without-owners
+title: A company does not say who owns it
+workflow: new-account
+input:
+  caseId: a-204
+  kind: company
+  today: 2026-11-03
+  letter: We are a small carpentry and want to move our business account to your bank.
+  papers: "Register of companies: Fernwood Carpentry GmbH, number 5521. --- Passport of the managing director, valid until 11.08.2030. --- Rental contract of the workshop, Quarry Road 9. --- Tax number 18 332 700 415."
+expect: { result: papers-missing, output: ["${output.missing} == 'a list of everybody who owns more than a quarter of the company'"] }

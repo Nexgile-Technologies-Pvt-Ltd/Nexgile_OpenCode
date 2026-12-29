@@ -264,6 +264,10 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(all({ browser: { enabled: true, image: {} } }).problem).toContain('browser.image.repository is missing')
     expect(all({ browser: { enabled: true, image: { repository: 'r' } } }).problem).toContain('browser.image.digest is missing')
     expect(render({ ...LEAST, browser: { enabled: true, image } }).problem).toContain('boxes.enabled is not')
+    // computers that stay open come from the same image, so nothing new is named
+    expect(settingsOf(both.resources).computers).toBeNull()
+    expect(settingsOf(all({ browser: { enabled: true, image }, computers: { enabled: true, settings: { most: 3 } } }).resources).computers).toMatchObject({ most: 3, limits: { seconds: 5400 } })
+    expect(all({ computers: { enabled: true } }).problem).toContain('browser.enabled is not')
   })
 
   test('sealed boxes: what is missing, and what would not be safe', () => {

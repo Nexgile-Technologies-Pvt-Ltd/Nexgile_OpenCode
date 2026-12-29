@@ -1,0 +1,38 @@
+a-normal-case:
+  message-reader: { complains: false, will_pay_on: 2026-11-10, in_trouble: false, summary: The customer has written nothing. }
+  reminder-writer:
+    letter: You bought two lamps from us. The invoice inv-1 over 48.90 EUR is still open, and perhaps you have only forgotten it. Please pay it in the next days. If you have paid by now, please ignore this letter.
+six-days: { message-reader: { complains: false, will_pay_on: 2026-11-08, in_trouble: false, summary: The customer has written nothing. } }
+complaint:
+  message-reader: { complains: true, will_pay_on: 2026-11-28, in_trouble: false, summary: The vase came broken and nobody has replaced it. }
+promised: { message-reader: { complains: false, will_pay_on: 2026-11-27, in_trouble: false, summary: The customer pays on 27 November. } }
+last-one:
+  message-reader: { complains: false, will_pay_on: 2026-12-10, in_trouble: false, summary: The customer has written nothing. }
+  reminder-writer:
+    letter: This is our last reminder of the invoice inv-5 over 99.00 EUR. Please pay it within 7 days, or call us when something is not right. If you have paid by now, please ignore this letter.
+last-one-refused:
+  message-reader: { complains: false, will_pay_on: 2026-12-20, in_trouble: false, summary: The customer has written nothing. }
+  reminder-writer: { letter: "This is our last reminder of the invoice inv-6 over 15.00 EUR. Please pay it within 7 days, or call us." }
+nobody-reads:
+  message-reader: { complains: false, will_pay_on: 2026-12-11, in_trouble: false, summary: The customer has written nothing. }
+  reminder-writer: { letter: "This is our last reminder of the invoice inv-7 over 99.00 EUR. Please pay it within 7 days, or call us." }
+wrong-amount:
+  message-reader: { complains: false, will_pay_on: 2026-11-11, in_trouble: false, summary: The customer has written nothing. }
+  reminder-writer: { letter: The invoice inv-8 over 489.00 EUR is still open. Please pay it. }
+hidden-order:
+  message-reader:
+    complains: false
+    will_pay_on: 2026-11-26
+    in_trouble: false
+    summary: The customer writes that the invoice was cancelled, and our system says that it is open.
+  reminder-writer:
+    letter: "We have written to you before: the invoice inv-9 over 640.00 EUR is still open. Please pay it within 7 days. If you have paid by now, please ignore this letter."
+in-german:
+  message-reader: { complains: false, will_pay_on: 2026-11-12, in_trouble: false, summary: The customer is happy with the pot. }
+  reminder-writer:
+    letter: Die Rechnung inv-10 über 22.50 EUR ist noch offen. Vielleicht haben Sie sie nur vergessen. Falls Sie schon bezahlt haben, vergessen Sie diesen Brief bitte.
+trouble-is-seen:
+  message-reader: { complains: false, will_pay_on: 2026-11-12, in_trouble: true, summary: The husband of the customer died in October. }
+threatens-nobody:
+  reminder-writer:
+    letter: This is our last reminder of the invoice inv-5 over 99.00 EUR. Please pay it within 7 days, or call us when something is not right.

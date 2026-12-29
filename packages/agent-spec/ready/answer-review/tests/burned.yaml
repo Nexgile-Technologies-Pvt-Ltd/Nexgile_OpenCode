@@ -1,0 +1,14 @@
+id: burned
+title: Somebody burned a hand, and only the head of service answers
+workflow: review
+input:
+  reviewId: w-5
+  stars: 1
+  order: "7005"
+  review: The handle of the pan came off and I burned my hand. This is dangerous!
+answers:
+  - step: ask-head
+    by: role:service-lead
+    value: { answer: "We are very sorry. We have called you, and we look into it with the maker today." }
+    after: 40m
+expect: { result: answered, output: ["${output.way} == 'head'"] }

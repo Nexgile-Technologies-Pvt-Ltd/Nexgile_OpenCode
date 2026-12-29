@@ -1,0 +1,10 @@
+id: refused
+title: The buyer says no
+workflow: order-parts
+input:
+  listId: b-1506
+  stock: [{ part: MOTOR-3, supplier: Drive Systems, left: 25, per_day: 2, smallest: 10, price: "120.00", days: 9 }]
+  news: []
+answers:
+  - { step: ask-buyer, by: "role:buyer", value: { decision: "no" }, after: 2h }
+expect: { result: not-ordered }

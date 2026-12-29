@@ -1,0 +1,11 @@
+id: what-is-needed-a3b0cd9332
+title: "what-is-needed: kind something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"what-is-needed\", at \"kind\". This is not one of the possible values: \"parking\", \"housing\", \"street-party\". kind: not one of the choices."
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:fba3720c8dda562418c44f1ff0c2df9dbb49ef77002c3f7455c159fd111ba6dc
+  test: sha256:adf10565a365123fb1f97c234362a9c7d5bfd3da645e2f4779e375407c1ac38f
+at: 2026-01-15T12:00:00Z
+input: { kind: something else }
+expect: { state: failed }

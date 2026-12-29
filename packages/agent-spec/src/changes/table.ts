@@ -5,7 +5,7 @@
 import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
-import { USUAL_GROUPS_AT_ONCE, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
+import { USUAL_GROUPS_AT_ONCE, USUAL_PLANS, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
 import { PICTURE_KIND } from '../schema/written-files.ts'
 import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
@@ -200,7 +200,7 @@ const rows = { limit: value(more(count)), behind: time(more(level((old) => (old 
 
 /** A folder, or a record that has files. */
 const FILE_PLACE = { covers: ['table', 'record'] }
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -230,6 +230,7 @@ const READ_CALL: Shape = {
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
+      ask_facts: { name: 'call', fields: { ask_facts: value(unclear), limit: rows.limit } },
       page: { name: 'call', fields: { page: value(unclear), about: value(unclear, optional), limit: rows.limit } },
       browse: { name: 'browser', fields: { browse: value(unclear), steps: value(gives(), optional) } },
       function: FUNCTION,
@@ -431,7 +432,8 @@ const TABLE: Shape = {
   name: 'table',
   fields: {
     fits: value(unclear, absent('one')),
-    rows: { as: 'things', by: 'id', shape: ROW, one: unclear, ordered: (table) => table.fits === 'first', moved: unclear },
+    order: value(unclear, optional),
+    rows: { as: 'things', by: 'id', shape: ROW, one: unclear, ordered: (table) => table.fits === 'first' || table.fits === 'list_by_row', moved: unclear },
     otherwise: value(unclear, { ...optional }),
   },
 }
@@ -508,6 +510,8 @@ const AGENT: Shape = {
     tools: { as: 'set', one: more(writes) },
     knows: { as: 'set', one: neutral, optional: true },
     skills: { as: 'set', one: neutral, optional: true },
+    // the order counts, so the list is one value
+    always_read: value(neutral, optional),
     prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)), propose: { as: 'group', optional: true, shape: { name: 'agent.memory.propose', fields: {
       kinds: { as: 'set', one: neutral },
@@ -669,6 +673,9 @@ const inner: Field = { as: 'steps' }
 /** One of the classes of a step `classify`. Its words are what the model decides by. */
 const CLASS: Shape = { name: 'class', what: 'class', fields: { id, title: value(), description: { as: 'text', risk: unclear }, examples: { as: 'set', one: unclear, optional: true } } }
 const scored = { budget: { as: 'group', shape: budget('step.budget') }, retry, timeout: time(more(duration), optional), on_failure } satisfies Shape['fields']
+/** What one worker of a plan may use up, and who looks at the plan first. */
+const WORKER: Shape = { name: 'step.worker', fields: { model: value(unclear, optional), max_model_calls: value(neutral, optional), timeout: time(neutral, optional), budget: { as: 'group', shape: budget('step.worker.budget'), risk: guards(), optional: true } } }
+const PLAN_APPROVAL: Shape = { name: 'step.approval', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
 const branch = (fields: Shape['fields']): Shape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
 const byWeight: RiskRule = (before, after, around) => {
   if (around.weight === 'none') return 'neutral'
@@ -750,6 +757,17 @@ export const STEP: Shape = {
         agent: value(unclear), with: with_,
         score: value(unclear, { covers: ['judges', 'rule', 'with', 'field'] }),
         good_from: value(unclear), at_once: value(), max: value(more(count)), without_gain: value(neutral, absent(USUAL_WITHOUT_GAIN)),
+        budget: scored.budget, timeout: scored.timeout, on_failure,
+      }),
+      plan: step({
+        agent: value(unclear),
+        goal: { as: 'text', risk: unclear },
+        with: with_,
+        // without a list the workers have all tools of the agent
+        tools: value(unclear, optional),
+        at_once: value(), max: value(more(count)), rounds: value(more(count), absent(USUAL_PLANS)),
+        worker: { as: 'group', shape: WORKER, optional: true },
+        approval: { as: 'group', shape: PLAN_APPROVAL, risk: guards(), optional: true },
         budget: scored.budget, timeout: scored.timeout, on_failure,
       }),
       // several runs share it, so another way to change it is another behaviour of the runs after this one
@@ -958,6 +976,8 @@ const EXPECT: Shape = {
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has', 'has_not'], like: likeKept, one: guards(), optional: true },
     judge: { as: 'set', one: guards(), optional: true },
     judges: { as: 'items', covers: ['judge', 'check', ...CHECK_FIELDS, 'of', 'known', 'good_from'], like: (item) => String(item.judge ?? own(item.check, 'kind')), one: guards(), optional: true },
+    // another person in the case, or another group, is another question, and nobody can say which one asks for more
+    alike: value(guards(), { ...optional, covers: ['person', 'compare', 'compare.id', 'compare.title', 'compare.groups', 'compare.groups.id', 'compare.groups.title', 'compare.groups.people', 'cases', 'cases.test', 'cases.person', 'output', 'most_difference'] }),
     other_changes: { as: 'items', covers: ['connection', 'place', 'reason'], like: (item) => `${item.connection} ${item.place}`, one: gives('neutral'), optional: true },
   },
 }

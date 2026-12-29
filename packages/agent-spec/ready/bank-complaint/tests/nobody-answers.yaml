@@ -1,0 +1,10 @@
+id: nobody-answers
+title: Nobody answers, and the case says so before the last day
+workflow: complaint
+input:
+  complaintId: B-507
+  arrived: 2026-11-02
+  text: You closed the branch in my village and I have to drive 30 kilometres now. I am not happy with that at all.
+answers:
+  - { step: ask-team, answer: none }
+expect: { result: open }

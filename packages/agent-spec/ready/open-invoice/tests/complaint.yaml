@@ -1,0 +1,15 @@
+id: complaint
+title: The vase came broken, and somebody calls
+workflow: reminder
+start: { ledgerly: { customers: [{ id: cus-4 }], invoices: [{ id: inv-3, customerId: cus-4, total: "75.00", status: open, description: Vase }] } }
+input:
+  lookId: inv-3-a
+  invoiceId: inv-3
+  today: 2026-11-28
+  due: 2026-11-02
+  sent: 1
+  language: English
+  messages: [{ day: 2026-10-20, text: The vase came in two pieces. I pay when I get a whole one. }]
+answers:
+  - { step: ask-call, by: "role:finance-team", value: { result: later, note: A new vase goes out today. They pay when it is there. }, after: 3h }
+expect: { result: spoken, output: ["not is_missing(${output.way}) and ${output.way} == 'call'"] }

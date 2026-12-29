@@ -1,0 +1,1 @@
+models: { main: { description: Reads the message of a customer and compares it with a list of payments. A small and fast model is enough. } }

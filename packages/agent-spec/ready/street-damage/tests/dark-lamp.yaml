@@ -1,0 +1,9 @@
+id: dark-lamp
+title: A dark lamp can wait
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-2
+  day: 2026-11-10
+  message: The lamp at the corner of Rosenweg and Ulmenweg has been dark for a week.
+expect: { result: planned, actions: [{ action: open-order, times: 1, with: { urgency: "3" } }] }

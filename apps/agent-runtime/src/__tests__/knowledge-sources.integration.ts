@@ -205,10 +205,10 @@ describe('a website', () => {
     expect(reasonOf(await add(base, { ...website, connection: 'nothing' }, {}, 'ada'))).toEqual([400, 'bad_sign_in'])
     const { id } = await good(add(base, website, {}, 'ada'), 201)
     expect(await read(base, id)).toMatchObject({ documents: 2, website: { connection: 'members' }, last: { state: 'done' } })
-    // whoever may choose the connection hears which bases stop being read when it goes
-    const basesWith = async (who: keyof typeof people) => (await good(as(who, 'GET', `${AREA}/connections/members/uses`))).bases
-    expect(await basesWith('ada')).toEqual([{ id: base, title: 'Help pages' }])
-    expect(await basesWith('olga')).toEqual([])
+    // whoever sees the connections hears which bases stop being read when it goes, and nobody else
+    const usesFor = (who: keyof typeof people) => as(who, 'GET', `${AREA}/connections/members/uses`)
+    for (const who of ['ada', 'olga'] as const) expect((await good(usesFor(who))).bases).toEqual([{ id: base, title: 'Help pages' }])
+    expect((await usesFor('sven')).status).toBe(403)
     const secret = btoa(`${FAKE_SITE_USER}:${FAKE_SITE_PASSWORD}`)
     const kept = await t.owner`select (select jsonb_agg(s) from knowledge_sources s)::text || (select jsonb_agg(p) from knowledge_source_pages p)::text || (select jsonb_agg(e) from area_events e)::text as all`
     for (const one of [secret, FAKE_SITE_PASSWORD]) {

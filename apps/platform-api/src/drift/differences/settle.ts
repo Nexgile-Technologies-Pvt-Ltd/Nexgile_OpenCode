@@ -34,6 +34,7 @@ import { differenceChangesKind, madeFor, reportOf, sayingOf, SUGGESTIONS_EACH, w
 import { actionsOf, RIGHT_FOR } from './rights.ts'
 import { agree } from './follow-text.ts'
 import { AFTER_DECIDED_MS, askToFollow, askToSettle, askToTell, askToWithdraw, DIFFERENCES_SETTLE_JOB, DIFFERENCES_WITHDRAW_JOB, MARKS_ATTEMPTS } from './queue.ts'
+import { withdrawContrary } from './contrary.ts'
 import { otherPlacesOf, rightPlaceOf } from './sides.ts'
 import { answerAgain, changed, endDifference, openAgain, SYSTEM, type Answer } from './states.ts'
 import { lockRows, placesOf, readRows, type DifferenceRow, type PlaceRow } from './store.ts'
@@ -364,7 +365,14 @@ export function registerDifferenceWork(registry: JobRegistry, envOf: () => Diffe
     samplePayload: { differenceId: sample, jobId: sample },
     maxAttempts: MARKS_ATTEMPTS,
     async handler({ differenceId, jobId }, ctx) {
-      if (!ctx.orgId || typeof differenceId !== 'string' || !UUID.test(differenceId) || typeof jobId !== 'string' || !UUID.test(jobId)) return
+      if (!ctx.orgId || typeof differenceId !== 'string' || !UUID.test(differenceId)) return
+      if (jobId === undefined) {
+        const env = envOf()
+        const gone = await withdrawContrary(env, ctx.orgId, differenceId)
+        if (gone > 0) env.logger.info('What agents suggested against an answer was taken back', { event: 'drift.differences.withdrawn', org_id: ctx.orgId, difference_id: differenceId, contrary: true, withdrawn: gone })
+        return
+      }
+      if (typeof jobId !== 'string' || !UUID.test(jobId)) return
       await withdrawChanges(envOf(), ctx.orgId, { differenceId, jobId })
     },
   })

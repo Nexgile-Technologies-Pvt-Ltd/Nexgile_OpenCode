@@ -67,8 +67,9 @@ Lines that only moved are the same lines. A run that was stopped leaves nothing 
 and the next run goes on with the rules that are left, and with the words that were written already.
 
 A rule is **left out**, and the run says why, when no line of code is named for it, when the person who started the run may not open its
-repository, when [`.nexgileignore`](design-documents.md#code-coverage) keeps its file from agents, or when somebody changed its words
-while an agent read them.
+repository, when [`.nexgileignore`](design-documents.md#code-coverage) keeps its file from agents, when somebody changed its words
+while an agent read them, or when a person decided in a [difference](drift-checks.md#what-follows-from-an-answer) that the code is wrong
+about it. Such a rule keeps its words, and nobody reads it again before its code is another.
 
 ## What it costs
 

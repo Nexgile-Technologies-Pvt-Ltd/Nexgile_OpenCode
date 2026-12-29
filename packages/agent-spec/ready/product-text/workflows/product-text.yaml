@@ -1,0 +1,189 @@
+id: product-text
+title: Write a text for a product
+time_zone: Europe/Berlin
+case:
+  key: ${input.textId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-shop, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    textId: { type: string, minLength: 1, maxLength: 80, title: Number of the order for this text }
+    product: { type: string, minLength: 1, maxLength: 200, title: Product }
+    facts:
+      type: array
+      title: The facts
+      minItems: 1
+      maxItems: 60
+      items:
+        type: object
+        properties:
+          name: { type: string, minLength: 1, maxLength: 100, title: Name }
+          value: { type: string, minLength: 1, maxLength: 500, title: What it is }
+        required: [name, value]
+    for: { type: string, maxLength: 300, title: For whom it is }
+    language: { type: string, minLength: 1, maxLength: 40, title: Language of the text }
+  required: [textId, product, facts, for, language]
+steps:
+  - id: write
+    title: Write the text
+    kind: agent
+    agent: text-writer
+    with: { product: "${input.product}", facts: "${input.facts}", for: "${input.for}", language: "${input.language}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: compare
+    title: Does it say what the facts say?
+    kind: agent
+    agent: text-checker
+    with: { facts: "${input.facts}", text: "${steps.write.output.text}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: found
+    title: What was found
+    kind: rule
+    rule: in-words
+    with: { not_in_facts: "${steps.compare.output.not_in_facts}", against_facts: "${steps.compare.output.against_facts}" }
+  - id: right
+    title: Is the text right?
+    kind: rule
+    rule: text-is-right
+    with:
+      text: ${steps.write.output.text}
+      not_in_facts: ${steps.found.output.not_in_facts}
+      against_facts: ${steps.found.output.against_facts}
+  - id: first-try
+    title: Is it right the first time?
+    kind: choose
+    branches:
+      - id: good
+        title: It is right
+        when: ${steps.right.output.right}
+        steps:
+          - id: ask-reader
+            title: Read the text
+            kind: ask
+            to: role:shop-team
+            question: May this text for ${input.product} go into the shop? ${steps.write.output.text}
+            form:
+              - id: decision
+                label: May it go into the shop?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: Yes as it is }
+                  - { value: own, label: Yes with my changes }
+                  - { value: "no", label: "No" }
+              - { id: text, label: The text with your changes, kind: text, max_length: 3000 }
+            deadline: 1d
+            stand_in: role:shop-lead
+            give_up: 3d
+            on_failure:
+              steps:
+                - id: ask-reader-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has read the text for ${input.product}. It is not in the shop.
+              then: stop
+          - id: said
+            title: What the reader said
+            kind: choose
+            branches:
+              - id: refused
+                title: "No"
+                when: ${steps.ask-reader.output.decision} == 'no'
+                steps:
+                  - { id: refused, title: The text is not used, kind: end, result: refused, message: "The text for ${input.product} is not used." }
+              - id: changed
+                title: With changes
+                when: ${steps.ask-reader.output.decision} == 'own' and not is_missing(${steps.ask-reader.output.text})
+                steps:
+                  - { id: own-text, title: The text is ready, kind: end, result: ready, message: "${steps.ask-reader.output.text}" }
+            otherwise:
+              title: As it is
+              steps:
+                - { id: ready-first, title: The text is ready, kind: end, result: ready, message: "${steps.write.output.text}" }
+    otherwise: { steps: [] }
+  - id: again
+    title: Write it again
+    kind: agent
+    agent: text-writer
+    with:
+      product: ${input.product}
+      facts: ${input.facts}
+      for: ${input.for}
+      language: ${input.language}
+      last_text: ${steps.write.output.text}
+      wrong: ${steps.right.output.wrong}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: compare-again
+    title: Does it say what the facts say now?
+    kind: agent
+    agent: text-checker
+    with: { facts: "${input.facts}", text: "${steps.again.output.text}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: found-again
+    title: What was found
+    kind: rule
+    rule: in-words
+    with: { not_in_facts: "${steps.compare-again.output.not_in_facts}", against_facts: "${steps.compare-again.output.against_facts}" }
+  - id: right-again
+    title: Is the text right now?
+    kind: rule
+    rule: text-is-right
+    with:
+      text: ${steps.again.output.text}
+      not_in_facts: ${steps.found-again.output.not_in_facts}
+      against_facts: ${steps.found-again.output.against_facts}
+  - id: ask-second
+    title: Read the second text
+    kind: ask
+    to: role:shop-team
+    question: "May this text for ${input.product} go into the shop? What is still wrong with it, as far as we see: ${steps.right-again.output.wrong} The text: ${steps.again.output.text}"
+    form:
+      - id: decision
+        label: May it go into the shop?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: Yes as it is }
+          - { value: own, label: Yes with my changes }
+          - { value: "no", label: "No" }
+      - { id: text, label: The text with your changes, kind: text, max_length: 3000 }
+    deadline: 1d
+    stand_in: role:shop-lead
+    give_up: 3d
+    on_failure:
+      steps:
+        - id: ask-second-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has read the text for ${input.product}. It is not in the shop.
+      then: stop
+  - id: said-second
+    title: What the reader said about the second text
+    kind: choose
+    branches:
+      - id: refused-again
+        title: "No"
+        when: ${steps.ask-second.output.decision} == 'no'
+        steps:
+          - { id: refused-second, title: The text is not used, kind: end, result: refused, message: "The text for ${input.product} is not used." }
+      - id: changed-again
+        title: With changes
+        when: ${steps.ask-second.output.decision} == 'own' and not is_missing(${steps.ask-second.output.text})
+        steps:
+          - { id: own-second, title: The text is ready, kind: end, result: ready, message: "${steps.ask-second.output.text}" }
+    otherwise:
+      title: As it is
+      steps:
+        - { id: ready-second, title: The text is ready, kind: end, result: ready, message: "${steps.again.output.text}" }
+output:
+  right_at_once: ${steps.right.output.right}
+  wrong: ${steps.right.output.wrong}
+  missing: ${steps.write.output.missing}
+deadline: 7d
+budget:
+  money: { amount: "0.30", currency: EUR }

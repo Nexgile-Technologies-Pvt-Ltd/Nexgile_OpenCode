@@ -106,7 +106,7 @@ async function planOf(tx: OrgTx, release: ReleaseRow, sent: SentRow | null): Pro
 }
 
 function refusalOf(release: ReleaseRow, obstacles: readonly StudioTrialObstacle[], trial: TrialRow | null, left: number): StudioTrialSendRefusal | null {
-  if (release.state !== 'published') return 'not_signed'
+  if (release.state !== 'published' && release.state !== 'replaced') return 'not_signed'
   if (obstacles.length > 0) return 'cannot'
   if (!trial) return left > 0 ? null : 'none_left'
   if (trial.state === 'ending') return 'ending'

@@ -99,7 +99,7 @@ export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.wo
           async (tx) => {
             const key = await projectKeyOf(tx, params.projectId)
             if (!key) throw new ApiError('not_found')
-            const { tz: _tz, columns: _columns, ...filters } = query
+            const { tz: _tz, columns: _columns, separator: _separator, ...filters } = query
             const made = await timed(ctx, params.projectId, filters, () => exportWorkItems(tx, scope, query, { onLimit: () => c.onLimit?.('rows_per_export') }))
             await c.audit.record(
               {

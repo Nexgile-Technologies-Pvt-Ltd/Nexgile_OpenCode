@@ -613,7 +613,7 @@ test.describe('the map of a system', () => {
     await test.step('one box: as large as it is, and nothing else', async () => {
       const one = await designs(team, overview(['name: Shop', 'kind: service']), { key: 'ONE', name: 'One box' })
       await openShown(page, team, one.url(), map(page))
-      expect(await drawn(page)).toEqual({ boxes: [{ id: 'name:shop', name: 'Shop', line: '', state: m('state.notChecked'), mark: '' }], arrows: [] })
+      expect(await drawn(page)).toEqual({ boxes: [{ id: 'name:shop', name: 'Shop', line: m('kind.service'), state: m('state.notChecked'), mark: '' }], arrows: [] })
       expect(await zoom(page)).toBe(100)
       await expectSound(page)
       await named(page, 'Shop').click()
@@ -742,6 +742,55 @@ test.describe('the map of a system', () => {
       await steady(() => asked.boundingBox(), 1_000)
       await expect(asked).toBeInViewport({ ratio: 1 })
     })
+  })
+
+  test('a system on a mainframe, from its code: what each job is for, every file one press away, and a part without words says so', async ({ page, browser, specsTeam, fakeGithub }) => {
+    test.setTimeout(240_000)
+    const team = await specsTeam(browser, TEAM)
+    const [repository] = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories
+    const cobol = (id: string, words: string) => `       IDENTIFICATION DIVISION.\n       PROGRAM-ID. ${id}.\n${words}       PROCEDURE DIVISION.\n           EXEC SQL SELECT 1 END-EXEC.\n           STOP RUN.\n`
+    await fakeGithub.pushCommit(repository!.fullName, {
+      'jcl/CLMEOD01.jcl': "//CLMEOD01 JOB (ACME),'X',CLASS=A\n//S1 EXEC PGM=CLMB010\n",
+      'cobol/CLMB010.cbl': cobol('CLMB010', '      * FUNCTION: PAYS THE CLAIMS OF THE DAY\n'),
+      'cobol/CLMY900.cbl': cobol('CLMY900', '      * CLMY900 - CLOSES THE YEAR\n'),
+    }, 'The jobs of the claims')
+    const system = await designs(team, overview(['name: Letters', 'kind: job']), { key: 'MFR', name: 'Claims on the mainframe' })
+    await clientOf(team).call('specs.repositories.connect', { params: system.at, body: { gitRepositoryId: repository!.id } })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, system.url(), map(page))
+    // the kind stands where nobody wrote a word yet, once
+    await expect(named(page, 'Letters').locator('.map-line')).toHaveText([m('kind.job')])
+    await named(page, 'Letters').click()
+    await expect(sheet(page).locator('[data-box-no-line]')).toHaveText(m('box.noLine'))
+    await expect(sheet(page).locator('[data-box-change-words]')).toHaveText(m('box.sayLine'))
+    await sheet(page).locator('[data-box-change-words]').click()
+    await field(page, 'line').fill('Prints the letters')
+    await send(page).click()
+    await expect(sheet(page).locator('[data-box-line]')).toHaveText('Prints the letters')
+    await expect(sheet(page).locator('[data-box-no-line]')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    await page.locator('[data-map-update]').click()
+    await expect(page.locator('[data-map-code-line="suggested"]')).toBeVisible({ timeout: 60_000 })
+    const document = Object.values(system.ids)[0]!
+    const { items } = await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId: document }, query: { status: 'pending' } })
+    for (const { id } of items) await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: id } })
+    await reloadShown(page, team, named(page, 'CLMY900'))
+    const lineOf = (name: string) => named(page, name).locator('.map-line').allTextContents().then((lines) => lines.join(' ').replace(/\s+/g, ' ').trim())
+    await expect.poll(() => lineOf('CLMEOD01')).toBe('Runs CLMB010 (pays the claims of the day)')
+    expect([await lineOf('CLMY900'), await lineOf('Db2')]).toEqual(['Closes the year. Nothing in the repository starts it', 'Database on the mainframe'])
+
+    // a file that only a block of the overview names, with the mouse and from a page of a reader
+    for (const one of [page, team.people[VICTOR]!.page]) {
+      if (one !== page) await openShown(one, team, system.url(), named(one, 'CLMEOD01'))
+      await named(one, 'CLMEOD01').click()
+      await show(one, 'code').click()
+      const files = sheet(one).locator('[data-box-place-open]')
+      await expect(files).toHaveText(['jcl/CLMEOD01.jcl', 'cobol/CLMB010.cbl'])
+      expect(await files.evaluateAll((links) => links.map((a) => new URL((a as HTMLAnchorElement).href).pathname))).toEqual(['jcl/CLMEOD01.jcl', 'cobol/CLMB010.cbl'].map((path) => `/${repository!.fullName}/blob/main/${path}`))
+      await expect(files.first()).toHaveAttribute('target', '_blank')
+      await expectNoSeriousViolations(one, { include: '[data-box-sheet]' })
+    }
   })
 
   test('answers of three seconds: something is there meanwhile, and two presses do it once; answers that fail can be asked again', async ({ page, browser, specsTeam, fakeGithub }) => {

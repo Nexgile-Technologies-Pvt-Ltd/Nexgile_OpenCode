@@ -175,10 +175,11 @@ function Others({ place, unknown }: { place: Pick<InboxPlace, 'area'>; unknown: 
   const { t } = useTexts()
   const changes = useAnswer('tools.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
   const sources = useAnswer('sources.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
+  const answers = useAnswer('sources.list_not_right', { params: { area: place.area.id } }).data?.entries.filter(({ mayEnd }) => mayEnd).length ?? 0
   const documents = useAnswer('pages.list', { params: { area: place.area.id } }).data?.pages.filter(needsOwner).length ?? 0
   // an entry with two changed sources stands there twice, and is one page for its owner
   const entries = new Set(sources.map(({ package: name, entry }) => `${name}/${entry.kind}/${entry.id}`)).size
-  if (unknown + changes.length + entries + documents === 0) return null
+  if (unknown + changes.length + entries + answers + documents === 0) return null
   return (
     <ul className="mb-4 space-y-2">
       {unknown > 0 && (
@@ -204,6 +205,15 @@ function Others({ place, unknown }: { place: Pick<InboxPlace, 'area'>; unknown: 
           <Notice>
             <Link to={areaPath(place.area.id, 'sources')} className="font-medium underline underline-offset-2">
               {t('inbox.list.sources', { count: entries })}
+            </Link>
+          </Notice>
+        </li>
+      )}
+      {answers > 0 && (
+        <li>
+          <Notice>
+            <Link to={areaPath(place.area.id, 'sources')} className="font-medium underline underline-offset-2">
+              {t('inbox.list.notRight', { count: answers })}
             </Link>
           </Notice>
         </li>

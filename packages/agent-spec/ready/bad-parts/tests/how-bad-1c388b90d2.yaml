@@ -1,0 +1,16 @@
+id: how-bad-1c388b90d2
+title: "how-bad: could_hurt false, line_stands false, bad 1, looked_at 52"
+description: "No row fits, so the output for all other cases is given. bad: one step above 0."
+rule: how-bad
+made_from:
+  entry: rule:how-bad
+  digest: sha256:b71294e6d4356a6469e065942e20cdc9294855b8a85e4fc267e400e6fa139359
+  test: sha256:af8d75912deeb046a409dc1030797b6b8fcdac9e02b42fb3804c4922a7d16f42
+at: 2026-01-15T12:00:00Z
+input: { could_hurt: false, line_stands: false, bad: 1, looked_at: 52 }
+expect:
+  state: done
+  output:
+    - ${output.level} == 'normal'
+    - ${output.until} == 'within 72 hours'
+    - ${output.why} == 'It is not urgent.'

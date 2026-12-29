@@ -1,15 +1,18 @@
 /**
  * Entries of the business map whose source is not as it was: a column is gone, a description is another one, the last day comes or is over
- * (docs/agents/map-watch.md). Its owner reads what has changed, and says that the entry is still right.
+ * (docs/agents/map-watch.md). Its owner reads what has changed, and says that the entry is still right. And entries about which people said that an
+ * answer was not right (docs/agents/questions.md, "Was that right?").
  */
 import { namesOf } from '@nexgile/agent-runtime/people'
-import { getPersonInArea, listFindings, listSourceLooks, type AreaTx, type FindingRow } from '@nexgile/agent-runtime/store'
+import { sawNotRight } from '@nexgile/agent-runtime/quality'
+import { getPersonInArea, listFindings, listNotRight, listRuns, listSourceLooks, type AreaTx, type FindingRow } from '@nexgile/agent-runtime/store'
 import { confirmEntry, reasonOfFinding } from '@nexgile/agent-runtime/watch'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Id, Time } from '../http/fields.ts'
+import { GivenTime, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { runsOf } from '../runs/may-see.ts'
 import { personOf } from './people.ts'
 
 /** A new version of a business system changes hundreds of entries at once. */
@@ -36,6 +39,17 @@ const Changed = z.object({
   until: Time.nullable(),
   /** Whether the caller is the owner, and there is something to confirm. */
   mayConfirm: z.boolean(),
+})
+const Times = z.int().min(0)
+const NotRight = Changed.pick({ package: true, entry: true, title: true, owner: true }).extend({
+  /** How many answers, by what was wrong about them: the number itself, the time that it is about, or which rows count. */
+  times: z.object({ number: Times, time: Times, rows: Times }),
+  firstAt: Time,
+  lastAt: Time,
+  /** The newest of the runs that gave them, as far as the caller may see them. */
+  runs: z.array(z.string()),
+  /** The caller answers for this entry. */
+  mayEnd: z.boolean(),
 })
 const User = z.object({ id: z.string(), title: z.string() })
 
@@ -142,6 +156,42 @@ export const sourceRoutes = [
       if (did === 'changed_again') throw new HttpError('conflict', 'The source has changed again. Read what is different now first.')
       if (did === 'needs_version') throw new HttpError('conflict', 'Nobody can confirm a last day. Only a new version of the package can name a later one.')
       runtime.log.info('entry_confirmed', { area, package: name, entry: `${kind}/${entry}`, by: personId })
+    },
+  }),
+  route({
+    id: 'sources.list_not_right',
+    method: 'GET',
+    path: '/api/v1/areas/:area/answers-not-right',
+    who: { kind: 'any_role' },
+    summary: `The numbers and tables of the business map with answers that somebody found wrong, as long as their owner has not looked at it: those of the caller first, then the newest, ${MOST} at most. No question and no value stands here.`,
+    answer: z.object({ entries: z.array(NotRight), more: z.boolean() }),
+    handle: ({ runtime, area, caller }) =>
+      runtime.store.inArea(area, async (tx) => {
+        const names = await namesNow(tx, caller)
+        const all = await listNotRight(tx, { ownersFirst: names, limit: MOST + 1 })
+        const shown = all.slice(0, MOST)
+        const ids = [...new Set(shown.flatMap(({ runs }) => runs))]
+        const seen = new Set(ids.length === 0 ? [] : (await listRuns(tx, { ids, limit: ids.length, ...runsOf(caller, area) })).map(({ id }) => id))
+        return {
+          entries: shown.map(({ package: name, entry, title, owner, times, firstAt, lastAt, runs }) => ({ package: name, entry: entryOf(entry), title, owner, times, firstAt, lastAt, runs: runs.filter((run) => seen.has(run)), mayEnd: names.includes(owner) })),
+          more: all.length > MOST,
+        }
+      }, 'sources.list_not_right'),
+  }),
+  route({
+    id: 'sources.end_not_right',
+    method: 'POST',
+    path: '/api/v1/areas/:area/answers-not-right/:package/:kind/:entry/seen',
+    who: { kind: 'any_role', people: true },
+    summary: 'The owner of the entry has looked at the answers that somebody found wrong. What people say later comes to the list again. The record of the area names the person.',
+    params,
+    body: z.strictObject({ /** `lastAt` of what the person has read: what came after it stays. */ upTo: GivenTime }),
+    answer: null,
+    async handle({ runtime, area, params: { package: name, kind, entry }, body: { upTo }, caller }) {
+      const { id: personId } = personOf(caller)
+      const did = await sawNotRight(runtime, area, { package: name, entry: `${kind}/${entry}`, upTo, personId })
+      if (did === 'not_there') throw new HttpError('not_found', 'Nothing about this entry waits for you any more. Read the list again.')
+      if (did === 'not_owner') throw new HttpError('forbidden', 'Only the owner of this entry can say that they have looked at it.')
     },
   }),
 ]

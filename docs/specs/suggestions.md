@@ -202,7 +202,9 @@ Two routes of the chat (EDT-1; its owner only, like the chat) do the work:
 - `POST /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide` with `{ "decision": "accept" }` or `"reject"`, and
   optionally `documentIds`, decides the chat's pending suggestions document by document, with the same rules as the
   panel's **Accept all**: Editors and above, all or nothing in each document, and a suggestion someone else typed in after
-  the agent proposed it is left pending and reported as changed. Each document answers on its own: decided, refused
+  the agent proposed it is left pending and reported as changed. With `until` (a time) only the suggestions made up to
+  then are decided: the box sends the time of its question, so that what the agent writes while you read the question
+  waits for its own answer. Each document answers on its own: decided, refused
   (your role cannot decide there, the document is approved, or it is gone) or failed (try again; nothing changed in it).
 
 A document's link from the chat opens it with the Suggestions panel showing only that chat's suggestions

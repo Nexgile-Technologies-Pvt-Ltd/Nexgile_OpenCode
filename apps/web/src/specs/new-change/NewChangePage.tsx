@@ -40,10 +40,11 @@ import { pathNames } from '../contents/model'
 import { useContents } from '../contents/useContents'
 import { BesideWord } from '../help/PlaceEmpty'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { UnsentFiles } from '../knowledge/AddedFiles'
 import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
-import { startChangePath, specPath } from '../paths'
+import { knowledgeFilePath, startChangePath, specPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { useManagerNames } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -443,12 +444,13 @@ function NewChange({ org, project, client }: OfProject) {
         {files.files.length > 0 && (
           <>
             <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.newChange.files.list')}>
-              {files.files.map((file) => <Chip key={file.id} file={file} onRemove={() => files.remove(file.id)} />)}
+              {files.files.map((file) => <Chip key={file.id} file={file} href={knowledgeFilePath(org.slug, project.key, file.id)} onRemove={() => files.remove(file.id)} />)}
             </ul>
             <p className="px-1 text-label-sm text-secondary">{t('specs.newChange.files.where')}</p>
           </>
         )}
         {files.problems.map((one) => <SpecsProblemNotice key={`${one.key}:${String(one.values?.name ?? '')}`} problem={one} />)}
+        <UnsentFiles unsent={files.unsent} />
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           {hasFiles && !noAgent
             ? (
@@ -489,13 +491,15 @@ async function isAttached(store: ChatStore, file: File, context: typeof PAGE): P
   })
 }
 
-function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
+/** `href`: the file in the Knowledge, which says why it could not be read and what helps. */
+function Chip({ file, href, onRemove }: { file: ChangeFile; href: string; onRemove(): void }) {
   const { t } = useTranslation()
   const isBad = file.state === 'unreadable' || file.state === 'gone'
   return (
     <li className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-label-sm ${isBad ? 'border-destructive' : 'border-border bg-foreground/[0.04]'}`} data-change-file={file.state}>
       <span className="min-w-0 max-w-56 truncate font-medium" dir="auto" title={file.name}>{file.name}</span>
       <span className={isBad ? 'text-destructive' : 'text-secondary'}>{t(FILE_STATE[file.state])}</span>
+      {file.state === 'unreadable' && <ShellLink href={href} aria-label={t('specs.newChange.files.whyOf', { name: file.name })} className="shrink-0 font-medium text-accent underline underline-offset-2" data-change-file-why="">{t('specs.newChange.files.why')}</ShellLink>}
       <button type="button" onClick={onRemove} aria-label={t('specs.newChange.files.remove', { name: file.name })} className="grid size-6 shrink-0 place-items-center rounded text-secondary hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11">
         <X aria-hidden="true" className="size-3.5" />
       </button>

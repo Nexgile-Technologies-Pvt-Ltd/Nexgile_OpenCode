@@ -72,6 +72,7 @@ describe('the key field', () => {
     expect(normaliseKeyInput('ne x')).toBe('NEX')
     expect(normaliseKeyInput('abcdefghij')).toBe('ABCDEF')
     expect(normaliseKeyInput(' nc ')).toBe('NC')
+    expect(normaliseKeyInput('ＫＡＳ２')).toBe('KAS2')
   })
 
   test('keyFault: required, invalid, or fine', () => {

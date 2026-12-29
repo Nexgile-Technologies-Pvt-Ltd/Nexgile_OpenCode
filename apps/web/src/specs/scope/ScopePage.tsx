@@ -212,7 +212,7 @@ function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting }
   const slugs = new Map(board.specs.map((s) => [s.id, s.slug]))
   const hrefOf = ({ requirement: r }: ScopeCard) => placeHref(specPath(org.slug, project.key, slugs.get(r.specId) ?? '', 'requirements'), r.anchor)
   const byKey = (key: string) => board.requirements.find((r) => r.key === key)
-  const nameOf = (key: string) => names.get(key)?.name ?? ''
+  const nameOf = (key: string) => names.get(key)?.full ?? ''
 
   /** The board in the answer of a change: newer than every read that began before it. */
   const answered = (next: ScopeBoard) => {

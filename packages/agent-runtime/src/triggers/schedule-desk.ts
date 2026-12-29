@@ -13,7 +13,7 @@ import {
 import { titleOf } from './list.ts'
 import { areaPartOf, type CatchUp, followArea, isOwn, limitOf, scheduleOf, whyNotByClock } from './rows.ts'
 import { lastTime, nextTime, type Schedule, timesUntil } from './schedule.ts'
-import { lookAtSchedule, type ScheduleLook } from './schedule-look.ts'
+import { lookAtSchedule, type ScheduleLook, type StartWrong, wrongAt } from './schedule-look.ts'
 import type { Starts } from './starts.ts'
 import type { StartResult } from './types.ts'
 
@@ -61,6 +61,8 @@ export interface ScheduleToSee {
   nextAt: Date | null
   /** The times that have come since it was paused or stopped, and the last of them. */
   missed: { times: number; last: Date } | null
+  /** Why its next time would begin nothing, whatever its state is. Null: nothing is wrong, or it is gone. */
+  wrong: StartWrong | null
   /** What became of its last time. */
   last: ScheduleStartToSee | null
   /** When it last started a run, also before its history was kept. */
@@ -238,5 +240,6 @@ function toSee(row: TriggerRow, active: ActivePackage | undefined, isStopped: bo
     at: typeof cron === 'string' ? [cron] : [...cron], timeZone, leaveOut: leaveOut ?? null, catchUp, whileRunning: own?.whileRunning ?? 'start', atOnce: limitOf(row).atOnce,
     state: row.goneAt ? 'gone' : row.pausedAt ? 'paused' : isStopped ? 'stopped' : 'on', pausedAt: row.pausedAt, pausedBy: row.pausedBy, nextAt: row.pausedAt || row.goneAt ? null : row.nextAt,
     missed: isBehind ? { times: timesUntil(schedule, row.nextAt!, now, 1).all, last: lastTime(schedule, row.nextAt!, now) } : null, last, lastAt: row.lastAt,
+    wrong: pkg && !row.goneAt ? wrongAt(pkg, row, row.nextAt && row.nextAt > now ? row.nextAt : now) : null,
   }
 }

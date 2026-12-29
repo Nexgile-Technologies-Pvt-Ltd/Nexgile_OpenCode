@@ -43,7 +43,7 @@ describe('infra/agent-runtime/browser', () => {
   })
 
   test('only its own program, that of the box and the notices go into the build', () => {
-    expect(dockerfile.match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY infra/agent-runtime/browser/drive.ts', 'COPY infra/agent-runtime/box/inside.py', 'COPY LICENSE NOTICE TRADEMARK.md', 'COPY infra/agent-runtime/browser/notices.mjs'])
+    expect(dockerfile.match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY infra/agent-runtime/browser/drive.ts infra/agent-runtime/browser/computer.ts infra/agent-runtime/browser/page.ts', 'COPY infra/agent-runtime/box/inside.py', 'COPY LICENSE NOTICE TRADEMARK.md', 'COPY infra/agent-runtime/browser/notices.mjs'])
   })
 
   test.skipIf(!ENABLED)('the built image gives nobody the rights of another user', () => {

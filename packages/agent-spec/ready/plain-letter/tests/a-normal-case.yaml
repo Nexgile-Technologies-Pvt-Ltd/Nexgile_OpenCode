@@ -1,0 +1,10 @@
+id: a-normal-case
+title: A tablet for the blood pressure, and the doctor says yes
+workflow: explain
+input:
+  letterId: p-1001
+  language: en
+  letter: Dear colleague, arterial hypertension, mean 158/96 mmHg. We start ramipril 5 mg once daily in the morning. Control of potassium and creatinine in 14 days. Kind regards
+answers:
+  - { step: ask-doctor, by: "role:doctor", value: { decision: "yes" }, after: 2h }
+expect: { result: sent, output: ["contains(${output.text}, '5 mg')", "contains(${output.text}, '14 days')"] }

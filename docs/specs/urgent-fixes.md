@@ -126,6 +126,7 @@ Admins and Owners.
 quarter, open and withdrawn ones too: what was fixed, by whom and when, its pull request and when it was merged, who owed
 the spec until when, and when, by whom and with which test it was closed. Everyone who can see the project can save it.
 The app offers the last eight quarters; the address takes any (`?quarter=2027-Q1`). One file holds at most 5,000 rows.
+Its columns stand apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet).
 
 The organisation's [audit log](../cloud/audit-log.md) has every step (`specs.urgent_fix.*`) with ids, dates and numbers,
 never the text, a reason or a note.

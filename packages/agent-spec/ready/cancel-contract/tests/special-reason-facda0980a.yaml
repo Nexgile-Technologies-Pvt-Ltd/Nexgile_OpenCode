@@ -1,0 +1,13 @@
+id: special-reason-facda0980a
+title: "special-reason: reason damage, shown true"
+description: The row "damage" decides.
+rule: special-reason
+made_from:
+  entry: rule:special-reason
+  digest: sha256:0804e1d587040b6f48082d985c43166cacba750c18acaa4e4b6e340997758db6
+  test: sha256:8b2c838efa82cbe156bb614384860b6bd15bbe9a2d342461194c6f0b36dec32b
+at: 2026-01-15T12:00:00Z
+input: { reason: damage, shown: true }
+expect:
+  state: done
+  output: ["${output.special} == true", "${output.why} == 'We decided about a damage.'"]

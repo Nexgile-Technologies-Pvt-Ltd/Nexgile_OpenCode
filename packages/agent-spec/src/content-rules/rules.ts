@@ -32,12 +32,14 @@ export const OrganizationModelsSchema = z
   })
   .refine(({ names, labels }) => names !== undefined || labels !== undefined, 'needs "names" or "labels"')
 
+/** The parts of the rules, for whoever puts something beside them. */
+export const ORGANIZATION_RULES_FIELDS = {
+  content: OrganizationContentSchema.optional(),
+  checks: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id or the kind of a server: small letters, digits and "-", at most 63'), OrganizationCheckSchema).refine((checks) => Object.keys(checks).length <= CHECKS_MOST, `has more than ${CHECKS_MOST}`).optional(),
+  models: OrganizationModelsSchema.optional(),
+}
 export const OrganizationRulesSchema = z
-  .strictObject({
-    content: OrganizationContentSchema.optional(),
-    checks: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not the id or the kind of a server: small letters, digits and "-", at most 63'), OrganizationCheckSchema).refine((checks) => Object.keys(checks).length <= CHECKS_MOST, `has more than ${CHECKS_MOST}`).optional(),
-    models: OrganizationModelsSchema.optional(),
-  })
+  .strictObject(ORGANIZATION_RULES_FIELDS)
   .refine((rules) => JSON.stringify(rules).length <= RULES_MOST, `has more than ${RULES_MOST.toLocaleString('en')} characters`)
 /** As people write them, with everything left out that they did not say. */
 export type OrganizationRules = z.input<typeof OrganizationRulesSchema>

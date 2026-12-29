@@ -1,0 +1,15 @@
+id: line-fits-72dec29421
+title: "line-fits: known true, price 50.00, most -1, times 11, on_day 11, sum 50.00"
+description: "The row \"too-often\" decides. most: one step below 0."
+rule: line-fits
+made_from:
+  entry: rule:line-fits
+  digest: sha256:7d46469b6dcabef5800996e61f59acc24f8c3fb2c3ecec21e2f06494c7789e7e
+  test: sha256:92b5c54404165f3bd0757e4d5fde330e1bd3a519564e9f314ebfa8ece6bc9a68
+at: 2026-01-15T12:00:00Z
+input: { known: true, price: "50.00", most: -1, times: 11, on_day: 11, sum: "50.00" }
+expect:
+  state: done
+  output:
+    - ${output.fits} == false
+    - ${output.why} == 'It stands there 11 times on this day, and the list allows -1'

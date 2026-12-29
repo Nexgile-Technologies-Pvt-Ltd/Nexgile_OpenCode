@@ -5,14 +5,14 @@
  * the shortcut. The editor's target carries the selected passage (not one over 2,000 characters) and, when the
  * question is sent, the heading at the caret. The drawer as drawn: its title, close button, chip and the editor tab.
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { Editor } from '@tiptap/core'
 import { AGENT_CHAT_CONTEXT_PAGES } from '@nexgile/platform-client'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { en, render, textOf } from '../../../__tests__/fixtures'
-import { AgentDrawerHost, AgentDrawerTab, AGENT_DRAWER_ID } from '../AgentDrawer'
+import { AgentDrawerHost, AgentDrawerTab, AGENT_DRAWER_ID, askAgentCode } from '../AgentDrawer'
 import {
   agentDrawerSnapshot,
   agentPageLeft,
@@ -589,6 +589,8 @@ const client = {
 } as unknown as ChatClient
 
 describe('the drawer as drawn', () => {
+  beforeAll(() => askAgentCode.load())
+
   test('nothing without a project or while closed', () => {
     expect(render(createElement(AgentDrawerHost, { client }))).toBe('')
     setAgentProject(project, itemsPage)

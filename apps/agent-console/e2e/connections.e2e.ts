@@ -64,7 +64,10 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await expect(search).toBeFocused()
   await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await page.getByRole('button', { name: 'Finance and people' }).click()
-  await expect(cards(page)).toHaveCount(0)
+  const inFinance = SUMMARIES.filter(({ group }) => group === 'finance')
+  expect(inFinance.length).toBeLessThan(SUMMARIES.length)
+  await expect(cards(page)).toHaveCount(inFinance.length)
+  for (const { name } of inFinance) await expect(card(page, name)).toBeVisible()
   await expect(page).toHaveURL(/group=finance/)
   await page.reload()
   await expect(page.getByRole('button', { name: 'Finance and people' })).toHaveAttribute('aria-pressed', 'true')
@@ -337,6 +340,28 @@ test('Microsoft 365: a person signs in and works in a shared mailbox too, and a 
   // to this right a person cannot agree alone
   await expect(row(page, 'Find a room')).toContainText('Place.Read.All an administrator agrees over there')
   await looksRight(page)
+})
+
+test('Microsoft 365: every action and the start in full on a small phone, with an example, and nothing is cut in either language', async ({ page, context, bench }) => {
+  test.setTimeout(180_000)
+  const { actions, starts } = SUMMARIES.find(({ id }) => id === 'microsoft-365')!
+  const all = [...actions.map(({ id, title }) => ({ rest: `action=${id}`, title })), ...starts.map(({ id, title }) => ({ rest: `start=${id}`, title }))]
+  expect(all.length).toBeGreaterThan(40)
+  await asAdministrator(bench, context, 'chandlery')
+  await page.setViewportSize({ width: 320, height: 700 })
+  for (const language of ['en', 'de'] as const) {
+    await open(page, bench, 'chandlery', '/ready/microsoft-365')
+    if (language === 'de') await german(page)
+    for (const { rest, title } of all) {
+      await main(page).locator(`a[href$="${rest}"]`).click()
+      const chosen = main(page).getByRole('region', { name: title[language], exact: true })
+      await expect(chosen.getByRole('heading', { name: title[language], exact: true })).toBeFocused()
+      await chosen.getByRole('button', { name: language === 'en' ? 'Show it with made-up data' : 'Mit erfundenen Daten zeigen' }).click()
+      await expect(chosen).toContainText(language === 'en' ? 'This comes back' : 'Das kommt zurück')
+      await fits(page)
+      if (language === 'en') await expectAccessible(page)
+    }
+  }
 })
 
 test('Slack, Discord, Telegram and Calendly: what each one can do, that it is for good, and to whom it may write, in both languages', async ({ page, context, bench }) => {

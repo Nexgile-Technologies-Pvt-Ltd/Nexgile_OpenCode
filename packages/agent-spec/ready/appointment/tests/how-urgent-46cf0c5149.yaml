@@ -1,0 +1,13 @@
+id: how-urgent-46cf0c5149
+title: "how-urgent: wants change, emergency false, soon true"
+description: The row "something-else" decides.
+rule: how-urgent
+made_from:
+  entry: rule:how-urgent
+  digest: sha256:c144d230d2bddc73b0fb66b2c9219b11e6e33577effc9f0ef81d9d8175a1c4b1
+  test: sha256:0af85f45274b8db1fc413c4fe62d8696a3f6936a001d4ac5e82f5c13b65a8493
+at: 2026-01-15T12:00:00Z
+input: { wants: change, emergency: false, soon: true }
+expect:
+  state: done
+  output: ["${output.way} == 'front-desk'", "${output.days} == 0"]

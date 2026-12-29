@@ -10,7 +10,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
-import { type AppFunctions, type AppPrepares, type AskHow, ChangedThere, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, NotAllowed, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, NotAllowed, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram } from '@nexgile/agent-connectors/settings'
@@ -29,7 +29,7 @@ import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { bytesOf } from '../json.ts'
 import { TokenRefused } from '../token-service.ts'
 import { outputSchemaOf } from '../output.ts'
-import { entriesIn, entryIn, meantBy, outputFrom, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
+import { entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
 import { answerFor, type Answered, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
@@ -81,6 +81,7 @@ export interface AppConnectorOptions extends HttpWayOptions {
   functions?: AppFunctions
   prepares?: AppPrepares
   fieldReaders?: FieldReaders
+  choiceReaders?: ChoiceReaders
   /** Hears when a system takes no more calls today, and when it does again. */
   dayLimits?: DayLimitsHeard
   /** For a system that a function tells where its events go: our address for those of a connection, and the secret that is only for them. Null: nobody has given one. */
@@ -111,6 +112,11 @@ export interface AppConnector extends ToolConnector {
   /** The kinds of records whose fields the company has made its own, and the fields of one, as the account of the connection sees them. It changes nothing. */
   kinds(areaId: string, connection: string, forPerson: string | null, signal?: AbortSignal): Promise<Found<KindName[]>>
   fields(areaId: string, connection: string, forPerson: string | null, kind: string, signal?: AbortSignal): Promise<Found<RecordKind>>
+  /**
+   * What the company has set up there and an input names, such as the states of a project. `of`: a name in `choices` of the description. `within`: which
+   * other ones it is of. It changes nothing, and nothing of it is kept.
+   */
+  choices(areaId: string, connection: string, forPerson: string | null, asked: { of: string; within: Readonly<Record<string, string>> }, signal?: AbortSignal): Promise<Found<Choice[]>>
   /** Asks the system whose account this is, and changes nothing. */
   account(areaId: string, connection: string, forPerson: string | null, signal?: AbortSignal, more?: AccountAsk): Promise<AppAccount>
   /** The same for the page of an administrator, question by question. */
@@ -147,7 +153,7 @@ interface Sending {
   means?: Means
 }
 
-export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, fieldReaders = FIELD_READERS, dayLimits, eventsOf, ...options }: AppConnectorOptions): AppConnector {
+export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, ...options }: AppConnectorOptions): AppConnector {
   const way = new HttpWay(openAppSchema(apps), options)
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
@@ -400,10 +406,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const { entries, at, notes, more, files } = action.code === undefined ? { ...(await listed(system, { ...reading, request: action.request, answer: action.answer }, given, most)), files: [] } : await listedByFunction(work, call, given, how, most)
           const whole = await withOwnFields(system, call, action, input, own, entries)
           const { output, notes: ofNumbers } = outputFrom(shape, whole.entries, system.name)
-          return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...(files.length > 0 && { files }) }
+          return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...personalIn(action), ...(files.length > 0 && { files }) }
         }
         const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1)
-        const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...(files.length > 0 && { files }) } as const
+        const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...personalIn(action), ...(files.length > 0 && { files }) } as const
         // the system has said yes, and nothing about what it made
         if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes] }
         const whole = await withOwnFields(system, call, action, input, own, [entryIn(value, action.answer ?? {}, reading, values)])
@@ -597,12 +603,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the system says about its records. */
-  async function aboutFields<T>(call: Asker, signal: AbortSignal | undefined, work: (system: System, ask: PrepareParts['ask']) => Promise<T>): Promise<Found<T>> {
+  async function aboutIt<T>(call: Asker, signal: AbortSignal | undefined, needing: (app: AppDescription) => Pick<Needing, 'right'>, work: (system: System, ask: PrepareParts['ask']) => Promise<T>): Promise<Found<T>> {
     let found: { value: T } | null = null
     const outcome = await through('read', { ...call, timeoutMs: ACCOUNT_MS }, async (opened) => {
-      const { app } = opened.settings
-      if (!app.fields_of) throw new CallFailure('not_sent', 'no_fields', `The records of ${app.name} have the same fields in every company.`)
-      const { right } = app.fields_of
+      const { right } = needing(opened.settings.app)
       const { system, needs } = await inName(opened, { right }, {}, call.connection)
       await lookAtRights(system, needs, call.connection)
       return telling(system, { needs }, async () => {
@@ -619,6 +623,26 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }, signal)
     return outcome.kind === 'done' ? { ok: true, found: found!.value } : { ok: false, code: outcome.code, message: outcome.message }
   }
+
+  const aboutFields = <T>(call: Asker, signal: AbortSignal | undefined, work: (system: System, ask: PrepareParts['ask']) => Promise<T>): Promise<Found<T>> =>
+    aboutIt(call, signal, ({ fields_of: about, name }) => {
+      if (!about) throw new CallFailure('not_sent', 'no_fields', `The records of ${name} have the same fields in every company.`)
+      return about
+    }, work)
+  const toChoose = (call: Asker, { of, within }: { of: string; within: Readonly<Record<string, string>> }, signal?: AbortSignal): Promise<Found<Choice[]>> =>
+    aboutIt(call, signal, ({ id, name, choices = {} }) => {
+      const about = Object.hasOwn(choices, of) ? choices[of]! : null
+      if (!about || !Object.hasOwn(choiceReaders, id) || !Object.hasOwn(choiceReaders[id]!, of)) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime cannot ask ${name} what there is for "${of}".`)
+      const lacking = Object.entries(about.within ?? {}).find(([other, how]) => how === 'needed' && (within[other] ?? '').trim() === '')
+      if (lacking) throw new CallFailure('not_sent', 'bad_input', `Say first for "${choices[lacking[0]]?.title.en ?? lacking[0]}": each has others of these.`)
+      return about
+    }, async ({ settings: { app, fields } }, ask) => {
+      const known = Object.fromEntries(Object.entries(within).filter(([other]) => Object.hasOwn(app.choices![of]!.within ?? {}, other)))
+      const all = await choiceReaders[app.id]![of]!({ ask, settings: fields, within: known })
+      if (!Array.isArray(all) || all.some(({ value, title }) => typeof value !== 'string' || typeof title !== 'string')) throw new TypeError('That is no list of names.')
+      // a system can have one without a name
+      return all.filter(({ value }) => value.trim() !== '')
+    })
 
   return {
     kind: 'app',
@@ -721,7 +745,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const whole = read.filter((one) => one !== null)
           const wanted = whole.filter(({ output }) => isWanted(system.settings, { start, name: named.start, chosen }, output))
           const toldByItself = await renewed({ system, app, start, given, asker }, named.start, renew)
-          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(start.ask.whole_minutes && { wholeMinutes: true }), ...(toldByItself !== undefined && { toldByItself }) }
+          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(start.ask.whole_minutes && { wholeMinutes: true }), ...(start.ask.behind && { behindMs: lengthOf(start.ask.behind) }), ...(toldByItself !== undefined && { toldByItself }) }
           return { kind: 'done', output: null, at: at.toISOString(), version: null, more, notes: [] }
         })
       }, signal))
@@ -731,6 +755,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
     kinds: (areaId, connection, forPerson, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.kinds(system.settings.app, ask)),
     fields: (areaId, connection, forPerson, kind, signal) => aboutFields({ areaId, connection, forPerson }, signal, (system, ask) => company.of(system.settings.app, { areaId, connection, forPerson }, kind, ask, 'anew')),
+
+    choices: (areaId, connection, forPerson, asked, signal) => toChoose({ areaId, connection, forPerson }, asked, signal),
 
     async account(areaId, connection, forPerson, signal, { withinMs = ACCOUNT_MS, asksForEach = false } = {}): Promise<AppAccount> {
       const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: withinMs }, async (system) => {

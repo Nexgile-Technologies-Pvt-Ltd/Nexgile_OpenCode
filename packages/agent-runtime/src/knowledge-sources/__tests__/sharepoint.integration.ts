@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { BaseRefused, type BaseRefusal } from '../../knowledge-bases/index.ts'
+import { getBase, readersOf } from '../../store/index.ts'
 import { ADA, AREA, BASE, EDDIE, HOUR, type Library, NILS, OLGA, type Site, SVEN, type ThereWorld, thereWorld } from './there-world.ts'
 
 setDefaultTimeout(60_000)
@@ -199,6 +200,8 @@ describe('who finds it', () => {
     const answer = await w.ask(SVEN, 'laptop')
     expect(answer).toMatchObject({ parts: [], notAsked: ['IT Service / Guides'] })
     expect(JSON.stringify(answer)).not.toMatch(/VPN|Printer|Codes/)
+    // and no title in the list, also for whoever looks after the base: the list says how many it can show, and of which source nobody could tell
+    for (const who of [SVEN, EDDIE]) expect(await w.bases.documents(AREA, who, BASE)).toMatchObject({ documents: [], count: 0, notAsked: ['IT Service / Guides'] })
     // for whoever could never read it, that is no news: Nils may not even see the base, and Sven hears nothing of the codes
     w.docs.server.clearFaults()
     expect(await w.finds(SVEN, 'laptop')).toEqual(['Printer', 'VPN'])
@@ -245,6 +248,15 @@ describe('who finds it', () => {
     `)
     expect(await w.finds(OLGA, 'laptop')).toEqual([])
     expect(w.lines.filter(([event]) => event === 'source_right_unknown')).toHaveLength(1)
+  })
+
+  test('whoever has left the company finds nothing from there, also through a run that still works for them', async () => {
+    await guides()
+    expect(await w.finds(SVEN, 'laptop')).toEqual(['Printer', 'VPN'])
+    await w.sql`update people set deactivated_at = now() where id = 'sven'`
+    expect(await w.finds(SVEN, 'laptop')).toEqual([])
+    await w.sql`update people set deactivated_at = null where id = 'sven'`
+    expect(await w.finds(SVEN, 'laptop')).toEqual(['Printer', 'VPN'])
   })
 
   test('of people and groups that no document names any more nothing is kept, and of nobody the address', async () => {
@@ -325,6 +337,16 @@ describe('who finds it', () => {
     expect([await w.finds(OLGA, 'laptop'), await w.sees(OLGA), await w.report(source.id, OLGA)]).toEqual([[], [], {}])
   })
 
+  test('nobody opens a document by hand here for more people than there: not whoever changes the base, and not its owner', async () => {
+    await guides()
+    const documents = (await w.bases.documents(AREA, OLGA, BASE)).documents
+    const nameOf = (title: string) => documents.find((one) => one.title === title)!.name
+    for (const [who, title] of [[EDDIE, 'VPN'], [OLGA, 'VPN'], [OLGA, 'Codes']] as const) {
+      for (const readers of [null, ['person:eddie']]) expect(await refused(w.bases.setReaders(AREA, who, BASE, nameOf(title), readers))).toBe('rights_there')
+    }
+    expect(await w.finds(SVEN, 'laptop')).toEqual(['Printer', 'VPN'])
+  })
+
   test('with the rights of the base, everybody who searches in it reads it', async () => {
     docs.addFile('Guides/VPN.md', guide('the way'))
     docs.permissions('Guides/VPN.md', [{ person: w.people.olga, role: 'read' }])
@@ -334,7 +356,12 @@ describe('who finds it', () => {
     expect(await w.finds(SVEN, 'laptop')).toEqual(['VPN'])
     expect(asked(/permissions/)).toBe(0)
     // and back again: from that moment on nobody reads it whose right nobody has asked for
+    const { name } = (await w.bases.documents(AREA, OLGA, BASE, { limit: 1 })).documents[0]!
+    const readers = () => w.t.store.inArea(AREA, async (tx) => (await readersOf(tx, (await getBase(tx, BASE))!.shelf, [name])).get(name), 'test')
+    expect(await readers()).toBeNull()
     await w.sources.set(AREA, ADA, BASE, source.id, { system: { rights: 'there' } })
+    // it is closed in the same moment, before anybody has asked for anything
+    expect(await readers()).toEqual(['there:nobody'])
     expect(await w.finds(SVEN, 'laptop')).toEqual([])
     await w.round()
     expect(await w.finds(SVEN, 'laptop')).toEqual([])
@@ -405,8 +432,11 @@ describe('what changes there', () => {
     await w.read()
     docs.change('Guides/Printer.md', guide('another printer'))
     await w.sources.read(AREA, EDDIE, BASE, source.id)
+    w.docs.server.forget()
     await w.round()
     expect(await w.sees(OLGA)).toEqual(['Codes', 'VPN'])
+    // nobody wants it, so nobody loads it
+    expect(downloads()).toBe(0)
     await w.sources.takeAgain(AREA, EDDIE, BASE, source.id, printer)
     await w.round()
     expect(await w.finds(SVEN, 'another printer')).toContain('Printer')
@@ -550,6 +580,23 @@ describe('when something goes wrong there', () => {
     expect(await w.sees(EDDIE)).toHaveLength(14)
   })
 
+  test('more broken files in a row than a system is asked for: after its rest the reading goes on behind them, and comes to its end', async () => {
+    for (let i = 0; i < 110; i++) docs.addFile(`Guides/Broken ${i}.md`, guide('a broken one'))
+    docs.addFile('Guides/VPN.md', guide('the way into the office'))
+    w.docs.server.fail({ path: 'download.aspx', times: Infinity }, { kind: 'status', status: 500 })
+    const source = await w.add('microsoft', ['IT Service', 'Documents', 'Guides'])
+    await w.round()
+    expect((await w.source(source.id)).open).toMatchObject({ rests: 1 })
+    // it was asked about the place in between, and those before its last answer are broken for sure
+    expect(downloads()).toBeLessThan(60)
+    for (let rest = 0; rest < 2; rest++) {
+      w.later(900_000)
+      await w.round()
+    }
+    expect(await w.source(source.id)).toMatchObject({ failures: 0, open: null, last: { state: 'done', counts: { broken: 111 } } })
+    expect(downloads()).toBeLessThan(135)
+  })
+
   test('nothing answers any more in the middle: the reading rests, and nothing counts as broken', async () => {
     for (let i = 0; i < 20; i++) docs.addFile(`Guides/Guide ${i}.md`, guide(`number ${i}`))
     const source = await w.add('microsoft', ['IT Service', 'Documents', 'Guides'])
@@ -562,6 +609,25 @@ describe('when something goes wrong there', () => {
     await w.round()
     expect(await w.source(source.id)).toMatchObject({ failures: 0, open: null, documents: 20, closed: {}, last: { state: 'done', counts: { new: 20 } } })
     expect(await w.sees(EDDIE)).toHaveLength(20)
+  })
+
+  test('the texts come no more, and neither does an answer about the place: the reading rests, and goes on with the files that it has not read', async () => {
+    for (let i = 0; i < 20; i++) docs.addFile(`Guides/Guide ${i}.md`, guide(`number ${i}`))
+    const source = await w.add('microsoft', ['IT Service', 'Documents', 'Guides'])
+    w.docs.server.fail({ path: 'download.aspx', skip: 6, times: Infinity }, { kind: 'status', status: 500 })
+    w.docs.server.fail({ path: '/v1.0/sites/', times: Infinity }, { kind: 'status', status: 500 })
+    await w.round()
+    expect((await w.source(source.id)).open).toMatchObject({ rests: 1 })
+    expect(downloads()).toBeLessThan(20)
+    w.docs.server.clearFaults()
+    w.docs.server.forget()
+    w.later(61_000)
+    await w.round()
+    const { last, ...now } = await w.source(source.id)
+    expect({ ...now, last }).toMatchObject({ failures: 0, open: null, documents: 20, last: { state: 'done' } })
+    expect(await w.sees(EDDIE)).toHaveLength(20)
+    // the six of before are here, and nobody loads them again
+    expect(downloads()).toBeLessThanOrEqual(14)
   })
 
   test('a stop for the area: nothing leaves, also no question about a right', async () => {

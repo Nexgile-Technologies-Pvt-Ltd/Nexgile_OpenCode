@@ -11,7 +11,7 @@ import { arrange, pictureOf, type Fields, type Finding, type Picture } from '@ne
 import { shapeOf } from '@nexgile/agent-picture/page'
 import { madeUpWorkflow } from '@nexgile/agent-picture/testing'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { factsInWords, kindAbout, kindWord, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
+import { factsInWords, kindAbout, kindWord, mostOfPlan, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
 import { Findings } from '../Findings'
 import { ListView } from '../ListView'
 import { PictureView } from '../PictureView'
@@ -43,6 +43,7 @@ const orders = look(fixture('orders'), 'price-order')
 const bulk = look(fixture('bulk-order'), 'take-order')
 const deliveries = look(fixture('deliveries'), 'late-delivery')
 const letters = look(fixture('letters'), 'letters-of-a-day')
+const offer = look(fixture('parts-offer'), 'offer')
 
 // React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
 const { error } = console
@@ -202,8 +203,30 @@ describe('the words about a step', () => {
     // no field stands there with its name in the file
     for (const { rows } of [sort, best, better]) expect(Object.keys(rows).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
   })
+  test('a step that plans its own work says how many work at once and at most, what one of them may use, and who looks at the plan first', () => {
+    const plan = offer.step('work-out')
+    expect(factsInWords(offer.context, plan).map(({ name, text }) => [name, text])).toEqual([
+      ['what', expect.stringMatching(/^Offer writer plans, 8 workers at once, at most 40 in all, at most EUR\s2\.00\. Work out one offer with a line for each part/)],
+    ])
+    const rows = Object.fromEntries(rowsOf(offer.context, plan).map(({ label, text }) => [label, text]))
+    expect(rows).toMatchObject({
+      'What has to come out': 'Work out one offer with a line for each part of the request. Give a worker about five parts at once.',
+      'What it may use': ['read:get-part', 'read:get-stock'],
+      Plans: 'At most 3 plans, with the first one. After each, it looks at the results.',
+      'Limits of one worker': ['Model small', 'At most 8 calls of the model', '3 minutes', expect.stringMatching(/^EUR\s0\.10$/)],
+      'Who looks at the plan first': ['Asks sales-lead. After 4 hours without an answer sales-head is asked too.'],
+      'What it may cost': expect.stringMatching(/^EUR\s2\.00$/), 'Longest time for all of it': '30 minutes',
+    })
+    expect(Object.keys(rows).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
+    // what somebody has not finished says so, and nothing of it is a mistake of the page
+    const half = { ...plan, value: { kind: 'plan', id: 'x', tools: [], approval: {}, worker: 7, budget: 'much', rounds: 1, max: 'many' } }
+    const empty = Object.fromEntries(rowsOf(offer.context, half).map(({ label, text }) => [label, text]))
+    expect(empty).toMatchObject({ Plans: 'It makes one plan and does not change it.', 'Who looks at the plan first': ['Asks …. Time to answer: ….'] })
+    expect(rowsOf(offer.context, { ...plan, value: { ...plan.value, approval: undefined } }).find(({ label }) => label === 'Who looks at the plan first')!.text).toBe('Nobody. The workers begin at once.')
+    expect(mostOfPlan(t, half)).toEqual({ workers: null, money: null })
+  })
   test('every field of every step is on the side page, and no key of a text', () => {
-    for (const { picture, context } of [refund, everything, orders, bulk, deliveries, letters]) {
+    for (const { picture, context } of [refund, everything, orders, bulk, deliveries, letters, offer]) {
       for (const step of picture.steps) {
         const rows = rowsOf(context, step)
         const labels = rows.map(({ label }) => label)

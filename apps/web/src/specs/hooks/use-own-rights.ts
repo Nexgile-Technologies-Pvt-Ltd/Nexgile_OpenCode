@@ -1,11 +1,12 @@
 /**
- * What the reader may do in the project of the open page changes while it is open: somebody gives them another role, or the
- * project's system is switched off. The page follows within a second, so that no button stays whose press is refused. Words that
+ * What the reader may do in the project of the open page changes while it is open: somebody gives them another role in the
+ * project or in the organisation, or the project's system is switched off. The page follows within a second, so that no button stays whose press is refused. Words that
  * the reader has just written are never taken away by that: while a field holds some, the page stays as it is and says so.
  */
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
+import { tellProjectEvent, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
+import { sessionStore } from '../../shell/session'
 import { isOwnRole, useProjectEventsOf } from '../design-docs/links-store'
 
 /** The changes of the project itself that everybody's page shows: its name, who sees it, and that it can only be read. */
@@ -97,6 +98,8 @@ export interface OwnRights {
   hasWords(): boolean
   /** Reads the project again and lets the page follow. `staysOpen`: a project that is gone changes nothing. */
   renew(staysOpen?: boolean): Promise<void>
+  /** The same when no event says so, because the project's stream is refused: the lists of the page hear of a change here. */
+  check(): Promise<void>
   /** The page follows although fields hold words. */
   update(): void
   close(): void
@@ -106,36 +109,48 @@ export interface OwnRights {
  * `project`: what the page shows, null while it shows none. `look` asks the server, and answers null when there is nothing to
  * show. `isLiveText`: the page's text tells by itself what the reader may do, and the page stays when the project is gone.
  */
-export function useOwnRights({ orgId, project, look, replace, isLiveText }: {
+export function useOwnRights({ orgId, project, look, replace, isLiveText, renewSession = sessionStore.refresh }: {
   orgId: string
   project: SpecProjectDetail | null
   look: (staysOpen: boolean) => Promise<SpecProjectDetail | null>
   replace: (project: SpecProjectDetail) => void
   isLiveText: boolean
+  /** Reads again who the reader is in their organisations: the role there may be what changed, and some buttons go by it. */
+  renewSession?: () => Promise<void>
 }): OwnRights {
   const [news, setNews] = useState<RightsNews | null>(null)
   const [isAsking, setAsking] = useState(false)
   const hasWords = useWrittenWords()
   const latest = useRef(project)
   latest.current = project
-  const renew = async (staysOpen = isLiveText) => {
+  /** Whether the reader may do something else now. */
+  const readAgain = async (staysOpen = isLiveText): Promise<boolean> => {
     // the page's own lists hear of it in the same moment, and may answer sooner
     if (hasWords()) setAsking(true)
     const now = await look(staysOpen)
     setAsking(false)
     const before = latest.current
-    if (!now || !before || now.id !== before.id) return
+    if (!now || !before || now.id !== before.id) return false
     if (isSameProject(before, now)) {
       setNews((shown) => (shown?.isWaiting ? null : shown))
-      return
+      return false
     }
     const next = newsOf(before, now, hasWords())
     if (!next?.isWaiting) replace(now)
+    if (next && !next.isWaiting) void renewSession()
     if (next && (!isLiveText || next.isWaiting)) setNews(next)
     else setNews((shown) => (shown?.isWaiting ? null : shown))
+    return next !== null
+  }
+  const renew = async (staysOpen?: boolean) => void (await readAgain(staysOpen))
+  /** Beside an open text, which hears by itself what the reader may do: the page takes over what else changed, such as the project's name. */
+  const follow = async () => {
+    const now = await look(true)
+    const before = latest.current
+    if (now && before && now.id === before.id && !isSameProject(before, now) && newsOf(before, now, false) === null) replace(now)
   }
   useProjectEventsOf(orgId, typeof (globalThis as { EventSource?: unknown }).EventSource === 'function' ? project?.id ?? null : null, (event) => concernsReader(event), () => {
-    if (!isLiveText || liveTexts === 0) void renew()
+    void (isLiveText && liveTexts > 0 ? follow() : renew())
   })
   const shown = news && news.project.id === project?.id ? news : null
   return {
@@ -143,9 +158,16 @@ export function useOwnRights({ orgId, project, look, replace, isLiveText }: {
     isHeld: isAsking || shown?.isWaiting === true,
     hasWords,
     renew,
+    async check() {
+      const isNews = await readAgain()
+      const me = sessionStore.snapshot().session?.user.id
+      if (!isNews || !latest.current || !me) return
+      tellProjectEvent({ id: '1', type: 'member.changed', verb: 'specs.member.access_changed', objectType: 'member', objectId: me, at: new Date().toISOString() }, orgId, latest.current.id)
+    },
     update() {
       if (!news) return
       replace(news.project)
+      void renewSession()
       setNews(null)
     },
     close: () => setNews(null),

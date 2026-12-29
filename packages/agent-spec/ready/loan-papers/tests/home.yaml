@@ -1,0 +1,17 @@
+id: home
+title: A loan for a home goes to the head of loans
+workflow: loan-request
+input:
+  requestId: l-306
+  kind: home
+  amount: "180000.00"
+  rate: "890.00"
+  letter: We have found a flat and the contract with the seller is ready. We are two people and own no home yet.
+  papers: Draft contract for a flat, 210000.00. Payslips August to October 2026 of two people, together 5240.00 each month. Rental contract, 1050.00 a month.
+answers:
+  - { step: ask-head, by: "role:loans-lead", value: { decision: "yes", words: We are happy to help you to buy your flat. }, after: 1d }
+expect:
+  result: agreed
+  output:
+    - not is_missing(${output.left}) and decimal(${output.left}) == 2100
+    - not is_missing(${output.hint}) and starts_with(${output.hint}, 'It is a large loan')

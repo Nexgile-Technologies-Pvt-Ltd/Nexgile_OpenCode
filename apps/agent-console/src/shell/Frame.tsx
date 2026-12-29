@@ -1,10 +1,11 @@
 /** The frame around every page: the areas, the pages that the roles allow, the language and the way out. */
-import { useId, useRef, type ReactNode } from 'react'
-import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../i18n/index.ts'
-import { hasWork, isInNavigation, PAGES, type AreaOfMe } from '../pages/index.ts'
+import { useId, useRef, useState, type ReactNode } from 'react'
+import { LANGUAGE_NAMES, LANGUAGES, type Language, type TextKey } from '../i18n/index.ts'
+import { hasWork, isInNavigation, PAGE_GROUPS, type PageGroup, PAGES, type AreaOfMe } from '../pages/index.ts'
 import { areaPath, workPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
+import { Icon } from '../ui/Icon.tsx'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { PRODUCT } from '../ui/product.ts'
@@ -50,6 +51,59 @@ function AreaChoice({ areas, area, page }: { areas: readonly AreaOfMe[]; area: A
   )
 }
 
+const ENTRY = 'flex min-h-9 pointer-coarse:min-h-11 items-center rounded-lg px-3 py-2 text-label-sm font-medium text-secondary break-words hover:bg-fill-hover hover:text-foreground'
+
+const GROUPS: Record<PageGroup, TextKey> = { work: 'shell.group.work', knowledge: 'shell.group.knowledge', setUp: 'shell.group.setUp' }
+
+/** The pages of an area, in groups; whoever sees the pages of one group only needs no heading for it. A narrow window has them behind a button: there are more than twenty, and the page itself would begin below them. */
+function PageList({ area, page }: { area: AreaOfMe; page: string }) {
+  const { t } = useTexts()
+  const [isOpen, setOpen] = useState(false)
+  const id = useId()
+  const pages = PAGES.filter((one) => isInNavigation(one, area))
+  const groups = PAGE_GROUPS.filter((group) => pages.some((one) => one.group === group))
+  const here = pages.find(({ path }) => path === page)
+  const close = () => setOpen(false)
+  return (
+    <nav aria-label={t('shell.pages')} className="border-b border-subtle bg-sunken p-2 print:hidden md:w-56 md:shrink-0 md:border-e md:border-b-0 md:p-3 md:py-5">
+      <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(!isOpen)} className={`${ENTRY} w-full gap-2 md:hidden`}>
+        {here && <span className="min-w-0 truncate text-foreground">{t(here.title)}</span>}
+        <span className={here ? 'ms-auto shrink-0' : ''}>{t('shell.allPages')}</span>
+        <Icon name="down" className={isOpen ? 'rotate-180' : ''} />
+      </button>
+      <div id={id} className={`${isOpen ? 'mt-1 flex' : 'hidden'} flex-col gap-3 md:mt-0 md:flex`}>
+        {groups.map((group) => (
+          <div key={group}>
+            {groups.length > 1 && (
+              <p id={`${id}-${group}`} className="px-3 pb-1 text-label-sm text-secondary">
+                {t(GROUPS[group])}
+              </p>
+            )}
+            <ul aria-labelledby={groups.length > 1 ? `${id}-${group}` : undefined} className="flex flex-wrap gap-1 md:flex-col md:flex-nowrap md:gap-0">
+              {pages
+                .filter((one) => one.group === group)
+                .map(({ path, title }) => (
+                  <li key={path}>
+                    <Link to={areaPath(area.id, path)} aria-current={path === page ? 'page' : undefined} onClick={close} className={`${ENTRY} aria-[current=page]:bg-accent-tint aria-[current=page]:font-semibold aria-[current=page]:text-accent`}>
+                      {t(title)}
+                    </Link>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ))}
+        {hasWork(area) && (
+          <div className="md:border-t md:border-subtle md:pt-3">
+            <Link to={workPath(area.id)} className={ENTRY}>
+              {t('shell.work')}
+            </Link>
+          </div>
+        )}
+      </div>
+    </nav>
+  )
+}
+
 export interface FrameProps {
   me: { id: string; name: string; areas: readonly AreaOfMe[] }
   area: AreaOfMe | null
@@ -85,30 +139,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
       </div>
       {area && <AfterRestore key={area.id} area={area} />}
       <div className="flex flex-1 flex-col md:flex-row">
-        {area && (
-          <nav aria-label={t('shell.pages')} className="border-b border-subtle bg-sunken p-3 print:hidden md:w-56 md:shrink-0 md:border-e md:border-b-0 md:py-5">
-            <ul className="flex flex-wrap gap-1 md:flex-col">
-              {PAGES.filter((one) => isInNavigation(one, area)).map(({ path, title }) => (
-                <li key={path}>
-                  <Link
-                    to={areaPath(area.id, path)}
-                    aria-current={path === page ? 'page' : undefined}
-                    className="flex min-h-9 pointer-coarse:min-h-11 items-center rounded-lg px-3 py-2 text-label-sm font-medium text-secondary break-words hover:bg-fill-hover hover:text-foreground aria-[current=page]:bg-accent-tint aria-[current=page]:font-semibold aria-[current=page]:text-accent"
-                  >
-                    {t(title)}
-                  </Link>
-                </li>
-              ))}
-              {hasWork(area) && (
-                <li className="md:mt-3 md:border-t md:border-subtle md:pt-3">
-                  <Link to={workPath(area.id)} className="flex min-h-9 pointer-coarse:min-h-11 items-center rounded-lg px-3 py-2 text-label-sm font-medium text-secondary break-words hover:bg-fill-hover hover:text-foreground">
-                    {t('shell.work')}
-                  </Link>
-                </li>
-              )}
-            </ul>
-          </nav>
-        )}
+        {area && <PageList key={area.id} area={area} page={page} />}
         <main ref={main} tabIndex={-1} data-tour-room="" className="min-w-0 max-w-full flex-1 bg-paper px-4 pt-3 pb-4 sm:px-8 sm:pt-6 sm:pb-10">
           {children}
         </main>

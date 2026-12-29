@@ -259,9 +259,9 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       refresh()
     },
   })
-  const { progress, leftOut, pick, choose } = uploads
+  const { progress, leftOut, unsent, pick, choose } = uploads
   // on a phone the tree lies over the middle, where all of this is said
-  const isSaying = progress !== null || problem !== null || leftOut.problems.length > 0 || news !== null || working !== null
+  const isSaying = progress !== null || problem !== null || leftOut.problems.length > 0 || unsent !== null || news !== null || working !== null
   useEffect(() => {
     // after this drawing: the frame folds the tree in one of its own
     if (isSaying) queueMicrotask(uncoverText)
@@ -714,6 +714,17 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
               progress={progress}
               problem={problem}
               leftOut={leftOut}
+              unsent={unsent && {
+                ...unsent,
+                again: () => {
+                  unsent.again()
+                  focusHere()
+                },
+                drop: () => {
+                  unsent.drop()
+                  focusHere()
+                },
+              }}
               added={added.files}
               updated={added.updated}
               erased={erased}

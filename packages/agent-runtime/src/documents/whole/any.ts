@@ -5,6 +5,7 @@ import { formOf, type Form } from '../convert.ts'
 import type { DocumentReader } from '../reader.ts'
 import { readerTypeOf } from './kinds.ts'
 import { nameOfPage } from './papers.ts'
+import type { WholeFile } from './read-whole.ts'
 import { LEFT_OUT, type NoteCode, sentenceOf } from './said.ts'
 
 /** What a look into the file says, and what browsers say about one whose name has no ending, or an unknown one. */
@@ -27,10 +28,22 @@ export function cannotRead({ name, type }: NamedFile, everyKind: boolean): Unrea
 
 /** With what the readers noticed, in codes for the pages of people. Without them: the file was read as before there were any. */
 export type AnyFile = ReadFile & { noticed?: Array<{ code: NoteCode; count: number }> }
+/** The first note of an archive and of an email with files (`read-inside.ts`). */
+const SAYS_WHAT = /^(?:This is an archive with|With the email came) \d/
 /** Whether something of the file is not in the text that an agent gets. */
 export const isInPart = ({ notes, noticed }: { notes: readonly string[]; noticed?: ReadonlyArray<{ code: NoteCode }> | undefined }): boolean =>
-  // what has no code of its own is about an end that was cut off
-  noticed === undefined ? notes.length > 0 : notes.length > noticed.length || noticed.some(({ code }) => LEFT_OUT.includes(code))
+  // what has no code of its own is about an end that was cut off, unless it says what the file is
+  noticed === undefined ? notes.length > 0 : notes.filter((note) => !SAYS_WHAT.test(note)).length > noticed.length || noticed.some(({ code }) => LEFT_OUT.includes(code))
+
+/** Of a file of which only the text is read: its pages that are pictures are named in the notes. */
+export function withoutPictures(whole: WholeFile): AnyFile {
+  const { scans, about, files: __, papers = [], ...read } = whole
+  if (read.kind !== 'text') return read
+  const pictures = papers.flatMap((paper) => paper.scans.map((page) => nameOfPage(paper, page)))
+  if (read.parts.length === 0 && pictures.length > 0) return unreadable('scan')
+  const notes = [...(scans ? [noteOfScans(scans)] : []), ...(pictures.length > 0 ? [sentenceOf({ code: 'pictures', count: pictures.length, places: pictures })] : [])]
+  return { ...read, notes: [...notes, ...read.notes], noticed: [...(scans ? [{ code: 'pictures' as const, count: scans.pages.length }] : []), ...(pictures.length > 0 ? [{ code: 'pictures' as const, count: pictures.length }] : []), ...about.noticed] }
+}
 
 /** Pages that are pictures are named in the notes. */
 export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>, file: NamedFile & { bytes: Uint8Array }, everyKind: boolean, signal?: AbortSignal, cutting?: Cutting): Promise<AnyFile> {
@@ -41,10 +54,5 @@ export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>
   }
   const type = readerTypeOf({ name, type: file.type ?? (await kindOfBytes(bytes, name)).type })
   if (type === null) return unreadable('other_file')
-  const { scans, about, files: __, papers = [], ...read } = await reader.readWhole(type, bytes, signal, cutting)
-  if (read.kind !== 'text') return read
-  const pictures = papers.flatMap((paper) => paper.scans.map((page) => nameOfPage(paper, page)))
-  if (read.parts.length === 0 && pictures.length > 0) return unreadable('scan')
-  const notes = [...(scans ? [noteOfScans(scans)] : []), ...(pictures.length > 0 ? [sentenceOf({ code: 'pictures', count: pictures.length, places: pictures })] : [])]
-  return { ...read, notes: [...notes, ...read.notes], noticed: [...(scans ? [{ code: 'pictures' as const, count: scans.pages.length }] : []), ...(pictures.length > 0 ? [{ code: 'pictures' as const, count: pictures.length }] : []), ...about.noticed] }
+  return withoutPictures(await reader.readWhole(type, bytes, signal, cutting))
 }

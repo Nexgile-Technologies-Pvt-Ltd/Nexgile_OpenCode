@@ -14,6 +14,7 @@
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import { writeDecided } from '../../../drift/__tests__/decided.ts'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
@@ -895,6 +896,33 @@ test('an approved document gets no suggestion: what was found is listed, and the
   expect(done.items[0]).toMatchObject({ state: 'done', settled: false, findings: [{ verdict: 'changed', after: changedText, suggestion: null }] })
   expect(await suggestionsOf(features[0]!.id)).toEqual([])
   expect(await commits(features[0]!.id)).toEqual([from])
+})
+
+test('QAL-2: a rule that people decided to be right keeps its words: what the code says is listed and not suggested', async () => {
+  const s = await scene()
+  const { features, to, recheck } = await changedFeatures(s, 1)
+  const f = features[0]!
+  const limit = (state: 'code_wrong' | 'open' | 'text_wrong', number: number, value: string | null = 'above 700 euros') =>
+    writeDecided(w.t.admin, { orgId: A, projectId: s.projectId, userId: P.owner.userId, number, state, texts: [{ documentId: f.id, anchor: f.ref(1), says: RULES[0], value: value && 'above 500 euros' }], code: { repositoryId: git.github, path: `${s.dir}/c0.ts`, line: 3, says: 'if (amount > 700)', value } })
+  await limit('code_wrong', 7)
+  script = (prompt) => answer({ rules: askedOf(prompt).map((rule) => (nth(rule) === 1 ? { rule, verdict: 'changed', text: changedText, why: 'The limit is 700.' } : { rule, verdict: 'changed', text: `The first 15 days of a ${SECRET} are free.`, why: 'It is 15.' })) })
+  const done = await start(s, recheck)
+  expect(done.items[0]).toMatchObject({ state: 'done', settled: true, findings: [{ ref: f.ref(1), after: changedText, suggestion: null, decided: 7 }, { ref: f.ref(2), suggestion: { status: 'pending' } }] })
+  expect(done.items[0]!.findings[1]).not.toHaveProperty('decided')
+  expect((await suggestionsOf(f.id)).map((x) => x.after)).toEqual([expect.stringContaining('15')])
+  // it is dealt with: the next look begins at the commit of now
+  expect(await commits(f.id)).toEqual([to])
+  // taken out of the document because the code has it no more: neither
+  await push('github', { [`${s.dir}/c0.ts`]: code('c0', 900) })
+  script = (prompt) => answer({ rules: askedOf(prompt).map((rule) => (nth(rule) === 1 ? { rule, verdict: 'gone', why: 'Nothing checks the amount.' } : { rule, verdict: 'right' })) })
+  const gone = await start(s, await look(s))
+  expect(gone.items[0]!.findings).toMatchObject([{ verdict: 'gone', suggestion: null, decided: 7 }])
+  // opened again, or decided the other way: it is suggested as before
+  await w.t.admin`update drift_differences set state = 'open', decided_at = null, decided_by = null, right_position = null where project_id = ${s.projectId}`
+  await push('github', { [`${s.dir}/c0.ts`]: code('c0', 700) })
+  script = oneChanged
+  const open = await start(s, await look(s))
+  expect(open.items[0]!.findings).toMatchObject([{ verdict: 'changed', after: changedText, suggestion: { status: 'pending' } }])
 })
 
 test('limits, switches and people: the reading stops with the reason, and goes on when somebody starts it again', async () => {

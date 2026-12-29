@@ -1,0 +1,12 @@
+id: stolen-card
+title: The card was stolen, and it is blocked
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-402
+  today: 2026-11-10
+  message: My purse was stolen at the station yesterday. Today I see 250 euros in a shop for telephones. That was not me!
+  payments: [{ id: p-7, day: 2026-11-10, amount: "250.00", shop: Phone Corner, how: shop }]
+answers:
+  - { step: ask-block, by: "role:card-service", value: { done: blocked }, after: 4m }
+expect: { result: blocked, actions: [{ action: open-case, times: 1, with: { urgency: "1" } }] }

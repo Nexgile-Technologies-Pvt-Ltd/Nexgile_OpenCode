@@ -1,0 +1,13 @@
+id: until-when-0216b2388e
+title: "until-when: today 2026-01-15, on the first day"
+description: This is the first day on which the rule holds.
+rule: until-when
+made_from:
+  entry: rule:until-when
+  digest: sha256:147ac4eb32726ac61910fcdbbfb098827ff6b8656a0999077d3af64a6490380a
+  test: sha256:1b7952028109e970b9713000f846b4cc9b3f3e8b2257f09d0376337df85418c4
+at: 2026-01-01T12:00:00Z
+input: { today: 2026-01-15 }
+expect:
+  state: done
+  output: ["${output.until} == '12 February 2026'"]

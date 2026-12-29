@@ -1,0 +1,142 @@
+id: application
+title: Look whether an application is complete
+time_zone: Europe/Berlin
+case:
+  key: ${input.applicationId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-post, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    applicationId: { type: string, minLength: 1, maxLength: 80, title: Number of the application }
+    kind: { type: string, enum: [parking, housing, street-party], title: What for }
+    today: { type: string, format: date, title: Today }
+    papers:
+      type: array
+      title: The papers
+      minItems: 1
+      maxItems: 30
+      items:
+        type: object
+        properties:
+          name: { type: string, minLength: 1, maxLength: 200, title: Name }
+          text: { type: string, minLength: 1, maxLength: 20000, title: Text }
+        required: [name, text]
+  required: [applicationId, kind, today, papers]
+steps:
+  - id: look
+    title: Look through the papers
+    kind: agent
+    agent: paper-reader
+    with: { today: "${input.today}", kind: "${input.kind}", papers: "${input.papers}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - { id: needed, title: What does it need?, kind: rule, rule: what-is-needed, with: { kind: "${input.kind}" } }
+  - id: missing
+    title: What is missing?
+    kind: rule
+    rule: what-is-missing
+    with:
+      signed: ${steps.look.output.signed}
+      has: ${steps.look.output.has}
+      income_months: ${steps.look.output.income_months}
+      first: ${steps.needed.output.first}
+      second: ${steps.needed.output.second}
+      months: ${steps.needed.output.months}
+  - id: words
+    title: What is missing in words
+    kind: rule
+    rule: missing-in-words
+    with:
+      signed: ${steps.look.output.signed}
+      first: ${steps.missing.output.first}
+      first_words: ${steps.needed.output.first_words}
+      second: ${steps.missing.output.second}
+      second_words: ${steps.needed.output.second_words}
+  - id: whole
+    title: Is it complete?
+    kind: choose
+    branches:
+      - id: complete
+        title: Everything is there
+        when: ${steps.missing.output.complete}
+        steps:
+          - id: complete
+            title: An official decides now
+            kind: end
+            result: complete
+            message: The application ${input.applicationId} (${steps.needed.output.name}) is complete. An official decides about it.
+    otherwise: { steps: [] }
+  - { id: until, title: Until when?, kind: rule, rule: until-when, with: { today: "${input.today}" } }
+  - id: write
+    title: Write the letter
+    kind: agent
+    agent: letter-writer
+    with:
+      number: ${input.applicationId}
+      kind: ${steps.needed.output.name}
+      missing: ${steps.words.output.words}
+      bad: ${steps.look.output.bad}
+      until: ${steps.until.output.until}
+      language: ${steps.look.output.language}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: ask-official
+    title: Read the letter
+    kind: ask
+    to: role:official
+    question: The application ${input.applicationId} (${steps.needed.output.name}) needs ${steps.words.output.words}. May this letter go out? ${steps.write.output.letter}
+    form:
+      - id: decision
+        label: Is it right?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: Send it }
+          - { value: own, label: Send my text instead }
+          - { value: complete, label: Nothing is missing }
+      - { id: letter, label: Your text, kind: text, max_length: 4000 }
+    deadline: 2d
+    stand_in: role:office-lead
+    give_up: 5d
+    on_failure:
+      steps:
+        - id: ask-official-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has read the letter for ${input.applicationId}. It did not go out.
+      then: stop
+  - id: said
+    title: What the official said
+    kind: choose
+    branches:
+      - id: nothing-missing
+        title: Nothing is missing
+        when: ${steps.ask-official.output.decision} == 'complete'
+        steps:
+          - id: complete-said
+            title: The official says that it is complete
+            kind: end
+            result: complete
+            message: "An official has looked: the application ${input.applicationId} is complete."
+      - id: own
+        title: The text of the official
+        when: ${steps.ask-official.output.decision} == 'own' and not is_missing(${steps.ask-official.output.letter})
+        steps:
+          - { id: own-letter, title: The letter of the official goes out, kind: end, result: letter, message: "${steps.ask-official.output.letter}" }
+    otherwise:
+      title: The letter goes out
+      steps:
+        - { id: letter, title: The letter goes out, kind: end, result: letter, message: "${steps.write.output.letter}" }
+output:
+  complete: ${steps.missing.output.complete}
+  missing: ${steps.words.output.words}
+  until: ${steps.until.output.until}
+  letter: ${steps.write.output.letter}
+deadline: 14d
+budget:
+  money: { amount: "0.20", currency: EUR }
+decides_about:
+  person: the person who has applied for something
+  review: { by: "role:office-lead", how: Write to the office. Somebody who has not looked at your application before looks at it again. }

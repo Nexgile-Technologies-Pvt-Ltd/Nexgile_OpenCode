@@ -1,0 +1,11 @@
+id: how-many-cb05db4824
+title: "how-many: places missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"how-many\", at \"places\". The field \"places\" is missing. places: missing."
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:4e7ce30b8f3ba94c9e653405b0dbce87c3d49fbd1f0e5ed9b96aa2f2a705bc30
+  test: sha256:d0cf38363cc83f3c052302306ea93559706e6f1db78bbc7a4b314314cb1d070a
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

@@ -1,0 +1,11 @@
+id: how-bad-6abc666bee
+title: "how-bad: could_hurt true, line_stands true, bad 52, looked_at 52, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: how-bad
+made_from:
+  entry: rule:how-bad
+  digest: sha256:b71294e6d4356a6469e065942e20cdc9294855b8a85e4fc267e400e6fa139359
+  test: sha256:56697d401cbf088ef251b03142c78794b0c11f289ca844093ce02d78f10ebdb7
+at: 2025-12-31T12:00:00Z
+input: { could_hurt: true, line_stands: true, bad: 52, looked_at: 52 }
+expect: { state: failed }

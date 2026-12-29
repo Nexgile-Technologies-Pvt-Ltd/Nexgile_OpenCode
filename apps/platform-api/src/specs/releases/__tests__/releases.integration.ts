@@ -740,6 +740,24 @@ describe('the cleaning jobs leave held versions alone', () => {
 })
 
 describe('deleting a release', () => {
+  test('a plan that somebody froze meanwhile is not deleted as a plan: what it holds would go for good', async () => {
+    const p = await project()
+    const s = await spec(p, 'Meanwhile')
+    await setText(s.documents.requirements!, '# One\n')
+    const plan = (await call(P.projectOwner, 'POST', releasesPath(p), { name: 'Winter', kind: 'release', date: '2030-01-15' })).body.release
+    const seen = { reason: 'Not needed', state: 'planned' }
+    expect((await call(P.admin, 'POST', `${releasePath(plan.id)}/freeze`, { version: plan.version })).status).toBeLessThan(300)
+    const refused = await call(P.projectOwner, 'DELETE', releasePath(plan.id), seen)
+    expect(errorOf(refused)).toEqual([409, 'version_conflict'])
+    expect(refused.body.error.details.current).toMatchObject({ id: plan.id, state: 'frozen' })
+    expect((await heldBy(plan.id)).length).toBeGreaterThan(0)
+    // who read what goes with a frozen one deletes it; so does a program that says nothing about it, as before
+    expect((await call(P.projectOwner, 'DELETE', releasePath(plan.id), { ...seen, state: 'frozen' })).body).toEqual({ deleted: true })
+    const still = (await call(P.projectOwner, 'POST', releasesPath(p), { name: 'Winter', kind: 'release', date: '2030-01-15' })).body.release
+    expect((await call(P.projectOwner, 'DELETE', releasePath(still.id), { ...seen, state: 'late' })).status).toBe(400)
+    expect((await call(P.projectOwner, 'DELETE', releasePath(still.id), seen)).body).toEqual({ deleted: true })
+  })
+
   test('an Owner with a reason: the text it alone held is ordinary history again, who and why stays, and the name is free', async () => {
     const p = await project()
     const s = await spec(p, 'Shared')

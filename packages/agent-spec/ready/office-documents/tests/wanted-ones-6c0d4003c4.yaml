@@ -1,0 +1,63 @@
+id: wanted-ones-6c0d4003c4
+title: "wanted-ones: wanted [\"something else\",\"something else\",\"som…"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"wanted-ones\", at \"wanted\". This list has 51 items. At most 50 are possible. wanted: 51 items."
+rule: wanted-ones
+made_from:
+  entry: rule:wanted-ones
+  digest: sha256:e25dddd2872a58f48ce77ebc3176e4617b9fa6262b4ece92654f35082414ef81
+  test: sha256:e3ef141af2ef8d3e0d639ae90afe87ffc872ac575c953800101f859d285d09c4
+at: 2026-01-15T12:00:00Z
+input:
+  wanted:
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+expect: { state: failed }

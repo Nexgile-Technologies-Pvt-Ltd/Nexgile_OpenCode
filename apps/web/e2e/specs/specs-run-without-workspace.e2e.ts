@@ -12,7 +12,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
-import { deleteWorkspaces, shareModel } from '../support/workspace.ts'
+import { deleteWorkspaces, shareModels } from '../support/workspace.ts'
 import { answerCloudRuns, cloudRunAnswer } from './support/cloud-run-answers.ts'
 import { connectModel } from './support/connect-model.ts'
 import { stepOf } from './support/run-thread.ts'
@@ -50,7 +50,8 @@ test('no workspace yet: one press makes one, the repository is confirmed once, a
   }, { reply: 'OK.' })
   const team = await specsTeam(browser, [])
   try {
-    await shareModel(team.org, model)
+    // a limit in dollars is only asked for where the model has a price
+    await shareModels(team.org, model, { [model.model]: { inputPrice: 1, outputPrice: 2 } }, model.model)
     const { repositories: [repo] } = await fakeGithub.installApp(team.org, { repositories: ['hello-world'] })
     const { client, project, item, path } = await shop(team)
     const at = { orgId: team.orgId, key: item.key }

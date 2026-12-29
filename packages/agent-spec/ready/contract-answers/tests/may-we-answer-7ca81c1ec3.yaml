@@ -1,0 +1,11 @@
+id: may-we-answer-7ca81c1ec3
+title: "may-we-answer: about contract, known true, quote something else, contract something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: may-we-answer
+made_from:
+  entry: rule:may-we-answer
+  digest: sha256:ae9d52529ca2330e8f084561f987c41ecac22ff323fd54f08e6e6b4a17564076
+  test: sha256:9a31077e47fd8171080c36b25c5a4c9a5f979abf44606551fefc9259a7f8acba
+at: 2025-12-31T12:00:00Z
+input: { about: contract, known: true, quote: something else, contract: something else }
+expect: { state: failed }

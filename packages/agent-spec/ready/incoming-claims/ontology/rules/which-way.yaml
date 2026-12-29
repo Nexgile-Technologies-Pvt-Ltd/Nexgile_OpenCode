@@ -1,0 +1,35 @@
+id: which-way
+title: Which way does the claim go?
+input:
+  type: object
+  properties:
+    hurt: { type: boolean }
+    holds: { type: boolean }
+    missing: { type: string }
+    amount: { type: string, format: decimal, currency: EUR }
+  required: [hurt, holds, missing, amount]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [call, clerk, papers, expert, fast] }
+    next: { type: string }
+  required: [way, next]
+table:
+  fits: first
+  rows:
+    - { id: hurt, when: { hurt: true }, then: { way: call, next: A colleague calls you within the next hour. } }
+    - { id: contract, when: { holds: false }, then: { way: clerk, next: A colleague looks at your contract and writes to you within three days. } }
+    - { id: large, when: { amount: { more: "10000.00" } }, then: { way: expert, next: An expert calls you to agree on a day for a visit. } }
+    - id: papers
+      when: { missing: { expr: "${input.missing} != 'nothing'" } }
+      then: { way: papers, next: We go on as soon as the papers are here. }
+    - { id: small, when: { amount: { more: "0.00", at_most: "1000.00" } }, then: { way: fast, next: You hear from us tomorrow. } }
+  otherwise: { way: clerk, next: A colleague looks at it and writes to you within three days. }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-sort-claims.md
+  place: Which way it goes
+  quote: When somebody was hurt, a person calls within one hour.
+owner: role:claims-lead
+valid: { from: 2026-01-01, until: null }

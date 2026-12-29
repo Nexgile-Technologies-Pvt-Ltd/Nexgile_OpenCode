@@ -50,8 +50,9 @@ export function RunNotes({ client, orgId, orgSlug, projectKey, run, now }: RunNo
       )}
       {wait && (
         <div className="flex flex-col gap-1 text-label-sm" data-run-tries-again={wait}>
-          <p className="font-medium">{t(CLOUD_RUN_AI_WAITS[wait])}</p>
-          {run.errorMessage && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
+          {/* What stands in the way first ("add credit to go on"): that the model did not answer is only what follows from it */}
+          {run.errorMessage && <p className="whitespace-pre-line break-words font-medium" data-run-wait-reason="">{t('specs.cloudRun.waits.why', { reason: run.errorMessage })}</p>}
+          <p className={run.errorMessage ? 'text-foreground/70' : 'font-medium'}>{t(CLOUD_RUN_AI_WAITS[wait])}</p>
           {wait === 'ai_failed' && mayRepair && <ShellLink href={`/o/${encodeURIComponent(orgSlug)}/settings/ai`} className={`self-start ${RUN_LINK}`} data-run-ai-settings="">{t('specs.agent.setup.openSettings')}</ShellLink>}
           {run.mayTryNow && <TryNow key={run.id} client={client} orgId={orgId} run={run} />}
         </div>

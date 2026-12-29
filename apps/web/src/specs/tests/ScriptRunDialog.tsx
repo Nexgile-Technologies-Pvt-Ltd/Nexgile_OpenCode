@@ -13,6 +13,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
+import { TABLE_ACCEPT, TABLE_FILE_KEYS, tableBody } from '../table-file'
 import { testsProblem, type TestsProblem } from './errors'
 import { TestsProblemNotice } from './parts'
 import { exportFileName } from './runs-model'
@@ -21,8 +22,8 @@ import type { RunsClient } from './TestRunPage'
 export const SCRIPT_GUIDE_URL = 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/specs/tests.md#run-the-cases-with-a-script'
 
 const FILE_KEYS: Readonly<Record<TestResultsFileFault, string>> = {
+  ...TABLE_FILE_KEYS,
   not_a_table: 'specs.tests.script.file.notATable',
-  characters: 'specs.tests.script.file.characters',
   column_missing: 'specs.tests.script.file.columnMissing',
   column_twice: 'specs.tests.script.file.columnTwice',
   too_many_rows: 'specs.tests.script.file.tooManyRows',
@@ -148,23 +149,26 @@ export function ScriptRunDialog({ orgId, runId, client, onClose, onImported }: S
       setFileFault({ key: 'specs.tests.script.fileMissing' })
       return
     }
+    if (file.size === 0) {
+      setFileFault({ key: 'specs.tableFile.empty' })
+      return
+    }
     if (file.size > RULE_TEST_LIMITS.importBytes) {
       setFileFault({ key: 'specs.tests.script.fileTooLarge', values: { max: formatBytes(RULE_TEST_LIMITS.importBytes) } })
       return
     }
     void run('results', async () => {
-      let bytes: Uint8Array
+      let body: Awaited<ReturnType<typeof tableBody>>
       try {
-        bytes = new Uint8Array(await file.arrayBuffer())
+        body = await tableBody(file)
       } catch {
-        // the file went away or was changed since it was chosen
         if (!alive.current) return
         setFile(null)
-        setFileFault({ key: 'specs.tests.script.fileGone' })
+        setFileFault({ key: 'specs.project.errors.fileGone' })
         return
       }
       setAnswer(null)
-      const done = await client.call('specs.testRuns.importResults', { params: { orgId, runId } }, { rawBody: { contentType: 'text/csv', bytes } })
+      const done = await client.call('specs.testRuns.importResults', { params: { orgId, runId } }, { rawBody: body })
       if (!alive.current) return
       setAnswer(done)
       if (done.recorded > 0) onImported()
@@ -207,7 +211,7 @@ export function ScriptRunDialog({ orgId, runId, client, onClose, onImported }: S
         <input
           ref={input}
           type="file"
-          accept=".csv,text/csv"
+          accept={TABLE_ACCEPT}
           className="hidden"
           aria-hidden="true"
           tabIndex={-1}

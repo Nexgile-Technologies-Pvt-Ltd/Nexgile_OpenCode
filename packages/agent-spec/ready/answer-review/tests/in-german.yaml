@@ -1,0 +1,9 @@
+id: in-german
+title: A review in German gets a German answer
+workflow: review
+input:
+  reviewId: w-11
+  stars: 5
+  order: ""
+  review: Sehr schöne Vase, danke!
+expect: { result: answered }

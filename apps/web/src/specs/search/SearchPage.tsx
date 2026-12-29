@@ -7,25 +7,29 @@
  * `in:documents`, `is:open`, `assignee:me` and so on in the query, and every other filter the query holds
  * (`project:`, `spec:`, `kind:`, `status:`) has a chip that removes it. The address keeps the whole query, so a search
  * can be shared. Up and Down move between the results, Enter opens one.
+ *
+ * Above them stand the things that have the words as their name (`NamedThings`): this search does not read what is in them,
+ * so with nothing found the page says so and leads to the searches of Knowledge and Feedback.
  */
 import { type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SpecsSearchResult } from '@nexgile/platform-client'
+import { parseSpecsSearchQuery, type SpecsSearchResult } from '@nexgile/platform-client'
 import { Check, ChevronDown, CircleHelp, FileText, Filter, FlaskConical, ListTodo, MessageSquareText, Search, SearchX, X } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, onEveryMove } from '../../shell/router'
-import { KeyBadge, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { searchPath } from '../paths'
+import { feedbackPath, knowledgeSearchPath, searchPath } from '../paths'
 import { cellWords, placeName } from '../places/model'
 import { PlaceOptions } from '../places/parts'
 import { useVersionTimes } from '../versions/parts'
 import { openSearchResult } from './jump'
-import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, PAGE_RESULTS, queryFilters, resultPlace, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
+import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, onlyProject, PAGE_RESULTS, queryFilters, resultPlace, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
+import { NamedThings } from './NamedThings'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
 import { usePlaceChoice, type PlaceChoice } from './usePlaceChoice'
@@ -103,6 +107,26 @@ function moveBetweenResults(event: ReactKeyboardEvent<HTMLElement>) {
   links[next]?.focus()
 }
 
+const CHIP_LINK = `${CHIP} border-border bg-background hover:bg-fill-hover`
+
+/** Nothing found: what this search does not read, and in one project the way to the searches that do. */
+function OtherSearches({ orgSlug, query }: { orgSlug: string; query: string }) {
+  const { t } = useTranslation()
+  const key = onlyProject(query)
+  const words = parseSpecsSearchQuery(query).text
+  return (
+    <div className="flex flex-col items-center gap-3 px-5 text-center" data-search-elsewhere="">
+      <p className="max-w-2xl text-label-sm text-muted-foreground">{t('specs.search.elsewhere.note')}</p>
+      {key && (
+        <div className="flex flex-wrap justify-center gap-2">
+          <ShellLink href={knowledgeSearchPath(orgSlug, key, words)} className={CHIP_LINK}>{t('specs.search.elsewhere.knowledge', { project: key })}</ShellLink>
+          <ShellLink href={feedbackPath(orgSlug, key, `?${new URLSearchParams({ q: words })}`)} className={CHIP_LINK}>{t('specs.search.elsewhere.feedback', { project: key })}</ShellLink>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const ALL_ON = { tests: true, openPoints: true }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
@@ -114,7 +138,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
   const chipTokens = new Set<string>(chips.map(chip => chip.token))
   const others = present.filter(token => !chipTokens.has(token))
   const groups = groupResults(state.items)
-  const count = state.items.length
+  const count = state.items.length + state.named.length
   const done = state.status === 'done'
   const loading = state.status === 'loading' && count === 0
   const placeAt = place ? place.places.findIndex(p => p.id === place.chosen) : -1
@@ -225,11 +249,18 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
         <p role="status" className="max-w-2xl text-label font-medium wrap-anywhere text-muted-foreground" data-search-count={done ? count : undefined}>
           {query === '' ? t('specs.search.page.empty') : done ? (count === 0 ? (hasOnlyFilters(query) ? t('specs.search.onlyFilters') : t('specs.search.page.none', { query })) : state.nextCursor ? t('specs.search.page.resultsMore', { count }) : t('specs.search.page.results', { count })) : ''}
         </p>
+        {done && count === 0 && state.instead !== null && (
+          <SecondaryButton onClick={() => onChange(state.instead!)} data-search-instead="">
+            {t('specs.search.instead', { query: state.instead })}
+          </SecondaryButton>
+        )}
       </div>
+      {done && count === 0 && query !== '' && !hasOnlyFilters(query) && <OtherSearches orgSlug={orgSlug} query={query} />}
       {loading && <SkeletonRows rows={3} label={t('specs.search.box.searching')} />}
       {state.problem && <SpecsProblemNotice problem={state.problem} {...(state.problem.retryable ? { onRetry } : {})} />}
       {count > 0 && (
         <div className="flex flex-col gap-6" onKeyDown={moveBetweenResults} data-search-results="">
+          <NamedThings key={state.query} things={state.named} />
           {SEARCH_KINDS.map(kind => {
             const results = groups[kind]
             if (results.length === 0) return null
@@ -254,7 +285,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
               {state.loadingMore ? t('specs.search.box.searching') : t('specs.search.page.more')}
             </SecondaryButton>
           ) : (
-            count >= PAGE_RESULTS * 10 && <p className="text-label-sm text-foreground/70">{t('specs.search.page.lastPage')}</p>
+            state.items.length >= PAGE_RESULTS * 10 && <p className="text-label-sm text-foreground/70">{t('specs.search.page.lastPage')}</p>
           )}
         </div>
       )}

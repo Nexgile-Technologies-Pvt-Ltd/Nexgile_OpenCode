@@ -13,6 +13,7 @@
 import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
+import { type ChoicesOf, eachOnce, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText } from './common.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, AskedAnswer, FieldReader, FunctionParts } from './index.ts'
@@ -780,6 +781,19 @@ const newComments: AppFunction = async (parts) => {
     all.push(...found.map((comment) => ({ comment, task })))
   }
   return { comments: all.toSorted((a, b) => Number(a.comment.date) - Number(b.comment.date)).map(({ comment, task }) => { const { answers: _, isDone: __, ...told } = commentFrom(comment); return { task: idOf(task), title: task.name ?? '', ...told, link: task.url! } }) }
+}
+
+/** What a company has set up. Every list has states of its own, and the tags are those of its space. */
+export const CHOICES: ChoicesOf = {
+  async list(parts) {
+    const all = await allLists(parts)
+    const isOnly = (wanted: Listed, name: (each: Listed) => string) => all.filter((each) => isLike(name(each), name(wanted))).length === 1
+    // where two have one name, the space and the folder stand before it
+    const valueOf = (each: Listed) => (isOnly(each, ({ name }) => name) && !NUMBER.test(each.name) && !each.name.includes('/') ? each.name : isOnly(each, pathOf) ? pathOf(each) : each.id)
+    return all.map((each) => ({ value: valueOf(each), title: each.name, about: [each.spaceName, ...(each.folderName === null ? [] : [each.folderName])].join(' / ') }))
+  },
+  state: async (parts) => eachOnce((await listHere(parts, withinOne(parts, 'list'))).states.map((each) => ({ name: stateName(each) }))),
+  tag: async (parts) => eachOnce((await tagsOf(parts, (await listHere(parts, withinOne(parts, 'list'))).space)).map((name) => ({ name }))),
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {

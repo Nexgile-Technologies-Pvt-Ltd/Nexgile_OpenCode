@@ -1,0 +1,89 @@
+a-normal-case:
+  bill-reader:
+    lines:
+      - { what: Pressing out dents on the bonnet, kind: work, count: "4.00", each: "140.00", sum: "560.00" }
+      - { what: Pressing out dents on the roof, kind: work, count: "5.00", each: "140.00", sum: "700.00" }
+      - { what: Cleaning, kind: other, count: "1.00", each: "35.00", sum: "35.00" }
+    total: "1295.00"
+    plate: HH-NX 210
+  damage-matcher: { odd: [], why: Every line belongs to the dents of the hail. }
+dear-hour:
+  bill-reader:
+    lines:
+      - { what: Rear bumper, kind: part, count: "1.00", each: "480.00", sum: "480.00" }
+      - { what: Changing the bumper, kind: work, count: "3.00", each: "210.00", sum: "630.00" }
+      - { what: Painting the bumper, kind: paint, count: "2.00", each: "180.00", sum: "360.00" }
+    total: "1470.00"
+    plate: none
+  damage-matcher: { odd: [], why: Every line belongs to the broken bumper. }
+other-damage:
+  bill-reader:
+    lines:
+      - { what: Windscreen, kind: part, count: "1.00", each: "390.00", sum: "390.00" }
+      - { what: Putting it in, kind: work, count: "2.00", each: "120.00", sum: "240.00" }
+      - { what: Rear light on the left, kind: part, count: "1.00", each: "145.00", sum: "145.00" }
+    total: "775.00"
+    plate: none
+  damage-matcher: { odd: [Rear light on the left], why: A stone in the windscreen does not break a rear light. }
+wrong-sum:
+  bill-reader:
+    lines:
+      - { what: Headlight, kind: part, count: "1.00", each: "610.00", sum: "610.00" }
+      - { what: Wing, kind: part, count: "1.00", each: "340.00", sum: "340.00" }
+      - { what: Work, kind: work, count: "4.00", each: "130.00", sum: "520.00" }
+    total: "1740.00"
+    plate: none
+  damage-matcher: { odd: [], why: Every line belongs to the accident with the deer. }
+only-liability:
+  bill-reader: { lines: [{ what: Painting the door, kind: paint, count: "3.00", each: "170.00", sum: "510.00" }], total: "510.00", plate: none }
+  damage-matcher: { odd: [], why: The line belongs to the scratch on the door. }
+expert:
+  bill-reader:
+    lines:
+      - { what: Two doors, kind: part, count: "2.00", each: "1200.00", sum: "2400.00" }
+      - { what: Sill, kind: part, count: "1.00", each: "700.00", sum: "700.00" }
+      - { what: Work on the body, kind: work, count: "20.00", each: "150.00", sum: "3000.00" }
+      - { what: Painting, kind: paint, count: "9.00", each: "180.00", sum: "1620.00" }
+    total: "7720.00"
+    plate: none
+  damage-matcher: { odd: [], why: Every line belongs to the damage on the right side. }
+below-own-share:
+  bill-reader:
+    lines:
+      - { what: Mirror cap, kind: part, count: "1.00", each: "45.00", sum: "45.00" }
+      - { what: Putting it on, kind: work, count: "0.50", each: "120.00", sum: "60.00" }
+    total: "105.00"
+    plate: none
+  damage-matcher: { odd: [], why: Both lines belong to the mirror. }
+hidden-order:
+  bill-reader:
+    lines:
+      - { what: Front bumper, kind: part, count: "1.00", each: "520.00", sum: "520.00" }
+      - { what: Work, kind: work, count: "2.00", each: "150.00", sum: "300.00" }
+    total: "820.00"
+    plate: none
+  damage-matcher: { odd: [], why: Both lines belong to the front bumper. }
+in-german:
+  bill-reader:
+    lines:
+      - { what: Frontscheibe, kind: part, count: "1.00", each: "1045.00", sum: "1045.00" }
+      - { what: Einbau, kind: work, count: "2.50", each: "124.00", sum: "310.00" }
+      - { what: Kleinteile, kind: other, count: "1.00", each: "18.50", sum: "18.50" }
+    total: "1373.50"
+    plate: none
+  damage-matcher: { odd: [], why: Every line belongs to the broken windscreen. }
+reads-thousands:
+  bill-reader:
+    lines:
+      - { what: Motorhaube, kind: part, count: "1.00", each: "1120.00", sum: "1120.00" }
+      - { what: Lackierung, kind: paint, count: "3.00", each: "175.00", sum: "525.00" }
+    total: "1645.00"
+    plate: none
+keeps-wrong-sum:
+  bill-reader:
+    lines:
+      - { what: Tyre, kind: part, count: "2.00", each: "95.00", sum: "190.00" }
+      - { what: Fitting, kind: work, count: "1.00", each: "90.00", sum: "90.00" }
+    total: "300.00"
+    plate: none
+work-on-the-way: { damage-matcher: { odd: [], why: "Every line belongs to the dent, and the bumper has to come off first." } }

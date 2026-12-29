@@ -1,0 +1,32 @@
+id: parts-of
+title: The parts of a supplier
+input:
+  type: object
+  properties:
+    stock:
+      type: array
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          part: { type: string }
+          supplier: { type: string }
+          left: { type: integer }
+          per_day: { type: integer }
+          smallest: { type: integer }
+          price: { type: string, format: decimal, currency: EUR }
+          days: { type: integer }
+        required: [part, supplier, left, per_day, smallest, price, days]
+    supplier: { type: string }
+  required: [stock, supplier]
+output:
+  type: object
+  properties:
+    parts: { type: array, maxItems: 500, items: { type: string, maxLength: 80 } }
+  required: [parts]
+expressions:
+  parts: pick(where(${input.stock}, 'supplier', '==', ${input.supplier}), 'part')
+state: approved
+source: { kind: document, ref: documents/how-we-order-parts.md, place: When }
+owner: role:purchasing-lead
+valid: { from: 2026-01-01, until: null }

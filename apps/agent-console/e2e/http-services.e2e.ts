@@ -209,7 +209,8 @@ for (const [index, [title, { name, fill }]] of Object.entries(WAYS).entries()) {
 
 test('Microsoft Entra asks for the tenant and writes the rest, and what the page wrote is Entra again when it is opened', async ({ context, bench }) => {
   const { page, get } = await open(bench, context, 'sawmill')
-  await place(page, 'house', 'https://orders.example.com')
+  // a number, because a name that nobody knows is refused, and a test asks no service for names on the internet
+  await place(page, 'house', 'https://9.9.9.9/orders')
   await way(page, 'Microsoft Entra').check()
   await signIn(page).getByLabel('Tenant').fill('https://house.example')
   await signIn(page).getByLabel('Application ID').fill('7d1c')

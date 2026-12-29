@@ -114,7 +114,7 @@ export function urgentFixHandlers(deps: AppDeps): Handlers<typeof SPECS_URGENT_F
           async (tx) => {
             const [project] = await tx.named('specs.urgent_fixes.export_project')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${params.projectId} and archived_at is null`
             if (!project) throw new ApiError('not_found')
-            const made = await exportQuarter(tx, params.projectId, query.quarter, today())
+            const made = await exportQuarter(tx, params.projectId, query.quarter, today(), query)
             await recordSpecsEvent(tx, writes(ctx).events, {
               projectId: params.projectId,
               verb: 'specs.urgent_fix.exported',

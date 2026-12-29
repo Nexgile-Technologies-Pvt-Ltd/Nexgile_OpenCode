@@ -188,6 +188,11 @@ describe('changes', () => {
     expect([free(), state().goods.map((one: any) => [one.GoodsMovementType, one.GoodsMovementIsCancelled])]).toEqual(['42', [['101', true], ['102', false]]])
     expect(said(await cancel())).toContain('already been cancelled')
   })
+  it('a colleague posts goods too, and hears the same refusals', async () => {
+    expect(await apps.do('sap', 'receive', { order: '4500000001', item: '10', quantity: '8', note: 'LS-1' })).toEqual({ document: expect.any(String) })
+    expect(state().goods).toMatchObject([{ GoodsMovementType: '101', QuantityInEntryUnit: '8' }])
+    await expect(Promise.resolve().then(() => apps.do('sap', 'receive', { order: '4500000001', item: '10', quantity: '8', note: 'LS-2' }))).rejects.toThrow('exceeded by 6 PC')
+  })
   it('an order of a customer gets its number and its prices from SAP', async () => {
     const post = (more: Record<string, unknown>) => change(SALES, 'POST', '/A_SalesOrder', { ...SALE, ...more })
     for (const [more, words] of [[{ SalesOrganization: '9' }, 'Sales area 9 10 00'], [{ SoldToParty: '1' }, 'Sold-to party 1'], [{ SalesOrderType: 'ZZ' }, 'type ZZ'], [{ TotalNetAmount: '1' }, 'display only'], [{ to_Item: [{ Material: '000000000000000001', RequestedQuantity: '1', RequestedQuantityUnit: 'PC' }] }, 'Material 000000000000000001'], [{ ExternalDocumentID: 'x'.repeat(41) }, '40 are the most']] as const) expect(said(await post(more))).toContain(words)

@@ -11,6 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { activityRows, activityWords, type ActivityLookup } from '../components/ActivityList'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useSettled } from '../components/kept-room'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents } from '../hooks/useSpecsProject'
@@ -41,9 +42,11 @@ interface EverythingDoneProps {
   filters: ActivityFilters
   lookup: ActivityLookup
   at: Parameters<typeof placeOfEntry>[1]
+  /** Whether the names and the addresses of what the entries are about are read: a line that gets its link later pushes the others down. */
+  isNamed: boolean
 }
 
-export function EverythingDone({ client, orgId, projectId, filters, lookup, at }: EverythingDoneProps) {
+export function EverythingDone({ client, orgId, projectId, filters, lookup, at, isNamed }: EverythingDoneProps) {
   const { t } = useTranslation()
   const id = useId()
   const { time, day } = useVersionTimes()
@@ -54,7 +57,9 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at }
   const words = (key: string, values?: Record<string, string>) => t(key, values)
   const problem = list.error ? specsProblem(list.error) : null
 
-  if (list.status === 'loading') return <SkeletonRows rows={6} label={t('specs.project.activity.loading')} />
+  const isSettled = useSettled(isNamed, list.status !== 'loading')
+
+  if (!isSettled) return <SkeletonRows rows={6} label={t('specs.project.activity.loading')} />
   return (
     <>
       {problem && !problem.silent && <SpecsProblemNotice problem={problem} onRetry={() => void (list.status === 'error' ? pages.load() : pages.loadMore())} />}

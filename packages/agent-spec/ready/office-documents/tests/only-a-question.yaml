@@ -1,0 +1,10 @@
+id: only-a-question
+title: A question is no request for documents
+workflow: documents
+input:
+  requestId: d-6
+  arrived: 2026-11-10
+  request: Until when is the archive open on Friday?
+  list: []
+  texts: []
+expect: { result: no-request }

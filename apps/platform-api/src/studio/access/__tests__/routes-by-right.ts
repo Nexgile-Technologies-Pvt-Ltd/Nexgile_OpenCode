@@ -9,14 +9,14 @@ import type { Action } from '../../../authz/actions.ts'
 export const NEEDS: Record<StudioProjectRight, string> = {
   look: `
     access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject git.get
-    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get classes.list classes.get classes.case tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
+    map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get classes.list classes.get classes.case answers.ofChat answers.notRight examples.list tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
   change: `
-    locks.ask projects.update versions.save versions.restore store.take texts.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
+    answers.mark answers.unmark locks.ask projects.update versions.save versions.restore store.take texts.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     judges.use judges.measure judges.stop rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
-    tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check trial.send`,
+    tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.signAgain releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check trial.send`,
   release: `
-    locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
+    answers.done locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
   manage: `access.open access.find access.add access.change access.remove units.placeProject git.connect git.disconnect projects.delete projects.bringBack`,
 }
 /** A route that asks for more when its request does, as the one of the isolation suite: the locked cases are for whoever may approve. */
@@ -31,12 +31,13 @@ export const OF_THE_ORGANISATION = idsOf(`
   skills.list skills.create skills.look skills.get skills.change skills.write skills.file skills.decide
   judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer
   store.list store.putIn store.use store.delete store.withdraw store.bringBack store.compare store.package store.decide store.takeBack
+  given.list given.get given.compare given.package given.report giving.get giving.allow giving.send giving.takeBack
   packages.list packages.get registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
   registry.readCard registry.views registry.keepView registry.deleteView registry.settings
   units.list units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
   units.rules units.setRules units.placeRuntime units.placeText units.placeEntry
   contentRules.page contentRules.versions contentRules.version contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.approve
   contentRules.refuse contentRules.statement contentRules.sign contentRules.try contentRules.tryFile contentRules.tryInRuntime contentRules.examples contentRules.addExample contentRules.changeExample
-  contentRules.deleteExample contentRules.runExamples contentRules.begin
+  contentRules.deleteExample contentRules.runExamples contentRules.begin contentRules.setsSeen contentRules.setReport
   runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update
   allRuntimes.get allRuntimes.csv tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter`)

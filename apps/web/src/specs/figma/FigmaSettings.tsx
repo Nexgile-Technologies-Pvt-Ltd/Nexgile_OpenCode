@@ -17,6 +17,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useNow } from '../../shell/use-now'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -154,15 +155,15 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
   const [dialog, setDialog] = useState<{ kind: 'add' } | { kind: 'remove'; file: FigmaFile } | null>(null)
   const [notice, setNotice] = useState<{ text: string; seq: number } | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const told = useRef<HTMLDivElement>(null)
   /** An answer that was asked for before a change, or by a page that is gone, is not shown. */
   const turn = useRef(0)
   const problemOf = (error: unknown) => figmaProblem(error, (iso) => whenWords(iso, serverNow(), locale))
-  const show = (next: FigmaOfProject) => {
+  const show = useCallback((next: FigmaOfProject) => {
     setFigma(next)
     setNow(serverNow())
-  }
+  }, [setNow])
 
   const refresh = useCallback(async () => {
     const mine = ++turn.current
@@ -177,7 +178,7 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
       setLoadProblem(found)
       if (found.notAllowed || found.gone) onNotAllowed()
     }
-  }, [client, onNotAllowed, orgId, project.id])
+  }, [client, onNotAllowed, orgId, project.id, show])
   const latest = useRef(refresh)
   latest.current = refresh
   useEffect(() => {

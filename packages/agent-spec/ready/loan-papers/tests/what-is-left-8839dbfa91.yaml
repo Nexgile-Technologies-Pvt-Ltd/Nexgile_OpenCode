@@ -1,0 +1,11 @@
+id: what-is-left-8839dbfa91
+title: "what-is-left: income missing, rent 0.50, other_rates 0.50, people 10, rate 0.50"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"what-is-left\", at \"income\". The field \"income\" is missing. income: missing."
+rule: what-is-left
+made_from:
+  entry: rule:what-is-left
+  digest: sha256:fb844231102c20f9d14d5d482d4472f710be0d3ae17a02b61545f7e8ea0290c1
+  test: sha256:dcf3bad173c42f55c5187614d77729aaf8f5069d3d92de502574454942314434
+at: 2026-01-15T12:00:00Z
+input: { rent: "0.50", other_rates: "0.50", people: 10, rate: "0.50" }
+expect: { state: failed }

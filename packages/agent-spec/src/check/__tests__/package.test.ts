@@ -12,11 +12,11 @@ const BOOK = 'ontology/actions/book-refund.yaml'
 
 describe('good packages', () => {
   test('the example packages have no finding', () => {
-    for (const name of ['smallest', 'refund', 'claims', 'complaints', 'credit', 'credit-check', 'deliveries', 'helpdesk', 'incoming-letters', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'freight', 'parcels', 'signed-contract', 'contract-changes', 'supplier-claims'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
+    for (const name of ['smallest', 'refund', 'claims', 'complaints', 'credit', 'credit-check', 'delays', 'deliveries', 'helpdesk', 'incoming-letters', 'lending', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'freight', 'parcels', 'parts-offer', 'signed-contract', 'contract-changes', 'supplier-claims', 'waiting-orders'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
     // how many pieces were sold changes each day, so nobody can say one right answer
     expect(checkPackage(good('figures'))).toMatchObject({ ok: true, errors: 0, warnings: 1, findings: [{ code: 'NUMBER_WITHOUT_ANSWER', file: 'ontology/numbers/pieces-sold.yaml' }] })
     // the last one holds every field of the format, and makes no sense as a process
-    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'contract-changes', 'credit', 'credit-check', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'signed-contract', 'smallest', 'supplier-claims', 'talks', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'contract-changes', 'credit', 'credit-check', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'lending', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'refund', 'region', 'sales', 'servers', 'signed-contract', 'smallest', 'supplier-claims', 'talks', 'tasks', 'waiting-orders'])
   })
 
   test('it takes what was read already', () => {
@@ -35,6 +35,14 @@ describe('several mistakes', () => {
     expect(step).toEqual(['WRITE_NOT_APPROVED ontology/actions/send-back.yaml state', `WRITE_WITHOUT_RULE ${REFUND} steps[3].branches[0].steps[0].action`])
     // one expression
     expect(codes('refund', swap(BOOK, 'when: "decimal(${input.amount}) > 500"', 'when: "decimal(${input.sum}) > 500 and ${input.customer} == \'x\'"'))).toEqual([`unknown_field ${BOOK} approval.when`, `unknown_field ${BOOK} approval.when`])
+  })
+
+  test('a key of a test can be the case that it has made, only at its end, and nothing else is worked out', () => {
+    const [file, line] = ['tests/a-sentence-more.yaml', '{ name: sentence, key: "${run.caseId}", is: Please close the boxes with tape. }']
+    expect(codes('supplier-claims')).toEqual([])
+    expect(codes('supplier-claims', swap(file, 'key: "${run.caseId}"', 'key: O-4711'))).toEqual([])
+    expect(codes('supplier-claims', swap(file, 'key: "${run.caseId}"', 'key: "${input.order}"'))).toEqual([`KEPT_DOES_NOT_FIT ${file} expect.kept[0].key`])
+    expect(codes('supplier-claims', swap(file, 'input:\n', `kept:\n  - ${line}\ninput:\n`))).toEqual([`KEPT_DOES_NOT_FIT ${file} kept[0].key`])
   })
 
   test('a forgotten decision hides nothing else in its file', () => {

@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: office-documents
+version: "1.0.0"
+title: Somebody asks for documents of the office
+description: The law gives people the right to see documents of an office. An agent finds out what somebody wants, compares it with your list of documents, and says for each one what speaks against giving it out. A table works out the day until which the office has to answer, a lawyer decides about each case with something in it that has to be kept secret, and nothing is given out by the project itself.
+owner: role:records-lead

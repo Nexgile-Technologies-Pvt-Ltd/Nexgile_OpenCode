@@ -18,7 +18,7 @@ const NOT_SEALED = new Set([
   ...['git_install_attempts.state_hash', 'git_token_credentials.webhook_secret_hash', 'guest_invitations.token_hash', 'idempotency_keys.request_hash', 'invitations.token_hash', 'setup_handovers.token_hash'],
   ...['knowledge_mails.message_digest', 'knowledge_reader_lists.digest', 'oauth_codes.code_hash', 'oauth_tokens.token_hash', 'objects.sha256', 'org_domains.token_hash'],
   ...['relays.code_hash', 'runner_credentials.token_hash', 'sign_in_attempts.browser_binding_hash', 'sign_in_attempts.state_hash', 'source_sign_ins.state_hash'],
-  ...['plan_tickets.seen', 'studio_runtimes.code_hash', 'studio_trial_passes.hash', 'studio_try_pins.place_hash', 'studio_try_steps.key_hash', 'tracker_items.aside_digest', 'tracker_items.digest', 'tracker_links.seen', 'tracker_links.sent_seen'],
+  ...['plan_tickets.seen', 'studio_runtimes.code_hash', 'studio_trial_passes.hash', 'studio_try_pins.place_hash', 'studio_answer_marks.tool_hash', 'studio_try_steps.key_hash', 'tracker_items.aside_digest', 'tracker_items.digest', 'tracker_links.seen', 'tracker_links.sent_seen'],
   ...['user_git_link_attempts.state_hash', 'user_sessions.csrf_token_hash', 'user_sessions.token_hash', 'approval_signatures.seal'],
   ...['code_import_objects.data', 'repository_trees.data', 'spec_document_snapshots.state', 'spec_document_updates.update', 'spec_document_versions.state'],
   ...['studio_release_files.archive', 'studio_releases.statement', 'studio_test_reports.report'],

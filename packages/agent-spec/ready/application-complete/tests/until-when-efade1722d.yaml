@@ -1,0 +1,12 @@
+id: until-when-efade1722d
+title: "until-when: today 2026-01-15"
+rule: until-when
+made_from:
+  entry: rule:until-when
+  digest: sha256:147ac4eb32726ac61910fcdbbfb098827ff6b8656a0999077d3af64a6490380a
+  test: sha256:da81e5c75bba537764dc94eeccfa8d5923f7d02bba1a271a96bf90ae53c03d3d
+at: 2026-01-15T12:00:00Z
+input: { today: 2026-01-15 }
+expect:
+  state: done
+  output: ["${output.until} == '12 February 2026'"]

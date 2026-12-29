@@ -1,0 +1,17 @@
+id: what-now-fa425e922e
+title: "what-now: bad_news false, lost [], changed [], added []"
+description: "No row fits, so the output for all other cases is given. lost: no item. changed: no item. added: no item."
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:447380c1bf2adb1765bb1800ea8756e57184704680db0b45a86114b5d1fe2851
+  test: sha256:fa86e3a87967aa67165c0df27ba0db241ed3916a7337e97512bc9e653238d550
+at: 2026-01-15T12:00:00Z
+input:
+  bad_news: false
+  lost: []
+  changed: []
+  added: []
+expect:
+  state: done
+  output: ["${output.way} == 'read'", "${output.hint} == 'The comparison found nothing.'"]

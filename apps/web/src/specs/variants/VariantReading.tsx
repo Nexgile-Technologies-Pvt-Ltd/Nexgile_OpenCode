@@ -30,10 +30,6 @@ import { VariantSelects } from './fields'
 import { oneName, searchWithVariant, VARIANT_PARAM, variantOfSearch } from './model'
 import { useOpenRuleVariants } from './open-state'
 
-/** Documents whose rules can have marks: not an API contract's source, a skill or a knowledge note. */
-const KINDS: ReadonlySet<string> = new Set(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'feature', 'system_design'])
-export const hasVariantTexts = (kind: string): boolean => KINDS.has(kind)
-
 /** The variant that the page's address names, and the way to another one. */
 export function useShownVariant(variants: ProjectVariants): { codes: string[]; show(codes: readonly string[]): void } {
   const search = useShellSearch()

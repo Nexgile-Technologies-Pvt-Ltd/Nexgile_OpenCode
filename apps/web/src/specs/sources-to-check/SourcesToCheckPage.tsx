@@ -48,12 +48,13 @@ import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { configTablesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
+import { configTablesPath, differencePath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
 import { DifferentAnswer, SharedLines, type SharedAnswering, type SharedLinesProps, type SharedOutcome } from '../shared-requirements/SharedLines'
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
-import { CodeLines } from '../sources/CodeLines'
+import { CodeLines, ContraryNumber } from '../sources/CodeLines'
 import { ConfigCellView } from '../sources/ConfigCellView'
+import { DIFFERENCES_FLAG, differenceFromSource, mayBeWrong } from '../sources/difference-from-source'
 import { FrameView, useFrameWaits } from '../sources/FrameView'
 import { MeasurementLines } from '../sources/MeasurementLines'
 import { kindsToAdd } from '../sources/add-source'
@@ -62,7 +63,7 @@ import { AddSourceDialog } from '../sources/AddSourceDialog'
 import { ValidityBadge } from '../knowledge/FileValidity'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { badgeWords } from '../knowledge/validity-model'
-import { askedOf, changedAtOf, HIDDEN_KEYS, placeOfSource, SOURCE_KIND_KEYS, sourceProblem, type Asked } from '../sources/model'
+import { askedOf, changedAtOf, contraryOf, HIDDEN_KEYS, placeOfSource, SOURCE_KIND_KEYS, sourceProblem, type Asked } from '../sources/model'
 import { PassageChange } from '../sources/PassageChange'
 import { passageHref } from '../sources/SourceList'
 import { SourceEnds } from '../sources/SourceValidity'
@@ -98,13 +99,15 @@ export interface SourceRowProps {
   /** An action is on its way. */
   busy: boolean
   onAction(action: SourceCheckAction, item: SourceToCheck, from: HTMLElement): void
+  /** QAL-2: lines of code do not do what the place says; absent while differences are switched off. */
+  onNoLonger?: ((item: SourceToCheck) => void) | undefined
   /** TRC-5: asks who keeps the file; absent for who may not comment, and while that is switched off. */
   onAsk?: ((item: SourceToCheck) => void) | undefined
   /** SGN-6: how a requirement of another project is answered; absent while that is switched off. */
   sharedAnswering?: ((item: SourceToCheck) => SharedAnswering) | undefined
 }
 
-export function SourceRow({ item, at, agent, busy, onAction, onAsk, sharedAnswering }: SourceRowProps) {
+export function SourceRow({ item, at, agent, busy, onAction, onNoLonger, onAsk, sharedAnswering }: SourceRowProps) {
   const { t } = useTranslation()
   const { source, document } = item
   const where = placeOfItem(item, at, t)
@@ -115,6 +118,12 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk, sharedAnswer
   const passage = passageHref(source, pathname)
   const { shared } = source
   const actions = shared ? [] : actionsOf(item, agent)
+  const noLonger = onNoLonger !== undefined && item.allowed.includes('confirm') && mayBeWrong(source) && (
+    <SecondaryButton key="no-longer" disabled={busy} aria-disabled={busy} aria-label={t('specs.sourcesToCheck.actions.of', { action: t('specs.sources.code.noLonger'), place: title })} onClick={() => onNoLonger(item)} data-check-action="wrong">
+      {t('specs.sources.code.noLonger')}
+    </SecondaryButton>
+  )
+  const contrary = contraryOf(source) !== null
   const asks = onAsk !== undefined && source.readable && source.kind === 'knowledge' && source.fileState === 'here'
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-check-source={source.id} data-check-approved={document.approved} data-check-readable={source.readable}>
@@ -148,7 +157,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk, sharedAnswer
               <SourceEnds validity={validity} />
             </>
           )}
-          {source.change ? <PassageChange change={source.change} version={source.fileVersion} /> : source.code ? <CodeLines code={source.code} onStillRight={null} busy={false} /> : null}
+          {source.change ? <PassageChange change={source.change} version={source.fileVersion} /> : source.code ? <CodeLines code={source.code} words={source.anchorText} difference={source.difference} differenceHref={(number) => differencePath(at.orgSlug, at.projectKey, number)} onStillRight={null} busy={false} /> : null}
           {(withdrawn || validity?.asks) && source.quote && !source.change?.was && (
             <blockquote className="max-h-60 min-w-0 overflow-auto rounded-sm border-l-2 border-border bg-foreground/5 px-2 py-1 whitespace-pre-wrap wrap-anywhere" dir="auto" data-check-quote="">
               {source.quote}
@@ -171,6 +180,8 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk, sharedAnswer
       </p>
       {(asks || actions.length > 0) && (
         <div className="flex flex-wrap gap-2">
+          {/* where the numbers speak against the lines, that button comes first */}
+          {contrary && noLonger}
           {actions.map((action) => (
             <SecondaryButton
               key={action}
@@ -183,6 +194,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk, sharedAnswer
               {t(ACTION_KEYS[action])}
             </SecondaryButton>
           ))}
+          {!contrary && noLonger}
           {asks && (
             <SecondaryButton disabled={busy} aria-disabled={busy} aria-label={t('specs.sourcesToCheck.actions.of', { action: t('specs.sourceQuestions.ask.action'), place: title })} onClick={() => onAsk(item)} data-check-action="ask">
               {t('specs.sourceQuestions.ask.action')}
@@ -220,7 +232,7 @@ export function CheckSection({ list, ...row }: { list: CheckList; onMore(): void
 }
 
 /** "Still right", with the note a person may add. */
-export function StillRightDialog({ title, asked = 'change', busy, problem, onClose, onConfirm, Frame = SettingsDialog }: { title: string; asked?: Asked; busy: boolean; problem: SpecsProblem | null; onClose(): void; onConfirm(note: string): void; Frame?: typeof SettingsDialog }) {
+export function StillRightDialog({ title, asked = 'change', contrary = null, busy, problem, onClose, onConfirm, Frame = SettingsDialog }: { title: string; asked?: Asked; contrary?: { text: string; code: string } | null; busy: boolean; problem: SpecsProblem | null; onClose(): void; onConfirm(note: string): void; Frame?: typeof SettingsDialog }) {
   const { t } = useTranslation()
   const id = useId()
   const [note, setNote] = useState('')
@@ -234,6 +246,7 @@ export function StillRightDialog({ title, asked = 'change', busy, problem, onClo
         <>
           <p className="wrap-anywhere">{title}</p>
           <p>{t(CONFIRM_KEYS[asked])}</p>
+          {contrary && <ContraryNumber contrary={contrary} />}
         </>
       }
       busy={busy}
@@ -304,6 +317,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const chat = useFlag('specs.agent_chat', org.orgId)
   const writes = useFlag('specs.agent_writes', org.orgId)
   const owners = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
+  const differences = useFlag(DIFFERENCES_FLAG, org.orgId)
   const sharedOn = useFlag(SHARED_REQUIREMENTS_FLAG, org.orgId)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }
 
@@ -384,6 +398,21 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
         drop(item.source.id)
         say(refused)
       } else setProblem(refused)
+      void read(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** QAL-2: the entry becomes a difference, and its page is where somebody says which side is right. */
+  async function noLonger(item: SourceToCheck) {
+    if (busy) return
+    setBusy(true)
+    setProblem(null)
+    try {
+      navigateShell(differencePath(org.slug, project.key, await differenceFromSource(client, org.orgId, item.document.id, item.source)))
+    } catch (error) {
+      say(sourceProblem(error))
       void read(true)
     } finally {
       setBusy(false)
@@ -479,9 +508,9 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           {said ? t(said.words.key, said.words.values) : ''}
         </p>
         {!open && <SpecsProblemNotice problem={problem} />}
-        <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} {...(sharedOn ? { sharedAnswering } : {})} {...(owners && project.allowed.includes('document.comment') ? { onAsk: (item: SourceToCheck) => setOpen({ action: 'ask', item }) } : {})} />
+        <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} {...(sharedOn ? { sharedAnswering } : {})} {...(differences ? { onNoLonger: (item: SourceToCheck) => void noLonger(item) } : {})} {...(owners && project.allowed.includes('document.comment') ? { onAsk: (item: SourceToCheck) => setOpen({ action: 'ask', item }) } : {})} />
       </section>
-      {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} asked={askedOf(open.item.source)} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
+      {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} asked={askedOf(open.item.source)} contrary={contraryOf(open.item.source)} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
       {open?.action === 'ask' && (
         <AskOwnerDialog
           client={client}

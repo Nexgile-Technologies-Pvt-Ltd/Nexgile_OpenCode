@@ -1,0 +1,10 @@
+id: bad-news
+title: A serious illness is told in a talk first
+workflow: explain
+input:
+  letterId: p-1004
+  language: en
+  letter: Histology shows an invasive carcinoma of the colon, T2 N0. Presentation in the tumour conference on 18 November. We ask you to inform the patient.
+answers:
+  - { step: ask-talk, by: "role:doctor", value: { done: send }, after: 20h }
+expect: { result: sent, output: ["${output.way} == 'talk'"] }

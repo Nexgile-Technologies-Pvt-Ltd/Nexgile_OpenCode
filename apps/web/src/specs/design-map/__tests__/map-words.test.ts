@@ -5,7 +5,7 @@ import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { readingLines } from '../FromCode'
 import { changeOf, fieldFor, firstValues } from '../MapForm'
 import { inOrder, shownMap } from '../map-model'
-import { spokenWords } from '../map-words'
+import { boxWords, spokenWords } from '../map-words'
 import { partsThatRun, sharedPieces } from '../MapTree'
 import { arrow, box, CHECKOUT, many, mark, SHOP, system } from './a-system'
 
@@ -28,6 +28,11 @@ describe('a box says', () => {
     const marked = { ...SHOP, marks: [mark(1, ['clearingjob']), mark(2, ['orders'])] }
     expect(say(marked, 'name:clearingjob')).toBe('Clearing job. Removes old baskets every night. 1 difference. Do not touch. Job. Sends to Baskets and orders')
     expect(say(marked, 'name:checkoutservice', null)).toStartWith('Checkout service. Basket, prices and orders. 1 difference. Do not touch: 2 things. Service. ')
+  })
+  test('what kind of part it is, in the place of the words that nobody wrote yet, and only once', () => {
+    const [night] = shownMap(system([box('NIGHT', { kind: 'job', line: null })]), null, { part: null, groups: [] }).items
+    expect(boxWords(t, night!)).toMatchObject({ name: 'NIGHT', line: 'Job' })
+    expect(say(system([box('NIGHT', { kind: 'job', line: null })]), 'name:night', null)).toBe('NIGHT. Job. Not checked')
   })
   test('a line that ends in a full stop has one', () => {
     expect(say(system([box('Shop', { line: 'Sells things.' })]), 'name:shop', null)).toBe('Shop. Sells things. Not checked. Service')

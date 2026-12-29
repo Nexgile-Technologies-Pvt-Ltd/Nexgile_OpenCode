@@ -68,6 +68,8 @@ export interface AddressToSee {
   packageTitle: string | null
   version: string | null
   state: AddressState
+  /** A value that every run of the workflow needs, and that nobody takes out of the message, for example since a new release. So every event is refused. */
+  lacks: string | null
   secret: { /** Who makes it. */ madeBy: 'here' | 'there' | 'none'; /** The newest first. */ all: SecretToSee[]; /** The settings file names one too. */ inFile: boolean }
   /** Of the last 24 hours. */
   came: number
@@ -414,7 +416,9 @@ function toSee(row: TriggerRow, active: ActivePackage | undefined, secrets: Read
   const proof = isOwnAddress(keyOfAddress(row.id)) || row.goneAt ? null : row.settings.proof === 'access_key' ? 'access_key' : 'signature'
   const madeBy = value ? secretOfForm(value.sign) : proof === 'access_key' ? 'none' : 'here'
   const title = value?.title ?? (typeof row.settings.title === 'string' ? row.settings.title : null)
+  const input = value?.input
   return {
+    lacks: (input && workflow?.input.required?.find((name) => !Object.hasOwn(input, name))) ?? null,
     id: row.id, name: keyOfAddress(row.id), title, isOwn: isOwn(row), value, proof, package: row.package, workflow: row.workflow,
     workflowTitle: workflow?.title ?? null, packageTitle: pkg?.manifest.title ?? null, version: active?.version ?? null,
     state: row.goneAt ? 'gone' : madeBy !== 'none' && secrets.length === 0 && !inFile ? 'no_secret' : 'on',

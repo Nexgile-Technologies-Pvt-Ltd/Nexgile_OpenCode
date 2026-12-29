@@ -1,0 +1,13 @@
+id: all-there-6bbf0eb31e
+title: "all-there: found [{\"there\":true,\"where\":\"something else\"…, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: all-there
+made_from:
+  entry: rule:all-there
+  digest: sha256:cc735334b424f24f3d9e55efaba7a6eeec6f0694d4415bcc337ad93b5eea0b0c
+  test: sha256:3646390be7ed12cc25a5bd5eb174019b492a2ed1a53d1006ca1214bb6067a441
+at: 2025-12-31T12:00:00Z
+input:
+  found:
+    - { there: true, where: something else }
+expect: { state: failed }

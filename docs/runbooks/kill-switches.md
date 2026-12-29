@@ -2941,7 +2941,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   tokens themselves, which reach Studio again when it is back on.
 - **`studio.gaps.lib`** (epic LIB, #1976) gates every route whose id begins with `studio.registry.`
   ([the list of all agents](../agents/agents-list.md)) or `studio.tours.` ([the short tours](../agents/tours.md): the card and its entry
-  under Help are gone, and what each person has seen stays stored), the rule that a release needs somebody who answers for each agent, the
+  under Help are gone, and what each person has seen stays stored), projects that organisations give to each other
+  ([given projects](../agents/given-projects.md), which have a switch of their own too), the rule that a release needs somebody who answers for each agent, the
   notice that somebody who answered for agents has left, and the hourly question to agents of other platforms. Take it away when
   the list is slow or wrong, or when an address that a customer wrote down is asked too often. The page Agents is then as it was
   before, without folders, tags, people who answer and agents of other platforms, and no release is refused because nobody
@@ -2955,6 +2956,22 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   nobody could unlock, and hold again when it is on and their time is not over.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
+
+### studio.given_projects
+
+Not a kill switch: the rollout of projects that organisations give to each other (LIB-4, [given-projects.md](../agents/given-projects.md)), off
+until the owner of the product opens it. It needs `studio.enabled`, `studio.gaps.lib`, and at least one person at Nexgile who checks what is
+sent: their addresses stand in `STUDIO_GIVEN_CHECKERS` of platform-api. What these people do is in
+[given-projects-operators.md](../agents/given-projects-operators.md).
+
+- **To offer it**: name the people first, then `set studio.given_projects --enabled true --percent 100`. For some organisations only,
+  `--allow-org <slug>`: those that are not on the list see no project of others.
+- **When to take it away**: a project that harms somebody is out and it is not clear which one, nobody has time to check, or the page of the
+  app store is slow because of it. To end one project alone, take it down on the page of those who check: everybody who has a copy is told.
+- **What people see**: the app store shows the own projects and the ready ones, as before. The pages of given projects say that they are not
+  there, and a request answers 403 `feature_disabled`. **Keeps working**: every project that somebody made from one stays theirs, with its versions,
+  its tests and its releases. The list for the people who check stays open, so that they can still take a project down and answer.
+- **Back on**: `set studio.given_projects --enabled true`.
 
 ### cloud.uploads, cloud.email
 

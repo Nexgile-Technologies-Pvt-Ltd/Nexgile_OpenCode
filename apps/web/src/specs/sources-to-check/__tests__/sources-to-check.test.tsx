@@ -10,7 +10,8 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import type { SettingsDialogProps } from '../../../settings/components/SettingsDialog'
 import { CHANGED, code, DOCUMENT, FILE, frame, FRAME_CHANGED, hidden, ORG, PROJECT, source } from '../../sources/__tests__/fixtures'
 import { actionsOf, changesList, confirmedWords, countWords, placeOfItem, without } from '../model'
-import { CheckSection, SourceRow, StillRightDialog, type CheckList } from '../SourcesToCheckPage'
+import { contraryOf } from '../../sources/model'
+import { CheckSection, SourceRow, StillRightDialog, type CheckList, type SourceRowProps } from '../SourcesToCheckPage'
 
 const noop = () => undefined
 const AT = { orgId: ORG, orgSlug: 'acme-dev', projectId: PROJECT, projectKey: 'NEX' }
@@ -111,6 +112,26 @@ describe('an entry', () => {
     expect(textOf(markup)).toContain('As it is now')
     expect(markup).not.toContain('data-source-still-right')
     expect(buttons(markup)).toEqual(['confirm', 'suggest', 'reopen'])
+  })
+  test('QAL-2: lines that no longer do what the text says: that is a button too, first where the numbers say so; with a known difference there is neither', () => {
+    const wrong = (item: SourceToCheck, more: Partial<SourceRowProps> = {}) => render(createElement(SourceRow, { item, at: AT, agent: true, busy: false, onAction: noop, onNoLonger: noop, ...more }))
+    const changed = entry({ source: code({ ...CHANGED }) })
+    const markup = wrong(changed)
+    expect(textOf(markup)).toContain('This text says 14, as the old lines did. The new lines have 30.')
+    expect(buttons(markup)).toEqual(['wrong', 'confirm', 'suggest', 'reopen'])
+    expect(markup).toContain('aria-label="No longer right: Refunds: requirements.md, Criterion 1.1"')
+    expect(buttons(wrong(entry({ source: code({ ...CHANGED }, { anchorText: 'Refunds are paid fast.' }) })))).toEqual(['confirm', 'suggest', 'reopen', 'wrong'])
+    // who may not say that it still holds may not say this, and a passage of a file has no such button
+    expect(buttons(wrong(entry({ source: code({ ...CHANGED }), allowed: ['suggest'] })))).toEqual(['suggest'])
+    expect(buttons(wrong(entry()))).toEqual(['confirm', 'suggest', 'reopen'])
+    expect(buttons(wrong(entry({ source: code({ state: 'gone' }), allowed: ['confirm', 'remove'] })))).not.toContain('wrong')
+    const known = wrong(entry({ source: code({ ...CHANGED }, { difference: { number: 3, state: 'code_wrong' } }) }))
+    expect(buttons(known)).toEqual(['suggest', 'reopen'])
+    expect(known).toContain('href="/o/acme-dev/specs/NEX/differences/3"')
+    // the question says it too
+    const Frame = ({ description, children }: SettingsDialogProps) => createElement('div', null, description, children)
+    const dialog = render(createElement(StillRightDialog, { title: 'x', contrary: contraryOf(changed.source), busy: false, problem: null, onClose: noop, onConfirm: noop, Frame: Frame as never }))
+    expect(textOf(dialog)).toContain('The new lines have 30.')
   })
   test('a file the reader cannot open: that it changed and when, who can open it, and not a word of it', () => {
     const secret = hidden({ change: { ...CHANGE, was: null, now: null } })

@@ -48,6 +48,10 @@ for await (const member of paginate(client, 'orgs.members.list', { params: { org
 - **Retries:** a `GET` is retried at most twice on a network error, 502, 503 or 504 (200 ms, then 1 s, ±25% jitter).
   An unsafe request is retried only with an `idempotencyKey`, which is sent as `Idempotency-Key` and reused on each
   retry; such a request also waits out a 409 `idempotency_in_progress` (its `Retry-After`, at most 5 s).
+- **`samePress`** (option, default off; the web app sets it): every `POST` answering 201 or 202 whose route supports a key
+  is sent with one. When nobody answered it (network, timeout, 502, 503, 504, a key still in progress), the same request
+  sent again within three minutes has the same key, so a second press does not make a second comment. An answered change
+  in between ends that: the same request is a new one then.
 - **401** calls `onUnauthorized` (the web app goes to sign-in), then throws `unauthenticated`.
 - **Responses are validated** (`validateResponses`, default true): a body that does not match the route schema throws
   `invalid_response` naming the route id. `call()` serves JSON routes only. A field the schema does not have is left out

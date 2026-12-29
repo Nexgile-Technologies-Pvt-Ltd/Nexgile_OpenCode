@@ -3,7 +3,7 @@ import { useCallback, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_SKILL_AUDIENCES, STUDIO_SKILL_LIMITS as L, type StudioSkill, type StudioSkillChange } from '@nexgile/platform-client'
+import { STUDIO_SKILL_AUDIENCES, STUDIO_SKILL_LIMITS as L, type StudioSkill, type StudioSkillChange, type StudioTextRead } from '@nexgile/platform-client'
 import { formatNumber, lowerCase } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -83,6 +83,8 @@ export function ShareDialog({ client, of, onClose, onShared }: { client: StudioC
   const [isMissing, setMissing] = useState(false)
   const [audience, setAudience] = useState(skill.audience)
   const [projects, setProjects] = useState<Project[]>(shares)
+  const [proposed, setProposed] = useState<StudioTextRead | null>(skill.proposed ?? null)
+  const id = useId()
   const { busy, error, run } = useStep(undefined, skillProblem)
   const send = () => {
     const said = ownerInput(owner)
@@ -91,7 +93,8 @@ export function ShareDialog({ client, of, onClose, onShared }: { client: StudioC
     const was = ownerInput(draftOf(of))
     const body: StudioSkillChange = {
       ...(JSON.stringify(said) !== JSON.stringify(was) && { owner: said === null ? null : said.kind === 'person' ? { personId: said.id } : { role: said.name } }),
-      audience, ...(audience === 'projects' && { projects: projects.map(({ id }) => id) }),
+      audience, ...(audience === 'projects' && { projects: projects.map((one) => one.id) }),
+      ...(audience === 'everybody' && proposed !== (skill.proposed ?? null) && { proposed }),
     }
     void run('share', async () => {
       await client.call('studio.skills.change', { params: { orgId, textId: skill.id }, body })
@@ -113,6 +116,20 @@ export function ShareDialog({ client, of, onClose, onShared }: { client: StudioC
         ))}
       </fieldset>
       {audience === 'projects' && <Projects client={client} unit={skill.unit} chosen={projects} onChange={setProjects} disabled={busy !== null} />}
+      {audience === 'everybody' && (
+        <div className="flex min-w-0 flex-col gap-1 border-t border-border pt-4">
+          <label htmlFor={`${id}-proposed`} className={LABEL}>{t('studio.skills.share.proposed')}</label>
+          <select
+            id={`${id}-proposed`} value={proposed ?? ''} disabled={busy !== null} aria-describedby={`${id}-proposed-hint`} className={`${FIELD} h-10`} data-share-proposed=""
+            onChange={({ target: { value } }) => setProposed(value === '' ? null : (value as StudioTextRead))}
+          >
+            <option value="">{t('studio.skills.share.proposed.no')}</option>
+            <option value="always">{t('studio.skills.share.proposed.always')}</option>
+            <option value="when_needed">{t('studio.skills.share.proposed.whenNeeded')}</option>
+          </select>
+          <p id={`${id}-proposed-hint`} className="text-label-sm text-secondary">{t('studio.skills.share.proposed.hint')}</p>
+        </div>
+      )}
       <p className="text-label-sm text-secondary">{t('studio.skills.share.about')}</p>
       <Refused error={error} />
     </SettingsDialog>

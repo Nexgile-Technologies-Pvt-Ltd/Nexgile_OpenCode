@@ -1,0 +1,18 @@
+id: fitting-times-192317ce22
+title: "fitting-times: times [{\"day\":\"2026-01-15\",\"hour\":1,\"for\":\"ch…, on the first day"
+description: This is the first day on which the rule holds.
+rule: fitting-times
+made_from:
+  entry: rule:fitting-times
+  digest: sha256:b714d47dd24affab16f1d8867a040fa36d740a845c966d68938dc0c381da5def
+  test: sha256:7488f41ca1ec0629936199e44be015866015b5470bab26ea768005d3fc82a686
+at: 2026-01-01T12:00:00Z
+input:
+  times:
+    - day: 2026-01-15
+      hour: 1
+      for: check-up
+      words: something else
+expect:
+  state: done
+  output: ["${output.count} == 1", "${output.words} == 'something else'"]

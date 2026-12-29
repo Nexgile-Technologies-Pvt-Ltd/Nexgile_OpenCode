@@ -259,6 +259,7 @@ timeout: 5m
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
 | `knows` |  | list: text | Objects and rules that the agent is told about: "object:invoice". |
 | `skills` |  | list: text | Names of folders in skills/. |
+| `always_read` |  | list: text | Skills whose text the model reads at every call, in this order. None of them stands in "skills" too. At most 60,000 characters together. |
 | `prompts` |  | list: fields | Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do. |
 | `prompts[].read` | yes | text | A read whose "call" names a "prompt". |
 | `prompts[].with` |  | by name: text | A text for each value of the prompt: "${input.customer}". The agent gets it as data beside its instructions, and the server never sees it. |
@@ -636,7 +637,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -662,20 +663,20 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
 
-For `classify`, `rank`, `improve`:
+For `classify`, `rank`, `improve`, `plan`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -910,6 +911,33 @@ For `classify`, `rank`, `improve`:
 | `without_gain` |  | whole number | It stops after so many rounds without a better answer. 2 when nothing is written. |
 | `budget` | yes | fields | What all answers and their scores may cost together. When it is used up, the best answer so far goes on. |
 | `timeout` |  | text | The longest time of one answer, without the time it waits for a person. |
+
+**`kind: plan`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/, without helpers. It writes the plan, its workers do the jobs with its instructions, and it puts the results together: what its "output" says is the result. |
+| `goal` | yes | text | What has to come out, for whoever makes the plan: "Work out an offer for each part in the request." |
+| `tools` |  | list: text | What the workers may use, out of the tools of the agent: "read:get-price". Left out: all of them. An empty list: they only think. |
+| `at_once` | yes | whole number | How many workers work side by side. |
+| `max` | yes | whole number | The most workers of all rounds. Each does one piece of work, and a plan that needs more is refused. |
+| `rounds` |  | whole number | How often it makes a plan at most. After each one it looks at the results, and may change what is not done yet. 3 when nothing is written, and 1 never changes it. |
+| `worker` |  | fields | What one worker may use up. What the file of the agent says holds too, so this only makes it less. |
+| `worker.model` |  | text | The role of the model in models.yaml, such as "small". Left out: the model of the agent. |
+| `worker.max_model_calls` |  | whole number | The most calls of a model. |
+| `worker.timeout` |  | text | The longest time, without the time it waits for a person. |
+| `worker.budget` |  | fields | What it may cost. |
+| `worker.budget.money` | yes | fields | What the calls of models may cost in this step. |
+| `worker.budget.money.amount` | yes | text | How much, in quotes: "0.10". |
+| `worker.budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `worker.budget.tokens` |  | whole number | Tokens of this step, read and written. |
+| `approval` |  | fields | A person looks at the first plan before anybody begins, and can have it changed. Without it, the work begins at once. |
+| `approval.to` | yes | text | Who looks at the plan: "role:sales-lead". |
+| `approval.deadline` | yes | text | After this time the stand-in is asked too. |
+| `approval.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `approval.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `budget` | yes | fields | What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together. |
+| `timeout` |  | text | The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together. |
 
 **`kind: remember`**
 
@@ -1314,13 +1342,14 @@ valid: { from: 2027-01-01, until: 2027-12-31 }
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | What the rule decides. |
 | `expressions` |  | by name: text | For each field of the output its expression: { allowed: "decimal(${input.amount}) &lt;= 500" }. |
 | `table` |  | fields | A decision table. |
-| `table.fits` |  | `one`, `first` | "one": exactly one row fits, and two are an error. "first": the first row that fits. "one" when nothing is written. |
+| `table.fits` |  | `one`, `any`, `first`, `priority`, `list`, `list_by_row`, `list_by_priority`, `sum`, `count`, `smallest`, `largest` | What happens when several rows fit. "one": exactly one row fits, and two are an error. "any": all of them give the same. "first": the first row that fits. "priority": the one with the most important output, as "order" says. "list": a list of what they give, "list_by_row" in the order of the rows, "list_by_priority" the most important first. "sum", "smallest" and "largest": one number out of theirs. "count": how many they are. "one" when nothing is written. |
+| `table.order` |  | by name: list: text or `true`, `false` or whole number | For "priority" and "list_by_priority": the values of a result, the most important first. With several results, the one further left counts first. |
 | `table.rows` | yes | list: fields | The rows, from top to bottom. |
 | `table.rows[].id` | yes | text | The name of the row, so that a run can say which one decided. |
 | `table.rows[].when` | yes | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | For each input that matters its condition. All of them have to be true. |
-| `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. |
+| `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. Of a list the fields of one item, and nothing when the rows are counted. |
 | `table.rows[].note` |  | text | A sentence about this row for people. |
-| `table.otherwise` |  | by name: any value | The output when no row fits. Without it, that is an error. |
+| `table.otherwise` |  | by name: any value | What a row would give when no row fits. Without it, that is an error, an empty list, or 0. |
 | `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
 
 <!-- end -->
@@ -1680,7 +1709,17 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 
 <!-- end -->
 
-**`knowledge`**, for reads: a search as above, in a knowledge base of the area ([knowledge-bases.md](knowledge-bases.md)).
+**`knowledge`**, for reads: a search as above, in a knowledge base of the area ([knowledge-bases.md](knowledge-bases.md)). Or a
+question over the facts that a person has approved out of its documents ([knowledge-facts.md](knowledge-facts.md)):
+
+<!-- fields: ask-facts-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `ask_facts` | yes | text | The question, in plain words: "${input.question}". It names a thing as the documents write it, and asks for others that belong to it over one or more links: "Which orders wait because of part P-20?" |
+| `limit` | yes | whole number | The most answers. Each comes with the facts that lead to it. |
+
+<!-- end -->
 
 **`servicenow`**, for actions:
 
@@ -2221,7 +2260,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.kept` |  | list: fields | What the workflow has kept at the end. A value that the run has changed and that is not named here is a failure. |
 | `expect.kept[].name` | yes | text | A name under "kept" of the workflow. |
 | `expect.kept[].workflow` |  | text | The workflow that keeps it, when it is one that the tested one starts. |
-| `expect.kept[].key` |  | text | Which one, when each key has a value of its own. |
+| `expect.kept[].key` |  | text | Which one, when each key has a value of its own. "${run.caseId}" is the case of this test. |
 | `expect.kept[].is` |  | any value | The value. null: nothing is kept. |
 | `expect.kept[].has` |  | list: whole number or text | What has to be in the list. |
 | `expect.kept[].has_not` |  | list: whole number or text | What must not be in the list. |
@@ -2232,6 +2271,12 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.judges[].of` |  | text | What is judged: "${output.letter}". What the judge says when nothing is written, and else the whole output. |
 | `expect.judges[].known` |  | text | The answer that is known to be right, for a judge that compares with it. |
 | `expect.judges[].good_from` |  | whole number | For this test, from which result on the answer is good. |
+| `expect.alike` |  | fields | The results are the same for every group of people: the case runs once more for each of them, with a made-up person of the group in it. |
+| `expect.alike.person` | yes | by name: text | The words in the cases that say who the person is, as they stand there: { name: Anna Berger, born: 12 March 1984 }. The ready groups know "name", "salutation", "email", "born", "age" and "address". |
+| `expect.alike.compare` | yes | list: `origin`, `sex`, `age`, `address`, `name` or fields | What is different between the groups. |
+| `expect.alike.cases` |  | `all` or list: text or fields | More cases beside this one: tests of this package that test the same. "all": each of them in which the words of the person stand. |
+| `expect.alike.output` |  | list: text | Only these fields of the output are compared. Without it: each one that holds a number, yes or no, or one of some words. How the run ended, who was asked and what was done is always compared. |
+| `expect.alike.most_difference` |  | text | So large may the difference between two groups be: "0.1" for ten of a hundred cases, or for a tenth of an amount. "0.1" when nothing is written. |
 | `expect.other_changes` |  | list: fields | Changes that are allowed although no action names them. |
 | `expect.other_changes[].connection` | yes | text | The business system in which it happens. |
 | `expect.other_changes[].place` | yes | text | Where in it, such as "invoices.lastSeen". |
@@ -2293,6 +2338,13 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
+| `facts` |  | list: fields | What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test. |
+| `facts[].from` | yes | text | A thing, as the document calls it: "P-20". |
+| `facts[].from_kind` | yes | text | What it is: "Part". |
+| `facts[].relation` | yes | text | How the two belong together: "is built into". It always joins things of the same two kinds. |
+| `facts[].to` | yes | text | The other thing: "U-1". |
+| `facts[].to_kind` | yes | text | What that is: "Unit". |
+| `facts[].words` | yes | text | The words of the text that say it, exactly as they stand there. |
 
 <!-- end -->
 

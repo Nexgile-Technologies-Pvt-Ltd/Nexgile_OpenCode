@@ -1,0 +1,10 @@
+id: in-german
+title: An email in German gets a German answer
+workflow: bad-parts
+input:
+  complaintId: Q-1408
+  delivery: Los 88160.
+  email: Von 40 Deckeln C-55 aus Los 88160 haben 3 einen Riss am Rand. Bitte melden Sie sich.
+answers:
+  - { step: ask-quality, by: "role:quality-team", value: { send: "yes" }, after: 1h }
+expect: { result: answered, output: ["not is_missing(${output.level}) and ${output.level} == 'serious'"] }

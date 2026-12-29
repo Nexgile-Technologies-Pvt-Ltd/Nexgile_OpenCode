@@ -34,6 +34,7 @@ import type { RuleChecksEnv } from '../rule-checks/service.ts'
 import { checkCodeSources, type CodeCheckEnv } from '../rule-evidence/check.ts'
 import { allocateRuleIds } from '../rule-ids.ts'
 import { createBlockSuggestion, createWrittenSuggestion, type BlockSuggestionPlace, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { bringsBack, rightAbout, rightIn, type RightWords } from '../../drift/differences/right-words.ts'
 import type { RightSource, StoredFinding } from './store.ts'
 
 /** A piece of a rule's evidence, with the lines that stand in its place. */
@@ -73,6 +74,8 @@ export interface FindingsInput {
   findings: readonly Finding[]
   /** The commit of now, by the repository's name. */
   commits: ReadonlyMap<string, string>
+  /** A person chose these words: they are written also where an answer says that the code is wrong. */
+  isChosen?: boolean
 }
 
 export interface FindingsEnv {
@@ -142,11 +145,13 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
   const evidenceOn = env.evidenceOn({ orgId, userId: requestedBy })
   const ruleOf = (f: Finding) => (f.verdict === 'new' ? undefined : rules.get(f.rule.line))
   const confirmers = new Map<string, Awaited<ReturnType<typeof confirmersOf>>>()
+  let right: RightWords[] = []
   const named = await env.suggestions.db.withOrg(
     orgId,
     async (tx) => {
       const known = input.findings.flatMap((f) => ruleOf(f)?.ruleId ?? [])
       for (const c of await confirmersOf(tx, known)) confirmers.set(c.ruleId, [...(confirmers.get(c.ruleId) ?? []), c])
+      if (!input.isChosen) right = await rightIn(tx, document.id)
       const ids = ruleIdsOf(document.markdown)
       const fresh = document.approved ? 0 : input.findings.filter((f) => f.verdict === 'new').length
       return evidenceOn && ids.some(isStableRequirementId) ? allocateRuleIds(tx, { projectId, title: document.title, documentId: document.id }, ids, fresh) : []
@@ -186,7 +191,10 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
     )
     const kept: StoredFinding = { verdict: f.verdict, ref, before: f.verdict === 'new' ? null : mask(f.rule.text), after: f.verdict === 'gone' ? null : mask(f.verdict === 'new' ? f.text : rewordedRule(f.rule.text, f.text)), why, suggestionId: null, asked: [], sources: f.verdict === 'changed' ? sourcesOf(rule) : [] }
     out.push(kept)
-    if (document.approved || error !== null) continue
+    // the code is wrong about this rule, and what it says goes into no document
+    const decided = f.verdict === 'new' ? undefined : rightAbout(right, f.rule).find((w) => bringsBack(w, f.rule.text, kept.after))
+    if (decided) kept.decided = decided.difference.number
+    if (document.approved || error !== null || decided) continue
     const sources = sourceFor(i, ref)
     const more = { ...(note ? { note } : {}), ...(sources ? { sources } : {}) }
     try {

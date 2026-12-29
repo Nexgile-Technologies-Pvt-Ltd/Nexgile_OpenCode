@@ -588,6 +588,17 @@ describe('request timeout', () => {
   })
 })
 
+test('a file is offered under its whole name: no folder in it, any script, and a name that is broken in the middle of a character', async () => {
+  const file = defineRoute({ id: 'things.file', method: 'GET', path: '/api/v1/file', query: z.strictObject({ n: z.coerce.number() }), response: { kind: 'stream', contentTypes: ['text/csv'] }, auth: 'public', scope: 'none' })
+  const names = ['AC/DC \\ orders.csv', 'عربة 登录 „ü“ \"x\" (2).csv', `cut ${'😀'.slice(0, 1)}.csv`]
+  const t = buildTestApp({ routes: { 'things.file': file }, handlers: { 'things.file': publicHandler({ handle: async (_ctx, input) => ({ body: 'a', contentType: 'text/csv; charset=utf-8', fileName: names[(input as { query: { n: number } }).query.n]! }) }) } })
+  const offered = await Promise.all(names.map(async (_, n) => {
+    const res = await t.request(`/api/v1/file?n=${n}`)
+    return [res.status, decodeURIComponent(/^attachment; filename\*=UTF-8''([^"/\\ ]+)$/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'none')]
+  }))
+  expect(offered).toEqual([[200, 'AC-DC - orders.csv'], [200, names[1]!], [200, 'cut \uFFFD.csv']])
+})
+
 describe('raw bodies', () => {
   const upload = (auth: 'public' | 'session') =>
     defineRoute({

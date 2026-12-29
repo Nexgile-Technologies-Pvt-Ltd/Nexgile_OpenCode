@@ -302,6 +302,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
   const unusedCodeOn = useFlag('specs.unused_code', org.orgId)
   const recoveryOn = useFlag('specs.recovery_runs', org.orgId)
   const releasesOn = useFlag('specs.code_releases', org.orgId)
+  const syncOn = useFlag('specs.repo_sync', org.orgId)
   const registry = useDesignRegistry(org.orgId, documentsOnly ? null : project.id, client)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
@@ -390,7 +391,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
             orgId={org.orgId}
             projectId={project.id}
             missing={state.status === 'ready' ? state.missingHere : null}
-            maySuggest={projectAllows(project, 'document.suggest')}
+            maySuggest={syncOn && projectAllows(project, 'document.suggest')}
             client={client}
             onChecked={() => void load(true)}
           />

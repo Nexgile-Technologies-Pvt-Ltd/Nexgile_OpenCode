@@ -31,13 +31,16 @@ function deedsOf(command: string, label: string): Array<Pick<Step, 'did' | 'what
   return [{ did, ...(what ? { what } : {}) }]
 }
 
-/** The deeds of a film's steps; the same one again right after itself is said once. */
+/** Done twice, these do something twice: "Add walking socks" is two pairs in the basket (QAL-1). */
+const COUNTS: ReadonlySet<TryDeed> = new Set(['click', 'press'])
+
+/** The deeds of a film's steps; the same one again right after itself is said once, unless it counts. */
 export function filmSteps(steps: ReadonlyArray<{ second: number; command: string; label: string; browser?: string }>): Step[] {
   const told: Step[] = []
   for (const { second, command, label, browser } of steps) {
     for (const deed of deedsOf(command.toLowerCase(), label)) {
       const last = told.findLast(step => step.browser === browser)
-      if (last && last.did === deed.did && last.what === deed.what && told.at(-1) === last) continue
+      if (last && !COUNTS.has(deed.did) && last.did === deed.did && last.what === deed.what && told.at(-1) === last) continue
       told.push({ second, ...deed, ...(browser ? { browser } : {}) })
     }
   }

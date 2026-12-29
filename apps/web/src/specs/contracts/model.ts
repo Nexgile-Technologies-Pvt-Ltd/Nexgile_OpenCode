@@ -6,8 +6,10 @@ import type { ContractChangeJson, ContractComparisonResult } from '@nexgile/plat
 import { contractNameFor, isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS, sniffContractFormat } from '@nexgile/spec-model/contracts/files'
 import { DEVICE_NAME_PATTERN } from '@nexgile/spec-model/spec-names'
 import type { ContractRouteSummary, SchemaRow } from '@nexgile/spec-model/contracts/view'
+import { bytesOf, FileGone } from '../../host/files/file-gone'
 import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { fileText } from '../file-text'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type ContractViewName = 'source' | 'read' | 'changes' | 'callers'
@@ -46,16 +48,29 @@ export function contractPartOf(search: string, view: ContractViewName, turn = 0)
 
 export type PickedFile = { ok: true; text: string } | { ok: false; key: string; values?: Record<string, number> }
 
-/** The text of a file, byte for byte (its byte order mark too); or why it is not a contract's. */
+/** Byte for byte, its byte order mark too. An old tool's file in other characters is read as what it is. */
+async function textOf(file: Blob): Promise<string | null> {
+  const bytes = await bytesOf(file)
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+    return text.includes('\u0000') ? null : text
+  } catch {
+    return fileText(new Blob([bytes]))
+  }
+}
+
+/** The text of a file, or why it is not a contract's. */
 export async function readPickedFile(file: Blob): Promise<PickedFile> {
   if (file.size > MAX_CONTRACT_BYTES) return { ok: false, key: 'specs.contracts.file.tooLarge', values: { max: MAX_CONTRACT_BYTES / 1024 / 1024 } }
+  let text: string | null
   try {
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
-    if (text.trim() === '') return { ok: false, key: 'specs.contracts.file.empty' }
-    return text.includes('\u0000') ? { ok: false, key: 'specs.contracts.file.notText' } : { ok: true, text }
-  } catch {
-    return { ok: false, key: 'specs.contracts.file.notText' }
+    text = await textOf(file)
+  } catch (error) {
+    if (error instanceof FileGone) return { ok: false, key: 'specs.project.errors.fileGone' }
+    throw error
   }
+  if (text === null) return { ok: false, key: 'specs.contracts.file.notText' }
+  return text.trim() === '' ? { ok: false, key: 'specs.contracts.file.empty' } : { ok: true, text }
 }
 
 /** The name a contract takes from the file or path a person chose: `Orders API (1).yaml` gives `Orders-API-1.yaml`. */

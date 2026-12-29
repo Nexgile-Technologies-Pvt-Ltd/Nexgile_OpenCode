@@ -3,7 +3,7 @@
  * and `flags.me` outside one, on the real client with a mocked `fetch`; they are read when a page
  * first needs them and every 60 s while one does; a key the answer lacks, an answer not received
  * yet and a failed read all count as on; the Specs area and new workspaces carry their flags. A flag that is off by default
- * (STU-1's Studio) is waited for instead, and a key that the answer lacks is off.
+ * (STU-1's Studio) is waited for instead, and a key that the answer lacks is off. Nothing is taken away from somebody who writes.
  */
 import { describe, expect, test } from 'bun:test'
 import { FLAG_KEYS } from '@nexgile/platform-client'
@@ -17,13 +17,14 @@ function allOn(): Record<string, boolean> {
   return Object.fromEntries(FLAG_KEYS.map(k => [k, true]))
 }
 
-function setup(answer: (path: string, index: number) => Answer | Promise<Answer>) {
+function setup(answer: (path: string, index: number) => Answer | Promise<Answer>, isWriting?: () => boolean) {
   const { fetch, requests } = fakeFetch((request, index) => answer(request.path, index))
   const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
   const timers: Array<{ fn: () => void; ms: number; cleared: boolean }> = []
   const warnings: string[] = []
   const store = new FlagsStore({
     client,
+    ...(isWriting ? { isWriting } : {}),
     setInterval: (fn, ms) => {
       const t = { fn, ms, cleared: false }
       timers.push(t)
@@ -219,6 +220,27 @@ describe('readOffByDefault (STU-1)', () => {
       expect([store.readOffByDefault(IDS.acme, 'studio.gaps.opn'), changes]).toEqual([then, 1])
       stop()
     }
+  })
+
+  test('what is switched off while somebody writes stays until their words are sent; what comes on, comes at once', async () => {
+    let [writes, off] = [true, false]
+    const answer = () => ({ status: 200, body: { flags: { ...allOn(), 'specs.feedback_form': !off, 'specs.goals': off, 'specs.enabled': true, 'studio.enabled': false } } })
+    const { store, tick } = setup(answer, () => writes)
+    const stop = store.watch(IDS.acme)
+    await settle()
+    // the first answer is taken as it is: nothing was there to write in
+    expect([store.isOn(IDS.acme, 'specs.goals'), store.isOn(IDS.acme, 'studio.enabled')]).toEqual([false, false])
+    off = true
+    await tick()
+    expect([store.isOn(IDS.acme, 'specs.feedback_form'), store.isOn(IDS.acme, 'specs.goals')]).toEqual([true, true])
+    store.setSession({ ...meBody(), productFlags: { [IDS.acme]: { 'specs.enabled': false, 'studio.enabled': false } } })
+    expect(store.isOn(IDS.acme, 'specs.enabled')).toBe(true)
+    writes = false
+    await tick()
+    expect([store.isOn(IDS.acme, 'specs.feedback_form'), store.isOn(IDS.acme, 'specs.enabled')]).toEqual([false, true])
+    store.setSession({ ...meBody(), productFlags: { [IDS.acme]: { 'specs.enabled': false, 'studio.enabled': false } } })
+    expect(store.isOn(IDS.acme, 'specs.enabled')).toBe(false)
+    stop()
   })
 
   test('a first read that fails does not leave the page waiting; the next answer counts', async () => {

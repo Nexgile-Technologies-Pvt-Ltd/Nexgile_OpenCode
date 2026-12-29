@@ -1,0 +1,18 @@
+id: missing-in-words-78b45a4ee5
+title: "missing-in-words: signed true, first true, first_words something else, second true, second_words something else"
+description: The row "both" decides.
+rule: missing-in-words
+made_from:
+  entry: rule:missing-in-words
+  digest: sha256:12d6e6d747c5ec3ab4c8cafdf54c253f1e7b199cbae38552f5e5a1f66ba0fb44
+  test: sha256:a8f12e350bb7162573bbe23ef0c15dc2460f1fe49688be597f0f10fb0c0d5d7b
+at: 2026-01-15T12:00:00Z
+input:
+  signed: true
+  first: true
+  first_words: something else
+  second: true
+  second_words: something else
+expect:
+  state: done
+  output: ["${output.words} == 'something else and something else'"]

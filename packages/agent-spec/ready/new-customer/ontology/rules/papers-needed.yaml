@@ -1,0 +1,48 @@
+id: papers-needed
+title: Which papers are missing?
+description: A passport that is not valid any more counts as missing.
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [person, company], title: Who opens the account }
+    papers: { type: array, title: What is there, maxItems: 5, items: { type: string, enum: [identity, address, tax_number, register, owners] } }
+    knows_until: { type: boolean, title: Can the last day of the passport or the identity card be read? }
+    identity_until: { type: string, format: date, title: Until when the passport or the identity card is valid }
+    today: { type: string, format: date }
+  required: [kind, papers, knows_until, identity_until, today]
+output:
+  type: object
+  properties:
+    missing: { type: string }
+  required: [missing]
+table:
+  fits: first
+  rows:
+    - id: no-identity
+      when: { papers: { expr: "not contains(${input.papers}, 'identity')" } }
+      then: { missing: a copy of your passport or identity card }
+    - id: no-last-day
+      when: { knows_until: false }
+      then: { missing: a copy of your passport or identity card on which we can read until when it is valid }
+    - id: too-old
+      when: { identity_until: { expr: "days_between(${input.today}, ${input.identity_until}) < 0" } }
+      then: { missing: a passport or an identity card that is still valid }
+    - id: no-address
+      when: { papers: { expr: "not contains(${input.papers}, 'address')" } }
+      then: { missing: "a paper that shows your address, such as a bill for water or electricity" }
+    - { id: no-tax-number, when: { papers: { expr: "not contains(${input.papers}, 'tax_number')" } }, then: { missing: your tax number } }
+    - id: no-register
+      when: { kind: company, papers: { expr: "not contains(${input.papers}, 'register')" } }
+      then: { missing: an extract from the register of companies }
+    - id: no-owners
+      when: { kind: company, papers: { expr: "not contains(${input.papers}, 'owners')" } }
+      then: { missing: a list of everybody who owns more than a quarter of the company }
+  otherwise: { missing: nothing }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-open-accounts.md
+  place: Papers
+  quote: Everybody sends a copy of their passport or identity card that is still valid
+owner: role:accounts-lead
+valid: { from: 2026-01-01, until: null }

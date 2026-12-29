@@ -1,0 +1,1 @@
+models: { main: { description: "Looks into the texts of the office and answers in the language of the question, in simple words." } }

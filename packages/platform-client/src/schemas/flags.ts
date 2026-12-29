@@ -250,6 +250,7 @@ export const FLAG_KEYS = [
   'cloud.desktop_workspaces',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
+  'studio.given_projects',
   // BAS-1: one for each epic of "Studio without gaps" (#1959, docs/agents/new-parts.md), off until the owner opens it
   'studio.gaps.cht',
   'studio.gaps.chn',

@@ -158,7 +158,7 @@ export function parityHandlers(deps: AppDeps): Handlers<R> {
       authz: { ...read, transaction: 'authz-only' },
       rateLimit: EXPORTS,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const actor = actorOf(ctx)
         const out = await deps.db.withOrg(
           params.orgId,
@@ -166,7 +166,7 @@ export function parityHandlers(deps: AppDeps): Handlers<R> {
             const { row, viewer } = await plan(tx, ctx, params)
             const items = await itemsJson(tx, row, viewer, await allItems(tx, row))
             await recordParity(tx, specsContext(deps, ctx), actor, row, 'specs.parity.exported', { project_id: params.projectId, rows: items.length, old_words: viewer.old })
-            return { csv: parityCsv(items), name: row.name }
+            return { csv: parityCsv(items, undefined, query.separator), name: row.name }
           },
           { userId: actor.userId, name: 'specs.parity.export' },
         )

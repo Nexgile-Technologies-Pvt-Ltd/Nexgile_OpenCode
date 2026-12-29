@@ -1,0 +1,13 @@
+id: for-whom-8ea2c6d01d
+title: "for-whom: about cancel"
+description: The row "cancel" decides.
+rule: for-whom
+made_from:
+  entry: rule:for-whom
+  digest: sha256:e043205ca48fac43e3000d25392269081a2894845415f9ed7614b53d4f8c3c31
+  test: sha256:cef00a4bb47dfe744454472b81bd5e4cf3c8c5cc5ea2ecd795d2099752117d3f
+at: 2026-01-15T12:00:00Z
+input: { about: cancel }
+expect:
+  state: done
+  output: ["${output.hint} == 'Please confirm the last day of the contract.'"]

@@ -410,6 +410,15 @@ describe('actions and reads', () => {
     expect(says({ to: '${input.nobody}' })).toEqual(['unknown_field at call.to'])
   })
 
+  test('a question for the facts of a knowledge base is always there', () => {
+    const { reads } = fixture('waiting-orders')
+    const says = (call: object, needed = ['question']) =>
+      placesOfRead(ReadSchema.parse({ ...reads['ask-plant'], input: { ...reads['ask-plant']!.input, required: needed }, call: { ask_facts: '${input.question}', limit: 50, ...call } })).map(checkPlace).flatMap(({ errors, warnings }) => [...errors, ...warnings].map(({ code, path }) => `${code} at ${path.join('.')}`))
+    expect(says({})).toEqual([])
+    expect(says({}, [])).toEqual(['may_be_missing at call.ask_facts'])
+    expect(says({ ask_facts: '${input.nobody}' })).toEqual(['unknown_field at call.ask_facts'])
+  })
+
   test('whether a good answer is an error is decided with the answer alone', () => {
     const { reads } = fixture('everything')
     const [field] = Object.keys(reads['one-order']!.output.type === 'object' ? reads['one-order']!.output.properties : {})

@@ -1,23 +1,36 @@
 /** What a person can do with a shared text in a project (#1771), without React. */
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import type { StudioProjectText } from '@nexgile/platform-client'
+import type { StudioProjectText, StudioTextInfo, StudioUnit } from '@nexgile/platform-client'
 import { readFiles } from '../project/check'
+import { wayTo, type UnitId } from '../units/unit-words'
 
 export interface Reader {
   id: string
   title: string
-  /** It reads the text already, or the skill of the project that has its name. */
-  reads: boolean
+  /** It reads the text already, or the skill of the project that has its name: at every call (LIB-3), or when it needs it. */
+  reads: 'always' | 'when_needed' | null
 }
+/** What a person chooses for an agent. Nothing for one means that it stays as it is. */
+export type Reading = ReadonlyMap<string, 'always' | 'when_needed'>
 
 /** The agents of the project by title. One whose file cannot be read is not there: Studio writes nothing into such a file. */
 export const readersOf = (files: PackageFiles, name: string): Reader[] =>
   Object.values(readFiles(files).package.model.agents)
-    .map(({ id, title, skills }) => ({ id, title, reads: skills?.includes(name) ?? false }))
+    .map(({ id, title, skills, always_read: always }): Reader => ({ id, title, reads: always?.includes(name) ? 'always' : skills?.includes(name) ? 'when_needed' : null }))
     .sort((one, other) => one.title.localeCompare(other.title) || (one.id < other.id ? -1 : 1))
 
-/** Which agents are chosen at first: the only one there is, when the project gets the text for the first time. */
-export const startOf = (readers: readonly Reader[], isThere: boolean): Set<string> => new Set(!isThere && readers.length === 1 && !readers[0]!.reads ? [readers[0]!.id] : [])
+/** Which agents are chosen at first: the only one there is, when the project gets the text for the first time. `proposed`: how the organisation wants it to be read. */
+export const startOf = (readers: readonly Reader[], isThere: boolean, proposed: Reader['reads'] = null): Reading =>
+  new Map(!isThere && readers.length === 1 && !readers[0]!.reads ? [[readers[0]!.id, proposed ?? 'when_needed']] : [])
+
+/** What changes with these choices: the agents that read it from now on, and those of them that read it always. */
+export function newReaders(readers: readonly Reader[], reading: Reading): { agents: string[]; always: string[] } {
+  const chosen = (way: 'always' | 'when_needed') => readers.filter(({ id, reads }) => reading.get(id) === way && reads !== way && reads !== 'always').map(({ id }) => id)
+  return { agents: chosen('when_needed'), always: chosen('always') }
+}
+
+/** Whether a project in this unit can take the text: one of the whole organisation, of its unit, or of one above it. */
+export const fitsHere = ({ unit }: Pick<StudioTextInfo, 'unit'>, units: readonly StudioUnit[], place: UnitId): boolean => !unit || wayTo(units, place).some(({ id }) => id === unit.id)
 
 /**
  * `skill`: the project has a skill of its own with this name. `own`: it has the newest version with words of its own. `both`: the project and the

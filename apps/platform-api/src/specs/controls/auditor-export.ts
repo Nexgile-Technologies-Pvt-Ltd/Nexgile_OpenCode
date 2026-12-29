@@ -14,9 +14,9 @@
 import { join } from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
 import { CONTROL_STATES, type ControlExportFormat, type PastVersion } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model'
-import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { fileTitle } from '@nexgile/spec-model/spec-names'
 import type { DocFileAppendix, DocFileJob, DocFileMade } from '../../doc-files/content.ts'
 import { inMakerFolder, MakerFailed, runMaker } from '../../doc-files/run-maker.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -97,7 +97,7 @@ class Said {
 const COLUMNS = ['number', 'control', 'kind', 'state', 'why', 'owner', 'requirements', 'tests', 'proofs', 'notRelevant', 'words', 'version', 'frozenAt', 'list'] as const
 
 /** One row for each control, in the order of the source; each of its requirements, tests and proofs is a line of its cell. Pure. */
-export function auditorsCsv(of: AuditorsList, t: Translate = translator()): string {
+export function auditorsCsv(of: AuditorsList, t: Translate = translator(), separator?: CsvSeparator): string {
   const s = new Said(of, t)
   const cell = (column: (typeof COLUMNS)[number], c: RecordedControl): string => {
     switch (column) {
@@ -132,7 +132,7 @@ export function auditorsCsv(of: AuditorsList, t: Translate = translator()): stri
     }
   }
   const rows = [COLUMNS.map((c) => t(`specs.controls.file.columns.${c}`)), ...of.controls.map((c) => COLUMNS.map((column) => cell(column, c)))]
-  return `\uFEFF${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
+  return csvFile(rows, separator)
 }
 
 /** The parts of the Word file, each a heading with a table. Pure. */
@@ -256,15 +256,15 @@ export async function exportForAuditor(
   env: { db: Db; events: SpecsEventContext },
   orgId: string,
   actor: SpecsChangeActor,
-  of: { releaseId: string; listId: string; format: ControlExportFormat },
+  of: { releaseId: string; listId: string; format: ControlExportFormat; separator?: CsvSeparator | undefined },
 ): Promise<{ body: string | Uint8Array; fileName: string; projectId: string }> {
   const read = await env.db.withOrg(
     orgId,
     async (tx) => {
       const release = await readFrozen(tx, of.releaseId)
       const data = await auditorsList(tx, release, of.listId)
-      const fileName = `${[data.project.key.toLowerCase(), slugifySpecName(release.name) || release.kind, slugifySpecName(data.list.name) || 'controls'].join('-')}.${of.format}`
-      const csv = auditorsCsv(data)
+      const fileName = `${[data.project.key.toLowerCase(), fileTitle(release.name) || release.kind, fileTitle(data.list.name) || 'controls'].join('-')}.${of.format}`
+      const csv = auditorsCsv(data, translator(), of.separator)
       refuseSecrets(csv, fileName)
       await recordSpecsEvent(tx, env.events, {
         projectId: release.projectId,

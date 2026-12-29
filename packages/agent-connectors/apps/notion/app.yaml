@@ -55,16 +55,23 @@ refusals:
     unauthorized: sign_in_needed
     restricted_resource: not_allowed
     object_not_found: not_found
-    conflict_error: version_changed
+    # "Conflict occurred while saving. Please try again.": nothing was saved, and the same change is right a moment later
+    conflict_error: too_many_calls
     rate_limited: too_many_calls
   unless:
-    # a workspace that its owner has closed for programs: waiting does not help
+    # Notion has closed the way for this connection, and says itself that asking again does not help: https://developers.notion.com/reference/request-limits
     - { code: rate_limited, says: public_api_request_blocked, means: not_allowed }
   details: [{ at: [message] }]
 
 fields_of:
   docs: https://developers.notion.com/reference/property-object
   right: [read_content]
+
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  database: { title: { en: Database, de: Datenbank }, docs: "https://developers.notion.com/reference/post-search", right: read_content }
+  field: { title: { en: Field, de: Feld }, docs: "https://developers.notion.com/reference/retrieve-a-data-source", right: read_content, within: { database: needed } }
+  value: { title: { en: Value, de: Wert }, docs: "https://developers.notion.com/reference/retrieve-a-data-source", right: read_content, within: { database: needed, field: needed } }
 
 actions:
   find-pages:
@@ -172,6 +179,7 @@ actions:
     docs: https://developers.notion.com/reference/retrieve-a-data-source
     changes: false
     right: *reads
+    choices: { database: database }
     input: { type: object, properties: { database: &database { type: string, title: "The database: its number, or its address", minLength: 1, maxLength: 1000 } }, required: [database] }
     output:
       type: object
@@ -204,6 +212,7 @@ actions:
     docs: https://developers.notion.com/reference/query-a-data-source
     changes: false
     right: *reads
+    choices: { database: database }
     input:
       type: object
       properties:
@@ -247,6 +256,7 @@ actions:
     docs: https://developers.notion.com/reference/retrieve-a-page
     changes: false
     right: *reads
+    choices: { database: database }
     input: { type: object, properties: { database: *database, page: *page }, required: [database, page] }
     output: { type: object, properties: { <<: *whole, more: *more_there }, required: *all_there }
     record: page/{page}
@@ -333,6 +343,7 @@ actions:
     repeat: look
     right: [insert_content, read_content]
     bounds: { database: { of: values } }
+    choices: { database: database }
     input: { type: object, properties: { database: *database, title: *title, text: *text, more: &more { type: object, title: Fields of the database, properties: {} } }, required: [database, title] }
     output: *made
     record: rows/{database}
@@ -399,6 +410,7 @@ actions:
     repeat: look
     right: *writes
     bounds: { database: { of: values } }
+    choices: { database: database }
     input: { type: object, properties: { database: *database, page: *page, title: *title, more: *more }, required: [database, page] }
     output: *one
     record: page/{page}
@@ -420,6 +432,7 @@ actions:
     repeat: look
     right: [update_content, insert_content, read_content]
     bounds: { toPage: { of: values }, toDatabase: { of: values } }
+    choices: { toDatabase: database }
     input:
       type: object
       properties:
@@ -554,6 +567,7 @@ starts:
       de: [wenn ein Eintrag angelegt wird, neuer Datensatz in Notion, neue Aufgabe in einer Datenbank, Formular wurde gesendet]
     docs: https://developers.notion.com/reference/query-a-data-source
     right: *reads
+    choices: { database: database, field: field, value: value }
     input:
       type: object
       properties:
@@ -575,6 +589,7 @@ starts:
       de: [wenn sich ein Status ändert, Aufgabe erledigt in Notion, Eintrag wurde aktualisiert, in eine andere Spalte gezogen]
     docs: https://developers.notion.com/reference/query-a-data-source
     right: *reads
+    choices: { database: database, field: field, value: value }
     input: { type: object, properties: { database: *database, field: *only_field, value: *only_value, alsoOwn: *alsoOwn }, required: [database] }
     output: { type: object, properties: { <<: *fields, change: { type: string, title: Number of the change }, changedBy: { type: string, title: Number of whoever changed it } }, required: [page, title, link, madeAt, changedAt, change, changedBy] }
     fields: *from

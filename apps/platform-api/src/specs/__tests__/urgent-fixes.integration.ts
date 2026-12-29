@@ -62,6 +62,7 @@ import { refreshUrgentFixes } from '../urgent-fixes/pull-request.ts'
 import { PULL_REQUEST_JOB } from '../urgent-fixes/queue.ts'
 import { exportQuarter } from '../urgent-fixes/export.ts'
 import { remindUrgentFixes, type RemindersSent } from '../urgent-fixes/reminders.ts'
+import { sameTable } from '../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(60_000)
 
@@ -1221,6 +1222,8 @@ describe('every urgent fix of a quarter as a file', () => {
     expect(lines[2]).toContain('It waited')
     expect(lines[3]).toContain('Third')
     expect(lines.join('\n')).not.toContain('Last year')
+    const german = await app.fetch(`${BASE}${org()}/spec-projects/${project.id}/urgent-fixes/export.csv?quarter=${quarter}&separator=semicolon`, { headers: { cookie: P.viewer.cookie } })
+    expect(sameTable(new TextDecoder('utf-8', { ignoreBOM: true }).decode(await german.arrayBuffer()), new TextDecoder().decode(bytes))).toHaveLength(4)
     const [event] = (await w.t.admin`select details from audit_events where action = 'specs.urgent_fix.exported' and target_id = ${project.id}`) as Array<{ details: unknown }>
     expect(event!.details).toMatchObject({ quarter, rows: 3 })
     // a quarter larger than a file is refused, not cut

@@ -1,0 +1,10 @@
+id: in-german
+title: A letter in German
+workflow: new-account
+input:
+  caseId: a-209
+  kind: person
+  today: 2026-11-03
+  letter: Guten Tag, ich möchte ein Konto für mein Gehalt eröffnen. Die Unterlagen liegen bei. Viele Grüße
+  papers: "REISEPASS Name: Jörg Älteweg. Geboren: 30.11.1970. Gültig bis: 12.12.2032. --- Stromrechnung für Jörg Älteweg, Am Anger 7. --- Steuernummer 51 227 604 983."
+expect: { result: welcome, output: ["${output.name} == 'Jörg Älteweg'"] }

@@ -16,6 +16,7 @@ import type { Clock, DocumentPart, FoundDocument, LeftOut, ToolConnector, ToolOu
 import { approvedOn } from '../../knowledge-bases/approval.ts'
 import { askBase } from '../../knowledge-bases/ask.ts'
 import type { Drafts } from '../../knowledge-bases/drafts.ts'
+import type { FactQuestions } from '../../knowledge-facts/ask.ts'
 import { settingsOutside } from '../../knowledge-bases/allowed.ts'
 import { choose, documentsIn } from '../../knowledge-bases/for-decision.ts'
 import { addressOfPart } from '../../knowledge-bases/part-address.ts'
@@ -33,6 +34,7 @@ import { howItWent, isAllUnder, nothingFits } from '../how-it-went.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
 import { baseOfAccount, KNOWLEDGE, numberOfDocument } from './account.ts'
+import { factsAsked, notesOnFacts, rowsOfFacts } from './facts.ts'
 import { conditionsOf, whichDocuments } from './where.ts'
 
 export interface KnowledgeConnectorParts {
@@ -46,6 +48,8 @@ export interface KnowledgeConnectorParts {
   there?: RightsThere
   /** Without it, no model writes drafts for the search here. */
   drafts?: Pick<Drafts, 'of'>
+  /** Who answers questions over the facts of the bases of an area. Null: that is switched off there. */
+  factsOf?(areaId: string): Pick<FactQuestions, 'ask'> | null
   /** Where a person reads a document of a base in a version. */
   addressOf(place: { areaId: string; base: string; name: string; version: number }): string
 }
@@ -67,7 +71,7 @@ type Asking = { areaId: string; connection: string; forPerson: string | null; fr
 /** So much sooner ends the time of an index of the company than that of the whole read: what says then which system gave no answer is still heard. */
 const TO_SAY_IT_MS = 100
 
-export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, addressOf }: KnowledgeConnectorParts): ToolConnector {
+export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, factsOf = () => null, addressOf }: KnowledgeConnectorParts): ToolConnector {
   /** The base as this work may see it. Throws when it is not there, or not for this work. */
   const open = ({ areaId, connection, forPerson, from }: Asking): Promise<Open> =>
     store.inArea(areaId, async (tx) => {
@@ -94,6 +98,30 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     return until === null ? undefined : { owner: base.owner, until }
   }
 
+  /** A question over the facts of the base. They explain: nobody has approved what several of them say together. */
+  const askFacts = async (call: Parameters<ToolConnector['read']>[0], ends: number, signal: AbortSignal): Promise<ToolOutcome> => {
+    const { question, limit } = factsAsked(call.operation, call.input)
+    if (searchWords(question).length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is asked.')
+    if (call.onlyPages !== undefined) throw new CallFailure('refused', 'only_explains', 'The facts of a knowledge base explain, and nothing is decided by them.')
+    const facts = factsOf(call.areaId)
+    if (facts === null) throw new CallFailure('refused', 'no_facts', 'The facts of knowledge bases are switched off in this area.')
+    const schema = outputSchemaOf(call.outputSchema)
+    const at = clock.now().toISOString()
+    const here = await open(call)
+    const { base, version, reader, day } = here
+    const system = `the knowledge base "${base.id}"`
+    if (version === null) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There are no facts in ${system}. Say that you do not know.`] }
+    const answer = await facts.ask({ areaId: call.areaId, base, version: version.number, reader, question, limit, day, signal, withinMs: Math.max(1, ends - performance.now()), ...(call.from?.release !== undefined && { forRelease: call.from.release }) })
+    const aboutRow = aboutOf(call.areaId, here)
+    const known = new Map(answer.facts.map(({ document }) => [document.name, { ...aboutRow({ name: document.name, about: document.about as unknown as FoundDocumentRow['about'] }), title: document.title, parts: [] } satisfies ReadDocument]))
+    const places = new Map([...known].map(([name, document]) => [document, [...new Set(answer.facts.flatMap((fact) => (fact.document.name === name && fact.place !== '' ? [fact.place] : [])))]]))
+    return {
+      kind: 'done', at, version: `${base.id} ${version.number}`, more: answer.more, output: fitted(schema, rowsOfFacts(answer, ({ document }) => known.get(document.name)!, schema), system),
+      documents: [...known.values()].map((document) => foundOf(document, null, [], { places })),
+      notes: [`Asked in version ${version.number} of ${system}.`, ...notesOnFacts(answer)],
+    }
+  }
+
   const answered = async <T>(work: () => Promise<T>, outer: AbortSignal | undefined, signal: AbortSignal): Promise<T | Exclude<ToolOutcome, { kind: 'done' }>> => {
     try {
       return await work()
@@ -111,6 +139,10 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
   return {
     kind: KNOWLEDGE,
     read(call, outer) {
+      if ('ask_facts' in call.operation) {
+        const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])
+        return answered(() => askFacts(call, performance.now() + call.timeoutMs - TO_SAY_IT_MS, signal), outer, signal)
+      }
       const schema = outputSchemaOf(call.outputSchema)
       const { search: searched, where = [], ...own } = operationOf(call.operation)
       const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])

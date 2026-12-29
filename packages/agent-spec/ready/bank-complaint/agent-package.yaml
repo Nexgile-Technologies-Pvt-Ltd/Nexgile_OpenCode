@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: bank-complaint
+version: "1.0.0"
+title: Sort a complaint and keep its deadline
+description: A complaint comes in by email, by letter or in a branch. An agent finds out what it is about, a rule works out the last day for the answer, and the customer hears at once that you have it and until when you answer. The right team gets it with the day, and the head of the team hears of it before it is late.
+owner: role:complaints-lead

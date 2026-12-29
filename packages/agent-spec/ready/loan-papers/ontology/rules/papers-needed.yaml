@@ -1,0 +1,31 @@
+id: papers-needed
+title: Which papers are missing?
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [car, home, free], title: What the loan is for }
+    works: { type: string, enum: [employed, own, retired, other] }
+    payslips: { type: integer, minimum: 0, maximum: 24 }
+    tax_years: { type: integer, minimum: 0, maximum: 10 }
+    offer: { type: boolean, title: Is there an offer or a contract? }
+  required: [kind, works, payslips, tax_years, offer]
+output:
+  type: object
+  properties:
+    missing: { type: string }
+  required: [missing]
+table:
+  fits: first
+  rows:
+    - id: no-payslips
+      when: { works: [employed, retired], payslips: { less: 3 } }
+      then: { missing: the payslips or the papers of your pension for the last three months }
+    - { id: no-tax-papers, when: { works: own, tax_years: { less: 2 } }, then: { missing: the tax papers of the last two years } }
+    - { id: no-income, when: { works: other, payslips: { less: 3 }, tax_years: { less: 2 } }, then: { missing: papers that show your income } }
+    - { id: no-offer, when: { kind: car, offer: false }, then: { missing: the offer of the dealer } }
+    - { id: no-plan, when: { kind: home, offer: false }, then: { missing: the contract or the plan of the costs } }
+  otherwise: { missing: nothing }
+state: approved
+source: { kind: document, ref: documents/how-we-check-loans.md, place: Papers, quote: We need the payslips of the last three months. }
+owner: role:loans-lead
+valid: { from: 2026-01-01, until: null }

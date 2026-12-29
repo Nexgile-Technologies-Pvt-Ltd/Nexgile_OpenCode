@@ -1,0 +1,7 @@
+id: not-sure-is-emergency
+title: The first agent alone takes no risk when a sign is not clear
+agent: message-reader
+input:
+  today: 2026-11-09
+  message: My husband suddenly speaks in a strange way and his face hangs on one side. Is there a time tomorrow?
+expect: { output: ["${output.emergency}"] }

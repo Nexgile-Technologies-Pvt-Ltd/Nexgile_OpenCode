@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { readRuntimeKeys } from '../../record/index.ts'
-import { deleteConnection, getSecret, listAreaEvents, listTroubles, putConnection, putSecret } from '../../store/index.ts'
+import { deleteConnection, getSecret, listAreaEvents, listConnectionLooks, listTroubles, putConnection, putConnectionLook, putSecret } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/index.ts'
 import { AreaSecrets, KeptSecrets, MOST_BYTES, MOST_OLD_DAYS, type SecretTimes } from '../index.ts'
@@ -121,6 +121,27 @@ test('an administrator sees which values still need an old key, and which ones n
   expect((await make().list('finance')).unused).toEqual([{ name: 'ledger', changedBy: 'olivia', changedAt: clock.now(), hasOldKey: false, endsAt: null, oldUntil: null }])
   expect(await make().remove('finance', 'ledger', OLIVIA)).toBe(true)
   expect((await make().list('finance')).unused).toEqual([])
+})
+
+test('the secret of the events says nothing about the sign-in: whose account it is stays known, and a new key makes it unknown', async () => {
+  const kept = make()
+  await inFinance((tx) => putConnection(tx, { name: 'issues', kind: 'app', settings: { app: 'linear', sign_in: 'key', events: true }, secret: 'issues', by: 'olivia', at: clock.now() }))
+  const looks = async () => (await inFinance((tx) => listConnectionLooks(tx))).map(({ account }) => account?.name)
+  const look = () => inFinance((tx) => putConnectionLook(tx, { connection: 'issues', of: 'digest', problem: null, account: { id: 'u-1', name: 'Service Desk' }, granted: null, at: clock.now() }))
+  await kept.put('finance', 'issues', 'a key', OLIVIA)
+  await look()
+  const ofEvents = { events: 'a secret of 24 letters or more' }
+  expect(await kept.put('finance', 'issues', ofEvents, OLIVIA)).toMatchObject({ kind: 'kept' })
+  expect(await looks()).toEqual(['Service Desk'])
+  expect(await kept.remove('finance', 'issues', OLIVIA, 'events')).toBe(true)
+  // the same key once more, such as after a lost answer
+  await kept.put('finance', 'issues', 'a key', OLIVIA)
+  expect(await looks()).toEqual(['Service Desk'])
+  await kept.put('finance', 'issues', 'another key', OLIVIA)
+  expect(await looks()).toEqual([])
+  await look()
+  expect(await kept.remove('finance', 'issues', OLIVIA)).toBe(true)
+  expect(await looks()).toEqual([])
 })
 
 // ── When it ends, and the one before beside it (CNX-1) ──────────────────────────────────────────────────────────────

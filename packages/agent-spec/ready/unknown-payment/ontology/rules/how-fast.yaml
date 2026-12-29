@@ -1,0 +1,32 @@
+id: how-fast
+title: How fast does somebody have to act?
+input:
+  type: object
+  properties:
+    card_away: { type: boolean }
+    gave_away: { type: boolean }
+    how: { type: string, title: How it was paid }
+    day: { type: string, title: The day of the payment }
+    today: { type: string, format: date }
+  required: [card_away, gave_away, how, day, today]
+output:
+  type: object
+  properties:
+    block: { type: boolean }
+    urgency: { type: string, enum: ["1", "2", "3"] }
+    why: { type: string }
+  required: [block, urgency, why]
+table:
+  fits: first
+  rows:
+    - { id: card-away, when: { card_away: true }, then: { block: true, urgency: "1", why: The card is not with the customer any more. } }
+    - { id: gave-away, when: { gave_away: true }, then: { block: true, urgency: "1", why: The customer gave away a code or a password. } }
+    - { id: cash-machine, when: { how: cash-machine }, then: { block: true, urgency: "1", why: Somebody got money from a cash machine. } }
+    - id: long-ago
+      when: { how: online, day: { expr: "days_between(parse_date(${input.day}, 'yyyy-MM-dd'), ${input.today}) > 56" } }
+      then: { block: false, urgency: "3", why: The payment on the internet is older than eight weeks. }
+  otherwise: { block: false, urgency: "2", why: Somebody looks at it today. }
+state: approved
+source: { kind: document, ref: documents/unknown-payments.md, place: How fast, quote: the card is blocked at once }
+owner: role:fraud-lead
+valid: { from: 2026-01-01, until: null }

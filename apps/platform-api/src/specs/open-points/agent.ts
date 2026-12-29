@@ -11,7 +11,8 @@
  * `sidesWithTests`); it is there already while its
  * code is as it was, whatever a person decided. IMP-7: an oddity of the code has the lines that show it in place of sides,
  * read from their repository before; one with the same title or in the same lines is there already. A point about the same passages is answered in its place,
- * whatever became of it: also one that a person dismissed is not proposed again, until one of its passages is changed.
+ * whatever became of it: also one that a person dismissed is not proposed again, until one of its passages is changed. One about the same
+ * sentence beside another rule or passage is named first (`isOfSentence`): the chat's agent then says whether its question is another one.
  */
 import type { OrgTx } from '@nexgile/db'
 import { OPEN_POINT_LIMITS, type OpenPointKind, type OpenPointState, type SuggestionSourceRef } from '@nexgile/platform-client'
@@ -25,7 +26,7 @@ import { checkCodeSources, codeRefusalText, type CodeCheckEnv } from '../rule-ev
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import type { PlacesRefused } from './oddities.ts'
 import type { OddityPlace } from './oddity-rows.ts'
-import { createPoint, OpenPointExists, SidesRefused, type NewSide, type OpenPointsEnv, type PlacedLink } from './service.ts'
+import { createPoint, OpenPointExists, SidesRefused, type CreatePointInput, type NewSide, type OpenPointsEnv, type PlacedLink } from './service.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -67,6 +68,8 @@ export interface ProposedPoint {
   ifWrong?: string | undefined
   links: readonly PlacedLink[]
   sourceRef?: SuggestionSourceRef | undefined
+  /** The sentence of a source that another point asks about: `any` point is answered in place of a new one, or only one that called it `outdated`. */
+  oncePerSentence?: CreatePointInput['oncePerSentence']
 }
 
 /** The rule an agent named is not a rule in the text of a feature of the project. */
@@ -81,6 +84,8 @@ export interface ProposedPointResult {
   result: 'proposed' | 'exists'
   number: number
   state: OpenPointState
+  /** There is one about the same sentence of a source, but beside another rule or passage. */
+  isOfSentence?: true
 }
 
 /** The sides as the service takes them. An id that is none names nothing (`not_found`). */
@@ -160,11 +165,12 @@ export async function proposePoint(tx: OrgTx, env: OpenPointsEnv, reader: Source
       places: point.places,
       state: 'proposed',
       sourceRef: point.sourceRef,
+      oncePerSentence: point.oncePerSentence,
     })
     return { result: 'proposed', number: row.number, state: row.state }
   } catch (err) {
     // found before anything is written, so the transaction goes on
-    if (err instanceof OpenPointExists) return { result: 'exists', ...err.point }
+    if (err instanceof OpenPointExists) return { result: 'exists', ...err.point, ...(err.about === 'sentence' ? { isOfSentence: true } : {}) }
     throw err
   }
 }

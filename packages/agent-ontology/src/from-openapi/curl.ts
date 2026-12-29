@@ -39,11 +39,13 @@ interface Call {
   headers: Pair[]
   data: { way: string; text: string }[]
   form: Pair[]
+  /** The names of the parts that are files. */
+  files: string[]
   query: string[]
   flags: Set<string>
   taken: TakenOut[]
 }
-const emptyCall = (): Call => ({ address: null, method: null, headers: [], data: [], form: [], query: [], flags: new Set(), taken: [] })
+const emptyCall = (): Call => ({ address: null, method: null, headers: [], data: [], form: [], files: [], query: [], flags: new Set(), taken: [] })
 
 /** Only the name: the folders in front of it say who works here. */
 const fileName = (path: string): string => path.split(/[/\\]/).at(-1)!.replace(/;.*$/, '') || 'file'
@@ -67,6 +69,8 @@ function take(call: Call, name: string, value: string): void {
     case 'form-string': {
       const at = value.indexOf('=')
       if (at > 0) call.form.push([value.slice(0, at), name === 'form' && /^[@<]/.test(value.slice(at + 1)) ? null : value.slice(at + 1)])
+      // "<" gives the text of a file as a value, and "@" the file
+      if (at > 0 && name === 'form' && value[at + 1] === '@') call.files.push(value.slice(0, at))
       return
     }
     case 'data': case 'data-ascii': case 'data-binary': case 'data-raw': case 'data-urlencode': case 'json': call.data.push({ way: name, text: value }); return
@@ -120,12 +124,12 @@ const json = (text: string): Value | undefined => {
 
 function bodyOf(call: Call): ExampleBody | null {
   const type = headerOf(call.headers, 'content-type') ?? null
-  if (call.form.length > 0) return { kind: 'parts', fields: call.form }
+  if (call.form.length > 0) return { kind: 'parts', fields: call.form, ...(call.files.length > 0 ? { files: call.files } : {}) }
   if (call.data.length === 0) return null
   const isJson = call.data.some(({ way }) => way === 'json')
   const jsonType = type !== null && isJsonType(type) ? type.split(';')[0]!.trim().toLowerCase() : 'application/json'
   const file = call.data.find(({ way, text }) => way !== 'data-raw' && (way === 'data-urlencode' ? /^[^=]*@/ : /^@/).test(text))
-  if (file) return isJson || (type !== null ? isJsonType(type) : /\.json$/i.test(fileName(file.text))) ? { kind: 'other', type: jsonType } : { kind: 'other', type: type?.split(';')[0]!.trim().toLowerCase() || 'application/octet-stream' }
+  if (file) return isJson || (type !== null ? isJsonType(type) : /\.json$/i.test(fileName(file.text))) ? { kind: 'other', type: jsonType } : { kind: 'other', type: type?.split(';')[0]!.trim().toLowerCase() || 'application/octet-stream', isFile: true }
   const text = isJson ? call.data.map((one) => one.text).join('') : call.data.map(({ way, text: one }) => (way === 'data-urlencode' ? encoded(one) : one)).join('&')
   if (text.trim() === '') return null
   if (type === null || isJsonType(type) || type.includes('x-www-form-urlencoded')) {

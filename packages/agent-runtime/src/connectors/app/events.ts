@@ -4,7 +4,7 @@
  * happens in the accounts of the others too, so every connection of the same system is asked whether the event is its own.
  */
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { accountIn, entryInEvent, eventsIn, isAboutTelling, isMeant, secretsIn, signedBytes, startIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
+import { accountIn, entryInEvent, eventsIn, isAboutTelling, isMeant, saidUnder, secretsIn, signedBytes, startIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
 import type { AppEvent, AppSenderToken, AppSignature, Place, StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AppEntry, EventFound, Json, JsonObject, NotProvenEvent, SentEvent, WaitingStart } from '../../contracts/index.ts'
@@ -246,15 +246,16 @@ function isBroughtBy(body: Uint8Array, about: Pick<AppEvent, 'secret_in' | 'list
 }
 
 function held(signature: AppSignature, key: Uint8Array, { headerOf, body, address }: SentEvent, now: Date): 'wrong_signature' | 'old_time' | null {
-  const { header, form, before = '', time } = signature
+  const { header, part, form, before = '', time } = signature
   const given = headerOf(header)
   const bytes = signedBytes(signature, headerOf, body, address)
-  if (given === null || bytes === null || !given.startsWith(before)) return 'wrong_signature'
+  if (given === null || bytes === null) return 'wrong_signature'
   const wanted = createHmac('sha256', key).update(bytes).digest()
-  const said = Buffer.from(given.slice(before.length), form)
-  if (said.byteLength !== wanted.byteLength || !timingSafeEqual(said, wanted)) return 'wrong_signature'
+  // a system that changes its secret signs with both for some days
+  const all = (part === undefined ? [given] : saidUnder(given, part)).filter((one) => one.startsWith(before)).map((one) => Buffer.from(one.slice(before.length), form))
+  if (!all.some((said) => said.byteLength === wanted.byteLength && timingSafeEqual(said, wanted))) return 'wrong_signature'
   if (time === undefined) return null
-  const at = timeSaid(typeof time === 'string' ? headerOf(time) : inBody(body, time.at))
+  const at = timeSaid(typeof time === 'string' ? headerOf(time) : 'part' in time ? (saidUnder(given, time.part)[0] ?? null) : inBody(body, time.at))
   return at !== null && Math.abs(now.getTime() - at) <= MOST_AGE_MS ? null : 'old_time'
 }
 

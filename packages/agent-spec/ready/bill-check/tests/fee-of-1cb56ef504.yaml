@@ -1,0 +1,13 @@
+id: fee-of-1cb56ef504
+title: "fee-of: code A10"
+description: The row "a10" decides.
+rule: fee-of
+made_from:
+  entry: rule:fee-of
+  digest: sha256:648375ff807614322bb4e8b9d6b0ba1f0d6526760c04bdf0c152ecf5fdae64d3
+  test: sha256:ee612b5bc3f95a75b1344d17f03b9f9b733abde61521040769ffb69f2bc4b521
+at: 2026-01-15T12:00:00Z
+input: { code: A10 }
+expect:
+  state: done
+  output: ["${output.known} == true", "${output.price} == 18.00", "${output.most} == 2"]

@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream'
 import { renderToPipeableStream } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { isLoadFailure, lazyPart, PartNotLoaded } from '../lazy-part'
+import { fetchCode, isLoadFailure, lazyPart, PartNotLoaded } from '../lazy-part'
 
 const gone = () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: https://app.example.test/assets/Part-1.js'))
 
@@ -47,6 +47,42 @@ describe('lazyPart', () => {
 
   it('shows nothing for an overlay that is closed', async () => {
     expect(await html(<PartNotLoaded isOpen={false} onClose={() => {}} />)).not.toContain('button')
+  })
+})
+
+describe('fetchCode', () => {
+  const lost = () => new TypeError('Failed to fetch dynamically imported module: https://app.example.test/assets/Part-1.js')
+  /** Answers with the errors, one for each try, and then with the code. */
+  const after = (...errors: Error[]) => {
+    const waits: number[] = []
+    let tries = 0
+    return { fetch: () => fetchCode(async () => { if (tries++ < errors.length) throw errors[tries - 1]!; return 'the code' }, async (ms) => { waits.push(ms) }), waits, tries: () => tries }
+  }
+
+  it('asks again for what got lost on the way, twice at most and later each time', async () => {
+    const once = after(lost())
+    expect(await once.fetch()).toBe('the code')
+    expect(once.waits).toEqual([400])
+    const gone = after(lost(), lost(), lost())
+    await expect(gone.fetch()).rejects.toThrow('dynamically imported module')
+    expect(gone.tries()).toBe(3)
+    expect(gone.waits).toEqual([400, 1_500])
+  })
+
+  it('does not ask again for code that is broken, or without a network', async () => {
+    const broken = after(new Error('x is not a function'))
+    await expect(broken.fetch()).rejects.toThrow('x is not a function')
+    expect(broken.tries()).toBe(1)
+    const line = Object.getOwnPropertyDescriptor(navigator, 'onLine')
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })
+    try {
+      const away = after(lost())
+      await expect(away.fetch()).rejects.toThrow('dynamically imported module')
+      expect(away.tries()).toBe(1)
+    } finally {
+      if (line) Object.defineProperty(navigator, 'onLine', line)
+      else Reflect.deleteProperty(navigator, 'onLine')
+    }
   })
 })
 

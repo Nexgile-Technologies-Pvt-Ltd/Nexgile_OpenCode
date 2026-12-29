@@ -12,8 +12,9 @@ import { usePagedList } from '../../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { navigateShell } from '../../../shell/router'
-import { typingIn } from '../../../shell/page-heading'
+import { isBusyElsewhere } from '../../../shell/page-heading'
 import { serverNow } from '../../../server-clock'
+import { useNow } from '../../../shell/use-now'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_SECTION } from '../../components/specs-styles'
@@ -123,7 +124,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   const { load, read, change, view } = useThemeWork({ org, project, themeKey, client, withLists: false })
   const theme = view?.theme ?? null
   const themeId = theme?.id ?? null
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const [giving, setGiving] = useState<ThemeVerdictAnswerKind | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [wasDecided, setWasDecided] = useState(false)
@@ -153,7 +154,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   const refresh = useCallback(async () => {
     await Promise.all([read(), reportList.refresh()])
     setNow(serverNow())
-  }, [read, reportList])
+  }, [read, reportList, setNow])
   // a work item that was finished, a new message, a decision in another window
   useProjectEvents(org.orgId, project.id, () => void refresh())
   usePeriodicRefresh(() => {
@@ -189,7 +190,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   const isThere = theme !== null
   useEffect(() => {
     // the agent beside it can be what took the list's room, with a question in its box
-    if (isThere && takesFocus && !typingIn(document.activeElement)) heading.current?.focus({ preventScroll: true })
+    if (isThere && takesFocus && !isBusyElsewhere(heading.current)) heading.current?.focus({ preventScroll: true })
   }, [isThere, takesFocus])
 
   // **Link something** of the sheet of connections, which is closed by then

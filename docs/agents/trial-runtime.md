@@ -32,7 +32,7 @@ You need not ask for one first. A release that is signed makes its trial itself,
    seconds more than the trial itself needs, and for each next one a few seconds.
 4. The page of the trial shows four steps: the release is signed, it is sent, its made-up systems answer, it is ready to try. You can leave the page meanwhile. A step that did not work says why, and
    **Try again** goes on from there.
-5. Press **Open the chat**, or **Start with the example**. The form opens with the values of the first example, and you can choose another one or write your own.
+5. Press **Open the chat**, or **Start with the example**. The form opens with the values of the first example, and you can choose another one or write your own. The examples are the [tests](tests.md) of the project; one that is called `a-normal-case` comes first.
 
 The first answer needs a model, and the models of the trial have the limit that the page shows.
 

@@ -1,0 +1,8 @@
+id: open-and-then-done
+title: The first agent alone sees that something is done by now
+agent: note-sorter
+input:
+  notes:
+    - { by: Line 1, at: "08:00", text: Sensor of conveyor 6 is dirty. }
+    - { by: Line 1, at: "09:20", text: "Sensor of conveyor 6 cleaned, all good." }
+expect: { output: ["len(${output.open}) == 0", "len(${output.done}) == 1"] }

@@ -4,7 +4,7 @@
  * it is marked as data. What a program prints is: it can hold what a customer wrote.
  */
 import { bytesOfWords, isNoText, sizeOfWords } from '@nexgile/agent-spec/files'
-import { languageOfProgram } from '@nexgile/agent-spec/skills'
+import { type FileBeside, filesInWords, programsAmong, sizeInWords } from '@nexgile/agent-spec/skills'
 import { signsIn } from '../content-checks/signs.ts'
 import { type CodeAnswer, type CodeCall, type CodeDesk, inBytes, LIMIT_WORDS, runCode } from '../code/index.ts'
 import type { BoxFile, BoxLanguage, Json, JsonObject } from '../contracts/index.ts'
@@ -12,34 +12,25 @@ import { knownValues } from '../interpreter/hidden.ts'
 import { MAX_TOOL_TEXT, markAsData, shorten } from './data-text.ts'
 import type { ToolOutcome } from './tool-step.ts'
 
-export interface StepSkillFile {
-  /** Below the folder of the skill: `references/tone.md`. */
-  path: string
-  /** As the package holds it: a text, or bytes behind a mark (`isNoText` of `@nexgile/agent-spec/files`). */
-  content: string
-}
-/** Know-how that the agent reads when it needs it. */
+/** Know-how of an agent: its text stands in the instructions, or the agent opens it when it needs it. */
 export interface StepSkill {
   name: string
   description: string
   body: string
   /** What stands beside the text in its folder, by path. */
-  files: readonly StepSkillFile[]
+  files: readonly FileBeside[]
+  /** Its text stands in the instructions. Such ones come first, in the order of the agent. */
+  isAlwaysRead?: true
 }
 
-/** The programs of a skill that a sealed box can run, by their paths. Every other one can be read. */
-export const programsOf = ({ files }: Pick<StepSkill, 'files'>): Array<{ path: string; language: BoxLanguage; content: string }> =>
-  files.flatMap(({ path, content }) => {
-    const language = isNoText(content) ? null : languageOfProgram(path)
-    return language === null ? [] : [{ path, language, content }]
-  })
+/** The programs of a skill that a sealed box can run, by their paths. */
+export const programsOf = ({ files }: Pick<StepSkill, 'files'>) => programsAmong(files)
 
 const PROGRAM_MOST = { arguments: 50, argument: 4_000, input: 100_000, files: 10, fileText: 100_000 } as const
 const LANGUAGE_WORDS: Record<BoxLanguage, string> = { python: 'Python', javascript: 'JavaScript' }
 
 const told = (text: string, ms = 0): ToolOutcome => ({ kind: 'told', text, isError: false, receipt: null, ms })
 const refused = (text: string, ms = 0): ToolOutcome => ({ kind: 'told', text, isError: true, receipt: null, ms })
-const sizeInWords = (bytes: number): string => (bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 const lineOf = (text: string, at: number): number => text.slice(0, at).split('\n').length
 
 /** What `read-skill` takes. Without a file in any skill it is as it was before there were files. */
@@ -70,15 +61,7 @@ export function readSkill(skills: readonly StepSkill[], { name, file, from_line:
   return told(pieceOf(found.content, typeof fromLine === 'number' ? fromLine : 1))
 }
 
-function filesOf(skill: StepSkill, runs: string | null): string {
-  const programs = new Map(programsOf(skill).map(({ path, language }) => [path, language]))
-  const lines = skill.files.map(({ path, content }) => {
-    const language = programs.get(path)
-    const what = language !== undefined && runs !== null ? `, a program in ${LANGUAGE_WORDS[language]} that "${runs}" can start` : isNoText(content) ? ', no text' : ''
-    return `- ${path} (${sizeInWords(sizeOfWords(content))}${what})`
-  })
-  return `Its files, which this tool gives you by their path in "file":\n\n${lines.join('\n')}`
-}
+const filesOf = ({ files }: StepSkill, runs: string | null): string => filesInWords(files, { reads: 'this tool', runs })
 
 /** A file can be longer than a model reads at once, so it comes in pieces of whole lines. */
 function pieceOf(content: string, fromLine: number): string {

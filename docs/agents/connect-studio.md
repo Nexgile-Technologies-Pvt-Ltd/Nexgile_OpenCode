@@ -156,8 +156,8 @@ areas:
 | Setting | What it means |
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
-| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives, and [puts together what went wrong and tries a change for it](improve.md), when an administrator of the area allows that. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `fields`: [say which fields the company has in its systems](#the-fields-of-the-company). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
-| `studio.keepsBack` | Which numbers do not go to Studio: `runs`, `failed`, `cost`, `waiting`, `quality`, `budget`, `agents`. Without it all of them go. [What each word means](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives, and [puts together what went wrong and tries a change for it](improve.md), when an administrator of the area allows that. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `fields`: [say which fields, projects, states and lists the company has in its systems](#the-fields-of-the-company). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.keepsBack` | Which numbers do not go to Studio: `runs`, `failed`, `cost`, `waiting`, `quality`, `budget`, `agents`, `proofs`. Without it all of them go. [What each word means](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) |
 | `studio.tellsConsole` | `true`: Studio learns the address of this Runtime's Console, so a number on its page over [all Runtimes](all-runtimes.md#from-a-number-to-its-runs) opens the runs behind it. Without it Studio does not know the address |
 | `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
@@ -220,12 +220,14 @@ database mean, and compares the map with it. Studio has no way to a database, so
 ### The fields of the company
 
 With `fields` in `studio.orders`, somebody who builds agents chooses the fields that the company has added to its systems for customers and
-tickets, and types no name. Studio has no way to such a system, so the Runtime asks for two things there:
+tickets, and the projects, states, lists and labels that it has set up there, and types no name. Studio has no way to such a system, so the
+Runtime asks for three things there:
 
 | Order | What it does | What goes to Studio |
 | --- | --- | --- |
 | kinds | asks the system which kinds of records it has | their names and titles, up to 5,000 |
 | fields | asks for the fields of one kind | of up to 2,000 fields: the name, the title, the kind, the length, the choices of a list, what a record can name, whether a new record needs it, whether this account may write it, and what people wrote about it over there |
+| choices | asks for what the company has set up for one word of an action or a start, such as the states of the project PAY | up to 2,000 names, for each one its number or key, and a few words that tell two of the same name apart, such as the space of a list. Never a person, and never a record |
 
 - **Only an area for tests, and only a [ready connection](ready-connections.md) that signs in by itself.** What a person may see is nobody
   else's to know. The connection needs no `test: true`: no record is read and nothing is written.
@@ -234,6 +236,7 @@ tickets, and types no name. Studio has no way to such a system, so the Runtime a
 - **The fields are those of the account.** One that it may not see is not in the list. When the real work has an account with other rights,
   [the step says so](ready-connections.md#fields-that-a-company-has-added) as soon as a field is missing.
 - Each order asks the system anew, so a field that somebody has added over there just now is in the list.
+- A Runtime of before may know the system and not the choices. The page in Studio then says which version is needed, and the name is written by hand as before.
 - Studio encrypts orders and answers, and deletes them after 30 days. Only the fields that somebody chooses come into the project.
 
 ### A text that somebody tries
@@ -322,6 +325,9 @@ run `studio leave` in the copy.
 - **Orders and answers** are encrypted with the organisation's key and deleted after 30 days.
 - **The list of releases is a state and no message**: the Runtime says the digest of the list that it has, and gets the whole one when it is
   another. `releasesChanged(tx)` in `releases.ts` tells the connected Runtimes at once.
+- **`signedAt` stands beside a release only when its files were [signed again](studio-releases.md#sign-the-same-files-again)**: the time in the
+  statement of the newest file. The Runtime compares it with the statement that it has, and offers the file when it is a later one. An older
+  Runtime reads the list as before, and takes the file when somebody installs it by hand.
 - **An organisation can have more releases than the list.** A Runtime takes 2,000 and refuses a longer list, so `listForRuntimes` in
   `releases/store.ts` chooses. What was taken back comes first, however old it is: all of it, or the last 1,500. Then the newest release of
   each package, one for the real work and one for tests. Then what is left: the releases for the real work before those for tests, and the

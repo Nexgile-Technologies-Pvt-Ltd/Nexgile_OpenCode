@@ -11,7 +11,9 @@ import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatBytes, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useCurrentOrg } from '../../shell/OrgRoute'
 import { idsOf } from '../edit/new-things'
+import { useGap } from '../gaps'
 import { newTable, otherId, type RuleFile } from './rule-file'
 import type { KeptTable } from './table-store'
 
@@ -22,6 +24,7 @@ export function noteWords(t: TFunction, note: Exclude<DmnNote, { about: 'cell' }
   switch (note.about) {
     case 'any': return t('studio.tables.dmn.note.any')
     case 'asks': return t('studio.tables.dmn.note.asks', { count: note.decisions.length, decisions: formatList(note.decisions) })
+    case 'counted': return t('studio.tables.dmn.note.counted', { column: note.column })
     case 'no_result': return t('studio.tables.dmn.note.no_result', { count: note.rows, column: note.column })
     case 'type': return t(note.text === '' ? 'studio.tables.dmn.note.noType' : 'studio.tables.dmn.note.type', { column: note.column, text: note.text })
     default: return t(`studio.tables.dmn.note.${note.about}`, { column: note.column, text: note.text })
@@ -42,10 +45,11 @@ export function begunWith(table: DmnTable, { name, files, version, day }: { /** 
 export function DmnDialog({ files, version, day, onOpen, onClose }: { files: PackageFiles; version: number; day: string; onOpen(next: ReturnType<typeof begunWith>): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const hasAllWays = useGap('flw', useCurrentOrg().orgId)
   const [read, setRead] = useState<{ name: string; found: DmnRead } | null>(null)
   const choose = async (file: File | undefined) => {
     if (!file) return
-    setRead({ name: file.name, found: file.size > MOST_DMN_BYTES ? { ok: false, why: 'too_large' } : readDmn(new Uint8Array(await file.arrayBuffer())) })
+    setRead({ name: file.name, found: file.size > MOST_DMN_BYTES ? { ok: false, why: 'too_large' } : readDmn(new Uint8Array(await file.arrayBuffer()), { oneRow: !hasAllWays }) })
   }
   return (
     <SettingsDialog name="dmn" wide="lg" scrollBody title={t('studio.tables.dmn.title')} description={<p>{t('studio.tables.dmn.about')}</p>} onClose={onClose} actions={<SecondaryButton onClick={onClose}>{t('common.cancel')}</SecondaryButton>}>

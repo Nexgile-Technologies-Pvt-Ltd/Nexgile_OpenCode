@@ -327,7 +327,7 @@ describe('update from the code', () => {
   const partsOf = (at: number) => MADE_UP[at]![1]()
 
   test('a project without a design: an empty overview, one suggestion for each part, nothing on the map; accepted, it is the map', async () => {
-    const p = await x.project()
+    const p = await x.project({ guest: true })
     await connect(p, 'shop')
     const { parts, arrows } = partsOf(0)
     const out = await update(p, P.editor)
@@ -358,7 +358,12 @@ describe('update from the code', () => {
     expect(map.waiting).toEqual([])
     expect(map.boxes.map((b) => `${b.kind} ${b.name}`).sort()).toEqual(parts.map(([name, kind]) => `${kind} ${name}`).sort())
     expect(arrowsOf(map)).toEqual(arrows.map(([from, to]) => `${from} > ${to}`).sort())
-    expect(box(map, 'Checkout')).toMatchObject({ component: 'Checkout', line: 'Takes a basket and makes an order of it.', state: 'not_checked', code: [{ repository: 'octo-org/shop', path: 'services/checkout' }] })
+    expect(box(map, 'Checkout')).toMatchObject({ component: 'Checkout', line: 'Takes a basket and makes an order of it.', state: 'not_checked', code: [{ repository: 'octo-org/shop', path: 'services/checkout', url: expect.stringMatching(/\/octo-org\/shop\/blob\/main\/services\/checkout$/) }] })
+    // each place can be opened, also of a part that only a block of the overview describes
+    expect(map.boxes.flatMap((b) => b.code).filter((at) => !at.url)).toEqual([])
+    // a guest hears of no repository, so there is nothing to open
+    const guest = (await mapOf(p, undefined, P.guest)).boxes.flatMap((b) => b.code)
+    expect([guest.length > 0, guest.filter((at) => at.url || at.repository)]).toEqual([true, []])
     expect(box(map, 'Money')).toMatchObject({ level: 'piece', parent: null, usedBy: 3 })
 
     // pressed again: all of it is there
@@ -401,7 +406,7 @@ describe('update from the code', () => {
   test('what the documents say already is not suggested: only what is new, in the document of the part', async () => {
     const p = await x.project()
     await connect(p, 'shop')
-    const overview = await design(p, { title: 'System', name: 'system', scope: 'overview', text: '## Services\n\n| Service | Responsibility |\n| --- | --- |\n| Shop | Pages |\n\n## Data stores\n\n```component\nname: OrdersDB\nkind: store\n```' })
+    const overview = await design(p, { title: 'System', name: 'system', scope: 'overview', text: '## Services\n\n| Service | Responsibility |\n| --- | --- |\n| Shop | Pages |\n\n## Data stores\n\n```component\nname: OrdersDB\nkind: store\nresponsibility: Baskets and orders\n```' })
     // the document "Checkout service" is the folder services/checkout, though its name has a word more
     const checkout = await design(p, { title: 'Checkout service', name: 'checkout', scope: 'service', text: 'Baskets.\n\n```component\nname: CheckoutService\n# asked by Ann\ndepends_on:\n  - OrdersDB\n```\n\n[Its code](../../services/checkout/)' })
     const out = await update(p, P.editor)
@@ -421,6 +426,23 @@ describe('update from the code', () => {
     // what people wrote in the block stays as they wrote it
     expect(markdown).toContain('name: CheckoutService\n# asked by Ann\ndepends_on:\n  - OrdersDB\n')
     expect(arrowsOf(await mapOf(p))).toContain('Checkout service > Kafka')
+  })
+
+  test('a part whose block says nothing of what it is for gets the words, once: rejected, they do not come back', async () => {
+    const p = await x.project()
+    await connect(p, 'shop')
+    const overview = await design(p, { title: 'System', name: 'system', scope: 'overview', text: '## Services\n\n```component\nname: Checkout\nkind: service\ncode: services/checkout\n```\n\n## Data stores\n\n```component\nname: OrdersDB\nkind: store\n```' })
+    const out = await update(p, P.editor)
+    expect(out.suggested.find((g) => g.name === 'OrdersDB')).toMatchObject({ isNew: false, line: 'PostgreSQL', arrows: [], documentId: overview })
+    const waiting = await suggestions(overview)
+    const about = (name: string) => waiting.find((g) => g.note!.startsWith(`From the code: ${name}.`))!
+    expect(about('OrdersDB').afterText).toContain('name: OrdersDB\nkind: store\nresponsibility: PostgreSQL')
+    await decide(about('OrdersDB').id, 'reject')
+    await decide(about('Checkout').id, 'accept')
+    await until(async () => box(await mapOf(p), 'Checkout').line !== null)
+    expect(box(await mapOf(p), 'Checkout').line).toBe('Takes a basket and makes an order of it.')
+    const again = await update(p, P.editor)
+    expect([again.suggested.map((g) => g.name).filter((name) => ['OrdersDB', 'Checkout'].includes(name)), again.rejected]).toEqual([[], 1])
   })
 
   test('a part that somebody rejected does not come back, and one that waits is not suggested twice', async () => {

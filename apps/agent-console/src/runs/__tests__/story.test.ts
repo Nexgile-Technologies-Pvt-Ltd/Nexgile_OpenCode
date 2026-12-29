@@ -187,7 +187,7 @@ describe('steps that hold others', () => {
     expect(items).toHaveLength(500)
     expect(lines([items[0]!, items[6]!])).toEqual([
       '+ Item 1', '    “Invoice” was read.',
-      '! Item 7', '  ! “Invoice” could not be read. (no_answer)', '  ! “Check the order” failed. (no_answer)',
+      '! Item 7', '  ! “Invoice” could not be read. No answer came in time.', '  ! “Check the order” failed. No answer came in time.',
     ])
     expect(last).toMatchObject({ text: 'The run is done.' })
     expect(storyOf(events, wordsFor('de', events))[1]!.text).toBe('„Go through the orders“: 498 Elemente fertig, 2 Elemente fehlgeschlagen.')
@@ -250,11 +250,56 @@ describe('steps that hold others', () => {
     expect(tell(events).slice(1)).toEqual([
       '  “Assess the customer”: helpers of this agent.',
       '  + The helper “Credit check”', '      “assessor” asked “Credit check” for help.', '      “Invoice” was read.', '    + “Credit check” is done.',
-      '  ! The helper “Ask the lawyers”', '      “assessor” asked “law” for help.', '    ! “Ask the lawyers” failed. (no_answer)',
+      '  ! The helper “Ask the lawyers”', '      “assessor” asked “law” for help.', '    ! “Ask the lawyers” failed. No answer came in time.',
       '+ “Assess the customer” is done.',
     ])
     expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, costUsd }) => `${depth} ${title} ${costUsd}`)).toEqual(['0 Assess the customer 0.0041', '1 Credit check 0.50', '1 Ask the lawyers 0.00'])
   })
+})
+
+test('a step that plans its own work: its plans, its workers together below it, what people did, and what each of them has cost', () => {
+  const names = { ...NAMES, steps: { ...NAMES.steps, offer: { title: 'Work out the offer', kind: 'plan', parent: null }, workers: { title: 'Another step', kind: 'read', parent: null } } }
+  const planner = { kind: 'agent', id: 'writer' } as const
+  const made = (version: number, enough = false): [typeof planner, RunEvent] => [planner, {
+    type: 'plan.made', v: 1, step: 'offer', version, why: 'It is quicker.', enough, missing: [], jobs: enough ? [] : [{ id: 'prices', title: 'Prices', what: 'Read them.', parts: ['P-1', 'P-2'], needs: [], tools: [] }],
+  }]
+  const asks = (number: number): [typeof planner, RunEvent] => [planner, { type: 'job.asked', v: 1, step: `offer/workers/${number}`, plan: 'offer', version: 1, job: 'prices', part: `P-${number}`, tools: [] }]
+  const all = views([
+    started, begin('offer', 'plan'), model('offer/plan-1', '0.10'), made(1), asks(2), asks(1), asks(3), model('offer/workers/1', '0.01'), model('offer/workers/1/attempt-2', '0.02'), end('offer/workers/1'),
+    { type: 'job.stopped', v: 1, step: 'offer/workers/2', person: 'person-2' }, end('offer/workers/2', 'canceled'), end('offer/workers/3', 'failed'),
+    { type: 'plan.told', v: 1, step: 'offer', person: 'person-2', words: 'No blue ones.' }, made(2, true), { type: 'plan.ended', v: 1, step: 'offer', version: 2, stopped: 'enough', complete: false, missing: ['P-3'] },
+    model('offer/together-1', '0.20'), end('offer'),
+  ])
+  const told = (language: 'en' | 'de', events: typeof all): string[] => lines(storyOf(events, wordsFor(language, events, names))).slice(1)
+  expect(told('en', all)).toEqual([
+    '  “Work out the offer”: the plan for the work is made.',
+    '! “Work out the offer”: 1 worker is through, 1 failed, 1 was stopped.',
+    '  + Worker 1', '      Worker 1 begins.', '    + Worker 1 is done.',
+    '    Worker 2', '      Worker 2 begins.', '      Olivia Owner stopped Worker 2. The others go on.', '      Worker 2 was broken off.',
+    '  ! Worker 3', '      Worker 3 begins.', '    ! Worker 3 failed. No answer came in time.',
+    '  Olivia Owner said something to the planner of “Work out the offer”.',
+    '  “Work out the offer”: the planner has looked at the results, and nothing more has to be done.',
+    '  “Work out the offer”: the work is over, and the results are put together.',
+    '+ “Work out the offer” is done.',
+  ])
+  expect(told('en', all.slice(0, 10))).toEqual([
+    '  “Work out the offer”: the plan for the work is made.', '… “Work out the offer”: 1 worker is through, 2 at work.', '  + Worker 1', '      Worker 1 begins.', '    + Worker 1 is done.',
+    '  … Worker 2', '      Worker 2 begins.', '    … Worker 2 is under way.', '  … Worker 3', '      Worker 3 begins.', '    … Worker 3 is under way.', '… “Work out the offer” is under way.',
+  ])
+  expect(told('de', all)[1]).toBe('! „Work out the offer“: 1 Teilagent ist fertig, 1 ist gescheitert, 1 wurde angehalten.')
+  // the job by its title, and the part beside the sentence
+  const [, , group] = storyOf(all, wordsFor('en', all, names))
+  const first = group?.kind === 'group' && group.items[0]?.kind === 'group' ? group.items[0].items[0] : null
+  expect(first?.kind === 'line' ? first.facts.map(({ label, values }) => `${label}: ${values[0]!.value}`) : null).toEqual(['Job: Prices', 'Its part: P-1'])
+  expect(stepLines(all, wordsFor('en', all, names)).map(({ title, place, depth, modelCalls, costUsd }) => `${depth} ${title}${place} ${modelCalls} ${costUsd}`)).toEqual([
+    '0 Work out the offer 2 0.30', '1 Worker 1 2 0.03', '1 Worker 2 0 0.00', '1 Worker 3 0 0.00',
+  ])
+})
+
+test('a helper that is called like the workers of a plan is a helper', () => {
+  const by = { kind: 'agent', id: 'assessor' } as const
+  const events = views([started, begin('assess', 'agent'), [by, { type: 'helper.asked', v: 1, step: 'assess/workers/1', helper: 'workers', input: {}, handsOver: [] }], end('assess/workers/1'), end('assess')])
+  expect(tell(events)[2]).toBe('  + The helper “workers”')
 })
 
 test('an agent that begins once more does it in the same step, with its helpers, its actions and what it costs', () => {
@@ -315,7 +360,7 @@ describe('a run that goes back, because the data had changed', () => {
 
   test('says which time it is while a step is under way, and when it failed', () => {
     expect(tell(views([...ONCE, begin('invoice/back-1', 'read')])).at(-1)).toBe('… “Look at the invoice” (time 2) is under way.')
-    expect(tell(views([...ONCE, begin('invoice/back-2', 'read'), end('invoice/back-2', 'failed')])).at(-1)).toBe('! “Look at the invoice” (time 3) failed. (no_answer)')
+    expect(tell(views([...ONCE, begin('invoice/back-2', 'read'), end('invoice/back-2', 'failed')])).at(-1)).toBe('! “Look at the invoice” (time 3) failed. No answer came in time.')
   })
 
   test('an item that went back is as good as its last time, and stands once in its loop', () => {
@@ -358,7 +403,7 @@ describe('a run that does not just go on', () => {
   test('failed, and a person let it go on: the first end is no end', () => {
     const failure = { ...finished, result: 'failed', problem: { code: 'step_failed', message: 'A step failed.' } } as RunEvent
     const events = views([started, begin('read-letter', 'agent'), end('read-letter', 'failed'), failure, { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'The model works again.' }])
-    expect(tell(events).slice(1)).toEqual(['! “Read the letter” failed. (no_answer)', '! The run failed. (step_failed)', '  Olivia Owner let “Read the letter” try again.', '… “Read the letter” is under way.'])
+    expect(tell(events).slice(1)).toEqual(['! “Read the letter” failed. No answer came in time.', '! The run failed. (step_failed)', '  Olivia Owner let “Read the letter” try again.', '… “Read the letter” is under way.'])
     const after = [...events, ...views([end('read-letter'), finished]).map((view, index) => ({ ...view, number: 6 + index }))]
     expect(tell(after).slice(-2)).toEqual(['+ “Read the letter” is done.', '+ The run is done.'])
     expect(stepLines(after, wordsFor('en', after))[0]).toMatchObject({ state: 'done', retries: 1 })
@@ -384,7 +429,7 @@ describe('a run that does not just go on', () => {
     const events = views([started, begin('read-letter', 'agent'), ...tells('confirm'), end('read-letter', 'failed'), failure, retried, begin('read-letter', 'agent'), ...tells('confirm/back-1').slice(0, 2)])
     expect(stepLines(events, wordsFor('en', events, NO_NAMES)).map(({ title, again, state, retries }) => `${title} ${again} ${state} ${retries}`)).toEqual(['read-letter 0 open 1', 'confirm 0 done 0', 'confirm 1 open 0'])
     expect(tell(events, NO_NAMES).slice(1)).toEqual([
-      '  “sales” was asked a question and had until 6 Dec 2026, 10:00 to answer.', '+ person-3 answered the question.', '! “read-letter” failed. (no_answer)', '! The run failed. (step_failed)',
+      '  “sales” was asked a question and had until 6 Dec 2026, 10:00 to answer.', '+ person-3 answered the question.', '! “read-letter” failed. No answer came in time.', '! The run failed. (step_failed)',
       '  person-2 let “read-letter” try again.', '… “sales” was asked a question and had until 6 Dec 2026, 10:00 to answer.', '… “read-letter” is under way.',
     ])
   })

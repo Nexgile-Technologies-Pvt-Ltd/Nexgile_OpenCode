@@ -1,4 +1,6 @@
 /** What a report comes down to, so that many of them fit in one line: how many tests are right, how good the answers are, what a run costs and how long it takes (QUA-6). */
+import type { FairnessVerdict } from '../fairness/compare.ts'
+import { fairnessOf } from './groups.ts'
 import { judgesOf, type JudgeSum } from './judges.ts'
 import { mainPart, type ReportCase, type TestReportFile } from './report.ts'
 
@@ -13,6 +15,8 @@ export interface ReportNumbers {
   /** The time of the run in the middle. Null: nothing ran. */
   ms: number | null
   judges: JudgeSum[]
+  /** What each test says that compares groups of people (SAF-8). */
+  fairness: FairnessVerdict[]
 }
 
 export interface TestName {
@@ -42,6 +46,7 @@ export function runNumbersOf(cases: readonly ReportCase[]): ReportNumbers {
     costUsd: costs.length === 0 ? null : costs.reduce((sum, cost) => sum + cost, 0) / costs.length,
     ms: middle(runs.map(({ ms }) => ms)),
     judges: judgesOf(cases),
+    fairness: fairnessOf(cases),
   }
 }
 

@@ -167,6 +167,8 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
   tableHref?: string
   /** The tables and numbers beside it. Missing while that part of Studio is off: then an entry looks as any other. */
   asked?: StudioAsked | null
+  /** What people said about answers with it that were not right. */
+  notRight?: ReactNode
   /** Beside the results of the checks of a table or a number: the way to compare it with its database now. */
   checkNow?: ReactNode
   onDecide(body: StudioMapDecide): void
@@ -177,7 +179,7 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, asked, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
   const { t } = useTranslation()
   const id = useId()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content) : null), [t, was, entry])
@@ -255,6 +257,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
           </Section>
         )}
         {hasFailed && checks}
+        {isDrawn && notRight}
 
         {cards && (
           <>

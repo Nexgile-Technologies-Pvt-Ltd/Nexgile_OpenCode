@@ -1,0 +1,21 @@
+id: how-fast-78a2fc508f
+title: "how-fast: card_away false, gave_away true, how something else, day something else, today 2025-10-21"
+description: The row "gave-away" decides.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:dfbdd188b970ecad4e9a33b00df98767fa81495844dbd7305fcba33691d260c9
+  test: sha256:f8e163a39523d02c075505fa7fbbe86af2f7367b0ed3471fb46761bc58625c29
+at: 2026-01-15T12:00:00Z
+input:
+  card_away: false
+  gave_away: true
+  how: something else
+  day: something else
+  today: 2025-10-21
+expect:
+  state: done
+  output:
+    - ${output.block} == true
+    - ${output.urgency} == '1'
+    - ${output.why} == 'The customer gave away a code or a password.'

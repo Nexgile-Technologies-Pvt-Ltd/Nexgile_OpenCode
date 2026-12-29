@@ -202,7 +202,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.members.update` | `PATCH /api/v1/orgs/:orgId/members/:userId` `{ role }` | `member.role.update` | a role that a group gave is the organisation's own from then on, until the member's next sign-in through the provider |
 | `orgs.members.remove` | `DELETE /api/v1/orgs/:orgId/members/:userId` | `member.remove`, or `member.leave` for yourself | |
 | `orgs.invitations.create` | `POST /api/v1/orgs/:orgId/invitations` `{ email, role, start?, sendEmail? }` | `member.invite` | 201 `{ invitation, acceptUrl, emailed }`; `start` names [what they see first](#what-they-see-first); `sendEmail: false` sends nothing, for a link that you pass on yourself; `Idempotency-Key` refused |
-| `orgs.invitations.starts` | `GET /api/v1/orgs/:orgId/invitations/starts` | `member.invite` | the specs and agents an invitation can name, the newest first: at most 60 specs and 40 agents |
+| `orgs.invitations.starts` | `GET /api/v1/orgs/:orgId/invitations/starts` | `member.invite` | the specs and agents an invitation can name, the newest first: at most 60 specs and 40 agents; with `?documents=true` also 20 documents of projects, and with `?document=<id>` that one as `asked` |
 | `orgs.invitations.list` | `GET /api/v1/orgs/:orgId/invitations` | `member.invite` | open invitations, expired ones marked `expired` |
 | `orgs.invitations.revoke` | `DELETE /api/v1/orgs/:orgId/invitations/:invitationId` | `member.invite` | 204 |
 | `orgs.invitations.resend` | `POST /api/v1/orgs/:orgId/invitations/:invitationId/resend` | `member.invite` | a new token and 7 more days; the old token stops working |
@@ -223,7 +223,8 @@ p95 locally (`authorize.integration.ts`; the limit is 100 ms).
 A slug is PLT-13's `Slug` (3 to 40 of `a–z 0–9 -`, no dash at either end) and not one of the reserved words (`api`,
 `admin`, `www`, `app`, `auth`, `static`, `docs`, `status`, `nexgile`). Every slug in use is a row of `org_slugs`,
 whose primary key makes it unique whatever row-level security shows; a slug in use answers 409 `conflict` with
-`details.reason: 'slug_taken'`. A rename keeps the old slug for the organisation for 30 days (`released_at`): only that
+`details.reason: 'slug_taken'` and, when one of the next numbers is free, `details.suggestedSlug` (`acme-2`), which the
+forms offer beside the field. A rename keeps the old slug for the organisation for 30 days (`released_at`): only that
 organisation may take it back during that time; then anyone may, and the daily `org_slugs.cleanup` job deletes the
 reservation.
 
@@ -318,18 +319,20 @@ organisation.
 
 #### What they see first
 
-A new member should arrive with something to look at, not on an empty page. Whoever invites can name a spec or an agent of
-Studio (`start: { kind, id }`; `apps/platform-api/src/modules/orgs/invitation-start.ts`). In the first seven days the
+A new member should arrive with something to look at, not on an empty page. Whoever invites can name a spec, a document of a
+project that has a page of its own (Product, Steering, a feature, a system design) or an agent of Studio (`start: { kind, id }`; `apps/platform-api/src/modules/orgs/invitation-start.ts`). In the first seven days the
 [first page](home.md#your-first-week) of the new member says who invited them and leads to it, until they have worked on it.
 
-- **A spec comes with a role on its project.** Members read only projects that are open to the organisation, so accepting
-  adds an Editor as `editor` to the project of the spec, and a Viewer as `viewer` when the project is private.
+- **A spec or a document comes with a role on its project.** Members read only projects that are open to the organisation, so accepting
+  adds an Editor as `editor` to that project, and a Viewer as `viewer` when the project is private.
   Administrators need none. It is audited `specs.member.added` in the name of the person who accepts. Only owners and
   administrators invite, and they manage the members of every project anyway.
-- **It never stands in the way of joining.** When the spec is gone by then, or its project is full or archived, the person
+- **It never stands in the way of joining.** When it is gone by then, or its project is full or archived, the person
   joins all the same and the page names only who invited them.
 - **Nobody arrives on an empty page unnoticed.** The form offers the newest that everybody here may see, and never a closed one: access is not
   given by a field that nobody looked at. When everything is closed and nothing is chosen, it says that an Editor or a Viewer will see nothing.
+- **Share leads here with the page in hand.** Somebody who is not a member yet is invited from **Share** on a page, and that page is chosen already
+  (`…/settings/members?show=<id>#invite`), with the role Viewer. Closing the form forgets it.
 - A resent invitation keeps what it named; a new one for the same address names its own.
 - An API token cannot set it (400 `body.start`), because it hands out access to a project beside the role.
 

@@ -42,6 +42,7 @@ interface Systems {
   todoist: { url: string; key: string }
   google: { url: string; key: string }
   messages: { url: string; discord: string; channel: string; calendly: string }
+  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; keys: Record<string, string> }
   microsoft: { url: string; client: string; key: string; tenant: string }
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
@@ -921,6 +922,51 @@ test('messages and dates: Discord and Calendly with a key, only into the channel
   await expect(card(page, 'Test')).toContainText('the bot of the channel "slack"')
   await remove(page, 'chat')
 })
+
+/** The systems for issues, pages and tasks: what the form of each asks for beside its key, and what an agent reads there. */
+const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']): Record<string, string>; read: [action: string, input: object] }> = [
+  { app: 'jira', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Jira': 'acme' }), read: ['find-issues', { project: ['PAY'] }] },
+  { app: 'jira-data-center', key: 'Personal access token', fields: ({ jiraHost }) => ({ 'Address of your Jira': jiraHost }), read: ['find-issues', { project: ['PAY'] }] },
+  { app: 'confluence', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Confluence': 'acme' }), read: ['find-pages', { space: 'OPS' }] },
+  { app: 'confluence-data-center', key: 'Personal access token', fields: ({ confluenceHost }) => ({ 'Address of your Confluence': confluenceHost }), read: ['find-pages', { space: 'OPS' }] },
+  { app: 'github', key: 'Fine-grained personal access token', read: ['read-comments', { repo: 'acme/shop', issue: 2 }] },
+  { app: 'linear', key: 'Personal API key', read: ['find-issues', { team: 'ENG' }] },
+  { app: 'asana', key: 'Personal access token', fields: ({ asana }) => ({ 'Number of your workspace': asana }), read: ['find-tasks', { project: 'Website' }] },
+  { app: 'trello', key: 'Token of your Trello app', fields: ({ trello }) => ({ 'API key of your Trello app': trello }), read: ['find-cards', { board: 'Website' }] },
+  { app: 'clickup', key: 'Personal API token', fields: ({ clickup }) => ({ 'Number of your workspace': clickup }), read: ['find-tasks', { list: 'Shop' }] },
+  { app: 'notion', key: 'Token of a connection', read: ['find-pages', { words: 'Handbook' }] },
+]
+for (const { app, key, fields, read: [action, input] } of WORK) {
+  test(`${app}: the form asks for what the system needs, the test names the account, and an agent reads there`, async ({ context, bench }) => {
+    const { page, systems: { work }, reads, get } = await open(bench, context, 'tinworks', `connections/new-connection?kind=app&app=${app}`)
+    const form = main(page)
+    await settled(page)
+    await field(page, 'Name of the connection').fill(`work-${app}`)
+    const byKey = form.getByRole('radio', { name: 'Key', exact: true })
+    if (await byKey.count()) await byKey.check()
+    // nothing is sent before everything is there, and the first field that is missing has the focus
+    await button(page, 'Connect it').click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(form.locator('[aria-invalid="true"]').first()).toBeFocused()
+    for (const [label, value] of Object.entries(fields?.(work) ?? {})) await form.getByLabel(new RegExp(`^${label}`)).fill(value)
+    await form.getByLabel(new RegExp(`^${key}`)).first().fill(work.keys[app]!)
+    await form.getByText('More, which few need').click()
+    await field(page, 'Address of a made-up copy').fill(work.url)
+    await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+    await expectAccessible(page)
+    for (const width of [390, 320, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await nothingIsCut(page)
+    }
+    await confirm(page, 'Connect it')
+    await testNow(page)
+    await expect(card(page, 'Test')).toContainText(`“work-${app}” works.`)
+    await expectAccessible(page)
+    expect(((await reads(`work-${app}`, { app, action, version: '1', limit: 5 }, input)) as unknown[]).length).toBeGreaterThan(0)
+    expect(JSON.stringify(await get(`connections/work-${app}`)) + (await page.content())).not.toContain(work.keys[app]!)
+    await remove(page, `work-${app}`)
+  })
+}
 
 test('Microsoft 365 tells of a new mail by itself: the page makes the secret, the Runtime gives it to Microsoft, and the page of the starts says so', async ({ context, bench }) => {
   const { page, route, systems: { microsoft }, get } = await open(bench, context, 'coppersmith', 'connections/new-connection?kind=app&app=microsoft-365', { roles: ['administrator', 'operator'] })

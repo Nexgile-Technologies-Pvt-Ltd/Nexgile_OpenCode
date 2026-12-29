@@ -1,0 +1,18 @@
+id: how-much-back-77e4c742ea
+title: "how-much-back: status open, currency EUR, refunded 100.00, same true, wants money, found like-new, days 15, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: how-much-back
+made_from:
+  entry: rule:how-much-back
+  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  test: sha256:c78894a9a3a2c32f4ca6014de2b9fc238e52eef3e9e2a3183fc2c877b1db78e2
+at: 2025-12-31T12:00:00Z
+input:
+  status: open
+  currency: EUR
+  refunded: "100.00"
+  same: true
+  wants: money
+  found: like-new
+  days: 15
+expect: { state: failed }

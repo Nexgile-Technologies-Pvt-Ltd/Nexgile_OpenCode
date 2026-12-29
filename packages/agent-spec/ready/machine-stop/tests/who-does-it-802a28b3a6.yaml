@@ -1,0 +1,15 @@
+id: who-does-it-802a28b3a6
+title: "who-does-it: sure yes, danger false, again -1"
+description: "No row fits, so the output for all other cases is given. again: one step below 0."
+rule: who-does-it
+made_from:
+  entry: rule:who-does-it
+  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
+  test: sha256:ff7b3014772e40d9574732c70eea961a59e03d244b353c41827d533fd1572c9d
+at: 2026-01-15T12:00:00Z
+input: { sure: "yes", danger: false, again: -1 }
+expect:
+  state: done
+  output:
+    - ${output.who} == 'operator'
+    - ${output.why} == 'The manual says how an operator repairs it.'

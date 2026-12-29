@@ -4,6 +4,7 @@
  */
 import { PARITY_LEVELS, PARITY_LIMITS, PARITY_SHOWS, type FeatureTreeNode, type ParityCounts, type ParityEntity, type ParityEventKind, type ParityGone, type ParityItem, type ParityLevel, type ParityLookAgain, type ParityPlan, type ParityResult, type ParityShow, type ParityState } from '@nexgile/platform-client'
 import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 // ---- the address ----
@@ -238,7 +239,7 @@ export function parityProblem(error: unknown): ParityProblem {
   if (reason && Object.hasOwn(REASONS, reason)) return REASONS[reason]!
   const code = codeOf(error)
   if (code === 'version_conflict') return { key: 'specs.parity.errors.planChanged', stale: true }
-  if (code === 'limit_reached') return { key: 'specs.parity.errors.tooManyPlans', values: { max: PARITY_LIMITS.plansPerProject } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.parity.errors.tooManyPlans', values: { max: PARITY_LIMITS.plansPerProject } }
   if (invalidFields(error).includes('secondId')) return { key: 'specs.parity.errors.secondCannotRead' }
   return specsProblem(error)
 }

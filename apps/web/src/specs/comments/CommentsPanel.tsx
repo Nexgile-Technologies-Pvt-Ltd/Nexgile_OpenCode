@@ -16,7 +16,6 @@
  * RVW-5: below the cards is the way into the questions, one for each finding (`walk/`), which stand in the place of all this while the person goes
  * through them.
  */
-import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +31,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { useNow } from '../../shell/use-now'
 import { DotsMenu } from '../feedback/desk/parts'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
 import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
@@ -57,7 +57,7 @@ import { showKind } from './FindingsBar'
 import { isOpenFinding, numberKinds } from './kinds'
 import { parseCommentInline } from './markdown'
 import { OffersSaid } from './OffersSaid'
-import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, existingThreadOf, FILTER_KEYS, inDocumentOrder, inFilter, kindKey, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
+import { audienceKey, COMMENT_FILTERS, commentAuthor, commentErrorKey, commentProblem, existingThreadOf, FILTER_KEYS, inDocumentOrder, inFilter, kindKey, membersOf, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
 import { NewCommentPopover } from './NewCommentPopover'
 import { useCommentPeople } from './people'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
@@ -280,7 +280,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; files?: { name: string; key: string }[]; retryable?: boolean; existing?: string | null; retry: () => void } | null>(null)
   const [copied, setCopied] = useState<boolean | 'byHand'>(false)
-  const [now, setNow] = useState(serverNow)
+  const [now] = useNow()
   const [fromWord, setFromWord] = useState(false)
   const [said, setSaid] = useState<keyof typeof SAID | null>(null)
   // no file is made from a knowledge note (`documentFileShown`), so none comes back; a guest has no files (SGN-2.2)
@@ -296,10 +296,6 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   useEffect(() => {
     if (!store.loaded()) void store.refresh()
   }, [store])
-  useEffect(() => {
-    const timer = setInterval(() => setNow(serverNow()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
 
   const threads = store.list()
   const people = useMemo(() => withAuthors(readers.mention, threads), [readers, threads])
@@ -332,7 +328,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   }, [selected?.id, selected?.unread])
 
   const run: Run = useCallback(
-    async (action, problemOf = (err) => ({ key: commentErrorKey(err) }), retry) => {
+    async (action, problemOf = commentProblem, retry) => {
       setBusy(true)
       setError(null)
       // The same words are read out again, too
@@ -352,7 +348,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   // Retry of words that did not go through is the box's own sending: it sends what stands in it now, and empties it after,
   // so that the same words are not posted twice
   const sendAgain = useRef<(() => void) | null>(null)
-  const write = <T,>(action: () => Promise<T>, forMembers = false) => run(action, (err) => ({ key: commentErrorKey(err, forMembers), existing: existingThreadOf(err) }), () => (sendAgain.current ? sendAgain.current() : setError(null)))
+  const write = <T,>(action: () => Promise<T>, forMembers = false) => run(action, (err) => ({ ...commentProblem(err, forMembers), existing: existingThreadOf(err) }), () => (sendAgain.current ? sendAgain.current() : setError(null)))
   // the same words to the same place have the same key until they went through: a post whose answer was lost is not made again
   const lastPost = useRef<{ of: string; key: string } | null>(null)
   const postKey = (...of: unknown[]) => {
@@ -571,6 +567,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               drafts,
               busy,
               error: error?.key ?? null,
+              errorValues: error?.values,
               mac: isMac,
               onPost: (body) => post(draft, body),
               onCancel: () => {

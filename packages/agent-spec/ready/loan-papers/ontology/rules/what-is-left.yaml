@@ -1,0 +1,28 @@
+id: what-is-left
+title: What is left each month?
+input:
+  type: object
+  properties:
+    income: { type: string, format: decimal, currency: EUR }
+    rent: { type: string, format: decimal, currency: EUR }
+    other_rates: { type: string, format: decimal, currency: EUR }
+    people: { type: integer, minimum: 1, maximum: 20, title: People in the household }
+    rate: { type: string, format: decimal, currency: EUR, title: The new rate of a month }
+  required: [income, rent, other_rates, people, rate]
+output:
+  type: object
+  properties:
+    needs: { type: string, format: decimal, currency: EUR, title: What the household needs }
+    left: { type: string, format: decimal, currency: EUR, title: What is left after everything }
+  required: [needs, left]
+expressions:
+  needs: "850 + 350 * (${input.people} - 1)"
+  left: decimal(${input.income}) - decimal(${input.rent}) - decimal(${input.other_rates}) - decimal(${input.rate}) - 850 - 350 * (${input.people} - 1)
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-check-loans.md
+  place: What is left each month
+  quote: "850 euros for the first person of a household and 350 euros for each other one"
+owner: role:loans-lead
+valid: { from: 2026-01-01, until: null }

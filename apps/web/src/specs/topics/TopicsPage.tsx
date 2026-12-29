@@ -123,7 +123,7 @@ export function TopicRow({ topic, at, rights, busy, problem, onAction }: TopicRo
       {open && topic.seeAlso === 'integrations' && <p className="text-foreground/70">{t('specs.topics.seeIntegrations')} <ShellLink href={designTextPath(at.orgSlug, at.projectKey)} className={LINK} data-topic-see="integrations">{t('specs.topics.seeIntegrationsLink')}</ShellLink></p>}
       {open && (
         <details className="min-w-0" data-topic-examples="">
-          <summary className="w-fit cursor-pointer rounded-sm text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.topics.examples')}</summary>
+          <summary className="w-fit cursor-pointer rounded-sm text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.topics.action.of', { action: t('specs.topics.examples'), topic: topic.name })}>{t('specs.topics.examples')}</summary>
           <ul className="ms-4 list-disc">
             {topic.examples.map((example, i) => <li key={i} className="wrap-anywhere" dir="auto">{example}</li>)}
           </ul>

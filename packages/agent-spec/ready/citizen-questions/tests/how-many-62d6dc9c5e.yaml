@@ -1,0 +1,13 @@
+id: how-many-62d6dc9c5e
+title: "how-many: places [\"something else\"]"
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:4e7ce30b8f3ba94c9e653405b0dbce87c3d49fbd1f0e5ed9b96aa2f2a705bc30
+  test: sha256:bf899c04e6fb8987ae2de9a6ae45cb2dbfb62d1a491ea00a6fd154a36a75e2a5
+at: 2026-01-15T12:00:00Z
+input:
+  places: [something else]
+expect:
+  state: done
+  output: ["${output.count} == 1", "${output.words} == 'something else'"]

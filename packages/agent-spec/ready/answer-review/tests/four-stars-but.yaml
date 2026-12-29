@@ -1,0 +1,14 @@
+id: four-stars-but
+title: Four stars and something that was not good
+workflow: review
+input:
+  reviewId: w-4
+  stars: 4
+  order: ""
+  review: Good tea. The bag was open.
+answers:
+  - step: ask-team
+    by: role:service-team
+    value: { decision: own, answer: "Thank you! We are sorry about the open bag. Please write to help@shop.example, and we help you." }
+    after: 1h
+expect: { result: answered, output: ["${output.why} == 'Something was not good.'"] }

@@ -34,7 +34,7 @@ const row = (stages: ProjectStages | null, props: Partial<Parameters<typeof Stag
 describe('the words of the five numbers', () => {
   test('as the target picture has them', () => {
     expect(said(TARGET)).toEqual({
-      requirements: '9 | of 11 written | 2 have open flags',
+      requirements: '9 | of 11 pages written | 2 have open flags',
       designs: '6 | of 9 agreed | 1 no longer matches',
       work: '14 | of 22 done | 3 in progress, 1 blocked',
       tests: '31 | of 38 criteria | 7 criteria have no test',
@@ -46,17 +46,28 @@ describe('the words of the five numbers', () => {
   test('one of a kind, and nothing that waits: no line in grey', () => {
     const one: ProjectStages = { requirements: counted(1, 0, 1), designs: counted(3, 1, 2), work: { ...counted(1, 0, 0), inProgress: 1 }, tests: counted(1, 0, 1), feedback: { ...counted(1, 0, 1), growing: 1 } }
     expect(said(one)).toEqual({
-      requirements: '0 | of 1 written | 1 has open flags',
+      requirements: '0 | of 1 page written | 1 has open flags',
       designs: '1 | of 3 agreed | 2 no longer match',
       work: '0 | of 1 done | 1 in progress',
       tests: '0 | of 1 criterion | 1 criterion has no test',
       feedback: '1 | new this week | 1 theme grows',
     })
     const all: ProjectStages = { requirements: counted(4, 4, 0), designs: counted(2, 2, 0), work: { ...counted(3, 3, 0), inProgress: 0 }, tests: counted(9, 9, 0), feedback: { ...counted(0, 0, 0), growing: 0 } }
-    expect(said(all)).toEqual({ requirements: '4 | of 4 written', designs: '2 | of 2 agreed', work: '3 | of 3 done', tests: '9 | of 9 criteria', feedback: '0 | new this week' })
+    expect(said(all)).toEqual({ requirements: '4 | of 4 pages written', designs: '2 | of 2 agreed', work: '3 | of 3 done', tests: '9 | of 9 criteria', feedback: '0 | new this week' })
     // nothing came this week: no bar of nothing
     expect(stageCells(all, PLACE).map((c) => c.bar)).toEqual([100, 100, 100, 100, null])
     expect(said({ ...all, work: { ...counted(3, 2, 1), inProgress: 0 } }).work).toBe('2 | of 3 done | 1 blocked')
+  })
+
+  test('designs of which somebody decided what is right: said once none is left that nobody decided', () => {
+    const designs = (waiting: number, decided?: number) => said({ ...TARGET, designs: { ...counted(5, 3, waiting), ...(decided === undefined ? {} : { decided }) } }).designs
+    expect([designs(0, 1), designs(0, 2), designs(1, 2), designs(0, 0), designs(0)]).toEqual([
+      '3 | of 5 agreed | 1 decided, the change is still to come',
+      '3 | of 5 agreed | 2 decided, the change is still to come',
+      '3 | of 5 agreed | 1 no longer matches',
+      '3 | of 5 agreed',
+      '3 | of 5 agreed',
+    ])
   })
 
   test('a number over 9,999 is written with its commas', () => {
@@ -185,6 +196,16 @@ describe('the list behind a number', () => {
     expect(text).toContain(en('specs.project.stages.list.flag'))
     expect(html).toMatch(/href="[^"]*\?show=done"[^>]* aria-current="page"/)
     expect(html.match(/aria-current/g)).toHaveLength(1)
+  })
+
+  test('a design with a decision says that the change is still to come, not that it no longer matches', () => {
+    const [noMatch, decided] = [en('specs.project.stages.list.noMatch'), en('specs.project.stages.list.decided')]
+    const chips = (row: Partial<ProjectStageRow>) => {
+      const html = list({ stage: 'designs', show: 'all', counts: null, snapshot: { items: [of({ kind: 'design', ...row })], status: 'ready', error: null, hasMore: false, loadingMore: false } })
+      const rows = textOf(html.slice(html.indexOf('data-stage-rows')))
+      return [rows.includes(noMatch), rows.includes(decided)]
+    }
+    expect([chips({ waiting: true }), chips({ done: true, decided: true }), chips({ decided: true }), chips({ done: true })]).toEqual([[true, false], [false, true], [false, true], [false, false]])
   })
 
   test('nothing to show, a failure and a next page say so', () => {

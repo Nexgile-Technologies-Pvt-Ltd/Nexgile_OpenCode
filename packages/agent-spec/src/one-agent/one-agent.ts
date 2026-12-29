@@ -88,7 +88,8 @@ function answered(pkg: AgentPackage, test: PackageTest, replaced: ReadonlyMap<st
 }
 
 /** A judge that looks at what a step of the team wrote has nothing to look at when one agent does the case. The test goes on without it. */
-function judgedAlone(made: AgentPackage, test: PackageTest, tell: (note: string) => void): PackageTest {
+function judgedAlone(made: AgentPackage, written: PackageTest, tell: (note: string) => void): PackageTest {
+  const test = withoutGroups(written, tell)
   const { judges } = test.expect
   if (!judges) return test
   const left = judges.filter(({ judge, of }) => {
@@ -100,4 +101,12 @@ function judgedAlone(made: AgentPackage, test: PackageTest, tell: (note: string)
   if (left.length === judges.length) return test
   const { judges: _, ...expect } = test.expect
   return { ...test, expect: { ...expect, ...(left.length > 0 && { judges: left }) } }
+}
+
+/** Whether groups of people are treated alike is asked of the team, which is what a release brings. */
+function withoutGroups(test: PackageTest, tell: (note: string) => void): PackageTest {
+  const { alike, ...expect } = test.expect
+  if (!alike) return test
+  tell(`"${test.id}" compares no groups of people with the one agent.`)
+  return { ...test, expect }
 }

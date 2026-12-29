@@ -328,8 +328,9 @@ const StageCounts = { state: z.literal('counted'), total: Count, done: Count, wa
  * - `requirements`: specs and features. Done: written, that is with a text of its own and nothing of the starter text left to
  *   fill in. Waiting: with open flags, that is comments with a kind (RVW-1), written or not.
  * - `designs`: designs of specs and system design documents that somebody began. Done: agreed, that is an approved phase, or a
- *   system design, and nothing that no longer matches. Waiting: it no longer matches (a file it names in the code is gone, or a
- *   difference between it and the code or another document is not settled, DFT-1).
+ *   system design, that matches and whose text has to change nowhere. Waiting: it no longer matches (a file it names in the code is
+ *   gone, or nobody decided a difference between it and the code or another document yet, DFT-1). `decided`: it matches but for
+ *   differences that somebody decided, and whose change is still to come (absent from an older server).
  * - `work`: the work items that are not canceled. Done: with the status Done. Waiting: Blocked.
  * - `tests`: the acceptance criteria of the specs, but for those of requirements that are "not now". Done: at least one active
  *   test case checks it. Waiting: none does.
@@ -338,7 +339,7 @@ const StageCounts = { state: z.literal('counted'), total: Count, done: Count, wa
  */
 export const ProjectStages = z.strictObject({
   requirements: z.discriminatedUnion('state', [z.strictObject(StageCounts), ...NotCounted]),
-  designs: z.discriminatedUnion('state', [z.strictObject(StageCounts), ...NotCounted]),
+  designs: z.discriminatedUnion('state', [z.strictObject({ ...StageCounts, decided: Count.optional() }), ...NotCounted]),
   work: z.discriminatedUnion('state', [z.strictObject({ ...StageCounts, inProgress: Count }), ...NotCounted]).nullable(),
   tests: z.discriminatedUnion('state', [z.strictObject(StageCounts), ...NotCounted]).nullable(),
   feedback: z.discriminatedUnion('state', [z.strictObject({ ...StageCounts, growing: Count }), ...NotCounted]).nullable(),
@@ -360,6 +361,8 @@ export const ProjectStageRow = z.strictObject({
   criterion: z.strictObject({ id: z.string().max(200), text: z.string().max(500).nullable() }).nullable(),
   done: z.boolean(),
   waiting: z.boolean(),
+  /** `designs`: nothing waits, but a difference was decided and the change that follows is still to come. Absent: no, or an older server. */
+  decided: z.boolean().optional(),
 })
 export type ProjectStageRow = z.infer<typeof ProjectStageRow>
 

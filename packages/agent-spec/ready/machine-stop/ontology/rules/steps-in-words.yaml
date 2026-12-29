@@ -1,0 +1,20 @@
+id: steps-in-words
+title: The steps in one text
+input:
+  type: object
+  properties:
+    steps: { type: array, maxItems: 10, items: { type: string, maxLength: 300 } }
+  required: [steps]
+output:
+  type: object
+  properties:
+    words: { type: string }
+    count: { type: integer }
+  required: [words, count]
+expressions:
+  words: join(${input.steps}, ' / ')
+  count: len(${input.steps})
+state: approved
+source: { kind: document, ref: documents/press-manual.md }
+owner: role:maintenance-lead
+valid: { from: 2026-01-01, until: null }

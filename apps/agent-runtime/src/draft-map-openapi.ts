@@ -17,6 +17,7 @@ export const OPENAPI_USAGE = `Or, for a service instead of a database: draft-map
   --openapi <file>       What the service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, WSDL 1.1, a Postman collection, or a text with cURL commands
   --operations <pattern> 'POST /refunds', 'GET *', '* /invoices*', or '*' for all. Can stand several times. Without it, they are only listed
   --connection <name>    The name of the connection to this service, as in connections.yaml
+  --files                Also draft calls that take or give files. Without it they are left out, each with its reason
   --name <name>          What the drafts call this description. Without it, the name of the file`
 
 const BY = { kind: 'program', name: 'draft-map' } as const
@@ -26,7 +27,8 @@ const SHOWN = 20
 export async function draftMapFromOpenApi(args: string[], output: Output): Promise<number> {
   const options = readOptions(args)
   const text = readText(options.openapi)
-  const list = operationsIn(text)
+  const { files } = options
+  const list = operationsIn(text, { files })
   if (!list.ok) throw new WrongCall(`${options.openapi}: ${list.message}`)
   if (options.operations.length === 0) { show(list.operations, output); return 0 }
 
@@ -35,7 +37,7 @@ export async function draftMapFromOpenApi(args: string[], output: Output): Promi
   if (connection === undefined || out === undefined) throw new WrongCall(connection === undefined ? 'Say through which connection the service is called: --connection <name>' : 'Say where to write the map: --out <file>')
   const before = readMap(out)
   const readAt = new Date().toISOString()
-  const drafts = await draftFromOpenApi({ text, ref: options.name, connection, readAt, choose: chosen.map(({ place }) => place) })
+  const drafts = await draftFromOpenApi({ text, ref: options.name, connection, readAt, choose: chosen.map(({ place }) => place), files })
   if (!drafts.ok) throw new WrongCall(drafts.message)
   const { map, report } = await mergeDrafts(before, drafts.finds, BY, readAt)
   writeWhole(out, `${JSON.stringify(map, null, 2)}\n`)
@@ -62,13 +64,14 @@ interface Options {
   operations: string[]
   connection?: string
   name: string
+  files: boolean
   out?: string
 }
 
 function readOptions(args: string[]): Options {
   let values
   try {
-    values = parseArgs({ args, options: { openapi: { type: 'string' }, operations: { type: 'string', multiple: true }, connection: { type: 'string' }, name: { type: 'string' }, out: { type: 'string' } } }).values
+    values = parseArgs({ args, options: { openapi: { type: 'string' }, operations: { type: 'string', multiple: true }, connection: { type: 'string' }, name: { type: 'string' }, files: { type: 'boolean' }, out: { type: 'string' } } }).values
   } catch {
     throw new WrongCall(OPENAPI_USAGE)
   }
@@ -79,7 +82,7 @@ function readOptions(args: string[]): Options {
   if (problem !== null) throw new WrongCall(`--connection: ${problem}`)
   const name = values.name ?? nameOfFile(openapi)
   if (name.trim() === '' || name.length > 200 || /[\p{Cc}\p{Cf}]/u.test(name)) throw new WrongCall('Give the description a name of one line, at most 200 characters.')
-  return { openapi, operations, name, ...(connection === undefined ? {} : { connection }), ...(out === undefined ? {} : { out }) }
+  return { openapi, operations, name, files: values.files === true, ...(connection === undefined ? {} : { connection }), ...(out === undefined ? {} : { out }) }
 }
 
 function readText(path: string): string {

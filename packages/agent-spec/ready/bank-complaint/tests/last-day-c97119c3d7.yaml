@@ -1,0 +1,16 @@
+id: last-day-c97119c3d7
+title: "last-day: arrived 2026-01-15, days 0"
+description: "days: exactly 0."
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:4a13e1493060bfbf95248fa463bda7fb5d95f9d372a9c5e1237a4216eed391e6
+  test: sha256:181fcee57aa1ea3c4e45e9e068616d68ae72590a2260d4a3d21db6b1245b73f6
+at: 2026-01-15T12:00:00Z
+input: { arrived: 2026-01-15, days: 0 }
+expect:
+  state: done
+  output:
+    - ${output.last_day} == 2026-01-15
+    - ${output.english} == '15 January 2026'
+    - ${output.german} == '15. Januar 2026'

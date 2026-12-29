@@ -1,0 +1,10 @@
+id: one-part-late
+title: Only one of two parts comes later
+workflow: order-parts
+input:
+  listId: b-1504
+  stock:
+    - { part: SEAL-4, supplier: Rubber Works, left: 100, per_day: 5, smallest: 50, price: "1.20", days: 8 }
+    - { part: SEAL-6, supplier: Rubber Works, left: 100, per_day: 5, smallest: 50, price: "1.50", days: 8 }
+  news: [{ supplier: Rubber Works, message: "SEAL-6 comes one week later, a machine of ours is broken. Everything else as usual." }]
+expect: { result: order, output: ["len(${output.orders}) == 1", "decimal(${output.sum}) == 225", "${output.late} == ''"] }

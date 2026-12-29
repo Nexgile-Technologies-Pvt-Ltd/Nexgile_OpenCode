@@ -10,6 +10,7 @@ import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { COMMENT_DRAFT_PREFIX } from '../../security/clear-browser-data'
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
+import { limitWords, planWords } from '../refusal-words'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
 
@@ -76,10 +77,10 @@ export function commentBadge(comment: Pick<SpecComment, 'source'>): string | nul
   }
 }
 
-/** The mention being typed: the `@` before the caret and what follows it, when no space or line ends it yet. */
+/** The mention being typed: the `@` before the caret and what follows it, when no space or line ends it yet. An input method writes it wide ("＠"). */
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret)
-  const at = before.lastIndexOf('@')
+  const at = Math.max(before.lastIndexOf('@'), before.lastIndexOf('＠'))
   if (at === -1) return null
   // an @ inside a word (an email address) is not a mention
   if (at > 0 && /[\w.]/.test(before[at - 1] ?? '')) return null
@@ -260,6 +261,11 @@ export function commentErrorKey(error: unknown, membersOnly = false): string {
   const personalData = personalDataErrorKey(error)
   if (personalData) return personalData
   return 'specs.comments.errors.notSent'
+}
+
+/** The same, with how many there can be of what is full. */
+export function commentProblem(error: unknown, membersOnly = false): { key: string; values?: Record<string, string | number> } {
+  return limitWords(error) ?? planWords(error) ?? { key: commentErrorKey(error, membersOnly) }
 }
 
 /** RVW-2: the kind that a new comment is written with, kept beside its words. */

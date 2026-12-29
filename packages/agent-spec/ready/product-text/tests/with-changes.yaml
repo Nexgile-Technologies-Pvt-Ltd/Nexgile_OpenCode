@@ -1,0 +1,15 @@
+id: with-changes
+title: The person changes the text and says yes
+workflow: product-text
+input:
+  textId: t-6
+  product: Bag Pendel
+  for: People on a bicycle
+  language: English
+  facts: [{ name: Volume, value: "18 litres" }, { name: Material, value: canvas }]
+answers:
+  - step: ask-reader
+    by: role:shop-team
+    value: { decision: own, text: Pendel is a canvas bag with 18 litres for people who go to work by bicycle. }
+    after: 1h
+expect: { result: ready }

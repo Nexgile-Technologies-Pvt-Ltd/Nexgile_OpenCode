@@ -57,7 +57,7 @@ export function WhereItRuns({ sender, now, address, fieldRef, busy, onLater, all
         </Notice>
       )}
       {isFirst ? (
-        <AddressField {...field} label={t('specs.feedback.connect.address.where')} hint={t(sender ? 'specs.feedback.connect.address.nobodyYet' : 'specs.feedback.connect.address.whereHint')} />
+        <AddressField {...field} label={t('specs.feedback.connect.address.where')} isAsked={onLater !== null} hint={t(onLater ? 'specs.feedback.connect.address.first' : sender ? 'specs.feedback.connect.address.nobodyYet' : 'specs.feedback.connect.address.neededBelow')} />
       ) : (
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
           <span className="font-medium">{t('specs.feedback.connect.address.runsAt')}</span>

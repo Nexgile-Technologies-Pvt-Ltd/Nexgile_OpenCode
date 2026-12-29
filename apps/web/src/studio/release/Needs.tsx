@@ -35,6 +35,8 @@ export interface NeedsProps {
   /** Only some people see the project: an Admin who is not among them can't approve it (ORG-1). */
   isOfSome?: boolean | undefined
   keyHref: string
+  /** The page of a release. Left out: nothing leads to another one from here. */
+  releaseHref?: ((id: string) => string) | undefined
   /** Below the check. The page of a request has a part of its own for them. */
   warnings?: ReactNode
   /** The areas in which a release can work for real. Left out: it is not a question here, as for a release that is only for tests. */
@@ -44,7 +46,7 @@ export interface NeedsProps {
 }
 
 /** Where something is done, and what stands there besides the sentence. */
-function More({ need, orgSlug, projectId, keyHref }: { need: StudioReleaseNeed } & Pick<NeedsProps, 'orgSlug' | 'projectId' | 'keyHref'>): ReactNode {
+function More({ need, orgSlug, projectId, keyHref, releaseHref }: { need: StudioReleaseNeed } & Pick<NeedsProps, 'orgSlug' | 'projectId' | 'keyHref' | 'releaseHref'>): ReactNode {
   const { t } = useTranslation()
   const link = (href: string, words: string, name: string) => <ShellLink href={href} className={`${LINK} mt-auto w-fit pt-1`} data-need-link={name}>{words}</ShellLink>
   switch (need.code) {
@@ -70,7 +72,12 @@ function More({ need, orgSlug, projectId, keyHref }: { need: StudioReleaseNeed }
     case 'tests':
       return need.reasons.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-reasons="">{need.reasons.map(({ message }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{message}</li>)}</ul>
     case 'number':
-      return link(studioProjectPath(orgSlug, projectId, 'code', { file: 'agent-package.yaml' }), t('studio.releases.need.number.link'), 'number')
+      return (
+        <>
+          {need.again !== undefined && releaseHref && link(releaseHref(need.again), t('studio.releases.need.number.againLink'), 'again')}
+          {link(studioProjectPath(orgSlug, projectId, 'code', { file: 'agent-package.yaml' }), t('studio.releases.need.number.link'), 'number')}
+        </>
+      )
     case 'owners':
       return link(studioAgentsPath(orgSlug, { project: projectId, owner: 'nobody' }), t('studio.releases.need.owners.link'), 'owners')
     case 'connections':
@@ -102,7 +109,7 @@ export function Warnings({ needs, orgSlug, projectId, isOpen = false }: Pick<Nee
   )
 }
 
-export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome = false, keyHref, warnings, places, offersTrial = false }: NeedsProps) {
+export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome = false, keyHref, releaseHref, warnings, places, offersTrial = false }: NeedsProps) {
   const { t } = useTranslation()
   const elsewhere = elsewhereWords(t, needs, named?.name ?? '')
   const sentence = (need: StudioReleaseNeed): string => {
@@ -120,6 +127,8 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
       case 'tests': return need.ok ? t('studio.releases.need.tests.ok') : need.reasons.length === 0 ? t('studio.releases.need.tests.missing') : t('studio.releases.need.tests.not')
       case 'number': {
         const { name = '', version = '' } = named ?? {}
+        if (need.again !== undefined) return t('studio.releases.need.number.again', { version })
+        if (need.same) return t('studio.releases.need.number.same', { version })
         return `${t(NUMBERS[need.problem], { name, version, without: version.replace(/[-+].*$/, '') })}${need.lowerThan === null ? '' : ` ${t('studio.releases.need.number.lower', { version: need.lowerThan })}`}`
       }
       case 'owners':
@@ -154,7 +163,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
               <p className="font-semibold wrap-anywhere"><span className="sr-only">{t(need.ok ? 'studio.releases.need.isThere' : 'studio.releases.need.isMissing')} </span>{t(TITLES[need.code])}</p>
               <p dir="auto" className={`text-label-sm wrap-anywhere ${need.ok ? 'text-secondary' : ''}`}>{sentence(need)}</p>
               {need.code === 'number' && elsewhere !== null && <p dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</p>}
-              {!need.ok && <More need={need} orgSlug={orgSlug} projectId={projectId} keyHref={keyHref} />}
+              {!need.ok && <More need={need} orgSlug={orgSlug} projectId={projectId} keyHref={keyHref} releaseHref={releaseHref} />}
               {need.code === 'check' && warnings}
             </div>
           </li>

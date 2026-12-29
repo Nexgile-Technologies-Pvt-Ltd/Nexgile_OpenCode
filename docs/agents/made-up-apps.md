@@ -791,10 +791,89 @@ It follows these documents, read on 2026-12-29: [api.sap.com/products/SAPS4HANAC
 | `POST /_dev/sap/service` | { "name": "API_PURCHASEORDER_2", "on": false, "user"?: "MIA" }: an administrator switches a service off or on, for everybody or for one user |
 | `POST /_dev/sap/end_sessions` | {}: every session ends, and every token with it |
 | `POST /_dev/sap/order` | { "supplier": "17300001", "material"?: "TG11", "quantity"?: "10", "price"?: "12.50", "change"?: "4500000001" }: a buyer orders something, or saves an order again |
+| `POST /_dev/sap/receive` | { "order": "4500000001", "item": "10", "quantity": "8", "note": "LS-1" }: a colleague in the warehouse posts that goods have arrived |
 | `POST /_dev/sap/sale` | { "customer": "17100001", "change"?: "2", "delivered"?: true }: a colleague enters an order of a customer, or changes one, or it is delivered |
 | `POST /_dev/sap/invoice` | { "invoice": "RE-2027-0042", "block"?: "A", "blocked_by_the_check"?: true, "text"?: "…" }: a colleague changes an invoice in SAP |
 | `POST /_dev/sap/print` | { "invoice": "90000002" }: an invoice to a customer is printed, so there is a file of it |
 | `POST /_dev/sap/revoke` | { "user": "NEXGILE_AGENTS" }: an administrator locks this user |
+
+### Stripe: customers, payments, refunds and disputes
+
+`stripe`, at `/api.stripe.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A refund of more than what is left | 400 "Refund amount (€60.00) is greater than unrefunded amount on charge (€50.00)" | [docs.stripe.com](https://docs.stripe.com/api/refunds/create) |
+| A refund of a payment that went back already | 400 charge_already_refunded | [docs.stripe.com](https://docs.stripe.com/error-codes#charge-already-refunded) |
+| A refund of a payment that the customer disputes | 400 charge_disputed | [docs.stripe.com](https://docs.stripe.com/error-codes#charge-disputed) |
+| A refund of a payment that is only reserved | 400 | [docs.stripe.com](https://docs.stripe.com/refunds#issue-refunds) |
+| The same key with another amount | 400 idempotency_error | [docs.stripe.com](https://docs.stripe.com/api/idempotent_requests) |
+| Cancelling a refund that is on its way | 400 | [docs.stripe.com](https://docs.stripe.com/refunds#cancel-refund) |
+| A key without the permission | 403 with the name of the permission, such as 'rak_charge_write' | [docs.stripe.com](https://docs.stripe.com/keys/permissions-reference) |
+| A key that was taken back, or none | 401 | [docs.stripe.com](https://docs.stripe.com/api/errors) |
+| Something with a number that is not there | 404 resource_missing | [docs.stripe.com](https://docs.stripe.com/error-codes#resource-missing) |
+| A field that the API does not know | 400 parameter_unknown | [docs.stripe.com](https://docs.stripe.com/error-codes#parameter-unknown) |
+| A search with AND and OR, with more than ten parts, or in a field that it does not know | 400 | [docs.stripe.com](https://docs.stripe.com/search#search-query-language) |
+| More than 100 requests in a second, or 20 searches | 429 rate_limit, and no Retry-After | [docs.stripe.com](https://docs.stripe.com/rate-limits) |
+
+It does not play: how a customer pays: the command pay says that somebody has; subscriptions, invoices, products, payouts and the balance; accounts that work for other accounts (Connect); a search that is more than a minute behind; two requests that hold the same record (lock_timeout); GET /v1/account, which most keys with chosen permissions may not ask.
+
+It follows these documents, read on 2026-12-29: [docs.stripe.com/api](https://docs.stripe.com/api), [docs.stripe.com/api/idempotent_requests](https://docs.stripe.com/api/idempotent_requests), [docs.stripe.com/refunds](https://docs.stripe.com/refunds), [docs.stripe.com/search](https://docs.stripe.com/search), [docs.stripe.com/webhooks](https://docs.stripe.com/webhooks), [docs.stripe.com/keys/permissions-reference](https://docs.stripe.com/keys/permissions-reference), [docs.stripe.com/currencies](https://docs.stripe.com/currencies), [docs.stripe.com/error-codes](https://docs.stripe.com/error-codes), [docs.stripe.com/payments/multicapture](https://docs.stripe.com/payments/multicapture).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/stripe/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
+| `POST /_dev/stripe/roll_secret` | {}: the secret of the address is changed, and for a day both sign ("Stripe generates one signature for each secret") |
+| `POST /_dev/stripe/pay` | { "customer": "kim", "coins"?: 12000, "currency"?: "eur", "order"?: "B-2027-20", "by"?: "card" \| "customer_balance", "reserve"?: true }: a customer pays in the shop, or only allows it |
+| `POST /_dev/stripe/capture` | { "payment": "B-2027-19", "coins"?: 5000, "more"?: true, "older"?: true }: the shop takes the money that is reserved, or a part. more: another part comes. older: the shop speaks a version of before 2025-03-31, and the rest counts as refunded |
+| `POST /_dev/stripe/refund` | { "payment": "B-2027-17", "coins"?: 1000, "reason"?: "duplicate" }: a colleague refunds in the Dashboard |
+| `POST /_dev/stripe/refund_becomes` | { "refund": "re_…", "status": "pending" \| "succeeded" \| "failed", "because"?: "lost_or_stolen_card" }: the bank of the customer answers |
+| `POST /_dev/stripe/dispute` | { "payment": "B-2027-17", "reason"?: "product_not_received", "no_answer"?: true }: the customer complains at the bank. no_answer: the bank takes none |
+| `POST /_dev/stripe/customer` | { "customer": "kim", "name"?: "Kim Neu", "phone"?: "+49 30 0000009" }: a colleague changes a customer in the Dashboard |
+| `POST /_dev/stripe/balance` | { "empty": true }: there is no money left at Stripe, so a refund to a card waits, and another one fails |
+| `POST /_dev/stripe/search` | { "on": false }: this account may not search, as one in India |
+| `POST /_dev/stripe/may` | { "person": "eddie", "permissions": ["charge_read"] }: what the key of this person may do: charge_read, charge_write, customer_read, customer_write, event_read |
+| `POST /_dev/stripe/revoke` | { "person": "adam" }: the key of this person is taken back |
+
+### Shopify
+
+`shopify`, at `/acme-outdoor.myshopify.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A refund of more than what is left of a payment | 200 with userErrors: "Refund amount cannot exceed the amount that is available for refund" | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/refundCreate) |
+| A refund of more goods than were bought, or a return of goods that were never sent | 200 with userErrors | [shopify.dev](https://shopify.dev/docs/api/admin-rest/latest/resources/refund) |
+| A refund in another currency than the customer paid in, or without one when it is another one than that of the shop | 200 with userErrors | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10/input-objects/RefundInput) |
+| A refund or a change of the stock without a key | 200 with errors: "The @idempotent directive is required" | [shopify.dev](https://shopify.dev/docs/api/usage/idempotent-requests) |
+| The same key with something else | 200 with userErrors: IDEMPOTENCY_KEY_PARAMETER_MISMATCH | [shopify.dev](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency) |
+| A change of the stock that names another number than the one that is there | 200 with userErrors: CHANGE_FROM_QUANTITY_STALE | [shopify.dev](https://shopify.dev/docs/apps/build/orders-fulfillment/inventory-management-apps/manage-quantities-states) |
+| An order that is cancelled already | 200 with orderCancelUserErrors | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/orderCancel) |
+| A field for which the app has no scope, or who has ordered without the access to protected customer data | 200 with errors: ACCESS_DENIED | [shopify.dev](https://shopify.dev/docs/api/usage/access-scopes) |
+| An order that is older than 60 days, without read_all_orders | 200 with order: null | [shopify.dev](https://shopify.dev/docs/api/usage/access-scopes#orders-permissions) |
+| A question that does not fit the schema | 200 with errors | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10) |
+| A question that costs more than 1,000 points | 200 with errors: MAX_COST_EXCEEDED | [shopify.dev](https://shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits) |
+| More than 2,000 points at once, or 100 in a second for longer | 200 with errors: THROTTLED, and no Retry-After | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10#status-and-error-codes) |
+| No token, or one that is over | 401 | [shopify.dev](https://shopify.dev/docs/api/admin-graphql/2026-10#authentication) |
+| A wrong name or secret of the app, or an app that is not installed | 400 application_cannot_be_found, invalid_client, app_not_installed | [shopify.dev](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant) |
+
+It does not play: how a customer orders and how the goods are sent: the commands order and send say that somebody has; discounts, duties, exchanges and returns with a parcel; store credit as the way of a refund; products that are made or changed; the words of a refused refund: the documents have only those about too many goods; what the search says about a wrong name of a field, beside giving everything; the REST Admin API.
+
+It follows these documents, read on 2026-12-29: [shopify.dev/docs/api/admin-graphql/2026-10](https://shopify.dev/docs/api/admin-graphql/2026-10), [shopify.dev/docs/api/usage/access-scopes](https://shopify.dev/docs/api/usage/access-scopes), [shopify.dev/docs/api/usage/search-syntax](https://shopify.dev/docs/api/usage/search-syntax), [shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits](https://shopify.dev/docs/apps/build/apis/graphql-admin/rate-limits), [shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency](https://shopify.dev/docs/apps/build/apis/graphql-admin/implementing-idempotency), [shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/client-credentials-grant), [shopify.dev/docs/apps/build/webhooks/subscribe/https](https://shopify.dev/docs/apps/build/webhooks/subscribe/https), [shopify.dev/docs/apps/build/orders-fulfillment/inventory-management-apps/manage-quantities-states](https://shopify.dev/docs/apps/build/orders-fulfillment/inventory-management-apps/manage-quantities-states).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/shopify/app` | { "request_url"?: "http://127.0.0.1:…", "secret"?: "…", "scopes"?: ["read_orders"], "sees_people"?: false, "installed"?: false }: where the events go, with which secret they are signed, and what the app of the company may do: read_orders, write_orders, read_all_orders, read_customers, read_products, read_inventory, write_inventory, read_locations |
+| `POST /_dev/shopify/order` | { "customer"?: "kim", "items"?: { "LAMP-1": 1 }, "by"?: ["gift_card", "card", "bank"], "currency"?: "EUR" \| "JPY" \| "CHF", "shipping"?: 490, "reserve"?: true, "sent"?: true, "tags"?: ["vip"], "note"? }: a customer orders. Two ways of paying: the first one takes 20 euros |
+| `POST /_dev/shopify/refund` | { "order": "#1001", "cents"?: 1000, "note"?: "…" }: a colleague refunds in Shopify, without goods |
+| `POST /_dev/shopify/send` | { "order": "#1004" }: the goods are sent |
+| `POST /_dev/shopify/change` | { "order": "#1001", "note"?: "…", "tags"?: ["vip"], "cancelled"?: true }: a colleague changes or cancels an order in Shopify |
+| `POST /_dev/shopify/sell` | { "sku": "LAMP-1", "quantity"?: 1, "location"?: "7001" }: the shop sells some of them, or gets new ones with a quantity below zero |
+| `POST /_dev/shopify/bank` | { "does": "answers" \| "is_slow" \| "refuses" }: what happens with the next refunds to a card. With "answers", those that wait are done |
+| `POST /_dev/shopify/location` | { "location": "7002", "open": false }: a colleague closes a location, or opens it again |
+| `POST /_dev/shopify/jobs` | { "seconds": 20 }: so long Shopify needs until an order is cancelled |
+| `POST /_dev/shopify/search` | { "behind": 60 }: so many seconds the search does not know a new order |
+| `POST /_dev/shopify/may` | { "person": "eddie", "scopes": ["read_orders"] }: what the token of this person may do: read_orders, write_orders, read_all_orders, read_customers, read_products, read_inventory, write_inventory, read_locations |
+| `POST /_dev/shopify/revoke` | { "person": "adam" }: the token of this person is taken back |
 
 ### Jira (cloud)
 

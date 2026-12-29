@@ -20,6 +20,7 @@ import {
   type RunScope,
   type Time,
 } from '../contracts/index.ts'
+import { personDecided, ruleDecidedBy } from '../interpreter/rule-decided.ts'
 import { markAsData } from './data-text.ts'
 import type { SameQuestions } from './same-questions.ts'
 import { RECORD_OPTIONS } from './steps.ts'
@@ -90,12 +91,12 @@ export interface RuleCall {
 export async function askRule(call: RuleCall): Promise<ToolOutcome> {
   const { rule } = call
   if (rule.closed !== null) return refused(cannotUse(rule, rule.closed))
-  return rule.decides.way.by === 'person' ? askPerson(call, rule.decides.way.role) : decide(call, rule.decides.way.by)
+  return rule.decides.way.by === 'person' ? askPerson(call, rule.decides.way.role) : decide(call)
 }
 
 const cannotUse = ({ id }: StepRule, why: string): string => `The rule "${id}" cannot be used. ${why}`
 
-async function decide(call: RuleCall, by: 'expressions' | 'table'): Promise<ToolOutcome> {
+async function decide(call: RuleCall): Promise<ToolOutcome> {
   const { ctx, scope, time, rule, key, input } = call
   // A sign stands for a value that the model may not see. Only the gateway puts it back, and the rule would decide about the sign.
   const hidden = Object.entries(input).filter(([, value]) => signsIn(JSON.stringify(value)).length > 0)
@@ -110,8 +111,8 @@ async function decide(call: RuleCall, by: 'expressions' | 'table'): Promise<Tool
       if (why !== null) return refused(cannotUse(rule, why)) as unknown as Json
       const result = evaluateRule(rule.decides, input, { id: scope.runId, caseId: scope.caseId, ...time })
       if (!result.ok) return refused(`The rule gave no decision (${result.code}). ${result.message}`) as unknown as Json
-      const { output, row = null } = result
-      await write(call, { type: 'rule.decided', v: 1, step: call.step, rule: rule.id, by, row, person: null, input, output })
+      const { output } = result
+      await write(call, ruleDecidedBy(rule.decides, { step: call.step, rule: rule.id }, input, result))
       return { ...told(rule, output), ms: Math.round(performance.now() - started) } as unknown as Json
     },
     RECORD_OPTIONS,
@@ -123,13 +124,13 @@ async function decide(call: RuleCall, by: 'expressions' | 'table'): Promise<Tool
 async function askPerson(call: RuleCall, role: string): Promise<ToolOutcome> {
   const { ctx, rule, key, input, sameQuestions } = call
   const ask = () => answerOf(call, role)
-  const answered = await (sameQuestions ? sameQuestions.ask(digestOf(rule.id, input), key, ask) : ask())
+  const answered = await (sameQuestions ? sameQuestions.ask(digestOf(rule.id, input), key, ask, (answer) => 'isTakenBack' in answer) : ask())
   if ('problem' in answered) return refused(answered.problem)
   const { output, person } = answered
   await ctx.step(
     `${key}/decided`,
     async () => {
-      await write(call, { type: 'rule.decided', v: 1, step: call.step, rule: rule.id, by: 'person', row: null, person, input, output })
+      await write(call, personDecided({ step: call.step, rule: rule.id }, person, input, output))
       return null
     },
     RECORD_OPTIONS,
@@ -142,7 +143,7 @@ const digestOf = (rule: string, input: JsonObject): string => createHash('sha256
 const sorted = (value: Json): Json =>
   Array.isArray(value) ? value.map(sorted) : value !== null && typeof value === 'object' ? Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, one]) => [key, sorted(one)]) : value
 
-async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObject; person: string | null } | { problem: string }> {
+async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObject; person: string | null } | { problem: string; isTakenBack?: true }> {
   const { ctx, questions, scope, rule, key, input, until } = call
   const asks = ctx.now().getTime()
   const facts = Object.entries(input).map(([field, is]) => `${field}: ${typeof is === 'string' ? is : JSON.stringify(is)}`)
@@ -174,6 +175,7 @@ async function answerOf(call: RuleCall, role: string): Promise<{ output: JsonObj
   await call.onWait?.('question', begun, 'over')
   if (signal.kind === 'deadline') return { problem: 'The time of the run was over before a person decided.' }
   const { state, answer, answeredBy } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy'>
+  if (state === 'withdrawn') return { problem: 'Nobody is asked any more.', isTakenBack: true }
   return state === 'answered' ? { output: answer as JsonObject, person: answeredBy } : { problem: 'Nobody decided in time.' }
 }
 

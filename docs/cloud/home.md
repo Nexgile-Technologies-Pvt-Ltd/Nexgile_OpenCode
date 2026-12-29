@@ -22,8 +22,8 @@ they see what goes on, and whom to ask for the editor role.
 
 ### Your first week
 
-Somebody who was invited finds a card at the top for seven days: who invited them, and the spec or the agent that the
-invitation named, with what they may do there. It is gone as soon as they have worked on it
+Somebody who was invited finds a card at the top for seven days: who invited them, and the spec, the document or the agent that the
+invitation named, with what they may do there. A Viewer reads whom to ask for the editor role below it, not above. It is gone as soon as they have worked on it
 ([what they see first](organisations-and-roles.md#what-they-see-first)).
 
 The page is read again when you come back to its tab and every half minute, because an agent may stop to ask at any time.
@@ -245,6 +245,10 @@ Three choices below the box. The last two can both be chosen:
   `specs.knowledge_connected_sources` on for the organisation; the page speaks of files alone until then.
 - **A file that cannot be read**, because of its type, its size or a secret in it, is named, and the agent goes on without it.
   When the documents are not all read after a minute and a half, the agent begins without the rest, and the page says so.
+  A picture that does not open is said when you choose it. On the new screens the next page lists your files with what
+  became of each, and **Why?** beside one that could not be read opens it in the project's Knowledge.
+- **Without an AI model** the page says so before you begin, with the way to connect one, and its button is **Begin the page**:
+  you write it yourself.
 - The page shows each step: the project, the code, the documents, the spec. When one fails, everything you gave is still
   there, and **Write the first draft** goes on where it stopped: nothing is made twice.
 

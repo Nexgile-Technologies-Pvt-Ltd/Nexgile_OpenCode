@@ -31,11 +31,36 @@ there, and with everything it says at the component itself. So `/api/orders/{id}
 security schemes and extensions (`x-…`) are left out, and so is what comes after the first 5,000 parts. A text that cannot be read as
 a contract (a mistake in its YAML), or not within 10 seconds, is searched as it is written until it can.
 
+**Things found by their name** (`specs/search/named.ts`). A project holds more than these. For a signed-in person the search also
+finds, by their names and keys only, these fifteen kinds, and each leads to its own page:
+
+| Found | Its key |
+|---|---|
+| Projects | `SHOP` |
+| Pages, files and drawings of Knowledge; also the organisation's own files | none |
+| Feedback and its themes | `FB-12`, `THM-3` |
+| Change requests, bugs that testers wrote down | `CR-2`, `BUG-4` |
+| Releases and baselines (one that is only planned leads to its line in the list), phases of the roadmap | none |
+| Runs of tests, automations, sets of questions | none |
+| Requests between projects, urgent fixes, differences between code and text | none |
+
+- Every typed word must begin a word of the name, in any order, with or without accents, capitals and quotes; "winter rel" finds
+  "Winter release". A key is found as people type it: `FB-7`, `fb 7`, `fb7`. Fewer than three letters (two in a script without
+  spaces) find only a key.
+- The exact name or key comes first, then the shortest name; at most five of a kind and twenty in all. Of feedback, which an
+  application can send without limit, the names of the newest 20,000 are read, and every key.
+- They are left out where they cannot be meant: with a filter other than `project:`, with a place, on a further page, and for a token
+  or an agent (the API's `named` is there only for a signed-in person; an agent has a tool for each of these).
+- A person finds what the page itself would show them: only projects they can view, only files of Knowledge they may read, no
+  drawing that somebody else has not kept yet, and nothing of a page that an operator has switched off.
+
 Not searched:
 
 - old versions of a document (SPC-06), and text that exists only in a pending suggestion (SPC-02's Markdown leaves
   pending suggestions out, as SPC-04 says; accepted, the text is indexed with the next revision);
-- the knowledge base, code and chat history (SAG-02, SAG-07);
+- the text of the knowledge base, of feedback and of the other things found by their name (their own pages search it: when nothing is found,
+  the page of the search links to Knowledge and Feedback with the same words), code and chat history (SAG-02, SAG-07);
+- people, and the pages and settings of the app;
 - comments on a work item (SPC-10's item comments) and pull request links;
 - anything deleted, including a spec or document in its 30 days before the purge.
 
@@ -95,6 +120,14 @@ What a person types is read in two parts: the filters, then the words.
   is a phrase; `or` between words gives alternatives; `-email` leaves out chunks with the word, in any of its forms. Every character is
   text: nothing typed is ever a syntax error. A query with no word to search for (only stop words such as "the and of",
   punctuation, emoji, or only excluded words) finds nothing, without searching.
+- **The last word may be half typed.** When nothing holds all of the words, the last one is read as the beginning of a word: "total is
+  wro" finds "The total is wrong". A phrase, an excluded word and a single letter are not.
+- **A mistyped word** (`specs/search/instead.ts`). When still nothing is found, a signed-in person is offered the search that was
+  probably meant: "invoise" gets **Did you mean “invoice”?** The words come from the names and titles in the projects that the person can view, with
+  one letter apart for a word of four to seven letters and two for a longer one (two neighbours that changed places count as one). It is
+  offered only when it finds something, and never searched by itself.
+- **A key of a work item** is found without its hyphen and in small letters: `shop 5` finds `SHOP-5` first, then what holds the
+  two words.
 - **A number of thousands** is found however it is written: `1200`, `1,200`, `1.200`, `"1 200"` and `1'200` find the same
   passages, also inside a phrase. The question asks for each way (`text-search/numbers.ts`); the index stays as it is.
 - **Filters** are whole words `key:value` outside quotes. A key repeated gives alternatives (`status:ready
@@ -146,8 +179,8 @@ The web app's side is in `apps/web/src/specs/search/`.
 
 **The box** (`SearchBox.tsx`) sits above every Specs page except the search page, which has its own field.
 Ctrl+Shift+F (Cmd+Shift+F on macOS) puts the cursor in it from anywhere in Specs, the editor included, and the
-document gets no keystroke. The box searches 200 ms after the last key press and shows the first five results, then
-"See all results". It is a combobox: Down and Up choose a result, Enter opens it, Enter with nothing chosen opens the
+document gets no keystroke. The box searches 200 ms after the last key press and shows the first five results, at most three
+of them things found by their name, then "See all results". With nothing found, "Did you mean …?" is a line to choose: the list goes on with it. It is a combobox: Down and Up choose a result, Enter opens it, Enter with nothing chosen opens the
 search page with the words, and Escape closes the list. The results stay while the words are the same, so Escape and
 then Down shows them again without searching.
 
@@ -157,7 +190,8 @@ The box stands beside a document, where the same keys bring it, and the bar of e
 a project has a button in its place. The button and the keys lead to the page of the search with `project:<KEY>` filled in and the cursor
 after it. There the keys mark all that stands in the field.
 
-**The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. It shows the results in five groups,
+**The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. The things found by their name stand first, under
+**Found by name**, three of them until somebody asks for all. Below it shows the results in five groups,
 Documents, Comments, Work items, Test cases and Open points, each in the order the search ranked them, 50 at a time
 ("Show more results") up to the API's ten pages. With filters and no word it says that a word is missing. The address keeps the whole query, filters included, so a search can be shared. Typing replaces
 the address rather than adding to the history, so Back leaves the page. Back and Forward between two searches of the

@@ -27,7 +27,9 @@ import * as microsoft from './microsoft-365.ts'
 import * as notion from './notion.ts'
 import * as salesforce from './salesforce.ts'
 import * as sap from './sap.ts'
+import * as shopify from './shopify.ts'
 import * as slack from './slack.ts'
+import * as stripe from './stripe.ts'
 import * as telegram from './telegram.ts'
 import * as trello from './trello.ts'
 import * as zendesk from './zendesk.ts'
@@ -142,6 +144,18 @@ export interface FieldReader {
   of(kind: string, parts: Pick<PrepareParts, 'ask'>): Promise<RecordKind | null>
 }
 
+/** One of what a company has set up over there. */
+export interface Choice {
+  /** As the input of an action takes it. */
+  value: string
+  /** As people see it there. */
+  title: string
+  /** What tells it from another one with the same name: the project that a state belongs to. */
+  about?: string
+}
+/** Says what there is to choose from. `within`: which one of another choice they are of, as `within` of the description says. An empty list: there is nothing. */
+export type ChoiceReader = (parts: Pick<PrepareParts, 'ask' | 'settings'> & { within: Readonly<Record<string, string>> }) => Promise<Choice[]>
+
 /** By the id of the system and the name in `code`. */
 export type AppFunctions = Readonly<Record<string, Readonly<Record<string, AppFunction>>>>
 /** By the id of the system and the name in `prepare`. */
@@ -149,6 +163,10 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { asana: asana.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, slack: slack.RUN, trello: trello.RUN }
+export const FUNCTIONS: AppFunctions = { asana: asana.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, trello: trello.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
+/** By the id of the system and the name in `choices`. */
+export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
+
+export const CHOICE_READERS: ChoiceReaders = { asana: asana.CHOICES, clickup: clickup.CHOICES, confluence: confluence.CHOICES, 'confluence-data-center': confluence.OWN_CHOICES, github: github.CHOICES, jira: jira.CHOICES, 'jira-data-center': jira.OWN_CHOICES, linear: linear.CHOICES, notion: notion.CHOICES, shopify: shopify.CHOICES, trello: trello.CHOICES }
 export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, 'microsoft-365': microsoft.FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, zendesk: zendesk.FIELDS }

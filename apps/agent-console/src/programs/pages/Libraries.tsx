@@ -7,7 +7,7 @@ import { CopyText } from '../../ui/CopyText.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 
-const VALUE = 'font-mono text-mono-ui wrap-anywhere'
+const VALUE = 'font-mono text-mono-ui wrap-anywhere [font-variant-ligatures:none]'
 
 export function Libraries({ area }: { area: AreaOfMe }) {
   const { address, texts: { t } } = useConsole()

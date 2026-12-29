@@ -150,9 +150,9 @@ export async function recheckJson(tx: OrgTx, recheck: RecheckRow, viewer: Rechec
         error: i.error,
         jobId: i.agentJobId,
         findings: i.findings.map((finding): RecheckFinding => {
-          const { verdict, ref, before, after, why, suggestionId } = finding
+          const { verdict, ref, before, after, why, suggestionId, decided } = finding
           const status = suggestionId === null ? undefined : suggestions.get(suggestionId)
-          return { verdict, ref, before, after, why, suggestion: status ? { id: suggestionId!, status } : null, asked: finding.asked.flatMap((id) => askedJson(person(id), saidOf(i.documentId, finding, id))) }
+          return { verdict, ref, before, after, why, suggestion: status ? { id: suggestionId!, status } : null, ...(decided === undefined ? {} : { decided }), asked: finding.asked.flatMap((id) => askedJson(person(id), saidOf(i.documentId, finding, id))) }
         }),
         right: i.rights.rules,
         rightWaiting: sourcesToTake(i, accepted).filter((s) => waiting.has(s.sourceId)).length,

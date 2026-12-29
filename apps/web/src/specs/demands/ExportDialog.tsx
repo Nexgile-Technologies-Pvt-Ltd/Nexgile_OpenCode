@@ -10,6 +10,7 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
+import { spreadsheetQuery } from '../spreadsheet'
 import { characters, columnName, demandsProblem, FILL_KEYS, fileNameOf, fillBody, fillFault, fillFormOf, STATE_KEYS, writtenOver, type FillForm } from './model'
 import { FIELD, Labelled, SELECT, type DemandsClient } from './parts'
 
@@ -75,7 +76,7 @@ export function ExportDialog({ client, orgId, projectId, list, onClose, save = s
       <section className="flex min-w-0 flex-col items-start gap-2" aria-labelledby={`${id}-csv`}>
         <h3 id={`${id}-csv`} className="text-label-sm font-semibold">{t('specs.demands.export.csv')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.demands.export.csvHint', { count: list.counts.listed })}</p>
-        <SecondaryButton disabled={csv.busy} aria-busy={csv.busy} onClick={() => void csv.run(async () => download(await client.download('specs.demandLists.exportCsv', { params }), `${list.name}.csv`))} data-export-csv="">
+        <SecondaryButton disabled={csv.busy} aria-busy={csv.busy} onClick={() => void csv.run(async () => download(await client.download('specs.demandLists.exportCsv', { params, query: spreadsheetQuery() }), `${list.name}.csv`))} data-export-csv="">
           {t(csv.busy ? 'specs.demands.export.busy' : 'specs.demands.export.csvButton')}
         </SecondaryButton>
         <SpecsProblemNotice problem={csv.problem} />

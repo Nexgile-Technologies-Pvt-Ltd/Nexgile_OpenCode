@@ -5,9 +5,10 @@
  *
  * A page that is not the start page goes into `matchStudioRoute` (`paths.ts`) and loads by itself with `lazy()`.
  */
-import { lazy, Suspense, useCallback, useEffect, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioGapsGroup } from '@nexgile/platform-client'
+import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import { FeatureDisabledPage } from '../shell/FlagGate'
 import { useFlagOffByDefault } from '../shell/flags'
@@ -37,6 +38,9 @@ const OutsidePage = lazy(() => import('./agents/register/OutsidePage').then(({ O
 const StorePage = lazy(() => import('./store/StorePage'))
 const ReadyPage = lazy(() => import('./store/LookPage').then(({ ReadyPage: page }) => ({ default: page })))
 const EntryPage = lazy(() => import('./store/LookPage').then(({ EntryPage: page }) => ({ default: page })))
+const GivenPage = lazy(() => import('./store/others/GivenPage'))
+const GivingPage = lazy(() => import('./store/others/GivingPage'))
+const CheckPage = lazy(() => import('./store/others/CheckPage'))
 const ProgramsPage = lazy(() => import('./programs/ProgramsPage'))
 const AccessPage = lazy(() => import('./access/AccessPage'))
 const GroupPage = lazy(() => import('./access/GroupPage'))
@@ -51,6 +55,12 @@ const SkillFormPage = lazy(() => import('./skills/SkillFormPage'))
 const CompareSkillPage = lazy(() => import('./skills/ComparePage'))
 const StudioTours = lazy(() => import('./tours/StudioTours'))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
+
+/** At an address of its own too, for the people at Nexgile who check what organisations give to others (LIB-4). */
+export function GivenProjectsPage() {
+  const { t } = useTranslation()
+  return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.gift.check.loading')} />}><CheckPage /></Suspense>
+}
 
 /** The shared texts became the library of skills (LIB-2): with its switch, their addresses lead there. */
 function BeforeSkills({ to, loading: words, children }: { to(orgSlug: string): string; loading: string; children: ReactNode }) {
@@ -74,6 +84,15 @@ function WithGap({ group, loading: words, children }: { group: StudioGapsGroup; 
   const state = useFlagOffByDefault(`studio.gaps.${group}`, useCurrentOrg().orgId)
   if (state === 'off') return <FeatureDisabledPage flag={`studio.gaps.${group}`} />
   const loading = <LoadingRows className="p-4 sm:p-8" label={words} />
+  return state === 'wait' ? loading : <Suspense fallback={loading}>{children}</Suspense>
+}
+
+/** Projects that go from one organisation to others (LIB-4) have a switch of their own: `studio.given_projects`. */
+function WithGiven({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  const state = useFlagOffByDefault('studio.given_projects', useCurrentOrg().orgId)
+  if (state === 'off') return <FeatureDisabledPage flag="studio.given_projects" />
+  const loading = <LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />
   return state === 'wait' ? loading : <Suspense fallback={loading}>{children}</Suspense>
 }
 
@@ -105,6 +124,10 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />}><ReadyPage readyId={route.readyId} /></Suspense>
     case 'storeEntry':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />}><EntryPage key={route.entryId} entryId={route.entryId} /></Suspense>
+    case 'given':
+      return <WithGiven><GivenPage key={route.givenId} givenId={route.givenId} /></WithGiven>
+    case 'giving':
+      return <WithGiven><GivingPage /></WithGiven>
     case 'programs':
       return <WithGap group="opn" loading={t('studio.programs.loading')}><ProgramsPage /></WithGap>
     case 'access':

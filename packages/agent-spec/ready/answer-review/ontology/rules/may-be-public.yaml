@@ -1,0 +1,30 @@
+id: may-be-public
+title: May everybody read this answer?
+input:
+  type: object
+  properties:
+    answer: { type: string }
+    order: { type: string }
+  required: [answer, order]
+output:
+  type: object
+  properties:
+    fine: { type: boolean }
+    why: { type: string }
+  required: [fine, why]
+table:
+  fits: first
+  rows:
+    - id: order
+      when: { answer: { expr: "${input.order} != '' and contains(${input.answer}, ${input.order})" } }
+      then: { fine: false, why: It names the order. }
+    - id: money
+      when:
+        answer:
+          expr: contains(lower(${input.answer}), 'voucher') or contains(lower(${input.answer}), 'refund') or contains(lower(${input.answer}), 'money back') or contains(lower(${input.answer}), 'geld zurück') or contains(lower(${input.answer}), 'gutschein')
+      then: { fine: false, why: It speaks of money. }
+  otherwise: { fine: true, why: Nothing speaks against it. }
+state: approved
+source: { kind: document, ref: documents/how-we-answer-reviews.md, place: What we never write, quote: We never name an order }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

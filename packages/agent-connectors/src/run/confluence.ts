@@ -13,6 +13,7 @@
 import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { ADF, allOrMore, isFileNamed, isInTime, minutesSince, numberIn, oneOrMore, ownQuestion, plainWords, quoted, STORAGE, type TextWay, textsIn } from './atlassian.ts'
+import { type ChoicesOf, MOST_CHOICES } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText, squeezed } from './common.ts'
 import type { AppFunction, AskedAnswer, AskHow, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
@@ -731,5 +732,10 @@ export const OWN_RUN: Readonly<Record<string, AppFunction>> = {
   ...functionsOf(OWN), 'read-file': readOwnFile, 'write-comment': writeOwnComment, 'delete-comment': deleteOwnComment, 'gone-comment': gone((parts, input) => contentOf(parts, commentIn(input, 'comment'), { expand: 'version' })), 'gone-file': gone((parts, input) => contentOf(parts, fileIn(input), { expand: 'version' })),
   'new-pages': ownPages(true), 'changed-pages': ownPages(false), 'new-comments': ownComments,
 }
+/** Personal spaces belong to somebody, so their names say who works here. Whoever needs one writes its key. */
+const choicesOf = (way: Way): ChoicesOf => ({
+  space: async ({ ask }) => (await way.spaces({ ask }, MOST_CHOICES, ({ isPersonal }) => !isPersonal)).map(({ key, name }) => ({ value: key, title: name })),
+})
+export const [CHOICES, OWN_CHOICES] = [choicesOf(CLOUD), choicesOf(OWN)]
 export const PREPARE: Readonly<Record<string, Prepare>> = { ...preparesOf(CLOUD), 'file-to-remove': cloudFileToRemove }
 export const OWN_PREPARE = preparesOf(OWN)

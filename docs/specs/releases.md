@@ -205,6 +205,8 @@ For as long as the release is there:
 Only an **Owner of the project** deletes a release, with a reason. That it existed, who deleted it, when and why stays in
 the list; what it held does not: versions only it held become automatic versions, which are thinned by age. A release that
 a signed approval names cannot be deleted (409 `release_signed`).
+Who deletes a plan that somebody froze a moment before is told so and reads what would go now: nothing is deleted until they
+press once more.
 
 ## Who may do what
 
@@ -236,7 +238,7 @@ limits: [limits.md](../cloud/limits.md).
 | `GET /api/v1/orgs/:orgId/spec-releases/:releaseId` | one release |
 | `PATCH …/spec-releases/:releaseId` | change a planned one (`version`) |
 | `POST …/spec-releases/:releaseId/freeze` | freeze a planned one (`version`) |
-| `DELETE …/spec-releases/:releaseId` | delete it (`reason`) |
+| `DELETE …/spec-releases/:releaseId` | delete it (`reason`; `state`: what the person saw it as. A `planned` one that was frozen meanwhile answers 409 `version_conflict` and stays) |
 | `GET …/spec-releases/:releaseId/contents` | what a frozen one holds: its documents, specs and approvals |
 | `GET …/spec-releases/:releaseId/documents/:documentId` | one document's text as it was |
 | `GET …/spec-releases/:releaseId/states?section=workItems` | the recorded work items (`testCases`, `openPoints`), 1,000 at a time (`part`, `nextPart`) |

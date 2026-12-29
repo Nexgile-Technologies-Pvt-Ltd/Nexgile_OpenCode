@@ -3,7 +3,8 @@
  * owner or admin of the organisation, who can repair it, it shows `AgentMissesAi` in its place, and for everybody else and every other
  * refusal the sentence. Its code comes when it is needed first: the notices of every page stand on this file, and the form is a large one.
  */
-import { lazy, Suspense, type ReactNode } from 'react'
+import { Suspense, type ReactNode } from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useOptionalCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { useNewScreens } from '../hooks/useNewScreens'
 
@@ -22,7 +23,7 @@ export const missingAiOf = (key: string): MissingAi | null => (Object.hasOwn(MIS
 /** Who the platform lets connect one (`canFix` of the readiness): the owners and admins of the organisation. */
 export const mayConnect = ({ role, guest }: Pick<CurrentOrg, 'role' | 'guest'>): boolean => !guest && (role === 'owner' || role === 'admin')
 
-const AgentMissesAi = lazy(() => import('./AgentMissesAi'))
+const AgentMissesAi = lazyPart(() => import('./AgentMissesAi'))
 
 export function OrConnectAi({ problem, children }: { problem: { key: string }; children: ReactNode }) {
   const org = useOptionalCurrentOrg()

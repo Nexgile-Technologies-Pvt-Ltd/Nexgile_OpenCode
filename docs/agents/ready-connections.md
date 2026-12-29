@@ -165,6 +165,8 @@ Nobody has to write these lines. On the picture of a workflow, **All parts**, **
 
 **Add to the project** writes all of it as one change, so one undo takes it away. A read is ready then. An action is a draft: how much it may do, who approves it, which record it is about and how one sees that it has happened are decisions, so nobody fills them in, and the check asks for them. A start goes to the workflow on the page.
 
+**Choose from Jira.** Where a value names something that your company has set up in the system, such as a project, a state, a label, a board or a database, the field has a button with the name of the system. A [connected Runtime](connect-studio.md#the-fields-of-the-company) asks what there is, and you choose from the list. The button stands beside a value of the call, of a step and of a start, and beside the values that an input may have. What the value belongs to, such as the project of a state, comes from the package. When the package leaves it open, the list asks for it first, and it does not go into the package. The package keeps the name. When two have the same name, or when the system only takes a number, it keeps the number. What the system does not name any more stays in the field until you take it out. Without a Runtime you write the name yourself, as before.
+
 A step gets one in the same way: **New…** in its list of reads or actions, then **Take one from a ready connection**.
 
 The forms and [the editor](code-editor.md) know what the systems of the project can do. They offer its actions, its starts and their fields. The form writes the newest version beside the action, and never changes it afterwards by itself.
@@ -275,7 +277,7 @@ An address can hold a field that an administrator fills in: `https://${settings.
 | `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting or behind a word of the system (`with: "Bot ${key}"`), `{ path: /bot }` for a key that is a part of the address, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
 | `channel` | `true`: the bot of the [channel](channels.md) with the same id signs in with the key that it has there. It is a program: a right with `of_program: null` is not for it, and an action that needs one says that a person has to sign in |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access`. For a service that does it otherwise: `asks_rights: false` when whoever registers the program gives the rights to it, `extra` for more in the address of the page, `told_in: nowhere` when what comes beside a token about its rights cannot be used, `asks_in: json` when the service takes no form, and `pkce: false` when it refuses the fields of PKCE |
-| `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it |
+| `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it. `in_header: X-Api-Token` is for a system that wants the token in a header of its own, and not behind `Bearer` |
 | `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
@@ -343,7 +345,11 @@ A field with a list of files sends each of them. The Runtime says the type of th
 
 **Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`). Some systems name a next page on the last one too, and say beside it whether anything is there: `next: { link: links.next, while: meta.has_more }`, or the other way round `{ link: after_url, until: end_of_stream }`. A system that counts pages and lets nobody choose how long one is needs the number of entries of a full page, and may end long lists early: `next: { page: page, first: 1, full: 30, pages: 10 }`. Whoever reads such a list to its end hears that there may be more. `in: body` puts what asks for a page into the body, and a point leads inside: `size: { as: pagination.per_page, most: 150, in: body }`.
 
+**Whose account it is.** `account` asks the system for the name and the id of the account, which is also the test of a connection. Some systems tell nobody. Then `is_setting: user` says that it is the account that the settings name under `user`, and `id` is a place that the answer has only when the sign-in is right.
+
 **What every request needs**, such as the version of the API, stands once at the top of the description: `headers: { Example-Version: "2.19" }`. A secret never stands there.
+
+**A token before each change.** Some systems take a change only with a token that they have given a moment before, and with the cookies of that answer: `change_token: { header: X-CSRF-Token, ask: Fetch, again: Required }`. The Runtime asks for it at the address of the change, keeps it for ten minutes for each connection, account and address, and sends it with the change. When the system refuses one with `again` in the same header, nothing was changed, so the Runtime gets a new token and sends the change once more. It never does so for another refusal.
 
 **A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands. It lies in the `answer` of an action, or once for all of them in `refusals`, as for a system that is asked with GraphQL.
 
@@ -351,7 +357,7 @@ A field with a list of files sends each of them. The Runtime says the type of th
 
 There are two ways, and both name a function in `packages/agent-connectors/src/run/<system>.ts`. It gets the input and a way to ask the system, never the secret.
 
-- **`prepare: <function>`** stands beside `request`. The function makes values from the input, and the request takes them with `${made.x}`. In a start that asks, the places of the answer can name them too, for a system where the kind of a record says which field is its number. Use it to write a question in the language of the system, so that a quote or a wildcard in a value stays a part of the value. What it finds wrong with the input it says with `BadInput`, and nothing is sent. `NotAllowed` says that the account has no right to this, for a system that says it in words that mean something else. It may read something first. When that fails, the change was not sent, so the step may be tried again.
+- **`prepare: <function>`** stands beside `request`. The function makes values from the input, and the request takes them with `${made.x}`. In a start that asks, the places of the answer can name them too, for a system where the kind of a record says which field is its number. Use it to write a question in the language of the system, so that a quote or a wildcard in a value stays a part of the value. What it finds wrong with the input it says with `BadInput`, and nothing is sent. `NotAllowed` says that the account has no right to this, for a system that says it in words that mean something else. `NotDone` is for a system that takes a change with a good status and says in the answer that it did nothing: the step is refused with these words, and nobody has to find out what became of it. It may read something first. When that fails, the change was not sent, so the step may be tried again.
 - **`code: <function>`** in place of `request` does everything itself. Use it for one action that needs several requests, such as a file that is made first and filled afterwards. A list that a function puts together from several answers comes whole, so its `answer` has no `next`.
 
 #### A function in `code`
@@ -430,6 +436,29 @@ actions:
 - A day or a time that the system counts in seconds comes as a day or a time. The day is the one in UTC.
 - The Runtime keeps what `fields_of` says for a day, for each connection and each person, and asks again when a name is missing, at most once a minute. When the system refuses a call that carries such fields, somebody may have taken one away over there. The Runtime then asks for the list anew, when its own is older than a minute, and makes the call once more.
 
+### Choices for whoever builds an agent
+
+Which projects, states, labels and lists there are is different in each company, and a word with a typing mistake is only found when the system refuses it. `choices` of the system names what somebody can choose from, and `choices` of an action or a start says which field takes which of them:
+
+```yaml
+choices:                           # the functions are in CHOICES of src/run/<system>.ts
+  project: { title: { en: Project, de: Projekt }, docs: "https://developer.example.com/projects", right: tickets:read }
+  state:
+    title: { en: State, de: Status }
+    docs: https://developer.example.com/states
+    right: tickets:read
+    within: { project: needed }    # needed: it cannot be asked for without a project. optional: with one, the list is shorter
+actions:
+  move-ticket:
+    choices: { to: state }         # a field of the input that takes a text or a list of texts
+```
+
+- **The value of a choice is what the action takes**: the name where that is clear, because people can read the package then, and the number where two have the same name. `nameOrNumber` and `eachOnce` in `src/run/choices.ts` do this.
+- **Only what a company sets up**, and never a person, a customer or a ticket. Those would go to Studio.
+- `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages.
+- `within` names the field by the choice that it takes. The same action says where the project of its state stands: `choices: { project: project, to: state }`.
+- The table of rights in the guide of a system says "Choosing in Studio" beside a right that nothing else needs.
+
 ### When a system refuses
 
 By itself, the status says what a refusal means. Some systems use one status for several things, such as 403 for a missing right and for a day whose calls are used up. `refusals` says which code means what:
@@ -470,7 +499,7 @@ task-finished:
   event:
     signature: { header: X-Todoist-Hmac-SHA256, form: base64, of: "{body}", secret: client_secret }
     page: https://app.todoist.com/app/settings/integrations/app-management    # where somebody writes our address down
-    is: { at: event_name, one_of: [item:completed] }                          # which events mean this start
+    is: { at: event_name, one_of: [item:completed] }                          # which events mean this start, or "begins_with" for a number such as gid://shopify/Order/5412
     account: user_id                                                          # whose it is
     value: event_data                                                         # where the entry stands
   ask:
@@ -483,11 +512,11 @@ task-finished:
 
 **The name of an entry** is the most important line. It has to be the same in the event and in the answer, whatever else the two write differently: a time counts as the same time in every spelling. It has to change when the same thing happens again. A task that is finished, opened and finished again is two entries, so its time is in the name.
 
-**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000. When a function makes the question, `open_end: true` says that it names no end. `whole_minutes: true` stands where the system cuts its times to the minute, as Notion does: what happens in the minute in which a workflow is switched on is then told too, also when it was some seconds before.
+**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000. When a function makes the question, `open_end: true` says that it names no end. `whole_minutes: true` stands where the system cuts its times to the minute, as Notion does: what happens in the minute in which a workflow is switched on is then told too, also when it was some seconds before. `behind: 1m` stands where the answers of the system may leave out for so long what its event has already told, as the search of Jira does: after an event, the Runtime asks again 4 and 16 seconds later, and once more when that time is over.
 
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
-**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. When the time stands in the body that is signed, `time: { at: webhookTimestamp }` names its place there. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself. `list: value` says that the list stands at this place of the body.
+**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused. When the time stands in the body that is signed, `time: { at: webhookTimestamp }` names its place there. **`part`** is for a header that holds more than the signature, as `t=1806402000,v1=5257a8…` of Stripe: `{ header: Stripe-Signature, part: v1, form: hex, of: "{part:t}.{body}", time: { part: t }, secret: own }`. When the header has several signatures under this name, because the secret is just being changed, one right one is enough. **`{address}`** in what is signed is the address that the event was sent to. **`list: true`**: the system sends several events at once, and each one counts by itself. `list: value` says that the list stands at this place of the body.
 
 **A token in place of a signature.** Some systems send their events through a service for messages, and that one shows with a token who it is (OpenID Connect). `inside` is where the event lies in the message, as JSON in Base64:
 
@@ -534,7 +563,7 @@ starts:
 
 **`code` in place of `request`** names a [function](#a-function-in-code) that gives the entries of this time, for a system whose list has only numbers. It gets `run.since` and `run.until`, and `limit` as the most that it should give. When there is more, it can give the list as it is, without asking for each entry: the Runtime takes a shorter time then.
 
-**What the format cannot say yet**: one header that holds the time and the signature together, an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
+**What the format cannot say yet**: an event that comes as a form, and a signature with SHA-1 only, which is too weak to start anything. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone. Intercom does, because it signs its events with SHA-1 only, and Dynamics 365, because nothing on its events says who sent them.
 
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 

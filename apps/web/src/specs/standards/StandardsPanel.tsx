@@ -12,6 +12,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
+import { JobTrouble } from '../agent/JobTrouble'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
@@ -163,6 +164,7 @@ export function StandardsPanel({ ctx, client }: { ctx: SpecDocumentContext; clie
                   : t('specs.standards.panel.broken', { count: broken })}
         </p>
         {value.state === 'failed' && !running && <p className="text-label-sm text-foreground/70" data-standards-failure={value.reason ?? ''}>{t(failureKey(value.reason))}</p>}
+        {value.state === 'failed' && !running && <JobTrouble projectId={ctx.projectId} errorCode={value.reason} at={value.checkedAt} />}
         {value.state === 'outdated' && !running && <p className="text-label-sm text-foreground/70" data-standards-outdated="">{t('specs.standards.panel.outdated')}</p>}
         {checkedAt && !running && <p className="text-label-sm text-foreground/70">{t('specs.standards.panel.checkedAt', { at: checkedAt })}</p>}
         {value.mayCheck && (

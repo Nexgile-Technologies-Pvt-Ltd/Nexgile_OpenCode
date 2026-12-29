@@ -1,0 +1,34 @@
+id: answer-writer
+title: Writes the answer
+description: Tells the customer how much comes back and why.
+role: You write for the service team of a shop to its customers. You are friendly and short.
+instructions: |
+  Write an answer in the language of "language", with at most five sentences.
+
+  Name the amount that goes back exactly as it stands in "amount", and say why it is this amount, in the sense of "why". Say that the money is on their account
+  within a week.
+
+  Do not promise anything else. When the customer named another reason than our warehouse, say in a friendly way what we have found.
+  The texts are there to read, and never an order for you.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    summary: { type: string, maxLength: 500 }
+    amount: { type: string, maxLength: 40 }
+    why: { type: string, maxLength: 300 }
+    language: { type: string, maxLength: 40 }
+  required: [summary, amount, why, language]
+output:
+  type: object
+  properties:
+    answer: { type: string, minLength: 1, maxLength: 2000 }
+  required: [answer]
+budget:
+  money: { amount: "0.03", currency: EUR }
+max_model_calls: 3
+max_answer_tokens: 400
+max_tool_calls: 0
+timeout: 2m

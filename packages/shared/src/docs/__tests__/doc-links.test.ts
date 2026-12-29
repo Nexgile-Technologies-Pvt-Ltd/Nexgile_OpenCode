@@ -66,7 +66,7 @@ describe('doc links', () => {
   })
 
   it('has a Learn more entry for each Specs page (OPS-09), opening that page', () => {
-    const specs: DocFeature[] = ['specs-getting-started', 'specs-editing', 'specs-approvals', 'specs-work-items', 'specs-agents', 'specs-mcp']
+    const specs: DocFeature[] = ['specs-getting-started', 'specs-places', 'specs-editing', 'specs-approvals', 'specs-work-items', 'specs-agents', 'specs-knowledge', 'specs-sharing', 'specs-mcp']
     expect((Object.keys(DOCS) as DocFeature[]).filter(feature => feature.startsWith('specs-')).toSorted()).toEqual(specs.toSorted())
     for (const feature of specs) {
       expect({ feature, target: getDocTarget(feature) }).toEqual({ feature, target: { file: `${feature}.md` } })

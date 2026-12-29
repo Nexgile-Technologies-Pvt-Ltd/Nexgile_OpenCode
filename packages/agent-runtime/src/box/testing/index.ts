@@ -18,6 +18,8 @@ export interface MadeUpBox {
   say(head: object, body?: Uint8Array | string): void
   /** As it is, frame or not. */
   sayRaw(bytes: Uint8Array): void
+  /** For a program that stays open: gets each line of its standard input. */
+  onLine(take: (line: string) => void): void
   die(): void
 }
 export type Behave = (call: SeenCall, box: MadeUpBox) => void | Promise<void>
@@ -100,7 +102,16 @@ export class MadeUpMaker implements BoxMaker {
         }
       },
     })
-    const box: MadeUpBox = { say: (head, body = '') => put(frameOf(head, Buffer.from(body as string))), sayRaw: (bytes) => put(bytes), die: () => end() }
+    let kept = ''
+    let take: ((line: string) => void) | null = null
+    const lines = () => {
+      for (let end = kept.indexOf('\n'); take && end >= 0; end = kept.indexOf('\n')) {
+        const line = kept.slice(0, end)
+        kept = kept.slice(end + 1)
+        take(line)
+      }
+    }
+    const box: MadeUpBox = { onLine: (more) => ((take = more), lines()), say: (head, body = '') => put(frameOf(head, Buffer.from(body as string))), sayRaw: (bytes) => put(bytes), die: () => end() }
     const reader = new FrameReader()
     const files = new Map<string, Buffer>()
     let authorities: string | null = null
@@ -108,7 +119,10 @@ export class MadeUpMaker implements BoxMaker {
       for (const { head, body } of reader.push(bytes)) {
         if (head.do === 'hello') box.say({ is: 'ready' })
         else if (head.do === 'file') files.set(String(head.name), Buffer.concat([files.get(String(head.name)) ?? Buffer.alloc(0), body]))
-        else if (head.do === 'authorities') authorities = Buffer.from(body).toString()
+        else if (head.do === 'input') {
+          kept += Buffer.from(body).toString()
+          lines()
+        } else if (head.do === 'authorities') authorities = Buffer.from(body).toString()
         else if (head.do === 'run') {
           if (files.has('places.json')) {
             this.trials++
@@ -130,3 +144,4 @@ export async function until(what: () => boolean, ms = 3000): Promise<void> {
 }
 
 export { MadeUpBoxes, ProcessBoxes } from './without-box.ts'
+export { ownBrowser, ownComputers, type OwnComputers } from './own-computers.ts'

@@ -1,0 +1,8 @@
+id: in-german
+title: A note in German
+workflow: weekly-order
+input:
+  listId: o-1209
+  note: Ab nächster Woche impfen wir auch samstags, wir brauchen ein Viertel mehr Spritzen.
+  stock: [{ item: Spritzen 2 ml, left: 100, per_week: 80, pack: 100, price: "9.90", days: 7 }]
+expect: { result: order, output: ["contains(${output.order}, '3 x Spritzen 2 ml')"] }

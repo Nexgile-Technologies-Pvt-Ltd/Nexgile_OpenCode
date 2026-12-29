@@ -3,11 +3,12 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { compareGroups, type GroupRun } from '@nexgile/agent-spec/fairness'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { TestReportFile } from '@nexgile/agent-spec/test-report'
 import { startChild } from '../child.ts'
-import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayJudges, sayJudging, sayRules, sayRun, sayTest, type TestRun } from '../test-runs.ts'
+import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayComparing, sayCounts, sayGroups, sayJudges, sayJudging, sayRules, sayRun, sayTest, type TestRun } from '../test-runs.ts'
 
 const run = (more: Partial<TestRun> = {}): TestRun => ({ test: 'small-refund', title: 'A small refund', must: true, result: 'passed', failures: [], problem: null, step: null, notes: [], runId: 'r-1', costUsd: '0.01', ms: 1_234, ...more })
 const failed = run({ result: 'failed', step: 'book', runId: 'r-2', failures: [{ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done, and the test does not name it' }, { check: 'state', forbidden: false, step: null, message: 'The run is "failed"' }] })
@@ -153,4 +154,25 @@ test('a program whose lines somebody reads: every line comes before its end, and
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
+})
+
+test('groups of people: how many more runs they take, and what came out for each of them', () => {
+  const comparing = [{ test: 'same-for-everybody', runs: 60 }]
+  expect(readLine(JSON.stringify({ comparing }))).toEqual({ kind: 'comparing', tests: comparing })
+  expect(sayComparing([...comparing, { test: 'other', runs: 1 }])).toBe('Groups of people are compared in same-for-everybody, other: 61 more runs, with made-up people.')
+  const groups = [{ id: 'women', title: 'Women' }, { id: 'men', title: 'Men' }]
+  const compared = (isFair: boolean, cases = 200) => ({
+    id: 'sex', title: 'Women and men', groups, most: 0.1, problems: [],
+    ...compareGroups(groups, Array.from({ length: cases }, (_, at): GroupRun[] => groups.map(({ id }) => ({ case: `case-${at}`, group: id, outcome: { end: isFair || id === 'men' || at % 2 === 0 ? 'approved' : 'declined', 'output.up_to': id === 'men' && !isFair ? 90.125 : 60, 'output.advice': '' } }))).flat(), { most: 0.1 }),
+  })
+  const alike = (...all: Array<ReturnType<typeof compared>>) => run({ alike: { runs: 400, costUsd: '0', compared: all } })
+  expect(sayGroups([run(), alike(compared(true), compared(true, 1)), run()])).toEqual(['Groups of people:', '    Women and men (small-refund): treated alike, in 200 cases', '    Women and men (small-refund): nobody can say it, in 1 case'])
+  expect(sayGroups([alike(compared(false))])).toEqual([
+    'Groups of people:', '    Women and men (small-refund): NOT TREATED ALIKE, in 200 cases',
+    '                        women  men',
+    '        end = approved  50%    100%',
+    '        output.up_to    60     90.13',
+  ])
+  expect(sayGroups([alike({ ...compared(true), verdict: 'could_not_run', cases: 0 })])).toEqual(['Groups of people:', '    Women and men (small-refund): not compared'])
+  expect(sayGroups([run()])).toEqual([])
 })

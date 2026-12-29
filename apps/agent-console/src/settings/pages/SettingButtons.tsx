@@ -7,7 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { personName, type Proposal, readValue, type Setting, settingName, writtenValue } from '../words.ts'
+import { isOneOfMany, personName, type Proposal, readValue, type Setting, settingName, writtenValue } from '../words.ts'
 import { Differences, Value } from './Differences.tsx'
 import { useKnown } from './known.tsx'
 import { Refused } from './Refused.tsx'
@@ -102,11 +102,11 @@ function Newer({ setting: { name, change, value } }: { setting: Setting }) {
 }
 
 /** Who has to agree, and what it does to runs that have begun. */
-export function Rules({ setting: { may, second, forRuns } }: { setting: Setting }) {
+export function Rules({ setting: { may, file, second, forRuns } }: { setting: Setting }) {
   const { t } = useTexts()
   return (
     <ul className="space-y-1 text-label">
-      {may === 'stricter' && <li>{t('changes.rule.stricter')}</li>}
+      {may === 'stricter' && <li>{t(file === null ? 'changes.rule.stricter.program' : 'changes.rule.stricter')}</li>}
       {second !== 'never' && <li>{t(second === 'always' ? 'changes.rule.second' : 'changes.rule.second.looser')}</li>}
       <li>{t(forRuns === 'kept' ? 'changes.rule.kept' : 'changes.rule.atOnce')}</li>
     </ul>
@@ -137,7 +137,10 @@ export function ChangeSetting(props: SettingButtonProps) {
       confirm={t('changes.change.now')}
       offBecause={sending.offBecause}
       confirmLook="main"
+      // on this page "go back" is something else: it makes a change
+      leave={t('changes.back.leave')}
       reasonLabel={t('changes.reason')}
+      isForm
       onOpen={() => {
         // what somebody wrote before stays, as long as it is about the same value
         if (sending.isNew) setText(draftOf(setting))
@@ -179,6 +182,13 @@ interface GoBackProps extends SettingButtonProps {
   onDone?(): void
 }
 
+/** To an older change, to the settings file, or away with it where the file says nothing. */
+const WAYS = {
+  change: { label: 'changes.back', title: 'changes.back.title', confirm: 'changes.back.now' },
+  file: { label: 'changes.toFile', title: 'changes.toFile.title', confirm: 'changes.toFile.now' },
+  nothing: { label: 'changes.toNothing', title: 'changes.toNothing.title', confirm: 'changes.toNothing.now' },
+} as const
+
 /** Back to the value of the change `to`, or with 0 to what the settings file says. */
 export function GoBack({ to, words, onOpen, onClose, onDone, ...props }: GoBackProps) {
   const { area, setting, at, refresh } = props
@@ -187,11 +197,12 @@ export function GoBack({ to, words, onOpen, onClose, onDone, ...props }: GoBackP
   const { client } = useConsole()
   const sending = useSending(props)
   const name = settingName(texts, setting.name)
+  const way = to > 0 ? WAYS.change : setting.file === null ? WAYS.nothing : WAYS.file
   return (
     <ReasonDialog
-      label={words?.label ?? t(to === 0 ? 'changes.toFile' : 'changes.back')}
-      title={words ? words.title : to === 0 ? t('changes.toFile.title', { name }) : t('changes.back.title', { name, number: String(to) })}
-      confirm={words?.confirm ?? t(to === 0 ? 'changes.toFile.now' : 'changes.back.now')}
+      label={words?.label ?? t(way.label)}
+      title={words?.title ?? t(way.title, { name, number: String(to) })}
+      confirm={words?.confirm ?? t(way.confirm)}
       offBecause={sending.offBecause}
       confirmLook="main"
       leave={t('changes.back.leave')}
@@ -217,7 +228,7 @@ export function GoBack({ to, words, onOpen, onClose, onDone, ...props }: GoBackP
         words.more
       ) : to === 0 ? (
         <div className="text-label">
-          <p className="font-medium">{t(setting.file === null ? 'changes.toFile.nothing' : 'changes.toFile.value')}</p>
+          <p className="font-medium">{t(setting.file !== null ? 'changes.toFile.value' : isOneOfMany(setting.name) ? 'changes.toNothing.then' : 'changes.toFile.nothing')}</p>
           {setting.file !== null && <Value name={setting.name} value={setting.file} />}
         </div>
       ) : (

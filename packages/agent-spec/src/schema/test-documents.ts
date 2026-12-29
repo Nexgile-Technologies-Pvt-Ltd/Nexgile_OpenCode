@@ -53,11 +53,25 @@ export const TestDocumentSchema = z.strictObject({
 })
 export type TestDocument = z.infer<typeof TestDocumentSchema>
 
+/** A fact of a document, in the words in which a read with `ask_facts` gives it. */
+export const TestFactSchema = z.strictObject({
+  from: TitleSchema.describe('A thing, as the document calls it: "P-20".'),
+  from_kind: TitleSchema.describe('What it is: "Part".'),
+  relation: TitleSchema.describe('How the two belong together: "is built into". It always joins things of the same two kinds.'),
+  to: TitleSchema.describe('The other thing: "U-1".'),
+  to_kind: TitleSchema.describe('What that is: "Unit".'),
+  words: text({ max: PACKAGE_LIMITS.reason }).describe('The words of the text that say it, exactly as they stand there.'),
+})
+export type TestFact = z.infer<typeof TestFactSchema>
+
 /**
  * What stands in a knowledge base of the area (KBS-2) when a test begins, for a connection of the kind `knowledge`. The base makes the versions
  * itself, a run keeps the one with which it began, and its owner approves a version as a whole: in a test they have.
  */
-export const TestBaseDocumentSchema = TestDocumentSchema.pick({ title: true, text: true, changed_at: true, seen_by: true }).extend({ fields: DocumentFieldsSchema.describe('What is known about it beside its text, for a read with "where": "country: [DE, AT]".').optional() })
+export const TestBaseDocumentSchema = TestDocumentSchema.pick({ title: true, text: true, changed_at: true, seen_by: true }).extend({
+  fields: DocumentFieldsSchema.describe('What is known about it beside its text, for a read with "where": "country: [DE, AT]".').optional(),
+  facts: z.array(TestFactSchema).max(PACKAGE_LIMITS.factsOfDocument).describe('What it says about the things of the company, for a read with "ask_facts". A person has approved all of it. Its kinds of things and links are those of the base in this test.').optional(),
+})
 export type TestBaseDocument = z.infer<typeof TestBaseDocumentSchema>
 export const TestBaseDocumentsSchema = z.array(TestBaseDocumentSchema).max(PACKAGE_LIMITS.expectations)
 

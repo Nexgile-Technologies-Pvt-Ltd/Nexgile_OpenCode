@@ -221,6 +221,33 @@ describe('circles, doubles and states', () => {
     expect(state({ 'services/letters/print.ts': 'unchecked' })).toBe('not_checked')
     expect(state({ 'services/letters/print.ts': 'missing' })).toBe('differs')
   })
+  test('where a place is opened: on its own host and branch, not where it is known to be gone, nor where nobody can say which host it is', () => {
+    const docs = [doc('Night', 'service', 'Runs.', block('name: Night', 'code: [jobs/night.jcl, ACME.CNTL/PAY, jobs, ., "acme/api//src/a b.ts", "acme/zip//cobol", "acme/zip//cobol/A.cbl", "acme/zip//ACME.PLI/PAY", "acme/old//x.ts", "acme/odd//x.ts"]'), '[gone](jobs/gone.jcl)')]
+    const host = (provider: string, htmlUrl: string | null, branch: string | null = 'main') => ({ provider, htmlUrl, branch })
+    const hosts = new Map([
+      ['acme/shop', host('github', 'https://git.test/acme/shop')],
+      ['acme/api', host('gitlab', 'https://lab.test/acme/api', null)],
+      ['acme/zip', host('import', 'https://app.test/o/acme/specs/SHOP/upload/1')],
+      ['acme/odd', host('github', 'javascript:alert(1)')],
+    ])
+    const input = { ...inputOf(docs, { repository: 'Acme/Shop', code: { 'jobs/gone.jcl': 'missing' } }), hosts }
+    const { code } = Level.parse(levelOf(buildMap(input), 'system')).boxes[0]!
+    expect(code.map((at) => [at.path, at.url ?? null])).toEqual([
+      ['jobs/night.jcl', 'https://git.test/acme/shop/blob/main/jobs/night.jcl'],
+      ['ACME.CNTL/PAY', 'https://git.test/acme/shop/blob/main/ACME.CNTL/PAY'],
+      ['jobs', 'https://git.test/acme/shop/blob/main/jobs'],
+      ['', 'https://git.test/acme/shop'],
+      ['src/a b.ts', 'https://lab.test/acme/api/-/blob/HEAD/src/a%20b.ts'],
+      ['cobol', 'https://app.test/o/acme/specs/SHOP/upload/1'],
+      ['cobol/A.cbl', 'https://app.test/o/acme/specs/SHOP/upload/1?file=cobol%2FA.cbl'],
+      ['ACME.PLI/PAY', 'https://app.test/o/acme/specs/SHOP/upload/1?file=ACME.PLI%2FPAY'],
+      ['x.ts', null],
+      ['x.ts', null],
+      ['jobs/gone.jcl', null],
+    ])
+    // without what the hosts are, as from the tests' own shop: none can be opened
+    expect(system(docs).boxes[0]!.code.every((at) => at.url === null)).toBe(true)
+  })
   test('of more boxes than a map has, the oldest are there, and it says that some are left out', () => {
     const many = system([...Array(DESIGN_MAP_LIMITS.boxes + 1)].map((_, i) => doc(`Part ${i + 1}`, 'service', `Does ${i + 1}.`)))
     expect([many.boxes.length, many.truncated]).toEqual([DESIGN_MAP_LIMITS.boxes, true])

@@ -1,0 +1,13 @@
+id: for-whom-1710bdcd6b
+title: "for-whom: about contract, on the first day"
+description: The row "contract" decides. This is the first day on which the rule holds.
+rule: for-whom
+made_from:
+  entry: rule:for-whom
+  digest: sha256:e043205ca48fac43e3000d25392269081a2894845415f9ed7614b53d4f8c3c31
+  test: sha256:6f4565647479d11ea187cacc27ca1f3e34eb84cd6d1c89e7324859a945e3fa19
+at: 2026-01-01T12:00:00Z
+input: { about: contract }
+expect:
+  state: done
+  output: ["${output.hint} == 'Please answer the question.'"]

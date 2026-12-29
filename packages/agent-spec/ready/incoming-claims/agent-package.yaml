@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: incoming-claims
+version: "1.0.0"
+title: Sort incoming claims
+description: Somebody reports damage. An agent reads what has happened, rules look whether the contract holds and which papers are missing, and a table sends the claim to the right place. A small clear claim goes the fast way, an injury is with a person within an hour, and the customer hears at once what to send.
+owner: role:claims-lead

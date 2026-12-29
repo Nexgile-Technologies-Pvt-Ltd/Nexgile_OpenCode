@@ -3,7 +3,7 @@
  * where in the project it belongs. An agent reads when a person presses, and what it finds waits here: the person takes ticks away, chooses
  * other pages, and presses once more. Then it stands as suggestions in the pages, each with the words of the meeting.
  */
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MeetingPoint, MeetingPoints, MeetingReading } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
@@ -19,13 +19,14 @@ import { priceWords } from '../../agent/price'
 import { useAgentReadiness } from '../../agent/readiness'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { LINK, MeetingCard, MinuteButton, Said } from './MeetingCard'
 import { canMove, canTake, decisionsIn, outcomeWords, resultHref, talkedAbout, todosIn, toSuggest, type PageAddress } from './model'
 import type { MeetingAt, MeetingClient, MeetingProblem } from './store'
 import { TalkedAbout } from './TalkedAbout'
 import type { OpenMeeting } from './useMeeting'
 
-const MeetingPlaceDialog = lazy(() => import('./MeetingPlaceDialog'))
+const MeetingPlaceDialog = lazyPart(() => import('./MeetingPlaceDialog'))
 
 const NOT_READABLE: Record<NonNullable<MeetingPoints['notReadable']>, string> = {
   role: 'specs.knowledge.meeting.not.role',

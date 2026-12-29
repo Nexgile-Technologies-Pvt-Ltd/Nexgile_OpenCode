@@ -1,0 +1,175 @@
+id: loan-request
+title: Check a request for a loan
+time_zone: Europe/Berlin
+case:
+  key: ${input.requestId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-branch, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    requestId: { type: string, minLength: 1, maxLength: 80, title: Number of the request }
+    kind: { type: string, enum: [car, home, free], title: What the loan is for }
+    amount: { type: string, format: decimal, currency: EUR, minimum: "1.00", title: How much }
+    rate: { type: string, format: decimal, currency: EUR, minimum: "1.00", title: The rate of a month }
+    letter: { type: string, minLength: 1, maxLength: 10000, title: What the customer writes }
+    papers: { type: string, maxLength: 40000, title: The text of the papers }
+  required: [requestId, kind, amount, rate, letter, papers]
+steps:
+  - id: read
+    title: Read the papers
+    kind: agent
+    agent: paper-reader
+    with: { letter: "${input.letter}", papers: "${input.papers}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: papers
+    title: Is every paper there?
+    kind: rule
+    rule: papers-needed
+    with:
+      kind: ${input.kind}
+      works: ${steps.read.output.works}
+      payslips: ${steps.read.output.payslips}
+      tax_years: ${steps.read.output.tax_years}
+      offer: ${steps.read.output.offer}
+  - id: complete
+    title: Is something missing?
+    kind: choose
+    branches:
+      - id: missing
+        title: Something is missing
+        when: ${steps.papers.output.missing} != 'nothing'
+        steps:
+          - id: papers-missing
+            title: Ask the customer for it
+            kind: end
+            result: papers-missing
+            message: Thank you for your request ${input.requestId}. Before an adviser can look at it, we need ${steps.papers.output.missing}.
+    otherwise: { steps: [] }
+  - id: left
+    title: What is left each month?
+    kind: rule
+    rule: what-is-left
+    with:
+      income: ${steps.read.output.income}
+      rent: ${steps.read.output.rent}
+      other_rates: ${steps.read.output.other_rates}
+      people: ${steps.read.output.people}
+      rate: ${input.rate}
+  - { id: next, title: Who decides?, kind: rule, rule: next-step, with: { amount: "${input.amount}", left: "${steps.left.output.left}" } }
+  - id: summary
+    title: Write it down for the adviser
+    kind: agent
+    agent: summary-writer
+    with: { letter: "${input.letter}", works: "${steps.read.output.works}", not_said: "${steps.read.output.not_said}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: large
+    title: Does the head of loans decide?
+    kind: choose
+    branches:
+      - id: head
+        title: It is a large loan
+        when: ${steps.next.output.who} == 'head'
+        steps:
+          - id: ask-head
+            title: The head of loans decides
+            kind: ask
+            to: role:loans-lead
+            question: "${input.requestId}: ${input.amount} euros, ${input.rate} each month. Income ${steps.read.output.income}, rent ${steps.read.output.rent}, other rates ${steps.read.output.other_rates}, ${steps.read.output.people} people. Left: ${steps.left.output.left}. ${steps.next.output.hint} ${steps.summary.output.summary}"
+            form:
+              - id: decision
+                label: What do we do?
+                kind: choice
+                required: true
+                options:
+                  - { value: "yes", label: "Yes" }
+                  - { value: talk, label: We talk about it first }
+                  - { value: "no", label: "No" }
+              - { id: words, label: What do we tell the customer?, kind: text, required: true, max_length: 1000 }
+            deadline: 48h
+            stand_in: role:bank-head
+            give_up: 10d
+            on_failure:
+              steps:
+                - id: ask-head-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Your request ${input.requestId} is complete, and somebody is still looking at it.
+              then: stop
+          - id: head-said
+            title: What the head of loans said
+            kind: choose
+            branches:
+              - id: head-yes
+                title: "Yes"
+                when: ${steps.ask-head.output.decision} == 'yes'
+                steps:
+                  - { id: agreed-by-head, title: The loan is agreed, kind: end, result: agreed, message: "${steps.ask-head.output.words}" }
+              - id: head-talk
+                title: We talk about it
+                when: ${steps.ask-head.output.decision} == 'talk'
+                steps:
+                  - { id: talk-with-head, title: Somebody calls the customer, kind: end, result: talk, message: "${steps.ask-head.output.words}" }
+            otherwise:
+              title: "No"
+              steps:
+                - { id: refused-by-head, title: The head of loans says no, kind: end, result: refused, message: "${steps.ask-head.output.words}" }
+    otherwise: { steps: [] }
+  - id: ask-adviser
+    title: An adviser decides
+    kind: ask
+    to: role:loan-adviser
+    question: "${input.requestId}: ${input.amount} euros, ${input.rate} each month. Income ${steps.read.output.income}, rent ${steps.read.output.rent}, other rates ${steps.read.output.other_rates}, ${steps.read.output.people} people. Left: ${steps.left.output.left}. ${steps.next.output.hint} ${steps.summary.output.summary}"
+    form:
+      - id: decision
+        label: What do we do?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: "Yes" }
+          - { value: talk, label: We talk about it first }
+          - { value: "no", label: "No" }
+      - { id: words, label: What do we tell the customer?, kind: text, required: true, max_length: 1000 }
+    deadline: 24h
+    stand_in: role:loans-lead
+    give_up: 7d
+    on_failure:
+      steps:
+        - id: ask-adviser-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Your request ${input.requestId} is complete, and somebody is still looking at it.
+      then: stop
+  - id: said
+    title: What the adviser said
+    kind: choose
+    branches:
+      - id: said-yes
+        title: "Yes"
+        when: ${steps.ask-adviser.output.decision} == 'yes'
+        steps:
+          - { id: agreed, title: The loan is agreed, kind: end, result: agreed, message: "${steps.ask-adviser.output.words}" }
+      - id: said-talk
+        title: We talk about it
+        when: ${steps.ask-adviser.output.decision} == 'talk'
+        steps:
+          - { id: talk, title: Somebody calls the customer, kind: end, result: talk, message: "${steps.ask-adviser.output.words}" }
+    otherwise:
+      title: "No"
+      steps:
+        - { id: refused, title: The adviser says no, kind: end, result: refused, message: "${steps.ask-adviser.output.words}" }
+output:
+  missing: ${steps.papers.output.missing}
+  left: ${steps.left.output.left}
+  hint: ${steps.next.output.hint}
+  summary: ${steps.summary.output.summary}
+deadline: 21d
+budget:
+  money: { amount: "0.25", currency: EUR }
+decides_about:
+  person: the person who wants a loan
+  review: { by: "role:loans-lead", how: Write to the loans team within 30 days. Another person looks at your request and at every number in it. }

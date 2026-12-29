@@ -125,7 +125,7 @@ test('a suggestion accepted, an item finished and a test added change their numb
   await openShown(page, team, home(team, project.key), stages(page))
   await page.evaluate(() => void ((window as unknown as { still: boolean }).still = true))
   expect(await Promise.all(STAGES.slice(0, 4).map((stage) => said(page, stage)))).toEqual([
-    'Requirements | 0 | of 1 written',
+    'Requirements | 0 | of 1 page written',
     `Designs | ${en('specs.project.stages.unused')} | ${en('specs.project.stages.designs.for')}`,
     'Work | 0 | of 1 done',
     'Tests | 0 | of 2 criteria | 2 criteria have no test',
@@ -188,7 +188,7 @@ test('a new project uses none of the five; a Viewer has the numbers of the Owner
   await openShown(supplier.page, team, url, stages(supplier.page))
   await expect(cell(supplier.page, 'feedback')).toHaveCount(0)
   await expect(supplier.page.locator('[data-stage]')).toHaveCount(4)
-  expect(await said(supplier.page, 'requirements')).toBe('Requirements | 2 | of 4 written')
+  expect(await said(supplier.page, 'requirements')).toBe('Requirements | 2 | of 4 pages written')
   await link(supplier.page, 'requirements').click()
   expect(await lines(supplier.page, 'requirements')).toBe(2)
   await supplier.page.locator('[data-stage-show="all"]').click()

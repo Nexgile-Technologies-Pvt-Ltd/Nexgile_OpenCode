@@ -1,0 +1,22 @@
+id: which-reminder-ca9f13a1e1
+title: "which-reminder: complains false, in_trouble false, promised 2026-01-14, today 2025-11-11, due 2026-01-29, sent 3"
+description: "The row \"promised\" decides. promised: one step below 2026-01-15. sent: one step above 2."
+rule: which-reminder
+made_from:
+  entry: rule:which-reminder
+  digest: sha256:b89c71ca58d4c410f142026da5116083424f8a24e50a6770d7d4445491df28cf
+  test: sha256:3e723b578c5bdde58390d66feb2dba1dc5cfd466b6f4562fcd572baf9617050c
+at: 2026-01-15T12:00:00Z
+input:
+  complains: false
+  in_trouble: false
+  promised: 2026-01-14
+  today: 2025-11-11
+  due: 2026-01-29
+  sent: 3
+expect:
+  state: done
+  output:
+    - ${output.way} == 'wait'
+    - ${output.tone} == 'friendly'
+    - ${output.why} == 'The customer has said until when they pay.'

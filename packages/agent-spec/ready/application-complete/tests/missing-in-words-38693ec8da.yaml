@@ -1,0 +1,18 @@
+id: missing-in-words-38693ec8da
+title: "missing-in-words: signed false, first false, first_words something else, second false, second_words something else"
+description: The row "sign" decides.
+rule: missing-in-words
+made_from:
+  entry: rule:missing-in-words
+  digest: sha256:12d6e6d747c5ec3ab4c8cafdf54c253f1e7b199cbae38552f5e5a1f66ba0fb44
+  test: sha256:979e64fa4004784aafdc35dd9414f4f1cc22dc40be36cd563e6fd4cbf55a73b6
+at: 2026-01-15T12:00:00Z
+input:
+  signed: false
+  first: false
+  first_words: something else
+  second: false
+  second_words: something else
+expect:
+  state: done
+  output: ["${output.words} == 'your signature'"]

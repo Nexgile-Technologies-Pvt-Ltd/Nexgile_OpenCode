@@ -1,0 +1,15 @@
+id: which-way-02b5f6c067
+title: "which-way: hurt false, holds true, missing something else, amount 10000.01"
+description: "The row \"large\" decides. amount: one step above 10000.00."
+rule: which-way
+made_from:
+  entry: rule:which-way
+  digest: sha256:72c10acef5ab32cce0148f800b03667bec74bade385cf79fea4dd41e03845da0
+  test: sha256:dd27d5f7b2607b030a4b0fd256f52f6251d6a5ffb61a16c6b36575c37e532abd
+at: 2026-01-15T12:00:00Z
+input: { hurt: false, holds: true, missing: something else, amount: "10000.01" }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'expert'
+    - ${output.next} == 'An expert calls you to agree on a day for a visit.'

@@ -1,0 +1,137 @@
+id: goods-back
+title: Goods come back
+time_zone: Europe/Berlin
+case:
+  key: ${input.returnId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-warehouse, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    returnId: { type: string, minLength: 1, maxLength: 80, title: Number of the return }
+    invoiceId: { type: string, minLength: 1, maxLength: 80, title: Number of the invoice }
+    customerId: { type: string, minLength: 1, maxLength: 80, title: Number of the customer }
+    price: { type: string, format: decimal, currency: EUR, minimum: "0.01", title: What the article cost }
+    delivered: { type: string, format: date, title: Day of the delivery }
+    arrived: { type: string, format: date, title: Day on which it came back }
+    found: { type: string, enum: [like-new, used, broken, wrong-item, empty], title: What the warehouse has found }
+    letter: { type: string, maxLength: 10000, title: What lay in the parcel }
+  required: [returnId, invoiceId, customerId, price, delivered, arrived, found, letter]
+steps:
+  - id: read
+    title: Why does it come back?
+    kind: agent
+    agent: letter-reader
+    with: { letter: "${input.letter}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: invoice
+    title: Look at the invoice
+    kind: read
+    read: get-invoice
+    with: { invoiceId: "${input.invoiceId}" }
+    retry: { attempts: 6, wait: 10s, errors: any_error }
+    on_failure:
+      steps:
+        - id: no-invoice
+          title: Nobody could read the invoice
+          kind: end
+          result: no-invoice
+          message: The invoice ${input.invoiceId} could not be read. Nothing was paid back for ${input.returnId}.
+      then: stop
+  - id: theirs
+    title: Whose invoice is it?
+    kind: rule
+    rule: whose
+    with:
+      customer: ${input.customerId}
+      paid_by: ${steps.invoice.output.customerId}
+      delivered: ${input.delivered}
+      arrived: ${input.arrived}
+  - id: decide
+    title: How much goes back?
+    kind: rule
+    rule: how-much-back
+    with:
+      status: ${steps.invoice.output.status}
+      currency: ${steps.invoice.output.currency}
+      refunded: ${steps.invoice.output.refunded}
+      same: ${steps.theirs.output.same}
+      wants: ${steps.read.output.wants}
+      found: ${input.found}
+      days: ${steps.theirs.output.days}
+  - { id: amount, title: Work out the amount, kind: rule, rule: amount, with: { price: "${input.price}", part: "${steps.decide.output.part}" } }
+  - id: way
+    title: Is it clear?
+    kind: choose
+    branches:
+      - id: person
+        title: A person looks into it
+        when: ${steps.decide.output.way} == 'person'
+        steps:
+          - id: ask-service
+            title: Decide it yourself
+            kind: ask
+            to: role:service-team
+            question: "${steps.decide.output.why} Return ${input.returnId}, invoice ${input.invoiceId}, ${input.price} euros. The warehouse says: ${input.found}. ${steps.read.output.summary} What do we do?"
+            form:
+              - id: decision
+                label: What do we do?
+                kind: choice
+                required: true
+                options:
+                  - { value: exchange, label: We send another one }
+                  - { value: pay, label: I pay money back by hand }
+                  - { value: "no", label: We pay nothing back }
+                  - { value: call, label: I call the customer }
+              - { id: note, label: "\"Why?\"", kind: text, required: true, max_length: 1000 }
+            deadline: 1d
+            stand_in: role:service-lead
+            give_up: 3d
+            on_failure:
+              steps:
+                - id: ask-service-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has decided about the return ${input.returnId} yet. ${steps.decide.output.why}
+              then: stop
+          - id: by-a-person
+            title: A person has decided
+            kind: end
+            result: by-a-person
+            message: A person has decided about ${input.returnId}. ${steps.ask-service.output.note}
+    otherwise: { steps: [] }
+  - id: pay
+    title: Pay the money back
+    kind: action
+    action: pay-back
+    with: { invoiceId: "${input.invoiceId}", amount: "${steps.amount.output.amount}", reason: "${steps.read.output.reason}" }
+    on_failure:
+      steps:
+        - id: not-paid-back
+          title: No money went back
+          kind: end
+          result: not-paid-back
+          message: No money went back for ${input.returnId}. A person of the service team goes on.
+      then: stop
+  - id: write
+    title: Write the answer
+    kind: agent
+    agent: answer-writer
+    with:
+      summary: ${steps.read.output.summary}
+      amount: ${steps.amount.output.amount} euros
+      why: ${steps.decide.output.why}
+      language: ${steps.read.output.language}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - { id: paid-back, title: The money goes back, kind: end, result: paid-back, message: "${steps.write.output.answer}" }
+output:
+  way: ${steps.decide.output.way}
+  why: ${steps.decide.output.why}
+  amount: ${steps.amount.output.amount}
+  answer: ${steps.write.output.answer}
+deadline: 7d
+budget:
+  money: { amount: "0.12", currency: EUR }

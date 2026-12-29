@@ -8,9 +8,10 @@ import { FileDown } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { registerSpecDocumentAction, type SpecDocumentContext } from '../editor/registries'
-import { hasVariantTexts } from '../variants/VariantReading'
+import { hasVariantTexts } from '../variants/kinds'
 import { isOnePage } from '../summaries/open-page'
-import { DOCUMENT_FILES_FLAG, openFileDialog, type FileTarget } from './model'
+import { DOCUMENT_FILES_FLAG, type FileTarget } from './model'
+import { openFileDialog } from './request'
 
 export const DOCUMENT_FILE_ACTION_ID = 'doc-files.download'
 

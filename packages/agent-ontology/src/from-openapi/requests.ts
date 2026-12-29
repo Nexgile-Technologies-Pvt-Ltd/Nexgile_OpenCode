@@ -16,10 +16,10 @@ export type Pair = readonly [name: string, value: string | null]
 
 export type ExampleBody =
   | { kind: 'json'; type: string; value: Value }
-  /** Fields of a form. `parts`: each one is sent as a part of its own, also files. */
-  | { kind: 'form' | 'parts'; fields: readonly Pair[] }
+  /** Fields of a form. `parts`: each one is sent as a part of its own. `files`: the names of those that are files. */
+  | { kind: 'form' | 'parts'; fields: readonly Pair[]; files?: readonly string[] }
   /** A file, or a text that is no JSON. The example does not show what is in it, or it is nothing that can be sent here. */
-  | { kind: 'other'; type: string }
+  | { kind: 'other'; type: string; isFile?: true }
 
 export interface ExampleRequest {
   title?: string
@@ -203,15 +203,24 @@ function parametersOf(requests: readonly ExampleRequest[]): Value[] {
   return [...inPath, ...query, ...headers]
 }
 
+const BYTES: Fields = { type: 'string', format: 'binary' }
+/** The parts of a form. A name that is there several times is a list. */
+function partsOf({ fields, files = [] }: Extract<ExampleBody, { kind: 'form' | 'parts' }>): Fields {
+  return Object.fromEntries([...mergedPairs([fields])].map(([name, values]): [string, Fields] => {
+    const one = files.includes(name) ? BYTES : schemaOfText(values, name)
+    return [name, values.length > 1 ? { type: 'array', items: one } : one]
+  }))
+}
+
 function bodyOf(requests: readonly ExampleRequest[]): Fields {
   const content: Fields = {}
   const json = requests.flatMap(({ body }) => (body?.kind === 'json' ? [body] : []))
   if (json.length > 0) content[json[0]!.type] = { schema: schemaOf(json.map(({ value }) => value)) }
   for (const { body } of requests) {
     if (body === null || body.kind === 'json') continue
-    if (body.kind === 'other') { content[body.type] ??= {}; continue }
+    if (body.kind === 'other') { content[body.type] ??= body.isFile && !isJsonType(body.type) && !body.type.includes('form') ? { schema: BYTES } : {}; continue }
     const type = body.kind === 'form' ? 'application/x-www-form-urlencoded' : 'multipart/form-data'
-    content[type] ??= { schema: { type: 'object', properties: Object.fromEntries(body.fields.map(([name, value]) => [name, schemaOfText([value], name)])) } }
+    content[type] ??= { schema: { type: 'object', properties: partsOf(body) } }
   }
   return Object.keys(content).length > 0 ? { requestBody: { required: requests.every(({ body }) => body !== null), content } } : {}
 }

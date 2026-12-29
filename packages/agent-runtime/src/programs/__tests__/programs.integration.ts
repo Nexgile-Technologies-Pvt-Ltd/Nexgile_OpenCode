@@ -394,7 +394,7 @@ describe('an address in the own network', () => {
   afterEach(() => void delete w.inside.lookup)
 
   test('is refused when somebody writes it down, unless the settings name it', async () => {
-    const known: Record<string, string[]> = { 'erp.acme.test': ['10.0.0.7'], 'both.acme.test': ['203.0.113.5', '10.0.0.7'], 'meta.acme.test': ['169.254.169.254'], 'out.acme.test': ['203.0.113.5'] }
+    const known: Record<string, string[]> = { 'erp.acme.test': ['10.0.0.7'], 'both.acme.test': ['93.184.215.14', '10.0.0.7'], 'meta.acme.test': ['169.254.169.254'], 'out.acme.test': ['93.184.215.14'] }
     w.inside.lookup = async (host) => known[host] ?? []
     const reasonOf = async (address: string) => {
       const changed = await add({ address })
@@ -411,7 +411,7 @@ describe('an address in the own network', () => {
   })
 
   test('is not called when its name leads there later', async () => {
-    w.inside.lookup = async () => ['203.0.113.5']
+    w.inside.lookup = async () => ['93.184.215.14']
     await hook({ address: `http://receiver.acme.test:${there.host.split(':')[1]}/x` })
     w.inside.lookup = async () => ['127.0.0.1']
     await w.ends(await w.newRun())

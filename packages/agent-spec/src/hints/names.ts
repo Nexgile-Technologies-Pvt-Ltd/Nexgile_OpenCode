@@ -2,7 +2,7 @@
 import { actionOf, appOf, startOf, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
 import { CHAT_STEP } from '../chats/index.ts'
 import { type CalledKind, rangeFrom } from '../others/index.ts'
-import { STEP_KINDS, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
+import { STEP_KINDS, TESTED, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
 import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
 import { isNamed } from './half-written.ts'
 import { isFields } from './json-schema.ts'
@@ -58,6 +58,16 @@ function startIn(here: Here, trigger: ProblemPath): { app: AppFacts; start: AppS
   return { app, start: startOf(app, { start, version }), versions: (Object.hasOwn(app.starts, start) ? app.starts[start]! : []).map((one) => one.version) }
 }
 
+/** What a row of a decision table gives, as far as the file says it: of a rule that gives a list, one item, and nothing where the rows are counted (`givesOf`). */
+function givenByRow(rule: Fields): unknown {
+  const [fits, output] = [textAt(rule, ['table', 'fits']), at(rule, ['output'])]
+  if (fits === 'count') return {}
+  const [list, another] = fits.startsWith('list') ? Object.entries(fieldsAt(output, ['properties'])) : []
+  if (!list || another) return output
+  const items = fieldsAt(list[1], ['items'])
+  return textAt(items, ['type']) === 'object' ? items : { properties: { [list[0]]: items }, required: [list[0]] }
+}
+
 /** The fields of an input or an output (`ObjectData`). */
 function fieldsOf(shape: unknown): Name[] {
   const required = listAt(shape, ['required'])
@@ -69,6 +79,11 @@ const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ?
 
 const PART_OF: Readonly<Record<string, PartName>> = { agent: 'agents', read: 'reads', rule: 'rules', action: 'actions', workflow: 'workflows', object: 'objects' }
 const tools = (here: Here) => (['read', 'action', 'rule', 'object'] as const).flatMap((kind) => things(here, PART_OF[kind]!, `${kind}:`))
+/** The tools of this agent. All of the package, as long as nobody has said which agent. */
+function toolsOf(here: Here, id: string): Name[] {
+  const own = listAt(here.value('agents', id), ['tools'])
+  return id === '' ? tools(here) : tools(here).filter(({ name }) => own.includes(name))
+}
 
 /** What an agent can use, as the run writes it down. */
 const usable = (here: Here) => (['reads', 'actions', 'rules'] as const).flatMap((part) => things(here, part))
@@ -88,7 +103,7 @@ const steps = (value: unknown): Fields[] => [
 const stepsOf = (workflow: Fields): Fields[] => [...steps(workflow.steps), ...steps(at(workflow, ['on_failure', 'steps']))]
 /** The steps at which a person can answer in a run of this workflow, its own first: those of the workflows that it starts are asked there too. */
 function askingSteps(here: Here, workflow: string): Fields[] {
-  const asks = ({ kind, rule }: Fields) => ['ask', 'action', 'agent', 'improve'].includes(String(kind)) || (kind === 'rule' && textAt(here.value('rules', String(rule)), ['decided_by']) !== '')
+  const asks = ({ kind, rule }: Fields) => ['ask', 'action', 'agent', 'improve', 'plan'].includes(String(kind)) || (kind === 'rule' && textAt(here.value('rules', String(rule)), ['decided_by']) !== '')
   const ids = new Set<string>()
   return [...workflowsOf(here.known.workflows!, workflow).values()].flatMap((one) => stepsOf(one as unknown as Fields)).filter((step) => {
     if (!asks(step) || typeof step.id !== 'string' || !isNamed(step.id) || ids.has(step.id)) return false
@@ -153,7 +168,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'agents':
       if (where === 'model' || where === 'chat.history.model' || where === 'memory.propose.model' || where === 'sources.model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
-      if (where === 'skills.*') return things(here, 'skills')
+      // a text stands in one of the two lists
+      if (where === 'skills.*' || where === 'always_read.*') return things(here, 'skills').filter(({ name }) => !listAt(file, [where === 'skills.*' ? 'always_read' : 'skills']).includes(name))
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
       if (where === 'write_files.templates.*.template') return things(here, 'templates')
       if (where === 'memory.about') return fieldsOf(at(file, ['input']))
@@ -171,8 +187,10 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.score\.judges\.\*$/.test(where)) return things(here, 'judges')
       if (/(?:^|\.)steps\.\*\.score\.rule$/.test(where)) return things(here, 'rules')
       if (/(?:^|\.)steps\.\*\.score\.field$/.test(where)) return fieldsOf(here.value('rules', beside('rule')).output)
-      if (/(?:^|\.)steps\.\*\.sources\.model$/.test(where)) return models(here)
+      if (/(?:^|\.)steps\.\*\.(?:sources|worker)\.model$/.test(where)) return models(here)
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
+      // the workers of a plan use what its agent may use, and nothing else
+      if (path.at(-2) === 'tools') return toolsOf(here, textAt(at(file, path.slice(0, -2)), ['agent']))
       if (path.at(-2) === 'after') {
         const own = at(file, path.slice(0, -2))
         return listAt(file, path.slice(0, -3)).filter((step) => step !== own && isFields(step)).flatMap((step) => named(step as Fields))
@@ -185,7 +203,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last === 'template') return things(here, 'templates')
       if (last === 'name' && beside('kind') === 'remember') return keptIn(file)
       if (last === 'model') return models(here)
-      if (last === 'agent' && beside('kind') === 'improve') return things(here, 'agents')
+      if (last === 'agent' && (beside('kind') === 'improve' || beside('kind') === 'plan')) return things(here, 'agents')
       // While the kind of the step is not whole, the name of the field says enough
       const kind = beside('kind')
       return typeof last === 'string' && last !== 'object' && PART_OF[last] && (last === kind || !isKind(kind)) ? things(here, PART_OF[last]) : null
@@ -239,6 +257,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'recorded.*.action') return things(here, 'actions')
       if (where === 'others.*.package') return once(callsOf(here).map((call) => ({ name: call.package })))
       if (where === 'others.*.workflow' || where === 'others.*.agent') return once(callsOf(here).flatMap((call) => (call.kind === last && [call.package, ''].includes(beside('package')) ? [{ name: call.id }] : [])))
+      if (/^expect\.alike\.cases\.\*(?:\.test)?$/.test(where)) return things(here, 'tests').filter(({ name }) => name !== textAt(file, ['id']) && TESTED.every((kind) => textAt(here.value('tests', name), [kind]) === textAt(file, [kind])))
       if (where === 'expect.judges.*.judge') return things(here, 'judges')
       if (/^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/.test(where)) return usable(here)
       const workflow = textAt(file, ['workflow'])
@@ -299,7 +318,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last !== 'with') return null
       const step = fieldsAt(file, path.slice(0, -1))
       if (path.at(-2) === 'score') return inputOf(here, 'rules', textAt(step, ['rule']))
-      if (step.kind === 'improve') return inputOf(here, 'agents', textAt(step, ['agent']))
+      if (step.kind === 'improve' || step.kind === 'plan') return inputOf(here, 'agents', textAt(step, ['agent']))
       if (step.kind === 'workflow' && textAt(step, ['package']) !== '') return fieldsOf(at(step, ['expects', 'input']))
       const part = PART_OF[String(step.kind)]
       return part ? inputOf(here, part, textAt(step, [String(step.kind)])) : null
@@ -308,7 +327,8 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'actions': return where === 'check.with' ? inputOf(here, 'reads', textAt(file, ['check', 'read'])) : where === 'call.values' ? valuesOfCall(here) : null
     case 'rules':
       if (where === 'table.rows.*.when') return fieldsOf(at(file, ['input']))
-      return where === 'expressions' || where === 'table.rows.*.then' || where === 'table.otherwise' ? fieldsOf(at(file, ['output'])) : null
+      if (where === 'table.rows.*.then' || where === 'table.otherwise' || where === 'table.order') return fieldsOf(givenByRow(fieldsAt(file, [])))
+      return where === 'expressions' ? fieldsOf(at(file, ['output'])) : null
     case 'tests': {
       if (where === 'start') return connections(here)
       if (where === 'expect.systems.*.with') return inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read']))

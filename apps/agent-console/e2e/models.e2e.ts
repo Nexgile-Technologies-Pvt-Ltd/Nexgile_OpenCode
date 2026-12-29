@@ -568,6 +568,7 @@ test('after a change of the model the page says whose tests have to run again, s
   become(studio, { state: 'passed', endedAt: new Date().toISOString(), version: '2.0.0', tests: 12, right: 12, asNow: true, sameFiles: false, older: false })
   await expect(usedBy(page)).toContainText('12 of 12 are right. They ran with version 2.0.0 of the project: release it in Studio, then make it active here.', { timeout: 15_000 })
   await expect(usedBy(page)).not.toContainText('have to run again')
+  await expect(usedBy(page)).not.toContainText('The next release needs tests')
   await expect(usedBy(page).getByRole('button', { name: 'Run the tests again' })).toHaveCount(0)
   await expectAccessible(page)
   // nobody released them, and a later version became active in between: they say nothing about that one, and can run again

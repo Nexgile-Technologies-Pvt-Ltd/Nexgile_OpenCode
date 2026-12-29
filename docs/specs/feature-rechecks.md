@@ -79,7 +79,9 @@ is suggested in the feature that it is about, and not in each of them.
 A weakness in the changed code goes to the project's [security contacts](security-findings.md) and into no suggestion.
 
 Each is a [suggestion](suggestions.md) of its own that a person accepts or rejects. An approved document takes no
-suggestions: what was found is listed beside it.
+suggestions: what was found is listed beside it. The same goes for a rule that somebody decided to be right in a
+[difference](drift-checks.md#what-follows-from-an-answer) while the code is still wrong: what the code says is listed with the way to that
+decision, and not suggested.
 
 The page shows each feature with what was found, what it cost (all readings of it together), and why one could not be read. **Stop** ends the reading
 after the features it works on, and the page says how many of them it still finishes; what waits goes on with another press.

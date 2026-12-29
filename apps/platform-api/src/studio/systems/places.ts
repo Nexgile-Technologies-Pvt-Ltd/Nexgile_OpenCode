@@ -6,7 +6,8 @@ import { LINK_OF } from '../runtimes/orders.ts'
 export async function systemsOf({ now }: { now(): number }, tx: OrgTx): Promise<StudioSystem[]> {
   const since = new Date(now() - STUDIO_RUNTIME_LIMITS.silentMinutes * 60_000)
   return await tx.named('studio.systems.places')<StudioSystem>`
-    select r.id as "runtimeId", r.name as runtime, a.value->>'id' as area, s.value->>'connection' as connection, s.value->>'app' as app, coalesce(r.last_seen_at, r.paired_at) >= ${since} as "isThere"
+    select r.id as "runtimeId", r.name as runtime, a.value->>'id' as area, s.value->>'connection' as connection, s.value->>'app' as app,
+      case when jsonb_typeof(s.value->'choices') = 'array' then s.value->'choices' else '[]'::jsonb end as choices, coalesce(r.last_seen_at, r.paired_at) >= ${since} as "isThere"
     from studio_runtimes r cross join lateral jsonb_array_elements(r.said->'areas') a
       cross join lateral jsonb_array_elements(case when jsonb_typeof(a.value->'systems') = 'array' then a.value->'systems' else '[]'::jsonb end) s
     where r.org_id = ${tx.orgId} and r.public_key is not null and r.stands_for is null and r.link >= ${LINK_OF.fields} and r.said->'takes' ? 'fields' and (a.value->>'isTest')::boolean

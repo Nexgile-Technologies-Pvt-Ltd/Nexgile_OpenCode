@@ -57,6 +57,8 @@ export interface TrialOf {
 /** By connection, the rows of its made-up system. */
 export type Rows = NonNullable<PackageTest['start']>
 const isSame = (a: Rows, b: Rows): boolean => JSON.stringify(a) === JSON.stringify(b)
+/** The test that shows best what a package is for. Whoever makes a package can call one so. */
+const NORMAL_CASE = 'a-normal-case'
 /** A page can show no more, and none needs more. */
 const MOST_EXAMPLES = 10
 /** Of the input of one, as JSON. */
@@ -72,11 +74,11 @@ function isByHand(pkg: AgentPackage, test: PackageTest): boolean {
 }
 
 /**
- * The tests of a package that people can do by hand, each as an example, those first in which nobody is asked something. A test says what the systems hold before it: `start` is what
+ * The tests of a package that people can do by hand, each as an example: `a-normal-case` first, then those in which nobody is asked something. A test says what the systems hold before it: `start` is what
  * the first example needs, and only those that need the same, or nothing, are examples beside it.
  */
 export function examplesOf(pkg: AgentPackage): { start: Rows; examples: TrialExample[] } {
-  const usable = Object.values(pkg.tests).filter((test) => isByHand(pkg, test)).sort((a, b) => Number(a.answers !== undefined) - Number(b.answers !== undefined))
+  const usable = Object.values(pkg.tests).filter((test) => isByHand(pkg, test)).sort((a, b) => Number(b.id === NORMAL_CASE) - Number(a.id === NORMAL_CASE) || Number(a.answers !== undefined) - Number(b.answers !== undefined))
   const start = usable.find((test) => test.start)?.start ?? {}
   const examples = usable.filter((test) => !test.start || isSame(test.start, start)).slice(0, MOST_EXAMPLES)
   return { start, examples: examples.map(({ id, title, workflow, input }) => ({ id, title, workflow: workflow!, input })) }

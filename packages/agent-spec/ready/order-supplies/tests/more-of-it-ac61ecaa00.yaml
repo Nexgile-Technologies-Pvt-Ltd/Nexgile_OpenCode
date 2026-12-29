@@ -1,0 +1,11 @@
+id: more-of-it-ac61ecaa00
+title: "more-of-it: more missing, item something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"more-of-it\", at \"more\". The field \"more\" is missing. more: missing."
+rule: more-of-it
+made_from:
+  entry: rule:more-of-it
+  digest: sha256:a74d8e888aea2dd878847067ea96d9c62a82e6270b9c25a5cfac32ae9de16863
+  test: sha256:9e62c58b6f852b74e99205d1475bd3caf703097215f8b577abd6345e7f12b80b
+at: 2026-01-15T12:00:00Z
+input: { item: something else }
+expect: { state: failed }

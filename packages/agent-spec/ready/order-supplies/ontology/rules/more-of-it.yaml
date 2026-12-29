@@ -1,0 +1,31 @@
+id: more-of-it
+title: How much more is needed?
+description: A note can never more than triple what is used in a week.
+input:
+  type: object
+  properties:
+    more:
+      type: array
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          item: { type: string }
+          percent: { type: integer }
+          why: { type: string }
+        required: [item, percent, why]
+    item: { type: string }
+  required: [more, item]
+output:
+  type: object
+  properties:
+    percent: { type: integer }
+    why: { type: string }
+  required: [percent, why]
+expressions:
+  percent: "min(sum(where(${input.more}, \"item\", \"==\", ${input.item}), \"percent\"), 200)"
+  why: "join(pick(where(${input.more}, \"item\", \"==\", ${input.item}), \"why\"), \", \")"
+state: approved
+source: { kind: document, ref: documents/how-we-order.md, place: What the team knows, quote: it can never more than triple what we use in a week }
+owner: role:supplies-lead
+valid: { from: 2026-01-01, until: null }

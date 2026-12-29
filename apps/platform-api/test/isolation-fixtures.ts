@@ -4193,6 +4193,36 @@ function studioStoreFixture(request: { ofVersion?: true; ofProject?: true; waiti
   }
 }
 
+/**
+ * LIB-4: a fixture of a route of a project that A gave to other organisations. The one that a request names waits for the check by Nexgile, so nobody
+ * else may know that it is there. Beside it stands one that everybody sees, which is no secret.
+ */
+function studioGivenFixture(request: { ofVersion?: true; ofAll?: true; ofEntry?: true; query?: Record<string, string>; body?: (entryId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { ids, input } = await studioStoreFixture().setup!(ctx)
+      const { entryId } = input.params as { entryId: string }
+      const { admin } = ctx.world.t
+      const { userId } = ctx.members.A.editor
+      const [givenId, title, words] = [Bun.randomUUIDv7(), `a-secret-given-${++n}`, 'a secret of what A gives']
+      const files = JSON.stringify([{ path: 'agents/secret-of-a.yaml', content: `id: secret-of-a # ${words}\n` }])
+      const summary = { needs: { connections: [], models: [], roles: [] }, holds: { agents: 1, workflows: 0, rules: 0, actions: 0, documents: 0, tests: 0 }, flow: null }
+      await admin`delete from studio_given_projects where org_id = ${A(ctx)}`
+      for (const orgId of [A(ctx), ...(request.ofEntry ? [B(ctx)] : [])]) await admin`insert into studio_giving (org_id, allowed_by, allowed_at) values (${orgId}, ${ctx.members.A.owner.userId}, now()) on conflict (org_id) do nothing`
+      await admin`insert into studio_given_projects (id, org_id, entry_id, last_number, created_by, created_at) values (${givenId}, ${A(ctx)}, ${entryId}, 1, ${userId}, now())`
+      await admin`
+        insert into studio_given_versions (org_id, given_id, number, state, title, description, area, licence, note, store_number, files, file_count, size_bytes, digest, summary, sent_by, sent_at)
+        values (${A(ctx)}, ${givenId}, 1, 'waiting', ${title}, ${words}, 'finance', 'MIT', ${words}, 1, ${files}::text::json, 1, 40, ${'6f'.repeat(32)}, ${summary}::jsonb, ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(!request.ofAll && { givenId }), ...(request.ofVersion && { number: '1' }) },
+        ...(request.query && { query: request.query }),
+        ...(request.body && { body: request.body(entryId) }),
+      })
+      return { input: make(A(ctx)), ids: [...ids, givenId, title, words], ...((!request.ofAll || request.ofEntry) && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** #1771: a fixture of a route of a shared text of A, which a project of A has. */
 function studioTextFixture(request: { ofVersion?: true; ofProject?: true; query?: Record<string, string>; body?: (textId: string) => unknown } = {}): IsolationFixture {
   return {
@@ -4310,13 +4340,13 @@ const EXAMPLE_BY_B = { place: 'input', text: 'By B', then: 'pass', waits: false,
 const NOBODYS_ID = '00000000-0000-7000-8000-000000000000'
 
 /** SAF-1, SAF-2: a fixture of a route of the content rules of A. A has a signed version 1, version 2 is in `state`, and there is an example. */
-function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'approved'; number?: true; example?: true; params?: Record<string, string>; query?: Record<string, string>; body?: (draft: { id: string; revision: number }) => unknown } = {}): IsolationFixture {
+function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'approved'; number?: true; example?: true; set?: true; params?: Record<string, string>; query?: Record<string, string>; body?: (draft: { id: string; revision: number }) => unknown } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const [signed, open, key] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       const [word, why, digest] = [`a-secret-word-${++n}`, `Why a secret rule of A is so ${n}`, createHash('sha256').update(signed).digest('hex')]
       const [state, { userId }, db] = [request.state ?? 'draft', ctx.members.A.editor, ctx.world.t.admin]
-      const rules = { content: { own: [{ name: 'a-secret-list', words: [word] }] } }
+      const rules = { content: { own: [{ name: 'a-secret-list', words: [word] }] }, sets: { gdpr: { edition: 1, adds: {}, by: userId, lawyer: { name: `A secret lawyer ${n}`, on: '2026-12-01', by: userId } } } }
       const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
       await db`delete from studio_content_rules where org_id = ${A(ctx)}`
       // the page about signing shows a limited number of keys, and a run of all requests makes one here each time
@@ -4338,10 +4368,10 @@ function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'appro
         insert into studio_rule_examples (org_id, id, revision, example_encrypted, chars, added_by, added_at, changed_by, changed_at)
         values (${A(ctx)}, ${exampleId}, 1, ${await seal('studio-rule-example', exampleId, { place: 'input', text, then: 'pass', waits: false, hidden: [], note: '' })}, ${text.length}, ${userId}, now(), ${userId}, now())`
       const make = (orgId: string): FixtureRequest => ({
-        params: { orgId, ...(request.number && { number: '1' }), ...(request.example && { exampleId }), ...request.params }, ...(request.query && { query: request.query }),
+        params: { orgId, ...(request.number && { number: '1' }), ...(request.example && { exampleId }), ...(request.set && { set: 'gdpr' }), ...request.params }, ...(request.query && { query: request.query }),
         ...(request.body && { body: request.body({ id: open, revision: 1 }) }),
       })
-      return { input: make(A(ctx)), ids: [signed, open, key, word, why, digest, exampleId, text, 'a-secret-list', 'a-secret-model', 'A secret key of A'], ...((request.number || request.example) && { mixed: make(B(ctx)) }) }
+      return { input: make(A(ctx)), ids: [signed, open, key, word, why, digest, exampleId, text, 'a-secret-list', 'a-secret-model', 'A secret lawyer', 'A secret key of A'], ...((request.number || request.example || request.set) && { mixed: make(B(ctx)) }) }
     },
   }
 }
@@ -4639,6 +4669,25 @@ function studioTryFixture(request: { ofProject?: true; isChat?: true; body?: unk
         values (${A(ctx)}, ${tryId}, ${p.projectId}, ${tryId}, ${kind!}, ${start!}, ${request.isChat ? tryId : null}, ${request.isChat ? 1 : null})`
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(!request.ofProject && (request.isChat ? { chatId: tryId } : { tryId })) }, ...(request.body !== undefined && { body: request.body }) })
       return { input: make(A(ctx)), ids: [...p.ids, tryId, runtimeId, name, 'secret-area', start!, ...(request.isChat ? ['a secret message', 'secret-role'] : ['a secret input'])], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** DAT-6: a fixture of a route about an answer in a conversation of A that was not right, or about the examples of right answers in its project. */
+function studioAnswerFixture(request: { of: 'project' | 'chat' | 'try' | 'mark'; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { input, ids } = await studioTryFixture({ isChat: true }).setup!(ctx)
+      const { projectId, chatId } = input.params as { projectId: string; chatId: string }
+      const id = Bun.randomUUIDv7()
+      const said = { step: 'answer', read: 'secret-read', question: 'a secret question', query: 'SELECT secret_number FROM secret_table', words: 'secret words about it' }
+      const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-answer-mark', id }, JSON.stringify(said))))
+      await ctx.world.t.admin`
+        insert into studio_answer_marks (org_id, id, project_id, try_id, tool_hash, person_id, is_right, what, about, said_encrypted, version, at)
+        values (${A(ctx)}, ${id}, ${projectId}, ${chatId}, sha256('secret-read'::bytea), ${ctx.members.A.editor.userId}, false, 'number', '{number/secret-number}', ${sealed}, 1, now())`
+      const parts: Record<typeof request.of, Record<string, string>> = { project: {}, chat: { chatId }, try: { tryId: chatId }, mark: { markId: id } }
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId, ...parts[request.of] }, ...(request.query && { query: request.query }), ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [...ids, id, 'secret-number', 'secret_table', 'a secret question', 'secret words about it'], mixed: make(B(ctx)) }
     },
   }
 }
@@ -7515,6 +7564,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.contentRules.changeExample': studioContentRulesFixture({ example: true, body: () => ({ revision: 1, example: EXAMPLE_BY_B }) }),
   'studio.contentRules.deleteExample': studioContentRulesFixture({ example: true }),
   'studio.contentRules.runExamples': studioContentRulesFixture({ body: () => ({ rules: 'newest', after: null }) }),
+  'studio.contentRules.setsSeen': studioContentRulesFixture(),
+  'studio.contentRules.setReport': studioContentRulesFixture({ set: true, query: { format: 'json' } }),
   'studio.contentRules.begin': studioContentRulesFixture({ params: { beginning: 'bank' }, body: (draft) => ({ draft, newest: 1 }) }),
   'studio.judges.list': {
     setup: async (ctx) => {
@@ -7603,6 +7654,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.store.takeBack': studioStoreFixture({ ofVersion: true, waiting: true }),
   'studio.store.origin': studioStoreFixture({ ofProject: true }),
   'studio.store.take': studioStoreFixture({ ofProject: true, body: () => ({ base: 2, number: 1 }) }),
+  // LIB-4: projects that go from one organisation to others
+  'studio.given.list': studioGivenFixture({ ofAll: true }),
+  'studio.given.get': studioGivenFixture(),
+  'studio.given.compare': studioGivenFixture({ query: { from: '1', to: '1' } }),
+  'studio.given.package': studioGivenFixture({ ofVersion: true }),
+  'studio.given.report': studioGivenFixture({ body: () => ({ number: 1, kind: 'wrong', words: 'Reported by B.' }) }),
+  'studio.giving.get': studioGivenFixture({ ofAll: true }),
+  'studio.giving.allow': studioGivenFixture({ ofAll: true, body: () => ({ allowed: true }) }),
+  'studio.giving.send': studioGivenFixture({ ofAll: true, ofEntry: true, body: (entryId) => ({ entryId, number: 1, industry: null, licence: 'MIT', confirmed: true }) }),
+  'studio.giving.takeBack': studioGivenFixture({ body: () => ({ reason: 'Taken back by B.' }) }),
   // STU-3: a chat about a project of A, which is private to A's owner
   'studio.assistant.get': studioProjectFixture(),
   'studio.assistant.start': studioProjectFixture({ body: { text: 'What does it do?' } }),
@@ -7659,6 +7720,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.releases.list': studioReleaseFixture(),
   'studio.releases.ask': studioReleaseFixture({ body: { version: 2, words: 'By B' } }),
   'studio.releases.get': studioReleaseFixture({ ofRelease: true }),
+  'studio.releases.signAgain': studioReleaseFixture({ ofRelease: true, body: { words: 'By B', report: '01a2ac83-0000-7000-8000-000000000000' } }),
   'studio.releases.approve': studioReleaseFixture({ state: 'asked', ofRelease: true, body: { words: 'By B', report: '01a2ac83-0000-7000-8000-000000000000' } }),
   'studio.releases.refuse': studioReleaseFixture({ state: 'asked', ofRelease: true, body: { words: 'By B' } }),
   'studio.releases.withdraw': studioReleaseFixture({ state: 'asked', ofRelease: true, body: {} }),
@@ -7689,6 +7751,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.rounds.start': studioRoundFixture({ of: 'project', body: { version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance', users: ['ready:impatient'], wishes: ['refund'], turns: 1, usd: '1.00' } }),
   'studio.rounds.stop': studioRoundFixture(),
   'studio.rounds.talk': studioRoundFixture({ of: 'talk' }),
+  // DAT-6: whether an answer was right, and the examples of right ones
+  'studio.answers.ofChat': studioAnswerFixture({ of: 'chat' }),
+  'studio.answers.mark': studioAnswerFixture({ of: 'try', body: { right: false, step: 'answer', read: 'secret-read', what: 'time', words: 'Said by B' } }),
+  'studio.answers.unmark': studioAnswerFixture({ of: 'try', query: { read: 'secret-read' } }),
+  'studio.answers.notRight': studioAnswerFixture({ of: 'project' }),
+  'studio.answers.done': studioAnswerFixture({ of: 'mark' }),
+  'studio.examples.list': studioAnswerFixture({ of: 'project', query: { search: 'secret' } }),
   'studio.tries.look': studioTryFixture(),
   'studio.tries.chats': studioTryFixture({ ofProject: true, isChat: true }),
   'studio.tries.chat': studioTryFixture({ isChat: true }),
@@ -7738,4 +7807,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.trials.list': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.longer': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.stop': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
+  'me.given.list': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.get': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.compare': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.decide': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.takeDown': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
+  'me.given.answer': { exempt: 'only for those at Nexgile whom the settings of the installation name; everybody else gets 404 (studio/given/__tests__/given-limits.integration.ts)' },
 }

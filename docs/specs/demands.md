@@ -177,7 +177,7 @@ An API token of a person reads what that person reads; a service token reads no 
 **Export** on an open list, for everybody who reads the project, at most 10 times a minute:
 
 - **A table (CSV)** with every demand of the list: number, demand, kind, state, answer, reason, requirements, owner, day,
-  section, file and row. A contract adds deliverable, delivery, the day it was accepted, the proof, how it is accepted and penalty. A regulation adds the title
+  section, file and row. Its columns stand apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet). A contract adds deliverable, delivery, the day it was accepted, the proof, how it is accepted and penalty. A regulation adds the title
   of each control, and has the [state that was worked out](controls.md#the-states). For an auditor there is an
   [export of a frozen version](controls.md#the-export-for-an-auditor).
 - **The customer's own Excel file.** A copy of the file the demands were read from, with the answers in the columns a person

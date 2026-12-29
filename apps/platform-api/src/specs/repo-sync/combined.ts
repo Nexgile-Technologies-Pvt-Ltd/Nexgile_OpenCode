@@ -35,7 +35,7 @@ import { combineDocuments, type CombinedDocument, type CombinedFolder, type Comb
 import { isGatedFlow, type SpecFlow } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
 import { arrangeContents, contentsKey, folderPath } from '@nexgile/spec-model/spec-contents'
-import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { fileTitle } from '@nexgile/spec-model/spec-names'
 import { recordSpecsEvent } from '../activity.ts'
 import { arrangeFeatures, liveFeatures } from '../feature-tree.ts'
 import { readFolders, readItems } from '../folders/store.ts'
@@ -212,7 +212,7 @@ export const combinedFileTitle = (project: string, folder: ChosenFolder | null, 
 
 /** The file's name without its extension: `shop-specification`, and of one folder `shop-specification-2-1-checkout`. */
 export function combinedFileStem(projectKey: string, module: CombinedDownloadModule, folder: ChosenFolder | null): string {
-  const of = folder ? [folder.number.replaceAll('.', '-'), slugifySpecName(folder.name)].filter(Boolean).join('-') : ''
+  const of = folder ? [folder.number.replaceAll('.', '-'), fileTitle(folder.name)].filter(Boolean).join('-') : ''
   return [projectKey.toLowerCase(), MODULE_WORDS[module].file, of].filter(Boolean).join('-').slice(0, 100).replace(/-+$/, '')
 }
 

@@ -1,0 +1,11 @@
+id: parts-of-fb293e9bd5
+title: "parts-of: stock missing, supplier something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"parts-of\", at \"stock\". The field \"stock\" is missing. stock: missing."
+rule: parts-of
+made_from:
+  entry: rule:parts-of
+  digest: sha256:bb2d1da6d39d3823ff4943afe09e8525d8a2b05e73eda167b87f63692d672426
+  test: sha256:9116d3a4e6c0ce5c087afc3170699f425a85e4ffe2450864949def357ee21ad9
+at: 2026-01-15T12:00:00Z
+input: { supplier: something else }
+expect: { state: failed }

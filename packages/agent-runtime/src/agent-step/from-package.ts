@@ -22,7 +22,6 @@ import {
   PACKAGE_LIMITS,
   PICTURE_KIND,
   type Rule,
-  skillOfFile,
   toolOf,
   useOf,
   whyNotInUse,
@@ -33,6 +32,7 @@ import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
 import { typesForFilesOf } from '@nexgile/agent-spec/places'
+import { filesBeside } from '@nexgile/agent-spec/skills'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
 import type { Decimal, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
@@ -47,7 +47,6 @@ import { askableAtStart, QUERY_INPUT } from './asked-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
-import type { StepSkillFile } from './skills.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
 import type { StepTemplate } from './write-step.ts'
@@ -117,7 +116,9 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const day = dayOf(new Date(startedAt), time.timeZone)
   const helpers = (agent.team?.helpers ?? []).map((helper) => ({ helper, ref: `agent:${nameOfHelper(helper)}` }))
   const names = toolNames([...agent.tools, ...helpers.map(({ ref }) => ref)])
-  const skills = (agent.skills ?? []).map((id) => ({ ...pkg.skills[id]!, files: filesOfSkill(pkg, id) }))
+  const skillOf = (id: string) => ({ ...pkg.skills[id]!, files: filesBeside(pkg.skillFiles, id) })
+  const always = agent.always_read ?? []
+  const skills = [...always.map((id) => ({ ...skillOf(id), isAlwaysRead: true as const })), ...(agent.skills ?? []).filter((id) => !always.includes(id)).map(skillOf)]
   const { knowledge, withheld } = knowledgeOf(pkg, agent.knows ?? [], day)
   const words = [agent.role, agent.instructions, ...skills.flatMap(({ body, files }) => [body, ...files.flatMap(({ path, content }) => (/\.md$/i.test(path) ? [content] : []))])].join('\n')
   const modelLabels = modelLabelsOf([{ model_labels: [...(input.modelLabels ?? [])] }, agent])
@@ -299,10 +300,6 @@ function canChange(pkg: AgentPackage, agentId: string): boolean {
 }
 
 /** Why this agent cannot run, or null. The check of the package finds the same before a release; the Runtime does not rely on it. */
-/** The files beside the text of a skill, by their paths below its folder. */
-const filesOfSkill = ({ skillFiles }: AgentPackage, name: string): StepSkillFile[] =>
-  Object.entries(skillFiles).flatMap(([id, content]) => { const { skill, path } = skillOfFile(id); return skill === name ? [{ path, content }] : [] }).sort((a, b) => (a.path < b.path ? -1 : 1))
-
 /** `above`: the agents of the team that ask this one, the first of them first. */
 export function agentProblem(pkg: AgentPackage, agentId: string, above: readonly string[] = []): string | null {
   const file = filePath('agents', agentId)
@@ -318,7 +315,7 @@ export function agentProblem(pkg: AgentPackage, agentId: string, above: readonly
     if (!has(pkg.reads, read)) return `${file}: the release has no read "${read}".`
     if (!('prompt' in pkg.reads[read]!.call)) return `${file}: the read "${read}" gives no prompt.`
   }
-  for (const id of agent.skills ?? []) if (!has(pkg.skills, id)) return `${file}: the release has no skill "${id}".`
+  for (const id of [...(agent.always_read ?? []), ...(agent.skills ?? [])]) if (!has(pkg.skills, id)) return `${file}: the release has no skill "${id}".`
   for (const { template } of agent.write_files?.templates ?? []) if (!has(pkg.templates, template)) return `${file}: the release has no template "${template}".`
   for (const ref of agent.tools) {
     const { kind, id } = toolOf(ref)

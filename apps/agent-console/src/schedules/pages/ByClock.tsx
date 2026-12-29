@@ -20,7 +20,7 @@ import { Said } from '../../ui/Voice.tsx'
 import { type Asked, askedOf, listQuery, NOTHING, type Open, pathTo, STATES } from '../asked.ts'
 import type { OneSchedule } from '../form.ts'
 import { dayTime } from '../clock.ts'
-import { nameOf } from '../words.ts'
+import { nameOf, wrongWords } from '../words.ts'
 import { History } from './History.tsx'
 import { soon, useAfter } from './use-soon.ts'
 import type { DoneWith } from './ScheduleButtons.tsx'
@@ -205,6 +205,7 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
             <>
               {data.schedule.state === 'gone' && <Notice kind="bad">{t(data.schedule.isOwn ? 'schedules.gone.own' : 'schedules.gone')}</Notice>}
               {data.schedule.state === 'stopped' && <Notice>{t('schedules.stopped')}</Notice>}
+              {data.schedule.wrong && <Notice kind="bad">{t('schedules.wrong.now', { why: wrongWords({ t }, data.schedule.wrong) })}</Notice>}
               <div className="mt-3 first:mt-0">
                 {data.mayChange && data.setting?.may !== 'locked' ? (
                   <Changeable

@@ -1,0 +1,3 @@
+# Names only. Where a system is, and with which account it is called, stands in the settings of the Runtime.
+connections:
+  desk: { kind: servicenow, title: The case desk, description: Opens a case for each payment that somebody does not know., access: itself }

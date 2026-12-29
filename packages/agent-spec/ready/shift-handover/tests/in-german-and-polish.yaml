@@ -1,0 +1,9 @@
+id: in-german-and-polish
+title: Notes in German and in Polish become one page in English
+workflow: handover
+input:
+  shiftId: s-1609
+  notes: [{ by: Linie 1, at: "10:00", text: Neue Rolle Folie eingelegt. }, { by: Linia 2, at: "11:30", text: Do jutra trzeba wymienić filtr. }]
+answers:
+  - { step: ask-read, by: "role:next-shift-lead", value: { read: "yes" }, after: 10m }
+expect: { result: handed-over }

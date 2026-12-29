@@ -440,9 +440,15 @@
     },
     {
       "name": "nobody follows a redirect with the key",
-      "faults": [{"at": "^POST", "status": 307, "headers": {"location": "${runtime}/elsewhere"}, "body": ""}],
+      "faults": [
+        {"at": "^POST /api", "status": 307, "headers": {"location": "/elsewhere"}, "body": ""},
+        {"at": "^GET /api", "status": 302, "headers": {"location": "/elsewhere"}, "body": ""},
+        {"at": "/elsewhere", "status": 200, "body": {"runId": "00000000-0000-7000-8000-000000000001", "state": "running", "isNew": true, "runs": [], "more": false}}
+      ],
       "steps": [
-        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "Refused", "status": {"$not": 200}}}
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "Refused", "status": 307, "code": "moved"}},
+        {"do": "runs", "with": {"most": 1}, "fails": {"kind": "Refused", "status": 302, "code": "moved"}},
+        {"world": "seen", "with": {"at": "/elsewhere"}, "gives": []}
       ]
     },
     {

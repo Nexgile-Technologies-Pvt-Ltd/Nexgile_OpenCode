@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Editor } from '@tiptap/core'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
-import { searchHighlightKey, searchHighlightPlugin } from '../../search/jump'
+import { searchHighlightKey, searchHighlightPlugin } from '../../search/jump-in-text'
 import { followPlace, PLACE_MARK_MS, PLACE_WAIT_MS, placeOfHash } from '../follow-place'
 
 const schema = specSchema('requirements')

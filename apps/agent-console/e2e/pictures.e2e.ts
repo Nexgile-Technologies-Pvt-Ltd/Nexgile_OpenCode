@@ -172,6 +172,7 @@ test('an administrator reads who makes the pictures, what one costs, and tests t
   await page.goto(`${bench.address}/areas/gouache/models`)
   const card = main(page).getByRole('region', { name: 'Role “picture”', exact: true })
   await expect(card).toContainText('One picture costs USD 0.05 at most. An agent can ask for 4 at once.')
+  await expect(card).toContainText('So far this was tried with a made-up service that follows the documents of the maker, and not with a real account.')
   await expect(card).toContainText('made-up-image-1')
   await card.getByRole('button', { name: 'Test' }).click()
   await expect(page.getByRole('status').first()).toContainText('The test is over: 1 of 1 is good.')

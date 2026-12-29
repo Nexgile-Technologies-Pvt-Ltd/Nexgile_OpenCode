@@ -65,7 +65,8 @@ change whose effect nobody can say without reading it, like the program of a ste
 
 ## What an agent does with it
 
-An agent has the skills that its file names. At first it knows only their names and descriptions. It has two tools for them:
+An agent has the skills that its file names. Of those in `skills` it knows only the names and descriptions at first, and opens a text when its task needs it. The
+text of those in `always_read` stands in its instructions ([always, or when it needs it](shared-texts.md#always-or-when-it-needs-it)), with a list of their files. It has two tools:
 
 | Tool | What the model gets |
 | --- | --- |
@@ -121,12 +122,16 @@ A project takes a skill with all its files (menu beside the name of the project,
 person takes it. Files that somebody changed in the project stay when the newer version did not change the same ones. Where both did, Studio asks. A release holds a copy, so nothing
 that is changed later changes it.
 
+Whoever takes one says for each agent whether it reads it always, when it needs it, or not at all.
+
 The page of a skill says who answers for it, which projects have it and in which version, and compares any two of its versions. A project with an older version has a button beside its name
 there that takes the newer one. **Share with…** says who answers for the skill, and whether all projects may take it or only those that you choose. In a project that has it already it stays,
 also when the skill is deleted.
 
 In an organisation with [units](units.md) a skill belongs to one of them or to the whole organisation. Whoever makes one says to which, **Move** on its page puts it into another, and only projects
 of its unit and of units below it can take it. **Share with…** offers no others.
+
+**Share with…** also proposes a skill [for new projects](shared-texts.md#for-new-projects).
 
 ## Limits
 

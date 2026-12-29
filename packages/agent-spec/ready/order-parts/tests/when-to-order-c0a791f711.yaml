@@ -1,0 +1,17 @@
+id: when-to-order-c0a791f711
+title: "when-to-order: left 15, per_day 0, smallest 15, price 15.00, days 15, delay 15"
+description: "per_day: exactly 0."
+rule: when-to-order
+made_from:
+  entry: rule:when-to-order
+  digest: sha256:be8ab1d4565e0d30c40f0d736355958fe298344454b0190bbf388d39225706d2
+  test: sha256:3bfff102fc513832d4380749d5b8d70a9e987cef0abbf4e904bf88571acce1aa
+at: 2026-01-15T12:00:00Z
+input: { left: 15, per_day: 0, smallest: 15, price: "15.00", days: 15, delay: 15 }
+expect:
+  state: done
+  output:
+    - ${output.order} == false
+    - ${output.too_late} == false
+    - ${output.pieces} == 15
+    - ${output.costs} == 225.00

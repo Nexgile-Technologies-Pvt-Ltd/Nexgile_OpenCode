@@ -3,10 +3,10 @@ import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { visible } from '../../ui/outside.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { type Setting, settingName } from '../words.ts'
 import { Value } from './Differences.tsx'
+import { OfValue } from './Refused.tsx'
 import { ChangeSetting, GoBack, type SettingButtonProps, waitsId } from './SettingButtons.tsx'
 
 type Shared = Omit<SettingButtonProps, 'setting'> & { mayChange: boolean }
@@ -63,7 +63,7 @@ function One({ setting, mayChange, ...rest }: Shared & { setting: Setting }) {
               <ul lang="en" className="list-disc ps-5">
                 {problem.fields.map(({ field, message }, index) => (
                   <li key={index} className="wrap-anywhere">
-                    {field && <code className="font-mono text-mono-ui">{visible(field)}</code>} {visible(message)}
+                    <OfValue field={field} message={message} />
                   </li>
                 ))}
               </ul>

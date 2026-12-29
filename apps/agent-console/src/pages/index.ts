@@ -27,10 +27,16 @@ export interface ConsolePageProps {
   rest: readonly string[]
 }
 
+/** What people do every day, what the agents know, and what an administrator sets up seldom. */
+export const PAGE_GROUPS = ['work', 'knowledge', 'setUp'] as const
+export type PageGroup = (typeof PAGE_GROUPS)[number]
+
 export interface ConsolePage {
   /** In the address: `areas/finance/<path>`. Emails and other pages point to it, so it stays. */
   path: string
   title: TextKey
+  /** Under which heading it stands in the navigation. The pages of a group stand together in `PAGES`, in the order of the groups. */
+  group: PageGroup
   /** Who sees it in the navigation: whoever may call this route. */
   needs: RouteId
   /** And only when there is something on it for them. The page opens all the same by its address. */
@@ -46,31 +52,31 @@ export interface ConsolePage {
 }
 
 export const PAGES: readonly ConsolePage[] = [
-  { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.harm', 'content.kind', 'content.limit', 'content.notPossible', 'content.organization', 'content.packages', 'content.readable', 'part')).Overview },
-  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'content.kind', 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.question', 'inbox.sentences', 'inbox.sight', 'inbox.together', 'inbox.unknown', 'inside', 'runs.story', 'sentences')).Inbox },
-  { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'inside', 'runs.proof', 'runs.story')).Runs },
-  { path: 'quality', title: 'quality.title', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'caseTests', 'changes', 'content.harm', 'quality', 'setting')).Quality },
-  { path: 'agents', title: 'agents.title', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.door', 'agents.limit', 'agents.release', 'agents.tool', 'content.kind')).Agents },
-  { path: 'releases', title: 'agents.releases', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.door', 'agents.install', 'agents.limit', 'agents.release', 'agents.tool', 'content.kind', 'inbox.list')).Releases },
-  { path: 'cost', title: 'agents.cost', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'agents.cost', 'budgets', 'changes', 'content.kind', 'setting', 'starts.refused', 'usage')).Cost },
-  { path: 'problems', title: 'problems.title', needs: 'troubles.list', load: async () => (await withLateTexts(import('./Problems.tsx'), 'access', 'content.kind', 'problems.about', 'problems.together')).Problems },
-  { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await withLateTexts(import('./Starts.tsx'), 'addresses', 'sending', 'starts.app', 'starts.form', 'starts.refused')).Starts },
-  { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await withLateTexts(import('./Tools.tsx'), 'access', 'tools')).Tools },
-  { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await withLateTexts(import('./Sources.tsx'), 'access', 'sources')).Sources },
-  { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['a2a', 'connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'a2a', 'changes', 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.ask', 'content.kind', 'documents', 'keys', 'mcp', 'setting')).Connections },
-  { path: 'knowledge-bases', title: 'bases.title', needs: 'knowledge_bases.list', sees: 'bases', feature: 'knowledge', load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'), 'bases', 'inside', 'sending', 'starts.form')).KnowledgeBases },
-  { path: 'files', title: 'areaFiles.title', needs: 'files.space', feature: 'files', load: async () => (await withLateTexts(import('./Files.tsx'), 'areaFiles', 'content.change', 'content.kind')).Files },
-  { path: 'pages', title: 'documents.title', needs: 'pages.list', load: async () => (await withLateTexts(import('./Documents.tsx'), 'documents')).Documents },
-  { path: 'conversations', title: 'chat.title', needs: 'conversations.agents', feature: 'chat', isByLink: true, load: async () => (await withLateTexts(import('./Conversation.tsx'), 'chat', 'sending', 'sentences', 'starts.form')).Conversation },
-  { path: 'memory', title: 'memory.title', needs: 'memory.list', forAll: 'memory', load: async () => (await withLateTexts(import('./Memory.tsx'), 'changes', 'documents', 'keeps', 'memories', 'memory', 'memoryService', 'sending', 'setting', 'starts.form')).Memory },
-  { path: 'models', title: 'models.title', needs: 'models.list', feature: 'models', load: async () => (await import('./Models.tsx')).Models },
-  { path: 'channels', title: 'channels.title', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'access', 'changes', 'channels', 'connect', 'inbox.list', 'keys', 'setting')).Channels },
-  { path: 'alerts', title: 'alerts.title', needs: 'alerts.list', sees: 'alerts', feature: 'alerts', load: async () => (await withLateTexts(import('./Alerts.tsx'), 'alerts', 'budgets', 'changes', 'setting')).Alerts },
-  { path: 'programs', title: 'programs.title', needs: 'webhooks.list', feature: 'programs', load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'keys', 'programs')).Programs },
-  { path: 'outside', title: 'outside.title', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.domain', 'outside.domains', 'outside.kinds')).Outside },
-  { path: 'sealed-box', title: 'box.title', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },
-  { path: 'changes', title: 'changes.title', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'setting')).Changes },
-  { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'traces')).Access },
+  { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.harm', 'content.kind', 'content.limit', 'content.notPossible', 'content.organization', 'content.packages', 'content.readable', 'part')).Overview },
+  { path: 'inbox', title: 'inbox.title', group: 'work', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'content.kind', 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.outside', 'inbox.question', 'inbox.sentences', 'inbox.sight', 'inbox.together', 'inbox.unknown', 'inside', 'runs.story', 'sentences')).Inbox },
+  { path: 'runs', title: 'runs.title', group: 'work', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'inside', 'runs.proof', 'runs.story')).Runs },
+  { path: 'quality', title: 'quality.title', group: 'work', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'caseTests', 'changes', 'content.harm', 'quality', 'setting')).Quality },
+  { path: 'agents', title: 'agents.title', group: 'work', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.door', 'agents.limit', 'agents.release', 'agents.tool', 'content.kind')).Agents },
+  { path: 'releases', title: 'agents.releases', group: 'work', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.door', 'agents.install', 'agents.limit', 'agents.release', 'agents.tool', 'content.kind', 'inbox.list')).Releases },
+  { path: 'cost', title: 'agents.cost', group: 'work', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'agents.cost', 'budgets', 'changes', 'content.kind', 'setting', 'usage')).Cost },
+  { path: 'problems', title: 'problems.title', group: 'work', needs: 'troubles.list', load: async () => (await withLateTexts(import('./Problems.tsx'), 'access', 'content.kind', 'problems.about', 'problems.together', 'runs.again')).Problems },
+  { path: 'starts', title: 'starts.title', group: 'work', needs: 'starts.list', sees: 'starts', load: async () => (await withLateTexts(import('./Starts.tsx'), 'addresses', 'sending', 'starts.app', 'starts.form', 'starts.refused')).Starts },
+  { path: 'tools', title: 'tools.title', group: 'work', needs: 'tools.list_changes', load: async () => (await withLateTexts(import('./Tools.tsx'), 'access', 'tools')).Tools },
+  { path: 'sources', title: 'sources.title', group: 'work', needs: 'sources.list_changes', load: async () => (await withLateTexts(import('./Sources.tsx'), 'access', 'sources', 'wrong')).Sources },
+  { path: 'conversations', title: 'chat.title', group: 'work', needs: 'conversations.agents', feature: 'chat', isByLink: true, load: async () => (await withLateTexts(import('./Conversation.tsx'), 'chat', 'sending', 'sentences', 'starts.form', 'wrong')).Conversation },
+  { path: 'knowledge-bases', title: 'bases.title', group: 'knowledge', needs: 'knowledge_bases.list', sees: 'bases', feature: 'knowledge', load: async () => (await withLateTexts(import('./KnowledgeBases.tsx'), 'bases', 'inside', 'sending', 'starts.form')).KnowledgeBases },
+  { path: 'files', title: 'areaFiles.title', group: 'knowledge', needs: 'files.space', feature: 'files', load: async () => (await withLateTexts(import('./Files.tsx'), 'areaFiles', 'content.change', 'content.kind')).Files },
+  { path: 'pages', title: 'documents.title', group: 'knowledge', needs: 'pages.list', load: async () => (await withLateTexts(import('./Documents.tsx'), 'documents')).Documents },
+  { path: 'memory', title: 'memory.title', group: 'knowledge', needs: 'memory.list', forAll: 'memory', load: async () => (await withLateTexts(import('./Memory.tsx'), 'changes', 'documents', 'keeps', 'memories', 'memory', 'memoryService', 'sending', 'setting', 'starts.form')).Memory },
+  { path: 'connections', title: 'connections.title', group: 'setUp', needs: 'connections.list', feature: ['a2a', 'connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'a2a', 'changes', 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.ask', 'content.kind', 'documents', 'keys', 'mcp', 'setting')).Connections },
+  { path: 'models', title: 'models.title', group: 'setUp', needs: 'models.list', feature: 'models', load: async () => (await import('./Models.tsx')).Models },
+  { path: 'channels', title: 'channels.title', group: 'setUp', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'access', 'changes', 'channels', 'connect', 'inbox.list', 'keys', 'setting')).Channels },
+  { path: 'alerts', title: 'alerts.title', group: 'setUp', needs: 'alerts.list', sees: 'alerts', feature: 'alerts', load: async () => (await withLateTexts(import('./Alerts.tsx'), 'alerts', 'budgets', 'changes', 'setting')).Alerts },
+  { path: 'programs', title: 'programs.title', group: 'setUp', needs: 'webhooks.list', feature: 'programs', load: async () => (await withLateTexts(import('./Programs.tsx'), 'box', 'keys', 'programs')).Programs },
+  { path: 'outside', title: 'outside.title', group: 'setUp', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.domain', 'outside.domains', 'outside.kinds')).Outside },
+  { path: 'sealed-box', title: 'box.title', group: 'setUp', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },
+  { path: 'changes', title: 'changes.title', group: 'setUp', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'setting')).Changes },
+  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'traces')).Access },
 ]
 
 /** What the Console shows. What somebody may do, the Runtime decides with each request. */

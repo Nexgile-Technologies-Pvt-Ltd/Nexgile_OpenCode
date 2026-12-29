@@ -1,15 +1,16 @@
 /**
  * Which fields the records of the company have in its systems, for whoever builds an agent in Studio (CNX-8, docs/agents/connect-studio.md). Studio
- * has no way to a system of a customer, so it orders two things here: the kinds of records, and the fields of one of them.
+ * has no way to a system of a customer, so it orders three things here: the kinds of records, the fields of one of them, and what the company has set
+ * up there that an input names, such as its projects and the states of one (CNX-7).
  *
  * Only a ready connection of an area for tests that signs in by itself is asked: what a person may see is nobody else's to know. It needs no
- * `test: true`, because no record is read and nothing is written: the names, the kinds, the lengths and the choices of the fields leave this
- * network, and nothing else. Whether they may is what `fields` in `studio.orders` decides.
+ * `test: true`, because no record is read and nothing is written: the names, the kinds, the lengths and the choices of the fields and the names of
+ * what is set up there leave this network, and nothing else. Whether they may is what `fields` in `studio.orders` decides.
  */
 import { APPS } from '@nexgile/agent-connectors/all'
 import { type Connectors, systemWithFields } from '@nexgile/agent-runtime/connectors'
 import { OrderFailed, OrderLeft, type OrderRunner } from '@nexgile/agent-runtime/studio-link'
-import { type CompanyField, type CompanyFields, type CompanyKinds, FIELDS_LIMITS as L, STUDIO_LINK_LIMITS, type SystemWithFields } from '@nexgile/agent-spec/studio-link'
+import { type CompanyChoices, type CompanyField, type CompanyFields, type CompanyKinds, FIELDS_LIMITS as L, STUDIO_LINK_LIMITS, type SystemWithFields } from '@nexgile/agent-spec/studio-link'
 import type { ConnectionsNow } from './connectors-part.ts'
 import type { Log } from './log.ts'
 import type { Settings } from './settings.ts'
@@ -18,13 +19,13 @@ export interface StudioFieldsOptions {
   settings: Pick<Settings, 'areas'>
   /** With those that an administrator has saved on a page. */
   now: Pick<ConnectionsNow, 'of'>
-  connectors: Pick<Connectors, 'kindsOf' | 'fieldsOf'>
+  connectors: Pick<Connectors, 'kindsOf' | 'fieldsOf' | 'choicesOf'>
   log: Log
 }
 
-/** The ready connections of an area for tests that can say which fields the company has. */
+/** The ready connections of an area for tests that can say which fields the company has, or what there is to choose from. */
 export const systemsForStudio = (now: Pick<ConnectionsNow, 'of'>, area: Pick<Settings['areas'][number], 'id' | 'forTests'>): SystemWithFields[] =>
-  area.forTests ? now.of(area.id).all.flatMap(({ name, kind, settings }) => { const app = kind === 'app' ? systemWithFields(settings) : null; return app === null ? [] : [{ connection: name, app }] }) : []
+  area.forTests ? now.of(area.id).all.flatMap(({ name, kind, settings }) => { const known = kind === 'app' ? systemWithFields(settings) : null; return known === null ? [] : [{ connection: name, ...known }] }) : []
 
 export function createStudioFields({ settings, now, connectors, log }: StudioFieldsOptions): OrderRunner<'fields'> {
   return async ({ order: { id, area, connection, work }, stopped, closing, leaving }) => {
@@ -36,7 +37,9 @@ export function createStudioFields({ settings, now, connectors, log }: StudioFie
         : row.kind !== 'app' ? `The connection "${connection}" of the area "${area}" is no ready connection, so nobody can say which fields its system has.`
         : `Nobody can say which fields the connection "${connection}" of the area "${area}" has: each person signs in for themselves, or its records have the same fields in every company.`)
     }
-    const asked = work.do === 'kinds' ? connectors.kindsOf(area, connection, null, over) : connectors.fieldsOf(area, connection, null, work.kind, over)
+    const asked = work.do === 'kinds' ? connectors.kindsOf(area, connection, null, over)
+      : work.do === 'choices' ? connectors.choicesOf(area, connection, null, work, over)
+      : connectors.fieldsOf(area, connection, null, work.kind, over)
     const answer = await asked.catch((error: unknown) => {
       if (over.aborted) throw new OrderLeft('The question about the fields was stopped, or this program ends.')
       throw error
@@ -45,12 +48,13 @@ export function createStudioFields({ settings, now, connectors, log }: StudioFie
     if (over.aborted) throw new OrderLeft('The question about the fields was stopped, or this program ends.')
     if (!answer.ok) throw new OrderFailed('could_not_run', upTo(answer.message, STUDIO_LINK_LIMITS.messageChars))
     const system = APPS[known.app]!.name
-    const found = 'fields' in answer.found ? fieldsFor(system, answer.found) : kindsFor(system, answer.found)
-    log.info('studio_fields', { order: id, area, connection, work: work.do, ...('kinds' in found ? { kinds: found.kinds.length + found.more } : { fields: found.fields.length + found.more }) })
+    const found = work.do === 'choices' ? choicesFor(system, work, answer.found as Choices) : 'fields' in answer.found ? fieldsFor(system, answer.found) : kindsFor(system, answer.found as Kinds)
+    log.info('studio_fields', { order: id, area, connection, work: work.do, ...('kinds' in found ? { kinds: found.kinds.length + found.more } : 'choices' in found ? { of: found.of, choices: found.choices.length + found.more } : { fields: found.fields.length + found.more }) })
     return found
   }
 }
 type Kinds = Extract<Awaited<ReturnType<Connectors['kindsOf']>>, { ok: true }>['found']
+type Choices = Extract<Awaited<ReturnType<Connectors['choicesOf']>>, { ok: true }>['found']
 type Kind = Extract<Awaited<ReturnType<Connectors['fieldsOf']>>, { ok: true }>['found']
 
 const upTo = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
@@ -82,4 +86,11 @@ export function fieldsFor(system: string, { kind, title, fields: all }: Kind): C
     }
   })
   return { system, kind, title: named(title, kind), fields, more: possible.length - fields.length }
+}
+
+export function choicesFor(system: string, { of, within }: Pick<CompanyChoices, 'of' | 'within'>, all: Choices): CompanyChoices {
+  // a package cannot hold a longer one, and a cut one names something else
+  const choices = all.filter(({ value }) => value !== '' && value.length <= L.value)
+    .map(({ value, title, about }) => ({ value, title: named(title, upTo(value, L.name)), ...(about !== undefined && about.trim() !== '' && { about: upTo(about.replaceAll(/\s+/gu, ' ').trim(), L.about) }) }))
+  return { system, of, within, choices: choices.slice(0, L.listed), more: Math.max(0, choices.length - L.listed) }
 }

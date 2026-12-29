@@ -1,0 +1,12 @@
+id: invented
+title: The first text invents something, and the second one is right
+workflow: product-text
+input:
+  textId: t-2
+  product: Cup Morgen
+  for: Everybody
+  language: English
+  facts: [{ name: Holds, value: "300 ml" }, { name: Material, value: stoneware }, { name: Dishwasher, value: "yes" }]
+answers:
+  - { step: ask-second, by: "role:shop-team", value: { decision: "yes" }, after: 3h }
+expect: { result: ready, output: ["not ${output.right_at_once}", "contains(${output.wrong}, 'Portugal')"] }

@@ -10,6 +10,7 @@ import { countsWords, driftFilterOf, linkedCheckOf, pullRequestLabel, reasonWord
 import { daysOf, NobodyAnswers } from '../NobodyAnswers'
 import { driftSuggestionsPath } from '../../paths'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 
 const NOW = Date.parse('2026-12-03T12:00:00.000Z')
 const SHA = '0123456789abcdef0123456789abcdef01234567'
@@ -48,7 +49,7 @@ const SETTINGS: DriftSettings = {
 }
 
 function props(overrides: Partial<DriftSettingsViewProps> = {}): DriftSettingsViewProps {
-  return { settings: SETTINGS, checks: [check()], hasMore: false, canManage: true, now: NOW, onChange: () => undefined, onRetry: () => undefined, onMore: () => undefined, reviewHref: (id, to) => driftSuggestionsPath('acme-dev', 'NEX', id, to), ...overrides }
+  return { projectId: 'p', settings: SETTINGS, checks: [check()], hasMore: false, canManage: true, now: NOW, onChange: () => undefined, onRetry: () => undefined, onMore: () => undefined, reviewHref: (id, to) => driftSuggestionsPath('acme-dev', 'NEX', id, to), ...overrides }
 }
 
 describe('when nobody answers (DFT-5)', () => {
@@ -398,5 +399,18 @@ describe('the Drift checks tab', () => {
     expect(html).toMatch(/aria-checked="true"[^>]*data-drift-setting="comment"/)
     expect(html).toMatch(/aria-checked="true"[^>]*data-drift-setting="forkPullRequests"/)
     expect(html).toMatch(/checked=""[^>]*data-drift-conclusion-option="failure"|data-drift-conclusion-option="failure"[^>]*checked=""/)
+  })
+})
+
+describe('the AI provider refuses', () => {
+  test('of several checks that could not run the newest one says why to an owner, once', async () => {
+    const failed = (reason: string) => check({ status: 'stale', conclusion: null, reason, createdAt: minutesAgo(3), completedAt: minutesAgo(2) })
+    const shown = (checks: DriftCheck[]) => renderRefused(<DriftSettingsView {...props({ projectId: REFUSED_PROJECT, checks })} />)
+    const [first, second] = [failed('could_not_run:turn_failed'), failed('could_not_run:turn_failed')]
+    const html = await shown([failed('could_not_run:timeout'), first, second])
+    expect(refusals(html)).toBe(1)
+    expect(html.indexOf('data-connection-trouble')).toBeGreaterThan(html.indexOf(`data-drift-check="${first.id}"`))
+    expect(html.indexOf('data-connection-trouble')).toBeLessThan(html.indexOf(`data-drift-check="${second.id}"`))
+    expect(refusals(await shown([failed('could_not_run:timeout'), check()]))).toBe(0)
   })
 })

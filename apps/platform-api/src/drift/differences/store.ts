@@ -177,12 +177,15 @@ export interface PlaceRow {
   byName: string | null
   changedAt: Date | null
   goneAt: Date | null
+  /** The commit that gave its lines of code the words of now (who-changed.ts); null, or absent for a place that is being written: not known. */
+  change?: { commit: string; author: string | null; words: string | null; at: string | null } | null
 }
 
 const PLACE_COLUMNS = (tx: OrgTx) => tx.fragment`
   x.difference_id as "differenceId", x.position, x.kind, x.document_id as "documentId", (select t.spec_id from spec_documents t where t.org_id = x.org_id and t.id = x.document_id) as "specId",
   x.anchor, x.anchor_text as "anchorText", x.repository_id as "repositoryId", x.commit_sha as commit, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.names, x.shapes, x.says, x.value,
-  x.since, x.by_user_id as "byUserId", x.by_name as "byName", x.changed_at as "changedAt", x.gone_at as "goneAt"`
+  x.since, x.by_user_id as "byUserId", x.by_name as "byName", x.changed_at as "changedAt", x.gone_at as "goneAt",
+  case when x.change_commit is not null and x.change_for = md5(x.says) then json_build_object('commit', x.change_commit, 'author', x.change_author, 'words', x.change_words, 'at', x.change_at) end as change`
 
 /** The places of these differences, in their order. */
 export async function placesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, PlaceRow[]>> {
@@ -367,11 +370,12 @@ export async function waitingOf(tx: OrgTx, projectId: string, ids: readonly stri
 }
 
 /** How many differences wait, were decided and are gone, and how many wait in each document. */
-export async function countDifferences(tx: OrgTx, projectId: string, me: readonly string[]): Promise<{ mine: number; waiting: number; decided: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }> {
-  const [row] = await tx.named('drift.differences.counts')<{ mine: number; waiting: number; decided: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }>`
+export async function countDifferences(tx: OrgTx, projectId: string, me: readonly string[]): Promise<{ mine: number; waiting: number; decided: number; codeWrong: number; textWrong: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }> {
+  const [row] = await tx.named('drift.differences.counts')<{ mine: number; waiting: number; decided: number; codeWrong: number; textWrong: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }>`
     with n as materialized (
       select d.id, d.state, ${waitsForSql(tx, me)} as mine, ${waitsSql(tx, projectId)} as waits from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and not d.before_merge)
     select (count(*) filter (where n.waits and n.mine))::int as mine, (count(*) filter (where n.waits))::int as waiting, (count(*) filter (where n.state in ('code_wrong', 'text_wrong', 'not_a_difference')))::int as decided,
+      (count(*) filter (where n.state = 'code_wrong'))::int as "codeWrong", (count(*) filter (where n.state = 'text_wrong'))::int as "textWrong",
       (count(*) filter (where n.state = 'gone'))::int as gone,
       (select coalesce(jsonb_agg(jsonb_build_object('documentId', b.document_id, 'waiting', b.waiting) order by b.waiting desc, b.document_id), '[]')
        from (select x.document_id, count(distinct x.difference_id)::int as waiting from n w join drift_difference_places x on x.org_id = ${tx.orgId} and x.difference_id = w.id

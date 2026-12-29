@@ -1,0 +1,13 @@
+id: who-answers-54b073c8c1
+title: "who-answers: found yes, own_case false, places 10"
+description: No row fits, so the output for all other cases is given.
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:89e5a8d9bfc59dd67be38fba405c30f123dc5e464c4051338aacc57e7625d247
+  test: sha256:97f4b98d0992038ce00117938fbffe25f410d3baf22018e0442904d74eb0c5be
+at: 2026-01-15T12:00:00Z
+input: { found: "yes", own_case: false, places: 10 }
+expect:
+  state: done
+  output: ["${output.way} == 'at-once'", "${output.why} == 'It stands in our texts.'"]

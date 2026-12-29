@@ -22,14 +22,14 @@ const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.$
 /** What a lock of the whole project refuses, as docs/agents/project-locks.md says it. */
 const REFUSED = idsOf(`
   projects.update projects.delete versions.save versions.restore store.take texts.take tests.make caseTests.take improve.take map.settings map.decide map.approve map.drafts
-  pipeline.send judges.use assistant.start assistant.send assistant.accept releases.ask releases.approve releases.sign releases.allow`)
+  pipeline.send judges.use assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
 /** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, sending one to the trial Runtime, and who sees the project. */
 const GOES_ON = idsOf(`
   projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare versions.download notes.people
   access.get access.open access.find access.add access.change access.remove units.placeProject locks.list locks.lock locks.unlock locks.ask
   store.origin texts.ofProject git.get git.connect git.look git.decide git.disconnect
   map.list map.reviewers map.get map.history map.source map.compare map.serviceFile map.checks documents.read
-  tables.asked tables.places tables.ask tables.work tables.stop systems.places systems.ask systems.work systems.stop
+  answers.ofChat answers.mark answers.unmark answers.notRight answers.done examples.list tables.asked tables.places tables.ask tables.work tables.stop systems.places systems.ask systems.work systems.stop
   assistant.get assistant.addDocument assistant.removeDocument assistant.chat assistant.events assistant.stop assistant.delete assistant.draft assistant.refuse
   tests.get tests.files tests.cases tests.createSet tests.updateSet tests.deleteSet tests.lookPast tests.keepPast tests.decide tests.lock
   caseTests.list caseTests.get caseTests.decline testReports.list testReports.get testReports.file rounds.list rounds.get rounds.talk rounds.start rounds.stop rounds.judge

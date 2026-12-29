@@ -92,7 +92,7 @@ export function checkNames(known: Known, add: Add): void {
         file(from, [list, index], OF_TOOL[kind], name, `${kind}:`)
       })
     }
-    agent.skills?.forEach((name, index) => file(from, ['skills', index], 'skills', name))
+    for (const list of ['skills', 'always_read'] as const) agent[list]?.forEach((name, index) => file(from, [list, index], 'skills', name))
     agent.prompts?.forEach(({ read }, index) => file(from, ['prompts', index, 'read'], 'reads', read))
     agent.write_files?.templates?.forEach(({ template }, index) => file(from, ['write_files', 'templates', index, 'template'], 'templates', template))
     agent.team?.helpers.forEach(({ agent: helper, package: other, hands_over }, index) => {
@@ -118,6 +118,7 @@ export function checkNames(known: Known, add: Add): void {
       if (used) file(from, [...path, used.field], used.part, used.id)
       if (step.kind === 'agent' && step.sources?.model !== undefined) inside(from, [...path, 'sources', 'model'], 'models', step.sources.model)
       if (step.kind === 'classify' || step.kind === 'rank') inside(from, [...path, 'model'], 'models', step.model)
+      if (step.kind === 'plan' && step.worker?.model !== undefined) inside(from, [...path, 'worker', 'model'], 'models', step.worker.model)
       if (step.kind === 'improve') {
         if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
         else step.score.judges.forEach((name, index) => file(from, [...path, 'score', 'judges', index], 'judges', name))
@@ -199,7 +200,7 @@ export function checkNames(known: Known, add: Add): void {
     test.expect.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['expect', 'kept', index, 'workflow'], 'workflows', workflow) })
     if (test.action !== undefined) file(from, ['action'], 'actions', test.action)
     saidInTest(test).forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => file(from, ['talk', index, 'answer', 'sources', at], 'reads', source.slice('read:'.length), 'read:')))
-    const { systems, actions, output, kept, judge, judges, result, state } = test.expect
+    const { systems, actions, output, kept, judge, judges, result, state, alike } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
     actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))
     // a system of another package that this test is given: nobody here can say which ones that has
@@ -228,7 +229,7 @@ export function checkNames(known: Known, add: Add): void {
     // a program among the judges says the same every time
     const isModel = judge !== undefined || judges?.every(({ check, judge: name }) => check === undefined && pkg.judges[name ?? '']?.check === undefined)
     const isRead = saidInTest(test).some(({ answer }) => answer?.has || answer?.has_not || answer?.sources)
-    if (isModel && !isRead && !systems && !actions && !output && !kept && result === undefined && state === undefined) {
+    if (isModel && !isRead && !systems && !actions && !output && !kept && !alike && result === undefined && state === undefined) {
       add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
     }
   }
@@ -292,7 +293,8 @@ function asksOthers(pkg: Known['pkg'], test: PackageTest): boolean {
 export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string; field: string } | null {
   switch (step.kind) {
     case 'agent':
-    case 'improve': return { part: 'agents', id: step.agent, field: 'agent' }
+    case 'improve':
+    case 'plan': return { part: 'agents', id: step.agent, field: 'agent' }
     case 'read': return { part: 'reads', id: step.read, field: 'read' }
     case 'rule': return { part: 'rules', id: step.rule, field: 'rule' }
     case 'action': return { part: 'actions', id: step.action, field: 'action' }
@@ -312,6 +314,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('search' in call) return ['documents', 'knowledge', 'sharepoint', 'web']
   if ('page' in call || 'browse' in call) return ['web']
   if ('facts' in call) return ['documents']
+  if ('ask_facts' in call) return ['knowledge']
   if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
   if ('query' in call || 'question' in call) return ['sql']
@@ -329,6 +332,6 @@ const CALL_OF: Record<ConnectionKind, string> = {
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
   app: '"action" and "version"',
-  knowledge: '"search"',
+  knowledge: '"search" or "ask_facts"',
   web: '"search", "page" or "browse"',
 }

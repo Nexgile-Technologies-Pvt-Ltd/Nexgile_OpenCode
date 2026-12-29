@@ -10,7 +10,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { filesOf } from './support/code.ts'
 import { makeProject } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio, setGaps } from './support/studio.ts'
 import { approvers, cells, checked, editor, ROWS, tablesPath, tableWith } from './support/tables.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -110,4 +110,40 @@ test('what is no DMN file, or a dangerous one, is refused with a sentence, and a
   await page.screenshot({ path: test.info().outputPath('dmn-phone.png') })
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-open-dmn]')).toBeFocused()
+})
+
+test('with the switch, each hit policy of the standard opens as this way, and goes into a file with its words', async ({ page, org }) => {
+  await setGaps(page.request, org, 'flw', true)
+  try {
+    const project = await makeProject(page.request, org, 'Shop', [])
+    const values = '<outputValues><text>"high","low"</text></outputValues>'
+    const file = (name: string, attributes: string, output: string, rows: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" name="Shop" namespace="urn:shop"><decision id="d1" name="${name}"><decisionTable ${attributes}>
+  <input label="Days"><inputExpression typeRef="number"><text>days</text></inputExpression></input><output label="Answer" name="answer" ${output}</output>${rows}
+</decisionTable></decision></definitions>`
+    const row = (when: string, then: string) => `<rule><inputEntry><text>${when}</text></inputEntry><outputEntry><text>${then}</text></outputEntry></rule>`
+    for (const [title, attributes, output, rows, fits, says] of [
+      ['Points', 'hitPolicy="COLLECT" aggregation="SUM"', 'typeRef="number">', row('&gt;= 3', '10') + row('&gt;= 10', '30'), 'sum', '40'],
+      ['Risk', 'hitPolicy="PRIORITY"', `typeRef="string">${values}`, row('&gt;= 3', '"low"') + row('&gt;= 10', '"high"'), 'priority', 'high'],
+      ['Reasons', 'hitPolicy="RULE ORDER"', 'typeRef="string">', row('&gt;= 3', '"late"') + row('&gt;= 10', '"very late"'), 'list_by_row', 'late; very late'],
+    ] as const) {
+      await page.goto(tablesPath(org, project))
+      await page.locator('[data-open-dmn]').click()
+      await give(page, file(title, attributes, output, rows))
+      await expect(dialog(page)).toContainText(en('studio.tables.dmn.whole'))
+      await dialog(page).locator('[data-dmn-table] button').click()
+      await checked(page)
+      await expect(page.locator('[data-table-fits]')).toHaveValue(fits)
+      await page.locator('[data-value-field="days"]').fill('12')
+      await expect(page.locator('[data-try-decided], [data-try-together]'), title).toContainText(says)
+      const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('[data-table-tool="save-dmn"]').click()])
+      const text = await readFile((await saved.path())!, 'utf8')
+      for (const attribute of attributes.split(/ (?=aggregation)/)) expect(text).toContain(attribute)
+      // nothing is saved here: the page asks before it is left
+      await page.locator('[data-save-table]').click()
+      await expect(page.locator('[data-table-saved]')).toBeVisible()
+    }
+  } finally {
+    await setGaps(page.request, org, 'flw', false)
+  }
 })

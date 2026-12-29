@@ -1,0 +1,8 @@
+id: price-is-no-delay
+title: The agent alone knows that a new price is no delay
+agent: news-reader
+input:
+  supplier: Rubber Works
+  message: From January on SEAL-4 costs 1.35 euros.
+  parts: [SEAL-4, SEAL-6]
+expect: { output: ["${output.part} == 'none'", "${output.more_days} == 0"] }

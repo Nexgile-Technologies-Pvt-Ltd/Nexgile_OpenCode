@@ -17,6 +17,7 @@ describe('the common list', () => {
     app: 'trello', service: 'trello', secret: trelloToken('eddie'), account: 'Eddie Editor', fields, searchKnowsMs: MINUTE,
     readsOnly: async (apps) => (await apps.do('trello', 'member', { person: 'victor', board: 'Website', role: 'observer' }), trelloToken('victor')),
     find: (words) => ['find-cards', { words }],
+    oneMore: (name) => ['card', { name, board: 'Office move', list: 'Before' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-card', { board: 'Website', list: 'To do', title }],
     number: 'card', writesDown: true,

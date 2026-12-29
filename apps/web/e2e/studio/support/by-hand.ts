@@ -66,9 +66,29 @@ export class ByHand {
     const isFirst = ({ name }: FormField) => Number(file.startsWith('workflows/') && name === 'input')
     for (const field of fields.sort((a, b) => isFirst(b) - isFirst(a))) {
       if (field.value === undefined) continue
+      // With the library, both lists of texts are one row (LIB-3)
+      if (file.startsWith('agents/') && path.length === 0 && (field.name === 'skills' || field.name === 'always_read') && await panel.locator('[data-texts-known]').count() > 0) {
+        await this.knows(panel, field.name, field.value as string[])
+        continue
+      }
+      // Which flow a step starts is asked for in one place, together with the project that has it (FLW-5)
+      const other = panel.locator('[data-other-flow="own"]')
+      if (file.startsWith('workflows/') && field.name === 'workflow' && await other.count() > 0) {
+        await other.getByRole('combobox').last().selectOption(String(field.value))
+        continue
+      }
       const mark = (file.startsWith('agents/') && path.length === 0) || (file.startsWith('workflows/') && field.name === 'sources' && this.valueAt(file, [...path, 'kind']) === 'agent') ? SWITCHES[String(field.name)] : undefined
       if (mark === undefined) await this.set(panel, panel, field, path.length)
       else await this.turnOn(panel.locator(`[${mark}]`), file, field.path)
+    }
+  }
+
+  private async knows(panel: Locator, list: 'skills' | 'always_read', names: readonly string[]): Promise<void> {
+    for (const [index, name] of names.entries()) {
+      const row = panel.locator(`[data-text-known="${name}"]`)
+      if (await row.count() === 0) await panel.locator('[data-text-add]').selectOption(name)
+      await row.getByRole('combobox').selectOption(list === 'skills' ? 'opened' : String(index))
+      await expect(row).toHaveAttribute('data-text-read', list === 'skills' ? 'opened' : String(index + 1))
     }
   }
 

@@ -14,6 +14,8 @@ import { PARITY_RUN_COLUMNS, PARITY_RUN_LIMITS as LIMITS, type ParityRunColumn, 
 import { personalColumn } from '@nexgile/shared/personal-data'
 import { sameValue } from '@nexgile/spec-model/run-differences'
 import { csvRows } from '@nexgile/file-readers/csv'
+import { TableFileFault } from '@nexgile/file-readers/table-file'
+import { readTableText } from '../../table-text/thread.ts'
 
 export interface RunRow {
   case: string
@@ -139,13 +141,16 @@ function* fromJson(text: string): Generator<Raw> {
 
 /** Rows read before others have a turn. */
 const TURN = 5_000
+/** The markup of a workbook's sheet, unpacked: about twice what 100,000 rows need. */
+const PART_BYTES = 128 * 1024 * 1024
 
 export async function readRunRows(bytes: Uint8Array, opts: { json: boolean; decimal: 'point' | 'comma' }): Promise<{ rows: RunRow[]; same: number }> {
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    throw new RunFault('characters')
+    text = await readTableText(bytes, { columns: [['case', 'field', 'old', 'new']], decimal: opts.decimal, rows: LIMITS.rows, partBytes: PART_BYTES })
+  } catch (err) {
+    if (!(err instanceof TableFileFault)) throw err
+    throw new RunFault(err.fault === 'empty' || err.fault === 'one_column' ? 'not_a_table' : err.fault)
   }
   const rows: RunRow[] = []
   const fields = new Map<string, string[]>()

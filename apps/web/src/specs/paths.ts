@@ -1656,8 +1656,9 @@ export function publicFormPath(orgId: string, token: string): string {
 }
 
 /** WEB-07's organisation pages the area links to. */
-export function orgMembersInvitePath(orgSlug: string): string {
-  return `/o/${enc(orgSlug)}/settings/members#invite`
+/** `documentId`: the page that was open, which somebody new sees first (QAL-1). */
+export function orgMembersInvitePath(orgSlug: string, documentId?: string): string {
+  return `/o/${enc(orgSlug)}/settings/members${documentId ? `?show=${enc(documentId)}` : ''}#invite`
 }
 
 export function orgGitSettingsPath(orgSlug: string): string {

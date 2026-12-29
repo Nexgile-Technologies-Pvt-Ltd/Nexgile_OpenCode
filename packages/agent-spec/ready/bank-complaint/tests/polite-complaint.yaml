@@ -1,0 +1,6 @@
+id: polite-complaint
+title: The first agent alone sees a complaint in polite words
+agent: complaint-reader
+input:
+  text: I do not want to trouble you, but it is a pity that my statement comes later each month. Maybe you can do something about it.
+expect: { output: ["${output.is_complaint}"] }

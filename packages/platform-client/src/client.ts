@@ -15,6 +15,10 @@
  *   `retry: false` makes one attempt).
  *   `POST`, `PUT`, `PATCH` and `DELETE` are retried only with an `idempotencyKey`, sent as `Idempotency-Key` on every
  *   attempt (a 409 `idempotency_in_progress` is then waited out too). Timeouts are not retried.
+ * - With `samePress` (the web app) every request that makes or starts something (201, 202) has a key, and one that nobody
+ *   answered keeps it: the same request again within three minutes is somebody who presses the button once more, and makes
+ *   nothing twice, whatever became of the first. Any other change in between ends that: a thing that was made, deleted and is
+ *   made again is a new one.
  * - 401 calls `onUnauthorized` (the web app goes to sign-in) and throws `unauthenticated`.
  * - Responses are checked against the route's schema (`validateResponses`, on by default): a mismatch throws
  *   `invalid_response` naming the route. A field the schema does not know comes from a newer platform-api and is left
@@ -47,6 +51,8 @@ export const CSRF_TOKEN_SOURCE = { routeId: 'me.get', method: 'GET', path: '/api
 
 export const DEFAULT_TIMEOUT_MS = 15_000
 export const DEFAULT_RETRY_DELAYS_MS: readonly number[] = [200, 1000]
+/** How long a press that nobody answered is remembered (`samePress`). */
+const SAME_PRESS_MS = 3 * 60_000
 const RETRY_STATUSES = new Set([502, 503, 504])
 /** Longest wait honoured from a `Retry-After` while waiting out `idempotency_in_progress`. */
 const MAX_IN_PROGRESS_WAIT_MS = 5000
@@ -129,6 +135,8 @@ export interface ClientOptions<T extends RouteTable> extends Omit<PlatformClient
    * makes that call fail as `network`, and the next one tries again.
    */
   moreRoutes?: () => Promise<T>
+  /** For a client whose buttons people press: the same request again, after one without an answer, is the same press. */
+  samePress?: boolean
 }
 
 export interface CallOptions {
@@ -288,6 +296,8 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
   const validateResponses = options.validateResponses ?? true
   const refuseUnknown = options.unknownFields === 'refuse'
   const delays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
+  /** The keys of requests that nobody answered, by what they asked for. */
+  const unanswered = new Map<string, { key: string; until: number }>()
   const base = options.baseUrl.replace(/\/+$/, '')
   if (base !== '') {
     let url: URL
@@ -347,7 +357,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     }
   }
 
-  function errorFrom(route: AnyRouteDef, res: Response, text: string): PlatformApiError {
+  function errorFrom(route: AnyRouteDef, res: Response, text: string, method?: string): PlatformApiError {
     let body: unknown
     try {
       body = text ? JSON.parse(text) : undefined
@@ -367,6 +377,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
         details: e.details,
         retryAfterSeconds: retryAfter,
         routeId: route.id,
+        ...(method && { method }),
       })
     }
     return new PlatformApiError({
@@ -376,6 +387,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       requestId: headerRequestId,
       retryAfterSeconds: retryAfter,
       routeId: route.id,
+      ...(method && { method }),
     })
   }
 
@@ -459,10 +471,16 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     const { route, given } = checked(id, input, (r) => (isNonJsonResponse(r.response) ? 'call() serves JSON routes only' : null))
     if (!route.rawBody !== !opts.rawBody || (opts.rawBody && !route.rawBody?.contentTypes.includes(opts.rawBody.contentType))) throw refuse(id, 'rawBody does not fit the route')
     if (route.form) throw refuse(id, 'the route takes a form with a file, which call() does not send')
-    const key = opts.idempotencyKey
+    let key = opts.idempotencyKey
     if (key !== undefined) {
       if (route.idempotency !== 'supported') throw refuse(id, 'the route does not accept an idempotency key')
       if (!IDEMPOTENCY_KEY_PATTERN.test(key)) throw refuse(id, 'an idempotency key is 1 to 255 visible ASCII characters')
+    }
+    let press = ''
+    if (options.samePress && route.idempotency === 'supported' && (route.status === 201 || route.status === 202) && !opts.rawBody) {
+      press = JSON.stringify([id, given])
+      const before = unanswered.get(press)
+      key = before && before.until > Date.now() ? before.key : (key ?? createIdempotencyKey())
     }
     if (opts.ifNoneMatch !== undefined && (opts.ifNoneMatch !== '*' || route.method !== 'PUT')) throw refuse(id, "ifNoneMatch is '*' and only for PUT routes")
     if (opts.signal?.aborted) throw abortReason(opts.signal)
@@ -473,9 +491,13 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     // A raw body may take as long as its route allows to send (a 10 MB skill tar: 60 s), and an answer that long to come
     const limitMs = Math.max(timeoutMs, (route.rawBody?.timeoutSeconds ?? 0) * 1000, route.answerSeconds ? (route.answerSeconds + 5) * 1000 : 0)
     const unsafe = UNSAFE_METHODS.includes(route.method)
-    const retryable = opts.retry !== false && (!unsafe || key !== undefined)
+    const retryable = opts.retry !== false && (!unsafe || opts.idempotencyKey !== undefined)
     const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
     let csrfRefreshed = false
+    /** Nobody said what became of this press. */
+    const noAnswer = () => {
+      if (press) unanswered.set(press, { key: key!, until: Date.now() + SAME_PRESS_MS })
+    }
 
     for (let tryNo = 0; ; tryNo++) {
       const headers = await headersFor(route, hasBody, key, opts.ifNoneMatch)
@@ -485,23 +507,28 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       const outcome = await attempt(url, init, opts.signal, limitMs)
       const canRetry = retryable && tryNo < delays.length
       if (outcome.kind === 'timeout') {
+        noAnswer()
         throw new PlatformApiError({ status: 0, code: 'timeout', message: `${id}: no answer within ${limitMs} ms`, routeId: id })
       }
       if (outcome.kind === 'network') {
+        noAnswer()
         if (canRetry) {
           await sleep(jitter(delays[tryNo] as number), opts.signal)
           continue
         }
-        throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the request failed (${outcome.error instanceof Error ? outcome.error.message : 'network error'})`, routeId: id })
+        throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the request failed (${outcome.error instanceof Error ? outcome.error.message : 'network error'})`, routeId: id, method: route.method })
       }
       const { res, text } = outcome
-      if (res.ok) return success(route, res, text)
-      const error = errorFrom(route, res, text)
+      const error = res.ok ? null : errorFrom(route, res, text, route.method)
+      const isBusy = res.status === 409 && error?.reason === 'idempotency_in_progress'
+      if (isBusy || RETRY_STATUSES.has(res.status)) noAnswer()
+      else if (unsafe) unanswered.clear()
+      if (!error) return success(route, res, text)
       if (canRetry && RETRY_STATUSES.has(res.status)) {
         await sleep(jitter(delays[tryNo] as number), opts.signal)
         continue
       }
-      if (canRetry && key !== undefined && res.status === 409 && error.reason === 'idempotency_in_progress') {
+      if (isBusy && key !== undefined && opts.retry !== false && tryNo < delays.length) {
         const wait = Math.min(MAX_IN_PROGRESS_WAIT_MS, Math.max(delays[tryNo] as number, (error.retryAfterSeconds ?? 1) * 1000))
         await sleep(jitter(wait), opts.signal)
         continue

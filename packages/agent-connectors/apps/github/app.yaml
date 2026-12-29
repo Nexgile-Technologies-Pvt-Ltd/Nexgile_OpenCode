@@ -71,6 +71,14 @@ fields_of:
   right: ["issues:read", "metadata:read"]
   kinds: { issue: { en: Issue, de: Issue } }
 
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  repo: { title: { en: Repository, de: Repository }, docs: "https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user", right: "metadata:read" }
+  kind: { title: { en: Type, de: Art }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
+  status: { title: { en: Status, de: Status }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
+  label: { title: { en: Label, de: Label }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
+  milestone: { title: { en: Milestone, de: Meilenstein }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
+
 actions:
   find-issues:
     version: "1"
@@ -84,6 +92,7 @@ actions:
     docs: &search https://docs.github.com/en/rest/search/search#search-issues-and-pull-requests
     changes: false
     right: &look [&issues "issues:read", &meta "metadata:read"]
+    choices: { repos: repo, status: status, kind: kind, labels: label, milestone: milestone }
     input:
       type: object
       properties:
@@ -140,6 +149,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/issues#get-an-issue
     changes: false
     right: *look
+    choices: { repo: repo }
     input: &one { type: object, properties: { repo: &repo { type: string, title: "Repository with its owner, such as acme/shop", maxLength: 200 }, issue: &issue { type: integer, title: Number of the issue, minimum: 1 } }, required: [repo, issue] }
     output: { type: object, properties: { <<: *fields }, required: *there }
     record: issue/{repo}/{issue}
@@ -157,6 +167,7 @@ actions:
     docs: &comments https://docs.github.com/en/rest/issues/comments
     changes: false
     right: *look
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo, issue: &either { type: integer, title: "Number of the issue, or of the pull request", minimum: 1 }, newestFirst: { type: boolean, title: The newest first } }, required: [repo, issue] }
     output:
       type: array
@@ -211,6 +222,7 @@ actions:
     docs: https://docs.github.com/en/graphql/reference/repos#repository
     changes: false
     right: *look
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo }, required: [repo] }
     output:
       type: object
@@ -238,6 +250,7 @@ actions:
     docs: https://docs.github.com/en/graphql/reference/repos#repository
     changes: false
     right: *meta
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo, words: { type: string, title: "Part of the name. Without it, all of them", maxLength: 200 } }, required: [repo] }
     output: { type: array, items: { type: object, properties: { person: { type: string, title: Name on GitHub }, name: { type: string, title: "Name, when they show it", nullable: true } }, required: [person] } }
     code: find-people
@@ -253,6 +266,7 @@ actions:
     docs: &contents https://docs.github.com/en/rest/repos/contents
     changes: false
     right: [&files "contents:read", *meta]
+    choices: { repo: repo }
     input:
       type: object
       properties:
@@ -283,6 +297,7 @@ actions:
     docs: https://docs.github.com/en/rest/repos/contents#get-repository-content
     changes: false
     right: *files
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo, path: &way { type: string, title: "Path of the file, such as docs/start.md", minLength: 1, maxLength: 1000 }, branch: *branch }, required: [repo, path] }
     output:
       type: object
@@ -310,6 +325,7 @@ actions:
     docs: *search
     changes: false
     right: &pulls ["pull_requests:read", *issues, *meta]
+    choices: { repos: repo, labels: label, milestone: milestone }
     input:
       type: object
       properties:
@@ -359,6 +375,7 @@ actions:
     docs: &pulldocs https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request
     changes: false
     right: *pulls
+    choices: { repo: repo }
     input: &onepull { type: object, properties: { repo: *repo, pull: { type: integer, title: Number of the pull request, minimum: 1 } }, required: [repo, pull] }
     output:
       type: object
@@ -389,6 +406,7 @@ actions:
     docs: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files
     changes: false
     right: *pulls
+    choices: { repo: repo }
     input: *onepull
     output:
       type: array
@@ -415,6 +433,7 @@ actions:
     docs: https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request
     changes: false
     right: *pulls
+    choices: { repo: repo }
     input: *onepull
     output:
       type: array
@@ -442,6 +461,7 @@ actions:
     docs: https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
     changes: false
     right: ["pull_requests:read", "checks:read", "statuses:read", *meta]
+    choices: { repo: repo }
     input: *onepull
     output:
       type: object
@@ -477,6 +497,7 @@ actions:
     undo: close-issue
     repeat: look
     right: &writes [&write "issues:write", *meta]
+    choices: { repo: repo, labels: label, kind: kind, status: status, milestone: milestone }
     input:
       type: object
       properties:
@@ -511,6 +532,7 @@ actions:
     undo: null
     repeat: look
     right: *writes
+    choices: { repo: repo, labels: label, kind: kind, status: status, milestone: milestone }
     input:
       type: object
       properties:
@@ -546,6 +568,7 @@ actions:
     undo: null
     repeat: look
     right: *writes
+    choices: { repo: repo, add: label, remove: label }
     input:
       type: object
       properties:
@@ -570,6 +593,7 @@ actions:
     undo: reopen-issue
     repeat: look
     right: *writes
+    choices: { repo: repo }
     input:
       type: object
       properties:
@@ -595,6 +619,7 @@ actions:
     undo: close-issue
     repeat: look
     right: *writes
+    choices: { repo: repo }
     input: *one
     output: *nothing
     bounds: { repo: { of: values } }
@@ -614,6 +639,7 @@ actions:
     undo: delete-comment
     repeat: look
     right: *writes
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo, issue: *either, text: { type: string, title: "Text, as Markdown", minLength: 1, maxLength: 60000 } }, required: [repo, issue, text] }
     output: { type: object, properties: { repo: *inrepo, comment: { type: string, title: Number of the comment }, link: *link }, required: [repo, comment, link] }
     bounds: { repo: { of: values } }
@@ -632,6 +658,7 @@ actions:
     undo: null
     repeat: look
     right: *writes
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo, comment: { type: string, title: Number of the comment, maxLength: 20 } }, required: [repo, comment] }
     output: *nothing
     bounds: { repo: { of: values } }
@@ -650,6 +677,7 @@ actions:
     undo: null
     repeat: look
     right: &codes [ "contents:write", *meta]
+    choices: { repo: repo }
     input:
       type: object
       properties:
@@ -679,6 +707,7 @@ actions:
     undo: null
     repeat: look
     right: *codes
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo, path: *way, branch: *inbranch, message: *message }, required: [repo, path, message] }
     output: { type: object, properties: { commit: *commit, link: *link }, required: [commit, link] }
     bounds: { repo: { of: values }, branch: { of: values } }
@@ -696,6 +725,7 @@ starts:
       de: [wenn ein Fehler gemeldet wird, Issue angelegt, neue Anfrage]
     docs: &hooks https://docs.github.com/en/webhooks/webhook-events-and-payloads#issues
     right: *look
+    choices: { repo: repo, kind: kind }
     input: &which
       type: object
       properties:
@@ -723,6 +753,7 @@ starts:
       de: [wenn ein Issue geändert wird, Label hinzugefügt, Issue zugewiesen, Meilenstein geändert, Text bearbeitet]
     docs: *hooks
     right: *look
+    choices: { repo: repo, kind: kind }
     input: *which
     output:
       type: object
@@ -753,6 +784,7 @@ starts:
       de: [wenn ein Issue geschlossen wird, Fehler behoben, Issue ist erledigt, Issue wieder geöffnet]
     docs: *hooks
     right: *look
+    choices: { repo: repo, kind: kind }
     input:
       type: object
       properties:
@@ -789,6 +821,7 @@ starts:
       de: [neuer Kommentar, wenn jemand antwortet, Antwort im Issue, Kommentar zu einem Pull Request]
     docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#issue_comment
     right: *look
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo, alsoOwn: *alsoOwn }, required: [repo] }
     output:
       type: object
@@ -810,6 +843,7 @@ starts:
       de: [wenn ein Pull Request geöffnet wird, neue Änderung zum Prüfen, neuer PR]
     docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
     right: *pulls
+    choices: { repo: repo }
     input: { type: object, properties: { repo: *repo, into: { type: string, title: Only into this branch, maxLength: 250 }, alsoOwn: *alsoOwn }, required: [repo] }
     output: { type: object, properties: { <<: *pull, from: *head, into: *base }, required: [repo, pull, title, state, isDraft, assignees, labels, madeAt, changedAt, link, from, into] }
     fields: *pull_from

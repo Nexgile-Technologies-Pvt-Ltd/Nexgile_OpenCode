@@ -169,7 +169,7 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   await w.sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at) values (${areaId}, ${runId}, 'reader', 'refunds', '2026-12-01', '1.0.0', 'sample', '1', 'judged', 2, true, now(), now())`
   const bytes = await store.inArea(areaId, async (tx) => closeWords(store.objects, { areaId, runId }, { agent: 'reader', judge: 'judge:polite' }, await readCaseKey(w.keys, tx, { areaId, caseId }), reason))
   await w.sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${runId}, 'reader', 'judge:polite', 'Polite', 2, 1, 5, 4, ${bytes}, ${w.clock.now()})`
-  expect(await markRun({ store, keys: w.keys, clock: w.clock }, areaId, { runId, personId: 'sam', mark: { isGood: false, why } })).toBe(true)
+  expect(await markRun({ store, keys: w.keys, clock: w.clock, releases: { load: () => Promise.resolve(null) } }, areaId, { runId, personId: 'sam', mark: { isGood: false, why } })).toBe(true)
 }
 
 /** A test out of the case (QUA-3), with what stands behind a made-up name, and a key that a person took out. */
@@ -337,6 +337,7 @@ const TABLES: Record<string, string> = {
   quality_runs: 'x.run_id = $run',
   quality_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
+  answers_not_right: 'x.run_id = $run',
   case_tests: 'x.run_id = $run',
   wrong_cases: 'x.run_id = $run',
   source_answers: 'x.run_id = $run',
@@ -568,7 +569,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>

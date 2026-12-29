@@ -324,6 +324,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   measurements: 'specs',
   // SHL-5: the six numbers of a project and of an organisation, on their page, in the copied text and in the PDF.
   results: 'specs',
+  // QAL: why the server refused, where no page has words of its own, and which limit is reached (`refusal-words.ts`).
+  refusals: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).
   lostPrograms: 'specs',
   cutover: 'specs',
@@ -455,6 +457,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   releases: 'specs',
   // TRC-9: text that rests on restricted sources: the question, what waits, and the mark of a document
   restricted: 'specs',
+  // what is said of a file that a person brings as a table and that is none
+  tableFile: 'specs',
   tests: 'specs',
   // Specs product: HND epic.
   cloudRun: 'specs',
@@ -645,6 +649,14 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.reach.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.reach.problem.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.review.not.*': 'apps/web/src/studio/content-rules/Draft.tsx',
+  'studio.contentRules.sets.of.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.sets.proof.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
+  'studio.contentRules.sets.proofState.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
+  'studio.contentRules.sets.report.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
+  'studio.contentRules.sets.says.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
+  'studio.contentRules.sets.state.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
+  'studio.contentRules.sets.turn.*': 'apps/web/src/studio/content-rules/Sets.tsx',
+  'studio.contentRules.sets.why.*': 'apps/web/src/studio/content-rules/SetPage.tsx',
   'studio.contentRules.signs.*': 'apps/web/src/studio/content-rules/try-words.ts',
   'studio.contentRules.sources.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.summary.*': 'apps/web/src/studio/content-rules/words.ts',
@@ -667,6 +679,11 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.form.label.*': 'apps/web/src/studio/form/labels.ts',
   // The documents and the facts of a package say who asks for them in words of their own, by the words the page hands over.
   'studio.documents.errors.*': 'apps/web/src/studio/documents/reading-store.ts',
+  'studio.map.notRight.*': 'apps/web/src/studio/ontology/AnswersNotRight.tsx',
+  'studio.try.right.example.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
+  'studio.try.right.mine.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
+  'studio.try.right.other.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
+  'studio.try.right.what.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.tables.dmn.left.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.note.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
   'studio.tables.dmn.refused.*': 'apps/web/src/studio/tables/DmnDialog.tsx',
@@ -679,6 +696,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.edit.newTemplate.kinds.*': 'apps/web/src/studio/edit/NewTemplateDialog.tsx',
   'studio.edit.places.state.*': 'apps/web/src/studio/edit/TemplatePlaces.tsx',
   'studio.edit.parts.*': 'apps/web/src/studio/edit/PartsPanel.tsx',
+  'studio.edit.texts.place.*': 'apps/web/src/studio/edit/TextsRow.tsx',
   'studio.edit.questions.ask.*': 'apps/web/src/studio/edit/FourQuestions.tsx',
   'studio.edit.allow.*': 'apps/web/src/studio/edit/AllowIt.tsx',
   'studio.texts.question.*': 'apps/web/src/studio/texts/ProjectTextsDialog.tsx',
@@ -751,6 +769,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tables.spelling.*': 'apps/web/src/studio/tables/table-words.ts',
   'studio.tables.state.*': 'apps/web/src/studio/tables/TableEditor.tsx',
   'studio.tables.written.*': 'apps/web/src/studio/tables/Findings.tsx',
+  'studio.tables.ways.*': 'apps/web/src/studio/tables/ways.ts',
   'studio.tests.wrong.*': 'apps/web/src/studio/tests/parts.tsx',
   'studio.tests.kinds.*': 'apps/web/src/studio/tests/SetForm.tsx',
   'studio.tests.sets.tests.*': 'apps/web/src/studio/tests/Overview.tsx',

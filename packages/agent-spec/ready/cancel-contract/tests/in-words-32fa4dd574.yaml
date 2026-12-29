@@ -1,0 +1,11 @@
+id: in-words-32fa4dd574
+title: "in-words: day missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"in-words\", at \"day\". The field \"day\" is missing. day: missing."
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:ff5169973f9b1290d7a3a7f6f15de285fd758ecef3c1c0a53bc459d612f13a6a
+  test: sha256:941b3e6fd8f4c44b19d5fb55e24fee602d3589db972c4ad6ad461309a92bbb70
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

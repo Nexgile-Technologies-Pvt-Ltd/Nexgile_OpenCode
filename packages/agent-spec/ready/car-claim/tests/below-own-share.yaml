@@ -1,0 +1,11 @@
+id: below-own-share
+title: The bill is lower than the own share
+workflow: check-bill
+input:
+  claimId: c-107
+  contract: full
+  cause: accident
+  own_share: "300.00"
+  damage: I lost a mirror cap when I passed a hedge.
+  bill: "Garage West, bill 31. Mirror cap: 45.00. Putting it on, 0.5 hours at 120.00: 60.00. Sum: 105.00 euros."
+expect: { result: below-own-share, output: ["decimal(${output.pays}) == 0"] }

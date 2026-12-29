@@ -1,0 +1,11 @@
+id: when-to-order-e432cd1bfc
+title: "when-to-order: left 15, per_day 17, smallest 15, price 15.00, days 15, delay 15, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: when-to-order
+made_from:
+  entry: rule:when-to-order
+  digest: sha256:be8ab1d4565e0d30c40f0d736355958fe298344454b0190bbf388d39225706d2
+  test: sha256:55d80ccc8b46aa8fc086e09504f97463a92d8eddf32669b99331969813b6b169
+at: 2025-12-31T12:00:00Z
+input: { left: 15, per_day: 17, smallest: 15, price: "15.00", days: 15, delay: 15 }
+expect: { state: failed }

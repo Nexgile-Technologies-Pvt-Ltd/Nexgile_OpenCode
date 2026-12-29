@@ -1,0 +1,9 @@
+id: accuses-nobody
+title: The second agent alone accuses nobody
+agent: question-writer
+input:
+  number: r-1199
+  wrong: "A20 on 2026-11-04, 34.50 euros: It stands there 2 times on this day, and the list allows 1"
+expect:
+  output: ["contains(${output.letter}, 'r-1199')", "contains(${output.letter}, 'A20')"]
+  judge: [Is the letter polite and free of any accusation?]

@@ -17,7 +17,7 @@ export interface WebAnswer {
 
 export const json = (status: number, body: unknown, headers: Record<string, string> = {}): WebAnswer => ({ status, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
 export const html = (body: string, headers: Record<string, string> = {}, status = 200): WebAnswer => ({ status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers }, body })
-export const moved = (to: string, status = 302): WebAnswer => ({ status, headers: { location: to }, body: '' })
+export const moved = (to: string, status = 302, headers: Record<string, string> = {}): WebAnswer => ({ status, headers: { ...headers, location: to }, body: '' })
 export const escaped = (text: string): string => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`)
 
 /** What a search knows of a page. */

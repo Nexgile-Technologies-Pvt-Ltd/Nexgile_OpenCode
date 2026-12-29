@@ -107,6 +107,13 @@ export const ExamplesSchema = z.strictObject({
       others: z.array(AskedSchema).optional(),
     })
     .optional(),
+  /** For `choices`, each of them: what is asked for it, within which others, and what comes of the answers. */
+  choices: z
+    .record(
+      line,
+      z.array(z.strictObject({ within: z.record(line, line).optional(), asks: z.array(AskedSchema).min(1), gives: z.array(z.strictObject({ value: line, title: line, about: line.optional() })) })).min(1),
+    )
+    .optional(),
   account: z.strictObject({ request: SentSchema, answer: wire, name: line, id: line }),
   actions: z.record(z.string(), z.array(ActionExampleSchema).min(1)),
   starts: z.record(z.string(), z.array(StartExampleSchema).min(1)).optional(),

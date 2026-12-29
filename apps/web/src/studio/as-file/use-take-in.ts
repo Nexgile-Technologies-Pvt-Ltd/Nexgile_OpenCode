@@ -5,7 +5,9 @@ import { MOST_FILE_BYTES, type NotTaken, type TakenPackage } from '@nexgile/agen
 import type { BpmnRead } from '@nexgile/agent-spec/bpmn'
 import type { DmnRead } from '@nexgile/agent-spec/dmn'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { useCurrentOrg } from '../../shell/OrgRoute'
 import { today } from '../edit/new-things'
+import { useGap } from '../gaps'
 import type { Judged } from './reading'
 import { startReading, type Reader } from './start-reading'
 import { withFlows } from './taking'
@@ -38,6 +40,7 @@ export interface TakingIn {
 /** `before`: the files of the project, or null for a new one. */
 export function useTakeIn(before: PackageFiles | null, start: () => Reader = startReading): TakingIn {
   const { t } = useTranslation()
+  const oneRow = !useGap('flw', useCurrentOrg().orgId)
   const reader = useRef<Reader | null>(null)
   const [found, setFound] = useState<Found>({ is: 'nothing' })
   const [answer, setAnswer] = useState<{ of: PackageFiles; before: PackageFiles; judged: Judged | null } | null>(null)
@@ -68,7 +71,7 @@ export function useTakeIn(before: PackageFiles | null, start: () => Reader = sta
     }
     try {
       reader.current ??= start()
-      const opened = await reader.current.open(was, { name, bytes, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+      const opened = await reader.current.open(was, { name, bytes, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, oneRow })
       if (!opened || !isLast()) return
       if (!opened.ok) setFound({ is: 'refused', name, refused: opened })
       else if (opened.kind === 'package') setFound({ is: 'package', name, taken: opened })
@@ -78,7 +81,7 @@ export function useTakeIn(before: PackageFiles | null, start: () => Reader = sta
     } catch {
       if (isLast()) setFound({ is: 'failed', name, why: 'stopped', again })
     }
-  }, [was, start])
+  }, [was, start, oneRow])
 
   const after = useMemo(() => {
     if (found.is === 'package') return found.taken.files

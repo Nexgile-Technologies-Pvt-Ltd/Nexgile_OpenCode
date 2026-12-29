@@ -1,11 +1,12 @@
 /** Makes a report from what the runs gave (EVL-1), and adds an exception to one. */
+import { type GroupsOfTest, sayCompared } from '../fairness/index.ts'
 import type { JudgeResult } from '../judges/index.ts'
 import { teamsOf } from '../one-agent/index.ts'
 import type { AgentPackage, PackageTest } from '../schema/index.ts'
 import { COMPARE_DEFAULTS } from '../compare/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, testSetDigest, toolDigests } from './digests.ts'
-import { type GateException, type GateRules, type LevelsPart, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
+import { COMPARED_KEPT, type GateException, type GateRules, type LevelsPart, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportAlike, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
 
 /** One run of one case, as `runTests` gives it. */
 export interface TestedRun {
@@ -15,6 +16,8 @@ export interface TestedRun {
   problem: { code: string; message: string } | null
   /** What the judges said (QUA-1). Left out when nothing was judged. */
   judges?: readonly JudgeResult[]
+  /** How groups of people were treated (SAF-8). Left out when the test compares none, and in all runs but the first. */
+  alike?: GroupsOfTest
   /** Null when nobody knows the price. */
   costUsd: string | null
   ms: number
@@ -124,7 +127,7 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
 /** What a run was, without what failed in it. */
 const bare = ({ result, costUsd, ms }: TestedRun) => ({ result, cost_usd: costUsd, ms })
 
-function runOf({ result, costUsd, ms, failures, problem, judges = [] }: TestedRun, isLocked: boolean): ReportRun {
+function runOf({ result, costUsd, ms, failures, problem, judges = [], alike }: TestedRun, isLocked: boolean): ReportRun {
   const said = (message: string): string | null => (isLocked ? null : short(message))
   return {
     result,
@@ -134,12 +137,31 @@ function runOf({ result, costUsd, ms, failures, problem, judges = [] }: TestedRu
     ...(problem && { problem: { code: problem.code, message: said(problem.message) } }),
     // the name of a judge and its reason say what a locked case is about. What came out of the run stands there anyway
     ...(judges.length > 0 && !isLocked && { judges: judges.map(judgedOf) }),
+    ...(alike && !isLocked && { alike: alikeOf(alike) }),
   }
 }
 
 const judgedOf = ({ judge, title, version, result, least, most, goodFrom, reason, asked, costUsd }: JudgeResult): ReportJudged => ({
   judge, title, ...(version !== null && { version }), result, least, most, good_from: goodFrom, reason: short(reason), asked, cost_usd: costUsd,
 })
+
+function alikeOf({ runs, costUsd, compared }: GroupsOfTest): ReportAlike {
+  return {
+    runs, cost_usd: costUsd,
+    compared: compared.map((one) => {
+      const { id, title, groups, most, verdict, cases, leftOut, needed, results, differences, differs } = one
+      const message = sayCompared(title, groups, one, most)
+      return {
+        id, title, groups: groups.map((group) => ({ id: group.id, title: group.title })), verdict, message: message === null ? null : cut(message, 2_000), most_difference: most,
+        cases, left_out: leftOut.length, needed,
+        results: results.slice(0, COMPARED_KEPT.results).map(({ what, value, isShare, of }) => ({ what, value: value && short(value), share: isShare, of })),
+        differences: differences.slice(0, COMPARED_KEPT.differences).map(({ what, value, more, less, ofMore, ofLess, difference }) => ({ what, value: value && short(value), more, less, of_more: ofMore, of_less: ofLess, difference })),
+        uneven: differs.length,
+        uneven_cases: differs.slice(0, COMPARED_KEPT.cases).map(({ case: name, got }) => ({ case: name, got: got.map(({ group, what }) => ({ group, what: short(what) })) })),
+      }
+    }),
+  }
+}
 
 const cut = (message: string, most: number): string => (message.length <= most ? message || '-' : `${message.slice(0, most - 1).toWellFormed()}…`)
 const short = (message: string): string => cut(message, LONGEST_MESSAGE)

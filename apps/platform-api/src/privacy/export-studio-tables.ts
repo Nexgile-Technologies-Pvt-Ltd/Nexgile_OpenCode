@@ -176,9 +176,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // STU-10: the same. The steps of a try and what was said to it are encrypted, and are in no export
   studio_tries: {
-    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'chat_id', 'chat_turn', 'ended', 'cost_usd', 'pins'],
+    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'chat_id', 'chat_turn', 'ended', 'cost_usd', 'pins', 'examples'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_tries')<Row>`
-      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, chat_id, chat_turn, ended, trim_scale(cost_usd)::text as cost_usd, pins
+      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, chat_id, chat_turn, ended, trim_scale(cost_usd)::text as cost_usd, pins, examples
       from studio_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -188,6 +188,14 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, try_id, number, said_by, said_at, heard_at
       from studio_try_said where org_id = ${tx.orgId} and (${id(after, 'try_id')}::uuid is null or (try_id, number) > (${id(after, 'try_id')}::uuid, ${id(after, 'number')}::int))
       order by try_id, number limit ${limit}`,
+  },
+  // DAT-6: who said whether an answer was right. The question, the query and the words are encrypted, and are in no export
+  studio_answer_marks: {
+    columns: ['org_id', 'id', 'project_id', 'try_id', 'person_id', 'is_right', 'what', 'about', 'example', 'version', 'at', 'done_at', 'done_by'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_answer_marks')<Row>`
+      select org_id, id, project_id, try_id, person_id, is_right, what, about, example, version, at, done_at, done_by
+      from studio_answer_marks where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
   },
   // FLW-10: who pinned an answer of a try, and when. The answer is encrypted, and is in no export, as that of the try
   studio_try_pins: {
@@ -279,10 +287,10 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // OBS-5: what waits in each area, and its budget
   studio_runtime_areas: {
-    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'told_at'],
+    columns: ['org_id', 'runtime_id', 'area', 'waiting', 'waiting_since', 'budget_per', 'budget_from', 'budget_to', 'budget_used_usd', 'budget_most_usd', 'proofs', 'told_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_runtime_areas')<Row>`
       select org_id, runtime_id, area, waiting, waiting_since, budget_per, to_char(budget_from, 'YYYY-MM-DD') as budget_from, to_char(budget_to, 'YYYY-MM-DD') as budget_to,
-        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, told_at
+        trim_scale(budget_used_usd)::text as budget_used_usd, trim_scale(budget_most_usd)::text as budget_most_usd, proofs, told_at
       from studio_runtime_areas where org_id = ${tx.orgId}
         and (${id(after, 'runtime_id')}::uuid is null or (runtime_id, area) > (${id(after, 'runtime_id')}::uuid, ${id(after, 'area')}::text)) order by runtime_id, area limit ${limit}`,
   },
@@ -359,12 +367,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   studio_releases: {
-    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_token_id', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words', 'was_private', 'offers'],
+    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_token_id', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words', 'was_private', 'offers', 'again_of', 'signed_again_at'],
     // this is what was signed
     exact: ['statement'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_releases')<Row>`
       select id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, report_id, asked_by, asked_token_id, asked_at, asked_words, reviewed_by, reviewed_at, reviewed_words,
-        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words, was_private, offers
+        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words, was_private, offers, again_of, signed_again_at
       from studio_releases where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -386,16 +394,46 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
         and (${id(after, 'entry_id')}::uuid is null or (entry_id, number) > (${id(after, 'entry_id')}::uuid, ${number(after, 'number')}::int))
       order by entry_id, number limit ${limit}`,
   },
+  // LIB-4: what the organisation gives to others, and what its people reported about projects of others. Who at Nexgile decided or answered is not in it, as no page tells it
+  studio_giving: {
+    columns: ['org_id', 'allowed_by', 'allowed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_giving')<Row>`
+      select org_id, allowed_by, allowed_at from studio_giving where org_id = ${tx.orgId} and ${id(after, 'org_id')}::uuid is null limit ${limit}`,
+  },
+  studio_given_projects: {
+    columns: ['id', 'org_id', 'entry_id', 'last_number', 'created_by', 'created_at', 'ended_at', 'ended_as', 'ended_by', 'end_reason'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_given_projects')<Row>`
+      select id, org_id, entry_id, last_number, created_by, created_at, ended_at, ended_as, case when ended_as = 'maker' then ended_by end as ended_by, end_reason from studio_given_projects
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_given_versions: {
+    columns: ['org_id', 'given_id', 'number', 'state', 'title', 'description', 'area', 'industry', 'licence', 'note', 'store_number', 'files', 'file_count', 'size_bytes', 'digest', 'summary', 'notes', 'sent_by', 'sent_at', 'written_by', 'decided_at', 'reason'],
+    // the digest beside them is about these very bytes, and every organisation reads them
+    exact: ['files'],
+    // the files of a whole package
+    pageRows: 1,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_given_versions')<Row>`
+      select org_id, given_id, number, state, title, description, area, industry, licence, note, store_number, files, file_count, size_bytes, digest, summary, notes, sent_by, sent_at, to_jsonb(written_by) as written_by, decided_at, reason
+      from studio_given_versions where org_id = ${tx.orgId}
+        and (${id(after, 'given_id')}::uuid is null or (given_id, number) > (${id(after, 'given_id')}::uuid, ${number(after, 'number')}::int))
+      order by given_id, number limit ${limit}`,
+  },
+  studio_given_reports: {
+    columns: ['id', 'org_id', 'given_id', 'number', 'title', 'kind', 'words', 'reported_by', 'reported_at', 'answered_at', 'answer'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_given_reports')<Row>`
+      select id, org_id, given_id, number, title, kind, words, reported_by, reported_at, answered_at, answer from studio_given_reports
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   studio_project_origins: {
-    columns: ['org_id', 'project_id', 'ready_id', 'entry_id', 'number', 'at'],
+    columns: ['org_id', 'project_id', 'ready_id', 'entry_id', 'given_id', 'number', 'at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_project_origins')<Row>`
-      select org_id, project_id, ready_id, entry_id, number, at from studio_project_origins
+      select org_id, project_id, ready_id, entry_id, given_id, number, at from studio_project_origins
       where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
   },
   studio_texts: {
-    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at', 'unit_id', 'owner_id', 'owner_role', 'audience'],
+    columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at', 'unit_id', 'owner_id', 'owner_role', 'audience', 'proposed'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_texts')<Row>`
-      select id, org_id, name, version, created_by, created_at, unit_id, owner_id, owner_role, audience from studio_texts
+      select id, org_id, name, version, created_by, created_at, unit_id, owner_id, owner_role, audience, proposed from studio_texts
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_text_versions: {

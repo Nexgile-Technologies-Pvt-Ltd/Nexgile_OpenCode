@@ -28,6 +28,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { useNow } from '../../shell/use-now'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
@@ -91,7 +92,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [rows, setRows] = useState<Readonly<Record<string, RowState>>>({})
   const { announcement, setAnnouncement, announceNews } = useAnnouncement()
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -122,7 +123,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       setSources(next)
       setNow(serverNow())
     },
-    [t, announceNews],
+    [t, announceNews, setNow],
   )
 
   const refresh = useCallback(async () => {

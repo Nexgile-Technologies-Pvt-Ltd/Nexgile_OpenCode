@@ -1,0 +1,13 @@
+id: for-whom-a202618621
+title: "for-whom: about damage"
+description: The row "damage" decides.
+rule: for-whom
+made_from:
+  entry: rule:for-whom
+  digest: sha256:e043205ca48fac43e3000d25392269081a2894845415f9ed7614b53d4f8c3c31
+  test: sha256:fc4c42d9e4cfb90fb4a4f1db3ca7c62489928f75f1533d33cc7662b251a7ad18
+at: 2026-01-15T12:00:00Z
+input: { about: damage }
+expect:
+  state: done
+  output: ["${output.hint} == 'Please open a claim for it.'"]

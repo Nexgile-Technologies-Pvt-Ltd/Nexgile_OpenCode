@@ -41,6 +41,44 @@ The page of a text says which projects have it, which version each of them has, 
 Which version a project has is read from its file. So it is right too when somebody goes back to an old version of the project, copies it, or
 gets its files from Git.
 
+## Always, or when it needs it
+
+With the switch `studio.gaps.lib`, you say for each agent when it reads a text. You choose it when you take the text into the project, and change it later on the
+page of the agent, under **Texts it knows**.
+
+| Choice | What the model reads | Good for |
+| --- | --- | --- |
+| **When it needs it** | The sentence that says when to read it. It opens the text when its task needs it | Rules for damages, the prices of last year: what matters in some cases |
+| **Always** | The whole text, in every call, before the instructions of the agent itself | How you write to customers, what your products are called: what matters in each case |
+
+- **The order is yours.** "Always, first" stands above "Always, second". Each text stands there with its name. Where the instructions of the agent say something else than a
+  text, the instructions hold, and the model is told so.
+- **It costs room in every call.** Below the list stands how many tokens the texts take. Together they have at most 60,000 characters and 20 texts. From half of that on the
+  page warns you, and over it the [check](checks.md#texts-that-an-agent-always-reads) names the longest text and the agent.
+- **A text stands in one list only.** In both, the check says so.
+- **What stands beside the text** in the folder of a [skill](skills.md) stays there: the model reads the list of the files and opens one when the text says so.
+- **The try, the tests and the Runtime read the same.** The texts are a part of the package. Under **What it was told** in a try you see them, word for word. A changed text or
+  another order is a new version of the project, which needs its tests again before a release.
+
+In the file of the agent it is the list `always_read` beside `skills`, in the kits `alwaysRead` (TypeScript) and `always_read` (Python):
+
+```yaml
+always_read: [how-we-write, our-products]
+skills: [rules-for-damages]
+```
+
+**A Runtime from before this field refuses the package** and says which field it does not know. Bring the Runtime up to date first. A package without the field is what it was, to
+the byte.
+
+## For new projects
+
+Your organisation can propose a text for new projects: on the page of the skill, **Share with…**, then **For new projects**. You say too whether their agents read it always or
+when they need it. Whoever makes a project sees the proposed texts in the dialog and can leave each of them out. The others come with the first version, and all agents that the project
+begins with read them. An agent that you make later is asked nothing: choose its texts on its page. So it is with a project that begins with a procedure, because it has no agent yet.
+
+A proposal changes no project that is there. The project's list of skills says which ones are proposed. Only a skill that all projects may take can be proposed, and one of a
+[unit](units.md) only for the projects of that unit and below it.
+
 ## In a unit
 
 A text can belong to a [unit](units.md). Then only the people of the unit read it, whoever may change things there writes it, and only projects of the unit and of those
@@ -52,10 +90,13 @@ The projects that have it keep it as a skill of their own.
 
 ## Limits
 
-100 texts in an organisation, 50,000 characters in a text ([Limits](../cloud/limits.md)). A long text costs money each time an agent reads it: several
+100 texts in an organisation, or 1,000 [skills](skills.md) with the library, and 50,000 characters in a text ([Limits](../cloud/limits.md)). At most 100 can be
+proposed for new projects. An agent always reads at most 20: a project that would have more is not made, and the dialog says so. A long text costs money each time an agent reads it: several
 short ones, each for one task, are better than one long one.
 
 ## For developers
 
 Routes `studio.texts.*` (`packages/platform-client/src/schemas/studio-texts.ts`), rules in `apps/platform-api/src/studio/texts/service.ts`, tables in
-`packages/db/migrations/0393_studio_texts.sql`. The Runtime knows nothing of shared texts: in a package they are skills like all others.
+`packages/db/migrations/0393_studio_texts.sql`. The Runtime knows nothing of shared texts: in a package they are skills like all others. How the texts that are
+always read stand in the instructions, and how much room they take, is written once, in `packages/agent-spec/src/always-read`: the Runtime, the check and Studio use it. A token there is
+an estimate from the words: for 95 of 100 texts it is less than 5 % away from a common tokenizer. Makers of models count in ways of their own, so the page says "about".

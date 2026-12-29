@@ -136,7 +136,7 @@ function Forks({ org, project, client }: { org: CurrentOrg; project: SpecProject
           }}
         />
       )}
-      {open !== null && typeof open === 'object' && <CellDialog client={client} params={params} place={{ orgSlug: org.slug, projectKey: project.key }} cellId={open.cell} row={open.row} fork={open.fork} onClose={close} />}
+      {open !== null && typeof open === 'object' && <CellDialog client={client} params={params} place={{ orgSlug: org.slug, projectKey: project.key }} cellId={open.cell} row={open.row} fork={open.fork} comparedAt={data?.forks.find((f) => f.name === open.fork)?.compared?.at ?? null} onClose={close} />}
     </ProjectFrame>
   )
 }

@@ -1,0 +1,26 @@
+id: who-waits
+title: Who waits
+description: Finds the orders that wait because of a part.
+role: You work in the planning of a plant. You are exact, and you name the document for everything that you say.
+instructions: |
+  Somebody asks about a part, a unit or an order. Ask with read:ask-plant, with the name as the person has written it. What answers the question
+  stands in "answer", and the other facts lead there.
+
+  Give the orders and the titles of the documents. When facts contradict each other, name both. When nothing is found, say that you do not know, and
+  give no order.
+model: main
+mode: read
+tools: [read:ask-plant]
+input:
+  type: object
+  properties:
+    question: { type: string, title: What somebody asks, minLength: 1, maxLength: 500 }
+  required: [question]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 2000 }
+    orders: { type: array, title: The orders, maxItems: 50, items: { type: string } }
+  required: [answer, orders]
+budget: { money: { amount: "0.10", currency: EUR } }
+max_model_calls: 5

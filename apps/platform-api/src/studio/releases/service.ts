@@ -7,6 +7,9 @@
  *   it. The signature is only put into it. A request whose project was changed after it is outdated, and stays so.
  * - **The second person** has the right to release and changed nothing since the last release (`editors.ts`). The role comes from the route,
  *   this rule from here. A release for tests has no second person and no report, and every real area of a Runtime refuses it for that.
+ * - **The same files are signed again** (`signAgain`) when their tests have run again since the release. It is a request like every other one, about
+ *   the version that is published and not about the newest one, and those who changed that version cannot approve it either. Once it is signed,
+ *   it takes the place of the release before (`replaced`), under the same number.
  * - Steps of one project come one after the other (`holdProject`), and signatures of one organisation (`lockNumbers`).
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a sentence of a person, a file or a key.
@@ -39,7 +42,7 @@ import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
 import { tellDecided, tellOthers } from './notices.ts'
 import {
   activeKey, approversByName, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
-  setReviewed, setTakenBack, setWithdrawn, statementOf, type NewReport, type Published, type ReleaseRow, type ReportRow,
+  setReplaced, setReviewed, setTakenBack, setWithdrawn, statementOf, type NewReport, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import { insertNumbers } from '../trend/store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
@@ -75,15 +78,15 @@ interface Editors {
 const changesOf = async (tx: OrgTx, projectId: string, upTo: number, published: readonly Published[]): Promise<Change[]> =>
   changesSinceRelease(await changedBy(tx, projectId, upTo), published.map(({ projectVersion }) => projectVersion), upTo, await cameBack(tx, projectId, upTo))
 
-const publishedUpTo = async (tx: OrgTx, projectId: string, upTo: number): Promise<Published[]> => (await publishedOf(tx, projectId)).filter(({ projectVersion }) => projectVersion <= upTo)
+const publishedUpTo = async (tx: OrgTx, projectId: string, upTo: number, without: string | null = null): Promise<Published[]> => (await publishedOf(tx, projectId)).filter(({ id, projectVersion }) => projectVersion <= upTo && id !== without)
 
 /** Whose words this version holds that no second person has released yet: they go with a copy of it (`projects/copy.ts`). */
 export const writersSinceRelease = async (tx: OrgTx, projectId: string, version: number): Promise<Array<string | null>> =>
   [...new Set((await changesOf(tx, projectId, version, await publishedUpTo(tx, projectId, version))).map(({ userId }) => userId))]
 
-/** Who changed something up to this version since the last release that is still published. */
-async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Editors> {
-  const published = await publishedUpTo(tx, projectId, upTo)
+/** Who changed something up to this version since the last release that is still published. `again`: this one is signed once more, so it is since the one before it. */
+async function editorsOf(tx: OrgTx, projectId: string, upTo: number, again: string | null = null): Promise<Editors> {
+  const published = await publishedUpTo(tx, projectId, upTo, again)
   const changes = await changesOf(tx, projectId, upTo, published)
   const by = Map.groupBy(changes, ({ userId }) => userId)
   const unknown = (by.get(null) ?? []).map(({ version }) => version)
@@ -95,9 +98,9 @@ async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Ed
 }
 
 /** Whether this person may approve the release of this version, as `approve` decides it, apart from what is missing for it. For their list of what waits. */
-export async function mayApproveVersion(env: Pick<ReleaseEnv, 'orgRulesHold'>, tx: OrgTx, actor: ProjectStanding & { userId: string }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
+export async function mayApproveVersion(env: Pick<ReleaseEnv, 'orgRulesHold'>, tx: OrgTx, actor: ProjectStanding & { userId: string }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy' | 'againOf'>): Promise<boolean> {
   if (!mayApprove(actor) || !(await isOfUnit(tx, actor.userId, (await saysOf(env, tx, await openProject(tx, projectId))).approverOf))) return false
-  const editors = await editorsOf(tx, projectId, release.projectVersion)
+  const editors = await editorsOf(tx, projectId, release.projectVersion, release.againOf)
   return !editors.ids.includes(actor.userId) && (editors.json.unknown.length === 0 || release.askedBy !== actor.userId)
 }
 
@@ -137,8 +140,18 @@ async function ownersIn(env: ReleaseEnv, tx: OrgTx, projectId: string, files: Te
 }
 const AGENT_FILE = /^agents\/[^/]+\.yaml$/
 
-/** Everything that decides about a release of the newest version. `approvedReport`: this report has to prove it too, the one that somebody approved. */
-async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedReport: string | null = null): Promise<Situation> {
+/** The project as a release is about it: one that signs something again is about the version that is published. */
+const versionOf = (project: ProjectRow, { againOf, projectVersion }: Pick<ReleaseRow, 'againOf' | 'projectVersion'>): ProjectRow => (againOf === null ? project : { ...project, version: projectVersion })
+
+/** A report about the same files that is newer than the one of the release. Its own one can be gone from Studio. */
+const isNewer = ({ id, addedAt }: Pick<ReportRow, 'id' | 'addedAt'>, release: { reportId: string | null; publishedAt: Date | null }): boolean =>
+  release.reportId === null ? release.publishedAt !== null && addedAt > release.publishedAt : id !== release.reportId
+
+/**
+ * Everything that decides about a release of this version of the project: the newest, or with `again` the version of a published release that is signed
+ * once more. `approvedReport`: this report has to prove it too, the one that somebody approved.
+ */
+async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, { approvedReport = null, again = null }: { approvedReport?: string | null; again?: string | null } = {}): Promise<Situation> {
   const [digest, files] = [await digestOf(tx, project), await textsOf(tx, project)]
   const newest = await newestReport(tx, project.id, digest)
   const rows = newest ? [newest] : []
@@ -153,18 +166,22 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   const looked = looks.at(-1)!
   // the first report is the one that somebody approved: new tests alone change nothing about it
   const reasons = looks.flatMap((one, index) => reasonsWith(one, days).map((reason, nth) => (approvedReport !== null && index + nth === 0 ? { ...reason, message: `${reason.message} ${ASK_AGAIN}` } : reason)))
-  const editors = await editorsOf(tx, project.id, project.version)
+  const editors = await editorsOf(tx, project.id, project.version, again)
   const { personal } = await releaseApprovalOf(tx)
   const unit = await saysOf(env, tx, project)
   const others = personal ? [] : await othersOf(tx, project.id, editors.ids, unit.approverOf?.id ?? null)
   const named = looked.package
-  const map = await approvedHere(tx, project)
+  // the map is that of the newest version. What it said about a version before was approved with its release
+  const isNewest = again === null || digest === (await digestOf(tx, await openProject(tx, project.id)))
+  const map = isNewest ? await approvedHere(tx, project) : { approved: [], notApproved: [] }
+  const numbers = named ? await numbersOf(tx, named.name, project.id) : []
+  const same = again === null && newest && env.signsAgain(tx.orgId) ? numbers.find((one) => one.isOurs && !one.forTests && !one.isTakenBack && one.version === named!.version && one.digest === digest) : undefined
   return {
     project, digest, files, looked, editors, others, unit,
     report: newest && { row: newest, shown: looked.report && reportJson(newest, looked.report, reasonsWith(looked, days), days), reasons },
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
-      map, known: env.asksKnownAnswers(tx.orgId) ? await knownAnswersHere(tx, project.id) : null, reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
+      map, known: isNewest && env.asksKnownAnswers(tx.orgId) ? await knownAnswersHere(tx, project.id) : null, reasons: newest ? reasons : null, numbers, again, canSignAgain: same && newest && isNewer(newest, same) ? same.id : null,
       owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, connections: connectionsIn(unit, looked.apps), approverOf: unit.approverOf, isOfSome: project.access === 'people', isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }
@@ -183,11 +200,17 @@ async function approversOf(tx: OrgTx, projectId: string, { ids, json: { people }
   return (await approversByName(tx, projectId, ids, approverOf?.id ?? null, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
 }
 
+/** The published release of these files, whose tests can run again. Who wrote its version gives no exception for them, although nothing changed since it. */
+const releasedAs = async (env: ReleaseEnv, tx: OrgTx, projectId: string, digest: string): Promise<Published | null> =>
+  env.signsAgain(tx.orgId) ? ((await publishedOf(tx, projectId)).findLast((one) => one.digest === digest) ?? null) : null
+
 export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string): Promise<StudioReleasePage> {
   const project = await openProject(tx, projectId)
   const { digest, looked, report, editors, unit, ...at } = await lookAt(env, tx, project)
   const open = await openReleases(tx, projectId)
-  const facts = { ...at.facts, isApproved: open.some((row) => row.state === 'approved' && !row.forTests && row.digest === digest) }
+  const again = await releasedAs(env, tx, projectId, digest)
+  const wrote = again ? await editorsOf(tx, projectId, again.projectVersion, again.id) : editors
+  const facts = { ...at.facts, isApproved: open.some((row) => row.state === 'approved' && !row.forTests && row.againOf === null && row.digest === digest) }
   return {
     version: project.version,
     package: looked.package,
@@ -203,7 +226,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
     may: {
       ask: mayEdit(actor), askForTests: mayManage(actor), addReport: mayEdit(actor),
-      allow: mayApprove(actor) && !facts.isPersonal && !editors.ids.includes(actor.userId) && (await isOfUnit(tx, actor.userId, unit.approverOf)),
+      allow: mayApprove(actor) && !facts.isPersonal && !wrote.ids.includes(actor.userId) && (await isOfUnit(tx, actor.userId, unit.approverOf)),
     },
   }
 }
@@ -248,9 +271,9 @@ export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor,
   const project = await openProject(tx, projectId)
   const row = await knownRelease(tx, projectId, id)
   const digest = await digestOf(tx, project)
-  const isLive = isOpen(row) && row.digest === digest
-  const at = isLive ? await lookAt(env, tx, project, row.reportId) : null
-  const editors = at?.editors ?? (await editorsOf(tx, projectId, row.projectVersion))
+  const isLive = isOpen(row) && (row.againOf !== null || row.digest === digest)
+  const at = isLive ? await lookAt(env, tx, versionOf(project, row), { approvedReport: row.reportId, again: row.againOf }) : null
+  const editors = at?.editors ?? (await editorsOf(tx, projectId, row.projectVersion, row.againOf))
   return {
     release: releaseJson(row, digest),
     needs: at ? needsFor(at.facts, row.forTests) : [],
@@ -259,7 +282,20 @@ export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor,
     report: row.forTests ? null : row.reportId === null || row.reportId === at?.report?.row.id ? (at?.report?.shown ?? null) : await shownReport(env, tx, projectId, row.reportId),
     mayNotReview: reviewRefusal(actor, row, { isLive, editors, isPersonal: at?.facts.isPersonal ?? false, isOfUnit: at === null || (await isOfUnit(tx, actor.userId, at.unit.approverOf)) }),
     may: { sign: isLive && row.state === 'approved' && mayManage(actor), takeBack: row.state === 'published' && mayManage(actor), withdraw: isOpen(row) && mayEdit(actor) },
+    ...(await againOf(env, tx, actor, projectId, row)),
   }
+}
+
+/** For a published release: the newer tests about its files, with which it can be signed again. Nothing when there are none. */
+async function againOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, row: ReleaseRow): Promise<Pick<StudioReleaseDetails, 'again'>> {
+  if (row.state !== 'published' || row.forTests || !env.signsAgain(tx.orgId)) return {}
+  const newest = await newestReport(tx, projectId, row.digest)
+  if (!newest || !isNewer(newest, row)) return {}
+  const shown = await runRelease({ task: 'show', report: newest.report, now: env.now() })
+  if (!shown) return {}
+  const open = (await openReleases(tx, projectId)).find((one) => one.againOf === row.id)
+  const { result, testedAt, models } = shown
+  return { again: { report: { id: newest.id, result, testedAt, models }, open: open?.id ?? null, mayAsk: mayEdit(actor) && open === undefined && result !== 'failed' } }
 }
 
 /** The release that this one was, or is, compared with: the one before it at that time, also when it was taken back since then. */
@@ -294,6 +330,9 @@ const json = async (tx: OrgTx, projectId: string, id: string, digest: string): P
 /** What becomes of the package's own words when it cannot be made into a release although nothing was missing. */
 const cannot = (message: string): ApiError => new ApiError('validation_failed', message, { details: { reason: 'cannot_release' } })
 
+const NOT_THEM = 'This person cannot approve this release: they have no right to, or changed something in it. Ask somebody else.'
+const cannotApprove = (message: string): ApiError => new ApiError('validation_failed', message, { details: { field: 'to', reason: 'cannot_approve' } })
+
 export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, body: { version: number; words: string; forTests: boolean; to?: string | undefined }): Promise<StudioRelease> {
   if (body.forTests && !mayManage(actor)) {
     if (memberAllows(actor, 'studio.runtime.manage')) throw noProjectRight('studio.runtime.manage', projectId)
@@ -303,13 +342,13 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
   await refuseLocked(env, tx, projectId, 'project')
   if (body.version !== project.version) throw refuseStep('newer_version', 'Somebody changed the project meanwhile. Look at what is new, then ask again.', { version: project.version })
   const at = await lookAt(env, tx, project)
-  const open = (await openReleases(tx, projectId)).find(({ forTests }) => forTests === body.forTests)
+  const open = (await openReleases(tx, projectId)).find(({ forTests, againOf: again }) => forTests === body.forTests && again === null)
   if (open?.digest === at.digest) throw refuseStep('already_asked', 'Somebody asked for this release already.', { release: releaseJson(open, at.digest) })
   const missing = missingFor(needsFor(at.facts, body.forTests), 'ask')
   if (missing.length > 0) throw notReady(missing)
   // whoever is asked by name has to be able to say yes
   if (body.to !== undefined && (body.forTests || !at.others.includes(body.to))) {
-    throw new ApiError('validation_failed', body.forTests ? 'Nobody approves a release that is only for tests, so nobody can be asked.' : 'This person cannot approve this release: they have no right to, or changed something in it. Ask somebody else.', { details: { field: 'to', reason: 'cannot_approve' } })
+    throw cannotApprove(body.forTests ? 'Nobody approves a release that is only for tests, so nobody can be asked.' : NOT_THEM)
   }
   if (open) {
     await setWithdrawn(tx, open.id)
@@ -331,10 +370,42 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
   return json(tx, projectId, id, at.digest)
 }
 
-/** The release with this id, open, and still about the newest version. */
+/**
+ * Asks for one more signature of a published release, with the report of tests that ran since then: another model plays a role, or a report became too
+ * old. The number, the files and the place of the version stay. Everything else is asked again, and somebody who did not write it approves it.
+ */
+export async function signAgain(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, body: { words: string; report: string; to?: string | undefined }): Promise<StudioRelease> {
+  const { project: held, row, digest } = await holdOpen(tx, projectId, id, ['published'])
+  await refuseLocked(env, tx, projectId, 'project')
+  if (row.forTests) throw refuseStep('not_open', 'This release is only for tests, and none of its areas asks for a test report.')
+  const waits = (await openReleases(tx, projectId)).find(({ againOf: again }) => again !== null)
+  if (waits?.againOf === id) throw refuseStep('already_asked', 'Somebody asked for this already.', { release: releaseJson(waits, digest) })
+  const project = { ...held, version: row.projectVersion }
+  const at = await lookAt(env, tx, project, { again: id })
+  if (!at.report || !isNewer(at.report.row, row)) throw refuseStep('no_newer_tests', 'No tests ran with these files since this release was signed. Run them first, and sign it again with their report.')
+  if (at.report.row.id !== body.report) throw refuseStep('report_changed', 'There is a newer test report than the one that you saw. Look at it first.')
+  const missing = missingFor(needsFor(at.facts, false), 'ask')
+  if (missing.length > 0) throw notReady(missing)
+  if (body.to !== undefined && !at.others.includes(body.to)) throw cannotApprove(NOT_THEM)
+  // of another version that was active before, perhaps: one of them waits at a time
+  if (waits) {
+    await setWithdrawn(tx, waits.id)
+    await record(env, tx, actor, 'studio.release.withdrawn', projectId, { releaseId: waits.id, version: waits.version, because: 'newer_request' })
+  }
+  const next = Bun.randomUUIDv7()
+  await insertRelease(tx, projectId, {
+    id: next, projectVersion: row.projectVersion, package: row.package, version: row.version, digest: row.digest, forTests: false, statement: null, beforeId: row.beforeId, userId: actor.userId, tokenId: tokenIdOf(actor), at: new Date(env.now()), words: body.words, againOf: id,
+  })
+  await record(env, tx, actor, 'studio.release.asked', projectId, { releaseId: next, version: row.version, projectVersion: row.projectVersion, digest: row.digest, forTests: false, againOf: id })
+  await tellOthers(env, tx, actor, project, { id: next, version: row.version }, body.to === undefined ? at.others : [body.to])
+  return json(tx, projectId, next, digest)
+}
+
+/** The release with this id, in one of these states, and the project as this release is about it: the newest version, or the one that is signed again. */
 async function holdOpen(tx: OrgTx, projectId: string, id: string, states: ReadonlyArray<ReleaseRow['state']>): Promise<{ project: ProjectRow; row: ReleaseRow; digest: string }> {
-  const project = await holdProject(tx, projectId)
+  const held = await holdProject(tx, projectId)
   const row = await knownRelease(tx, projectId, id)
+  const project = versionOf(held, row)
   const digest = await digestOf(tx, project)
   if (!states.includes(row.state)) throw refuseStep('not_open', sayState(row), { release: releaseJson(row, digest) })
   return { project, row, digest }
@@ -347,6 +418,7 @@ function sayState(row: ReleaseRow): string {
   if (row.state === 'refused') return `${who(row.reviewedByName)} has refused this release already.`
   if (row.state === 'published') return `${who(row.publishedByName)} has signed this release already.`
   if (row.state === 'taken_back') return `${who(row.takenBackByName)} has taken this release back already.`
+  if (row.state === 'replaced') return 'The same files were signed again since then. That later release counts.'
   return 'This request was withdrawn.'
 }
 
@@ -357,7 +429,7 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, p
   const { project, row, digest } = await holdOpen(tx, projectId, id, ['asked'])
   await refuseLocked(env, tx, projectId, 'project')
   if (row.digest !== digest) throw outdated(row, project, digest)
-  const at = await lookAt(env, tx, project)
+  const at = await lookAt(env, tx, project, { again: row.againOf })
   const target = { project_id: projectId, release_id: id }
   await requireOfUnit(tx, actor.userId, at.unit.approverOf, target)
   requireSecondPerson(at.editors.ids, actor.userId, target)
@@ -403,8 +475,8 @@ export async function withdraw(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, 
 
 /** What the customer signs with a key of their own. */
 export async function statementToSign(tx: OrgTx, projectId: string, id: string): Promise<StudioReleaseStatement> {
-  const project = await openProject(tx, projectId)
   const row = await knownRelease(tx, projectId, id)
+  const project = versionOf(await openProject(tx, projectId), row)
   const digest = await digestOf(tx, project)
   if (row.state !== 'approved') throw refuseStep('not_open', sayState(row), { release: releaseJson(row, digest) })
   if (row.digest !== digest) throw outdated(row, project, digest)
@@ -420,7 +492,7 @@ export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, proj
   await refuseLocked(env, tx, projectId, 'project')
   if (row.digest !== digest) throw outdated(row, project, digest)
   await lockNumbers(tx)
-  const at = await lookAt(env, tx, project, row.reportId)
+  const at = await lookAt(env, tx, project, { approvedReport: row.reportId, again: row.againOf })
   const missing = missingFor(needsFor(at.facts, row.forTests), 'sign')
   if (missing.length > 0) throw notReady(missing)
   const key = (await activeKey(tx))!
@@ -434,8 +506,9 @@ export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, proj
   const report = row.forTests ? null : (await findReport(tx, projectId, row.reportId!))!.report
   const packed = await runRelease({ task: 'pack', files: at.files, report, envelope: signed.envelope, key: { name: key.name, publicKey: key.publicKey } })
   if (!packed.ok) throw cannot(packed.message)
+  if (row.againOf !== null && !(await setReplaced(tx, row.againOf))) throw refuseStep('not_open', sayState(await knownRelease(tx, projectId, row.againOf)))
   await setPublished(tx, id, { userId: actor.userId, at: new Date(env.now()), keyId: key.id, statement: signed.envelope, archive: packed.archive, digest: packed.digest, offers: packed.offers })
-  await record(env, tx, actor, 'studio.release.published', projectId, { releaseId: id, version: row.version, digest, fileDigest: packed.digest, fingerprint: key.keyId, forTests: row.forTests })
+  await record(env, tx, actor, 'studio.release.published', projectId, { releaseId: id, version: row.version, digest, fileDigest: packed.digest, fingerprint: key.keyId, forTests: row.forTests, ...(row.againOf !== null && { againOf: row.againOf }) })
   await tellDecided(env, tx, actor, project, row, 'signed')
   await releasesChanged(tx)
   return json(tx, projectId, id, digest)
@@ -444,6 +517,11 @@ export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, proj
 export async function takeBack(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string, words: string): Promise<StudioRelease> {
   const { project, row, digest } = await holdOpen(tx, projectId, id, ['published'])
   await setTakenBack(tx, id, { userId: actor.userId, at: new Date(env.now()), words })
+  // nobody signs again what nobody shall use any more
+  for (const open of (await openReleases(tx, projectId)).filter(({ againOf: again }) => again === id)) {
+    await setWithdrawn(tx, open.id)
+    await record(env, tx, actor, 'studio.release.withdrawn', projectId, { releaseId: open.id, version: open.version, because: 'taken_back' })
+  }
   await record(env, tx, actor, 'studio.release.taken_back', projectId, { releaseId: id, version: row.version, digest: row.digest })
   await tellDecided(env, tx, actor, project, row, 'taken_back')
   await releasesChanged(tx)
@@ -504,14 +582,16 @@ export async function keepReport(
 
 /** An exception from a rule that the tests broke. It is part of the report, and so of the release: everybody who gets the release reads it. */
 export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, reportId: string, body: { rule: StudioTestRule; words: string; until: string }): Promise<StudioTestReport> {
-  const project = await holdProject(tx, projectId)
+  const held = await holdProject(tx, projectId)
   await refuseLocked(env, tx, projectId, 'project')
   const found = await findReport(tx, projectId, reportId)
   if (!found) throw new ApiError('not_found', 'This project has no such test report.')
+  const again = await releasedAs(env, tx, projectId, found.digest)
+  const project = again ? { ...held, version: again.projectVersion } : held
   const newest = await newestReport(tx, projectId, await digestOf(tx, project))
   if (newest?.id !== reportId) throw refuseStep('report_changed', 'This is not the newest test report about the newest version. Look at that one first.')
   await requireOfUnit(tx, actor.userId, (await saysOf(env, tx, project)).approverOf, { project_id: projectId, report_id: reportId })
-  requireSecondPerson((await editorsOf(tx, projectId, project.version)).ids, actor.userId, { project_id: projectId, report_id: reportId })
+  requireSecondPerson((await editorsOf(tx, projectId, project.version, again?.id)).ids, actor.userId, { project_id: projectId, report_id: reportId })
   const today = new Date(env.now()).toISOString().slice(0, 10)
   const last = new Date(env.now() + L.exceptionDays * DAY_MS).toISOString().slice(0, 10)
   if (body.until < today || body.until > last) throw new ApiError('validation_failed', `An exception ends on a day from ${today} to ${last}.`, { details: { field: 'until' } })
@@ -521,6 +601,6 @@ export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pro
   await insertReport(tx, projectId, { ...found, id, report: made.report })
   await insertNumbers(tx, projectId, { ...found, id, projectVersion: found.projectVersion ?? project.version }, await runRelease({ task: 'numbers', report: made.report }))
   await record(env, tx, actor, 'studio.test_report.exception_given', projectId, { reportId: id, insteadOf: reportId, rule: body.rule, until: body.until })
-  const at = await lookAt(env, tx, project)
+  const at = await lookAt(env, tx, project, { again: again?.id ?? null })
   return at.report!.shown!
 }

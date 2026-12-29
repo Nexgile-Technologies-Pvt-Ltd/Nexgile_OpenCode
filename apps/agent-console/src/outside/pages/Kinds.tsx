@@ -40,6 +40,7 @@ export function Kinds({ area, rules: { kinds: now }, known, mayChange }: RulesPa
             title={t('outside.kinds.title')}
             confirm={t('outside.change.now')}
             reasonLabel={t('box.reason')}
+            isForm
             onOpen={() => {
               setChosen(allowed)
               setSeen(now?.setAt ?? null)

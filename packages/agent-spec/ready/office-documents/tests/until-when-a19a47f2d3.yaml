@@ -1,0 +1,13 @@
+id: until-when-a19a47f2d3
+title: "until-when: arrived 2026-01-15, months -1"
+description: "months: one step below 0."
+rule: until-when
+made_from:
+  entry: rule:until-when
+  digest: sha256:3406d5fe6f8282f191b710c049a9e61048808ab1a0394c2ac4d678e53e9c0f39
+  test: sha256:55b6f0c2f63b712f527eacbe13d22192735eb1666eddd5b13b75e3ec52f86e74
+at: 2026-01-15T12:00:00Z
+input: { arrived: 2026-01-15, months: -1 }
+expect:
+  state: done
+  output: ["${output.until} == '15 December 2025'", "${output.day} == 2025-12-15"]

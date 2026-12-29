@@ -14,7 +14,8 @@ export function NotDone({ failure: { error, isHeard }, unsure }: { failure: Fail
   const texts = useTexts()
   const { t, language } = texts
   if (error === null) return <Notice kind="bad">{t(isHeard ? 'shell.notDone' : unsure)}</Notice>
-  const words = refusalText(error, false)
+  // the page has the fields of the release that is active, so nobody has to load it again
+  const words = error.reason === 'input_wrong' ? 'schedules.wrong.start' : refusalText(error, false)
   if (words === null) return <ErrorWords error={error} />
   return (
     <Notice kind="bad" title={t(words)}>

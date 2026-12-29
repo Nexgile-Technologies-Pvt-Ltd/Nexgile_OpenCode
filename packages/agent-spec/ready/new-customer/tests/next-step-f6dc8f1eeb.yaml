@@ -1,0 +1,15 @@
+id: next-step-f6dc8f1eeb
+title: "next-step: found none, note something else"
+description: The row "something-odd" decides.
+rule: next-step
+made_from:
+  entry: rule:next-step
+  digest: sha256:58e8423b0398ae437c4095d4d0687d436b2387f7d74f4f96e15597e616e05501
+  test: sha256:4c1ae3e5b10f4d544aa566b2ddfa102bf53d69357f4110ac3c16b5aa89ee8feb
+at: 2026-01-15T12:00:00Z
+input: { found: none, note: something else }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'compliance'
+    - ${output.why} == 'Something in the papers needs a look.'

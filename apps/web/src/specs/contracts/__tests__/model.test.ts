@@ -54,8 +54,8 @@ describe('a picked file', () => {
   test('an empty file, one with only spaces, a binary one and one over 2 MB are refused, each in its words', async () => {
     expect(await readPickedFile(new Blob([]))).toEqual({ ok: false, key: 'specs.contracts.file.empty' })
     expect(await readPickedFile(new Blob([' \n\t\n']))).toEqual({ ok: false, key: 'specs.contracts.file.empty' })
-    // not UTF-8, and UTF-8 with a NUL
-    expect(await readPickedFile(bytes(0x89, 0x50, 0x4e, 0x47))).toEqual({ ok: false, key: 'specs.contracts.file.notText' })
+    // the start of a picture, and UTF-8 with a NUL
+    expect(await readPickedFile(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52))).toEqual({ ok: false, key: 'specs.contracts.file.notText' })
     expect(await readPickedFile(bytes(0x61, 0x00, 0x62))).toEqual({ ok: false, key: 'specs.contracts.file.notText' })
     expect(await readPickedFile(new Blob(['a'.repeat(MAX_CONTRACT_BYTES)]))).toMatchObject({ ok: true })
     expect(await readPickedFile(new Blob(['a'.repeat(MAX_CONTRACT_BYTES + 1)]))).toEqual({ ok: false, key: 'specs.contracts.file.tooLarge', values: { max: 2 } })

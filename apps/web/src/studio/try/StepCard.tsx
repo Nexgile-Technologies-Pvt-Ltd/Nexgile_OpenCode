@@ -18,6 +18,7 @@ import { dollars } from '../runtimes/runtime-words'
 import { isSending, useFileDesk, useIsNotHere, useKeptFiles } from '../given/kept-files'
 import { withNames } from '../given/given'
 import { OFF } from '../not-now'
+import { ruleWords } from '../row-words'
 import { SUMMARY } from '../tests/parts'
 import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
@@ -26,6 +27,7 @@ import { Held } from './Held'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
+import { PlanBox, planLine } from './Plan'
 import { Answers, hasScores, ScoredOutput, scoreLine } from './Scores'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
 import type { SaidToTry } from './try-store'
@@ -69,6 +71,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   if (step.problem) return step.problem.message
   const rule = step.kind === 'rule' ? step.rules.at(-1) : undefined
   if (rule) return lineOf(t, rule.output, wordsOfRule(model, rule.rule).output)
+  if (step.plan) return planLine(t, step.plan)
   const scored = step.state === 'skipped' ? null : scoreLine(t, step, name.step)
   if (scored !== null) return scored
   return step.output && step.state !== 'skipped' ? lineOf(t, 'value' in step.output ? { value: withNames(step.output.value, step.files) } : step.output, fieldsOfStep(model, name).output) : null
@@ -138,7 +141,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
         const words = wordsOfRule(model, rule.rule)
         return (
           <div key={index} className="flex min-w-0 flex-col gap-1" data-step-rule={rule.rule}>
-            <p dir="auto" className="font-medium wrap-anywhere">{t(rule.by === 'person' ? 'studio.try.step.rulePerson' : rule.row === null ? 'studio.try.step.rule' : rule.row === 'otherwise' ? 'studio.try.step.ruleOtherwise' : 'studio.try.step.ruleRow', { rule: words.title, row: rule.row })}</p>
+            <p dir="auto" className="font-medium wrap-anywhere">{ruleWords(t, words.title, rule)}</p>
             {step.kind !== 'rule' && <p dir="auto" className="text-secondary wrap-anywhere">{lineOf(t, rule.output, words.output)}</p>}
           </div>
         )
@@ -158,6 +161,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
       <CodeRuns runs={step.code ?? []} />
+      <PlanBox step={step} />
       <Answers answers={answers} fields={fields.output} />
       {hasScores(step)
         ? <ScoredOutput step={step} inPackage={name.step} fields={fields.output} />

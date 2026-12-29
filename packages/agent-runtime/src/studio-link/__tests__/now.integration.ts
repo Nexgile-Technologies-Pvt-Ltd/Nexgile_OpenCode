@@ -1,6 +1,7 @@
 /** What a Runtime tells of its areas beside the numbers of each day, and what its settings keep back (OBS-5), with a database and a made-up Studio on a clock that only the test moves. */
 import { SQL } from 'bun'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { LAW_SETS, PROOFS } from '@nexgile/agent-spec/content-rules'
 import { StudioLinkNow, StudioLinkNumbers, type StudioLinkAreaBudget, type StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
 import { addAgentCounts, addStudioCounts, addStudioScore, deleteOldAgentDays, deleteOldStudioDays, putReceivers, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
@@ -194,6 +195,68 @@ test('what waits, the budget and the agents kept back: none of them leaves, and 
   expect(day()).toMatchObject({ started: 1, costUsd: '0.5' })
   expect(one.errors).toEqual([])
 }, 60_000)
+
+describe('what proves the rules of the ready sets for laws (SAF-8)', () => {
+  /** A version of the organisation's rules with these sets, as the Runtime holds it. */
+  const rulesWith = (...sets: Array<{ id: string; edition: number }>) => {
+    const of = { sets }
+    const contentRules = {
+      now: { get held() { return { version: { number: 3, digest: 'd'.repeat(64), sets: of.sets } } }, taken: null, takes: true, isLocked: false, choice: null, offered: null },
+      notHeldIn: () => [], take: async () => ({ ok: true }), offer: () => {}, onChange: () => () => {},
+    } as unknown as NonNullable<StudioLinkOptions['contentRules']>
+    return { of, contentRules }
+  }
+  const event = (type: string, at: string, details = {}) => owner`
+    insert into area_events (area_id, number, type, v, actor_kind, at, details, previous_digest, digest)
+    select 'finance', n, ${type}, 1, 'system', ${new Date(at)}, ${JSON.stringify(details)}::text::jsonb, case when n > 1 then repeat('0', 64) end, repeat('0', 64)
+    from (select coalesce(max(number), 0) + 1 as n from area_events where area_id = 'finance') x`
+  const proofsOf = (area = 'finance') => now()!.areas.find(({ id }) => id === area)!.proofs
+
+  test('are counted for each area, once an hour, and only while a version with such a set holds', async () => {
+    await pair()
+    const { of, contentRules } = rulesWith()
+    const one = program([], { contentRules })
+    await pass(MINUTE)
+    expect(proofsOf()).toBeUndefined()
+
+    await event('role.given', '2026-11-02T09:00:00Z')
+    await event('role.taken', '2026-12-24T10:00:00Z')
+    await event('role.given', '2026-12-01T09:00:00Z')
+    await event('records.deleted', '2026-12-02T09:00:00Z', { runs: 40 })
+    await event('records.deleted', '2026-12-03T09:00:00Z', { runs: 2 })
+    of.sets = [{ id: 'hipaa', edition: 1 }, { id: 'of-a-newer-studio', edition: 1 }]
+    await pass(5 * MINUTE)
+    expect(proofsOf()).toMatchObject({ deletedRuns: 42, keepsDays: null, list: null })
+    expect(proofsOf()!.events.filter(({ type }) => type.startsWith('role.'))).toEqual([
+      { type: 'role.given', count: 2, first: '2026-11-02T09:00:00.000Z', last: '2026-12-01T09:00:00.000Z' }, { type: 'role.taken', count: 1, first: '2026-12-24T10:00:00.000Z', last: '2026-12-24T10:00:00.000Z' },
+    ])
+    expect(proofsOf('sales')).toMatchObject({ events: [], deletedRuns: 0 })
+    // what the sets do not ask for is not told
+    const asked = new Set(LAW_SETS.find(({ id }) => id === 'hipaa')!.rules.flatMap(({ proof }) => proof.flatMap((word) => [...PROOFS[word]] as string[])))
+    for (const { type } of proofsOf()!.events) expect(asked).toContain(type)
+
+    await event('role.given', '2026-12-28T09:00:00Z')
+    const told = requests('/now').length
+    await pass(50 * MINUTE)
+    expect(requests('/now')).toHaveLength(told)
+    await pass(15 * MINUTE)
+    expect(proofsOf()!.events.find(({ type }) => type === 'role.given')).toMatchObject({ count: 3, last: '2026-12-28T09:00:00.000Z' })
+    of.sets = []
+    await pass(5 * MINUTE)
+    expect(proofsOf()).toBeUndefined()
+    for (const body of requests('/now')) expect(StudioLinkNow.safeParse(body).success).toBe(true)
+    expect(one.errors).toEqual([])
+  }, 60_000)
+
+  test('are kept back when the settings say so', async () => {
+    await pair()
+    program(['proofs'], { contentRules: rulesWith({ id: 'gdpr', edition: 1 }).contentRules })
+    await pass(3 * HOUR)
+    expect(now()!.keepsBack).toEqual(['proofs'])
+    expect(proofsOf()).toBeUndefined()
+    expect(studio.seen.some(({ body }) => body.includes('role.given'))).toBe(false)
+  }, 60_000)
+})
 
 test('of a cost that is kept back the numbers of the agents say nothing either', async () => {
   await pair()

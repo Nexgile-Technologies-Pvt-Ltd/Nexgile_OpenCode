@@ -3,6 +3,7 @@
  * is sent, and where its secret and the texts of runs go. A further kind is one more entry here, and its form comes from the schema of its settings.
  */
 import { isIP } from 'node:net'
+import { APPS } from '@nexgile/agent-connectors/all'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
 import { type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
@@ -279,6 +280,14 @@ const KINDS = {
 } satisfies Record<ConnectionSettings['kind'], KindOfPages>
 
 export const kindOfPages = (kind: ConnectionSettings['kind']): KindOfPages => KINDS[kind]
+
+/**
+ * What an administrator fills in for a ready system and what can be named like a key without being one: the "api_key" of a Trello app names the app and stands
+ * in the address of every page where people agree. Only fields of which the description says what they look like, so that no secret of that system fits.
+ */
+const OPEN_FIELDS = new Set(Object.values(APPS).flatMap(({ settings = {} }) => Object.keys(settings).filter((name) => settings[name]!.pattern !== undefined)))
+export const isOpenField = (path: ReadonlyArray<string | number>): boolean => path.length === 3 && path[0] === 'settings' && path[1] === 'fields' && OPEN_FIELDS.has(String(path[2]))
+
 /** The switches that let a page save anything. */
 export const SWITCHES_OF_PAGES: readonly AreaFeature[] = [...new Set(Object.values(KINDS).map((one) => one.switch))]
 

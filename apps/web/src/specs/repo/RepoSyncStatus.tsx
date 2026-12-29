@@ -21,7 +21,8 @@ import { SecondaryButton } from '../../pages/page-parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useFlag } from '../../shell/flags'
 import { DocumentFileButton } from '../doc-files'
-import { DOCUMENT_FILES_FLAG, openFileDialog } from '../doc-files/model'
+import { DOCUMENT_FILES_FLAG } from '../doc-files/model'
+import { openFileDialog } from '../doc-files/request'
 import { useDocumentAlerts } from '../editor/DocumentAlerts'
 import { useInDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
 import type { Maybe } from '../editor/page-list'
@@ -237,8 +238,9 @@ export function RepoSyncStatus({
     void load()
   }, [load, refreshKey])
 
-  const mayExport = projectAllows(project, 'repo.export')
-  const mayImport = projectAllows(project, 'repo.import')
+  const isOn = useFlag('specs.repo_sync', orgId)
+  const mayExport = isOn && projectAllows(project, 'repo.export')
+  const mayImport = isOn && projectAllows(project, 'repo.import')
   const choices = (statuses ?? []).map(choiceOf)
   const usable = (statuses ?? []).filter((s) => !s.removed && importsFrom(s.provider))
   const isInMenu = useInDocumentMenu('repositories', usable.flatMap((s): Array<Maybe<DocumentMenuEntry>> => [

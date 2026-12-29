@@ -1,0 +1,17 @@
+id: when-to-order-e19d7af8d3
+title: "when-to-order: left 15, per_day 17, smallest 15, price 15.00, days 15, delay 15, on the first day"
+description: This is the first day on which the rule holds.
+rule: when-to-order
+made_from:
+  entry: rule:when-to-order
+  digest: sha256:be8ab1d4565e0d30c40f0d736355958fe298344454b0190bbf388d39225706d2
+  test: sha256:f4c2331437c711db14942f0d9b7b2f479f3f934b3c1989fe2646424b23d66d7e
+at: 2026-01-01T12:00:00Z
+input: { left: 15, per_day: 17, smallest: 15, price: "15.00", days: 15, delay: 15 }
+expect:
+  state: done
+  output:
+    - ${output.order} == true
+    - ${output.too_late} == true
+    - ${output.pieces} == 510
+    - ${output.costs} == 7650.00

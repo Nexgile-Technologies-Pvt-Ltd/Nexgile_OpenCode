@@ -113,6 +113,8 @@ export function createRegistrar(options: RegistrarOptions): Registrar {
     }
     running = sendAll().finally(() => {
       running = null
+      // added while the others were on their way
+      if (queue.size > 0 && timer === null && !stopped) void flush()
     })
     return running
   }

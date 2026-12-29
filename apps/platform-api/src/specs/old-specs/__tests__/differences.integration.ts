@@ -466,6 +466,89 @@ describe('what a person says', () => {
   })
 })
 
+describe('one sentence of the handbook beside several statements of today', () => {
+  /** What the handbook says of letters, which the agent also finds against two rules. */
+  const beside = (about: RuleName, title: string) => ({ ...SAYS.letters, about, title })
+  const both = [beside('commission', 'When is commission taken back?'), beside('waiting', 'Which claims are checked?')]
+  const pointOf = async (s: Scene, number: number, who = P.editor) => OpenPointDetail.parse((await app.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/open-points/${number}`)).body)
+  const of = async (s: Scene, id: string, name: RuleName | 'letters', states: OldSpecDifferenceState[] = ['open', 'decided']) => {
+    const today = name === 'letters' ? 'Letters are printed on Fridays.' : RULES[name]
+    for (const state of states) {
+      const found = (await differences(s, id, state)).find((d) => d.today.text === today)
+      if (found) return found
+    }
+    throw new Error(`no difference about ${name}`)
+  }
+  const together = async () => {
+    scripted.answer = reader(both)
+    const s = await insurance()
+    const file = await add(s, 'handbook-2009.pdf', handbook('Handbook', ['letters', 'loan']))
+    const { id } = await whole(s)
+    const [letters, commission, waiting] = [await of(s, id, 'letters'), await of(s, id, 'commission'), await of(s, id, 'waiting')]
+    const { point, alike } = await pointOf(s, letters.point!.number)
+    expect(alike!.map((a) => [a.number, a.kind, a.rule?.text])).toEqual([commission, waiting].map((d) => [d.point!.number, 'behaviour', d.today.text!]).toSorted((x, y) => Number(x[0]) - Number(y[0])))
+    return { s, id, file, letters, commission, waiting, point, points: alike!.map((a) => ({ number: a.number, updatedAt: a.updatedAt, ...(a.rule ? { rule: a.rule.text } : {}) })) }
+  }
+
+  test('one answer decides them all, with their points: the code is right', async () => {
+    const { s, id, letters, commission, waiting, points } = await together()
+    const [one, two] = points
+    // only of one difference, and all or none
+    expect((await decide(s, id, { outcome: 'code', differences: [letters.id, commission.id], reason: 'No.', points: [two] })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'alike_changed' } })
+    expect((await decide(s, id, { outcome: 'code', differences: [letters.id], reason: 'No.', points: [one, { ...two!, updatedAt: new Date(0).toISOString() }] })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'alike_changed', points: [two!.number] } })
+    expect((await decide(s, id, { outcome: 'expert', differences: [letters.id], personId: P.expert.userId, points })).status).toBe(400)
+    expect([await decisions(s), (await pointRows(s)).filter((p) => p.state !== 'proposed')]).toEqual([0, []])
+    await decided(s, id, { outcome: 'code', differences: [letters.id], reason: 'We print on Fridays since 2015.', points })
+    for (const d of [letters, commission, waiting]) expect(await of(s, id, d === letters ? 'letters' : d === commission ? 'commission' : 'waiting')).toMatchObject({ state: 'decided', point: { status: 'decided' } })
+    const rows = (await pointRows(s)).filter((p) => p.state === 'decided').map((p) => [p.kind, p.verdict, p.reason])
+    expect(rows.toSorted()).toEqual([['behaviour', 'keep', 'We print on Fridays since 2015.'], ['behaviour', 'keep', 'We print on Fridays since 2015.'], ['contradiction', null, 'We print on Fridays since 2015.']])
+    expect(await bugs(s)).toHaveLength(0)
+  })
+
+  test('the handbook is right: one bug for all of them; said at the rule, it takes the passage of the document with it', async () => {
+    const { s, id, letters, commission, waiting } = await together()
+    const { alike } = await pointOf(s, commission.point!.number)
+    await decided(s, id, { outcome: 'handbook', differences: [commission.id], reason: 'The board.', points: alike!.map((a) => ({ number: a.number, updatedAt: a.updatedAt, ...(a.rule ? { rule: a.rule.text } : {}) })) })
+    const [bug, ...more] = await bugs(s)
+    expect(more).toEqual([])
+    const [c, r, l] = [await pointOf(s, commission.point!.number), await pointOf(s, waiting.point!.number), await pointOf(s, letters.point!.number)]
+    expect([c.point.fix?.bug?.key, r.point.fix?.bug?.key, r.point.decision?.decision]).toEqual([`BUG-${bug!.number}`, `BUG-${bug!.number}`, SAYS.letters.text])
+    expect(l.point.decision).toMatchObject({ decision: SAYS.letters.text, sideId: l.point.sides.find((x) => x.kind === 'knowledge')!.id })
+    expect((await of(s, id, 'waiting')).state).toBe('decided')
+  })
+
+  test('once somebody said that the sentence is out of date, no point is made about it any more: the difference stays in the list, with where it was said', async () => {
+    scripted.answer = reader()
+    const s = await insurance()
+    const file = await add(s, 'handbook-2009.pdf', handbook('Handbook', ['letters']))
+    const { id } = await whole(s)
+    const letters = await of(s, id, 'letters')
+    await decided(s, id, { outcome: 'code', differences: [letters.id], reason: 'We print on Fridays since 2015.' })
+    const before = await pointRows(s)
+    // a rule gets other words, so it is looked for again; and now the agent finds the sentence about letters beside it
+    scripted.answer = reader(both)
+    const other = 'Commission is taken back when a policy ends within 12 months.'
+    await write(s.feature, featureOf({ ...RULES, commission: other }))
+    await evidence(s, refOf('commission'), other, 'src/lockers.ts')
+    await started(s, id)
+    await settle()
+    const found = (await differences(s, id)).find((d) => d.today.text?.startsWith('Commission is taken back'))!
+    expect(found).toMatchObject({ state: 'open', point: null, handbook: { quote: SAYS.letters.text }, outdated: { number: letters.point!.number, byName: 'Eve Editor', at: expect.any(String) } })
+    expect(await pointRows(s)).toEqual(before)
+    expect((await of(s, id, 'letters')).outdated).toBeUndefined()
+    const none = (await w.t.admin`select point_state, point_error from old_spec_findings where same_id = ${found.id}`) as Array<{ point_state: string; point_error: string }>
+    expect(none).toEqual([{ point_state: 'refused', point_error: 'sentence_decided' }])
+    // who may not open the handbook does not learn it
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: file, people: [P.editor.userId] })
+    expect((await differences(s, id)).find((d) => d.id === found.id)).toMatchObject({ handbook: { hidden: true } })
+    expect((await differences(s, id)).find((d) => d.id === found.id)!.outdated).toBeUndefined()
+    // it is decided in the list as any other one, and then no more is said
+    await decided(s, id, { outcome: 'code', differences: [found.id], reason: 'As before.' })
+    const after = (await differences(s, id, 'decided', undefined, P.editor)).find((d) => d.id === found.id)!
+    expect([after.state, after.outdated, after.decision?.reason]).toEqual(['decided', undefined, 'As before.'])
+  })
+})
+
 describe('an expert is asked', () => {
   const mine = async (s: Scene) => ((await app.call(P.expert, 'GET', `${org()}/spec-projects/${s.projectId}/rule-checks/mine?limit=100`)).body.items ?? []) as Array<{ id: string; rule: { text: string } }>
   const say = async (s: Scene, text: string, body: object) => {

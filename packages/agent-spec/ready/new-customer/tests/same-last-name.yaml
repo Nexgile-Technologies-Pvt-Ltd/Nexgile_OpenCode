@@ -1,0 +1,12 @@
+id: same-last-name
+title: Only the last name is the same, and the account is opened after a look
+workflow: new-account
+input:
+  caseId: a-206
+  kind: person
+  today: 2026-11-03
+  letter: I start my first job in January and need an account for it. Passport, address and tax number are attached.
+  papers: "PASSPORT Name: Pia Quell. Born: 22.07.2003. Valid until: 19.01.2033. --- Letter of the town about the address, Pia Quell, Garden Square 1. --- Tax number 33 805 129 446."
+answers:
+  - { step: ask-compliance, by: "role:compliance", value: { decision: open, reason: Another person with another year of birth. }, after: 1h }
+expect: { result: welcome, output: ["not is_missing(${output.found}) and ${output.found} == 'similar'"] }

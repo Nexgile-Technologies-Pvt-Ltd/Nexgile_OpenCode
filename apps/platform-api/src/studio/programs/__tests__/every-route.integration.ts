@@ -30,8 +30,8 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
     units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
     units.rules units.setRules units.placeProject units.placeRuntime units.placeText units.placeEntry`,
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
-  marks: 'judges.mark rounds.judge classes.add classes.mark',
-  store: 'store.delete store.withdraw store.bringBack store.decide',
+  marks: 'judges.mark rounds.judge classes.add classes.mark answers.mark answers.unmark answers.done',
+  store: 'store.delete store.withdraw store.bringBack store.decide given.report giving.allow giving.send giving.takeBack',
   skills: 'skills.decide',
   runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send',
   git: 'git.connect git.disconnect git.decide',
@@ -41,7 +41,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   settings: 'registry.settings contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
-const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.withdraw']
+const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']
 
 let s: AccessWorld
 let eddie: Person
@@ -141,6 +141,10 @@ const REFUSED_TO_HIM: Record<string, number> = {
   'studio.classes.measure': 404,
   // no repository is connected
   'studio.skills.look': 404,
+  // nobody at Nexgile has said yes to it yet: only who sent it, and who may send, see that it waits
+  'studio.given.get': 404,
+  'studio.given.compare': 404,
+  'studio.given.package': 404,
 }
 
 test('with its right alone each route answers as it answers the person', async () => {

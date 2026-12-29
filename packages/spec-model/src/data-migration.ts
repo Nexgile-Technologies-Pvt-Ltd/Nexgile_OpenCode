@@ -306,9 +306,7 @@ export type RehearsalCsv =
   | { ok: false; error: RehearsalCsvError; line: number };
 
 /** The records of a CSV text (RFC 4180, with `,`, `;` or a tab between cells), each with its 1-based line; null for a quote left open. */
-function csvRecords(text: string): Array<{ line: number; cells: string[] }> | null {
-  const first = text.split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
-  const separator = [',', ';', '\t'].map((s) => ({ s, n: first.split(s).length })).sort((a, b) => b.n - a.n)[0]!.s;
+function csvRecords(text: string, separator: string): Array<{ line: number; cells: string[] }> | null {
   const records: Array<{ line: number; cells: string[] }> = [];
   let cells: string[] = [];
   let cell = '';
@@ -350,6 +348,15 @@ function csvRecords(text: string): Array<{ line: number; cells: string[] }> | nu
 }
 
 /**
+ * Where a semicolon stands between the cells, Excel writes `1234,5`. That comma is the decimal mark when a number of the file can be
+ * read in no other way: `1,234` alone could be a thousand and more, and stays what it is, which is refused.
+ */
+function decimalReader(separator: string, cells: readonly string[]): (cell: string) => string {
+  const isDecimal = separator === ';' && cells.some((cell) => /^-?(?:\d{4,},\d+|\d+,(?:\d{1,2}|\d{4,}))$/.test(cell));
+  return (cell) => (isDecimal ? cell.replace(/^(-?\d+),(\d+)$/, '$1.$2') : cell);
+}
+
+/**
  * Reads a rehearsal's values from CSV: a header `check,old,new` with a row for each check, or `rule,rejected` with a
  * row for each cleaning rule. The names must be the spec's own (`known`), so nothing else can come in this way: a file
  * with any other column, such as an export of records, is refused as a whole, and so is one with any row it cannot
@@ -358,8 +365,13 @@ function csvRecords(text: string): Array<{ line: number; cells: string[] }> | nu
 export function parseRehearsalCsv(text: string, known: { checks: readonly string[]; rules?: readonly string[] }): RehearsalCsv {
   const fail = (error: RehearsalCsvError, line = 1): RehearsalCsv => ({ ok: false, error, line });
   if (text.length > MAX_REHEARSAL_CSV_CHARS) return fail('too_long');
-  const records = csvRecords(text.replace(/^\uFEFF/, ''));
+  // the line with which Excel names the sign between the cells is none of the lines a person sees
+  const body = text.replace(/^\uFEFF/, '').replace(/^sep=.\r?\n/, '');
+  const first = body.split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
+  const separator = [',', ';', '\t'].map((s) => ({ s, n: first.split(s).length })).sort((a, b) => b.n - a.n)[0]!.s;
+  const records = csvRecords(body, separator);
   if (!records) return fail('cells');
+  const number = decimalReader(separator, records.flatMap((r) => r.cells));
   const header = records.shift();
   if (!header) return fail('empty');
   const names = header.cells.map((c) => c.toLowerCase());
@@ -381,7 +393,7 @@ export function parseRehearsalCsv(text: string, known: { checks: readonly string
       if (name === undefined) return fail('unknown_check', line);
       if (seen.has(key)) return fail('twice', line);
       seen.add(key);
-      const value = { name, old: cells[at('old')]!, new: cells[at('new')]! };
+      const value = { name, old: number(cells[at('old')]!), new: number(cells[at('new')]!) };
       if (!isMigrationDecimal(value.old) || !isMigrationDecimal(value.new)) return fail('number', line);
       checks.push(value);
     }

@@ -3,6 +3,10 @@
  *
  * - An Editor becomes a Viewer: within seconds the buttons go whose press would be refused, also on the pages whose own answer says
  *   what the reader may do, and the page says why. Made an Editor again, they are back. Nobody reloads.
+ * - The same when it is their role in the organisation that changes, which no list of the project says: also the buttons that go by the role
+ *   in the organisation alone.
+ * - The same for a change between the page's reading of the project and the opening of its event stream.
+ * - A page whose event stream is refused, because too many are open, finds out by itself.
  * - In the middle of writing the page stays as it is, says that nothing can be saved, and follows when the person says so: a comment on a
  *   work item and one on a test case.
  * - The project is archived while it is open: the page says what happened, and opens again by itself once it is restored.
@@ -64,6 +68,82 @@ test('an Editor becomes a Viewer and an Editor again while pages are open: the b
     await expect(note(page)).toHaveAttribute('data-rights-note', 'more')
     await expect(button().first()).toBeVisible()
   }
+})
+
+test('a role in the organisation changes while pages are open: they follow as well, and words in a field stay', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { client, base, item } = await shop(team)
+  const person = team.people[EDDIE]!
+  const { page } = person
+  const inOrganisation = (role: 'viewer' | 'editor' | 'admin') => client.call('orgs.members.update', { params: { orgId: team.orgId, userId: userIdOf(team, EDDIE) }, body: { role } })
+  for (const { path, button } of [
+    { path: '/items', button: page.locator('#main').getByRole('button', { name: en('specs.workItems.new.title') }) },
+    { path: '/automations', button: page.locator('#main').getByRole('link', { name: en('specs.automations.new') }) },
+  ]) {
+    await openShown(page, team, base + path, button.first())
+    await inOrganisation('viewer')
+    await expect(note(page)).toContainText(nowRole('viewer'))
+    await expect(button).toHaveCount(0)
+    await inOrganisation('editor')
+    await expect(note(page)).toContainText(nowRole('editor'))
+    await expect(button.first()).toBeVisible()
+  }
+  // an Admin of the organisation is an Admin here, and one of the organisation's own buttons comes with it
+  const own = page.locator('[data-approval-template-new]')
+  await openShown(page, team, `${base}/settings/approvals`, page.locator('[data-approvals-settings] [data-approval-templates-empty]'))
+  await expect(own).toHaveCount(0)
+  await inOrganisation('admin')
+  await expect(note(page)).toContainText(en('specs.project.rights.role', { role: en('specs.members.role.admin') }))
+  await expect(own).toBeVisible()
+  await inOrganisation('editor')
+  await expect(own).toHaveCount(0)
+  // in the middle of a comment
+  const box = page.getByRole('textbox', { name: en('specs.workItems.page.addComment') })
+  await openShown(page, team, `${base}/items/${item.key}`, box)
+  await box.fill('The basket was empty on my phone.')
+  await inOrganisation('viewer')
+  await expect(note(page)).toHaveAttribute('data-rights-note', 'waiting')
+  await expect(box).toHaveValue('The basket was empty on my phone.')
+  await inOrganisation('editor')
+  await expect(note(page)).toHaveCount(0)
+  await expect(box).toHaveValue('The basket was empty on my phone.')
+})
+
+test('a role that changes while a page is still opening: the page follows once it hears the project', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { base, become } = await shop(team)
+  const { page } = team.people[EDDIE]!
+  let letGo = () => {}
+  const isDue = new Promise<void>((resolve) => { letGo = resolve })
+  await page.route(/\/spec-projects\/[^/]+\/events(\?|$)/, async (route) => {
+    await isDue
+    await route.continue()
+  })
+  const asked = page.waitForRequest(/\/spec-projects\/[^/]+\/events\?role=editor$/)
+  const button = page.locator('[data-new-case-open]')
+  await openShown(page, team, `${base}/tests`, button.first())
+  await asked
+  await become('viewer')
+  letGo()
+  await expect(note(page)).toContainText(nowRole('viewer'))
+  await expect(button).toHaveCount(0)
+})
+
+test('a page that is not told anything, because its event stream is refused, follows as well', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { base, become } = await shop(team)
+  const person = team.people[EDDIE]!
+  const { page } = person
+  person.consoleGuard.allow(/status of 429/)
+  await page.route(/\/spec-projects\/[^/]+\/events(\?|$)/, (route) => route.fulfill({ status: 429, json: { error: { code: 'limit_reached', message: 'Too many open event streams for this project.' } } }))
+  // the list says itself what the reader may do
+  const button = page.locator('[data-new-case-open]')
+  await openShown(page, team, `${base}/tests`, button.first())
+  await become('viewer')
+  // it asks again after one second, then after two, and so on
+  await expect(note(page)).toContainText(nowRole('viewer'), { timeout: 20_000 })
+  await expect(button).toHaveCount(0)
 })
 
 test('the role goes in the middle of a comment: the words stay to be copied until the person lets the page follow', async ({ browser, specsTeam }) => {

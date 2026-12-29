@@ -19,6 +19,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
+import { FileGone, TABLE_FILE_KEYS } from '../table-file'
 import { testsProblem, type TestsProblem } from './errors'
 
 const L = TEST_IMPORT_LIMITS
@@ -28,22 +29,7 @@ export interface Words {
   values?: Record<string, string | number>
 }
 
-/** What a file chooser offers; what a file really is, the platform finds out. */
-export const CASES_ACCEPT = '.csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-
-/** The file went away or was changed since it was chosen. */
-export class FileGone extends Error {}
-
-/** The body of an import: the file as it is now. */
-export async function bodyOf(file: File): Promise<{ contentType: string; bytes: Uint8Array }> {
-  const bytes = await file.arrayBuffer().then(
-    (buffer) => new Uint8Array(buffer),
-    () => {
-      throw new FileGone()
-    },
-  )
-  return { contentType: /\.xlsx$/i.test(file.name) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv', bytes }
-}
+export { FileGone, TABLE_ACCEPT as CASES_ACCEPT, tableBody as bodyOf } from '../table-file'
 
 // ── the form ────────────────────────────────────────────────────────────────
 
@@ -157,9 +143,10 @@ export const COLUMN_ORDER: readonly TestImportColumn[] = TEST_IMPORT_COLUMNS
 
 const FAULTS: Readonly<Record<TestImportFault, string>> = {
   unreadable: 'specs.tests.import.refused.unreadable',
-  empty: 'specs.tests.import.refused.empty',
+  empty: 'specs.tableFile.empty',
   one_column: 'specs.tests.import.refused.oneColumn',
   old_excel: 'specs.tests.import.refused.oldExcel',
+  locked: TABLE_FILE_KEYS.locked,
   too_large: 'specs.tests.import.refused.tooLarge',
   too_many_rows: 'specs.tests.import.refused.tooManyRows',
   too_many_columns: 'specs.tests.import.refused.tooManyColumns',
@@ -177,7 +164,7 @@ export const tooLarge = (): TestsProblem => ({ key: FAULTS.too_large, values: { 
 
 /** The words for a file or an import that was refused, and for everything else that can stand in the way. */
 export function importProblem(error: unknown): TestsProblem {
-  if (error instanceof FileGone) return { key: 'specs.tests.import.refused.fileGone' }
+  if (error instanceof FileGone) return { key: 'specs.project.errors.fileGone' }
   const code = codeOf(error)
   const reason = code === 'validation_failed' ? reasonOf(error) : undefined
   if (reason && Object.hasOwn(FAULTS, reason)) {

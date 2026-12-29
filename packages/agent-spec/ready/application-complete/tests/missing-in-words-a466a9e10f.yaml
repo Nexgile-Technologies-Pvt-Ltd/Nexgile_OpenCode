@@ -1,0 +1,16 @@
+id: missing-in-words-a466a9e10f
+title: "missing-in-words: signed true, first true, first_words something else, second true, second_words something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: missing-in-words
+made_from:
+  entry: rule:missing-in-words
+  digest: sha256:12d6e6d747c5ec3ab4c8cafdf54c253f1e7b199cbae38552f5e5a1f66ba0fb44
+  test: sha256:66df54343cfa44f1b1ffde900a3cbcf0326c972409fc72856bd0934b5dcb10a0
+at: 2025-12-31T12:00:00Z
+input:
+  signed: true
+  first: true
+  first_words: something else
+  second: true
+  second_words: something else
+expect: { state: failed }

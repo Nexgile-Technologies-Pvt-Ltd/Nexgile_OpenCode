@@ -58,9 +58,13 @@ function bodyIn(body: Value | undefined, headers: readonly Pair[]): ExampleBody 
       return { kind: 'other', type: language === 'json' || jsonType === type ? jsonType : (type ?? (language === 'xml' ? 'application/xml' : 'text/plain')) }
     }
     case 'urlencoded': { const all = fields('urlencoded'); return all.length > 0 ? { kind: 'form', fields: all } : null }
-    case 'formdata': { const all = fields('formdata'); return all.length > 0 ? { kind: 'parts', fields: all } : null }
+    case 'formdata': {
+      const all = fields('formdata')
+      const files = listOf(field(body, 'formdata')).filter(isOn).flatMap((one) => (field(one, 'type') === 'file' ? (textOf(field(one, 'key')) ?? []) : []))
+      return all.length > 0 ? { kind: 'parts', fields: all, ...(files.length > 0 ? { files } : {}) } : null
+    }
     case 'graphql': return { kind: 'json', type: 'application/json', value: { query: plain(field(field(body, 'graphql'), 'query')), ...(typeof field(field(body, 'graphql'), 'variables') === 'string' ? { variables: jsonIn(plain(field(field(body, 'graphql'), 'variables'))) ?? {} } : {}) } }
-    case 'file': return { kind: 'other', type: type ?? 'application/octet-stream' }
+    case 'file': return { kind: 'other', type: type ?? 'application/octet-stream', isFile: true }
     default: return null
   }
 }

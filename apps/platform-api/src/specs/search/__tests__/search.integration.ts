@@ -294,6 +294,16 @@ describe('words and filters (AC2, AC3)', () => {
     expect(one.items.some((r) => r.anchor.key === twelve)).toBe(false)
   })
 
+  test('a key typed without its hyphen: the item first, then what holds the two words, since they can be a name too ("Tax 2027")', async () => {
+    await writeDoc(A, m.docs.design!, `# Design: Sign in\n\n## Throttling\n\nSee ${keys[11]}, which decides the throttle.\n\n## Forms\n\nThe form ${m.key} 3 is sent in May, the form ${m.key} 2027 in June.\n`, 'is sent in May')
+    const types = async (q: string) => (await found(owner, q)).items.map((r) => r.objectType)
+    for (const q of [`${m.key} 3`, `${m.key.toLowerCase()} 3`]) expect((await found(owner, q)).items[0]).toMatchObject({ objectType: 'work_item', anchor: { key: `${m.key}-3` } })
+    expect(await types(`${m.key} 3`)).toContain('document')
+    // no item has these numbers: the words alone
+    expect(await types(`${m.key} 2027`)).toEqual(['document'])
+    expect(await types(`${m.key} 2028`)).toEqual([])
+  })
+
   test('in:comments is:open lockout: only open threads; is:resolved the resolved one; in:documents no comment', async () => {
     const open = await app.call(owner, 'POST', `/api/v1/orgs/${A}/documents/${m.docs.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'The lockout stays at 15 minutes' })
     const closed = await app.call(owner, 'POST', `/api/v1/orgs/${A}/documents/${m.docs.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'Should the lockout grow each time?' })

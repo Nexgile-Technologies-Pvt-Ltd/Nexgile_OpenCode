@@ -28,6 +28,19 @@ export interface StepName {
   branch?: string
   /** The titles of the classes between which a step `classify` decides, by their ids. */
   classes?: Record<string, string>
+  /** What a step that plans its own work has to bring, and what it may use up at most. */
+  plan?: PlanOfStep
+}
+
+export interface PlanOfStep {
+  goal: string
+  /** Workers, of all rounds together. */
+  max: number
+  atOnce: number
+  rounds: number
+  money: { amount: string; currency: string }
+  tokens?: number
+  timeoutMs?: number
 }
 
 /**

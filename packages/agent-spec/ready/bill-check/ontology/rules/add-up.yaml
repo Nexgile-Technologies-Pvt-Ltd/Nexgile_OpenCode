@@ -1,0 +1,34 @@
+id: add-up
+title: Add up what is right
+input:
+  type: object
+  properties:
+    lines:
+      type: array
+      maxItems: 100
+      items:
+        type: object
+        properties:
+          sum: { type: string, format: decimal, currency: EUR }
+          fits: { type: boolean }
+          words: { type: string }
+        required: [sum, fits, words]
+    total: { type: string, format: decimal, currency: EUR }
+  required: [lines, total]
+output:
+  type: object
+  properties:
+    right: { type: string, format: decimal, currency: EUR }
+    open: { type: string, format: decimal, currency: EUR }
+    adds_up: { type: boolean }
+    wrong: { type: string }
+  required: [right, open, adds_up, wrong]
+expressions:
+  right: "sum(where(${input.lines}, \"fits\", \"==\", true), \"sum\")"
+  open: "sum(where(${input.lines}, \"fits\", \"==\", false), \"sum\")"
+  adds_up: "sum(${input.lines}, \"sum\") == decimal(${input.total})"
+  wrong: "join(pick(where(${input.lines}, \"fits\", \"==\", false), \"words\"), \"; \")"
+state: approved
+source: { kind: document, ref: documents/fee-list.md, place: How we check a bill }
+owner: role:billing-lead
+valid: { from: 2026-01-01, until: null }

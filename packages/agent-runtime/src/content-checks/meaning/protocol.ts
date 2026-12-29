@@ -17,14 +17,14 @@ export interface FinderRequest {
  */
 export type FinderAnswer = { ready: true } | { at: number } | { id: number; found: ReadonlyArray<readonly number[]> }
 
-/** Three numbers for each find: its kind, where it begins and where it ends. The number behind the last kind is a name whose words are words of a language too. */
-export const asNumbers = (found: readonly FoundMeaning[]): number[] => found.flatMap(({ kind, start, end, areWords }) => [areWords ? MEANING_KINDS.length : MEANING_KINDS.indexOf(kind), start, end])
+/** Three numbers for each find: its kind, where it begins and where it ends. The number behind the last kind is a name that is more likely a thing. */
+export const asNumbers = (found: readonly FoundMeaning[]): number[] => found.flatMap(({ kind, start, end, isHardlyAName }) => [isHardlyAName ? MEANING_KINDS.length : MEANING_KINDS.indexOf(kind), start, end])
 
 export function fromNumbers(numbers: ArrayLike<number>): FoundMeaning[] {
   const found: FoundMeaning[] = []
   for (let i = 0; i + 2 < numbers.length; i += 3) {
     const [kind, start, end] = [MEANING_KINDS[numbers[i]!], numbers[i + 1]!, numbers[i + 2]!]
-    found.push(kind === undefined ? { kind: 'name', start, end, areWords: true } : { kind, start, end })
+    found.push(kind === undefined ? { kind: 'name', start, end, isHardlyAName: true } : { kind, start, end })
   }
   return found
 }

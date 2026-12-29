@@ -1,0 +1,15 @@
+id: add-up-4a3cab5a5e
+title: "add-up: lines [{\"packs\":1,\"costs\":\"100.00\",\"words\":\"s…, on the first day"
+description: This is the first day on which the rule holds.
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:b842ece869eadb0973e835d4ca0b7c7f2ac78880e9c0881435d024d863b43018
+  test: sha256:df1adbe9cd3670039aff8e3fadd0eae8645afdf515d47f3c8b66946a03be246f
+at: 2026-01-01T12:00:00Z
+input:
+  lines:
+    - { packs: 1, costs: "100.00", words: something else }
+expect:
+  state: done
+  output: ["${output.sum} == 100.00", "${output.words} == 'something else'"]

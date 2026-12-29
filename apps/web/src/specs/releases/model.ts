@@ -74,6 +74,8 @@ export function releaseProblem(error: unknown): ReleaseProblem {
   const code = codeOf(error)
   const details = (error as { details?: unknown } | null)?.details as Record<string, unknown> | undefined
   if (code === 'release_name_taken') return { key: CODE_KEYS[code]!, field: 'name' }
+  // a plan was to be deleted, and somebody has frozen it meanwhile
+  if (code === 'version_conflict' && (details?.current as { state?: unknown } | undefined)?.state === 'frozen') return { key: 'specs.releases.errors.frozenMeanwhile', stale: true }
   if (code && Object.hasOwn(CODE_KEYS, code)) return { key: CODE_KEYS[code]!, ...(code === 'version_conflict' || code === 'release_frozen' ? { stale: true } : {}) }
   if (code === 'secret_in_export') return typeof details?.line === 'number' ? { key: 'specs.releases.errors.secretInExportLine', values: { path: String(details.path ?? ''), line: details.line } } : { key: 'specs.releases.errors.secretInExport', values: { path: String(details?.path ?? '') } }
   if (code === 'limit_reached') {

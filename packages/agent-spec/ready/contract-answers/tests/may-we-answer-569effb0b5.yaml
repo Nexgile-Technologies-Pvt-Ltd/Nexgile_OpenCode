@@ -1,0 +1,13 @@
+id: may-we-answer-569effb0b5
+title: "may-we-answer: about contract, known true, quote something else, contract something else, on the first day"
+description: No row fits, so the output for all other cases is given. This is the first day on which the rule holds.
+rule: may-we-answer
+made_from:
+  entry: rule:may-we-answer
+  digest: sha256:ae9d52529ca2330e8f084561f987c41ecac22ff323fd54f08e6e6b4a17564076
+  test: sha256:eedc044c06e3ab15cb168fb8cc27b546dec210964a62ca465a30e4c6a817784f
+at: 2026-01-01T12:00:00Z
+input: { about: contract, known: true, quote: something else, contract: something else }
+expect:
+  state: done
+  output: ["${output.may} == true", "${output.why} == 'The contract says it.'"]

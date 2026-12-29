@@ -26,6 +26,7 @@ import {
   type FeatureRuleTests,
   type OpenPoint,
 } from '@nexgile/platform-client'
+import { NO_TABLES, savedTables } from '@nexgile/file-readers/testing/saved-tables'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -176,6 +177,7 @@ const pointsNow = async (): Promise<OpenPoint[]> => OpenPointList.parse((await w
 const point = async (number: number, who = P.viewer) => OpenPointDetail.parse((await w.call(who, 'GET', `${inShop('open-points')}/${number}`)).body)
 const comments = (d: OpenPointDetail) => d.history.filter((h) => h.event === 'comment').map((h) => h.body)
 
+const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const csvPath = (run: Run) => `${org()}/test-runs/${run.id}/results`
 async function send(who: Person | null, run: Run, text: string | Uint8Array, o: { token?: string; type?: string; via?: Pick<WorldApp, 'fetch'> } = {}): Promise<{ status: number; body: any }> {
   const headers = { ...(who ? authHeaders(who, new URL(BASE).origin) : {}), ...(o.token ? { authorization: `Bearer ${o.token}` } : {}), 'content-type': o.type ?? 'text/csv' }
@@ -557,6 +559,16 @@ describe('a table of cases, and results from one', () => {
     expect((await w.call(P.viewer, 'GET', `${org()}/test-runs/${run.id}`)).body.run.status).toBe('in_progress')
   })
 
+  test('a table that was filled in with Excel records the same, as CSV and as a workbook', async () => {
+    const { cases, run } = await three()
+    const forms = Object.entries(savedTables([['case', 'result', 'comment'], [cases[0].key, 'pass', ''], [cases[1].key, 'fail', 'Zeigt 4,90 €; nicht „frei“'], ['TC-99999', 'pass', '']]))
+    for (const [i, [form, file]] of forms.entries()) {
+      const res = await send(P.editor, run, file, { type: form.includes('workbook') ? EXCEL : 'text/csv' })
+      expect([form, res.status, res.body]).toMatchObject([form, 200, i === 0 ? { recorded: 2, unchanged: 0, refusedRows: 1 } : { recorded: 0, unchanged: 2, refusedRows: 1 }])
+    }
+    expect(await executionNow(run.of.get(cases[1].id)!)).toMatchObject({ result: 'fail', comment: 'Zeigt 4,90 €; nicht „frei“' })
+  })
+
   test('each kind of row that says nothing usable is refused with its reason', async () => {
     const { cases, run } = await three()
     const [a, b, d] = cases.map((k) => k.key)
@@ -619,7 +631,7 @@ describe('a table of cases, and results from one', () => {
     expect(await why('just words')).toEqual([400, 'validation_failed', 'not_a_table', null])
     expect(await why(`case,outcome\n${cases[0].key},pass\n`)).toEqual([400, 'validation_failed', 'column_missing', 'result'])
     expect(await why(`case,result,Result\n${cases[0].key},pass,fail\n`)).toEqual([400, 'validation_failed', 'column_twice', 'result'])
-    expect(await why(new Uint8Array([0x63, 0x2c, 0xff, 0xfe]))).toEqual([400, 'validation_failed', 'characters', null])
+    for (const [reason, files] of Object.entries(NO_TABLES)) for (const file of files) expect(await why(file)).toEqual([400, 'validation_failed', reason, null])
     expect(await why(`case,result\n${`${cases[0].key},pass\n`.repeat(RULE_TEST_LIMITS.importRows + 1)}`)).toEqual([400, 'validation_failed', 'too_many_rows', null])
     expect((await send(P.editor, run, '{"a":1}', { type: 'application/json' })).status).toBe(415)
     expect((await send(P.editor, run, `case,result\n${'x'.repeat(RULE_TEST_LIMITS.importBytes)}`)).status).toBe(413)

@@ -1,0 +1,23 @@
+id: nothing-is-missing
+title: Everything came, so no letter is written
+workflow: claim-delivery
+input:
+  delivery: "4712"
+  papers:
+    - name: delivery-note.txt
+      text: |
+        Nordwerk GmbH
+        Lindenallee 7, 20457 Hamburg
+        Delivery note 4712
+        Date: 22 December 2026
+        Order: PO-88214
+        Pump P-20 | 12 | 12
+    - name: order.txt
+      text: |
+        P-20 | Pump P-20 | 95.00
+answers:
+  - { step: numbers, by: role:goods-desk, value: { answer: right } }
+expect:
+  result: complete
+  actions:
+    - { action: send-letter, times: 0 }

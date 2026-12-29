@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, commitKey, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, commitKey, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -221,4 +221,12 @@ describe('creating the documents of an area', () => {
     expect(calls).toEqual(['feature-1'])
     expect(result.created).toEqual([keys[0]!])
   })
+})
+
+test('of the areas whose agent stopped for no reason of its own, the last one', () => {
+  const stopped = (n: number, hour: string | null, lastError: string | null = 'turn_failed') => area(n, { lastError, startedAt: hour && `2026-12-20T${hour}:00:00.000Z` })
+  const [early, late] = [stopped(1, '08'), stopped(2, '10')]
+  expect(lastStopped([early, late, stopped(3, '09'), stopped(4, '11', 'cost_limit'), stopped(5, null, null)])).toBe(late)
+  expect(lastStopped([stopped(1, null)])?.position).toBe(1)
+  expect([lastStopped([]), lastStopped([area(1), stopped(4, '11', 'timeout')])]).toEqual([null, null])
 })

@@ -3,6 +3,7 @@
  * from what an agent says.
  */
 import type { ReadSource } from '@nexgile/agent-spec/claims'
+import type { GroupsOfTest } from '@nexgile/agent-spec/fairness'
 import type { JudgeResult, ModelJudge } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
 import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem, RequestLevel } from '../contracts/index.ts'
@@ -163,8 +164,8 @@ export interface Room {
   /** Asks a system through a read of the package, as nobody of the run does. */
   read(read: string, input: JsonObject): Promise<ActionResult>
   facts(runId: string): Promise<RunFacts>
-  /** What the workflows keep for their next runs, and what of it the runs of this case have changed. */
-  kept(asked: readonly AskedKept[]): Promise<KeptAtTheEnd>
+  /** What the workflows keep for their next runs, and what of it the runs of this case have changed. The key `CASE_OF_TEST` is the case of this run. */
+  kept(asked: readonly AskedKept[], runId: string): Promise<KeptAtTheEnd>
   /** Asked only when somebody judges what an agent wrote. */
   evidence(runId: string): Promise<Evidence>
   /** What the person who wrote the test should know of the systems of this room, such as an answer that nobody recorded. */
@@ -221,7 +222,7 @@ export interface Judge {
 }
 
 /** What can be wrong, in the order of its worth: the end in the systems counts more than what somebody says about it. */
-export const CHECKS = ['system', 'action', 'other_change', 'kept', 'answer', 'state', 'output', 'judge'] as const
+export const CHECKS = ['system', 'action', 'other_change', 'kept', 'answer', 'state', 'output', 'alike', 'judge'] as const
 export type CheckKind = (typeof CHECKS)[number]
 
 export interface Failure {
@@ -250,6 +251,8 @@ export interface TestResult {
   failures: Failure[]
   /** What each judge said, in the order of the test (QUA-1). Not there when nobody was asked. */
   judges?: JudgeResult[]
+  /** How the groups of people were treated. Only in the first of several runs of the test: they are compared once. */
+  alike?: GroupsOfTest
   /** Why it could not run or be judged, or null. */
   problem: Problem | null
   /** The first step that went wrong. */

@@ -32,6 +32,23 @@ export const Email = z.email().max(254)
 /** A BCP 47 language tag such as `en`, `en-GB` or `zh-Hant-TW`. */
 export const Locale = z.string().regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/).max(35)
 
+/**
+ * What stands between the cells of a table that is saved for a spreadsheet. Excel takes the character that the region of the
+ * computer has for lists: a semicolon in most of Europe and South America, where a number is written 1,5. `semicolon_point` is
+ * for Switzerland: semicolons, and numbers with a point.
+ */
+export const SpreadsheetQuery = z.strictObject({ separator: z.enum(['comma', 'semicolon', 'semicolon_point']).default('comma') })
+export type SpreadsheetSeparator = z.infer<typeof SpreadsheetQuery>['separator']
+
+/** What a table is sent as that a person or a script brings: a CSV file in the characters its program writes, or an Excel workbook. */
+export const TABLE_FILE_CONTENT_TYPES = ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] as const
+/**
+ * Why such a file is not read at all: it is no table, a workbook of Excel 2003 or older, one with a password, or one whose sheets
+ * hold more than is read.
+ */
+export const TABLE_FILE_FAULTS = ['unreadable', 'old_excel', 'locked', 'too_large'] as const
+export type TableFileReason = (typeof TABLE_FILE_FAULTS)[number]
+
 /** `?limit=&cursor=` of every list route: 1 to 100 items (25 by default) and the `nextCursor` of the previous page. */
 export const PageQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(25),

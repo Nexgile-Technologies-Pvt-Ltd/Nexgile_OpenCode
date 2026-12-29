@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createServer } from 'node:net'
-import { isInside, isOf, SITE, SiteLines } from '../sites.ts'
+import { isOf, SITE, SiteLines } from '../sites.ts'
 
 describe('the sites of a call', () => {
   test('how one is written', () => {
@@ -12,12 +12,6 @@ describe('the sites of a call', () => {
     const sites = ['shop.example.com', '*.cdn.example.com']
     for (const host of ['shop.example.com', 'a.cdn.example.com', 'a.b.cdn.example.com']) expect([host, isOf(host, sites)]).toEqual([host, true])
     for (const host of ['example.com', 'a.shop.example.com', 'cdn.example.com', 'evilcdn.example.com', 'shop.example.com.evil.test', 'shopxexample.com', '']) expect([host, isOf(host, sites)]).toEqual([host, false])
-  })
-
-  test('addresses that are no place of the internet', () => {
-    const inside = ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', '198.18.0.1', '::1', '::', 'fe80::1', 'fc00::1', 'fd00:ec2::254', '::ffff:10.0.0.1', '::ffff:8.8.8.8', '64:ff9b::a00:1', '2002:a00:1::', '2001:db8::1', '2001::1', 'ff02::1', 'no address']
-    for (const address of inside) expect([address, isInside(address)]).toEqual([address, true])
-    for (const address of ['8.8.8.8', '93.184.215.14', '172.32.0.1', '172.15.0.1', '100.128.0.1', '2606:4700:4700::1111', '2a00:1450:4001::200e']) expect([address, isInside(address)]).toEqual([address, false])
   })
 
   test('a name that leads inside is refused, and one that the installation names is not', async () => {

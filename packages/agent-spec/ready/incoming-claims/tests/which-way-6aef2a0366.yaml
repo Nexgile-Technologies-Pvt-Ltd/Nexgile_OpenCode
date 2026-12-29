@@ -1,0 +1,15 @@
+id: which-way-6aef2a0366
+title: "which-way: hurt false, holds true, missing something else, amount 500.00"
+description: The row "papers" decides.
+rule: which-way
+made_from:
+  entry: rule:which-way
+  digest: sha256:72c10acef5ab32cce0148f800b03667bec74bade385cf79fea4dd41e03845da0
+  test: sha256:1304979665e6a02a92b38e3dd400319651839a0bf10a5229ea94bb4e82652a98
+at: 2026-01-15T12:00:00Z
+input: { hurt: false, holds: true, missing: something else, amount: "500.00" }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'papers'
+    - ${output.next} == 'We go on as soon as the papers are here.'

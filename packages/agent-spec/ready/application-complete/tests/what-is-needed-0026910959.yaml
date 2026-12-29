@@ -1,0 +1,19 @@
+id: what-is-needed-0026910959
+title: "what-is-needed: kind housing"
+description: The row "housing" decides.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:fba3720c8dda562418c44f1ff0c2df9dbb49ef77002c3f7455c159fd111ba6dc
+  test: sha256:3491dea139c2f3d684ce1317497b5a777004d64bc60586e5e2027ecdb899b7f1
+at: 2026-01-15T12:00:00Z
+input: { kind: housing }
+expect:
+  state: done
+  output:
+    - ${output.name} == 'Support for housing'
+    - ${output.first} == 'contract'
+    - ${output.first_words} == 'the contract for the flat'
+    - ${output.second} == 'income'
+    - ${output.second_words} == 'proof of the income of the last three months'
+    - ${output.months} == 3

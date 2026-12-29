@@ -2,26 +2,21 @@
  * "Fields of your company" (CNX-8, docs/agents/connect-studio.md): a connected Runtime says which fields the company has in one of its systems, and
  * the person chooses which of them go in and come back. Without a Runtime, or for one that it does not name, they write a field themselves.
  */
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { whyNotOwn, type AppActionFacts, type OwnField, type OwnFieldsFacts, type OwnWay } from '@nexgile/agent-spec/apps'
 import { fieldNameProblem, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyKinds } from '@nexgile/agent-spec/studio-link'
-import { STUDIO_SYSTEMS_LIMITS, type StudioSystemsPlaces } from '@nexgile/platform-client'
+import { STUDIO_SYSTEMS_LIMITS, type StudioSystem } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { Notice, SecondaryButton, TextField } from '../../pages/page-parts'
-import { reasonOf } from '../../shell/errors'
-import { LoadingStatus } from '../../shell/LoadingState'
-import { ShellLink } from '../../shell/ShellLink'
-import { LINK, MoreButton, SaidHere } from '../changes/parts'
+import { SecondaryButton, TextField } from '../../pages/page-parts'
+import { MoreButton, SaidHere } from '../changes/parts'
 import { CONTROL } from '../form/inputs'
 import { focusLater, type TakeFocus } from '../meanwhile'
-import { Problem } from '../ontology/parts'
-import { isOver } from '../runtimes/order-store'
-import { studioProblem, type StudioProblem } from '../studio-errors'
-import { FieldsStore, isUnread, keptFields, keptKinds, placeKey, type Company, type Place } from './company-fields'
+import { HowItGoes, placeOf, useAsked, WhoIsAsked } from './asked'
+import { keptFields, keptKinds, type Company } from './company-fields'
 import { chooseOwn, missingOwn, nothingOf, onlyChosen, waysOf, withRead, withWritten, type OwnChoice } from './own-choice'
 
 const LABEL = 'text-label-sm font-medium text-foreground'
@@ -32,15 +27,6 @@ const SOME_CHOICES = 5
 const OTHER = '\n'
 /** What a person can write by hand. The choices of a list are too many for that: the Runtime says them. */
 const BY_HAND = ['text', 'integer', 'decimal', 'boolean', 'date', 'date-time', 'choices', 'record'] as const satisfies readonly OwnField['type'][]
-
-const REASONS: Readonly<Record<string, string>> = {
-  no_system: 'studio.ready.own.refused.noSystem', area_unknown: 'studio.ready.own.refused.noSystem', area_not_for_tests: 'studio.ready.own.refused.noSystem', order_not_taken: 'studio.ready.own.refused.notTaken',
-  runtime_not_connected: 'studio.map.questions.refused.notConnected', runtime_silent: 'studio.map.questions.refused.silent', runtime_too_old: 'studio.map.questions.refused.tooOld', too_many_orders: 'studio.map.questions.refused.tooMuch',
-}
-function systemProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {
-  const key = REASONS[reasonOf(error) ?? '']
-  return key ? { text: t(key) } : studioProblem(error)
-}
 
 export interface OwnFieldsProps {
   company: Company
@@ -60,22 +46,9 @@ export interface OwnFieldsProps {
 export function OwnFields({ company, app, system, action, own, choice, onChange, takes, problem }: OwnFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [places, setPlaces] = useState<StudioSystemsPlaces | null>(null)
-  const [placesError, setPlacesError] = useState<unknown>(null)
-  const [reads, setReads] = useState(0)
-  useEffect(() => {
-    let isGone = false
-    company.client.call('studio.systems.places', { params: company.params }).then((answer) => { if (!isGone) { setPlaces(answer); setPlacesError(null) } }, (error: unknown) => { if (!isGone) setPlacesError(error) })
-    return () => { isGone = true }
-  }, [company, reads])
-  const systems = useMemo(() => places?.systems.filter((one) => one.app === app) ?? [], [places, app])
-  const [chosenPlace, setChosenPlace] = useState<string | null>(null)
-  const place = systems.find((one) => placeKey(one) === chosenPlace) ?? systems.find(({ isThere }) => isThere) ?? systems[0] ?? null
-
-  const [store] = useState(() => new FieldsStore(company))
-  useEffect(() => () => store.leave(), [store])
-  const { work, asking, stopping, error } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-  const isGoing = asking || (work !== null && !isOver(work))
+  const isIt = useCallback((one: StudioSystem) => one.app === app, [app])
+  const asked = useAsked(company, isIt)
+  const { places, place, store, isGoing } = asked
   const box = useRef<HTMLElement>(null)
   const moving = useRef<{ to: 'kinds' | 'fields'; take: TakeFocus } | null>(null)
 
@@ -97,12 +70,11 @@ export function OwnFields({ company, app, system, action, own, choice, onChange,
     moving.current = null
   }, [read, kinds, choice])
 
-  const at = (one: Place): Place => ({ runtimeId: one.runtimeId, area: one.area, connection: one.connection })
   const ask = (what: 'kinds' | 'fields') => {
     if (!place || isGoing) return
     if (what === 'fields' && choice.kind === '') return box.current?.querySelector<HTMLElement>('[data-own-kind], [data-own-kind-name]')?.focus()
     moving.current = { to: what, take: focusLater() }
-    void store.ask(what === 'kinds' ? { do: 'kinds', ...at(place) } : { do: 'fields', kind: choice.kind, ...at(place) })
+    void store.ask(what === 'kinds' ? { do: 'kinds', ...placeOf(place) } : { do: 'fields', kind: choice.kind, ...placeOf(place) })
   }
   const setKind = (kind: string) => {
     if (kind === choice.kind) return
@@ -114,7 +86,7 @@ export function OwnFields({ company, app, system, action, own, choice, onChange,
   const setPlace = (key: string) => {
     store.forget()
     taken.current = null
-    setChosenPlace(key)
+    asked.setPlace(key)
     onChange(onlyChosen(choice))
   }
   const missing = missingOwn(choice, own, action, takes)
@@ -126,17 +98,7 @@ export function OwnFields({ company, app, system, action, own, choice, onChange,
         <p className="text-label-sm text-secondary">{t('studio.ready.own.about', { system })}</p>
       </div>
 
-      <SaidHere>{places === null && placesError === null && <LoadingStatus>{t('studio.ready.own.loading')}</LoadingStatus>}</SaidHere>
-      <Problem error={placesError} problemOf={systemProblem} onRetry={() => setReads(reads + 1)} />
-      {placesError === null && places !== null && place === null && <NoSystem places={places} system={system} runtimesHref={company.runtimesHref} />}
-      {placesError === null && place && (
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor={`${id}-place`} className={LABEL}>{t('studio.ready.own.where')}</label>
-          <select id={`${id}-place`} value={placeKey(place)} disabled={isGoing} onChange={({ target }) => setPlace(target.value)} className={`${CONTROL} h-9`} data-own-place="">
-            {systems.map((one) => <option key={placeKey(one)} value={placeKey(one)}>{t(one.isThere ? 'studio.map.questions.database.place' : 'studio.map.questions.database.placeSilent', { connection: one.connection, area: one.area, runtime: one.runtime })}</option>)}
-          </select>
-        </div>
-      )}
+      <WhoIsAsked asked={asked} app={app} system={system} none={t('studio.ready.own.none', { system })} runtimesHref={company.runtimesHref} onPlace={setPlace} />
       {by !== null && <KindOfRecord system={system} title={action.input.properties[by]?.title} kinds={kinds} kind={choice.kind} isAddress={own.byName === true} disabled={isGoing} onKind={setKind} />}
       {place && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -144,17 +106,7 @@ export function OwnFields({ company, app, system, action, own, choice, onChange,
           <SecondaryButton type="button" disabled={isGoing} onClick={() => ask('fields')} data-own-look="fields">{t(read ? 'studio.ready.own.readAgain' : 'studio.ready.own.read')}</SecondaryButton>
         </div>
       )}
-      <div className="contents" data-own-work={work?.state ?? (asking ? 'asking' : 'none')}>
-        <SaidHere>
-          {asking && <LoadingStatus>{t('studio.map.questions.work.asking')}</LoadingStatus>}
-          {work && isGoing && <LoadingStatus>{work.state === 'waiting' ? t('studio.map.questions.work.waiting', { runtime: work.runtime }) : t(work.do === 'kinds' ? 'studio.ready.own.work.kinds' : 'studio.ready.own.work.fields', { runtime: work.runtime })}</LoadingStatus>}
-          {work?.state === 'stopped' && <p className="text-label-sm">{t('studio.map.questions.work.stopped')}</p>}
-        </SaidHere>
-        {work && isGoing && <div><SecondaryButton type="button" disabled={stopping} onClick={() => void store.stop()} data-own-stop="">{t(stopping ? 'studio.map.questions.work.stopping' : 'studio.map.questions.work.stop')}</SecondaryButton></div>}
-        {work?.state === 'failed' && <Notice><span className="wrap-anywhere" data-own-failed="">{t('studio.map.questions.work.failed')} {written(work.message ?? '')}</span></Notice>}
-        {isUnread(company, work) && <Notice>{t('studio.ready.own.unread')}</Notice>}
-        <Problem error={error} problemOf={systemProblem} />
-      </div>
+      <HowItGoes asked={asked} words={(work) => t(work.do === 'kinds' ? 'studio.ready.own.work.kinds' : 'studio.ready.own.work.fields', { runtime: work.runtime })} />
 
       {choice.fields.length > 0 && ways.map((way) => <FieldList key={way} way={way} choice={choice} own={own} action={action} system={system} left={read?.more ?? 0} isRead={read !== null} onChange={onChange} />)}
       {read && choice.fields.length === 0 && <p className="text-label-sm" data-own-none="">{t('studio.ready.own.noFields', { system })}</p>}
@@ -162,21 +114,6 @@ export function OwnFields({ company, app, system, action, own, choice, onChange,
       <ByHand system={system} own={own} choice={choice} disabled={choice.kind === '' && by !== null} isOpen={places !== null && place === null} onAdd={(field) => onChange(withWritten(choice, field, ways))} />
       {problem !== null && <p role="alert" className="text-label-sm text-destructive" data-own-problem="">{problem}</p>}
     </section>
-  )
-}
-
-/** Nobody to ask: what is missing at each Runtime. */
-function NoSystem({ places: { systems, others }, system, runtimesHref }: { places: StudioSystemsPlaces; system: string; runtimesHref: string }) {
-  const { t } = useTranslation()
-  // one that knows other systems lacks this one
-  const known = [...new Map(systems.map(({ runtimeId, runtime }) => [runtimeId, { runtimeId, runtime, why: 'no_system' as const }])).values()]
-  const all = [...known, ...others]
-  return (
-    <div className="flex min-w-0 flex-col gap-2 text-label-sm" data-own-no-system={all.length}>
-      <p>{t('studio.ready.own.none', { system })}</p>
-      {all.length > 0 && <ul role="list" className="flex min-w-0 list-disc flex-col gap-1 ps-5">{all.map(({ runtimeId, runtime, why }) => <li key={runtimeId} className="wrap-anywhere" data-why={why}>{t(`studio.ready.own.runtime.${why}`, { runtime, system })}</li>)}</ul>}
-      <p><ShellLink href={runtimesHref} className={LINK}>{t('studio.map.questions.database.runtimes')}</ShellLink></p>
-    </div>
   )
 }
 

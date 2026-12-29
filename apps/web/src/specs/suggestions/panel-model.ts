@@ -5,7 +5,7 @@
  */
 import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsResult, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
 import { fromWord, isFromPage } from '@nexgile/shared/specs/comment-author'
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 
 /** The badge's word for each source: Person, Spec agent, Automation, MCP, API. */
@@ -166,7 +166,10 @@ export function chatLinkOf(record: Pick<Suggestion, 'source' | 'sourceRef' | 'au
   return `${askPage}?chat=${encodeURIComponent(chatId.toLowerCase())}`
 }
 
-/** The body of a bulk decision on one drift check's (or agent chat's) suggestions: their ids (at most the bulk limit). */
+/**
+ * The body of a decision on several suggestions: the ids of those that the person was asked about (at most the bulk limit), never "every one",
+ * which would take along what came a moment ago and nobody has read.
+ */
 export function idsBulkBody(ids: readonly string[], decision: 'accept' | 'reject'): DecideSuggestionsBody {
   return { decision, ids: ids.slice(0, SUGGESTION_LIMITS.bulkMax) }
 }
@@ -177,11 +180,6 @@ export function keptFilter(filter: PanelFilter, options: FilterOptions): PanelFi
     author: filter.author !== null && options.authors.some((a) => a.id === filter.author) ? filter.author : null,
     source: filter.source !== null && options.sources.includes(filter.source) ? filter.source : null,
   }
-}
-
-/** The body of a bulk decision on what the filter shows: every pending suggestion of the document without one. */
-export function bulkBody(filter: PanelFilter, decision: 'accept' | 'reject'): DecideSuggestionsBody {
-  return { decision, ...(filter.author !== null ? { authorUserId: filter.author } : {}), ...(filter.source !== null ? { source: filter.source } : {}) }
 }
 
 /** "Accept all from Ben (3)", "Reject all from Spec agent (2)", "Accept all (12)". */

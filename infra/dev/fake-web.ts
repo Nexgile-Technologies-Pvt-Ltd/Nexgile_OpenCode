@@ -33,7 +33,7 @@ const HOST = '127.0.0.1'
 const MOST_BODY = 256 * 1024
 const MOST_SEEN = 2_000
 /** The names that the certificate of the sites is for. */
-const NAMES = ['example.test', '*.example.test', '*.post.example.test'] as const
+const NAMES = ['example.test', '*.example.test', '*.post.example.test', '*.portal.example.test'] as const
 const AUTHORITY = 'Made-up web of the local stack'
 
 export interface FakeWeb {

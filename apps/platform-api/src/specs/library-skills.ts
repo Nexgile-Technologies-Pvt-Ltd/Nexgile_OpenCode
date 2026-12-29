@@ -138,7 +138,7 @@ export async function publishProjectSkill(env: PublishSkillEnv, actor: { specs: 
       const doc = await requireProjectDoc(tx, documentId)
       if (doc.kind !== 'skill' || doc.projectId !== projectId) throw new ApiError('not_found')
       const issues = skillIssues(readSkillFrontMatter(doc.markdown))
-      if (issues.length > 0) throw new ApiError('skill_front_matter_invalid', "Fix what the Skills tab says about this skill's front matter, then publish it.", { details: { issues } })
+      if (issues.length > 0) throw new ApiError('skill_front_matter_invalid', "Fix what the page Skills says about this skill's front matter, then publish it.", { details: { issues } })
       const sourceId = librarySkillIdOf(doc.skillSource)
       const source = sourceId ? (await libraryInfoOf(tx, [sourceId])).get(sourceId) : undefined
       return { doc, name: source?.name ?? doc.name ?? '' }

@@ -23,6 +23,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { N, SPEC_QUOTE_LIMITS, suggestionIdsAt, suggestionsIn, type SuggestionKind } from '@nexgile/spec-editor'
 import { typeOverHint } from '../editor/hints'
+import { marksOfWriting } from './beside-struck'
 
 /** Keystrokes of one person go into one suggestion while the caret stays in it and less than this passes. */
 export const SUGGESTION_MERGE_MS = 30_000
@@ -288,6 +289,16 @@ function writerPlugin(onRefused: (reason: SuggestRefusal) => void): Plugin {
       transformPasted(slice, view) {
         const lineBreak = lineBreakIn(view.state) ?? ' '
         return flattenSlice(slice, lineBreak)
+      },
+      handleDOMEvents: {
+        // A word of an input method takes the place of the marked text, which stays here, struck through. Drawn again under the word
+        // it would end the word at its first letter: so the text is struck before the word begins. The word stands in front of it,
+        // not behind it as typed letters do, because Chromium counts from where the marked text began.
+        compositionstart(view) {
+          const { selection, tr } = view.state
+          if (view.editable && selection instanceof TextSelection && !selection.empty) view.dispatch(tr.deleteSelection().setStoredMarks(marksOfWriting(selection)))
+          return false
+        },
       },
     },
   })

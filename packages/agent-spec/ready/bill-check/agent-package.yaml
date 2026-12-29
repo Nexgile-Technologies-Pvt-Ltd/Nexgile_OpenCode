@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: bill-check
+version: "1.0.0"
+title: Check a bill against the fee list
+description: A practice or a clinic sends a bill with codes. An agent reads its lines, and code looks up each code in the fee list, multiplies, adds up and finds what stands there twice. What is right can be paid. For everything else, a person sees the lines that are wrong and why, with a draft of the question to the practice.
+owner: role:billing-lead

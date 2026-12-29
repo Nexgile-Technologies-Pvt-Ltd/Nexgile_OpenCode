@@ -397,6 +397,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           actor: actorOf(ctx),
           decision: body.decision,
           documentIds: body.documentIds,
+          until: body.until === undefined ? undefined : new Date(body.until),
         })
         traceProject(ctx, projectId)
         return result

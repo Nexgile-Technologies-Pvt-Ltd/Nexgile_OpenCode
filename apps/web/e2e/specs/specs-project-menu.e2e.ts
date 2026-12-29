@@ -830,33 +830,42 @@ const ADDRESSES: Record<string, string> = {
   '/items/SHOP-1': 'items', '/s/pay-by-card': 'specs', '/s/pay-by-card/requirements': 'specs', '/s/pay-by-card/design': 'design', '/s/pay-by-card/tasks': 'specs', '/s/pay-by-card/impact': 'specs', '/s/pay-by-card/plan': 'specs',
 }
 
-test('every address of before opens its page, with its question and its anchor, and the menu says where it is', async ({ page, browser, specsTeam }) => {
-  test.setTimeout(600_000)
+/** Loads in one tab: Firefox, while Playwright steers it, never gives back the memory of a page that was left, and after about fifty it stands still for seconds. */
+const LOADS_IN_A_TAB = 20
+for (let from = 0; from < Object.keys(ADDRESSES).length; from += LOADS_IN_A_TAB) {
+  const some = Object.entries(ADDRESSES).slice(from, from + LOADS_IN_A_TAB)
+  test(`every address of before opens its page, with its question and its anchor, and the menu says where it is: from ${some[0]![0] || 'the home'}`, async ({ page, browser, specsTeam }) => {
+    test.setTimeout(240_000)
+    const team = await specsTeam(browser, [])
+    const project = await shop(team)
+    await createSpec(team, project.id, { name: 'Pay by card', type: 'feature' })
+    await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Print the label' } })
+    const url = home(team)
+    const wrong: string[] = []
+    for (const [path, id] of some) {
+      await openShown(page, team, `${url}${path}?from=mail#there`, menu(page))
+      await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)
+      const marked = await idsOf(active(page), 'data-place')
+      if (marked.length !== 1 || marked[0] !== id) wrong.push(`${path} marks ${marked.join() || 'nothing'}, not ${id}`)
+      if ((await notFound(page).count()) > 0) wrong.push(`${path} is not there`)
+      // the settings without a name lead to the first of them, as before
+      if (path !== '/settings' && !at(`${url}${path}`)(new URL(page.url()))) wrong.push(`${path} leads to ${page.url()}`)
+      if ((await heading(page).count()) !== 1) wrong.push(`${path} has ${await heading(page).count()} headings of the first level`)
+      // whoever uses the keyboard or a reader begins at the page's name, and on a new form in its first field
+      else if (!(await expect(path === '/changes/new' ? page.getByRole('main').getByRole('textbox').first() : heading(page)).toBeFocused({ timeout: 5_000 }).then(() => true, () => false))) wrong.push(`${path} leaves the focus at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}`)
+      if ((await page.locator('[data-project-tabs]').count()) > 0) wrong.push(`${path} has the tabs of before`)
+      for (const wide of await sideways(page)) wrong.push(`${path} scrolls sideways: ${wide}`)
+    }
+    expect(wrong).toEqual([])
+  })
+}
+
+test('what never was an address is none now', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
-  const project = await shop(team)
-  await createSpec(team, project.id, { name: 'Pay by card', type: 'feature' })
-  await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Print the label' } })
-  const url = home(team)
-  const wrong: string[] = []
-  for (const [path, id] of Object.entries(ADDRESSES)) {
-    await openShown(page, team, `${url}${path}?from=mail#there`, menu(page))
-    await expect(page.locator('[data-specs-skeleton]')).toHaveCount(0)
-    const marked = await idsOf(active(page), 'data-place')
-    if (marked.length !== 1 || marked[0] !== id) wrong.push(`${path} marks ${marked.join() || 'nothing'}, not ${id}`)
-    if ((await notFound(page).count()) > 0) wrong.push(`${path} is not there`)
-    // the settings without a name lead to the first of them, as before
-    if (path !== '/settings' && !at(`${url}${path}`)(new URL(page.url()))) wrong.push(`${path} leads to ${page.url()}`)
-    if ((await heading(page).count()) !== 1) wrong.push(`${path} has ${await heading(page).count()} headings of the first level`)
-    // whoever uses the keyboard or a reader begins at the page's name, and on a new form in its first field
-    else if (!(await expect(path === '/changes/new' ? page.getByRole('main').getByRole('textbox').first() : heading(page)).toBeFocused({ timeout: 5_000 }).then(() => true, () => false))) wrong.push(`${path} leaves the focus at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}`)
-    if ((await page.locator('[data-project-tabs]').count()) > 0) wrong.push(`${path} has the tabs of before`)
-    for (const wide of await sideways(page)) wrong.push(`${path} scrolls sideways: ${wide}`)
-  }
-  expect(wrong).toEqual([])
-  // what never was an address is none now
+  await shop(team)
   team.owner.consoleGuard.allow(/status of 404/)
   for (const path of ['/tools/x', '/requirements/x', '/nothing']) {
-    await openShown(page, team, `${url}${path}`, notFound(page))
+    await openShown(page, team, `${home(team)}${path}`, notFound(page))
     await expect(menu(page)).toHaveCount(0)
   }
 })

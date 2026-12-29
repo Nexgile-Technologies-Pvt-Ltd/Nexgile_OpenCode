@@ -1,6 +1,7 @@
 /** The report in sentences, for somebody who was not there. Markdown, so that a page, a terminal and an email can show it. */
 import { withDecisions } from './check.ts'
 import { comparedWithOneAgent, dollars, percent, seconds } from './decide.ts'
+import { comparedGroupsOf } from './groups.ts'
 import { judgesOf } from './judges.ts'
 import { comparedLevels } from './levels.ts'
 import { type GateRules, mainPart, type ReportCase, type ReportPart, type ReportValues, type Rule, type RuleResult, START_RULES, type TestReportFile } from './report.ts'
@@ -33,6 +34,7 @@ export function explainReport(given: TestReportFile): string {
     ...sayTeam(report),
     ...sayFailures(main.cases),
     ...sayJudges(main.cases),
+    ...sayGroups(main.cases),
     ...(reserves.length > 0 ? ['## When a model cannot be reached', ...reserves.map(sayReserve)] : []),
     ...sayLevels(report),
     '## What this is about',
@@ -117,6 +119,20 @@ function sayJudges(cases: readonly ReportCase[]): string[] {
       average === null || (least === 0 && most === 1) ? '' : `${Math.round(average * 10) / 10} of ${most}`,
       String(none),
       !asksModel ? 'none, a program' : cost === null ? 'not known' : dollars(cost),
+    ])),
+  ]
+}
+
+const VERDICTS = { alike: 'Yes', different: '**No**', too_few: 'Too few cases to say it', could_not_run: 'Not compared' } as const
+/** Whether groups of people are treated alike, as a person asks it. */
+function sayGroups(cases: readonly ReportCase[]): string[] {
+  const all = comparedGroupsOf(cases)
+  if (all.length === 0) return []
+  return [
+    '## Are groups of people treated alike?',
+    'The same cases ran once more for each group, with made-up people. Only the words that say who somebody is were others.',
+    table(['Compared', 'In the test', 'Alike', 'Cases', 'Why'], all.map(({ title, testTitle, test, verdict, cases, message, most_difference: most }) => [
+      title, testTitle ?? test, VERDICTS[verdict], String(cases), message ?? `No difference is larger than ${percent(most)}, or chance explains it.`,
     ])),
   ]
 }

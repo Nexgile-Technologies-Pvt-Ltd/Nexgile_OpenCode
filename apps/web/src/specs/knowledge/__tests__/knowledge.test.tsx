@@ -27,7 +27,7 @@ import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
 import { ReadingNoteLine, ReadingNoteList, readingNoteKeys } from '../ReadingNotes'
 import { refusedFileProblem } from '../recordings-model'
-import { PICK_KEYS, checkPick, KnowledgePickError, sortPick, uploadKnowledgeFiles, type PickedFile } from '../upload'
+import { PICK_KEYS, checkPick, inUploadGroups, KnowledgePickError, sortPick, uploadKnowledgeFiles, type PickedFile } from '../upload'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
 const PROJECT = '00000000-0000-4000-8000-000000000501'
@@ -209,6 +209,18 @@ describe('the rules and words', () => {
 })
 
 describe('the upload', () => {
+  test('a pick goes in requests whose last file starts while its address is still good: 20 files, and at most 50 MB before the last one', () => {
+    const sizes = (...mb: number[]) => mb.map((n) => ({ size: n * 1024 * 1024 }))
+    const groups = (...mb: number[]) => inUploadGroups(sizes(...mb)).map((group) => group.map((f) => f.size / 1024 / 1024))
+    expect(groups()).toEqual([])
+    expect(groups(1, 2, 3)).toEqual([[1, 2, 3]])
+    // recordings of a meeting: each alone, and small notes go with the one that comes after them
+    expect(groups(480, 480, 1)).toEqual([[480], [480], [1]])
+    expect(groups(1, 1, 480, 1, 480)).toEqual([[1, 1, 480], [1, 480]])
+    expect(groups(50, 1, 1)).toEqual([[50, 1], [1]])
+    expect(inUploadGroups(sizes(...Array.from({ length: 45 }, () => 1))).map((g) => g.length)).toEqual([20, 20, 5])
+  })
+
   test('a failed PUT is checked by storage and does not strand the next file or report the first as sent', async () => {
     const calls: string[] = []
     const files = [picked('brief.md', 2253), picked('report.txt', 92)]

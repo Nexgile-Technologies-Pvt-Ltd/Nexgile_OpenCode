@@ -4,7 +4,7 @@
  * words and no numbers. The file is written as the work items' export writes its own (`work-items/export-csv.ts`).
  */
 import type { ProgrammeReleaseProject, ProgrammeReleaseView } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
 
 const READINESS_KEYS = {
@@ -40,9 +40,8 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (p: ProgrammeReleaseProjec
   { header: 'specs.programmes.release.column.at', value: (p, words, view) => (p.numbers ? `${view.at.slice(0, 16).replace('T', ' ')} UTC` : p.archived || p.leftOut ? '' : words('specs.programmes.release.notPublished')) },
 ]
 
-export function releaseCsv(view: ProgrammeReleaseView, words: Words = englishWords): string {
-  const lines = [COLUMNS.map((c) => csvCell(words(c.header))).join(','), ...view.projects.map((p) => COLUMNS.map((c) => csvCell(c.value(p, words, view))).join(','))]
-  return `\ufeff${lines.join('\r\n')}\r\n`
+export function releaseCsv(view: ProgrammeReleaseView, words: Words = englishWords, separator?: CsvSeparator): string {
+  return csvFile([COLUMNS.map((c) => words(c.header)), ...view.projects.map((p) => COLUMNS.map((c) => c.value(p, words, view)))], separator)
 }
 
 /**

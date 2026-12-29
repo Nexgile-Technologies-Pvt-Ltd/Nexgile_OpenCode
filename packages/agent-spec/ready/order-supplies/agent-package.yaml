@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: order-supplies
+version: "1.0.0"
+title: Order again what runs out
+description: Once a week the stock of a practice or a ward comes in, with a note of the people who work there. An agent reads from the note what will be needed more, code works out for each thing how long it lasts and how many packs to order, and a person agrees when the order is large.
+owner: role:supplies-lead

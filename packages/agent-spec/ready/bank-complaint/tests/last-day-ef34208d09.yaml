@@ -1,0 +1,16 @@
+id: last-day-ef34208d09
+title: "last-day: arrived 2026-01-15, days 10, on the first day"
+description: This is the first day on which the rule holds.
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:4a13e1493060bfbf95248fa463bda7fb5d95f9d372a9c5e1237a4216eed391e6
+  test: sha256:3f8620498a6eda40dd7c68ae12192281e4a9861ebff8bf3895e4da3eed664554
+at: 2026-01-01T12:00:00Z
+input: { arrived: 2026-01-15, days: 10 }
+expect:
+  state: done
+  output:
+    - ${output.last_day} == 2026-01-29
+    - ${output.english} == '29 January 2026'
+    - ${output.german} == '29. Januar 2026'

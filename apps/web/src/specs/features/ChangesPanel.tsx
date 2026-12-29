@@ -18,6 +18,7 @@ import { nameProps } from '../../shell/display'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { SecondaryButton } from '../../pages/page-parts'
+import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink } from '../components/parts'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -38,6 +39,7 @@ export function projectKeyOfPage(): string | null {
 }
 
 export interface ChangesListProps {
+  projectId: string
   state: State
   locale: string
   /** Where a spec opens; null when the page's address does not say the project. */
@@ -46,7 +48,7 @@ export interface ChangesListProps {
 }
 
 /** The tab's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function ChangesList({ state, locale, hrefOf, onRetry }: ChangesListProps) {
+export function ChangesList({ projectId, state, locale, hrefOf, onRetry }: ChangesListProps) {
   const { t } = useTranslation()
   if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.features.changes.loading')}</LoadingStatus>
   if (state.status === 'error') {
@@ -58,6 +60,10 @@ export function ChangesList({ state, locale, hrefOf, onRetry }: ChangesListProps
     )
   }
   const date = (iso: string) => formatDate(iso, { locale })
+  // once, for the one that stopped last: what the provider said is the same for all of them
+  const stopped = state.items
+    .filter(({ update }) => update.state === 'not_updated' && update.reason === 'turn_failed')
+    .reduce<FeatureChange | null>((last, change) => ((change.update.at ?? '') >= (last?.update.at ?? '') ? change : last), null)
   return (
     <section className="flex flex-col gap-3 text-label-sm" data-feature-changes={state.items.length}>
       <p className="text-foreground/70">{t('specs.features.changes.intro')}</p>
@@ -88,6 +94,7 @@ export function ChangesList({ state, locale, hrefOf, onRetry }: ChangesListProps
                     {change.update.state === 'not_updated' && <> {t(updateReasonKey(change.update.reason))}</>}
                   </span>
                 )}
+                {change === stopped && <JobTrouble projectId={projectId} errorCode="turn_failed" at={change.update.at} />}
               </li>
             )
           })}
@@ -138,6 +145,7 @@ export function ChangesPanel({ ctx, client = platform }: { ctx: SpecDocumentCont
   const key = projectKeyOfPage()
   return (
     <ChangesList
+      projectId={ctx.projectId}
       state={state}
       locale={i18n.language || 'en'}
       hrefOf={(change) => (org && key ? specPath(org.slug, key, change.slug) : null)}

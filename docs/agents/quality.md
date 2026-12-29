@@ -92,7 +92,7 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 ## What people think
 
-Everybody who sees a run says whether it was good: a thumb up or down, with one line why. In the Console the question stands on the page of each run that is over, and in a [conversation](work.md#chat) below each answer. A person has one mark for a run and can change it or take it back. An employee marks the runs that work in their own name.
+Everybody who sees a run says whether it was good: a thumb up or down, with one line why. Of an answer out of [tables](questions.md#was-that-right) they also say what was wrong: the number, the time or the rows. In the Console the question stands on the page of each run that is over, and in a [conversation](work.md#chat) below each answer. A person has one mark for a run and can change it or take it back. An employee marks the runs that work in their own name.
 
 ```sh
 curl -X PUT -H "Authorization: Bearer $SESSION" -d '{"good": false, "why": "It never says when the money comes."}' \

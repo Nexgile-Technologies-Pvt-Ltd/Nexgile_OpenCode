@@ -1,0 +1,21 @@
+id: get-stock
+title: Read how many pieces are there
+object: part
+connection: stock
+call: { method: GET, path: "/stock/{number}" }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40 }
+  required: [number]
+output:
+  type: object
+  properties:
+    number: { type: string }
+    pieces: { type: integer, minimum: 0 }
+    more_in_days: { type: integer, minimum: 0, description: When more pieces come. }
+  required: [number, pieces]
+state: approved
+source: { kind: service, ref: stock, place: "GET /stock/{number}" }
+owner: role:sales-lead
+valid: { from: 2026-12-01, until: null }

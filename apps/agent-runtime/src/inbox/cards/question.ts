@@ -7,6 +7,7 @@ import { answerOf, fieldsOf, type FormField, wordsOf, type Written } from '@nexg
 import { momentOf, parseDay } from '@nexgile/agent-spec/expr'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Runtime } from '../../runtime.ts'
+import { withNamesOfFiles } from '../given-file.ts'
 import { type QuestionView, questionView } from '../question-view.ts'
 import { hiddenSign } from '../true-values.ts'
 import type { AnswersThere } from './settings.ts'
@@ -42,12 +43,13 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   const inputs = fields.flatMap((field) => fieldsOnCard(field, writer))
   const isTooLong = fields.length > MOST_FIELDS || inputs.some((one) => 'options' in one && (one.options.length > MOST_OPTIONS || one.options.some(({ label }) => label.length > LONGEST_OPTION))) || JSON.stringify(inputs).length > LONGEST_FORM
   const needsConsole: CardWord | null = fields.some(({ kind }) => kind === 'file') ? 'needs_files' : view.connects !== null || isTooLong ? 'needs_console' : null
+  const text = await withNamesOfFiles(runtime, areaId, personId, view.text)
   const { card, fits } = fitted({
-    title: written(view.title), asked: view.role === null ? null : say('asked', { role: roleOnCard(writer.language, (view.you.asStandIn && view.standIn) || view.role) }), text: writer.text(view.text),
+    title: written(view.title), asked: view.role === null ? null : say('asked', { role: roleOnCard(writer.language, (view.you.asStandIn && view.standIn) || view.role) }), text: writer.text(text),
     rows: [...rows, { name: say('until'), value: writer.moment(view.until) }], fields: [],
     notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
   })
-  const hidden = hiddenSign(runtime, areaId, [view.title, view.text, view.about?.title, view.run.caseKey, view.run.subject, view.form, view.details])
+  const hidden = hiddenSign(runtime, areaId, [view.title, text, view.about?.title, view.run.caseKey, view.run.subject, view.form, view.details])
   const why = needsConsole ? say(needsConsole) : hidden !== null ? say('hidden', { sign: hidden }) : fits ? null : say('too_much')
   const whole: AskCard = { ...card, notes: [...card.notes, why ?? say('for_good')], fields: why === null ? inputs : [] }
   return {

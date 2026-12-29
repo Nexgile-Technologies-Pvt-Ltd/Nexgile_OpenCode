@@ -29,7 +29,8 @@ function tidyUpAfter(bytes: number): void {
 const KEY_BYTES = 32
 
 export const newFileKey = (keys: RuntimeKeys, areaId: string, id: string): SealedSecret => sealSecret(keys, ['file', areaId, id], randomBytes(KEY_BYTES).toString('base64'))
-const keyOf = (keys: RuntimeKeys, areaId: string, id: string, sealed: SealedSecret): Uint8Array => new Uint8Array(Buffer.from(openSecret(keys, ['file', areaId, id], sealed), 'base64'))
+/** Opens the bytes of this file, and what was read on its pages when it belongs to no case. */
+export const keyOf = (keys: RuntimeKeys, areaId: string, id: string, sealed: SealedSecret): Uint8Array => new Uint8Array(Buffer.from(openSecret(keys, ['file', areaId, id], sealed), 'base64'))
 
 const placeOf = (areaId: string, id: string, at: number): string => `file ${canonicalJson([areaId, id, at])}`
 

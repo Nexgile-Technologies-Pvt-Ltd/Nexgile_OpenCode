@@ -19,7 +19,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, TABLE_FILE_CONTENT_TYPES, TABLE_FILE_FAULTS, Timestamp } from './common.ts'
 import { TEST_BUG_LIMITS } from './specs-tests.ts'
 
 export const PARITY_RUN_LIMITS = {
@@ -93,6 +93,7 @@ export const PARITY_RUN_REFUSALS = ['parity_run_exists'] as const
  * cases with a difference than cases compared, JSON with a number in place of a text.
  */
 export const PARITY_RUN_FAULTS = [
+  ...TABLE_FILE_FAULTS,
   'not_a_table',
   'column_missing',
   'column_twice',
@@ -368,7 +369,7 @@ export const SPECS_PARITY_RUN_ROUTES = {
     scopes: ['specs:write'],
     scope: 'org',
     maxBodyBytes: PARITY_RUN_LIMITS.bytes,
-    rawBody: { contentTypes: ['text/csv', 'application/json'], timeoutSeconds: 120 },
+    rawBody: { contentTypes: [...TABLE_FILE_CONTENT_TYPES, 'application/json'], timeoutSeconds: 120 },
   }),
   'specs.parityRuns.delete': defineRoute({ id: 'specs.parityRuns.delete', method: 'DELETE', path: `${PLAN}/runs/:runId`, params: PlanParams.extend({ runId: Id }), response: ParityRuns, ...session }),
   'specs.parityRuns.rows': defineRoute({

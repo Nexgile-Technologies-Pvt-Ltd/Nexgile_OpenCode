@@ -8,7 +8,7 @@
  * (`GuestDocumentDetail.links`), so nothing here tells of a document that they may not open.
  */
 import type { AnyExtension } from '@tiptap/core'
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import { guestSlugOfPath } from '../../guest/paths'
 
 /** Whether a guest of the organisation `orgId` can follow `href` from a page of `origin`. */

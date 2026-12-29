@@ -1,0 +1,13 @@
+id: papers-needed-9ef11a82cd
+title: "papers-needed: kind car, works employed, payslips 13, tax_years 6, offer false"
+description: The row "no-offer" decides.
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:aa26452b43439d635701cd2d715021d2dfe23b83addd012a43a4e5c26f4691d0
+  test: sha256:9bbbdf1f95eb9ff66acce4d21831d388e25afe65652b86f4b431bcd8358ed5c7
+at: 2026-01-15T12:00:00Z
+input: { kind: car, works: employed, payslips: 13, tax_years: 6, offer: false }
+expect:
+  state: done
+  output: ["${output.missing} == 'the offer of the dealer'"]

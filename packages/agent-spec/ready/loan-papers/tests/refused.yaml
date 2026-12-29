@@ -1,0 +1,16 @@
+id: refused
+title: The adviser says no, in their own words
+workflow: loan-request
+input:
+  requestId: l-307
+  kind: free
+  amount: "20000.00"
+  rate: "420.00"
+  letter: I need 20000 euros for a long trip. I live alone and pay 700 euros of rent.
+  papers: Payslips August, September, October 2026, paid out 1650.00 each.
+answers:
+  - step: ask-adviser
+    by: role:loan-adviser
+    value: { decision: "no", words: The rate would leave you with too little each month. Let us look for a smaller amount together. }
+    after: 6h
+expect: { result: refused, output: ["not is_missing(${output.left}) and decimal(${output.left}) == -320"] }

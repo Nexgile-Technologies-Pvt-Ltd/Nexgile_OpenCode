@@ -17,6 +17,7 @@ describe('the common list', () => {
     app: 'notion', service: 'notion', secret: notionToken('eddie'), account: 'Token of Eddie Editor', searchKnowsMs: 20_000, missingKnownMs: 0,
     readsOnly: async () => notionToken('victor'),
     find: (words) => ['find-pages', { words }],
+    oneMore: (title) => ['page', { title, database: 'Tasks' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-page', { parent: NOTION_HANDBOOK, title }],
     number: 'page', writesDown: true,

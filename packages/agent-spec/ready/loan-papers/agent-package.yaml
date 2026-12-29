@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: loan-papers
+version: "1.0.0"
+title: Check the papers of a loan request
+description: Somebody wants a loan and sends their papers. An agent takes the numbers out of them, code works out what is left each month, and a table says what happens next. The customer hears at once what is missing. An adviser decides, with all numbers on one page.
+owner: role:loans-lead

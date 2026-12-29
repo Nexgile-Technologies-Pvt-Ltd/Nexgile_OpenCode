@@ -9,7 +9,7 @@
  * agents write it in answers and comments too, and there the path stands as code, also when it is in backticks.
  */
 import type { ReactNode } from 'react'
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference'
 import { CodeText, Diagram } from '../design-docs/Diagram'
 import { useNewScreens } from '../hooks/useNewScreens'

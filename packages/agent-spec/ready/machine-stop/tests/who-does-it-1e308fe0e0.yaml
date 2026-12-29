@@ -1,0 +1,13 @@
+id: who-does-it-1e308fe0e0
+title: "who-does-it: sure yes, danger true, again 13, on the first day"
+description: The row "danger" decides. This is the first day on which the rule holds.
+rule: who-does-it
+made_from:
+  entry: rule:who-does-it
+  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
+  test: sha256:5ceda43ae9e39923f175293b3be81d7d7783ab270af405a3454fb9f29fe4bb59
+at: 2026-01-01T12:00:00Z
+input: { sure: "yes", danger: true, again: 13 }
+expect:
+  state: done
+  output: ["${output.who} == 'mechanic'", "${output.why} == 'It may be dangerous.'"]

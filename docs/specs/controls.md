@@ -139,7 +139,7 @@ project's Owners and Admins. Somebody who cannot open the list is not told; of a
 ## The export for an auditor
 
 Freeze the whole project as a [release](releases.md). It records each list of controls as it stood in that moment, and its view **Controls** gives
-each list as a Word document or as a table (CSV), at most 10 times a minute:
+each list as a Word document or as a table (CSV, its columns apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet)), at most 10 times a minute:
 
 - the frozen version, when it was frozen and by whom, the edition of the list, and the official text with its date;
 - each control with its state and the reasons, or who said that it is not relevant, when and why;

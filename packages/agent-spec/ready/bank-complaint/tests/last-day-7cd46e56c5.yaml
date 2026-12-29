@@ -1,0 +1,11 @@
+id: last-day-7cd46e56c5
+title: "last-day: arrived 2026-01-15, days 10, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: last-day
+made_from:
+  entry: rule:last-day
+  digest: sha256:4a13e1493060bfbf95248fa463bda7fb5d95f9d372a9c5e1237a4216eed391e6
+  test: sha256:30cf359d56868b6628720763d825db99f394b38d6094251a0ebac9fe0d962790
+at: 2025-12-31T12:00:00Z
+input: { arrived: 2026-01-15, days: 10 }
+expect: { state: failed }

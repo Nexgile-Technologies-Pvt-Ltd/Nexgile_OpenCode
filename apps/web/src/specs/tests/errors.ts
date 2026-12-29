@@ -11,6 +11,7 @@
  * comments of a bug; TST-7 the cases that guard against a bug.
  */
 import { codeOf, statusOf } from '../../shell/errors'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { faultsOfError, type CaseFault } from './model'
 
@@ -82,7 +83,10 @@ export function testsProblem(error: unknown, keys: (id: string) => string | null
   if (code === 'limit_reached') {
     const limit = details(error).limit
     const max = details(error).max
-    const key = typeof limit === 'string' && Object.hasOwn(LIMIT_KEYS, limit) ? LIMIT_KEYS[limit]! : 'specs.tests.errors.limitReached'
+    const isOwn = typeof limit === 'string' && Object.hasOwn(LIMIT_KEYS, limit)
+    const full = isOwn ? null : limitWords(error)
+    if (full) return full
+    const key = isOwn ? LIMIT_KEYS[limit]! : 'specs.tests.errors.limitReached'
     return { key, ...(typeof max === 'number' ? { values: { max } } : {}) }
   }
   const missing = details(error).missing

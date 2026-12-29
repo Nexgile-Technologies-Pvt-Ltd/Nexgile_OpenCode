@@ -140,10 +140,28 @@ order. Everyone who can see the project can export it, Viewers too.
 - The file is UTF-8 with a byte order mark, so a spreadsheet shows other scripts and emoji as they are, with one line per
   item ending in CRLF. A value that starts with `=`, `+`, `-` or `@` (or a tab or carriage return) begins with `'`, so a
   spreadsheet shows it as text and never runs it as a formula; quotes, commas and line breaks are quoted.
+- [The columns stand apart](#a-table-in-your-spreadsheet) in the spreadsheet of your country.
 - A file holds at most 10,000 items. A view with more is not exported: the page says how many items it has and asks you
   to narrow the filters (nothing is cut). Ten exports a minute per person; each one is in the organisation's audit log
   (`specs.work_items.exported`: how many rows, which columns and which filters were set, never their values).
 - While the file is made the button says **Exporting…**; if it fails, the page says so with **Try again**.
+
+### A table in your spreadsheet
+
+This is the same for every table that Specs saves as a CSV file: work items, change requests, urgent fixes, demands, places,
+parity plans, test runs, controls and releases of a programme.
+
+Excel expects between two cells the character that the region of the computer has for lists: a comma in the United States or
+the United Kingdom, a semicolon in Germany, France, Switzerland and wherever else a number is written 1,5. A file with the
+other one opens in one single column. A page cannot see that setting, so it goes by the first language of your browser:
+German, French, Spanish, Italian, Dutch, Portuguese or Russian gives semicolons, and numbers such as `4,5`. In Swiss German the
+numbers stay `4.5`.
+
+**Everything is in one column?** Then your browser speaks another language than your Excel. In Excel, open an empty workbook, press
+**Data**, **From Text/CSV**, and choose the file: it finds the columns by itself.
+
+A program that reads the file through the API always gets commas and `4.5`, unless it asks for `?separator=semicolon`, or for
+`semicolon_point`, which keeps the point in numbers.
 
 ## Groups
 

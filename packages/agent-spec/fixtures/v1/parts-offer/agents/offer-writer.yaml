@@ -1,0 +1,34 @@
+id: offer-writer
+title: Offer writer
+description: Finds the parts of a request with their prices and their stock, and writes the lines of the offer.
+role: You work in the sales team of a wholesaler for tools and small parts. You are exact, and you never guess a price.
+instructions: |
+  Each line of the offer is one part of the request: its number, how many pieces, the price of one piece, and in how many days it can be sent.
+  Read the price with read:get-part and the stock with read:get-stock. When enough pieces are there, it is sent in 1 day.
+  When a part cannot be found, leave it out of the lines and say so in the note.
+model: main
+mode: read
+tools: [read:get-part, read:get-stock]
+input:
+  type: object
+  properties:
+    request: { type: string, title: What the customer asks for, maxLength: 20000 }
+  required: [request]
+output:
+  type: object
+  properties:
+    lines:
+      type: array
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          number: { type: string }
+          pieces: { type: integer, minimum: 1 }
+          price: { type: string, format: decimal, currency: EUR }
+          days: { type: integer, minimum: 1 }
+        required: [number, pieces, price, days]
+    note: { type: string, title: What the customer has to know, maxLength: 2000 }
+  required: [lines]
+budget: { money: { amount: "0.50", currency: EUR } }
+max_model_calls: 12

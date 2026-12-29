@@ -9,7 +9,7 @@ import { type CaseFiles, filesOf } from '../agent-step/input-files.ts'
 import type { ContentChecks, Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import type { StoredChatTurns } from '../conversations/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
-import { evidenceOf, filesOpened, type SeenStep, textsOf, withoutAttempt } from '../evals/evidence.ts'
+import { answerIn, evidenceOf, filesOpened, type SeenStep, textsOf, withoutAttempt } from '../evals/evidence.ts'
 import type { Evidence, GivenFiles } from '../evals/index.ts'
 import type { ChatTurn } from '../interpreter/index.ts'
 import { readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
@@ -53,7 +53,11 @@ export async function workOfAgent(pkg: AgentPackage, { runId, caseId, workflow, 
   if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (agentOfStep(step) !== null && agents.set(step.id, agentOfStep(step)!)))
   // a step that a person let go again has a row for each attempt, and the last one counts
   const last = new Map(read.steps.map((step) => [step.key, step]))
-  const steps = await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }): Promise<SeenStep> => ({ key, agent: kind === 'agent' ? (agents.get(step) ?? step) : null, isDone: state === 'done', input: await load(input), output: await load(output) })))
+  const steps = await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }): Promise<SeenStep> => {
+    const loaded = await load(output)
+    const answer = answerIn(kind, loaded)
+    return { key, agent: answer && (agents.get(step) ?? step), isDone: state === 'done', input: await load(input), output: answer ? answer.answer : loaded }
+  }))
   const events: RunEvent[] = []
   for await (const { event } of record.each({ areaId, runId })) if (event.type !== 'newer') events.push(event)
   const all = evidenceOf([{ steps, events }])

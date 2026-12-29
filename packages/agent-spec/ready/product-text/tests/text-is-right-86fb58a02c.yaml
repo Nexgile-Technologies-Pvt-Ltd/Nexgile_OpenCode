@@ -1,0 +1,15 @@
+id: text-is-right-86fb58a02c
+title: "text-is-right: text something else, not_in_facts something else, against_facts something else, on the first day"
+description: The row "against" decides. This is the first day on which the rule holds.
+rule: text-is-right
+made_from:
+  entry: rule:text-is-right
+  digest: sha256:c16ad66613a80c5f397dfa921a9d32a3123bf6cf54118c7c0561c2b3f2fd460b
+  test: sha256:30439bf1f0f97d0bc6601a7c1ecd824d716493430cb10c7adf9e6a00294d744b
+at: 2026-01-01T12:00:00Z
+input: { text: something else, not_in_facts: something else, against_facts: something else }
+expect:
+  state: done
+  output:
+    - ${output.right} == false
+    - "${output.wrong} == 'This is not what the facts say: something else'"

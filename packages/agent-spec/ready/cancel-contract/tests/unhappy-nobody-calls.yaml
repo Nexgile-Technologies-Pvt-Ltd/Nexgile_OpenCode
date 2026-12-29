@@ -1,0 +1,14 @@
+id: unhappy-nobody-calls
+title: Nobody calls, and the confirmation goes out all the same
+workflow: cancel
+input:
+  letterId: k-807
+  arrived: 2026-08-03
+  contract: H-4414
+  ends: 2026-12-31
+  notice_months: 3
+  shown: false
+  letter: Your letters are impossible to understand. I cancel the contract H-4414.
+answers:
+  - { step: ask-call, answer: none }
+expect: { result: open, output: ["not is_missing(${output.letter}) and contains(${output.letter}, '31 December 2026')"] }

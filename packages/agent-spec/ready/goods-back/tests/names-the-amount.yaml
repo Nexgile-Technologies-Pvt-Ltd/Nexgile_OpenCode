@@ -1,0 +1,9 @@
+id: names-the-amount
+title: The second agent alone names the amount and says why
+agent: answer-writer
+input:
+  summary: The customer says that the shoes are new.
+  amount: "45.00 euros"
+  why: It was used. So half of the price goes back.
+  language: English
+expect: { output: ["contains(${output.answer}, '45.00')"], judge: [Does the answer say in a friendly way what was found?] }

@@ -302,6 +302,7 @@ describe('paths', () => {
     expect(featurePath('acme-dev', 'NEX', 'saved-cards')).toBe('/o/acme-dev/specs/NEX/features/saved-cards')
     expect(secondLookPath('acme-dev', 'NEX', 'saved-cards')).toBe('/o/acme-dev/specs/NEX/features/saved-cards/second-look')
     expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')
+    expect(orgMembersInvitePath('acme-dev', '01a2c059-9d39-7096-92e7-a9020eee8bca')).toBe('/o/acme-dev/settings/members?show=01a2c059-9d39-7096-92e7-a9020eee8bca#invite')
     expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
     expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')
     expect(knowledgePath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/knowledge')

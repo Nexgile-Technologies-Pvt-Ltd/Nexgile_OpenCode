@@ -184,6 +184,9 @@ export const SPECS_MCP_LIMITS = {
   ruleStateChars: 600,
   /** `read_spec_document` (RUL-2): the rules it names that were not read in the code. */
   ruleCertainties: 200,
+  /** The same: of rules that were reworded since their code was read, those whose lines it names, and the pieces of each. */
+  ruleEarlierCode: 60,
+  ruleEarlierPieces: 3,
   /** `read_spec_document` (TRC-2): the sources whose file changed that it tells of. */
   changedSources: 20,
   withoutSource: 200,
@@ -1432,6 +1435,7 @@ const ProposeOpenPointInput = z.strictObject({
     .max(SPECS_MCP_LIMITS.openPointConcerns)
     .optional()
     .describe('What cannot be finished before this is decided: specs, documents, or places in them'),
+  another: z.boolean().optional().describe('true only after an answer that names a point about the same sentence, when yours asks something else'),
   requestId: RequestId.optional(),
 })
   .refine((p) => sidesFit(p.kind ?? 'contradiction', p.sides?.length ?? 0), { message: 'a contradiction has at least 2 sides, a behaviour 1 to 5, an assumption and an oddity none', path: ['sides'] })
@@ -3479,6 +3483,16 @@ export const RuleCertaintyNote = z.strictObject({
         state: z.enum(RULE_CERTAINTIES),
         /** concluded: why. observed: what was seen. */
         reason: z.string().max(REQUIREMENT_SOURCE_LIMITS.quoteChars).optional(),
+        /**
+         * The rule was reworded since its lines of code were read: it has code, and nobody has said yet that this says the new words
+         * too. `words`: what the rule said then (null: not known); `code`: the lines, where they stand now (none while lines of code are off).
+         */
+        earlier: z
+          .strictObject({
+            words: z.string().max(SPECS_MCP_LIMITS.ruleStateChars).nullable(),
+            code: z.array(z.strictObject({ repository: z.string(), path: z.string(), from: z.number().int(), to: z.number().int() })).max(SPECS_MCP_LIMITS.ruleEarlierPieces),
+          })
+          .optional(),
       }),
     )
     .max(SPECS_MCP_LIMITS.ruleCertainties),
@@ -4407,7 +4421,7 @@ const ListChangeRequestsOutput = z.strictObject({
 })
 
 const ProposeOpenPointOutput = z.strictObject({
-  /** `proposed`: it waits for a person; `exists`: this point is about the same passages (or the same rule, or asks the same question), whatever became of it, and nothing was added. */
+  /** `proposed`: it waits for a person; `exists`: this point is about the same passages (or the same rule, or sentence of a source, or asks the same question), whatever became of it, and nothing was added. */
   result: z.enum(['proposed', 'exists']),
   key: z.string(),
   url: Url,
@@ -5712,6 +5726,8 @@ const ListTestCasesOutput = z.strictObject({
             code: z
               .array(z.strictObject({ repository: z.string().max(512), path: z.string().max(SPECS_MCP_LIMITS.linkingPathChars), from: z.number().int().min(1), to: z.number().int().min(1) }))
               .max(RULE_TEST_LIMITS.neededCode),
+            /** The rule was reworded since these lines were read: whether they say the new words too is not known. */
+            codeOfEarlierWords: z.literal(true).optional(),
           }),
         )
         .max(RULE_TEST_LIMITS.neededListed),

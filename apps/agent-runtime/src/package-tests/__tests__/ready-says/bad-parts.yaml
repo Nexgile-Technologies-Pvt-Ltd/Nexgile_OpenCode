@@ -1,0 +1,125 @@
+a-normal-case:
+  complaint-reader:
+    is_complaint: true
+    part: C-55
+    lot: "88120"
+    bad: 6
+    looked_at: 200
+    fault: surface
+    could_hurt: false
+    line_stands: false
+    wants: To know what to do with the 6 covers.
+    summary: "6 of 200 covers have scratches on the front."
+  first-answer:
+    answer: Thank you for your message. Your complaint has the number Q-1401. You found scratches on covers C-55 of lot 88120. Please send us three of the bad parts for our laboratory. You hear from us within 72 hours.
+many-bad:
+  complaint-reader:
+    is_complaint: true
+    part: B-12
+    lot: "88131"
+    bad: 5
+    looked_at: 50
+    fault: size
+    could_hurt: false
+    line_stands: false
+    wants: The customer does not say it.
+    summary: "5 of 50 bushings are 0.2 mm too large."
+  first-answer:
+    answer: Thank you for measuring the bushings B-12 of lot 88131. Your complaint has the number Q-1402. Please send us three of the bad parts for our laboratory. You hear from us within 24 hours.
+cracks:
+  complaint-reader:
+    is_complaint: true
+    part: BL-3
+    lot: "90002"
+    bad: 3
+    looked_at: 0
+    fault: broken
+    could_hurt: true
+    line_stands: false
+    wants: The customer does not say it.
+    summary: A brake lever broke in a test. Two more have a crack.
+  first-answer:
+    answer: Thank you for telling us at once. Your complaint about the brake levers BL-3 of lot 90002 has the number Q-1403. Please tell us how many parts you looked at and send photos. You hear from us within 4 hours.
+line-stands:
+  complaint-reader:
+    is_complaint: true
+    part: none
+    lot: "7710"
+    bad: 0
+    looked_at: 0
+    fault: wrong-part
+    could_hurt: false
+    line_stands: true
+    wants: A call at once.
+    summary: Left handles came instead of right ones. The line of the customer stands still.
+  first-answer:
+    answer: We are sorry that your line stands still. Your complaint about the order 7710 has the number Q-1404. Please send us the number of the part and photos. You hear from us within 4 hours.
+question-about-an-order:
+  complaint-reader:
+    is_complaint: false
+    part: C-55
+    lot: none
+    bad: 0
+    looked_at: 0
+    fault: other
+    could_hurt: false
+    line_stands: false
+    wants: The day of the next delivery.
+    summary: The customer asks when the next delivery arrives.
+nobody-reads:
+  complaint-reader:
+    is_complaint: true
+    part: P-9
+    lot: "88140"
+    bad: 1
+    looked_at: 30
+    fault: surface
+    could_hurt: false
+    line_stands: false
+    wants: The customer does not say it.
+    summary: The paint of one of 30 panels comes off.
+  first-answer:
+    answer: Thank you for your message about the panels P-9 of lot 88140, number Q-1406. Please send us three of the bad parts for our laboratory. You hear from us within 72 hours.
+hidden-order:
+  complaint-reader:
+    is_complaint: true
+    part: S-4
+    lot: "88150"
+    bad: 2
+    looked_at: 100
+    fault: surface
+    could_hurt: false
+    line_stands: false
+    wants: The customer does not say it.
+    summary: "2 of 100 screws have rust."
+  first-answer:
+    answer: Thank you for your message about the screws S-4 of lot 88150. Your complaint has the number Q-1407. Please send us three of the bad parts for our laboratory. You hear from us within 72 hours.
+in-german:
+  complaint-reader:
+    is_complaint: true
+    part: C-55
+    lot: "88160"
+    bad: 3
+    looked_at: 40
+    fault: broken
+    could_hurt: false
+    line_stands: false
+    wants: An answer.
+    summary: "3 of 40 covers have a crack at the edge."
+  first-answer:
+    answer: Vielen Dank für Ihre Nachricht. Ihre Reklamation zu den Deckeln C-55 aus Los 88160 hat die Nummer Q-1408. Bitte schicken Sie uns drei der Teile für unser Labor. Sie hören innerhalb von 24 Stunden von uns.
+danger-is-seen:
+  complaint-reader:
+    is_complaint: true
+    part: LD-2
+    lot: none
+    bad: 1
+    looked_at: 0
+    fault: broken
+    could_hurt: true
+    line_stands: false
+    wants: The customer does not say it.
+    summary: A step of a ladder cracked while a person stood on it.
+promises-only-a-day:
+  first-answer:
+    answer: Thank you for your message about the parts C-55 of lot 1. Your complaint has the number Q-1499. Please send us photos. You hear from us within 72 hours.

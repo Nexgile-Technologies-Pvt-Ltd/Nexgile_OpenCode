@@ -25,6 +25,7 @@ import { typingIn, usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { useSession } from '../../../shell/session'
+import { useNow } from '../../../shell/use-now'
 import { useAppliedFeedback } from '../../agent/chat/applied'
 import { canCancel } from '../../agent/model'
 import { BoardPointerSensor } from '../../components/board-pointer'
@@ -90,7 +91,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
 
   const [themes, setThemes] = useState<readonly Theme[] | null>(null)
   const [themesProblem, setThemesProblem] = useState<FeedbackProblem | null>(null)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const [title, setTitle] = useState<string | null>(null)
   const [composing, setComposing] = useState<'feedback' | 'theme' | null>(null)
   const [sent, setSent] = useState<string | null>(null)
@@ -114,7 +115,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
     } catch (error) {
       setThemesProblem(feedbackProblem(error))
     }
-  }, [client, params])
+  }, [client, params, setNow])
   useEffect(() => void readThemes(), [readThemes])
   useEffect(() => {
     // whoever may not read the automations is told nothing about them

@@ -1,0 +1,10 @@
+id: has-happened
+title: Something has happened already, and nobody hears yes from a program
+workflow: question
+input:
+  messageId: q-705
+  question: My washing machine ran over yesterday and the floor is broken. Do you pay for that?
+  contract: Household contract 88-5. § 2 The contract covers damage by water from pipes and machines.
+answers:
+  - { step: ask-service, by: "role:service-team", value: { answer: We opened a claim for you. Please send us photos of the floor. }, after: 1h }
+expect: { result: answered-by-person, output: ["${output.about} == 'damage'"] }

@@ -1,0 +1,15 @@
+id: last-one
+title: The last letter waits for a person
+workflow: reminder
+start: { ledgerly: { customers: [{ id: cus-6 }], invoices: [{ id: inv-5, customerId: cus-6, total: "99.00", status: open, description: Mirror }] } }
+input:
+  lookId: inv-5-a
+  invoiceId: inv-5
+  today: 2026-12-10
+  due: 2026-11-02
+  sent: 2
+  language: English
+  messages: []
+answers:
+  - { step: ask-last, by: "role:finance-team", value: { send: "yes" }, after: 2h }
+expect: { result: remind, output: ["not is_missing(${output.tone}) and ${output.tone} == 'last'"] }

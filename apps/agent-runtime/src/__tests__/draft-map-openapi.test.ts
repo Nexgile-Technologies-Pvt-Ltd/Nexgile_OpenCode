@@ -126,3 +126,16 @@ test('takes a text with cURL commands, says which keys it left out, and writes n
   expect([said.join('\n'), readFileSync(out, 'utf8')].some((text) => text.includes(secret) || text.includes('mia'))).toBe(false)
   expect(map().entries.map(({ kind, content }) => [kind, content.id, (content['source'] as { ref: string }).ref])).toEqual([['read', 'get-refund', 'refund.txt'], ['action', 'create-refund', 'refund.txt']])
 })
+
+test('a call with a file is left out with its reason, and drafted with --files', async () => {
+  writeFileSync(file, JSON.stringify({ swagger: '2.0', info: { title: 'Filely', version: '1' }, paths: { '/files': { post: {
+    operationId: 'fileIt', consumes: ['multipart/form-data'], parameters: [{ name: 'file', in: 'formData', type: 'file', required: true }], responses: { 201: { description: 'ok' } },
+  } } } }))
+  const all = ['--openapi', file, '--operations', '*', '--connection', 'filely', '--out', out]
+  const without = await draft(...all)
+  expect([without.code, without.err]).toEqual([0, ''])
+  expect(without.said.find((line) => line.startsWith('- POST /files: '))).toContain('A draft can only send JSON')
+  expect(map().entries).toEqual([])
+  expect((await draft(...all, '--files')).said[0]).toBe('Found: 0 objects, 0 links, 0 reads and 1 action in 1 chosen operation of 1.')
+  expect(map().entries[0]!.content).toMatchObject({ id: 'file-it', call: { as: 'multipart', body: { file: { file: '${input.file}' } } }, input: { properties: { file: { type: 'string', format: 'file' } } } })
+})

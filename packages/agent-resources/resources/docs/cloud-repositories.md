@@ -55,6 +55,7 @@ files and **hooks**. Hooks run commands on the workspace. So the first time a wo
 you to trust it.
 
 - The trust card lists everything that would be loaded. **Trust this repository** trusts it at the commit you looked at.
+- If you do not read code, **Copy the question** gives you the words for the person who looks after the repository, with its files.
 - If the repository changed since, the card says so and shows the new list to review again.
 - Only the workspace's owner can trust. Others see "Waiting for the workspace's owner to trust", with a link to send
   them.

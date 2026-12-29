@@ -44,6 +44,13 @@ async function released(id: ReadyId): Promise<{ projectId: string; release: Stud
 /** Where the answers of the made-up model bring a run to a person, and to whom. The others end by themselves. */
 const ASKS: Partial<Record<ReadyId, { about: 'question' | 'approval'; role: string }>> = {
   'leave-request': { about: 'question', role: 'manager' }, 'it-tickets': { about: 'question', role: 'it-on-call' }, 'late-delivery': { about: 'question', role: 'planner' }, 'maker-reviewer': { about: 'approval', role: 'finance-lead' },
+  // for one industry (LIB-4)
+  'incoming-claims': { about: 'question', role: 'claims-clerk' },
+  'car-claim': { about: 'question', role: 'claims-clerk' }, 'contract-answers': { about: 'question', role: 'service-team' },
+  appointment: { about: 'question', role: 'practice-team' }, 'plain-letter': { about: 'question', role: 'doctor' }, 'bill-check': { about: 'question', role: 'billing-team' },
+  'machine-stop': { about: 'question', role: 'mechanic' }, 'bad-parts': { about: 'question', role: 'quality-lead' }, 'shift-handover': { about: 'question', role: 'shift-lead' },
+  'open-invoice': { about: 'question', role: 'finance-team' }, 'product-text': { about: 'question', role: 'shop-team' }, 'answer-review': { about: 'question', role: 'service-lead' },
+  'application-complete': { about: 'question', role: 'official' }, 'citizen-questions': { about: 'question', role: 'official' }, 'street-damage': { about: 'question', role: 'workshop-team' }, 'office-documents': { about: 'question', role: 'lawyer' },
 }
 const times: Record<string, number> = {}
 let calls = 0

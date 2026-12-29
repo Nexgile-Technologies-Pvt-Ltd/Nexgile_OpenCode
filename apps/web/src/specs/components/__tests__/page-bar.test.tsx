@@ -147,6 +147,10 @@ describe('the bar as it is drawn', () => {
     expect(bar({ menu: [] })).not.toContain('data-page-bar-menu')
     expect(bar({ menu: [{ id: 'go', label: 'Go to', entries: [false, null, undefined] }] })).not.toContain('data-page-bar-menu')
     expect(bar({ menu: [{ id: 'go', entries: [{ id: 'copy', label: 'Copy link', onSelect: nothing }] }] })).toMatch(/aria-label="More actions"[^>]*data-page-bar-menu|data-page-bar-menu[^>]*aria-label="More actions"/)
+    // a screen reader says that a menu opens; with a field for finding it is a box with a menu in it
+    const opens = (entries: number) => /<button[^>]*data-page-bar-menu[^>]*>/.exec(bar({ menu: [{ id: 'go', entries: Array.from({ length: entries }, (_, n) => ({ id: `e${n}`, label: `Entry ${n}`, onSelect: nothing })) }] }))![0]
+    expect(opens(1)).toContain('aria-haspopup="menu"')
+    expect(opens(40)).toContain('aria-haspopup="dialog"')
   })
 
   test('a button that cannot be pressed now keeps its place, says why and has no address', () => {

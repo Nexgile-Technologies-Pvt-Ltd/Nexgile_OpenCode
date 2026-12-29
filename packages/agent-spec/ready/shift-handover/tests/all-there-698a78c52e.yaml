@@ -1,0 +1,15 @@
+id: all-there-698a78c52e
+title: "all-there: found [{\"there\":true,\"where\":\"something else\"…, on the first day"
+description: This is the first day on which the rule holds.
+rule: all-there
+made_from:
+  entry: rule:all-there
+  digest: sha256:cc735334b424f24f3d9e55efaba7a6eeec6f0694d4415bcc337ad93b5eea0b0c
+  test: sha256:0b7f8b8d1a5f44e98fa844d490362d17dee69abbbb2134b8171c5e4e2b89727e
+at: 2026-01-01T12:00:00Z
+input:
+  found:
+    - { there: true, where: something else }
+expect:
+  state: done
+  output: ["${output.whole} == true", "${output.missing} == ''"]

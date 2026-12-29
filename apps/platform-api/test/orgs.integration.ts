@@ -91,10 +91,16 @@ describe('create, list and read', () => {
     const other = await w.signIn(uniqueEmail('other'))
     const again = await w.call(other, 'POST', '/api/v1/orgs', { name: 'Two', slug: s })
     expect(again.status).toBe(409)
-    expect(again.body.error).toMatchObject({ code: 'conflict', details: { reason: 'slug_taken' } })
-    // Nothing was left behind by the refused create.
-    const [n] = await w.t.admin`select count(*)::int as n from organizations where slug = ${s}`
+    // QAL-1: with one beside it that nobody has
+    expect(again.body.error).toMatchObject({ code: 'conflict', details: { reason: 'slug_taken', suggestedSlug: `${s}-2` } })
+    // Nothing was left behind by the refused create, and by the look for a free one.
+    const [n] = await w.t.admin`select count(*)::int as n from organizations where slug = ${s} or name = ${s}`
     expect(n.n).toBe(1)
+    const [kept] = await w.t.admin`select count(*)::int as n from org_slugs where slug like ${`${s}%`}`
+    expect(kept.n).toBe(1)
+    // The one that was offered can be taken, and the next person is offered another
+    expect((await w.call(other, 'POST', '/api/v1/orgs', { name: 'Two', slug: `${s}-2` })).status).toBe(201)
+    expect((await post({ name: 'Three', slug: s })).body.error.details.suggestedSlug).toBe(`${s}-3`)
   })
 
   test('two creates of one slug at the same moment: one 201, one 409 slug_taken', async () => {
@@ -220,7 +226,9 @@ describe('rename and slug reservation', () => {
     const otherOrg = await createOrg(w, otherOwner, 'Other', slug('other'))
     const clash = await w.call(otherOwner, 'PATCH', `/api/v1/orgs/${otherOrg.id}`, { slug: first })
     expect(clash.status).toBe(409)
-    expect(clash.body.error.details.reason).toBe('slug_taken')
+    expect(clash.body.error.details).toEqual({ reason: 'slug_taken', suggestedSlug: `${first}-2` })
+    const [offered] = await w.t.admin`select count(*)::int as n from org_slugs where slug = ${`${first}-2`}`
+    expect(offered.n).toBe(0)
     const before = (await auditRows('org.updated', org.id)).length
     expect((await w.call(owner, 'PATCH', `/api/v1/orgs/${org.id}`, { name: 'Back' })).status).toBe(200)
     expect((await auditRows('org.updated', org.id)).length).toBe(before)

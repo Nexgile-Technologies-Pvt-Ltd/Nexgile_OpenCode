@@ -1,0 +1,15 @@
+id: what-now-07695ff100
+title: "what-now: bad_news true, lost [\"something else\"], changed [\"something else\"], added [\"something else\"], a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:447380c1bf2adb1765bb1800ea8756e57184704680db0b45a86114b5d1fe2851
+  test: sha256:16008a143f083836abd3dcc20d646ed9aab25df95507d8c2cc9231b0111214f7
+at: 2025-12-31T12:00:00Z
+input:
+  bad_news: true
+  lost: [something else]
+  changed: [something else]
+  added: [something else]
+expect: { state: failed }

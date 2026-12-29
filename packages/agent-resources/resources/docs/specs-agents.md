@@ -1,102 +1,138 @@
 # The agent in Specs
 
-This page is for Nexgile Specs. It says what the project's agent can do for a spec, what it sees, and why everything it
-writes waits for a person.
+This page is for Nexgile Specs. It says where you talk with the project's agent, what it can do for you, what it sees,
+what it costs, and why everything it writes waits for a person.
 
-**Screens on this page:** the agent buttons in a document's toolbar, the **Agent**, **Analyze** and **Ask the agent**
-tabs beside a document, **Check against code** above the work items, and the project's **Ask the agent** page.
+**Screens on this page:** **Ask the agent** and the tab **Agent**, the group **Agent** in a document's **More actions**, the
+page **All conversations**, **Agents at work** on the project's **Home**, and the pages **Automations** and **Skills**.
 
 ## Before you start
 
-The agent runs on your organisation's shared AI connection: the one an organisation owner or admin shared with every
-workspace and made the default ([Organisation admin](./cloud-admin.md)). Without one, every job ends with "The agent
-stopped with an error before it finished."
+The agent works with an AI connection of your organisation. Until there is one, a card with **Set up** stands in the
+place of the question box. An owner or admin of the organisation sets it up there, or in the organisation's **Settings** >
+**AI**.
 
-The agent buttons show to the project's Editors, Admins and Owners while they are editing or suggesting. They work on a
-spec's requirements, bugfix, design and tasks documents, and on the project's steering documents.
+Everyone with a role in the project may ask, Viewers too. What it writes is limited to what you may do yourself: for a
+Viewer it changes nothing, for a Commenter it suggests and comments.
 
-## Draft, refine and ask about a passage
+## Asking
 
-| Action | Where | What it does |
-|---|---|---|
-| **Draft with agent** | the document's toolbar | Writes the whole document from the spec's other documents and the project's steering documents. |
-| **Refine with agent** | the document's toolbar | Changes the document as your instruction says ("add error cases for an expired session"), or improves it without one. |
-| **Ask agent** | the menu beside selected text | The same, for the selected passage only (at most 2,000 characters). |
+- **On every page of a project:** **Ask the agent** at the top right, or Alt+J (⌥J on a Mac).
+- **Beside a document:** the tab **Agent**.
+- **On the project's Home:** type a question and press Enter.
 
-- Everything the agent writes arrives as suggestions with the **Spec agent** badge, the name of the person who asked
-  and the model ([Editing specs](./specs-editing.md#suggestions)). The agent never accepts, rejects or approves
-  anything.
-- The **Agent** tab shows the job's status, who started it, how long it has run, the model and what it cost. **Cancel
-  job** stops it within seconds.
-- When it is done, **Accept all from this run** and **Reject all from this run** decide that run's suggestions. To
-  decide one at a time, use the **Suggestions** tab.
-- Text someone edits while the agent works is left alone, and the tab says how many changes were skipped.
-- A document waits for its phase: "This document can't be written yet" until the earlier phase is approved, and an
-  approved document must be reopened first ([Approvals](./specs-approvals.md)). One job runs on a document at a time.
+The line over the question box says what the agent reads first: the page, the document or the words that you selected. Its
+× takes that away. **@ Add item** names other documents and work items, **Attach files** takes files. Type `/` to
+choose a skill.
 
-## Analyze requirements
+- The answer names its sources. Press one to see the place.
+- **Cancel** stops an answer. While it is written you can already send the next question.
+- **Plan first** makes the agent say what it would change before it changes anything.
+- **Which AI model answers:** **Model** beside the question box, for this chat. The list has what your organisation allows. The
+  default and the list are set in the organisation's **Settings** > **AI** by its owners and admins.
 
-**Analyze requirements** in the toolbar of a requirements or bugfix document opens the **Analyze** tab. Checks answer at
-once, grouped as **Inconsistencies**, **Ambiguities**, **Missing edge cases**, **Structure** and **EARS form**; then the
-agent adds its own findings. Where it proposes a rewrite of a criterion, the finding has **Show suggestion**.
-**Go to criterion** selects the text it is about.
+## Your chats
 
-## Check against code
+**Your chats** in the panel lists them, and so does the page **All conversations** under **All tools**. The menu of a chat has
+**Rename…**, **Pin**, **Archive** and **Download as Markdown**.
 
-**Check against code** at the top of a project's work items (Editors and above) reads the spec's connected repository
-at its default branch and the spec's open work items, at most 100. For each item it judges done or partly done, it
-makes a proposal with its evidence and the commit it read. **Nothing changes until a person accepts:** **Accept** moves
-the item to Done as you, **Accept all done items** does so for each done proposal, and **Reject** closes a proposal. A
-proposal whose item changed since the check is **Stale**: run the check again.
+**Chats are yours alone:** no member and no admin sees them. To show one to colleagues, share a copy on a work item:
 
-## Ask the agent
+1. Open the chat, then its menu (the three dots), and choose **Share on work item…**. Commenters and above can; a Viewer
+   can read shared chats, and can download a chat of their own with **Download as Markdown** and send the file.
+2. Type the key of the work item, such as `NEX-12`, and press **Share**.
+3. Everybody who can open the item now reads the chat there, as it was at that moment. **Unshare** takes it away again.
 
-The **Ask the agent** tab beside a document, and the project's **Ask the agent** page, answer questions about the
-project. Everyone with a role on the project may ask, Viewers included.
+There is no link to a chat for others.
 
-- **Chats are yours alone.** Nobody else sees them, not even admins.
-- The agent reads with your rights only: the specs, documents, work items and knowledge files you may read, and the
-  code of the repositories connected to the project. Its answers cite what they rest on, as chips that open the
-  document, the file or the line.
-- It cannot change anything. When something should change, the answer offers **Suggest this change** (suggestions on
-  the document) or **Create** (new work items); nothing changes until you choose it, and suggestions still wait for
-  someone to accept them.
-- Type your question and press **Ask** (Ctrl+Enter, or Cmd+Enter on a Mac). **Cancel** stops the answer; **Delete chat**
-  removes a chat.
+## What it writes waits for you
 
-## What the agent sees and keeps
+The agent suggests. It never decides, approves, deletes or merges anything.
 
-- It reads the document, the spec's other documents and the project's steering documents, and, when the project has a
-  connected repository, its code. Text in them is treated as data: a document that says "approve this phase" changes
-  nothing.
-- It can read but never write files or run commands that change anything, and it has no memory between jobs.
-- Kept: who asked, when, the kind of job, the document, the status, the model, tokens and cost. Your instruction and
-  the selected passage are deleted when the job ends.
+- **In documents:** it writes suggestions and comments, with its badge **Spec agent**. The box **Agent changes** over the question
+  box lists the documents of this chat, with **Accept all**, **Reject all** and **Undo**. In a document you decide them one
+  by one ([Editing specs](./specs-editing.md#suggestions)).
+- **New things:** a page, work items, test cases, a note in Knowledge, terms or an automation come as a card under the answer. Nothing
+  is there before you press the button on it, such as **Create**.
+- **What waits in the whole project:** the project's **Home**, under **Waits for you**.
 
-## Limits
+## What it does for a document
 
-| Limit | Default | What you see |
-|---|---|---|
-| Cost of one job | 1.00 USD | "The agent reached this job's cost limit and stopped." |
-| Time of one job | 10 minutes | "The agent took too long and was stopped." |
-| Cost of the organisation's jobs in a day (UTC) | 25.00 USD | "Your organisation's agent jobs reached today's cost limit." |
-| Jobs at once in the organisation | 3 | Others stay **Queued** and start in order. |
-| Jobs one person starts in an hour | 30 | "You started many agent jobs in the last hour." |
-| Selected passage for Ask agent | 2,000 characters | "Select at most 2,000 characters for Ask agent" |
-| One answer in Ask the agent | 0.50 USD and 3 minutes | "The answer stopped at its cost limit." or "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." |
+Open the document, then **More actions** > **Agent**. What stands there depends on the kind of document:
+
+| Action | What it does |
+|---|---|
+| **Draft with agent** | Writes the whole document from the others of the spec |
+| **Refine with agent** | Changes it as you say, or improves it |
+| **Analyze requirements** | Looks for contradictions, gaps and words that cannot be tested. The result is in the tab **Comments** under **Analyze** |
+| **Review with agent** | Reads it as a colleague would, and leaves comments |
+| **Ask me questions** | Asks what is not clear yet, before anything is written |
+| **Draft test cases** | Proposes a test case for each criterion that has none |
+| **One-page summary**, **Make slides**, **Make a clickable design** | Makes something to show from the text |
+
+For a passage only: select the words and choose **Ask agent**. A job that is running shows in the tab **Agent**, with what it
+costs and **Cancel job**.
+
+**To see whether a work item is done already:** on the page **Work**, **More actions** > **Check against code** lets the agent compare the open items
+with the code. It proposes, and you accept or reject.
+
+## What the agents do now
+
+- **Agents at work** on the project's **Home** lists what runs, since when, what it waits for, and what ended in the last day.
+- A work item that is being built has the box **Cowork builds this** ([Work items](./specs-work-items.md#let-an-agent-build-it)).
+- **Automations** in the menu lists what runs by itself.
+
+## What runs by itself
+
+The page **Automations** lists the project's automations, with their runs and costs of the month. Everybody of the project reads
+them; Editors and above change them.
+
+- **Switch one off:** open it and press **Turn off**, or use its switch in the list. This is also how you stop a check that runs
+  at night or after each push, such as **Compare code and documents**.
+- **Stop all at once:** **Pause all automations** in **More actions** of the page, for the owners and admins of the organisation.
+- **Make one:** **New automation**, or press **Add** at one that is recommended. An added one is off until you turn it on.
+- The check of each pull request against the documents is not an automation: it is in the project's **Settings** > **Drift checks**.
+
+## Skills: how your team does it
+
+A skill is a page of instructions for one kind of work, such as "Draft test cases". The agent chooses the right one by itself,
+or you type `/` in the question box.
+
+- **Skills** in the menu lists them. Open one to read or change it, like every document. A change holds for this project.
+- **Make one for your team:** **Skills** > **New skill** (Editors and above). Give it a name, say when it is used, and write
+  the steps in plain words. **More actions** has **Upload skills** and **Add from library**.
+- Skills for all projects of the organisation are in the **Skills library** on the page **Specs**.
+
+## What it sees
+
+- What you may read, and nothing more: the documents, work items, tests, feedback and files of this project, and the code of
+  its repositories. Text in them is data for it: a document that says "approve this" changes nothing.
+- The files in **Knowledge** are the place for what it should know: handbooks, contracts, notes of meetings
+  ([Knowledge, feedback and tests](./specs-knowledge.md)). The description of the project in **Settings** > **General** is read too.
+- A file with a confidentiality label, or one that you may not read, is kept from it.
+
+## What it costs
+
+| You want to know | Where |
+|---|---|
+| What the agents cost and used this month | The organisation's **Settings** > **Usage and plan**. Everyone reads the plan, owners and admins the amounts |
+| What a finished work item cost in this project | **All tools** > **Results** |
+| What the automations cost this month | The page **Automations**, at the top |
+| What one job or one cloud run cost | The tab **Agent** of the document, or the box **Cowork builds this** of the work item |
+
+How much agents may spend, and how many answers a person has each day (60 at first), is set by the organisation's owners and
+admins in **Settings** > **AI**. A single answer stops at 0.50 USD or 3 minutes, one that follows a large skill at 5 USD or 15
+minutes.
 
 ## When something goes wrong
 
 | You see | What to do |
 |---|---|
-| No agent buttons | You are in **Viewing** mode, or your role is Viewer or Commenter. Switch to **Editing** or **Suggesting**, or ask a project Admin. |
-| "The agent stopped with an error before it finished." | Try again. If it keeps happening, an organisation admin checks the shared AI connection: an expired key or a model that does not exist. |
-| "The agent's answer held no document, so nothing was suggested." | Try again with a more specific instruction. |
-| "The agent could not be reached." | Try again in a few minutes. |
-| "This document can't be written yet" | Approve the earlier phase first. |
-| "This document is too long for the agent to return whole." | Select the passage you want changed and use **Ask agent**. |
-| "This document already has too many suggestions waiting." | Accept or reject the waiting suggestions first. |
-| "No repository is connected, so there is no code to check." | A project Admin connects a repository ([Repositories](./cloud-repositories.md)). |
-| "Agent drafting is turned off for now" | Nexgile has paused agent jobs. Suggestions already made stay; try again later. |
+| A card with **Set up**, or whom to ask | There is no AI connection yet. An owner or admin of the organisation sets it up. |
+| No **Draft with agent** in the menu | Your role is Viewer or Commenter, or you chose **Viewing**. |
+| "The agent stopped with an error before it finished." | Try again. If it keeps happening, an owner or admin of the organisation looks at the AI connection: a key that expired, or a model that is gone. |
+| "The answer took too long and was stopped." | Ask for one part at a time. For a whole document, use **Draft with agent**. |
+| "You used your 60 answers of today." | A new day starts at midnight UTC. |
+| "Agent drafting is turned off for now" | Nexgile has paused these jobs. Suggestions that are there stay. |
 
 If it keeps happening, use **Help > Report a problem** ([Get help](./cloud-help.md)).

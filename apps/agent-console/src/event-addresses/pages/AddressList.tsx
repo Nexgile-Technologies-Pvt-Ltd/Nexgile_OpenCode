@@ -5,6 +5,7 @@ import { None } from '../../schedules/pages/ScheduleList.tsx'
 import { dayTime } from '../../schedules/clock.ts'
 import { useNow, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
+import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { type Asked, pathTo } from '../asked.ts'
@@ -38,7 +39,7 @@ function OneAddress({ address, area, asked }: { address: Address; area: string; 
   const texts = useTexts()
   const { t } = texts
   const now = useNow()
-  const { id, form, state, came, failed, last } = address
+  const { id, form, state, lacks, came, failed, last } = address
   const isOpen = asked.open.kind === 'address' && asked.open.address === id
   const why = last && whyWords(texts, { ...last, place: null, field: null })
   return (
@@ -65,7 +66,10 @@ function OneAddress({ address, area, asked }: { address: Address; area: string; 
           </>
         )}
       </Cell>
-      <Cell of="state">{state === 'on' ? <Pill tone="good">{t('addresses.state.on')}</Pill> : <Pill tone="bad">{t(`addresses.state.${state}`)}</Pill>}</Cell>
+      <Cell of="state">
+        {state === 'on' && lacks === null ? <Pill tone="good">{t('addresses.state.on')}</Pill> : <Pill tone="bad">{t(state === 'on' ? 'addresses.state.lacks' : `addresses.state.${state}`)}</Pill>}
+        {state === 'on' && lacks !== null && <span className="mt-1 block wrap-anywhere text-secondary">{t('starts.wrong.missing', { value: visible(lacks) })}</span>}
+      </Cell>
     </Row>
   )
 }

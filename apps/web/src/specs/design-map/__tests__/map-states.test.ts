@@ -95,9 +95,10 @@ test('who hears a box hears its state with its date, and the work on it', () => 
     const map = shownMap(shop, null, { part: null, groups: [] }, show)
     return spokenWords(t, map, map.items[0]!, 'en')
   }
-  expect(say('state')).toMatch(/^Shop\. Matches the code\. Looked up on [^.]*2026\. 1 item in work: SHOP-7, In review\. Service$/)
-  expect(say('work')).toBe('Shop. In review. Service')
-  expect(say('tests')).toBe('Shop. 1 item in work: SHOP-7, In review. Service')
+  // without a line the kind stands in its place, and is said there, once
+  expect(say('state')).toMatch(/^Shop\. Service\. Matches the code\. Looked up on [^.]*2026\. 1 item in work: SHOP-7, In review$/)
+  expect(say('work')).toBe('Shop. Service. In review')
+  expect(say('tests')).toBe('Shop. Service. 1 item in work: SHOP-7, In review')
 })
 
 test('the words of a box are in its size, whatever it shows', () => {

@@ -500,6 +500,21 @@ export function createSap(around: Around): AppService {
           return { order }
         },
       },
+      receive: {
+        takes: '{ "order": "4500000001", "item": "10", "quantity": "8", "note": "LS-1" }: a colleague in the warehouse posts that goods have arrived',
+        run(input) {
+          onlyFields(input, 'order', 'item', 'quantity', 'note')
+          const [order, item] = [textIn(input, 'order'), textIn(input, 'item')]
+          const day = `${today()}T00:00:00`
+          try {
+            const unit = itemOf(order, item).row.PurchaseOrderQuantityUnit
+            const line = { GoodsMovementType: '101', GoodsMovementRefDocType: 'B', PurchaseOrder: order, PurchaseOrderItem: item, QuantityInEntryUnit: textIn(input, 'quantity'), EntryUnit: unit }
+            return { document: postGoods({ GoodsMovementCode: '01', PostingDate: day, DocumentDate: day, ReferenceDocument: textIn(input, 'note'), to_MaterialDocumentItem: [line] }, USERS[1]!).MaterialDocument }
+          } catch (error) {
+            throw new BadCommand((error as Error).message)
+          }
+        },
+      },
       sale: {
         takes: '{ "customer": "17100001", "change"?: "2", "delivered"?: true }: a colleague enters an order of a customer, or changes one, or it is delivered',
         run(input) {

@@ -15,6 +15,7 @@ import { KNOWLEDGE_PAGE_TEXT_MAX_CHARS, type KnowledgeFile, type KnowledgeScan, 
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, detailString } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { formatShortDateTime } from '../../settings/format'
 import type { SpecsProblem } from '../specs-errors'
 import { isImageFile, KNOWLEDGE_POLL_MS, knowledgeProblem } from './model'
@@ -205,6 +206,7 @@ export interface ScannedPagesProps {
 }
 
 export function ScannedPages({ orgId, file, scans, page, canManage, client, locale, person, onPage, onChanged, onStored }: ScannedPagesProps) {
+  const isOn = useFlag('specs.knowledge_scans', orgId)
   const [shown, setShown] = useState<KnowledgeScanText | null>(null)
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map())
   const [busy, setBusy] = useState(false)
@@ -287,7 +289,7 @@ export function ScannedPages({ orgId, file, scans, page, canManage, client, loca
       shown={current}
       draft={draft?.text ?? null}
       theirs={draft?.theirs ?? null}
-      canManage={canManage}
+      canManage={canManage && isOn}
       busy={busy}
       saved={saved?.page === page}
       problem={refused?.page === page ? refused.problem : unread}

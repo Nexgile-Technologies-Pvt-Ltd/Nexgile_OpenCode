@@ -1,0 +1,11 @@
+id: how-many-4fbf9fd421
+title: "how-many: left 11, per_week 11, percent 11, pack 0, price 0.2499, days 10"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"how-many\", at \"pack\". This is less than 1. pack: exactly 0."
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:bf3b8a021e882376f10322643589df5b8933456a76d70ad5860db4ecd930938d
+  test: sha256:119adf0790fb28ece8b7532a3be922e587f2db6369014098c549fd79216bef64
+at: 2026-01-15T12:00:00Z
+input: { left: 11, per_week: 11, percent: 11, pack: 0, price: "0.2499", days: 10 }
+expect: { state: failed }

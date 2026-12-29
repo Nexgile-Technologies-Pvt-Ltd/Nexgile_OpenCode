@@ -1,0 +1,23 @@
+id: too-late
+title: After 40 days a person decides
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "30.00", status: paid, description: Cap }]
+input:
+  returnId: r-6
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "30.00"
+  delivered: 2026-10-01
+  arrived: 2026-11-10
+  found: like-new
+  letter: I was on holiday.
+answers:
+  - { step: ask-service, by: "role:service-team", value: { decision: exchange, note: They get a voucher because they were on holiday. }, after: 3h }
+expect:
+  result: by-a-person
+  output: ["not is_missing(${output.why}) and contains(${output.why}, '30 days')"]
+  actions:
+    - { action: pay-back, times: 0 }

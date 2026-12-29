@@ -62,6 +62,15 @@ async function berlin(): Promise<Scene> {
 const found = async (s: Scene, ...more: Parameters<typeof basket>[1][]) => record(s, byPullRequest(s), ...(more.length > 0 ? more : [{}]).map((o) => basket(s, o)))
 /** What everybody has been told since the test began: nothing is taken away, so that the day counts. */
 const all = async (): Promise<Array<[string, number, number | null]>> => (await messages<Omit<Told, 'who'>>('specs.drift.differences_waiting')).map((m) => [m.who, m.payload.differences, m.payload.number])
+/** What somebody finds under the bell: what they did not read, and the number of emails they had. */
+const bell = async (who: Person) => {
+  const [rows, [mails]] = await Promise.all([
+    w.t.admin`select payload from notifications where org_id = ${A} and user_id = ${who.userId} and type = 'specs.drift.differences_waiting' and archived_at is null and read_at is null order by created_at, id`,
+    w.t.admin`select count(*)::int as n from email_outbox where org_id = ${A} and user_id = ${who.userId} and template = 'specs.drift.differences_waiting'`,
+  ])
+  return { unread: (rows as Array<{ payload: Told }>).map(({ payload: { differences, elsewhere } }) => (elsewhere ? [differences, elsewhere] : [differences])), mails: (mails as { n: number }).n }
+}
+const readAll = (who: Person) => w.t.admin`update notifications set read_at = ${new Date(w.clock.now)} where org_id = ${A} and user_id = ${who.userId} and read_at is null`
 const tell = async () => {
   expect((await run(DIFFERENCES_TELL_JOB, w.clock.now)).filter(Boolean)).toEqual([])
   return all()
@@ -383,26 +392,90 @@ describe('the days of a project', () => {
 // ── one message for a person and a day ──────────────────────────────────────
 
 describe('one message a day', () => {
-  test('twelve of one merge are one message; the thirteenth of the day comes with the next morning, with all that waits', async () => {
+  test('twelve of one merge are one message; with the thirteenth of the day the one in the app says thirteen, and the next morning tells of it', async () => {
     const s = await berlin()
     await merge(s, names('A', 12))
     w.clock.now += 121_000
     expect(await tell()).toEqual([['mia', 12, null]])
+    await readAll(Q.mia)
     w.clock.now = at(0, '15:00')
     await merge(s, names('B', 1), 215)
     w.clock.now += 121_000
-    expect(await tell()).toHaveLength(1)
-    // it is in her list at once
+    // under the bell at once, unread and with all that waits; no second email, and the message of the morning is away
+    await tell()
+    expect(await bell(Q.mia)).toEqual({ unread: [[13]], mails: 1 })
     expect((await counts(s, Q.mia)).mine).toBe(13)
+    // read, and nothing new came: it does not come back
+    await readAll(Q.mia)
     for (const time of ['16:00', '17:00', '20:00']) await hour(0, time)
-    expect(await all()).toHaveLength(1)
     await hour(1, '07:00')
-    expect(await all()).toHaveLength(1)
+    expect(await bell(Q.mia)).toEqual({ unread: [], mails: 1 })
     await hour(1, '08:00')
-    expect(await all()).toEqual([['mia', 12, null], ['mia', 13, null]])
+    expect(await bell(Q.mia)).toEqual({ unread: [[13]], mails: 2 })
+    await readAll(Q.mia)
     for (const time of ['09:00', '12:00']) await hour(1, time)
     await hour(2, '09:00')
-    expect(await all()).toHaveLength(2)
+    expect(await bell(Q.mia)).toEqual({ unread: [], mails: 2 })
+  })
+
+  test('three merges of a day: one message under the bell, that says each time how many wait', async () => {
+    const s = await berlin()
+    for (const [i, time] of ['09:00', '11:00', '16:00'].entries()) {
+      w.clock.now = at(0, time)
+      await merge(s, names('ABC'[i]!, 2), 214 + i)
+      w.clock.now += 121_000
+      await tell()
+      expect(await bell(Q.mia)).toEqual({ unread: [[2 * (i + 1)]], mails: 1 })
+    }
+  })
+
+  test('a second one in another project of the day: the message in the app says what waits in both', async () => {
+    const [one, two] = [await berlin(), await berlin()]
+    await merge(one, names('A', 2))
+    w.clock.now += 121_000
+    await tell()
+    expect(await bell(Q.mia)).toEqual({ unread: [[2]], mails: 1 })
+    w.clock.now = at(0, '14:00')
+    await merge(two, names('C', 1))
+    w.clock.now += 121_000
+    await tell()
+    expect(await bell(Q.mia)).toEqual({ unread: [[1, 2]], mails: 1 })
+    await hour(1)
+    expect((await bell(Q.mia)).mails).toBe(2)
+  })
+
+  test('somebody who takes no emails is told of the second one under the bell, and not again on the next morning', async () => {
+    const s = await berlin()
+    await w.t.admin`insert into notification_preferences (org_id, user_id, type, channel, enabled) values (${A}, ${Q.mia.userId}, 'specs.drift.differences_waiting', 'email', false)`
+    try {
+      await merge(s, names('A', 1))
+      w.clock.now += 121_000
+      await tell()
+      w.clock.now = at(0, '15:00')
+      await merge(s, names('B', 1), 215)
+      w.clock.now += 121_000
+      await tell()
+      expect(await bell(Q.mia)).toEqual({ unread: [[2]], mails: 0 })
+      await readAll(Q.mia)
+      await hour(1)
+      expect(await bell(Q.mia)).toEqual({ unread: [], mails: 0 })
+    } finally {
+      await w.t.admin`delete from notification_preferences where org_id = ${A} and user_id = ${Q.mia.userId}`
+    }
+  })
+
+  test('the second one was answered before its minutes were over: the message in the app stays as it was', async () => {
+    const s = await berlin()
+    await merge(s, names('A', 1))
+    w.clock.now += 121_000
+    await tell()
+    await readAll(Q.mia)
+    w.clock.now = at(0, '15:00')
+    await merge(s, names('B', 1), 215)
+    expect((await decide(s, P.owner, { answer: 'text_wrong' }, 2)).status).toBe(200)
+    w.clock.now += 121_000
+    await tell()
+    expect(await bell(Q.mia)).toEqual({ unread: [], mails: 1 })
   })
 
   test('two projects on one day: one message, that says how many wait in the other ones', async () => {
@@ -419,17 +492,19 @@ describe('one message a day', () => {
     expect(await all()).toHaveLength(1)
   })
 
-  test('given to somebody who had their message today: in their list at once, in the message of the next morning', async () => {
+  test('given to somebody who had their message today: in their list and under the bell at once, in the message of the next morning', async () => {
     const s = await berlin()
     await merge(s, names('A', 2))
     await handOver(s, P.owner, Q.dan.userId, 1)
     expect(await tell()).toEqual([['dan', 1, 1], ['mia', 1, 2]])
     w.clock.now = at(0, '11:00')
     await handOver(s, P.owner, Q.dan.userId, 2)
-    expect((await tell()).filter(([who]) => who === 'dan')).toHaveLength(1)
+    await tell()
+    expect(await bell(Q.dan)).toEqual({ unread: [[2]], mails: 1 })
     expect((await counts(s, Q.dan)).mine).toBe(2)
+    await readAll(Q.dan)
     await hour(1)
-    expect((await all()).filter(([who]) => who === 'dan')).toEqual([['dan', 1, 1], ['dan', 2, null]])
+    expect(await bell(Q.dan)).toEqual({ unread: [[2]], mails: 2 })
   })
 
   test('the jobs run at the same time: each person is asked once and told once', async () => {

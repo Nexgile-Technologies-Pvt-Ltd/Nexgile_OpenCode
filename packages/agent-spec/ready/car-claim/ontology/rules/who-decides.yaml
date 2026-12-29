@@ -1,0 +1,31 @@
+id: who-decides
+title: Who decides about it?
+input:
+  type: object
+  properties:
+    contract_pays: { type: boolean }
+    adds_up: { type: boolean }
+    dear: { type: string, title: Lines that cost too much }
+    odd: { type: array, title: Lines that do not belong to the damage, maxItems: 60, items: { type: string } }
+    pays: { type: string, format: decimal, currency: EUR }
+  required: [contract_pays, adds_up, dear, odd, pays]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [pay, nothing, clerk] }
+    why: { type: string }
+  required: [way, why]
+table:
+  fits: first
+  rows:
+    - { id: not-in-contract, when: { contract_pays: false }, then: { way: clerk, why: The contract does not seem to pay for this. } }
+    - { id: wrong-sum, when: { adds_up: false }, then: { way: clerk, why: The lines do not add up to the sum of the bill. } }
+    - { id: odd-lines, when: { odd: { expr: "len(${input.odd}) > 0" } }, then: { way: clerk, why: Not every line belongs to the damage. } }
+    - { id: too-dear, when: { dear: { expr: "${input.dear} != ''" } }, then: { way: clerk, why: Not every price is usual. } }
+    - { id: below-own-share, when: { pays: "0.00" }, then: { way: nothing, why: The bill is not higher than the own share. } }
+    - { id: large, when: { pays: { more: "3000.00" } }, then: { way: clerk, why: A clerk looks at every claim above 3000 euros. } }
+  otherwise: { way: pay, why: "The contract pays for it, and every line fits." }
+state: approved
+source: { kind: document, ref: documents/how-we-check-bills.md, place: Who decides, quote: A program never says no to a customer. }
+owner: role:claims-lead
+valid: { from: 2026-01-01, until: null }

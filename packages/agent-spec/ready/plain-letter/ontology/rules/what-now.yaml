@@ -1,0 +1,30 @@
+id: what-now
+title: What happens with the plain letter?
+input:
+  type: object
+  properties:
+    bad_news: { type: boolean }
+    lost: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+    changed: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+    added: { type: array, maxItems: 20, items: { type: string, maxLength: 300 } }
+  required: [bad_news, lost, changed, added]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [talk, look-closely, read] }
+    hint: { type: string }
+  required: [way, hint]
+table:
+  fits: first
+  rows:
+    - { id: bad-news, when: { bad_news: true }, then: { way: talk, hint: The letter may have bad news. Please talk with the patient first. } }
+    - { id: changed, when: { changed: { expr: "len(${input.changed}) > 0" } }, then: { way: look-closely, hint: A number or a name is different. } }
+    - { id: lost, when: { lost: { expr: "len(${input.lost}) > 0" } }, then: { way: look-closely, hint: Something of the letter is missing. } }
+    - id: added
+      when: { added: { expr: "len(${input.added}) > 0" } }
+      then: { way: look-closely, hint: The plain text says more than the letter. }
+  otherwise: { way: read, hint: The comparison found nothing. }
+state: approved
+source: { kind: document, ref: documents/how-we-explain-letters.md, place: Bad news, quote: is told by a doctor in a talk }
+owner: role:medical-lead
+valid: { from: 2026-01-01, until: null }

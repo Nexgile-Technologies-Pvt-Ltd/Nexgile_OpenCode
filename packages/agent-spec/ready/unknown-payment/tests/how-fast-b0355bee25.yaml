@@ -1,0 +1,21 @@
+id: how-fast-b0355bee25
+title: "how-fast: card_away true, gave_away false, how cash-machine, day something else, today 2025-10-21"
+description: The row "card-away" decides.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:dfbdd188b970ecad4e9a33b00df98767fa81495844dbd7305fcba33691d260c9
+  test: sha256:aa4817328e25f820f8a188b534d816aff4aeeef92c52d067210ebfd9f6849358
+at: 2026-01-15T12:00:00Z
+input:
+  card_away: true
+  gave_away: false
+  how: cash-machine
+  day: something else
+  today: 2025-10-21
+expect:
+  state: done
+  output:
+    - ${output.block} == true
+    - ${output.urgency} == '1'
+    - ${output.why} == 'The card is not with the customer any more.'

@@ -8,9 +8,11 @@
  * words and the files that were read (HLP-2): the agent proposes the page there, and none is made before the person agrees.
  */
 import { ArrowRight, Check, LoaderCircle } from 'lucide-react'
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
+import { NoModelNote, useMissingModel } from '../../cloud/agents/NoModelNote'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import type { ChatRepository } from '../../cloud/agents/repository-search'
 import { useChatFiles } from '../../cloud/agents/use-chat-files'
 import { formatList } from '../../format'
@@ -23,6 +25,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { mayConnect } from '../agent/missing-ai'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
@@ -39,7 +42,7 @@ import { ProjectSpecs } from './ProjectSpecs'
 import { SpecStarter, specNameOf, startableProjects, twinOf, type StartedSpec, type StartStep, type Twin } from './start-spec'
 import './spec-start.css'
 
-const ChoosePlaceDialog = lazy(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
+const ChoosePlaceDialog = lazyPart(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
 
 const NEXT = [
   { name: 'specs.start.next.requirements', does: 'specs.start.next.requirementsDoes', person: 'specs.start.next.approves' },
@@ -64,6 +67,8 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const mayCreate = canCreateProject(org.role)
   const hasPlaces = usePlacesOffered(org.orgId)
   const mayConnectPlaces = useCanConnectPlaces(org)
+  /** No agent can write here yet: the button promises no draft, and it is said before the press. */
+  const missingModel = useMissingModel(org.orgId, true)
   const starter = useMemo(() => new SpecStarter(client, org.orgId), [client, org.orgId])
   const [draft] = useState(() => takeDraft('specs', org.slug))
   const [text, setText] = useState(draft?.text ?? '')
@@ -138,10 +143,11 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
       const onStep = (now: StartStep) => here.current && setStep(now)
       if (newScreens) {
         const { project: { id, key }, documents } = await starter.prepare(there, onStep)
-        sayMissing(documents)
+        // The next page lists the files with what became of each; the old system's has no such list
+        sayMissing(reads ? documents : { late: [], unreadable: documents.refused })
         if (!here.current) return
         if (reads) return navigateShell(oldSystemPath(org.slug, key))
-        handOverChange(id, { text, files: documents.ready.map(file => ({ id: file.id, name: file.name })) })
+        handOverChange(id, { text, files: documents.files.map(file => ({ id: file.id, name: file.name })) })
         return navigateShell(startChangePath(org.slug, key))
       }
       const started = await starter.start({ ...there, text, number }, onStep)
@@ -210,7 +216,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   }
   return (
     <StartLayout
-      product="specs" title={t('specs.start.title')} line={t('specs.start.line')} heading={heading} aside={aside}
+      product="specs" title={t('specs.start.title')} line={t(missingModel ? 'specs.start.lineAlone' : 'specs.start.line')} heading={heading} aside={aside}
       below={project && <ProjectSpecs key={project.id} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}
     >
       <form className="start-box" onSubmit={event => void start(event)} aria-busy={busy} data-spec-start="" {...(hasDocuments && !busy ? files.drop : {})}>
@@ -283,12 +289,13 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
               <button type="button" className="chat-tool" onClick={() => void start(undefined, twin.number)}>{t('specs.start.twin.another')}</button>
             </div>
           )}
+          {missingModel && <NoModelNote orgSlug={org.slug} mayConnect={mayConnect(org)} {...missingModel}>{t('specs.start.noModel')}</NoModelNote>}
           <div className="start-go">
             <p role="status" data-spec-start-step={step?.at ?? ''}>
               {step ? stepWords(step) : project && !org.personal ? (project.visibility === 'private' ? t('specs.start.seenByMembers') : t('specs.start.seenByAll')) : t('specs.start.seenByYou')}
             </p>
             <button type="submit" className="start-button" disabled={busy || !isRead} data-spec-start-go="">
-              {busy ? t('specs.start.starting') : t('specs.start.go')}
+              {busy ? t('specs.start.starting') : t(missingModel ? 'specs.start.goAlone' : 'specs.start.go')}
               {busy ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" />}
             </button>
           </div>

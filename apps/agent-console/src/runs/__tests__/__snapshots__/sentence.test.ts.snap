@@ -250,6 +250,68 @@ exports[`every event has a sentence in every language en 1`] = `
     Round: 1"
 ,
   
+"plan.made: “offer”: the plan for the work is made.
+    (plain)
+    Reason: Ada Example wants it quickly.
+    Jobs: Prices for Ada Example Read them. For 2 workers."
+,
+  
+"plan.made: “offer”: the plan was changed. This is version 2.
+    (plain)
+    Reason: Ada Example wants it quickly.
+    Jobs: Prices for Ada Example Read them. For 2 workers."
+,
+  
+"plan.made: “offer”: the planner has looked at the results, and nothing more has to be done.
+    (plain)
+    Reason: Ada Example wants it quickly.
+    Missing: The price for Ada Example"
+,
+  
+"job.asked: Worker 3 begins.
+    (plain)
+    Job: prices
+    Its part: P-1 for Ada Example"
+,
+  
+"job.asked: Worker 3 begins.
+    (plain)
+    Job: prices"
+,
+  
+"job.stopped: Olivia Owner stopped Worker 3. The others go on.
+    (plain)"
+,
+  
+"plan.told: Olivia Owner said something to the planner of “offer”.
+    (plain)
+    Words: Ada Example wants no blue ones."
+,
+  
+"plan.ended: “offer”: the work is over, and the results are put together.
+    (good)"
+,
+  
+"plan.ended: “offer”: the plan was changed as often as the step allows. What is there is put together.
+    (plain)
+    Missing: The price for Ada Example"
+,
+  
+"plan.ended: “offer”: the budget for the work is used up. What is there is put together.
+    (plain)
+    Missing: The price for Ada Example"
+,
+  
+"plan.ended: “offer”: the time for the work is over. What is there is put together.
+    (plain)
+    Missing: The price for Ada Example"
+,
+  
+"plan.ended: “offer”: the planner could not look at the results once more. What is there is put together.
+    (plain)
+    Missing: The price for Ada Example"
+,
+  
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
     (plain)"
 ,
@@ -479,6 +541,52 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: allowed yes
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: No row of the rule “delay-points” fitted.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: One row of the rule “delay-points” fitted: “late”.
+    (plain)
+    What each row gave: late 10
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 rows of the rule “delay-points” fitted: “late” and “very-late”.
+    (plain)
+    What each row gave: late 10 · very-late 10
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 12 rows of the rule “delay-points” fitted: “row-1”, “row-2”, “row-3”, “row-4”, “row-5”, “row-6”, “row-7”, “row-8”, and 4 more.
+    (plain)
+    What each row gave: row-1 10 · row-2 10 · row-3 10 · row-4 10 · row-5 10 · row-6 10 · row-7 10 · row-8 10
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: The rule “delay-points” decided by its row “late”.
+    (plain)
+    Fitted too: “very-late”
+    With: customer Ada Example · amount 300.00
+    Result: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 rows of the rule “delay-points” fitted: “late” and “very-late”.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: points 40
     Version: refund 1.4.0"
 ,
   
@@ -1602,13 +1710,13 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: left 120.00 · currency EUR"
 ,
   
-"action.failed: “Refund to the customer” failed, and nothing happened. (no_answer)
+"action.failed: “Refund to the customer” failed, and nothing happened. No answer came in time.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: The system did not answer."
 ,
   
-"action.unknown: It was not clear whether “Refund to the customer” had happened. (timeout)
+"action.unknown: It was not clear whether “Refund to the customer” had happened. The answer took too long.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: No answer for 60 seconds."
@@ -1621,13 +1729,13 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: left 120.00 · currency EUR"
 ,
   
-"action.failed: “Invoice” could not be read. (no_answer)
+"action.failed: “Invoice” could not be read. No answer came in time.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: The system did not answer."
 ,
   
-"action.unknown: Nobody knows whether “Invoice” was read. (timeout)
+"action.unknown: Nobody knows whether “Invoice” was read. The answer took too long.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: No answer for 60 seconds."
@@ -1958,6 +2066,18 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: left 120.00 · currency EUR"
 ,
   
+"action.refused: “Refund to the customer” was refused, and nothing happened. The system asked something back first.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The system "freight" asks something back before it goes on. It says: "Which one?" To answer it, call the same once more with the same input and "answers_question": {"question": "task-1.1", "text": "your answer"}. It goes on with the same task then."
+,
+  
+"action.refused: “Invoice” was not read yet. The system asked something back first.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: The system "freight" asks something back before it goes on. It says: "Which one?""
+,
+  
 "action.refused: “Refund to the customer” was refused, and nothing happened. (closed)
     (bad)
     With: customer Ada Example · amount 300.00
@@ -1991,13 +2111,13 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: found 1.kind iban · found 1.count 2 · by nothing"
 ,
   
-"action.failed: “Refund to the customer” failed, and nothing happened. (no_answer)
+"action.failed: “Refund to the customer” failed, and nothing happened. No answer came in time.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: Ada Example cannot be reached."
 ,
   
-"action.unknown: It was not clear whether “Refund to the customer” had happened. (timeout)
+"action.unknown: It was not clear whether “Refund to the customer” had happened. The answer took too long.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: No answer for 60 seconds."
@@ -2391,6 +2511,68 @@ exports[`every event has a sentence in every language de 1`] = `
     Runde: 1"
 ,
   
+"plan.made: „offer“: Der Plan für die Arbeit steht.
+    (plain)
+    Begründung: Ada Example wants it quickly.
+    Aufgaben: Prices for Ada Example Read them. Für 2 Teilagenten."
+,
+  
+"plan.made: „offer“: Der Plan wurde geändert. Das ist Version 2.
+    (plain)
+    Begründung: Ada Example wants it quickly.
+    Aufgaben: Prices for Ada Example Read them. Für 2 Teilagenten."
+,
+  
+"plan.made: „offer“: Der Planer hat die Ergebnisse angesehen, und es ist nichts mehr zu tun.
+    (plain)
+    Begründung: Ada Example wants it quickly.
+    Es fehlt: The price for Ada Example"
+,
+  
+"job.asked: Teilagent 3 beginnt.
+    (plain)
+    Aufgabe: prices
+    Sein Teil: P-1 for Ada Example"
+,
+  
+"job.asked: Teilagent 3 beginnt.
+    (plain)
+    Aufgabe: prices"
+,
+  
+"job.stopped: Olivia Owner hat Teilagent 3 angehalten. Die anderen arbeiten weiter.
+    (plain)"
+,
+  
+"plan.told: Olivia Owner hat dem Planer von „offer“ etwas gesagt.
+    (plain)
+    Worte: Ada Example wants no blue ones."
+,
+  
+"plan.ended: „offer“: Die Arbeit ist getan, und die Ergebnisse werden zusammengestellt.
+    (good)"
+,
+  
+"plan.ended: „offer“: Der Plan wurde so oft geändert, wie der Schritt es erlaubt. Zusammengestellt wird, was da ist.
+    (plain)
+    Es fehlt: The price for Ada Example"
+,
+  
+"plan.ended: „offer“: Das Budget für die Arbeit ist aufgebraucht. Zusammengestellt wird, was da ist.
+    (plain)
+    Es fehlt: The price for Ada Example"
+,
+  
+"plan.ended: „offer“: Die Zeit für die Arbeit ist um. Zusammengestellt wird, was da ist.
+    (plain)
+    Es fehlt: The price for Ada Example"
+,
+  
+"plan.ended: „offer“: Der Planer konnte die Ergebnisse nicht noch einmal ansehen. Zusammengestellt wird, was da ist.
+    (plain)
+    Es fehlt: The price for Ada Example"
+,
+  
 "code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.
     (plain)"
 ,
@@ -2620,6 +2802,52 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: allowed ja
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Keine Zeile der Regel „delay-points“ passte.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Eine Zeile der Regel „delay-points“ passte: „late“.
+    (plain)
+    Was jede Zeile ergab: late 10
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 Zeilen der Regel „delay-points“ passten: „late“ und „very-late“.
+    (plain)
+    Was jede Zeile ergab: late 10 · very-late 10
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 12 Zeilen der Regel „delay-points“ passten: „row-1“, „row-2“, „row-3“, „row-4“, „row-5“, „row-6“, „row-7“, „row-8“ und 4 weitere.
+    (plain)
+    Was jede Zeile ergab: row-1 10 · row-2 10 · row-3 10 · row-4 10 · row-5 10 · row-6 10 · row-7 10 · row-8 10
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: Die Regel „delay-points“ hat mit ihrer Zeile „late“ entschieden.
+    (plain)
+    Passten auch: „very-late“
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
+    Version: refund 1.4.0"
+,
+  
+"rule.decided: 2 Zeilen der Regel „delay-points“ passten: „late“ und „very-late“.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: points 40
     Version: refund 1.4.0"
 ,
   
@@ -3743,13 +3971,13 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: left 120.00 · currency EUR"
 ,
   
-"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. (no_answer)
+"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. Es kam nicht rechtzeitig eine Antwort.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The system did not answer."
 ,
   
-"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. (timeout)
+"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. Die Antwort hat zu lange gedauert.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: No answer for 60 seconds."
@@ -3762,13 +3990,13 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: left 120.00 · currency EUR"
 ,
   
-"action.failed: „Invoice“ konnte nicht gelesen werden. (no_answer)
+"action.failed: „Invoice“ konnte nicht gelesen werden. Es kam nicht rechtzeitig eine Antwort.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The system did not answer."
 ,
   
-"action.unknown: Niemand weiß, ob „Invoice“ gelesen wurde. (timeout)
+"action.unknown: Niemand weiß, ob „Invoice“ gelesen wurde. Die Antwort hat zu lange gedauert.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: No answer for 60 seconds."
@@ -4099,6 +4327,18 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: left 120.00 · currency EUR"
 ,
   
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Das System hat erst etwas zurückgefragt.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The system "freight" asks something back before it goes on. It says: "Which one?" To answer it, call the same once more with the same input and "answers_question": {"question": "task-1.1", "text": "your answer"}. It goes on with the same task then."
+,
+  
+"action.refused: „Invoice“ wurde noch nicht gelesen. Das System hat erst etwas zurückgefragt.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The system "freight" asks something back before it goes on. It says: "Which one?""
+,
+  
 "action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. (closed)
     (bad)
     Mit: customer Ada Example · amount 300.00
@@ -4132,13 +4372,13 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: found 1.kind iban · found 1.count 2 · by nichts"
 ,
   
-"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. (no_answer)
+"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. Es kam nicht rechtzeitig eine Antwort.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: Ada Example cannot be reached."
 ,
   
-"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. (timeout)
+"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. Die Antwort hat zu lange gedauert.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: No answer for 60 seconds."

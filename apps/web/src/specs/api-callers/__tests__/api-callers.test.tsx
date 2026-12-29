@@ -387,7 +387,7 @@ describe('refused requests', () => {
       expect([reason, hasWords(key), /\{\{/.test(en(key, values))]).toEqual([reason, true, false])
     }
     expect(en(importProblem(problem('payload_too_large', {}, 413)).key, importProblem(problem('payload_too_large', {}, 413)).values)).toContain('10 MB')
-    expect(importProblem(new FileGone()).key).toBe('specs.apiCallers.import.fault.fileGone')
+    expect(importProblem(new FileGone()).key).toBe('specs.project.errors.fileGone')
     // a reason that this version of the page does not know is not shown as a key
     expect(importProblem(problem('validation_failed', { reason: 'constructor' })).key).not.toContain('constructor')
   })

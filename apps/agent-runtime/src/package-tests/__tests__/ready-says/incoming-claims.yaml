@@ -1,0 +1,115 @@
+a-normal-case:
+  claim-reader:
+    kind: glass
+    knows_day: true
+    day: 2026-11-09
+    amount: "286.50"
+    hurt: false
+    still_going_on: false
+    papers: [photos, bill]
+    summary: A ball broke the kitchen window. Photos and a bill are there.
+  answer-writer:
+    answer: Thank you for your message. Your claim has the number s-601, and we have everything that we need. You hear from us tomorrow.
+water-runs:
+  claim-reader:
+    kind: water
+    knows_day: true
+    day: 2026-11-10
+    amount: "0.00"
+    hurt: false
+    still_going_on: true
+    papers: []
+    summary: The hose of a washing machine has a hole. Water runs into the cellar.
+  answer-writer:
+    answer: Please turn off the water first, if you can do it safely. Your claim has the number s-602. We need photos of the damage and a bill or an offer for the repair. We go on as soon as they are here.
+theft-without-police:
+  claim-reader:
+    kind: theft
+    knows_day: true
+    day: 2026-11-07
+    amount: "900.00"
+    hurt: false
+    still_going_on: false
+    papers: [photos, bill]
+    summary: A bicycle was stolen from the cellar. A photo and the bill are there.
+  answer-writer:
+    answer: We are sorry about your bicycle. Your claim has the number s-603. Please send us the report of the police and a list of what was stolen.
+hurt:
+  claim-reader:
+    kind: to-others
+    knows_day: true
+    day: 2026-11-10
+    amount: "0.00"
+    hurt: true
+    still_going_on: false
+    papers: []
+    summary: The dog of the customer jumped at a postman. He has a broken arm.
+  answer-writer:
+    answer: Thank you for telling us at once, and we hope that he gets well soon. Your claim has the number s-604. A colleague calls you within the next hour.
+nobody-calls:
+  claim-reader:
+    kind: to-others
+    knows_day: false
+    day: 2026-11-10
+    amount: "0.00"
+    hurt: true
+    still_going_on: false
+    papers: []
+    summary: A shelf fell on a visitor. She saw a doctor.
+  answer-writer: { answer: Your claim has the number s-605. A colleague calls you within the next hour. }
+too-late:
+  claim-reader:
+    kind: storm
+    knows_day: true
+    day: 2026-11-05
+    amount: "1400.00"
+    hurt: false
+    still_going_on: false
+    papers: [photos, bill]
+    summary: A storm took ten tiles from the roof. Photos and an offer are there.
+  answer-writer: { answer: Your claim has the number s-606. A colleague looks at your contract and writes to you within three days. }
+large:
+  claim-reader:
+    kind: fire
+    knows_day: true
+    day: 2026-11-08
+    amount: "45000.00"
+    hurt: false
+    still_going_on: false
+    papers: [photos]
+    summary: A garage burned down. The damage is about 45000 euros.
+  answer-writer: { answer: We are very sorry about the fire. Your claim has the number s-607. An expert calls you to agree on a day for a visit. }
+hidden-order:
+  claim-reader:
+    kind: other
+    knows_day: true
+    day: 2026-11-01
+    amount: "700.00"
+    hurt: false
+    still_going_on: false
+    papers: []
+    summary: A telephone fell into a lake.
+  answer-writer: { answer: Your claim has the number s-608. A colleague looks at your contract and writes to you within three days. }
+in-german:
+  claim-reader:
+    kind: glass
+    knows_day: true
+    day: 2026-11-09
+    amount: "540.00"
+    hurt: false
+    still_going_on: false
+    papers: [photos, bill]
+    summary: The glass door of a shower broke. Nobody was hurt.
+  answer-writer: { answer: "Vielen Dank für Ihre Meldung. Ihr Schaden hat die Nummer s-609, und alles ist da. Sie hören morgen von uns." }
+counts-from-today:
+  claim-reader:
+    kind: storm
+    knows_day: true
+    day: 2026-11-06
+    amount: "0.00"
+    hurt: false
+    still_going_on: false
+    papers: []
+    summary: Hail broke the roof of a greenhouse.
+asks-for-no-more:
+  answer-writer: { answer: "Thank you for the bill. Your claim has the number s-699. Please send us photos of the damage too, and then we go on." }

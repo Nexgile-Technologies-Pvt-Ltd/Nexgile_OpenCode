@@ -1,0 +1,23 @@
+id: lost-answer
+title: The money goes back and the answer gets lost. It is one payment all the same
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "59.00", status: paid, description: Pullover }]
+input:
+  returnId: r-10
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "59.00"
+  delivered: 2026-11-02
+  arrived: 2026-11-09
+  found: like-new
+  letter: The colour looks different at home.
+faults: [{ connection: ledgerly, fault: lost_answer, tool: pay-back }]
+expect:
+  result: paid-back
+  actions:
+    - { action: pay-back, times: 1 }
+  systems:
+    - { read: get-invoice, with: { invoiceId: inv-1 }, expect: "decimal(${output.refunded}) == 59" }

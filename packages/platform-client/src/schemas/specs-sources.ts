@@ -524,6 +524,11 @@ export const RequirementSource = z.strictObject({
   /** SRC-8: not readable, because the file's source is not shared with this project any more. */
   notShared: z.literal(true).optional(),
   confirmed: RequirementSourceConfirmed.nullable(),
+  /**
+   * QAL-2: of lines of code (those of now, when a push changed them): somebody has to say, or said, that they and this text say different things. While it
+   * is so, nobody can say that the lines are still right (`specs.sources.confirm`). Absent when nobody found one, and once it was decided in another way.
+   */
+  difference: z.strictObject({ number: z.number().int().min(1), state: z.enum(['open', 'asked', 'code_wrong']) }).optional(),
   /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
   /** JSY-3: of a source of the kind `ticket`. Absent for another kind. */

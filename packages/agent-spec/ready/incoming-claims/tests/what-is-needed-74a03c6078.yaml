@@ -1,0 +1,13 @@
+id: what-is-needed-74a03c6078
+title: "what-is-needed: kind water, papers [\"photos\"], a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:e4072b0f3d3ff403fcc3c391b4f33cf225e8b8faae0c590d0fc40d73e95cdbc7
+  test: sha256:86dd868107e0c30d9251b02398e245cf2b3f8c03b4e29b4e98e4da9accdf8fa0
+at: 2025-12-31T12:00:00Z
+input:
+  kind: water
+  papers: [photos]
+expect: { state: failed }

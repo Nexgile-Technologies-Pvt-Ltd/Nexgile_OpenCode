@@ -1,0 +1,11 @@
+id: how-urgent-65cdfe3d57
+title: "how-urgent: wants appointment, emergency true, soon true, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: how-urgent
+made_from:
+  entry: rule:how-urgent
+  digest: sha256:c144d230d2bddc73b0fb66b2c9219b11e6e33577effc9f0ef81d9d8175a1c4b1
+  test: sha256:c5ca6d05f9edec156ef8a2398edb179a8dd84126e90bab59c489aba84fdfe9d8
+at: 2025-12-31T12:00:00Z
+input: { wants: appointment, emergency: true, soon: true }
+expect: { state: failed }

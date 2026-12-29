@@ -1,0 +1,7 @@
+id: close-is-no-answer
+title: The agent alone knows that a sentence that is only close is no answer
+agent: contract-reader
+input:
+  question: Is my garden shed insured against storm?
+  contract: "§ 2 The contract covers the house against fire, water and storm."
+expect: { output: ["not ${output.known}"] }

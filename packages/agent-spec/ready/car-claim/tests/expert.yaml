@@ -1,0 +1,13 @@
+id: expert
+title: A large claim, and the clerk sends an expert
+workflow: check-bill
+input:
+  claimId: c-106
+  contract: full
+  cause: accident
+  own_share: "500.00"
+  damage: Another car came from the side street. Both doors on the right and the sill are pushed in.
+  bill: "Garage Ost, bill 230. Two doors: 2400.00. Sill: 700.00. Work on the body, 20 hours at 150.00: 3000.00. Painting, 9 hours at 180.00: 1620.00. Sum before taxes: 7720.00 euros."
+answers:
+  - { step: ask-clerk, by: "role:claims-clerk", value: { decision: expert, words: An expert calls you tomorrow and looks at the car. }, after: 4h }
+expect: { result: expert, output: ["decimal(${output.pays}) == 7220"] }

@@ -68,7 +68,7 @@ describe('what a file would do to a project', () => {
 })
 
 describe('which kind of file it is', () => {
-  const ask = (name: string, content: Uint8Array, files = NOTHING) => open(files, { do: 'open', name, bytes: content, timeZone: 'Asia/Kolkata' })
+  const ask = (name: string, content: Uint8Array, files = NOTHING) => open(files, { do: 'open', name, bytes: content, timeZone: 'Asia/Kolkata', oneRow: false })
   const DRAWING = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p" name="Refund"><startEvent id="s"/><userTask id="a" name="Look"/><sequenceFlow id="f" sourceRef="s" targetRef="a"/></process></definitions>'
 
   test('a project, a drawing, tables, and what is none of them', () => {

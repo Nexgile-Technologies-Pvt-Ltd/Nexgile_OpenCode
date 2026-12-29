@@ -31,7 +31,7 @@ import { ShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
-import { typingIn } from '../../shell/page-heading'
+import { isBusyElsewhere } from '../../shell/page-heading'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
@@ -54,6 +54,7 @@ import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { serverNow } from '../../server-clock'
+import { useNow } from '../../shell/use-now'
 
 export interface FeedbackItemViewProps {
   orgSlug: string
@@ -265,7 +266,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [conflict, setConflict] = useState(false)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const [quoteBusy, setQuoteBusy] = useState<string | null>(null)
   const [quoteFailure, setQuoteFailure] = useState<FeedbackProblem | null>(null)
   const [quoted, setQuoted] = useState<string | null>(null)
@@ -285,7 +286,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
       const found = feedbackProblem(error)
       setLoad(found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found })
     }
-  }, [client, itemKey, org.orgId, project.id])
+  }, [client, itemKey, org.orgId, project.id, setNow])
 
   useEffect(() => {
     void read()
@@ -475,7 +476,7 @@ function ItemFrame({ itemKey, title, onTitle, takesFocus, children }: { itemKey:
   const isThere = title !== null
   useEffect(() => {
     // the agent beside it can be what took the list's room, with a question in its box
-    if (isThere && takesFocus && !typingIn(document.activeElement)) heading.current?.focus({ preventScroll: true })
+    if (isThere && takesFocus && !isBusyElsewhere(heading.current)) heading.current?.focus({ preventScroll: true })
   }, [isThere, takesFocus])
   return (
     <article className="flex min-w-0 flex-col gap-4" aria-labelledby={isThere ? 'desk-item-title' : undefined}>

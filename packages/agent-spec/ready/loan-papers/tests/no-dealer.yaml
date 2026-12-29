@@ -1,0 +1,11 @@
+id: no-dealer
+title: The offer of the dealer is missing
+workflow: loan-request
+input:
+  requestId: l-304
+  kind: car
+  amount: "7000.00"
+  rate: "150.00"
+  letter: I found a small car that I like and will tell you the price soon. My payslips are below.
+  papers: Payslips of August, September and October 2026, each paid out 2480.00.
+expect: { result: papers-missing, output: ["${output.missing} == 'the offer of the dealer'"] }

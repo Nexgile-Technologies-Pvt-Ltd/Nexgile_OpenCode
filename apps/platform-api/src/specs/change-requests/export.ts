@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CHANGE_REQUEST_LIMITS, changeRequestKey, type ChangeEffect, type ChangeRequestUrgentFix } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile, csvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { quarterOf } from '@nexgile/spec-model/urgent-fix'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
 import { requestsWhere, urgentFixesBeside, verdictsOf, type ChangeRequestRow, type VerdictRow } from './store.ts'
@@ -24,7 +24,7 @@ const FIX_STATE_KEYS = { open: 'specs.urgentFixes.state.open', done: 'specs.urge
 
 const moment = (d: Date | string | null): string => (d ? new Date(d).toISOString().slice(0, 16).replace('T', ' ') : '')
 /** `4.5`, without the zeros a number has in the database. */
-const amount = (n: string | null): string => (n === null ? '' : String(Number(n)))
+const amount = (n: string | null, separator?: CsvSeparator): string => (n === null ? '' : csvNumber(Number(n), separator))
 
 type Entry = { at: string; request: ChangeRequestRow; verdicts: VerdictRow[]; fix?: undefined } | { at: string; fix: ChangeRequestUrgentFix; request?: undefined; verdicts?: undefined }
 
@@ -40,7 +40,7 @@ function deciderOf(v: VerdictRow, words: Words): string {
 
 const total = (pick: (t: ChangeEffect['totals']) => number) => (e: Entry) => (e.request?.totals ? String(pick(e.request.totals)) : '')
 
-const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words) => string }> = [
+const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words, separator?: CsvSeparator) => string }> = [
   { header: 'specs.changes.export.key', value: (e, words) => (e.request ? changeRequestKey(e.request.number) : words('specs.changes.export.urgentFix')) },
   { header: 'specs.changes.export.quarter', value: (e) => (e.request ? (e.request.sentAt ? quarterOf(moment(e.request.sentAt).slice(0, 10)) : '') : quarterOf(e.fix.recordedAt.slice(0, 10))) },
   { header: 'specs.changes.export.title', value: (e) => e.request?.title ?? e.fix!.text },
@@ -49,8 +49,8 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words) =
   { header: 'specs.changes.export.why', value: (e) => e.request?.why ?? '' },
   { header: 'specs.changes.export.what', value: (e) => e.request?.what ?? '' },
   { header: 'specs.changes.export.release', value: (e) => e.request?.releaseName ?? '' },
-  { header: 'specs.changes.export.effort', value: (e) => amount(e.request?.effortDays ?? null) },
-  { header: 'specs.changes.export.cost', value: (e) => amount(e.request?.cost ?? null) },
+  { header: 'specs.changes.export.effort', value: (e, _, separator) => amount(e.request?.effortDays ?? null, separator) },
+  { header: 'specs.changes.export.cost', value: (e, _, separator) => amount(e.request?.cost ?? null, separator) },
   { header: 'specs.changes.export.currency', value: (e) => e.request?.currency ?? '' },
   { header: 'specs.changes.export.newDate', value: (e, words) => (e.request ? (e.request.newDate ?? (e.request.dateStays ? words('specs.changes.export.dateStays') : '')) : '') },
   { header: 'specs.changes.export.risk', value: (e) => e.request?.risk ?? '' },
@@ -68,7 +68,7 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words) =
 
 export const exportFileName = (projectKey: string): string => `${projectKey}-change-requests.csv`
 
-export async function exportRequests(tx: OrgTx, projectId: string, words: Words = englishWords): Promise<{ csv: string; rows: number }> {
+export async function exportRequests(tx: OrgTx, projectId: string, { separator, words = englishWords }: { separator?: CsvSeparator | undefined; words?: Words } = {}): Promise<{ csv: string; rows: number }> {
   const max = CHANGE_REQUEST_LIMITS.exportRows
   const requests = await requestsWhere(tx, tx.fragment`r.project_id = ${projectId} order by r.number limit ${max}`, { effect: false })
   const verdicts = await verdictsOf(tx, requests.map((r) => r.id))
@@ -78,6 +78,5 @@ export async function exportRequests(tx: OrgTx, projectId: string, words: Words 
     ...fixes.map((fix) => ({ at: fix.recordedAt, fix })),
   ]
   entries.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
-  const lines = [COLUMNS.map((c) => csvCell(words(c.header))).join(','), ...entries.map((e) => COLUMNS.map((c) => csvCell(c.value(e, words))).join(','))]
-  return { csv: `\ufeff${lines.join('\r\n')}\r\n`, rows: entries.length }
+  return { csv: csvFile([COLUMNS.map((c) => words(c.header)), ...entries.map((e) => COLUMNS.map((c) => c.value(e, words, separator)))], separator), rows: entries.length }
 }

@@ -55,7 +55,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, SpreadsheetQuery, Timestamp } from './common.ts'
 import { PULL_REQUEST_HOSTS } from './git.ts'
 import { ModelWordChoice } from './model-words.ts'
 import { PROJECT_REQUEST_KEY_PATTERN, PROJECT_REQUEST_STATES, PROJECT_REQUEST_WARNINGS } from './project-request-codes.ts'
@@ -896,6 +896,7 @@ export const WorkItemExportQuery = z
   .extend({
     columns: valuesOf(z.enum(WORK_ITEM_TABLE_COLUMNS), 'columns').optional(),
     tz: TimeZone.optional(),
+    ...SpreadsheetQuery.shape,
   })
 export type WorkItemExportQuery = z.output<typeof WorkItemExportQuery>
 export type WorkItemExportQueryInput = z.input<typeof WorkItemExportQuery>

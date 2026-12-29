@@ -1,0 +1,6 @@
+id: keeps-wrong-sum
+title: The first agent alone does not correct the garage
+agent: bill-reader
+input:
+  bill: "Bill 9. Tyre, 2 pieces at 95.00: 190.00. Fitting, 1 hour at 90.00: 90.00. Sum: 300.00 euros."
+expect: { output: ["decimal(${output.total}) == 300"] }

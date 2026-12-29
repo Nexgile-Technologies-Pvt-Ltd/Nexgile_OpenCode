@@ -12,7 +12,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleCheck, CircleQuestionMark, Clock, GitBranch, Settings2 } from 'lucide-react'
+import { CircleCheck, CircleQuestionMark, Clock, GitBranch, Hourglass, Settings2 } from 'lucide-react'
 import { DIFFERENCE_LIMITS, type DecideTogetherResult, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatMonth, formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -334,16 +334,28 @@ function Said({ outcome: { answer, result }, boxRef, orgSlug, projectKey }: { ou
   )
 }
 
-/** Nothing waits: both say the same, or nobody looked yet, and then the offer to do so. */
-function NothingWaits({ overview, checks, org, project, client, isPart }: { overview: Overview; checks: ReturnType<typeof useChecks>; org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; isPart: boolean }) {
+/** Nothing waits: both say the same, or what was decided is still to come, or nobody looked yet, and then the offer to do so. */
+export function NothingWaits({ overview, checks, org, project, client, isPart }: { overview: Overview; checks: ReturnType<typeof useChecks>; org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; isPart: boolean }) {
   const { t } = useTranslation()
   const { checks: now } = checks
   // what the code says now is not known, so nothing says that they are the same
   const isUnread = (overview.unread?.length ?? 0) > 0
+  const { code = 0, documents = 0 } = overview.toPutRight ?? {}
+  const decided = code + documents
   const place = { orgSlug: org.slug, projectKey: project.key }
   return (
     <>
-      {overview.checked ? (
+      {decided > 0 && !isUnread ? (
+        // somebody said which side is right, and the other one still says the old thing
+        <ProjectEmpty icon={Hourglass} data-differences-to-put-right={decided}>
+          <p className="text-label font-medium">{t('specs.differences.list.toPutRight.title', { count: decided, n: formatNumber(decided) })}</p>
+          <p className="text-label-sm text-muted-foreground">
+            {[code > 0 && t('specs.differences.list.toPutRight.code', { count: code, n: formatNumber(code) }), documents > 0 && t('specs.differences.list.toPutRight.documents', { count: documents, n: formatNumber(documents) })].filter(Boolean).join(' ')}{' '}
+            {overview.checked && <CheckedAt checked={overview.checked} />}
+          </p>
+          <ShellLink href={differencesPath(org.slug, project.key, listSearchOf({ show: 'decided', by: 'kind', found: null }))} className={`${SPECS_LINK_ACTION} text-label-sm font-medium text-accent`} data-to-put-right-link="">{t('specs.differences.list.toPutRight.show', { count: decided })}</ShellLink>
+        </ProjectEmpty>
+      ) : overview.checked ? (
         <ProjectEmpty icon={isUnread ? CircleQuestionMark : CircleCheck} {...{ [isUnread ? 'data-differences-unknown' : 'data-differences-same']: '' }}>
           <p className="text-label font-medium" data-same-words="">
             {t(isUnread ? 'specs.differences.list.unread.title' : 'specs.differences.list.same.title')} <CheckedAt checked={overview.checked} start={isUnread ? 'last' : 'now'} />

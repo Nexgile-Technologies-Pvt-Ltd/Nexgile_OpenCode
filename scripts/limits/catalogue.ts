@@ -193,6 +193,7 @@ import {
   TRACKER_LIMITS,
   CONFIG_TABLE_LIMITS,
   UNUSED_CODE_LIMITS,
+  STUDIO_ANSWER_LIMITS,
   STUDIO_ASSISTANT_LIMITS,
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
@@ -206,6 +207,7 @@ import {
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
   STUDIO_ACCESS_LIMITS, STUDIO_LOCK_LIMITS, STUDIO_UNIT_LIMITS, STUDIO_UNIT_RULE_LIMITS,
+  STUDIO_GIVEN_LIMITS,
   STUDIO_STORE_LIMITS,
   STUDIO_CONTENT_RULES_LIMITS,
   STUDIO_CASE_TEST_LIMITS,
@@ -590,11 +592,16 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.packages.*', 'FLW-5'],
   ['studio.systems.*', 'CNX-8'],
   ['studio.tables.*', 'DAT-4'],
+  ['studio.answers.*', 'DAT-6'],
+  ['studio.examples.*', 'DAT-6'],
   ['studio.tours.*', 'LIB-5'],
   ['studio.map.*', 'ONT-6'],
   ['studio.pipeline.*', 'OPN-1'],
   ['studio.progress.*', 'STU-1'],
   ['studio.store.*', '#1775'],
+  ['studio.given.*', 'LIB-4'],
+  ['studio.giving.*', 'LIB-4'],
+  ['me.given.*', 'LIB-4'],
   ['studio.texts.*', '#1771'],
   ['studio.skills.*', 'LIB-2'],
   ['studio.agents.*', '#1770'],
@@ -1197,6 +1204,7 @@ function notificationArea(c: PlatformConfig): LimitArea {
     intro: 'PLT-12.',
     limits: [
       { what: 'Emails sent', key: 'environment', limit: withVariable(num(c.email.maxPerMinute), 'PLATFORM_EMAIL_MAX_PER_MINUTE'), window: '1 min', over: 'the rest wait for the next minute', owner: 'PLT-12', variables: ['PLATFORM_EMAIL_MAX_PER_MINUTE'] },
+      { what: 'Emails to one person, without the mandatory ones', key: 'person', limit: withVariable(num(c.email.maxPerPersonHour), 'PLATFORM_EMAIL_MAX_PER_PERSON_HOUR'), window: '1 h', over: 'the rest wait for a digest', owner: 'PLT-12', variables: ['PLATFORM_EMAIL_MAX_PER_PERSON_HOUR'] },
       { what: 'Open notification streams', key: 'person', limit: num(STREAMS_PER_USER), window: 'at once', over: '429 `rate_limited`', owner: 'PLT-12' },
       { what: 'Open notification streams', key: 'platform-api instance', limit: withVariable(num(c.notifications.sseMax), 'PLATFORM_SSE_MAX'), window: 'at once', over: '503 `unavailable`', owner: 'PLT-12', variables: ['PLATFORM_SSE_MAX'] },
     ],
@@ -1990,6 +1998,8 @@ function tryRows(): Limit[] {
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-10' })
   const p = STUDIO_TRY_PIN_LIMITS
   const ofFiles = (what: string, key: string, limit: string, over: string): Limit => ({ ...row(what, key, limit, over), owner: 'FIL-1' })
+  const a = STUDIO_ANSWER_LIMITS
+  const ofAnswers = (what: string, key: string, limit: string, over: string): Limit => ({ ...row(what, key, limit, over), owner: 'DAT-6' })
   return [
     row('Models that work on the same input side by side', 'request', num(l.models), '400 `validation_failed`'),
     row('Tries in the list', 'project', num(l.list), 'the newest ones are there, and the page says that there are more'),
@@ -2003,6 +2013,10 @@ function tryRows(): Limit[] {
     { ...row('Days without a try that had it, after which a pinned answer goes', 'pin', num(p.days), 'it is deleted'), owner: 'FLW-10' },
     row('Steps that are kept, and their size together', 'try', `${num(l.steps)} and ${bytes(l.storedBytes)}`, 'the run goes on; later steps are not kept, or without their input and output, and the page says so'),
     row('Steps in one answer', 'answer', bytes(l.lookBytes), 'the page asks for the rest at once'),
+    ofAnswers('What somebody writes about an answer that was not right', 'answer', `${num(a.words)} characters`, '400 `validation_failed`'),
+    ofAnswers('The question of an example of a right answer', 'example', `${num(a.question)} characters`, '400 `validation_failed`'),
+    ofAnswers('People who are told of one answer that was not right, when nobody answers for its number or table', 'answer', num(a.told), 'the others who may approve in the project read it at the entry'),
+    ofAnswers('Days for which it is kept what people said about answers, and of an answer that was not right and that nobody has looked at', 'answer', `${num(a.days)} and ${num(a.openDays)}`, 'it is deleted'),
     row('Tries in the test Runtime of ours that did not end', 'organisation', num(o.open), '422 `limit_reached` (`details.limit`: `studio_test_runtime_open`)'),
     { ...row('Tries in the test Runtime of ours', 'organisation', num(o.perDay), '422 `limit_reached` (`details.limit`: `studio_test_runtime_day`)'), window: '24 hours' },
     row('How long a try in the test Runtime of ours may take', 'try', duration(o.minutes * 60), 'it is stopped'),
@@ -2018,6 +2032,7 @@ function studioArea(): LimitArea {
   const a = STUDIO_ASSISTANT_LIMITS
   const e = STUDIO_RELEASE_LIMITS
   const o = STUDIO_STORE_LIMITS
+  const given = STUDIO_GIVEN_LIMITS
   const y = STUDIO_REGISTRY_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
@@ -2077,6 +2092,12 @@ function studioArea(): LimitArea {
       { what: 'Approved versions of a project in the app store that are kept', key: 'project in the store', limit: num(o.versions), window: '—', over: 'the oldest one goes. What was made from it stays, and nobody can compare it with a newer one', owner: '#1775' },
       { what: 'Characters of what is new in a version of the app store, and of the reason of a refusal', key: 'version', limit: `${num(o.note)} and ${num(o.reason)}`, window: '—', over: '400 `validation_failed`', owner: '#1775' },
       { what: 'Places in the files that a refusal of the app store names', key: 'answer', limit: num(o.places), window: '—', over: 'the answer counts all of them', owner: '#1775' },
+      { what: 'Projects that an organisation gives to others at the same time', key: 'organisation', limit: num(given.projects), window: '—', over: reached('studio_given_projects'), owner: 'LIB-4' },
+      { what: 'What all versions of them have together', key: 'organisation', limit: bytes(given.storedBytes), window: '—', over: reached('studio_given_bytes'), owner: 'LIB-4' },
+      { what: 'Approved versions of such a project that are kept', key: 'project', limit: num(given.versions), window: '—', over: 'the oldest one goes. What was made from it stays, and nobody can compare it with a newer one', owner: 'LIB-4' },
+      { what: 'Characters of what is new in a version, of a report about a project, and of the reason of a refusal or an end', key: 'version; report', limit: `${num(given.note)}, ${num(given.words)} and ${num(given.reason)}`, window: '—', over: '400 `validation_failed`', owner: 'LIB-4' },
+      { what: 'Reports about one project that Nexgile has not answered', key: 'organisation and project', limit: num(given.reports), window: '—', over: reached('studio_given_reports'), owner: 'LIB-4' },
+      { what: 'Projects of other organisations on one page, and projects on one page of those at Nexgile who check', key: 'request', limit: `${num(given.page)} and ${num(given.checks)}`, window: '—', over: 'the page says where the next one begins', owner: 'LIB-4' },
       { what: 'Shared texts', key: 'organisation', limit: num(STUDIO_TEXT_LIMITS.texts), window: '—', over: reached('studio_texts'), owner: '#1771' },
       { what: 'Characters of a shared text, and of the words that say when to read it', key: 'text', limit: `${num(STUDIO_TEXT_LIMITS.text)} and ${num(STUDIO_TEXT_LIMITS.description)}`, window: '—', over: '400 `validation_failed`', owner: '#1771' },
       { what: 'Versions of a shared text that are kept', key: 'text', limit: num(STUDIO_TEXT_LIMITS.versions), window: '—', over: 'the oldest one goes, but none that a project has', owner: '#1771' },

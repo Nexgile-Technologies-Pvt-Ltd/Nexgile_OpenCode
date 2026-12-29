@@ -17,7 +17,7 @@ kind of the connection    call
 ``sharepoint``            ``call.search``, ``call.files`` or ``call.fetch`` for a read, ``call.put``, ``call.make_folder`` or ``call.remove_file`` for an action
 ``sftp``                  ``call.files`` or ``call.fetch`` for a read, ``call.put``, ``call.make_folder`` or ``call.remove_file`` for an action
 ``documents``             ``call.search`` or ``call.facts``, for a read
-``knowledge``             ``call.search``, for a read
+``knowledge``             ``call.search`` or ``call.ask_facts``, for a read
 ``web``                   ``call.search``, ``call.page`` or ``call.browse``, for a read
 ``worker``                ``call.function``
 ``app``                   ``call.app``, with an action of the catalogue of ready connections
@@ -35,7 +35,7 @@ from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, ma
 
 __all__ = [
     "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Record", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
-    "browse", "create", "facts", "fetch", "files", "fits", "function", "http", "make_folder", "page", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
+    "ask_facts", "browse", "create", "facts", "fetch", "files", "fits", "function", "http", "make_folder", "page", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -423,6 +423,15 @@ def facts(
     """
     other = None if to is None else value_with(to, Requested())
     return ReadCall(written(facts=value_with(thing, Requested()), to=other, steps=steps, limit=limit))
+
+
+def ask_facts(question: str | Callable[[Requested], Value], *, limit: int) -> ReadCall:
+    """What the approved facts of a knowledge base answer: ``call.ask_facts(lambda c: c.input.question, limit=50)``.
+
+    The question names a thing as the documents write it, and asks for others that belong to it over one or more links: "Which orders wait
+    because of part P-20?". ``limit`` is the most answers, 200 at most, and each comes with the facts that lead to it.
+    """
+    return ReadCall(written(ask_facts=value_with(question, Requested()), limit=limit))
 
 
 def page(address: str | Callable[[Requested], Value], *, about: str | Callable[[Requested], Value] | None = None, limit: int) -> ReadCall:

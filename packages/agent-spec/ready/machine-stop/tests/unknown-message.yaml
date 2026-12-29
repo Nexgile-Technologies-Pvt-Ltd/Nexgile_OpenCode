@@ -1,0 +1,12 @@
+id: unknown-message
+title: No text knows the message, and nobody guesses
+workflow: stop
+input:
+  stopId: h-1305
+  machine: L-7
+  again: 0
+  seen: The belt runs backwards for a moment, then it stops.
+  log: "11:20:00 F903 drive fault / 11:20:00 stop"
+answers:
+  - { step: ask-mechanic, by: "role:maintenance-lead", value: { result: service, note: The maker comes on Thursday. }, after: 20m }
+expect: { result: stands-longer, output: ["${output.place} == 'none'"] }

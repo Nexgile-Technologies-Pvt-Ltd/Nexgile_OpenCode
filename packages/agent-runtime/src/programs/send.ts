@@ -1,6 +1,6 @@
 /** One signed call to an address outside, in the form of Standard Webhooks (https://www.standardwebhooks.com). It never answers what the other side said, only its number: the words of a stranger belong into no log. */
 import type { Fetch } from '../http/index.ts'
-import { type InsideRules, wayTo } from '../http/inside.ts'
+import { byWay, type InsideRules, wayTo } from '../http/inside.ts'
 import type { CallOutcome } from '../store/index.ts'
 import { codeOf } from '../telemetry/post.ts'
 import { signatureOf } from '../triggers/signature.ts'
@@ -52,15 +52,14 @@ export async function sendOutside({ fetch, inside, withinMs = ANSWER_WITHIN_MS }
   const time = AbortSignal.timeout(withinMs)
   let response: Response
   try {
-    response = await fetch(way.url, {
+    response = await fetch(way.url, byWay(way, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...more, ...way.init.headers, 'user-agent': 'nexgile-agent-runtime' },
+      headers: { 'content-type': 'application/json', ...more, 'user-agent': 'nexgile-agent-runtime' },
       body,
       // the other end could name a system inside
       redirect: 'manual',
       signal: signal ? AbortSignal.any([signal, time]) : time,
-      ...(way.init.tls && { tls: way.init.tls }), ...(way.init.proxy === false && { proxy: false }),
-    } as RequestInit)
+    }))
   } catch (err) {
     signal?.throwIfAborted()
     return failed(time.aborted ? 'timeout' : codeOf(err))

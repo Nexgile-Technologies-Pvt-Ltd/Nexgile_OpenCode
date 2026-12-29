@@ -28,6 +28,29 @@ export function slugifySpecName(name: string): string {
   );
 }
 
+/** A letter that is not a Latin one. */
+const OTHER_SCRIPT = /[^\p{Script=Latin}\P{L}]/u;
+/** What the app calls something whose title has no Latin letter: such a name says nothing. */
+const STAND_IN = /^(?:spec|feature|requirement|program|document)(?:-[0-9]+)?$/;
+
+/**
+ * What the name of a saved file says of a title: its folder name ("Größe prüfen" → "grosse-prufen"), and the letters
+ * themselves for a title in another script ("عربة التسوق" → "عربة-التسوق"), which would leave nothing or a rest that says
+ * something else. Returns '' for a title without a letter or a digit.
+ */
+export function fileTitle(title: string): string {
+  if (!OTHER_SCRIPT.test(title)) return slugifySpecName(title);
+  const words = title.normalize('NFC').toLowerCase().replace(/\p{Script=Latin}+/gu, plainLetters).replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-+/, '');
+  return [...words].slice(0, MAX_SPEC_NAME_LENGTH).join('').replace(/-+$/, '');
+}
+
+/** The name in a saved file of something with a name of its own: that name, or its title where the name lost the letters of it. */
+export function savedName(name: string, title: string): string {
+  const ofTitle = OTHER_SCRIPT.test(title) ? slugifySpecName(title) : null; // "登录 v2" → "v2"
+  const lost = STAND_IN.test(name) || name === ofTitle || name.replace(/-[0-9]+$/, '') === ofTitle;
+  return (lost && fileTitle(title)) || name;
+}
+
 /**
  * The first free name for a new spec called `base`: its slug ('spec' when nothing usable is left), else the slug
  * with `-2`, `-3`, … cut to fit 64 characters. `isTaken` says whether a name is in use (a folder on the desktop, a

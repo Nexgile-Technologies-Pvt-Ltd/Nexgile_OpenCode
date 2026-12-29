@@ -18,11 +18,12 @@
  * every failure offers the download; one that may pass offers Try again.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgePreviewKind, type KnowledgeReadingNote, type KnowledgeReadingNoteCode, type KnowledgeScans, type PlatformClient } from '@nexgile/platform-client'
 import { IsolatedFrame } from '@nexgile/ui/frames'
 import type { PdfMark, PdfProblem } from '@nexgile/ui/pdf/inline-preview'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
@@ -31,7 +32,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { ScannedPages } from './ScannedPages'
 
-const InlinePdfPreview = lazy(() => import('@nexgile/ui/pdf/inline-preview'))
+const InlinePdfPreview = lazyPart(() => import('@nexgile/ui/pdf/inline-preview'))
 
 /** The Markdown and HTML a preview shows at most: the rest is the download's. */
 export const PREVIEW_TEXT_MAX_CHARS = 200_000

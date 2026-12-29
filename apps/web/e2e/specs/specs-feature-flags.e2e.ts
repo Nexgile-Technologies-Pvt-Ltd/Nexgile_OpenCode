@@ -82,7 +82,7 @@ test('the states of flags: an import by keyboard, what customers get, the rules 
     await expect(dialog(page).getByRole('heading', { level: 2 })).toHaveText(f('title'))
     await expect(dialog(page).locator('[data-config-import-submit]')).toBeDisabled()
     await choose(page, { name: 'nothing.csv', mimeType: 'text/csv', buffer: Buffer.alloc(0) })
-    await expect(problem(page)).toContainText(en('specs.configTables.refused.empty'))
+    await expect(problem(page)).toContainText(en('specs.tableFile.empty'))
     await choose(page, file([['flag', 'owner'], ['new-pricing', 'team a'], ['old-discount', 'team b']]))
     await expect(problem(page)).toContainText(f('refused.noState'))
     await choose(page, file([['flag', 'environment', 'state'], ['new-pricing', 'production', 'on'], ['new-pricing', 'production', 'off']]))

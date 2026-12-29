@@ -17,6 +17,8 @@ const NEXT = 5
 export interface ScheduleProblem {
   path: Array<string | number>
   message: string
+  /** The workflow asks for it, and nobody gives it. */
+  isMissing?: boolean
 }
 export interface ScheduleLook {
   problems: ScheduleProblem[]
@@ -61,6 +63,22 @@ export function lookAtSchedule(pkg: AgentPackage | null, key: string, value: Are
   return { problems: [], next, first: first!, isSameCase }
 }
 
+/** The first thing that keeps a start from beginning a run: a value that the workflow asks for and that nobody gives, or one that does not fit. */
+export interface StartWrong {
+  what: 'missing' | 'other'
+  /** The value of the run, such as `customer.id`. Null: it is about no single one. */
+  field: string | null
+}
+
+/** Why this schedule would begin nothing at that time, for example because a new release asks for a value that nobody gives. Null: nothing is wrong, or it cannot be said. */
+export function wrongAt(pkg: AgentPackage, row: Pick<TriggerRow, 'id' | 'kind' | 'settings' | 'byArea' | 'workflow'>, at: Date): StartWrong | null {
+  const start = Object.hasOwn(pkg.workflows, row.workflow) ? opened(pkg, row.workflow) : null
+  const made = start && triggerOf(start, row) ? beginning(start, row, at, 0) : null
+  if (!made || !('problems' in made)) return null
+  const { path: [, ...field], isMissing = false } = made.problems[0]!
+  return { what: isMissing ? 'missing' : 'other', field: field.join('.') || null }
+}
+
 /** `n`: which of the starts it is. Each run has an id of its own, and a case that is named after it is a new one each time. */
 function beginning(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'kind' | 'settings' | 'byArea'>, at: Date, n: number): { input: JsonObject; caseKey: string } | { problems: ScheduleProblem[] } {
   const trigger = triggerOf(start, row)
@@ -69,7 +87,7 @@ function beginning(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'kind' | 's
   const made = inputOfPlanned(trigger, row, run, at)
   if (!made.ok) return { problems: [{ path: ['input'], message: `The input cannot be made: ${made.problem.message}` }] }
   const problems = checkData(start.workflow.input, made.value)
-  if (problems.length > 0) return { problems: problems.map(({ path, message }) => ({ path: ['input', ...path], message })) }
+  if (problems.length > 0) return { problems: problems.map(({ path, code, message }) => ({ path: ['input', ...path], message, isMissing: code === 'missing' })) }
   const input = made.value as JsonObject
   const files = filePlaces(start.workflow.input, input as Json)
   if (files.length > 0) return { problems: files.map(({ path }) => ({ path: ['input', ...path], message: 'is a file, and the clock has none to give' })) }

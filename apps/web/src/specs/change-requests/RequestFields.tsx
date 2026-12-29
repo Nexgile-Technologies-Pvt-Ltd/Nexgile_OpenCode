@@ -4,6 +4,7 @@
  */
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFlag } from '../../shell/flags'
 import { describedBy, FIELD, Labelled } from '../demands/parts'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import type { Faults, Field, RequestForm } from './model'
@@ -13,10 +14,12 @@ import type { ChangesClient } from './parts'
 /** Offered while a currency is typed; any three letters are taken. */
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'INR', 'JPY', 'CAD', 'AUD', 'SEK', 'PLN'] as const
 
-/** The project's frozen versions, the newest first; none when they cannot be read (the newest one still counts). */
-export function useFrozenReleases(client: ChangesClient, orgId: string, projectId: string): ReadonlyArray<{ id: string; name: string }> {
+/** The project's frozen versions, the newest first; none when they cannot be read (the newest one still counts), and null while releases are switched off. */
+export function useFrozenReleases(client: ChangesClient, orgId: string, projectId: string): ReadonlyArray<{ id: string; name: string }> | null {
+  const isOn = useFlag('specs.releases', orgId)
   const [items, setItems] = useState<ReadonlyArray<{ id: string; name: string }>>([])
   useEffect(() => {
+    if (!isOn) return
     let live = true
     client.call('specs.releases.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
       (page) => live && setItems(page.items.filter((r) => r.state === 'frozen')),
@@ -25,8 +28,8 @@ export function useFrozenReleases(client: ChangesClient, orgId: string, projectI
     return () => {
       live = false
     }
-  }, [client, orgId, projectId])
-  return items
+  }, [client, isOn, orgId, projectId])
+  return isOn ? items : null
 }
 
 export interface RequestFieldsProps {
@@ -61,7 +64,7 @@ export function RequestFields({ client, orgId, projectId, form, documents, relea
       <PersonalDataHint text={form[field]} onHide={(text) => onChange({ [field]: text })} />
     </Labelled>
   )
-  const known = release?.id && !releases.some((r) => r.id === release.id) ? [{ id: release.id, name: release.name }] : []
+  const known = release?.id && !releases?.some((r) => r.id === release.id) ? [{ id: release.id, name: release.name }] : []
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-5" data-change-fields="">
       {line('title', t('specs.changes.form.title'), t('specs.changes.form.titleHint'), { autoFocus: form.title === '' })}
@@ -91,12 +94,14 @@ export function RequestFields({ client, orgId, projectId, form, documents, relea
         {faults.date && <p id={`${id}-date-fault`} role="alert" className="text-label-sm text-destructive">{fault('date')}</p>}
       </fieldset>
       {area('risk', t('specs.changes.form.risk'), t('specs.changes.form.riskHint'))}
-      <Labelled id={`${id}-release`} label={t('specs.changes.form.release')} hint={t('specs.changes.form.releaseHint')}>
-        <select id={`${id}-release`} value={form.releaseId} disabled={busy} aria-describedby={`${id}-release-hint`} onChange={(e) => onChange({ releaseId: e.target.value })} className={FIELD} data-change-field="release">
-          <option value="">{t('specs.changes.form.releaseNewest')}</option>
-          {[...known, ...releases].map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </select>
-      </Labelled>
+      {(releases || known.length > 0) && (
+        <Labelled id={`${id}-release`} label={t('specs.changes.form.release')} hint={t('specs.changes.form.releaseHint')}>
+          <select id={`${id}-release`} value={form.releaseId} disabled={busy} aria-describedby={`${id}-release-hint`} onChange={(e) => onChange({ releaseId: e.target.value })} className={FIELD} data-change-field="release">
+            <option value="">{t('specs.changes.form.releaseNewest')}</option>
+            {[...known, ...(releases ?? [])].map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+        </Labelled>
+      )}
     </div>
   )
 }

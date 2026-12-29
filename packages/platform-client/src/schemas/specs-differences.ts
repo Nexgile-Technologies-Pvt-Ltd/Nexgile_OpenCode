@@ -170,6 +170,8 @@ export const DifferencePlace = z.strictObject({
       url: Url,
       /** Why its repository cannot be read now: what stands here is from the last time that it could. Null while it can; absent from an older server. */
       unread: RepositoryUnread.nullable().optional(),
+      /** The commit that gave the lines these words, and what its author said about it in one line. Absent when nobody knows, and from an older server. */
+      change: z.strictObject({ commit: Commit, url: Url, words: z.string().max(300).nullable() }).optional(),
     })
     .nullable(),
   /** Since when it says so, and who wrote it, as far as that is known. */
@@ -519,6 +521,11 @@ export const DifferenceOverview = z.strictObject({
   /** With words that are searched for (`q`): how many have them, on all pages. */
   matching: Count.optional(),
   counts: DifferenceCounts.pick({ mine: true, waiting: true, decided: true, gone: true }),
+  /**
+   * Of those that are decided: how many still say different things, because the code or a document has to change. While there are any, an empty
+   * list does not mean that code and documents say the same. Absent from an older server.
+   */
+  toPutRight: z.strictObject({ code: Count, documents: Count }).optional(),
   /** When a check looked at the code last, and at which commit; without the commit for a reader who may not see the code. Null: none did. */
   checked: z.strictObject({ at: Timestamp, commit: Commit.nullable(), commitUrl: Url, repository: z.string().max(512).nullable(), pullRequest: z.number().int().min(1).nullable() }).nullable(),
   /**
@@ -604,6 +611,14 @@ const DifferenceParams = z.strictObject({ orgId: Id, projectId: Id, number: z.co
 const DifferenceTestParams = DifferenceParams.extend({ testId: Id })
 const PATH = '/api/v1/orgs/:orgId/spec-projects/:projectId/differences'
 
+/** The change of the lines that the person looked at (`code.changedAt`), or of lines that no push changed the words of the place that they read (`anchorText`). */
+export const DifferenceFromSourceBody = z
+  .strictObject({ changedAt: Timestamp.optional(), words: z.string().min(1).max(1000).optional() })
+  .refine((b) => (b.changedAt === undefined) !== (b.words === undefined), { message: 'Send changedAt, or words for lines that no push changed.' })
+export type DifferenceFromSourceBody = z.infer<typeof DifferenceFromSourceBody>
+export const DifferenceFromSource = z.strictObject({ number: z.number().int().min(1), state: z.enum(DIFFERENCE_STATES), isNew: z.boolean() })
+export type DifferenceFromSource = z.infer<typeof DifferenceFromSource>
+
 export const SPECS_DIFFERENCE_ROUTES = {
   'specs.differences.list': defineRoute({
     id: 'specs.differences.list',
@@ -632,6 +647,20 @@ export const SPECS_DIFFERENCE_ROUTES = {
     params: ProjectParams,
     query: DifferenceOverviewQuery,
     response: DifferenceOverview,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * QAL-2: a person saw that lines of code which a source names, those of now, do not do what the place says: they are written down as a
+   * difference, and there somebody says which side is right. One that is known is answered as it is.
+   */
+  'specs.differences.fromSource': defineRoute({
+    id: 'specs.differences.fromSource',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/difference',
+    params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
+    body: DifferenceFromSourceBody,
+    response: DifferenceFromSource,
     auth: 'session',
     scope: 'org',
   }),

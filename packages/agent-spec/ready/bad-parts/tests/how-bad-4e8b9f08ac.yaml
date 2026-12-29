@@ -1,0 +1,16 @@
+id: how-bad-4e8b9f08ac
+title: "how-bad: could_hurt true, line_stands false, bad 1, looked_at 52"
+description: "The row \"could-hurt\" decides. bad: one step above 0."
+rule: how-bad
+made_from:
+  entry: rule:how-bad
+  digest: sha256:b71294e6d4356a6469e065942e20cdc9294855b8a85e4fc267e400e6fa139359
+  test: sha256:a209b620d5fa3d2300d717ddce76e529f57ac06fb711be503b57a3b71ae2a596
+at: 2026-01-15T12:00:00Z
+input: { could_hurt: true, line_stands: false, bad: 1, looked_at: 52 }
+expect:
+  state: done
+  output:
+    - ${output.level} == 'danger'
+    - ${output.until} == 'within 4 hours'
+    - ${output.why} == 'Somebody could be hurt.'

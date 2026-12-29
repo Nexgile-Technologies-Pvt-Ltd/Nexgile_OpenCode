@@ -121,6 +121,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.gitIdentities.link` (POST /api/v1/me/git-identities/github) | person | 10 | 10 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `me.gitIdentities.list` (GET /api/v1/me/git-identities) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `me.gitIdentities.unlink` (DELETE /api/v1/me/git-identities/github) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
+| `me.given.answer` (POST /api/v1/me/given/reports/:reportId/answer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.compare` (GET /api/v1/me/given/:givenId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.decide` (POST /api/v1/me/given/:givenId/versions/:number/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.get` (GET /api/v1/me/given/:givenId/versions/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.list` (GET /api/v1/me/given) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.given.takeDown` (POST /api/v1/me/given/:givenId/take-down) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.reset` (DELETE /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -651,6 +657,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.differences.counts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/counts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.decideTogether` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/decide-together) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
+| `specs.differences.fromSource` (POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/difference) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.handOver` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/hand-over) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
@@ -1688,6 +1695,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.agents.list` (GET /api/v1/orgs/:orgId/studio/agents) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | #1770 |
 | `studio.allRuntimes.csv` (GET /api/v1/orgs/:orgId/studio/all-runtimes/csv) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
 | `studio.allRuntimes.get` (GET /api/v1/orgs/:orgId/studio/all-runtimes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | OBS-5 |
+| `studio.answers.done` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/answers/not-right/:markId/done) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.answers.mark` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/mark) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.answers.notRight` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/answers/not-right) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.answers.ofChat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/chats/:chatId/marks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
+| `studio.answers.unmark` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/mark) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
 | `studio.assistant.accept` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/accept) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.addDocument` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/documents) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
@@ -1727,6 +1739,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.refuse` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/refuse) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.runExamples` (POST /api/v1/orgs/:orgId/studio/content-rules/examples/run) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.save` (PUT /api/v1/orgs/:orgId/studio/content-rules/draft) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.setReport` (GET /api/v1/orgs/:orgId/studio/content-rules/sets/:set/report) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.setsSeen` (GET /api/v1/orgs/:orgId/studio/content-rules/sets) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.sign` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/sign) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.statement` (GET /api/v1/orgs/:orgId/studio/content-rules/draft/statement) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.try` (POST /api/v1/orgs/:orgId/studio/content-rules/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
@@ -1737,11 +1751,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.withdraw` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | #1765 |
+| `studio.examples.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/examples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
 | `studio.git.connect` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.look` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.given.compare` (GET /api/v1/orgs/:orgId/studio/given/:givenId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.given.get` (GET /api/v1/orgs/:orgId/studio/given/:givenId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.given.list` (GET /api/v1/orgs/:orgId/studio/given) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.given.package` (GET /api/v1/orgs/:orgId/studio/given/:givenId/versions/:number/package) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.given.report` (POST /api/v1/orgs/:orgId/studio/given/:givenId/reports) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.giving.allow` (PUT /api/v1/orgs/:orgId/studio/giving) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.giving.get` (GET /api/v1/orgs/:orgId/studio/giving) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.giving.send` (POST /api/v1/orgs/:orgId/studio/giving) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `studio.giving.takeBack` (POST /api/v1/orgs/:orgId/studio/giving/:givenId/take-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
 | `studio.groups.add` (PUT /api/v1/orgs/:orgId/studio/groups/:groupId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.groups.create` (POST /api/v1/orgs/:orgId/studio/groups) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.groups.delete` (DELETE /api/v1/orgs/:orgId/studio/groups/:groupId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
@@ -1831,6 +1855,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.releases.refuse` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/refuse) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.runTests` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-runs) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.sign` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/sign) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.signAgain` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/again) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.statement` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/statement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.stopTests` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-runs/:testRunId/stop) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.takeBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/take-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
@@ -2386,6 +2411,7 @@ PLT-12.
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
 | Emails sent | environment | 600 (`PLATFORM_EMAIL_MAX_PER_MINUTE`) | 1 min | the rest wait for the next minute | PLT-12 |
+| Emails to one person, without the mandatory ones | person | 20 (`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR`) | 1 h | the rest wait for a digest | PLT-12 |
 | Open notification streams | person | 5 | at once | 429 `rate_limited` | PLT-12 |
 | Open notification streams | platform-api instance | 10,000 (`PLATFORM_SSE_MAX`) | at once | 503 `unavailable` | PLT-12 |
 
@@ -3202,6 +3228,12 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Approved versions of a project in the app store that are kept | project in the store | 30 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | #1775 |
 | Characters of what is new in a version of the app store, and of the reason of a refusal | version | 2,000 and 1,000 | — | 400 `validation_failed` | #1775 |
 | Places in the files that a refusal of the app store names | answer | 100 | — | the answer counts all of them | #1775 |
+| Projects that an organisation gives to others at the same time | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `studio_given_projects`) | LIB-4 |
+| What all versions of them have together | organisation | 200 MiB | — | 422 `limit_reached` (`details.limit`: `studio_given_bytes`) | LIB-4 |
+| Approved versions of such a project that are kept | project | 10 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | LIB-4 |
+| Characters of what is new in a version, of a report about a project, and of the reason of a refusal or an end | version; report | 2,000, 2,000 and 1,000 | — | 400 `validation_failed` | LIB-4 |
+| Reports about one project that Nexgile has not answered | organisation and project | 5 | — | 422 `limit_reached` (`details.limit`: `studio_given_reports`) | LIB-4 |
+| Projects of other organisations on one page, and projects on one page of those at Nexgile who check | request | 30 and 50 | — | the page says where the next one begins | LIB-4 |
 | Shared texts | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `studio_texts`) | #1771 |
 | Characters of a shared text, and of the words that say when to read it | text | 50,000 and 2,000 | — | 400 `validation_failed` | #1771 |
 | Versions of a shared text that are kept | text | 30 | — | the oldest one goes, but none that a project has | #1771 |
@@ -3260,6 +3292,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Days without a try that had it, after which a pinned answer goes | pin | 90 | — | it is deleted | FLW-10 |
 | Steps that are kept, and their size together | try | 2,000 and 64 MiB | — | the run goes on; later steps are not kept, or without their input and output, and the page says so | STU-10 |
 | Steps in one answer | answer | 4 MiB | — | the page asks for the rest at once | STU-10 |
+| What somebody writes about an answer that was not right | answer | 1,000 characters | — | 400 `validation_failed` | DAT-6 |
+| The question of an example of a right answer | example | 2,000 characters | — | 400 `validation_failed` | DAT-6 |
+| People who are told of one answer that was not right, when nobody answers for its number or table | answer | 20 | — | the others who may approve in the project read it at the entry | DAT-6 |
+| Days for which it is kept what people said about answers, and of an answer that was not right and that nobody has looked at | answer | 30 and 365 | — | it is deleted | DAT-6 |
 | Tries in the test Runtime of ours that did not end | organisation | 4 | — | 422 `limit_reached` (`details.limit`: `studio_test_runtime_open`) | STU-10 |
 | Tries in the test Runtime of ours | organisation | 40 | 24 hours | 422 `limit_reached` (`details.limit`: `studio_test_runtime_day`) | STU-10 |
 | How long a try in the test Runtime of ours may take | try | 1 hour | — | it is stopped | STU-10 |

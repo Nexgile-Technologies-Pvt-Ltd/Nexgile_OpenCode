@@ -1,0 +1,13 @@
+id: who-answers-b7bf85885b
+title: "who-answers: found no, own_case false, places 10"
+description: The row "not-found" decides.
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:89e5a8d9bfc59dd67be38fba405c30f123dc5e464c4051338aacc57e7625d247
+  test: sha256:c27082295ba642f67e168105782b251170695a80b03edb83d87349a2b299bff8
+at: 2026-01-15T12:00:00Z
+input: { found: "no", own_case: false, places: 10 }
+expect:
+  state: done
+  output: ["${output.way} == 'official'", "${output.why} == 'Our texts say nothing about it.'"]

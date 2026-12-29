@@ -1,0 +1,11 @@
+id: strong-pain
+title: Strong pain gets a time on the next day
+workflow: appointment
+input:
+  messageId: t-902
+  today: 2026-11-09
+  message: My tooth hurts so much that I could not sleep. Please help me, I can come at any time.
+  free:
+    - { day: 2026-11-10, hour: 16, for: treatment, words: "Tuesday 10 November, 16:20" }
+    - { day: 2026-11-13, hour: 9, for: treatment, words: "Friday 13 November, 9:00" }
+expect: { result: offered, output: ["not is_missing(${output.times}) and ${output.times} == 'Tuesday 10 November, 16:20'"] }

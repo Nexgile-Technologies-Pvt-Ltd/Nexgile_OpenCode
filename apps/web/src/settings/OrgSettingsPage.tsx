@@ -11,8 +11,9 @@
  * - The page of a step of the setup that was handed to them (docs/cloud/setup.md): that page (`HandedStep.tsx`), for
  *   somebody who is no member without the navigation, because nothing else of the settings is theirs.
  */
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
+import { Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
   Globe, KeyRound, ListChecks, LockKeyhole, Settings2, ShieldCheck, Sparkles, UserRoundPlus, Users, Zap, type LucideIcon,
@@ -51,7 +52,7 @@ function PageIcon({ id }: { id: string }) {
 function pageComponent(def: OrgSettingsPageDef): LazyExoticComponent<ComponentType> {
   let component = loaded.get(def.id)
   if (!component) {
-    component = lazy(def.load)
+    component = lazyCode(def.load)
     loaded.set(def.id, component)
   }
   return component

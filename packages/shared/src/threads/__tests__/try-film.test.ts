@@ -30,6 +30,10 @@ describe('the text of a film', () => {
     expect(filmSteps([step(1, 'click @e1'), step(2, 'click @e1', 'gus'), step(3, 'click @e1')])).toEqual([{ second: 1, did: 'click', what: 'Delete all' }, { second: 2, did: 'click', what: 'Delete all', browser: 'gus' }, { second: 3, did: 'click', what: 'Delete all' }])
   })
 
+  it('tells each press of a button or a key, for a thing pressed into the basket twice is there twice (QAL-1)', () => {
+    expect(filmSteps([step(1, 'click @e1'), step(2, 'click @e1'), step(3, 'key Tab'), step(4, 'key Tab')]).map(({ second, did }) => [second, did])).toEqual([[1, 'click'], [2, 'click'], [3, 'press'], [4, 'press']])
+  })
+
   it('keeps a name that holds quotes, says nothing of an element without a name, and ends after 200', () => {
     expect(filmSteps([step(1, 'click @e3'), step(2, 'click @e9')])).toEqual([{ second: 1, did: 'click', what: 'He said “yes”' }, { second: 2, did: 'click' }])
     expect(filmSteps(Array.from({ length: 900 }, (_, i) => step(i, i % 2 ? 'click @e1' : 'scroll up')))).toHaveLength(200)

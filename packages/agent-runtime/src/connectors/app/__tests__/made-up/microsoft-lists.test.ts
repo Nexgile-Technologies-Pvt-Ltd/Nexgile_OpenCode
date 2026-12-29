@@ -254,15 +254,7 @@ describe('changing', () => {
     await w.broken('delete-list-item', start, (_, where) => { expect({ where, items: titles(items().map(({ Title: title }) => ({ title }))) }).toEqual({ where, items: ['keep'] }) })
   }, 60_000)
 
-  /** The entry is made, its answer is lost, something happens, and the same call comes again. */
-  async function madeAndLost(meanwhile: () => Promise<unknown>, more: JsonObject = { Title: 'ours' }) {
-    const { call, written } = w.callOf('make-list-item', { list: APPROVALS, more })
-    w.onTheWay(async ([method], send) => { const answer = await send(); if (method === 'POST') throw new TypeError('The line broke.'); return answer })
-    expect((await w.connector.write(call)).kind).toBe('not_known')
-    w.onTheWay((_, send) => send())
-    await meanwhile()
-    return w.connector.write({ ...call, memory: { ...call.memory!, known: written() } })
-  }
+  const madeAndLost = (meanwhile: () => Promise<unknown>, more: JsonObject = { Title: 'ours' }) => w.lost('make-list-item', { list: APPROVALS, more }, meanwhile)
   test('after a lost answer: where nobody can say it, nothing is made a second time', async () => {
     // somebody has worked on it since
     expect(await madeAndLost(() => w.tell('list_item', { list: 'Approvals', id: 1, fields: { Title: 'theirs' }, by: 'adam' }))).toMatchObject({ code: 'bad_input', message: expect.stringContaining('entry 1') })
@@ -271,6 +263,11 @@ describe('changing', () => {
     w.later(61_000)
     expect(await madeAndLost(() => w.tell('list', { forget_changes: true }))).toMatchObject({ code: 'bad_input', message: expect.stringContaining('Look into the list') })
     expect(items()).toHaveLength(1)
+  })
+  test('one that never arrived is made, also when a colleague has made one that looks the same meanwhile', async () => {
+    const same = () => w.tell('list_item', { list: 'Approvals', fields: { Title: 'ours' }, by: 'adam' })
+    expect(await w.lost('make-list-item', { list: APPROVALS, more: { Title: 'ours' } }, same, 'never arrives')).toMatchObject({ kind: 'done', output: { item: '2' } })
+    expect(items().map(({ changed_by }) => changed_by)).toEqual(['adam', 'mia'])
   })
   test('after a lost answer: another run of the same account is another one', async () => {
     const other = async () => { await w.done('make-list-item', { list: APPROVALS, more: { Title: 'another run' } }) }

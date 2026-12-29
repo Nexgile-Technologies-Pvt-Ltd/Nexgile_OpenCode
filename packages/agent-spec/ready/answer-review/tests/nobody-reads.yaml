@@ -1,0 +1,11 @@
+id: nobody-reads
+title: Nobody reads the draft, and it stays here
+workflow: review
+input:
+  reviewId: w-9
+  stars: 2
+  order: "7009"
+  review: Too expensive for what it is.
+answers:
+  - { step: ask-team, answer: none }
+expect: { result: open }

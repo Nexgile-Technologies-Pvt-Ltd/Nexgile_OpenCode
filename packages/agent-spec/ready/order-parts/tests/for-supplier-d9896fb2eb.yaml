@@ -1,0 +1,20 @@
+id: for-supplier-d9896fb2eb
+title: "for-supplier: lines [{\"part\":\"something else\",\"supplier\":\"s…, supplier =="
+rule: for-supplier
+made_from:
+  entry: rule:for-supplier
+  digest: sha256:f3609e7f44a11c9b80168fa9ac4dcb02330e779bb309c5e565260ca30b13efc3
+  test: sha256:8d312fbaa1343f5d809cc85dfa43709c0eeb06513e7021d5df2f6013c027b724
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - part: something else
+      supplier: something else
+      order: true
+      too_late: true
+      costs: "100.00"
+      words: something else
+  supplier: "=="
+expect:
+  state: done
+  output: ["${output.words} == ''", "${output.sum} == 0"]

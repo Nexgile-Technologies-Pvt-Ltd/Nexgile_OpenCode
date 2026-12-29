@@ -33,10 +33,15 @@
  * - SGN-7: somebody with a role on a part gets the events of their part only, so nothing tells them of the change that
  *   takes a feature or a spec out of it. Their stream remembers what the part holds, and says that their own access
  *   changed when that is something else: an open page reads its list again, and learns nothing about the rest.
+ * - What somebody may do in the project also changes without a row of it: their role in the organisation decides too
+ *   (`docs/specs/roles.md`), and so does a group of single sign-on. A stream remembers what its person may do and says that their own
+ *   access changed when that is something else, so that an open page follows. `membership_changed` wakes the person's streams at once.
+ *   What changed after the page read the project and before its stream was open is told at the opening: the page names the role it knows.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
+import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { MEMBERSHIP_CHANGED_CHANNEL } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { KNOWLEDGE_CHANGED, SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
@@ -158,6 +163,21 @@ export function knowledgeChangedEvent(projectId: string, last: bigint, at: Date)
   return { id: (last > 0n ? last : 1n).toString(), type: 'knowledge_file.changed', verb: 'specs.knowledge.changed', objectType: 'knowledge_file', objectId: projectId, at: at.toISOString() }
 }
 
+/** The event that says that the stream's own person may do something else in the project now, for a change that has no row of it. */
+export function ownAccessEvent(userId: string, last: bigint, verb: 'specs.area_member.changed' | 'specs.member.access_changed', at: Date): SpecsProjectEvent {
+  return { id: (last > 0n ? last : 1n).toString(), type: 'member.changed', verb, objectType: 'member', objectId: userId, at: at.toISOString() }
+}
+
+/** Whose membership of which organisation a `membership_changed` notification is about; without a person it is everybody's. */
+export function parseMembershipChange(payload: string): { orgId: string; userId: string | null } | null {
+  try {
+    const said = JSON.parse(payload) as { org_id?: unknown; user_id?: unknown } | null
+    return typeof said?.org_id === 'string' ? { orgId: said.org_id, userId: typeof said.user_id === 'string' ? said.user_id : null } : null
+  } catch {
+    return null
+  }
+}
+
 /** 429 `limit_reached`: the person has SPECS_EVENT_STREAMS_PER_PROJECT streams of this project open here. */
 export class TooManyEventStreams extends ApiError {
   constructor() {
@@ -174,6 +194,8 @@ interface Stream {
   areas: boolean
   /** What that part held at the last read (`partOf`); empty when it is not known, and for every other stream. */
   part: string
+  /** What the person might do in the project at the last read: its actions, in order; empty when their page knows something else. */
+  allowed: string
   /** The highest id it sent, or started after: where a reconnect goes on. */
   last: bigint
   rows: ReadRows
@@ -212,6 +234,15 @@ async function partOf(tx: OrgTx, projectId: string, userId: string): Promise<str
   return row?.part ?? ''
 }
 
+/** What the person may do in the project now, as one text to compare; null when they cannot read it any more. */
+async function accessTo(tx: OrgTx, projectId: string, userId: string) {
+  // the route's own check (`document.read`, which on a project of people is everyone who can view it), so the
+  // organisation's knowledge project of KB-3 streams to everyone who reads its notes
+  const project = await findLiveDocumentProject(tx, projectId)
+  const access = project ? await allowedSpecsActions(tx, { userId }, project) : null
+  return access?.allowed.includes('document.read') ? { role: access.role, wholeProject: !access.areas && !access.guest, allowed: access.allowed.join(' ') } : null
+}
+
 /** The open event streams of this instance, and the one listener that wakes them. */
 export class ProjectEventStreams {
   private readonly byProject = new Map<string, Set<Stream>>()
@@ -229,9 +260,9 @@ export class ProjectEventStreams {
 
   /**
    * A new stream for `userId` (the route checked `specs.document.read`). `after` is `Last-Event-ID` or `?lastEventId=`;
-   * without it the stream starts after the project's newest row. Throws `TooManyEventStreams`.
+   * without it the stream starts after the project's newest row. `role`: the one that the page knows. Throws `TooManyEventStreams`.
    */
-  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null }): Promise<ReadableStream<Uint8Array>> {
+  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null; role?: SpecsRole }): Promise<ReadableStream<Uint8Array>> {
     if (this.closed) throw new ApiError('unavailable', 'The server is shutting down.')
     const key = `${input.userId}:${input.projectId}`
     const max = this.deps.maxPerPerson ?? SPECS_EVENT_STREAMS_PER_PROJECT
@@ -258,6 +289,8 @@ export class ProjectEventStreams {
     const areas = tx.areasOf === input.userId
     // a resumed stream does not know what the part held before, so its first read says that it changed
     const part = areas && input.after === null ? await partOf(tx, input.projectId, input.userId) : ''
+    const access = await accessTo(tx, input.projectId, input.userId)
+    const isKnown = input.role === undefined || input.role === access?.role
     this.perPerson.set(key, (this.perPerson.get(key) ?? 0) + 1)
     let controller: ReadableStreamDefaultController<Uint8Array> | null = null
     const stream: Stream = {
@@ -266,6 +299,7 @@ export class ProjectEventStreams {
       userId: input.userId,
       areas,
       part,
+      allowed: isKnown ? access?.allowed ?? '' : '',
       last,
       rows,
       agentsAtWork: false,
@@ -301,8 +335,8 @@ export class ProjectEventStreams {
       start: (c) => {
         controller = c
         c.enqueue(utf8.encode('retry: 3000\n: connected\n\n'))
-        // a resumed stream sends what it missed at once
-        if (input.after !== null) void this.read(stream)
+        // a resumed stream sends what it missed at once, and a page that knows another role hears that it is over
+        if (input.after !== null || !isKnown) void this.read(stream)
       },
       cancel: () => this.drop(stream),
     })
@@ -325,6 +359,7 @@ export class ProjectEventStreams {
     this.listening ??= Promise.all([
       this.deps.db.listen(SPECS_ACTIVITY_CHANNEL, (payload) => this.notified(payload)),
       this.deps.db.listen(AGENTS_AT_WORK_CHANNEL, (payload) => this.agentsAtWork(payload), { onListen: () => this.agentsAtWorkEverywhere() }),
+      this.deps.db.listen(MEMBERSHIP_CHANGED_CHANNEL, (payload) => this.membershipChanged(payload)),
     ])
       .then((subs) => {
         this.unlisten = async () => {
@@ -355,6 +390,15 @@ export class ProjectEventStreams {
         stream.knowledgeChanged = true
         void this.read(stream)
       }
+    }
+  }
+
+  /** The next read finds out what it means for the project. */
+  private membershipChanged(payload: string): void {
+    const of = parseMembershipChange(payload)
+    if (!of) return
+    for (const set of this.byProject.values()) {
+      for (const stream of set) if (stream.orgId === of.orgId && (of.userId === null || stream.userId === of.userId)) void this.read(stream)
     }
   }
 
@@ -403,11 +447,8 @@ export class ProjectEventStreams {
     const out = await this.deps.db.withOrg(
       stream.orgId,
       async (tx) => {
-        // the route's own check (`document.read`, which on a project of people is everyone who can view it), so the
-        // organisation's knowledge project of KB-3 streams to everyone who reads its notes
-        const project = await findLiveDocumentProject(tx, stream.projectId)
-        const access = project ? await allowedSpecsActions(tx, { userId: stream.userId }, project) : null
-        if (!access?.allowed.includes('document.read')) return null
+        const access = await accessTo(tx, stream.projectId, stream.userId)
+        if (!access) return null
         const rows = await tx.named('specs.events.read')<ActivityEventRow>`
           select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at
           from spec_activity a
@@ -430,7 +471,7 @@ export class ProjectEventStreams {
               and (d.spec_id is null or (d.kind = 'contract' and s.deleted_at is null))`
           if (gone) deletes.add(r.id)
         }
-        return { rows, readable, deletes, wholeProject: !access.areas && !access.guest, part: stream.areas ? await partOf(tx, stream.projectId, stream.userId) : '' }
+        return { rows, readable, deletes, ...access, part: stream.areas ? await partOf(tx, stream.projectId, stream.userId) : '' }
       },
       { userId: stream.userId, areas: stream.areas, name: 'specs.events.read' },
     )
@@ -452,9 +493,15 @@ export class ProjectEventStreams {
       // SGN-7: somebody with a part of the project is not told that something changed outside of it
       if (out.part === '') stream.send(sseMessage(knowledgeChangedEvent(stream.projectId, stream.last, new Date()), stream.last.toString()))
     }
+    const tellOwnAccess = (verb: Parameters<typeof ownAccessEvent>[2]) => stream.send(sseMessage(ownAccessEvent(stream.userId, stream.last, verb, new Date()), stream.last.toString()))
     if (stream.part !== out.part) {
       stream.part = out.part
-      stream.send(sseMessage({ id: stream.last.toString(), type: 'member.changed', verb: 'specs.area_member.changed', objectType: 'member', objectId: stream.userId, at: new Date().toISOString() }))
+      tellOwnAccess('specs.area_member.changed')
+    }
+    if (stream.allowed !== out.allowed) {
+      stream.allowed = out.allowed
+      // a role that was given in the project has said so itself
+      if (!out.rows.some((r) => r.objectType === 'user' && r.objectId === stream.userId)) tellOwnAccess('specs.member.access_changed')
     }
     if (agentsAtWork && out.wholeProject) stream.send(AGENTS_AT_WORK_MESSAGE)
     return out.rows.length === BATCH

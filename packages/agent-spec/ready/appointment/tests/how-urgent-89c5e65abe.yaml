@@ -1,0 +1,13 @@
+id: how-urgent-89c5e65abe
+title: "how-urgent: wants appointment, emergency true, soon true"
+description: The row "emergency" decides.
+rule: how-urgent
+made_from:
+  entry: rule:how-urgent
+  digest: sha256:c144d230d2bddc73b0fb66b2c9219b11e6e33577effc9f0ef81d9d8175a1c4b1
+  test: sha256:6eaabf68b32a4e1c2dfe3f6cc8fa6e39d2604919c682b8499ecaa3bfb4e86e95
+at: 2026-01-15T12:00:00Z
+input: { wants: appointment, emergency: true, soon: true }
+expect:
+  state: done
+  output: ["${output.way} == 'call-now'", "${output.days} == 0"]

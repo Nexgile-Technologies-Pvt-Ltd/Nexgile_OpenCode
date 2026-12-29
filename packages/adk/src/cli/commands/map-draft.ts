@@ -31,7 +31,7 @@ function chosen<T>(list: readonly T[], patterns: readonly string[], placeIn: (it
   return list.filter((item) => found.has(item))
 }
 
-function fromOpenApi(file: string, { options }: Call, around: Surroundings): Source {
+function fromOpenApi(file: string, { options, switches }: Call, around: Surroundings): Source {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(file)) throw wrongUse('Nothing is loaded from the network here. Save the description as a file, and give its path.')
   const path = resolve(around.cwd, file)
   const name = nameOf(options.name ?? nameOfFile(file))
@@ -47,14 +47,15 @@ function fromOpenApi(file: string, { options }: Call, around: Surroundings): Sou
       }
       const text = textOfFile(bytes)
       if (text === null) throw new CommandError(EXIT.problem, 'wrong_source', `${shown(path, around.cwd)}: This is no text. Give the file that describes the service, as JSON or YAML.`)
-      const list = operationsIn(text)
+      const files = switches.has('files')
+      const list = operationsIn(text, { files })
       if (!list.ok) throw new CommandError(EXIT.problem, 'wrong_source', `${shown(path, around.cwd)}: ${list.message}`)
       if (choose.length === 0) return listed('operation', list.operations.map(({ place, title, becomes, deprecated }) => ({ place, says: `${deprecated ? 'goes away' : (becomes ?? 'not used')}, ${title}` })))
       const { connection } = options
       if (connection === undefined) throw wrongUse('Say through which connection the service is called: --connection <name>, as in connections.yaml.')
       const problem = idProblem(connection)
       if (problem) throw wrongUse(`--connection: ${problem}`)
-      const drafts = await draftFromOpenApi({ text, ref: name, connection, readAt, choose: chosen(list.operations, choose, ({ place }) => place).map(({ place }) => place), ...said })
+      const drafts = await draftFromOpenApi({ text, ref: name, connection, readAt, choose: chosen(list.operations, choose, ({ place }) => place).map(({ place }) => place), files, ...said })
       if (!drafts.ok) throw new CommandError(EXIT.problem, 'wrong_source', drafts.message)
       const { map, report } = await mergeDrafts(disk.map, drafts.finds, BY, readAt)
       return {
@@ -133,6 +134,7 @@ export const mapDraft: Command = {
     name: { value: '<name>', says: 'What the drafts call this source. Without it, the name of the file or of the database.' },
     owner: { value: '<owner>', says: 'Who is responsible for the drafts, such as role:finance-head. It is remembered for this source.' },
     'from-day': { value: '<day>', says: 'From which day they hold, such as 2027-01-01. It is remembered too.' },
+    files: { says: 'For a service: also draft calls that take or give files. Without it they are left out, each with its reason.' },
     'example-values': { says: 'For a database: also read different values of columns that look like a list of choices.' },
     ...MODEL_OPTIONS,
     'keep-mine': { says: 'Turn down what the source says differently from you. It comes back only when the source changes.' },

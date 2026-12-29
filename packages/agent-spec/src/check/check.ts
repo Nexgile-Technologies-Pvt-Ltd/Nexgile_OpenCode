@@ -22,14 +22,18 @@ import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
 import { documentProblems, fileProblems, readingOf, repairOf } from './reading.ts'
 import { checkPeople } from './people.ts'
+import { checkPlans } from './plans.ts'
 import { checkExamples, checkQuestions } from './questions.ts'
 import { checkRecorded } from './recorded.ts'
 import { checkRights } from './rights.ts'
 import { checkScores } from './scores.ts'
 import { checkScripts } from './scripts.ts'
 import { checkCalculations } from './calculate.ts'
+import { checkAlwaysRead } from './always-read.ts'
+import { checkAlike } from './alike.ts'
 import { checkAnswerSources } from './answer-sources.ts'
 import { WrittenFiles } from './written-files.ts'
+import { checkLookBack } from './look-back.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
 import { checkMemory } from './memory.ts'
@@ -150,11 +154,14 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkDocuments(known, add)
   checkWeb(known, add)
   checkRecorded(known, add)
+  checkLookBack(known, add)
   between()
   checkScripts(known, add)
   checkCalculations(known, add)
   checkAnswerSources(known, add)
+  checkAlwaysRead(known, add)
   checkScores(known, add)
+  checkPlans(known, add)
   between()
   writtenFiles.check()
   between()
@@ -163,6 +170,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   between()
   checkPeople(known, add)
   checkJudges(known, add)
+  checkAlike(known, add)
   checkTitles(known, add)
   checkSecrets(files, known, add, memory)
   checkSigns(files, add, memory)

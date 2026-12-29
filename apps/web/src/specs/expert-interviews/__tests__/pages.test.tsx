@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ExpertInterview, ExpertStatement, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { en, ORG_ID, project, render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import { DraftQuestions } from '../DraftQuestions'
 import { QuestionCard, StatementCard, type QuestionCardProps } from '../ExpertCards'
 import { InterviewState, SentQuestions, type InterviewActions } from '../InterviewPage'
@@ -136,7 +137,7 @@ describe('for who asks', () => {
     expect(render(<DraftQuestions questions={full} busy={false} checked={false} onChange={nothing} />)).not.toContain('data-draft-add')
   })
   test('where it stands', () => {
-    const state = (over: Partial<ExpertInterview>) => textOf(render(<InterviewState interview={interview(over)} />))
+    const state = (over: Partial<ExpertInterview>) => textOf(render(<InterviewState projectId="p" interview={interview(over)} />))
     expect(state({ state: 'preparing', sentAt: null })).toBe(`${w('states.preparing')} ${w('page.preparing')}`)
     expect(state({ state: 'draft', sentAt: null, gaps: { found: 9, answered: 4 } })).toBe(`Not sent yet ${w('page.draft', { name: 'Mia Member' })} The agent looked at 9 gaps in what is known; files answer 4 of them.`)
     expect(state({ state: 'failed', sentAt: null, error: 'agent_not_ready' })).toBe(`${w('states.failed')} ${w('errors.agentNotReady')}`)
@@ -181,5 +182,17 @@ describe('for who asks', () => {
   })
   test('a further question says what it is about, and one that waits that it waits', () => {
     expect(textOf(sent({ questions: [{ ...question(2, { kind: 'further', follows: id(101) }), passedTo: null }] }))).toBe('Asked about the answer above Question number 2? No answer yet')
+  })
+})
+
+describe('the AI provider refuses', () => {
+  const shown = (over: Partial<ExpertInterview>) => renderRefused(<InterviewState projectId={REFUSED_PROJECT} interview={interview({ updatedAt: minutesAgo(2), ...over })} />)
+  test('no questions, and answers that nobody read: an owner reads why', async () => {
+    expect(refusals(await shown({ state: 'failed', sentAt: null, error: 'turn_failed' }))).toBe(1)
+    expect(refusals(await shown({ state: 'sent', unread: 2, error: 'turn_failed' }))).toBe(1)
+    expect(refusals(await shown({ state: 'failed', sentAt: null, error: 'quota_exceeded' }))).toBe(0)
+    // the agent tries again now; and nothing is left to read
+    expect(refusals(await shown({ state: 'sent', unread: 2, error: 'turn_failed', reading: true }))).toBe(0)
+    expect(refusals(await shown({ state: 'sent', unread: 0, error: null }))).toBe(0)
   })
 })

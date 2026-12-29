@@ -31,6 +31,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { currentPath, navigateShell, onEveryMove } from '../../shell/router'
+import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { keepSheet, useSheet, withSheet } from '../components/sheet-address'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -769,6 +770,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   // HLP-3: on the new screens an empty project says what this place is for, and a filter that finds nothing what was looked for
   const isBare = isNothing && !filtered && props.whenEmpty !== undefined
   const findsNothing = isNothing && filtered && opensSheet
+  // Without groups the server does not count: then it is known once the whole list was read
+  const left = snap.total ?? (snap.sections.every((s) => s.complete) ? itemCount : null)
   const title = myWork ? t('specs.views.myWork.listTitle') : t(KIND_TITLES[kind])
   // WI-6: Export CSV on a project's table (the file is the view as it is when the button is pressed)
   const csv = kind === 'table' && project !== null && props.exportClient !== undefined
@@ -950,6 +953,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
       {isBare && props.whenEmpty}
+      <FoundSaid isFiltered={filtered} words={snap.status !== 'ready' || waiting ? null : findsNothing || left === null ? '' : isNothing ? t('specs.workItems.list.noMatch') : t('specs.views.total', { count: left })} />
       {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} onClear={() => setState({ ...state, filters: {} })} />}
       {isNothing && !isBare && !findsNothing && (
         <p className="flex flex-col items-center gap-3 rounded-lg border border-border bg-sunken px-4 py-7 text-center text-label text-muted-foreground" data-work-items-empty="">

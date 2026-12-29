@@ -1,6 +1,7 @@
-/** The phases of a project (SPC-11), read once for a page: the views' filters and lanes, and the item page's Phase. */
+/** The phases of a project (SPC-11), read once for a page and again when one changes: the views' filters and lanes, and the item page's Phase. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WorkItemPhase } from '@nexgile/platform-client'
+import { changesPhases, useChoicesRound } from '../hooks/use-choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 
@@ -28,6 +29,7 @@ export function usePhases(client: SpecsClient, orgId: string, projectId: string)
     setHasFailed(false)
     setPhases([...answer.items].sort((a, b) => a.position - b.position))
   }, [client, orgId, projectId])
-  useEffect(() => void reload(), [reload])
+  const round = useChoicesRound(orgId, projectId, changesPhases)
+  useEffect(() => void reload(), [reload, round])
   return [phases, reload, isRead, hasFailed]
 }

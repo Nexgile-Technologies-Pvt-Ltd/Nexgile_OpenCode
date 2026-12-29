@@ -2,8 +2,8 @@
 import { type ChosenRounds, isLoop, type PictureLane, type PictureStep, type RunOnPicture, type Standing } from '@nexgile/agent-picture'
 import type { StepState } from '@nexgile/agent-picture/page'
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { keyNamed, type TextKey, type Texts } from '../../i18n/index.ts'
-import type { Words } from '../words.ts'
+import type { TextKey, Texts } from '../../i18n/index.ts'
+import { problemKey, type Words } from '../words.ts'
 import { type RunTime, triesOf } from './run-times.ts'
 
 type T = Texts['t']
@@ -16,7 +16,7 @@ export const nameOf = (t: T, { title, id }: Pick<PictureStep, 'title' | 'id'>): 
 
 /** The reason in the language of the reader, also when only the code is known. */
 export function whyWords(words: Words, { code, message }: { code: string; message: string }): string {
-  const known = keyNamed(`runs.problem.${code}`) ?? keyNamed(`problems.together.why.${code}`)
+  const known = problemKey(code)
   return known ? words.t(known) : message || words.t('picture.failed.code', { code })
 }
 

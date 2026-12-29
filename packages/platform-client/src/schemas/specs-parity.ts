@@ -30,7 +30,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, PageQuery, SpreadsheetQuery, Timestamp } from './common.ts'
 
 export const PARITY_LIMITS = {
   /** Parity plans of one project (422 `limit_reached`, `parity_plans_per_project`). */
@@ -427,5 +427,5 @@ export const SPECS_PARITY_ROUTES = {
   'specs.parity.second': defineRoute({ id: 'specs.parity.second', method: 'POST', path: `${PLAN}/second`, params: PlanParams, body: SecondParityBody, response: ParityChanged, ...session }),
   'specs.parity.proposals': defineRoute({ id: 'specs.parity.proposals', method: 'POST', path: `${PLAN}/proposals`, params: PlanParams, body: AnswerParityProposalsBody, response: ParityChanged, ...session }),
   'specs.parity.undo': defineRoute({ id: 'specs.parity.undo', method: 'POST', path: `${PLAN}/undo`, params: PlanParams, body: UndoParityBody, response: ParityChanged, ...session }),
-  'specs.parity.export': defineRoute({ id: 'specs.parity.export', method: 'GET', path: `${PLAN}/export.csv`, params: PlanParams, response: { kind: 'stream', contentTypes: ['text/csv'] }, ...session }),
+  'specs.parity.export': defineRoute({ id: 'specs.parity.export', method: 'GET', path: `${PLAN}/export.csv`, params: PlanParams, query: SpreadsheetQuery, response: { kind: 'stream', contentTypes: ['text/csv'] }, ...session }),
 } as const

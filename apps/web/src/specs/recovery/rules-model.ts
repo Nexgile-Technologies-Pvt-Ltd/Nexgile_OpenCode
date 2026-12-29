@@ -30,6 +30,7 @@ const REASON_KEYS = {
   created_meanwhile: 'specs.recovery.rules.reason.createdMeanwhile',
   not_placed: 'specs.recovery.rules.reason.notPlaced',
   changed_meanwhile: 'specs.recovery.rules.reason.changedMeanwhile',
+  code_is_wrong: 'specs.recovery.rules.reason.codeIsWrong',
   no_evidence: 'specs.recovery.rules.reason.noEvidence',
   no_access: 'specs.recovery.rules.reason.noAccess',
   hidden: 'specs.recovery.rules.reason.hidden',

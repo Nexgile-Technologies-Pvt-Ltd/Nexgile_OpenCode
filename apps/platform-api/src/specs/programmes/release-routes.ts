@@ -102,7 +102,7 @@ export function programmeReleaseHandlers(deps: AppDeps): Handlers<R> {
       ...READ,
       authz: { ...READ.authz, transaction: 'authz-only' },
       rateLimit: EXPORTS,
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const { programme, out } = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
@@ -113,7 +113,7 @@ export function programmeReleaseHandlers(deps: AppDeps): Handlers<R> {
         )
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: releaseCsv(out), contentType: 'text/csv; charset=utf-8', fileName: releaseFileName(programme.key, out.release.name) }
+        return { body: releaseCsv(out, undefined, query.separator), contentType: 'text/csv; charset=utf-8', fileName: releaseFileName(programme.key, out.release.name) }
       },
     },
     'specs.programmeReleases.ofProject': {

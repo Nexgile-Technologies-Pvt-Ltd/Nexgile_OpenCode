@@ -1,0 +1,10 @@
+id: in-german
+title: A letter for somebody who reads German
+workflow: explain
+input:
+  letterId: p-1008
+  language: de
+  letter: Hypothyreose. L-Thyroxin 50 µg täglich nüchtern, 30 Minuten vor dem Frühstück. TSH-Kontrolle in 6 Wochen.
+answers:
+  - { step: ask-doctor, by: "role:doctor", value: { decision: "yes" }, after: 5h }
+expect: { result: sent, output: ["contains(${output.text}, '50 µg')", "contains(${output.text}, '30 Minuten')"] }

@@ -24,7 +24,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, SpreadsheetQuery, Timestamp } from './common.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from './specs.ts'
 import { FEATURE_TREE_MAX_DEPTH, SPEC_FEATURE_LIMITS } from './specs-features.ts'
 import { PARITY_STATES } from './specs-parity.ts'
@@ -217,7 +217,7 @@ export const SPECS_PLACE_ROUTES = {
     method: 'GET',
     path: `${LIST}/export.csv`,
     params: ProjectParams,
-    query: z.strictObject({ names: z.enum(['true', 'false']).default('false') }),
+    query: SpreadsheetQuery.extend({ names: z.enum(['true', 'false']).default('false') }),
     response: { kind: 'stream', contentTypes: ['text/csv'] },
     ...session,
   }),

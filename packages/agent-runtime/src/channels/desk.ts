@@ -542,8 +542,9 @@ export class ChannelDesk {
     }
     if (await store.inArea(areaId, (tx) => this.links.hasGuessed(tx, person.id), 'channels.guessed')) return void (await store.inArea(areaId, (tx) => endChannelEvent(tx, row.id, { result: 'has_guessed', channelPersonId: person.id, at: clock.now() }), 'channels.end'))
     const now = clock.now()
-    const isTold = person.toldAt !== null && now.getTime() - person.toldAt.getTime() < TELL_LINK_AGAIN_MS && (!event.place.isPrivate || (await store.inArea(areaId, (tx) => this.links.isOffered(tx, person.id), 'channels.offered')))
-    const privately = isTold ? null : await this.privatePlace(areaId, at)
+    const offered = event.place.isPrivate ? await store.inArea(areaId, (tx) => this.links.offered(tx, person.id), 'channels.offered') : null
+    const isTold = person.toldAt !== null && now.getTime() - person.toldAt.getTime() < TELL_LINK_AGAIN_MS && offered !== 'nothing'
+    const privately = isTold || offered === 'number' ? null : await this.privatePlace(areaId, at)
     await this.write(areaId, async (tx) => {
       // they have shown it at this moment
       if ((await getChannelPerson(tx, person.id, { hold: true }))!.personId !== null) return delayChannelEvent(tx, row.id, now)
@@ -552,6 +553,8 @@ export class ChannelDesk {
       if (isTold) return
       await noteTold(tx, person.id, now)
       const name = person.name
+      // another link would take the number away that they look at
+      if (offered === 'number') return this.put(tx, areaId, at, [this.words(at, 'write_number')], 'who')
       if (privately === null) return this.put(tx, areaId, at, [this.words(at, 'write_privately', { name }, true)], 'who')
       const { token } = await this.links.offer(tx, person.id)
       const offer: Message = { text: say(event.language, 'sign_in'), asksWho: true, buttons: [{ label: say(event.language, 'sign_in_button'), link: linkAddress(address, areaId, token) }] }

@@ -1,0 +1,19 @@
+id: what-is-needed-c5521d5e61
+title: "what-is-needed: kind parking, on the first day"
+description: The row "parking" decides. This is the first day on which the rule holds.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:fba3720c8dda562418c44f1ff0c2df9dbb49ef77002c3f7455c159fd111ba6dc
+  test: sha256:fbbe24769717069ee9355639132a024d475759309cb838e0930e2ced991670f8
+at: 2026-01-01T12:00:00Z
+input: { kind: parking }
+expect:
+  state: done
+  output:
+    - ${output.name} == 'Parking permit'
+    - ${output.first} == 'home'
+    - ${output.first_words} == 'a paper that shows where you live'
+    - ${output.second} == 'car'
+    - ${output.second_words} == 'the papers of the car'
+    - ${output.months} == 0

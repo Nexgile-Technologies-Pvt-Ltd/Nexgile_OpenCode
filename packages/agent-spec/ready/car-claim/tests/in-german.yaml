@@ -1,0 +1,11 @@
+id: in-german
+title: A bill in German
+workflow: check-bill
+input:
+  claimId: c-109
+  contract: part
+  cause: glass
+  own_share: "150.00"
+  damage: Auf der Autobahn ist mir ein Stein in die Scheibe geflogen. Sie hat einen Riss.
+  bill: "Autoglas Nordtor, Rechnung 512. Frontscheibe, 1 Stück: 1.045,00. Einbau, 2,5 Stunden zu 124,00: 310,00. Kleinteile: 18,50. Summe netto: 1.373,50 Euro."
+expect: { result: pay, output: ["decimal(${output.pays}) == 1223.50"] }

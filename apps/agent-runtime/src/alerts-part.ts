@@ -7,7 +7,7 @@ import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { ConnectionRepairs } from '@nexgile/agent-runtime/connectors/area'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
-import type { Network } from '@nexgile/agent-runtime/http'
+import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { hostsInside } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -35,7 +35,7 @@ export interface AlertsBase {
   stops: Pick<Stops, 'covering'>
   repairs: Pick<ConnectionRepairs, 'look'>
   mailer: Inbox['mailer']
-  network: Pick<Network, 'fetch'>
+  network: Pick<OpenNetwork, 'fetch' | 'isOverProxy'>
   /** The tests of a package, and a run that is played back: nobody is told of what is made up. */
   isMadeUp: boolean
   clock: Clock
@@ -52,7 +52,7 @@ export function createAlerts({ settings, areaSettings, store, budgets, stops, re
     budgetsOf: async (area) => (await budgets.list(area))?.budgets ?? [],
     isStopped: async (areaId) => (await stops.covering({ areaId })) !== null,
     testConnection: (area, connection, signal) => repairs.look(area, connection, signal),
-    sending: { fetch: network.fetch, inside: { insideHosts: hostsInside(settings) } },
+    sending: { fetch: network.fetch, inside: { insideHosts: hostsInside(settings), isOverProxy: network.isOverProxy } },
   })
 
   const stopped = new AbortController()

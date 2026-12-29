@@ -402,6 +402,22 @@ describe('deciding a chat\'s changes across documents', () => {
     expect(nothing.documents).toEqual([{ documentId: spec.docs.requirements!.id, outcome: 'decided', code: null, decided: [], skipped: [] }])
   })
 
+  test('what the agent suggests while the person is asked waits on: nobody has read it', async () => {
+    const spec = await newSpec({ requirements: 'One here. Two here.', design: 'Three here.' })
+    const chatId = await newChat(P.editor)
+    const agent = chatAgent(chatId, P.editor)
+    const read = await suggest(agent, spec.docs.requirements!, 'One here.', 'One there.')
+    const until = new Date(w.clock.now).toISOString()
+    w.clock.now += 1000
+    const later = await suggest(agent, spec.docs.requirements!, 'Two here.', 'Two there.')
+    const elsewhere = await suggest(agent, spec.docs.design!, 'Three here.', 'Three there.')
+    const res = await decide(P.editor, chatId, { decision: 'accept', documentIds: [spec.docs.requirements!.id, spec.docs.design!.id], until })
+    expect(DecideAgentChatChangesResult.parse(res.body).documents.map((d) => [d.outcome, d.decided])).toEqual([['decided', [read.id]], ['decided', []]])
+    expect([await statusOf(read.id), await statusOf(later.id), await statusOf(elsewhere.id)]).toEqual(['accepted', 'pending', 'pending'])
+    expect(await markdownOf(spec.docs.requirements!.id)).toContain('One there. Two here.')
+    expect((await decide(P.editor, chatId, { decision: 'accept', until: 'now' })).status).toBe(400)
+  })
+
   test('a Commenter running Accept all is refused for each document and nothing changes; a Viewer the same', async () => {
     const spec = await newSpec({ requirements: 'Commenter text.', design: 'More commenter text.' })
     for (const who of [P.commenter, P.viewer]) {

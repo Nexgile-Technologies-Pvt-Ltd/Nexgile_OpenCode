@@ -353,6 +353,11 @@ export const StudioLinkRelease = z.object({
   file: z.object({ digest: Digest, bytes: z.int().min(1) }),
   /** `taken_back`: nothing new starts with it. */
   state: z.enum(STUDIO_LINK_RELEASE_STATES),
+  /**
+   * Only when these files were signed again, with the report of newer tests: the time in the signed statement of the file. A Runtime that has the release
+   * with an earlier signature can take this file in its place.
+   */
+  signedAt: Moment.optional(),
 })
 export type StudioLinkRelease = z.infer<typeof StudioLinkRelease>
 /** The whole list, as it is now. It says what exists, and no more: an operator installs and activates. */

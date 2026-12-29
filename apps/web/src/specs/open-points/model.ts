@@ -23,6 +23,7 @@ import {
 import { codeOf, detailNumber, detailsOf, reasonOf } from '../../shell/errors'
 import { checkTarget, emptyValues, targetOf, type AddFaults, type AddValues, type TargetKind } from '../sources/add-source'
 import { commentName, SOURCE_PROBLEM_KEYS, ticketName } from '../sources/model'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -353,6 +354,7 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   bug_open: 'specs.openPoints.errors.bugOpen',
   code_unchanged: 'specs.openPoints.errors.codeUnchanged',
   overlap: 'specs.openPoints.errors.overlap',
+  alike_changed: 'specs.openPoints.errors.alikeChanged',
 }
 
 /** What is said of each switch that is off; without one, open points are. */
@@ -378,7 +380,7 @@ export function pointProblem(error: unknown): PointProblem {
     return { key: decided ? 'specs.openPoints.errors.decided' : 'specs.openPoints.errors.changed', ...(current.success ? { current: current.data } : {}) }
   }
   if (code === 'conflict') return { key: CONFLICT_KEYS[reasonOf(error) ?? ''] ?? 'specs.openPoints.errors.changed', stale: true }
-  if (code === 'limit_reached') return { key: LIMIT_KEYS[String(details.limit)] ?? 'specs.project.errors.limitReached', values: { max: detailNumber(error, 'max') ?? 0 } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: LIMIT_KEYS[String(details.limit)] ?? 'specs.project.errors.limitReached', values: { max: detailNumber(error, 'max') ?? 0 } }
   if (code === 'feature_disabled') return { key: OFF_KEYS[String(details.flag)] ?? 'specs.openPoints.errors.off' }
   if (code === 'validation_failed') return { key: 'specs.openPoints.errors.invalid' }
   return specsProblem(error)

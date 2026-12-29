@@ -141,7 +141,7 @@ A call is a `POST` with JSON, signed as [Standard Webhooks](https://www.standard
 - `data.id` is the same in all calls about one alert. Use it as the key of the incident in your on-call service.
 - Answer with 2xx within 20 seconds. 408, 425, 429 and 5xx are tried again, other 4xx are not. The Runtime follows no redirect.
 - **Another secret** holds at once, and the one before it signs beside it for 24 hours. So there are two signatures in the header, and yours has to be one of them.
-- An address in your own network is refused, unless whoever runs the installation allows its host under `network.insideHosts` ([settings](runtime.md)).
+- An address in your own network is refused, unless whoever runs the installation allows its host under `network.insideHosts` ([which addresses these are](runtime.md#addresses-that-somebody-types)).
 
 ## Who may do what
 

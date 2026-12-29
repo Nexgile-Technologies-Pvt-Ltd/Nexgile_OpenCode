@@ -42,6 +42,8 @@ export interface PlaceFor {
 const placed = (row: VerdictRow, more: Partial<VerdictRow> = {}): VerdictRow => ({ ...row, toPlace: null, placeError: null, ...more })
 /** Its words are others by now: nothing that was read says anything of them. */
 const changedMeanwhile = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'changed_meanwhile', decidedBy: null, decidedAt: null })
+/** People decided that the code is wrong about it: its words stay. */
+const decidedOtherwise = (row: VerdictRow): VerdictRow => placed(row, { state: 'skipped', reason: 'code_is_wrong', text: row.versions[0]!.text, wordingKey: row.beforeKey })
 /** A person sees to it: the words are kept, and may be chosen again. */
 const waits = (row: VerdictRow, reason: 'not_placed' | 'created_meanwhile', error: string | null = null): VerdictRow => placed(row, { state: 'person', reason, placeError: error, decidedBy: null, decidedAt: null })
 
@@ -134,6 +136,8 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
   }
   const out: VerdictRow[] = []
   const asked: Array<{ row: VerdictRow; finding: Finding }> = []
+  /** Words that a person chose. */
+  const chosen: typeof asked = []
   const rulesAt = new Map<number, KnownRule>()
   const commits = new Map<string, string>()
   for (const row of rows) {
@@ -145,22 +149,26 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
       rulesAt.set(there.line, there.known)
       const [code, ...more] = row.code.map((c) => ({ repository: c.repository, path: c.path, from: c.from, to: c.to }))
       for (const c of row.code) if (c.commit && !commits.has(c.repository)) commits.set(c.repository, c.commit)
-      asked.push({ row, finding: { verdict: 'changed', rule: there.rule, text: row.text, why: whyOf(row), code: code ?? null, more } })
+      const finding: Finding = { verdict: 'changed', rule: there.rule, text: row.text, why: whyOf(row), code: code ?? null, more }
+      ;(row.state === 'decided' ? chosen : asked).push({ row, finding })
     }
   }
-  if (asked.length > 0) {
+  for (const [some, isChosen] of [[asked, false], [chosen, true]] as const) {
+    if (some.length === 0) continue
     const written = await writeFindings(env, {
       job: { id: seen!.jobId ?? p.runId, orgId: p.orgId, projectId: p.projectId },
       requestedBy: p.userId,
       model: undefined,
       document: { id: documentId, ...seen!.document },
       rules: rulesAt,
-      findings: asked.map((a) => a.finding),
+      findings: some.map((a) => a.finding),
       commits,
+      isChosen,
     })
-    asked.forEach(({ row }, i) => {
+    some.forEach(({ row }, i) => {
       const id = written.findings[i]?.suggestionId ?? null
-      out.push(id === null ? waits(row, 'not_placed', written.error ?? 'in_the_way') : placed(row, { suggestionId: id }))
+      if (written.findings[i]?.decided !== undefined) out.push(decidedOtherwise(row))
+      else out.push(id === null ? waits(row, 'not_placed', written.error ?? 'in_the_way') : placed(row, { suggestionId: id }))
     })
   }
   await inOrg('placed', (tx) => writeVerdicts(tx, out, new Date(env.now())))

@@ -8,8 +8,9 @@
  */
 import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
+import { keyOf } from '../files/parts.ts'
 import { openCaseKey, readCaseKey, type RuntimeKeys, unwrapCaseKey } from '../record/index.ts'
-import { getReadPage, keepPage, letGoOfPage, listReadPages, type PageFound, putPage, type Store, takePage } from '../store/index.ts'
+import { type FileRow, getReadPage, keepPage, letGoOfPage, listReadPages, type PageFound, putPage, type Store, takePage } from '../store/index.ts'
 import { type Paper, paperOf } from '../documents/whole/papers.ts'
 import type { PageOrder } from './child.ts'
 import type { PageForm } from './draw.ts'
@@ -37,6 +38,12 @@ export interface OwnerOfFile {
   areaId: string
   caseId: string
   runId: string
+}
+
+/** A file of a knowledge base belongs to no case. What is read on its pages is encrypted with the key of the file, and goes with it. */
+export interface OwnerOfBaseFile {
+  areaId: string
+  file: Pick<FileRow, 'id' | 'dataKey'>
 }
 
 /** A file with pages to read. */
@@ -67,6 +74,8 @@ export interface ReadPagesOptions {
   leaseMs?: number
 }
 
+const fileKey = (keys: RuntimeKeys, { areaId, file }: OwnerOfBaseFile): Uint8Array | null => file.dataKey && keyOf(keys, areaId, file.id, file.dataKey)
+
 export class ReadPages {
   private readonly reader: PageReader
   private readonly leaseMs: number
@@ -77,7 +86,7 @@ export class ReadPages {
   }
 
   /** These pages of a file, in their order. Those that nobody has read are read now. Rejects when `signal` ends it, and with `NoRoomToRead`. */
-  async read(owner: OwnerOfFile, file: GivenPages, pages: readonly number[], signal?: AbortSignal): Promise<PageOfFile[]> {
+  async read(owner: OwnerOfFile | OwnerOfBaseFile, file: GivenPages, pages: readonly number[], signal?: AbortSignal): Promise<PageOfFile[]> {
     const known = await this.kept(owner, file.id)
     const missing = pages.filter((page) => !known.has(page))
     // the first failure ends the others too, and all of them are over before it is told
@@ -103,16 +112,18 @@ export class ReadPages {
   }
 
   /** What was read of a file up to now, by the number of the page. */
-  async kept({ areaId, caseId }: Pick<OwnerOfFile, 'areaId' | 'caseId'>, fileId: string): Promise<Map<number, PageOfFile>> {
+  async kept(owner: Pick<OwnerOfFile, 'areaId' | 'caseId'> | OwnerOfBaseFile, fileId: string): Promise<Map<number, PageOfFile>> {
     const { store, keys } = this.options
-    const { rows, key } = await store.inArea(areaId, async (tx) => ({ rows: await listReadPages(tx, fileId), key: await readCaseKey(keys, tx, { areaId, caseId }) }), 'pages.kept')
+    const { areaId } = owner
+    const { rows, key } = await store.inArea(areaId, async (tx) => ({ rows: await listReadPages(tx, fileId), key: 'file' in owner ? fileKey(keys, owner) : await readCaseKey(keys, tx, owner) }), 'pages.kept')
     return new Map(rows.filter(({ state }) => state !== 'reading').map((row) => [row.page, openPage(areaId, row, key)]))
   }
 
   /** Reads the page, unless it is read already. False: somebody else reads it now. */
-  private async readOnce(owner: OwnerOfFile, file: GivenPages, page: number, signal: AbortSignal): Promise<boolean> {
+  private async readOnce(owner: OwnerOfFile | OwnerOfBaseFile, file: GivenPages, page: number, signal: AbortSignal): Promise<boolean> {
     const { store, clock, languagesOf } = this.options
-    const { areaId, runId } = owner
+    const { areaId } = owner
+    const runId = 'file' in owner ? null : owner.runId
     const { id: fileId, bytes } = file
     signal.throwIfAborted()
     const now = clock.now()
@@ -157,14 +168,15 @@ export class ReadPages {
     }
   }
 
-  private async put({ areaId, caseId }: OwnerOfFile, fileId: string, page: number, found: (KeptPage & { state: 'found'; isBlank: boolean; at: Date }) | Extract<PageFound, { state: 'failed' }>): Promise<void> {
+  private async put(owner: OwnerOfFile | OwnerOfBaseFile, fileId: string, page: number, found: (KeptPage & { state: 'found'; isBlank: boolean; at: Date }) | Extract<PageFound, { state: 'failed' }>): Promise<void> {
     const { store, keys } = this.options
+    const { areaId } = owner
     await store.inArea(areaId, async (tx) => {
       if (found.state === 'failed') return putPage(tx, { fileId, page }, found)
       const { at, isBlank, width, height, angle, certainty, lines } = found
       if (isBlank) return putPage(tx, { fileId, page }, { state: 'blank', at })
-      const key = await openCaseKey(keys, tx, { areaId, caseId }, unwrapCaseKey)
-      if (key === null) throw new Error('The personal data of this case was deleted, so nothing new is kept for it.')
+      const key = 'file' in owner ? fileKey(keys, owner) : await openCaseKey(keys, tx, owner, unwrapCaseKey)
+      if (key === null) throw new Error(`The ${'file' in owner ? 'file' : 'personal data of this case'} was deleted, so nothing new is kept for it.`)
       return putPage(tx, { fileId, page }, { state: 'read', at, certainty, ...countOf({ lines }), content: sealPage(key, { areaId, fileId, page }, { width, height, angle, certainty, lines }) })
     }, 'pages.put')
   }

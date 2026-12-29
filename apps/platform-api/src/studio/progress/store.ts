@@ -61,11 +61,11 @@ export interface ReleaseOfProject {
   digest: string
 }
 
-/** Of each project the open request for the real work, and the last release that nobody took back: the open one first. */
+/** Of each project the open request for the real work (one that only signs a published version again is none), and the last release that nobody took back: the open one first. */
 export function releasesOf(tx: OrgTx, projects: readonly string[]): Promise<ReleaseOfProject[]> {
   return tx.named('studio.progress.releases')<ReleaseOfProject>`
     select distinct on (r.project_id, r.state = 'published') r.project_id as "projectId", r.id, r.version, r.state, r.digest from studio_releases r
-    where r.org_id = ${tx.orgId} and r.project_id = any(${uuidList(tx, projects)}) and not r.for_tests and r.state in ('asked', 'approved', 'published')
+    where r.org_id = ${tx.orgId} and r.project_id = any(${uuidList(tx, projects)}) and not r.for_tests and (r.state = 'published' or (r.state in ('asked', 'approved') and r.again_of is null))
     order by r.project_id, r.state = 'published', r.published_at desc nulls last, r.id desc`
 }
 

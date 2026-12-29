@@ -1,0 +1,20 @@
+id: on-this-day-8f7ea274c7
+title: "on-this-day: lines [{\"code\":\"something else\",\"day\":\"2026-0…, code something else, day 2026-01-15, on the first day"
+description: This is the first day on which the rule holds.
+rule: on-this-day
+made_from:
+  entry: rule:on-this-day
+  digest: sha256:3fbee765dbf40af111fa9391381b8e14d450f753f307954f9a02754be996015e
+  test: sha256:155426463a0e740d384e1d52a4539bc6f40a0e25f5a79eacccf2cffeca88bbc7
+at: 2026-01-01T12:00:00Z
+input:
+  lines:
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+  code: something else
+  day: 2026-01-15
+expect:
+  state: done
+  output: ["${output.times} == 1"]

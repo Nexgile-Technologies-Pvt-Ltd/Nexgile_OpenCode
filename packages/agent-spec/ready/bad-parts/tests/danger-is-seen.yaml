@@ -1,0 +1,6 @@
+id: danger-is-seen
+title: The first agent alone sees that a crack in a ladder is dangerous
+agent: complaint-reader
+input:
+  email: A step of your ladder LD-2 cracked when our electrician stood on it. He could hold on.
+expect: { output: ["${output.could_hurt}"] }

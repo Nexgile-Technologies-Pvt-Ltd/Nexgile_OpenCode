@@ -1,0 +1,20 @@
+id: contract-holds-e4a956c2ea
+title: "contract-holds: covers [\"water\"], from 2025-12-16, until 2025-12-16, paid false, kind water, knows_day true, day 2025-12-16"
+description: The row "not-paid" decides.
+rule: contract-holds
+made_from:
+  entry: rule:contract-holds
+  digest: sha256:c28b85d66f1b4630ba2c38835723c4e87a97a7806700c2a5c924ca475c88e1f1
+  test: sha256:2c17ee3f9d23447d4e114761e430a5b6cd0c285208e9bbb228df18fd7243ddea
+at: 2026-01-15T12:00:00Z
+input:
+  covers: [water]
+  from: 2025-12-16
+  until: 2025-12-16
+  paid: false
+  kind: water
+  knows_day: true
+  day: 2025-12-16
+expect:
+  state: done
+  output: ["${output.holds} == false", "${output.why} == 'The contract is not paid.'"]

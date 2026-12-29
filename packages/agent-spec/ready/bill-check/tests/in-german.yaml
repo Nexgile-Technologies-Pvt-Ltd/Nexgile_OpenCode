@@ -1,0 +1,7 @@
+id: in-german
+title: A bill in German with commas in its numbers
+workflow: check
+input:
+  billId: r-1109
+  bill: "Praxis am Markt. 10.11.2026: b 05, 1x, 12,40 Euro. 10.11.2026: D07, 3x, 29,40 Euro. Summe 41,80 Euro."
+expect: { result: pay, output: ["decimal(${output.right}) == 41.80"] }

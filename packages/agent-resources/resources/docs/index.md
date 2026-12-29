@@ -56,11 +56,14 @@ their work items. These pages are for Cloud and Specs, not for the desktop app.
 | [Single sign-on for Cloud and Specs](./cloud-sso.md) | Verified domains, OpenID Connect and SAML, requiring it, the owners' way in when the provider fails |
 | [The Cloud API](./cloud-api.md) | API tokens and scopes, calls, errors, rate limits, the reference |
 | [Get help with Cloud and Specs](./cloud-help.md) | Reaching support, when we answer, the status page, what to send |
-| [Getting started with Specs](./specs-getting-started.md) | Opening Specs, a project and its people, a repository, a first spec and its requirements |
-| [Editing specs](./specs-editing.md) | Writing together, modes, suggestions, comments, versions, working offline |
-| [Approvals in Specs](./specs-approvals.md) | Phases, approving, asking for review, reopening, who may approve |
-| [Work items in Specs](./specs-work-items.md) | From tasks to items, the table, board and roadmap, pull requests, Run in cloud |
-| [The agent in Specs](./specs-agents.md) | Drafting and refining with the agent, analysis, checking against code, asking the agent, its limits |
+| [Getting started with Specs](./specs-getting-started.md) | Opening Specs, a project and its people, a repository, a first specification and its requirements |
+| [Where everything is in Specs](./specs-places.md) | Every page of the menu, every tool, every tab of the settings, with who has it and its address |
+| [Editing specs](./specs-editing.md) | Writing together, suggestions, comments, versions, printing and files, working offline |
+| [Approvals in Specs](./specs-approvals.md) | The steps of a specification, asking for an approval, approving, opening a step again, who may approve |
+| [Work items in Specs](./specs-work-items.md) | From tasks to items, board, list and roadmap, releases, pull requests, handing an item to an agent |
+| [The agent in Specs](./specs-agents.md) | Asking the agent, accepting what it wrote, skills, what runs by itself, model and cost, its limits |
+| [Knowledge, feedback and tests in Specs](./specs-knowledge.md) | Handbooks, meetings and other sources, what users say, test cases, test runs and bugs |
+| [Guests, sharing and files](./specs-sharing.md) | Showing a document or a design to somebody, guests, public pages, files to hand over |
 | [Connect a coding agent to Specs](./specs-mcp.md) | Claude Code, Cursor and other agents through MCP, signing in, what they may do |
 
 ## Reference for the agent

@@ -9,6 +9,7 @@ This page says how an administrator connects each system in which teams plan and
 - **Nobody overwrites a colleague.** When a change follows a read, it carries the version that was read. When somebody was faster, nothing is changed, and the step says so.
 - **What somebody writes stays a value.** Quotes, wildcards and words of the search language in a field are looked for as they stand there. They are never a command.
 - **The fields that your company has added** come in the field `more`, by their names. A package gets those that it names. How it names them: [fields that a company has added](ready-connections.md#fields-that-a-company-has-added). A choice that does not exist is refused before anything leaves, with the choices that do.
+- **Projects, states, labels and lists are chosen in Studio.** With a [connected Runtime](connect-studio.md#the-fields-of-the-company) the field has a button, "Choose from Jira", with what the company has there. [How it works](ready-connections.md#choosing-it-in-studio).
 - **A start leaves out what the connection did itself.** Otherwise a workflow that writes a comment would start itself. `alsoOwn: true` takes those too.
 
 ## Jira
@@ -67,7 +68,7 @@ Two things differ from the cloud. A person is the name with which they sign in, 
 - **The search** needs some seconds or minutes until it knows a new or changed issue. To read an issue that was just made, use its key. `jql` takes a question in Jira's own language. It stays one condition beside the others, so it cannot widen what they allow.
 - **Two people at once.** Jira has no way to change an issue only while nobody else has changed it. The connection reads its time of change right before it writes, and refuses when it is another one than the step has read. Between the two lie some milliseconds.
 - **Deleting an issue** deletes its parts and comments with it, and Jira has no bin for them. Give a package this action only with an approval.
-- **Starts** ask every five minutes for issues, changes, moves and comments. For events at once, an administrator of Jira opens "System", "WebHooks", enters the address that the Console shows, chooses "Issue: created, updated" and "Comment: created", and sets a secret of at least 24 characters, the same one as in `events`. An event only says that something is new: what a run gets is always read from Jira.
+- **Starts** ask every five minutes for issues, changes, moves and comments. For events at once, an administrator of Jira opens "System", "WebHooks", enters the address that the Console shows, chooses "Issue: created, updated" and "Comment: created", and sets a secret of at least 24 characters, the same one as in `events`. An event only says that something is new: what a run gets is always read from Jira. When its search does not know the change yet, the Runtime asks again 4 and 16 seconds after the event, and once more after a minute.
 - **How much it takes.** Jira counts points for each call and an hour, and allows 20 changes of one issue in two seconds. When it says that this is too much, the Runtime waits as long as Jira asks for.
 
 ### When something is refused

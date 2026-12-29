@@ -1,0 +1,16 @@
+id: how-bad-d2e8882ed5
+title: "how-bad: could_hurt false, line_stands true, bad 52, looked_at 52"
+description: The row "line-stands" decides.
+rule: how-bad
+made_from:
+  entry: rule:how-bad
+  digest: sha256:b71294e6d4356a6469e065942e20cdc9294855b8a85e4fc267e400e6fa139359
+  test: sha256:81c052d8537daeb4785028562fc60302cc0e70f99087e0702cef57de70a71417
+at: 2026-01-15T12:00:00Z
+input: { could_hurt: false, line_stands: true, bad: 52, looked_at: 52 }
+expect:
+  state: done
+  output:
+    - ${output.level} == 'danger'
+    - ${output.until} == 'within 4 hours'
+    - ${output.why} == 'The line of the customer stands still.'

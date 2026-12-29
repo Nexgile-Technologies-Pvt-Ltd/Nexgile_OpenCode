@@ -2,16 +2,16 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
-import { KNOWLEDGE_FILES_PER_REQUEST, type KnowledgeFile } from '@nexgile/platform-client'
+import type { KnowledgeFile } from '@nexgile/platform-client'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { orgKnowledgePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { AddedWithoutText, isWithoutText, LeftOutFiles } from './AddedFiles'
+import { AddedWithoutText, isWithoutText, LeftOutFiles, UnsentFiles } from './AddedFiles'
 import { stillWorking } from './model'
 import { REMOVED_ANCHOR } from './removal-model'
 import type { KnowledgeUploadProgress } from './upload'
-import type { LeftOut } from './useKnowledgeUpload'
+import type { LeftOut, Unsent } from './useKnowledgeUpload'
 
 /** So many of the added files are named; the others stand in the tree. */
 const NAMED = 5
@@ -27,6 +27,7 @@ export interface KnowledgeStripProps {
   progress: KnowledgeUploadProgress | null
   problem: SpecsProblem | null
   leftOut: LeftOut
+  unsent: Unsent | null
   /** The files of the last upload, as they are now. */
   added: readonly KnowledgeFile[]
   /** The ids of those that are a new version of a file that was there. */
@@ -46,10 +47,10 @@ export interface KnowledgeStripProps {
 /** How much of the whole pick is sent, also when it goes in groups. */
 export function percentOf({ percent, group }: KnowledgeUploadProgress): number {
   if (!group) return percent
-  return Math.floor(((group.done + (Math.min(KNOWLEDGE_FILES_PER_REQUEST, group.all - group.done) * percent) / 100) / group.all) * 100)
+  return Math.floor(((group.before + (group.here * percent) / 100) / group.all) * 100)
 }
 
-export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, updated, erased, hrefOf, onShow, onSeen, working, news, onNewsSeen }: KnowledgeStripProps) {
+export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, unsent, added, updated, erased, hrefOf, onShow, onSeen, working, news, onNewsSeen }: KnowledgeStripProps) {
   const { t } = useTranslation()
   const erasedNote = useRef<HTMLParagraphElement>(null)
   // what had the focus is gone: the message with the way to the list has it
@@ -70,6 +71,7 @@ export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, upd
       )}
       <SpecsProblemNotice problem={problem} />
       <LeftOutFiles {...leftOut} />
+      <UnsentFiles unsent={unsent} />
       {added.length > 0 && !progress && (
         <section aria-label={t('specs.knowledge.strip.label')} className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-foreground/[0.03] py-1.5 ps-3 pe-1.5 text-label-sm" data-knowledge-added={added.length}>
           <div className="flex min-w-0 flex-1 flex-col gap-1 py-1">

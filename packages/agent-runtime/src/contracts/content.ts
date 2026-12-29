@@ -172,6 +172,14 @@ export interface ContentOf {
   about?: ContentAbout
 }
 
+/**
+ * What a system says of the fields of its answer: `{ name: 'name', manager: { name: 'name' } }`. A list is as its entries. The value itself often does
+ * not show it: "April" is a name there, and "2027-04-01" a date of birth.
+ */
+export interface PersonalFields {
+  readonly [field: string]: ContentShape | PersonalFields
+}
+
 export interface ContentRequest<T extends Json = Json> extends ContentOf {
   place: ContentPlace
   /** A text, or a whole input or answer: the names of its fields are looked at too. */
@@ -199,6 +207,8 @@ export interface ContentRequest<T extends Json = Json> extends ContentOf {
   forPerson?: boolean
   /** The beginning of a text that is still being written. No other server is asked about it: that is done with the whole text. */
   isBeginning?: boolean
+  /** The fields of the value that say something about a person, by the word of the system that gave it. */
+  personal?: PersonalFields
   /** What a reader of files saw and the text does not show any more, such as words in white in a PDF. */
   marks?: ReadonlyArray<{ kind: ContentMarkKind; by: string }>
   /** What a model that looks at this value must have: the labels of the models of the agent that works with it. */

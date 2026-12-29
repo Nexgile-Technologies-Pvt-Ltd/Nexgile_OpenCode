@@ -1,0 +1,51 @@
+id: what-is-needed
+title: What does this application need?
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [parking, housing, street-party] }
+  required: [kind]
+output:
+  type: object
+  properties:
+    name: { type: string }
+    first: { type: string }
+    first_words: { type: string }
+    second: { type: string }
+    second_words: { type: string }
+    months: { type: integer }
+  required: [name, first, first_words, second, second_words, months]
+table:
+  fits: one
+  rows:
+    - id: parking
+      when: { kind: parking }
+      then:
+        name: Parking permit
+        first: home
+        first_words: a paper that shows where you live
+        second: car
+        second_words: the papers of the car
+        months: 0
+    - id: housing
+      when: { kind: housing }
+      then:
+        name: Support for housing
+        first: contract
+        first_words: the contract for the flat
+        second: income
+        second_words: proof of the income of the last three months
+        months: 3
+    - id: street-party
+      when: { kind: street-party }
+      then:
+        name: Permission for a street party
+        first: plan
+        first_words: a plan of the street
+        second: insurance
+        second_words: proof of an insurance
+        months: 0
+state: approved
+source: { kind: document, ref: documents/what-applications-need.md }
+owner: role:office-lead
+valid: { from: 2026-01-01, until: null }

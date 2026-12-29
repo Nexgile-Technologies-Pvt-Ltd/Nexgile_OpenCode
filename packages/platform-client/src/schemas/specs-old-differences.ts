@@ -13,6 +13,7 @@
  */
 import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
+import { AnsweredToo } from './specs-open-point-alike.ts'
 import { OPEN_POINT_STATES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 
 export const OLD_SPEC_DIFFERENCE_LIMITS = {
@@ -134,6 +135,8 @@ export const OldSpecDifference = z.strictObject({
   handbook: OldSpecHandbookSide.nullable(),
   /** The open point about it, with what was said there. */
   point: z.strictObject({ number: Count, status: z.enum(OPEN_POINT_STATES), verdict: z.enum(RULE_VERDICTS).nullable() }).nullable(),
+  /** Of one that is open: another open point where a person said already that this sentence of the old file is out of date; absent without one. */
+  outdated: z.strictObject({ number: Count, byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
   /** What was said here; null while nobody did, and when it was decided at the open point. */
   decision: OldSpecDecision.nullable(),
 })
@@ -175,8 +178,9 @@ export type ListOldSpecDifferencesQuery = z.input<typeof ListOldSpecDifferencesQ
 const Reason = z.string().max(L.reasonChars).refine((s) => /[\p{L}\p{N}]/u.test(s), 'must not be empty')
 const differences = z.array(Id).min(1).max(L.atOnce)
 export const DecideOldSpecDifferencesBody = z.discriminatedUnion('outcome', [
-  z.strictObject({ outcome: z.literal('code'), differences, reason: Reason }),
-  z.strictObject({ outcome: z.literal('handbook'), differences, reason: Reason }),
+  /** `points`: open points about the same sentence as the one difference that are answered with it (`specs-open-point-alike.ts`). */
+  z.strictObject({ outcome: z.literal('code'), differences, reason: Reason, points: AnsweredToo.optional() }),
+  z.strictObject({ outcome: z.literal('handbook'), differences, reason: Reason, points: AnsweredToo.optional() }),
   z.strictObject({ outcome: z.literal('expert'), differences, personId: Id }),
   /** Takes back what was said: the differences wait again. */
   z.strictObject({ outcome: z.literal('open'), differences }),

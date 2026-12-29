@@ -8,9 +8,10 @@ import { z } from 'zod'
 /**
  * The numbers that the settings of a Runtime can keep back (`studio.keepsBack`). `runs`: how many runs began and ended. `failed`: how many of them
  * failed. `cost`: what the models cost. `waiting`: the runs that wait for a person, and since when. `quality`: what judges said of the samples.
- * `budget`: what an area may spend and has spent. `agents`: what each agent did, when it worked last and whether it answers.
+ * `budget`: what an area may spend and has spent. `agents`: what each agent did, when it worked last and whether it answers. `proofs`: how many events of
+ * each kind the record holds that prove a rule of a ready set (SAF-8).
  */
-export const STUDIO_LINK_NUMBERS = ['runs', 'failed', 'cost', 'waiting', 'quality', 'budget', 'agents'] as const
+export const STUDIO_LINK_NUMBERS = ['runs', 'failed', 'cost', 'waiting', 'quality', 'budget', 'agents', 'proofs'] as const
 export type StudioLinkNumber = (typeof STUDIO_LINK_NUMBERS)[number]
 /** Those that stand in the lines of a day. */
 export const STUDIO_LINK_DAY_NUMBERS = ['runs', 'failed', 'cost', 'quality'] as const satisfies readonly StudioLinkNumber[]
@@ -36,12 +37,34 @@ export type StudioLinkWaiting = z.infer<typeof StudioLinkWaiting>
 export const StudioLinkAreaBudget = z.object({ per: z.enum(['day', 'week', 'month']), from: z.iso.date(), to: z.iso.date(), usedUsd: Usd, mostUsd: Usd })
 export type StudioLinkAreaBudget = z.infer<typeof StudioLinkAreaBudget>
 
+const Time = z.iso.datetime({ offset: true })
+/** A count of the record ends here: it is this many, or more. */
+export const STUDIO_LINK_PROOFS_MOST = 1_000_000
+/**
+ * What the record of an area holds that proves a rule of a ready set for a law (SAF-8, docs/agents/rules-for-laws.md): how many events of a kind, and when
+ * the first and the last one was. Only a Runtime tells it that holds a version of the content rules with such a set.
+ */
+export const StudioLinkProofs = z.object({
+  /** When the Runtime counted. */
+  at: Time,
+  events: z.array(z.object({ type: z.string().regex(/^[a-z][a-z_.]{0,99}$/), count: Count, first: Time, last: Time })).max(100),
+  /** Runs whose record was deleted because its time was over: what they did can be proved no more. */
+  deletedRuns: Count,
+  /** For so many days the record of a run stays. Null: for ever. */
+  keepsDays: z.int().min(1).max(100_000).nullable(),
+  /** The newest signed list over the record. Null: nothing is signed there. */
+  list: z.object({ number: Count, digest: z.string().regex(/^[0-9a-f]{64}$/), at: Time }).nullable(),
+})
+export type StudioLinkProofs = z.infer<typeof StudioLinkProofs>
+
 export const StudioLinkAreaNow = z.object({
   id: AreaId,
   /** Null: the Runtime keeps it back. */
   waiting: StudioLinkWaiting.nullable(),
   /** Null: the area has none, or the Runtime keeps it back. */
   budget: StudioLinkAreaBudget.nullable(),
+  /** Left out: no version with a ready set for a law holds there, the Runtime keeps it back, or its program is older than this. */
+  proofs: StudioLinkProofs.optional(),
 })
 export type StudioLinkAreaNow = z.infer<typeof StudioLinkAreaNow>
 /** Where people open the Console of a Runtime. It becomes a link in Studio, so it is a page of the web, and there is nothing in it but a place. */

@@ -54,6 +54,13 @@ refusals:
   resets: [{ header: x-ratelimit-requests-reset, in: milliseconds, while: { header: x-ratelimit-requests-remaining, is: "0" } }]
   details: [{ at: [errors, "*"], says: "{message}" }]
 
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  team: { title: { en: Team, de: Team }, docs: "https://linear.app/developers/graphql", right: read }
+  state: { title: { en: State, de: Status }, docs: "https://linear.app/developers/graphql", right: read, within: { team: optional } }
+  label: { title: { en: Label, de: Label }, docs: "https://linear.app/developers/graphql", right: read, within: { team: optional } }
+  project: { title: { en: Project, de: Projekt }, docs: "https://linear.app/developers/graphql", right: read, within: { team: optional } }
+
 actions:
   find-issues:
     version: "1"
@@ -67,6 +74,7 @@ actions:
     docs: https://linear.app/developers/filtering
     changes: false
     right: &look read
+    choices: { team: team, state: state, labels: label, project: project }
     input:
       type: object
       properties:
@@ -195,6 +203,7 @@ actions:
     docs: *api
     changes: false
     right: *look
+    choices: { team: team }
     input: { type: object, properties: { words: { type: string, title: "Parts of the name or of the mail address, all of them", maxLength: 200 }, team: *team } }
     output:
       type: array
@@ -228,6 +237,7 @@ actions:
     docs: *api
     changes: false
     right: *look
+    choices: { team: team }
     input: { type: object, properties: { team: &need_team { type: string, title: "Team: its key, such as ENG, or its name", minLength: 1, maxLength: 100 } }, required: [team] }
     output:
       type: object
@@ -253,6 +263,7 @@ actions:
     docs: *api
     changes: false
     right: *look
+    choices: { team: team }
     input: { type: object, properties: { words: { type: string, title: Part of the name, maxLength: 200 }, team: *team } }
     output:
       type: array
@@ -274,6 +285,7 @@ actions:
     undo: delete-issue
     repeat: look
     right: "issues:create"
+    choices: { team: team, state: state, labels: label, project: project }
     input:
       type: object
       properties:
@@ -309,6 +321,7 @@ actions:
     undo: null
     repeat: look
     right: &write write
+    choices: { labels: label, addLabels: label, removeLabels: label, project: project, team: team }
     input:
       type: object
       properties:
@@ -347,6 +360,7 @@ actions:
     undo: null
     repeat: look
     right: *write
+    choices: { to: state }
     input: { type: object, properties: { issue: *issue, to: { type: string, title: "State, such as In Progress", minLength: 1, maxLength: 100 } }, required: [issue, to] }
     output: { type: object, properties: { state: { type: string, title: State now }, stage: *stage }, required: [state] }
     bounds: { to: { of: values } }
@@ -506,6 +520,7 @@ starts:
       de: [wenn ein Fehler gemeldet wird, Issue angelegt, neue Anfrage, neues Issue in der Triage]
     docs: &hooks https://linear.app/developers/webhooks
     right: *look
+    choices: { team: team }
     input: &which
       type: object
       properties:
@@ -531,6 +546,7 @@ starts:
       de: [wenn ein Issue geändert wird, Label hinzugefügt, Issue zugewiesen, Priorität geändert, Text bearbeitet, an ein anderes Team gegeben]
     docs: *hooks
     right: *look
+    choices: { team: team }
     input: *which
     output:
       type: object
@@ -562,6 +578,7 @@ starts:
       de: [wenn ein Issue erledigt ist, Status geändert, Issue geschlossen, Issue wieder geöffnet, Arbeit hat begonnen]
     docs: *hooks
     right: *look
+    choices: { team: team, state: state }
     input:
       type: object
       properties:
@@ -586,6 +603,7 @@ starts:
       de: [neuer Kommentar, wenn jemand antwortet, Antwort im Issue]
     docs: *hooks
     right: *look
+    choices: { team: team }
     input: *which
     output: { type: object, properties: { issue: *key, title: { type: string, title: Title of the issue }, team: *inteam, <<: *comment }, required: [issue, title, team, comment, text, at, changedAt, link] }
     fields: *comment_from

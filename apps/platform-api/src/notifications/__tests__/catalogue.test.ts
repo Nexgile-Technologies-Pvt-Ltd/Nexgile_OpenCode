@@ -308,7 +308,7 @@ describe('the catalogue', () => {
   test('batched types are the quiet ones (no email by default, or digest-friendly)', () => {
     // SPC-04's suggestion notices come in bursts (a bulk decision, an agent's run), and SPC-05's replies: one digest email.
     // A release of Studio is often signed a minute after its approval (#1580), and so are content rules (SAF-1). Notes on a picture are written several at a time (FLW-8)
-    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'studio.note.named', 'studio.release.decided', 'studio.rules.decided', 'thread.finished', 'thread.turn_finished'])
+    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'studio.answer.not_right', 'studio.note.named', 'studio.release.decided', 'studio.rules.decided', 'thread.finished', 'thread.turn_finished'])
   })
 
   test('packages/platform-client’s NOTIFICATION_TYPES_PUBLIC is what scripts/notification-types.ts writes', () => {

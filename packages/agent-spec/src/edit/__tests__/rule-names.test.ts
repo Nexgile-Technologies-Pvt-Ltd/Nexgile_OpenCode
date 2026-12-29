@@ -4,7 +4,7 @@ import { good } from '../../check/__tests__/helpers.ts'
 import { readPackage, writeFile, type PackageFiles } from '../../files/index.ts'
 import { isChangedByHand, makeTests, ruleRunner } from '../../make-tests/index.ts'
 import type { PackageTest } from '../../schema/tests.ts'
-import { changeColumn, columnsIn, columnsOf, draftOf, newNames, readDraft, renameRow, sidesOf, type TableDraft } from '../../tables/index.ts'
+import { changeColumn, changeWhole, columnsIn, columnsOf, draftOf, newNames, readDraft, renameRow, sidesOf, wholeOf, type TableDraft } from '../../tables/index.ts'
 import { renameInRule, usesOfRule, type PartOfRule } from '../index.ts'
 import { difference, findings, textIn } from './helpers.ts'
 
@@ -117,6 +117,85 @@ describe('another name', () => {
     const change = await renameInRule(files, 'who-decides', newNames(rule, swapped))
     expect(change.get(WORKFLOW)!.after).toContain('with: { limit: "${steps.assess.output.reliable}", reliable: "${input.limit}" }')
     expect(change.get('tests/by-hand.yaml')!.after).toContain('decimal(${input.reliable}) < 1000')
+  })
+})
+
+describe('a rule whose rows give a list', () => {
+  const PATH = 'ontology/rules/delay-reasons.yaml'
+  const FLOW = 'workflows/late-delivery.yaml'
+  const delays = good('delays')
+  const reasons = modelOf(delays).rules['delay-reasons']!
+  const flow = textIn(delays, FLOW).replace(/^output:\n/m, `
+  - id: tell
+    title: Tell each reason
+    kind: each
+    items: \${steps.reasons.output.reasons}
+    max: 10
+    at_once: 1
+    steps:
+      - id: one
+        title: Put it into words
+        kind: data
+        results: { text: "\${item.weight}" }
+    output: { why: "\${item.reason}" }
+
+  - id: highest
+    title: The most important ones
+    kind: data
+    results:
+      count: 'len(where(\${steps.reasons.output.reasons}, "weight", "==", "high"))'
+      all: 'join(pick(sort(\${steps.reasons.output.reasons}, "weight"), "reason"), ", ")'
+      high: { each: 'where(\${steps.reasons.output.reasons}, "weight", "==", "high")', fields: { weight: '\${item.weight} == "high"' } }
+      others: { each: "\${steps.highest.output.high}", fields: { same: "\${item.weight}" } }
+output:
+`)
+  test('its fields are found in the list, in a loop over it and in the functions for lists, and get their new names there', async () => {
+    const own = (await makeTests(readPackage(delays).package.model as never)).find(({ entry }) => entry === 'rule:delay-reasons')!.tests
+    const all: PackageFiles = new Map([...delays, [FLOW, encoder.encode(flow)], ...own.map(written)])
+    const uses = (of: PackageFiles, kind: PartOfRule['kind'], name: string) => usesOfRule(of, 'delay-reasons', { kind, name }).filter(({ file }) => file === FLOW).map(({ path }) => path.join('.'))
+    expect(findings(all)).toEqual(findings(delays))
+    expect(uses(all, 'output', 'weight')).toEqual(['steps.6.steps.0.results.text', 'steps.7.results.count', 'steps.7.results.all', 'steps.7.results.high.each', 'steps.7.results.high.fields.weight'])
+    // a test of the workflow that gives the list on names it too
+    expect(usesOfRule(all, 'delay-reasons', { kind: 'output', name: 'weight' }).filter(({ file }) => file === 'tests/late-key-account.yaml').map(({ path }) => path.join('.'))).toEqual(['expect.output.4'])
+    expect(uses(all, 'output', 'reason')).toEqual(['steps.6.output.why', 'steps.7.results.all'])
+    expect(uses(all, 'whole', 'reasons')).toEqual(['steps.6.items', 'steps.7.results.count', 'steps.7.results.all', 'steps.7.results.high.each', 'output.reasons'])
+
+    const { schema } = wholeOf(reasons)!
+    const columns = columnsOf(reasons)
+    const place = columns.findIndex(({ name }) => name === 'weight')
+    const draft = changeWhole(reasons, changeColumn(columns, draftOf(reasons), place, { ...columns[place]!, name: 'importance' }), { name: 'why', schema })
+    const next = { ...reasons, ...sidesOf(reasons, draft), table: readDraft(reasons, draft).table! }
+    expect(next.table.order).toEqual({ importance: ['high', 'middle', 'low'] })
+    const file = writeFile('rules', reasons.id, next, textIn(all, PATH))
+    if (!file.ok) throw new Error(JSON.stringify(file.problems))
+    const change = await renameInRule(all, 'delay-reasons', newNames(reasons, draft))
+    const after: PackageFiles = new Map([...all, [PATH, encoder.encode(file.text)], ...[...change].map(([path, { after: text }]) => [path, encoder.encode(text!)] as const)])
+    const [was, now] = [all, after].map((of) => textIn(of, FLOW).split('\n')) as [string[], string[]]
+    expect(now).toHaveLength(was.length)
+    expect(now.filter((line, at) => line !== was[at]).map((line) => line.trim())).toEqual([
+      'items: ${steps.reasons.output.why}',
+      'results: { text: "${item.importance}" }',
+      `count: 'len(where(\${steps.reasons.output.why}, "importance", "==", "high"))'`,
+      `all: 'join(pick(sort(\${steps.reasons.output.why}, "importance"), "reason"), ", ")'`,
+      // the new field keeps its name, and so does what reads it
+      `high: { each: 'where(\${steps.reasons.output.why}, "importance", "==", "high")', fields: { weight: '\${item.importance} == "high"' } }`,
+      'reasons: ${steps.reasons.output.why}',
+    ])
+    expect(findings(after)).toEqual(findings(all))
+    const run = ruleRunner(modelOf(after) as never)
+    const tests = Object.values(modelOf(after).tests).filter((one) => one.rule === 'delay-reasons')
+    expect(tests).toHaveLength(own.length)
+    expect(tests.filter((one) => run(one).result !== 'passed').map(({ id }) => id)).toEqual([])
+  })
+
+  test('the number of rows that fit has a name of its own, and what uses it follows', async () => {
+    const signs = readPackage(delays).package.model.rules['delay-signs']!
+    const whole: PartOfRule = { kind: 'whole', name: 'signs' }
+    expect(usesOfRule(delays, 'delay-signs', whole).map(({ file, path }) => `${file} ${path.join('.')}`)).toEqual(['workflows/late-delivery.yaml output.signs'])
+    const { schema } = wholeOf(signs)!
+    const change = await renameInRule(delays, 'delay-signs', newNames(signs, changeWhole(signs, draftOf(signs), { name: 'found', schema })))
+    expect([...change.keys()]).toEqual(['workflows/late-delivery.yaml'])
+    expect(change.get('workflows/late-delivery.yaml')!.after).toContain('signs: ${steps.signs.output.found}')
   })
 })
 

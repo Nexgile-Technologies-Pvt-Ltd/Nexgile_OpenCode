@@ -27,6 +27,7 @@ import {
   type ContentRequest,
   type ContentRule,
   type ContentShape,
+  type PersonalFields,
   type CheckFinding,
   HARM_LEVELS,
   type HarmFinding,
@@ -199,6 +200,13 @@ function aroundSigns<Hit extends Hidden>(text: string, hits: readonly Hit[], isL
   })
 }
 
+/** All that stands in a field, without the spaces around it. */
+function wholeAs(kind: ContentShape, text: string): ContentHit[] {
+  const value = text.trim()
+  const start = text.indexOf(value)
+  return value === '' ? [] : [{ kind, start, end: start + value.length, value }]
+}
+
 /** The names of fields that a program gave: `customerName`, `order_id`, `KUNNR`, `Name`. A name that somebody wrote there looks otherwise. */
 const isNameOfField = (key: string): boolean => /^[\p{Ll}_$@#][\p{L}\p{N}_$.:-]*$/u.test(key) || /^[\p{Lu}\p{N}_]+$/u.test(key) || labelOf(key) !== null
 
@@ -346,21 +354,26 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     /** Those of `all` in which nothing that can hurt is looked for: the names of fields, and what the package says itself. */
     const notForHarm = new Set<number>()
     const fieldWords = new FieldWords()
-    const lookAt = function* (written: string, fields: readonly string[], isOurs: boolean, isKey = false): Generator<void, void> {
+    const lookAt = function* (written: string, fields: readonly string[], isOurs: boolean, isKey = false, is?: ContentShape): Generator<void, void> {
       const words = isKey ? '' : fieldWords.before(fields, written)
-      const id = `${isKey ? 'key' : words}\n${written}`
+      const id = `${isKey ? 'key' : words}\n${is ?? ''}\n${written}`
       let looked = kept.get(id)
       if (!looked) {
         looked = yield* look(written, words, isFromOutside, find)
         if (isKey && isNameOfField(written)) delete looked.toRead
+        // the system has said what it is, so nobody has to guess
+        if (is !== undefined && asked.has(is) && find.shapes) {
+          looked.hits = withMore(looked.text, looked.hits, aroundSigns(looked.text, wholeAs(is, looked.text)), asked)
+          delete looked.toRead
+        }
         if (written.length <= KEPT_LENGTH && kept.size < KEPT_MOST) kept.set(id, looked)
       }
       if (isOurs || (isKey && isNameOfField(written))) notForHarm.add(all.length)
       all.push(looked)
     }
-    const gather = function* (node: Json, fields: readonly string[], depth: number, isOurs = false): Generator<void, void> {
+    const gather = function* (node: Json, fields: readonly string[], depth: number, isOurs = false, says?: ContentShape | PersonalFields): Generator<void, void> {
       yield
-      if (typeof node === 'string') return void (yield* lookAt(node, fields, isOurs))
+      if (typeof node === 'string') return void (yield* lookAt(node, fields, isOurs, false, typeof says === 'string' ? says : undefined))
       if (typeof node === 'number') {
         const digits = isLooked(node)
         if (digits !== null) yield* lookAt(digits, fields, true)
@@ -368,15 +381,15 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       }
       if (node === null || typeof node !== 'object' || depth >= DEPTH_MAX) return
       if (Array.isArray(node)) {
-        for (const item of node) yield* gather(item, fields, depth + 1, isOurs)
+        for (const item of node) yield* gather(item, fields, depth + 1, isOurs, says)
         return
       }
       for (const [key, item] of Object.entries(node)) {
         yield* lookAt(key, fields, isOurs, true)
-        yield* gather(item, [...fields.slice(-1), key], depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true))
+        yield* gather(item, [...fields.slice(-1), key], depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true), typeof says === 'object' && Object.hasOwn(says, key) ? says[key] : undefined)
       }
     }
-    await inTurns(gather(value, [], 0), turns)
+    await inTurns(gather(value, [], 0, false, request.personal), turns)
     if (find.byMeaning) await addMeanings(new Set(all), asked, refuses.includes('name') ? { from: ['let_through', 'note'].includes(policy.places[place].name) ? 'nowhere' : 'here' } : null, signal)
     if (find.byHarm && !(await addHarms(new Set(all.filter((_, i) => !notForHarm.has(i))), policy.harm!, signal))) gaps.add('harm_not_checked', '')
     const harms = new Harms(policy.harm, place, allowed)

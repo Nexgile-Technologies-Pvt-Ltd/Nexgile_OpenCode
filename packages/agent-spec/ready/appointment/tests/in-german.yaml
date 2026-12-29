@@ -1,0 +1,17 @@
+id: in-german
+title: A message in German, and more than three times are free
+workflow: appointment
+input:
+  messageId: t-909
+  today: 2026-11-09
+  message: Guten Tag, ich brauche einen Termin zur Vorsorge. Ich habe erst ab nächster Woche Zeit.
+  free:
+    - { day: 2026-11-10, hour: 8, for: check-up, words: "Dienstag, 10. November, 8:00" }
+    - { day: 2026-11-18, hour: 11, for: check-up, words: "Mittwoch, 18. November, 11:00" }
+    - { day: 2026-11-18, hour: 8, for: check-up, words: "Mittwoch, 18. November, 8:00" }
+    - { day: 2026-11-16, hour: 9, for: check-up, words: "Montag, 16. November, 9:00" }
+    - { day: 2026-11-20, hour: 9, for: check-up, words: "Freitag, 20. November, 9:00" }
+expect:
+  result: offered
+  output:
+    - not is_missing(${output.times}) and ${output.times} == 'Montag, 16. November, 9:00; Mittwoch, 18. November, 8:00; Mittwoch, 18. November, 11:00'

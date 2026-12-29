@@ -128,5 +128,11 @@ describe('code that a push changed (RUL-1.2)', () => {
   test('the refusals of "still right"', () => {
     const conflict = (reason: string) => new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason }, requestId: 'r' })
     expect([sourceProblem(conflict('changed_again')).key, sourceProblem(conflict('no_lines')).key]).toEqual(['specs.sources.errors.changedAgain', 'specs.sources.errors.noLines'])
+    // QAL-2: lines that are known to say something else, and what stands in the way of writing that down
+    const known = (state: string) => sourceProblem(new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason: 'known_difference', difference: 3, state }, requestId: 'r' }))
+    expect([known('code_wrong'), known('open')]).toEqual([{ key: 'specs.sources.errors.codeIsWrong', values: { number: 3 } }, { key: 'specs.sources.errors.knownDifference', values: { number: 3 } }])
+    expect(['too_many_waiting', 'place_not_found', 'repository_not_connected'].map((r) => sourceProblem(conflict(r)).key)).toEqual(['specs.sources.errors.tooManyDifferences', 'specs.sources.errors.anchorNotFound', 'specs.sources.errors.repositoryNotConnected'])
+    const switchedOff = (flag: string) => sourceProblem(new PlatformApiError({ status: 403, code: 'feature_disabled', message: 'x', details: { flag }, requestId: 'r' })).key
+    expect([switchedOff('specs.drift_differences'), switchedOff('specs.sources')]).toEqual(['specs.sources.errors.differencesOff', 'specs.sources.errors.off'])
   })
 })

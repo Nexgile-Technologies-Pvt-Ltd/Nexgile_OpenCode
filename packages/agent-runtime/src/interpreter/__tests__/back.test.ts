@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { approvalSignal, type JsonObject } from '../../contracts/index.ts'
-import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import { flow, packageWith, workflowFile } from './made-up.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
 
@@ -449,6 +449,23 @@ describe('what the run has changed already', () => {
       Object.assign(pkg.agents['letter-reader']!, { mode: 'act', tools: ['read:get-invoice', 'action:book-refund'] })
       const answer = '{"amount":"40.00","reason":"late"}'
       const workflows = new MemoryWorkflows(pkg, { gateway: shop.gateway, models: new ScriptedModel([{ calls: [use] }, answer, { calls: [use] }, answer]) })
+      expect({ acts, run: await workflows.run('flow') }).toMatchObject({ acts, run: acts ? { result: 'failed', problem: { message: expect.stringContaining('(reader)') } } : { result: 'done' } })
+      expect(ends(workflows).includes('reader/back-1 done')).toBe(!acts)
+    }
+  })
+
+  test('one of a worker counts for the step that plans its own work, and one that only read is planned again', async () => {
+    for (const acts of [true, false]) {
+      const shop = new Shop([...(acts ? [null] : []), amount('A', '35.00')])
+      const use: { name: string; input: JsonObject } = acts ? { name: 'book-refund', input: { invoiceId: 'B', amount: '1.00' } } : { name: 'get-invoice', input: { invoiceId: 'B' } }
+      const planning = `{ id: reader, title: Reader, kind: plan, agent: letter-reader, goal: Look at it., with: { invoiceId: A, letter: "${FROM('invoice')}" }, at_once: 2, max: 4, rounds: 1, budget: { money: { amount: "1.00", currency: EUR } } }`
+      const pkg = structuredClone(flow([read('invoice', 'A'), planning, book('second', FROM('invoice'))].map(step => `- ${step}`).join('\n')))
+      Object.assign(pkg.agents['letter-reader']!, { mode: 'act', tools: ['read:get-invoice', 'action:book-refund'] })
+      const models = new ScriptedModel(async (request) => (await planReply(request, {
+        plan: () => ({ why: 'There is one thing to do.', jobs: [{ id: 'one', title: 'One', what: 'Do it.', tools: [use.name] }] }),
+        job: ({ place }) => (place === 0 ? { calls: [use] } : { result: 'It is done.' }), whole: () => ({ amount: '40.00', reason: 'late' }),
+      })) ?? { fails: 'filtered' })
+      const workflows = new MemoryWorkflows(pkg, { gateway: shop.gateway, models })
       expect({ acts, run: await workflows.run('flow') }).toMatchObject({ acts, run: acts ? { result: 'failed', problem: { message: expect.stringContaining('(reader)') } } : { result: 'done' } })
       expect(ends(workflows).includes('reader/back-1 done')).toBe(!acts)
     }

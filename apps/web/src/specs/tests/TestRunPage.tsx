@@ -31,22 +31,23 @@ import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, Bot, Bug, CircleCheck, CirclePlay, Download, Pencil, SquareTerminal, Trash2, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRunAnswer } from '@nexgile/platform-client'
+import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRunAnswer } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
-import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, onEveryMove } from '../../shell/router'
+import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
+import { useNow } from '../../shell/use-now'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
@@ -59,6 +60,8 @@ import { testsProblem, type TestsProblem } from './errors'
 import { EditTestRunDialog } from './EditTestRunDialog'
 import { ExecutionPanel, type Recorded } from './ExecutionPanel'
 import { roleThatCounts, seesLess } from '../permissions'
+import { useProjectMembers } from '../project-people'
+import { spreadsheetQuery } from '../spreadsheet'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { readAsLong, testsRights, type TestsRights } from './model'
@@ -490,6 +493,7 @@ export function TestRunView(props: TestRunViewProps) {
         after={list.items.length > 0 && <div className="ms-auto flex flex-wrap items-center gap-3">{!isInHead && tickAll}{total}</div>}
       />
       {tick && selected.size > 0 && <AssignBar count={selected.size} people={people} busy={Boolean(props.assignBusy)} onAssign={props.onAssign} />}
+      <FoundSaid isFiltered={hasExecutionFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.run.total', { count: list.total }) : t('specs.tests.run.noMatch')} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={4} label={t('specs.tests.run.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
@@ -698,7 +702,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   })
   const [dialog, setDialog] = useState<'edit' | 'end' | 'delete' | null>(null)
   const [assignBusy, setAssignBusy] = useState(false)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const read = useRef(0)
   const alive = useRef(true)
   // Run with agent (TST-4.3): the run's latest agent run, read again every few seconds while it runs
@@ -712,12 +716,10 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [stopping, setStopping] = useState(false)
   const [agentProblem, setAgentProblem] = useState<AgentRunProblem | null>(null)
   const agentReads = useRef(0)
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
+  const members = useProjectMembers(client, org.orgId, project.id)
   const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
-  const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
-  const everyone = useMemo(() => members.items.map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const people = useMemo(() => members.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members])
+  const everyone = useMemo(() => members.map((m) => ({ userId: m.userId, displayName: m.displayName })), [members])
   const bugs = useBugList({ client, orgId: org.orgId, projectId: project.id, filters: bugFilters, scope: { run: runId }, enabled: view === 'bugs' })
   useEffect(() => {
     alive.current = true
@@ -749,7 +751,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       }
       return null
     }
-  }, [client, org.orgId, project.id, runId])
+  }, [client, org.orgId, project.id, runId, setNow])
 
   const loadList = useCallback(
     async (f: ExecutionFilters, shown = 0) => {
@@ -925,7 +927,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
         setFlash({ kind: 'started' })
         refresh()
       } else {
-        const res = await client.download('specs.testRuns.export', { params: { orgId: org.orgId, runId } })
+        const res = await client.download('specs.testRuns.export', { params: { orgId: org.orgId, runId }, query: spreadsheetQuery() })
         const blob = await res.blob()
         saveBlobAs(blob, exportFileName(res.headers.get('content-disposition')))
       }

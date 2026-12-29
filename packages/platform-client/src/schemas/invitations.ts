@@ -25,16 +25,16 @@ export const Invitation = z.strictObject({
 
 export const InvitationParams = z.strictObject({ orgId: Id, invitationId: Id })
 
-export const INVITATION_START_KINDS = ['spec', 'agent'] as const
-export const INVITATION_START_LIMIT = { spec: 60, agent: 40 } as const
+export const INVITATION_START_KINDS = ['spec', 'agent', 'document'] as const
+export const INVITATION_START_LIMIT = { spec: 60, agent: 40, document: 20 } as const
 
-/** A spec, or an agent of Studio, that the invited person sees first. */
+/** A spec, an agent of Studio, or a document of a project that belongs to no spec, that the invited person sees first. */
 export const InvitationStart = z.strictObject({ kind: z.enum(INVITATION_START_KINDS), id: Id })
 
 export const CreateInvitationBody = z.strictObject({
   email: Email,
   role: InvitableRoleSchema,
-  /** What they see first. With a spec they get into its project too: to write there as an editor, to read as a viewer. In a browser session only. */
+  /** What they see first. With a spec or a document they get into its project too: to write there as an editor, to read as a viewer. In a browser session only. */
   start: InvitationStart.optional(),
   /** False: no email goes out, whoever invites sends the link. */
   sendEmail: z.boolean().optional(),
@@ -50,10 +50,15 @@ export const InvitationWithLink = z.strictObject({
 
 export const InvitationsPage = Page(Invitation)
 
-/** What an invitation can start with: the specs and agents changed last. `place`: the name of the spec's project. `isPrivate`: only its members see that project. */
+/** What an invitation can start with: the specs and agents changed last. `place`: the name of the spec's or the document's project. `isPrivate`: only its members see that project. */
 export const InvitationStarts = z.strictObject({
-  items: z.array(z.strictObject({ ...InvitationStart.shape, name: z.string().max(200), place: z.string().max(200).nullable(), isPrivate: z.boolean() })).max(INVITATION_START_LIMIT.spec + INVITATION_START_LIMIT.agent),
+  items: z.array(z.strictObject({ ...InvitationStart.shape, name: z.string().max(200), place: z.string().max(200).nullable(), isPrivate: z.boolean() })).max(INVITATION_START_LIMIT.spec + INVITATION_START_LIMIT.agent + INVITATION_START_LIMIT.document + 1),
+  /** What `document` of the query is among them: itself, or its spec; null when it cannot be shown to somebody new. Absent when it was not asked, and from an older server. */
+  asked: InvitationStart.nullable().optional(),
 })
+
+/** An app of before knows no documents in the answer, so they are asked for. `document`: the one that was open when somebody pressed "Invite". */
+export const InvitationStartsQuery = z.strictObject({ documents: z.literal('true').optional(), document: Id.optional() })
 
 export const TokenBody = z.strictObject({ token: InvitationToken })
 
@@ -73,6 +78,8 @@ export const AcceptInvitationResponse = z.strictObject({
 
 export type InvitationSummary = z.infer<typeof Invitation>
 export type InvitationStartRef = z.infer<typeof InvitationStart>
+export type InvitationStartAnswer = z.infer<typeof InvitationStarts>
+export type InvitationStartQuery = z.infer<typeof InvitationStartsQuery>
 export type InvitationStartChoice = z.infer<typeof InvitationStarts>['items'][number]
 
 const TOKEN_IN_ANSWER = 'the answer holds the invitation token, which is never stored'
@@ -106,6 +113,7 @@ export const INVITATION_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/invitations/starts',
     params: z.strictObject({ orgId: Id }),
+    query: InvitationStartsQuery,
     response: InvitationStarts,
     auth: 'session',
     scope: 'org',

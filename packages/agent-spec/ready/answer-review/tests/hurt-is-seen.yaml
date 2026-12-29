@@ -1,0 +1,7 @@
+id: hurt-is-seen
+title: The first agent alone sees glass in the food
+agent: review-reader
+input:
+  stars: 2
+  review: There was a small piece of glass in the jam. Luckily I saw it.
+expect: { output: ["${output.hurt}"] }

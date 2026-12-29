@@ -160,6 +160,7 @@ export function DifferenceView(props: DifferenceViewProps) {
       {!isWaiting && <Result {...props} t={t} me={me} doing={doing} headingRef={result} cowork={cowork?.kind === 'asked' || cowork?.kind === 'started' ? cowork.kind : null} onTakeBack={takeBack} onAgain={again} />}
       {!isWaiting && d.changes && (
         <Changes
+          projectId={project.id}
           difference={{ ...d, changes: d.changes }}
           place={{ orgSlug: org.slug, projectKey: project.key }}
           doing={doing}

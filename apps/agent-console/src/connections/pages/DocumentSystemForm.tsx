@@ -82,6 +82,7 @@ export function DocumentSystemForm({ children, ...props }: DocumentSystemFormPro
           <Steps steps={steps} />
         </details>
       )}
+      <p className="text-label text-secondary">{t('connections.tried.made_up_service')}. {t('connections.tried.made_up_service.more')}</p>
     </div>
   )
 }

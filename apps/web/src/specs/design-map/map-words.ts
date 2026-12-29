@@ -36,7 +36,8 @@ export function boxWords(t: TFunction, item: ShownItem, about: MapAbout = STATE)
   const mark = signWords(t, item.marks)
   if (item.is === 'group') return { name: t(MORE_KEYS[item.key], { count: item.count }), line: t(item.isOpen ? 'specs.designMap.more.close' : 'specs.designMap.more.open'), state: signOfGroup(t, item.hides, about), mark }
   const { box } = item
-  return { name: box.name, line: box.line, state: signOf(t, box, about), mark }
+  // a name alone says little: what it is stands under it until somebody says what it is for
+  return { name: box.name, line: box.line ?? t(KIND_KEYS[box.kind]), state: signOf(t, box, about), mark }
 }
 
 /** What a box says to somebody who hears it: first the words that stand in it, as they stand there, then what it is and its arrows. */
@@ -53,7 +54,7 @@ export function spokenWords(t: TFunction, map: ShownMap, item: ShownItem, locale
     item.is === 'box' ? lookedUp(t, item.box, about) : null,
     // the sign of the work is a link of its own beside the box; the box says that there is some
     item.is === 'box' && about.show !== 'work' && item.box.work[0] ? t('specs.designMap.says.work', { count: item.box.workCount, item: item.box.work[0].key, at: workWords(t, item.box.work[0]) }) : null,
-    item.is === 'box' ? t(KIND_KEYS[item.box.kind]) : null,
+    item.is === 'box' && item.box.line !== null ? t(KIND_KEYS[item.box.kind]) : null,
     item.is === 'box' && item.box.pieces > 0 ? t('specs.designMap.says.pieces', { count: item.box.pieces }) : null,
     ties.to.length > 0 ? t('specs.designMap.says.to', { names: named(ties.to) }) : null,
     ties.from.length > 0 ? t('specs.designMap.says.from', { names: named(ties.from) }) : null,

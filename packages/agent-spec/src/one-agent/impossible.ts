@@ -1,5 +1,5 @@
 /** Why nobody can make one agent of a workflow. */
-export const WHY_NOT = ['too_many_tools', 'too_long', 'waits', 'own_code', 'scores', 'keeps', 'budgets_differ', 'other_package'] as const
+export const WHY_NOT = ['too_many_tools', 'too_long', 'waits', 'own_code', 'scores', 'plans', 'keeps', 'budgets_differ', 'other_package'] as const
 export type WhyNot = (typeof WHY_NOT)[number]
 
 export interface NotPossible {

@@ -12,7 +12,8 @@ import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_LIMITS, type OpenPoint } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
-import { Shell, TextArea, tooLong, useSend, type DialogProps, type Outcome } from './dialogs'
+import { useAnswered } from './AlikePoints'
+import { Shell, TextArea, tooLong, useSend, type AnswerProps, type DialogProps, type Outcome } from './dialogs'
 import { dueFault, today } from './model'
 import { FIELD, OwnerOptions, type Members } from './parts'
 import { isAheadOfCode, ruleHeading, RuleWords } from './RuleOfPoint'
@@ -73,36 +74,38 @@ function ReliedFields({ relied, label, tried, busy }: { relied: ReturnType<typeo
   )
 }
 
-export function KeepRuleDialog({ point, odditiesOn = false, onClose, onSend, onDone }: DialogProps<Outcome> & { odditiesOn?: boolean }) {
+export function KeepRuleDialog({ point, odditiesOn = false, alike, start = null, onClose, onSend, onDone }: DialogProps<Outcome> & AnswerProps & { odditiesOn?: boolean }) {
   const { t } = useTranslation()
   const oddity = point.kind === 'oddity'
   const relied = useRelied(point, odditiesOn)
   const { busy, problem, send } = useSend({ onSend, onDone })
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(start?.reason ?? '')
   const [tried, setTried] = useState(false)
+  const too = useAnswered(alike, () => 'stays', busy)
   const fault = reason.trim() === '' ? t('specs.openPoints.reasonMissing') : tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null
   return (
     <Shell
       name="keep-rule"
       title={t(oddity ? 'specs.oddities.keep.title' : 'specs.openPoints.keep.title', { key: point.key })}
       intro={t(oddity ? 'specs.oddities.keep.intro' : 'specs.openPoints.keep.intro')}
-      submit={t(oddity ? 'specs.oddities.keep.submit' : 'specs.openPoints.keep.submit')}
+      submit={too.submit(t(oddity ? 'specs.oddities.keep.submit' : 'specs.openPoints.keep.submit'))}
       busy={busy}
       problem={problem}
       onClose={onClose}
       onSubmit={() => {
         setTried(true)
-        if (!fault && !relied.faults.who && !relied.faults.until) void send({ outcome: 'keep', ...ruleSent(point), reason: reason.trim(), ...relied.body })
+        if (!fault && !relied.faults.who && !relied.faults.until) void send({ outcome: 'keep', ...ruleSent(point), reason: reason.trim(), ...relied.body, ...too.also })
       }}
     >
       <TodayRule point={point} />
       <TextArea name="reason" label={t('specs.openPoints.reason')} hint={t(oddity ? 'specs.oddities.keep.reasonHint' : 'specs.openPoints.keep.reasonHint')} value={reason} fault={tried ? fault : null} busy={busy} autoFocus onChange={setReason} />
+      {too.fields}
       {odditiesOn && <ReliedFields relied={relied} label={t('specs.oddities.until.keepLabel')} tried={tried} busy={busy} />}
     </Shell>
   )
 }
 
-export function FixRuleDialog({ point, bugsOn, odditiesOn = false, onClose, onSend, onDone }: DialogProps<Outcome> & { bugsOn: boolean; odditiesOn?: boolean }) {
+export function FixRuleDialog({ point, bugsOn, odditiesOn = false, alike, start = null, onClose, onSend, onDone }: DialogProps<Outcome> & AnswerProps & { bugsOn: boolean; odditiesOn?: boolean }) {
   const { t } = useTranslation()
   const oddity = point.kind === 'oddity'
   const relied = useRelied(point, odditiesOn)
@@ -112,10 +115,11 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, onClose, onSe
   /** The rule was given its words after its lines of code were read: they can be right already, and the code is to follow. */
   const ahead = isAheadOfCode(point.rule)
   /** Null while nobody typed: the field follows the rule's words, also when they change meanwhile. */
-  const [typed, setTyped] = useState<string | null>(null)
-  const [reason, setReason] = useState('')
+  const [typed, setTyped] = useState<string | null>(start?.text || null)
+  const [reason, setReason] = useState(start?.reason ?? '')
   const [tried, setTried] = useState(false)
   const right = typed ?? now
+  const too = useAnswered(alike, () => 'right', busy, right)
   const faults = {
     right: right.trim() === '' ? t('specs.openPoints.fixRule.rightMissing') : !ahead && ruleKey(right) === ruleKey(oddity ? point.title : now) ? t(oddity ? 'specs.oddities.fix.same' : 'specs.openPoints.fixRule.same') : tooLong(right, L.decisionChars) ? t('specs.sources.add.tooLong', { max: L.decisionChars }) : null,
     reason: reason.trim() === '' ? t('specs.openPoints.reasonMissing') : tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null,
@@ -126,18 +130,19 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, onClose, onSe
       name="fix-rule"
       title={t(oddity ? 'specs.oddities.fix.title' : 'specs.openPoints.fixRule.title', { key: point.key })}
       intro={open ? t(oddity ? 'specs.oddities.fix.introBug' : ahead ? 'specs.openPoints.fixRule.introAheadBug' : 'specs.openPoints.fixRule.introBug', { bug: open.key }) : t(oddity ? (bugsOn ? 'specs.oddities.fix.intro' : 'specs.oddities.fix.introNoBugs') : bugsOn ? (ahead ? 'specs.openPoints.fixRule.introAhead' : 'specs.openPoints.fixRule.intro') : ahead ? 'specs.openPoints.fixRule.introAheadNoBugs' : 'specs.openPoints.fixRule.introNoBugs')}
-      submit={t('specs.openPoints.fixRule.submit')}
+      submit={too.submit(t('specs.openPoints.fixRule.submit'))}
       busy={busy}
       problem={problem}
       onClose={onClose}
       onSubmit={() => {
         setTried(true)
-        if (!faults.right && !faults.reason && !relied.faults.who && !relied.faults.until) void send({ outcome: 'fix', ...ruleSent(point), right: right.trim(), reason: reason.trim(), ...relied.body })
+        if (!faults.right && !faults.reason && !relied.faults.who && !relied.faults.until) void send({ outcome: 'fix', ...ruleSent(point), right: right.trim(), reason: reason.trim(), ...relied.body, ...too.also })
       }}
     >
       <TodayRule point={point} />
       <TextArea name="right" label={t('specs.openPoints.fixRule.right')} hint={t(oddity ? 'specs.oddities.fix.rightHint' : ahead ? 'specs.openPoints.fixRule.rightHintAhead' : 'specs.openPoints.fixRule.rightHint')} value={right} fault={tried ? faults.right : null} busy={busy} autoFocus onChange={setTyped} />
       <TextArea name="reason" label={t('specs.openPoints.reason')} hint={t('specs.openPoints.reasonHint')} value={reason} fault={tried ? faults.reason : null} busy={busy} onChange={setReason} />
+      {too.fields}
       {odditiesOn && <ReliedFields relied={relied} label={t('specs.oddities.until.fixLabel')} tried={tried} busy={busy} />}
     </Shell>
   )

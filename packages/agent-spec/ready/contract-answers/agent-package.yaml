@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: contract-answers
+version: "1.0.0"
+title: Answer about a contract
+description: A customer asks what their contract says. An agent answers from the contract of this customer only, and quotes the sentence that it rests on. Code looks whether the sentence really stands there. When the contract does not say it, a person answers.
+owner: role:service-lead

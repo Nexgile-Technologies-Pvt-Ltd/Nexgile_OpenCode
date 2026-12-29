@@ -317,6 +317,10 @@ export const UpdateAutomationBody = z
   .refine((b) => b.trigger === undefined || b.triggers === undefined, { message: 'sends trigger or triggers, not both', path: ['triggers'] })
 export type UpdateAutomationBody = z.input<typeof UpdateAutomationBody>
 
+/** `seen`: the `updatedAt` of the automation that the person read before they took it over; 409 `version_conflict` when it was changed since. */
+export const AcceptRunAsBody = z.strictObject({ seen: Timestamp.optional() })
+export type AcceptRunAsBody = z.input<typeof AcceptRunAsBody>
+
 /**
  * AUTO-3: the records a Test may run on, by trigger type: a document for the document triggers, a work item for the
  * work item triggers, a feedback item, a knowledge file, a push the project received, and (TST-6's Tests triggers) a
@@ -617,6 +621,7 @@ export const SPECS_AUTOMATIONS_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/automations/:automationId/run-as/accept',
     params: AutomationParams,
+    body: AcceptRunAsBody.optional(),
     response: AutomationAnswer,
     auth: 'session',
     scope: 'org',

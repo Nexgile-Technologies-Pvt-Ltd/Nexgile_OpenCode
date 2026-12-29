@@ -1,0 +1,9 @@
+id: twice-on-one-day
+title: The same code stands there twice on one day
+workflow: check
+input:
+  billId: r-1103
+  bill: "Practice Garden Street. 4 November 2026: A20 34.50. 4 November 2026: A20 34.50. Total 69.00 euros."
+answers:
+  - { step: ask-billing, by: "role:billing-team", value: { decision: part, note: Two talks on one day were not agreed. }, after: 1d }
+expect: { result: pay-in-part, output: ["contains(${output.wrong}, 'It stands there 2 times on this day, and the list allows 1')"] }

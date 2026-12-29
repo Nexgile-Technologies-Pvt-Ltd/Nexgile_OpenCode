@@ -248,6 +248,10 @@ Some agents and steps work with a program: they add up a table, draw a chart, or
 
 In an area with [the web](web.md), agents search and read pages on the sites that you allow without anything more. A page that shows something only after a click needs a browser, which runs in a sealed box as well and is off in the chart. [Turn it on](web.md#install-the-browser) beside the boxes. Until then, an agent hears that there is no browser, and reads the page by its address.
 
+## Give agents a computer of their own
+
+An agent that has to do something on a site, page after page, works on [a computer of its own](computer.md): a browser that stays open for a step, watched and stopped by people. It is off in the chart. [Turn it on](computer.md#install-it) beside the browser. Each open computer needs about 1 GB of memory on the machine of the boxes.
+
 ## Read files of old Office programs
 
 In an area with [files](files.md), agents read Word, Excel and PowerPoint files of today, PDF, pictures, emails and archives without anything more. The files of before 2007 (`.doc`, `.xls`, `.ppt`), OpenDocument and RTF are opened by LibreOffice, in a service of its own, which is off in the chart. [Turn it on](files.md#files-of-old-office-programs) when somebody sends such files. Until then, an agent hears that the file has to be saved in a new format.

@@ -1,0 +1,13 @@
+id: usual-price-0a7585c71a
+title: "usual-price: kind work, each 80.00, sum 30.00, on the first day"
+description: No row fits, so the output for all other cases is given. This is the first day on which the rule holds.
+rule: usual-price
+made_from:
+  entry: rule:usual-price
+  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
+  test: sha256:b959a053b2748b6c4b6750c738eb65754da6c6ab08166d48c34241e2708b9a25
+at: 2026-01-01T12:00:00Z
+input: { kind: work, each: "80.00", sum: "30.00" }
+expect:
+  state: done
+  output: ["${output.fits} == true", "${output.why} == 'It fits.'"]

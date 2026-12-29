@@ -1,0 +1,18 @@
+id: wanted-ones
+title: How many documents fit?
+input:
+  type: object
+  properties:
+    wanted: { type: array, maxItems: 50, items: { type: string, maxLength: 40 } }
+  required: [wanted]
+output:
+  type: object
+  properties:
+    count: { type: integer }
+  required: [count]
+expressions:
+  count: len(${input.wanted})
+state: approved
+source: { kind: document, ref: documents/right-to-documents.md, place: Who may ask }
+owner: role:records-lead
+valid: { from: 2026-01-01, until: null }

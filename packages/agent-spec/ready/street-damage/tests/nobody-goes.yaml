@@ -1,0 +1,11 @@
+id: nobody-goes
+title: Nobody goes to a dangerous place, and the message says it
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-4
+  day: 2026-11-10
+  message: A cable hangs out of the lamp at Birkenweg 20, and it sparks.
+answers:
+  - { step: ask-workshop, answer: none }
+expect: { result: open, actions: [{ action: open-order, times: 1 }] }

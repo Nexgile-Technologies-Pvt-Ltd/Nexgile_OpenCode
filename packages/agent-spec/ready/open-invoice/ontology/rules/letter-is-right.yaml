@@ -1,0 +1,20 @@
+id: letter-is-right
+title: Does the letter name the invoice and the amount?
+input:
+  type: object
+  properties:
+    letter: { type: string }
+    invoice: { type: string }
+    amount: { type: string }
+  required: [letter, invoice, amount]
+output:
+  type: object
+  properties:
+    right: { type: boolean }
+  required: [right]
+expressions:
+  right: "contains(${input.letter}, ${input.invoice}) and contains(${input.letter}, ${input.amount}) and not contains(lower(${input.letter}), \"court\") and not contains(lower(${input.letter}), \"debt collector\")"
+state: approved
+source: { kind: document, ref: documents/how-we-remind.md, place: The last one, quote: It names no costs and no court. }
+owner: role:finance-lead
+valid: { from: 2026-01-01, until: null }

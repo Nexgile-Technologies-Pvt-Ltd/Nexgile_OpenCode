@@ -27,6 +27,7 @@ What somebody writes stays in the tab until it is sent, because approving and si
 | `asked` | Somebody asked for a release of the newest version, and wrote why | a second person approves or refuses it |
 | `approved` | A second person approved exactly these files | an Owner or Admin signs it |
 | `published` | It is signed. Connected Runtimes hear of it, and everybody in the organisation can load the file | it can be taken back |
+| `replaced` | The same files were [signed again](#sign-the-same-files-again), with the report of newer tests | nothing. The later signature counts |
 | `taken_back` | Nobody should start it any more | nothing. Its number stays taken |
 | `refused`, `withdrawn` | It ended without a signature | somebody asks again |
 
@@ -153,6 +154,35 @@ Everybody hears in the app and by email, and can switch each of the two off in t
 
 The code is `apps/platform-api/src/studio/releases/notices.ts`. Each notice is written in the transaction of its step.
 
+## Sign the same files again
+
+A release is signed with the [report](test-report.md) of its tests, and a real area of a Runtime takes it only when these tests ran with the
+models that the area has. When a role gets another model there, or the report becomes too old, its [tests run again](models.md#whose-tests-have-to-run-again).
+Nothing in the package has changed, so it needs no new number and no new version. It needs a new signature, with the new report. This is behind
+the switch `studio.gaps.cnx`.
+
+1. **The tests run again** with exactly the files of the release, started in Studio or at the Runtime. The page of the release then says so at its top: when they ran, with which models, and whether they passed.
+2. **Somebody who may edit presses "Sign it again…"** and writes why (`POST …/releases/:releaseId/again` with `words` and `report`, the id of the
+   report that they saw). This is a request like every other one, and its page has everything about it: the new report too.
+3. **A second person approves it, and an Owner or Admin signs it,** as [always](#the-way-of-a-release). Until then the release stays as it is.
+4. The new signature is `published` and takes the place of the one before, which becomes `replaced`. Each of the two pages leads to the other. The one before keeps its file, so that anybody can still look at what was signed when.
+
+What is the same, and what is not:
+
+- **The number, the files and their digest stay.** The number still stands for one set of files. The need `number` of the page says that these files are released already, and leads to the release that can be signed again. Without newer tests it says that nothing is new in them: for a new release, somebody changes the files and writes a higher number.
+- **It is about the version that was released,** also when the project went on since then. A request for the next version can wait beside it. A later version stays the newest one: the time of the first signature decides about that.
+- **Whoever changed something in that version cannot approve the new signature either.** They could not approve the first one. The same holds for an exception from a rule in the new report.
+- **What was right for the release is looked at again:** the check, the tests, the owners, the connections, the second person and the key. The business map is not, when the project went on: its entries are about the newest version.
+- **It needs newer tests.** Without them the answer is `no_newer_tests`, and with a report that did not pass it is `not_ready`. A release that is only for tests is never signed again, because no area asks for its report.
+- **One of them waits at a time.** Whoever asks for the new signature of another release of the project ends the request that waits, as with every newer request.
+- **When the release is taken back** while somebody asks for a new signature, the request ends too. When a release that was signed again is taken back, that counts for all its signatures, because they are of the same files.
+
+A connected Runtime hears of the new signature by itself. An operator there reads it under **New in Studio** and presses **Install**
+([sign the same files again](releases.md#sign-the-same-files-again)): the release keeps its place as the active one and its runs, and now has
+the new report. For a Runtime that is not connected, load the file from the page of the new signature.
+
+In the table `studio_releases` the new one names the one before in `again_of`, and `signed_again_at` says when it was signed. Its `published_at` is that of the first signature (migration `0539_studio_signed_again.sql`).
+
 ## Only for tests
 
 A person alone, for example in a personal space, can release a package **for tests**. It needs a package without errors, a number and a key,
@@ -246,7 +276,7 @@ The organisation can say for how many days a report counts, because a vendor can
 | | Viewer | Editor | Admin, Owner |
 | --- | --- | --- | --- |
 | See releases and reports, how the tests are, and load a signed file | yes | yes | yes |
-| Ask for a release, withdraw a request, start and stop the tests, add a report | no | yes | yes |
+| Ask for a release or for a new signature, withdraw a request, start and stop the tests, add a report | no | yes | yes |
 | Approve, refuse, allow an exception | only a [Studio approver](../cloud/organisations-and-roles.md#studio-approvers) | the same | yes |
 | Sign, take back, release for tests, make a key, say how old a report may be | no | no | yes |
 
@@ -266,6 +296,7 @@ is the place for it, and its [export](../cloud/audit-log.md) alone is enough. In
 | Who approved it, on which tests? | `studio.release.approved`: the person and `reportId`; who added this report and what it said is in `studio.test_report.added`, and an exception in `studio.test_report.exception_given` |
 | Did nobody approve their own changes? | the person of `studio.release.approved` is none of those who wrote. `unknownWriters` above 0: they said that versions from Git that name nobody are not theirs |
 | Who signed it, with which key? | `studio.release.published`: the person, `fingerprint` of the key and `fileDigest`; who gave the key is in `studio.signing.key_set` |
+| Were the same files signed again? | `againOf` in `studio.release.asked` and `studio.release.published` names the release that was signed before |
 | Who took it back, refused it or withdrew it? | `studio.release.taken_back`, `studio.release.refused`, `studio.release.withdrawn` |
 | Who approved a rule or an action of the map? | `studio.entry.approved` with the `entry` |
 | Who tried what they may not? | `authz.denied` |

@@ -10,15 +10,15 @@ docs: { url: "https://api.sap.com/products/SAPS4HANACloud/apis/ODATA", read: 202
 tried_with: made_up_service
 settings:
   host:
-    title: { en: "Address of your SAP S/4HANA without https://, with its port when it has one. For an older system: the address of the service in front of it", de: "Adresse Ihres SAP S/4HANA ohne https://, mit Port, wenn es einen hat. Bei einem älteren System: die Adresse des Dienstes davor" }
+    title: { en: "Address of SAP S/4HANA, or of the service in front of it, without https://", de: "Adresse von SAP S/4HANA oder vom Dienst davor, ohne https://" }
     pattern: "^[a-z0-9]+([.-][a-z0-9]+)*(:[1-9][0-9]{1,4})?(/[A-Za-z0-9_-]+([./][A-Za-z0-9_-]+)*)?$"
     example: my000000-api.s4hana.ondemand.com
   client:
-    title: { en: "Client: three digits. In the public cloud it is 100", de: "Mandant: drei Ziffern. In der Public Cloud ist es 100" }
+    title: { en: "Client: three digits, 100 in the public cloud", de: "Mandant: drei Ziffern, in der Public Cloud 100" }
     pattern: "^[0-9]{3}$"
     example: "100"
   user:
-    title: { en: "Name of the user that your administrator has made for this connection (communication user)", de: "Name des Benutzers, den Ihre Administration für diese Verbindung angelegt hat (Kommunikationsbenutzer)" }
+    title: { en: "User for this connection (communication user)", de: "Benutzer für diese Verbindung (Kommunikationsbenutzer)" }
     pattern: "^[^\\s:]+$"
     example: NEXGILE_AGENTS
 addresses:

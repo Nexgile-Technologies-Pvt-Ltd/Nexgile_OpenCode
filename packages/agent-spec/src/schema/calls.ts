@@ -299,6 +299,12 @@ export const FactsReadCallSchema = z.strictObject({
   limit: z.int().min(1).max(PACKAGE_LIMITS.factsOfRead).describe('The most facts.'),
 })
 
+/** What the approved facts of a knowledge base answer to a question: a path over the links between things, which is checked before it runs. */
+export const AskFactsReadCallSchema = z.strictObject({
+  ask_facts: TemplateSchema.describe('The question, in plain words: "${input.question}". It names a thing as the documents write it, and asks for others that belong to it over one or more links: "Which orders wait because of part P-20?"'),
+  limit: z.int().min(1).max(PACKAGE_LIMITS.factsOfRead).describe('The most answers. Each comes with the facts that lead to it.'),
+})
+
 export const RecordActionCallSchema = z
   .strictObject({
     table: columnName.describe('The table of the record: "incident".'),
@@ -330,8 +336,8 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema, FilesReadCallSchema, FetchFileCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "page" or "browse" of the web, "function" and "version", "action" and "version" of a ready connection, or "files_in" or "fetch" for files.',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, SkillReadCallSchema, TableReadCallSchema, QueryReadCallSchema, QuestionReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, AskFactsReadCallSchema, PageReadCallSchema, BrowseReadCallSchema, FunctionCallSchema, AppReadCallSchema, FilesReadCallSchema, FetchFileCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "skill" and "digest" of another agent, "table" with "columns", "query", "question", "search", "facts", "ask_facts", "page" or "browse" of the web, "function" and "version", "action" and "version" of a ready connection, or "files_in" or "fetch" for files.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>

@@ -91,7 +91,7 @@ function noteOf(stage: ProjectStage, stages: ProjectStages): Words | null {
     }
     case 'designs': {
       const s = stages.designs
-      return s.state === 'counted' ? counted(s.waiting, 'specs.project.stages.designs.waiting') : null
+      return s.state === 'counted' ? (counted(s.waiting, 'specs.project.stages.designs.waiting') ?? counted(s.decided ?? 0, 'specs.project.stages.designs.decided')) : null
     }
     case 'work': {
       const s = stages.work

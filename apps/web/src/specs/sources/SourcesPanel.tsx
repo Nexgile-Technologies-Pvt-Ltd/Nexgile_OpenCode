@@ -24,7 +24,7 @@ import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from '../knowledge/validity-model'
-import { useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch } from '../../shell/router'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { UsesPanel, usesOfCode } from '../code-uses/UsesPanel'
@@ -40,10 +40,11 @@ import type { SpecsProblem } from '../specs-errors'
 import { showSuggestion } from '../suggestions/SuggestionsPanel'
 import { kindsToAdd } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
+import { DIFFERENCES_FLAG, differenceFromSource } from './difference-from-source'
 import { EvidenceFiles } from './EvidenceFiles'
 import { useFrameWaits } from './FrameView'
 import { groupSources, groupsToCheck, isSource, placeName, placeOfSource, placesAsStored, sourceProblem, stillRightOf, toCheck, type SourceGroup } from './model'
-import { SourceGroups, nameOf, type SharedSource, type SourceItemProps } from './SourceList'
+import { SourceGroups, differenceHref, nameOf, type SharedSource, type SourceItemProps } from './SourceList'
 import { coverageOf, useSourceRequired, type Coverage } from './coverage'
 import { mayConfirmSources, mayEditSources } from './rights'
 import { WithoutSource } from './WithoutSource'
@@ -124,7 +125,7 @@ export function SourcesPanelView(props: SourcesPanelViewProps) {
         <section className="flex min-w-0 flex-col gap-2" aria-labelledby="spec-sources-waiting" data-sources-waiting={waiting.length}>
           <h3 id="spec-sources-waiting" className="text-label-sm font-semibold">{t('specs.sources.panel.waiting')}</h3>
           <p className="text-label-sm text-foreground/70">{t('specs.sources.panel.waitingHint')}</p>
-          <SourceGroups groups={waiting} label={t('specs.sources.panel.waiting')} onPlace={null} onRemove={onRemove} {...item} onStillRight={null} />
+          <SourceGroups groups={waiting} label={t('specs.sources.panel.waiting')} onPlace={null} onRemove={onRemove} {...item} onStillRight={null} onNoLonger={null} />
         </section>
       )}
     </section>
@@ -157,6 +158,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const evidence = useFlag('specs.rule_evidence', orgId)
   const frames = useFlag('specs.figma_frames', orgId)
   const configTables = useFlag('specs.config_tables', orgId)
+  const differences = useFlag(DIFFERENCES_FLAG, orgId)
   const sharedOn = useFlag(SHARED_REQUIREMENTS_FLAG, orgId)
   const tickets = useTicketsCopied(client, orgId, ctx.shared === true ? null : projectId, adding !== null || replacing !== null)
   const required = useSourceRequired(orgId, ctx.shared === true || kind !== 'requirements' ? null : projectId)
@@ -266,6 +268,27 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     )
   }
 
+  /** QAL-2: the lines do something else now: their difference is where somebody says which side is right. */
+  const noLonger = (source: RequirementSource) => {
+    if (confirming) return
+    setConfirming(source.id)
+    setConfirmProblem(null)
+    setNotice(null)
+    differenceFromSource(client, orgId, documentId, source).then(
+      (number) => {
+        setConfirming(null)
+        const href = differenceHref(number, window.location.pathname)
+        if (href) navigateShell(href)
+        else void store.refresh()
+      },
+      (error: unknown) => {
+        setConfirming(null)
+        setConfirmProblem({ sourceId: source.id, problem: sourceProblem(error) })
+        void store.refresh()
+      },
+    )
+  }
+
   const setDays = async (source: RequirementSource, body: KnowledgeValidityBody): Promise<string | null> => {
     setDating(source.id)
     setNotice(null)
@@ -319,6 +342,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onRemove={mayEdit && !version ? setRemoving : null}
         onReplace={mayEdit && !version ? setReplacing : null}
         onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
+        onNoLonger={!version && !shared && differences && mayConfirmSources(ctx) ? noLonger : null}
         onAsk={!version && ownersOn && !shared && ctx.allowed.includes('document.comment') ? setAsking : null}
         onDays={!version && validityOn && mayConfirmSources(ctx) ? setDays : null}
         dating={dating}

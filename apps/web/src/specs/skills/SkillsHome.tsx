@@ -16,6 +16,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
 import type { RowAction, RowWords } from '../components/ListRow'
 import { PageBar } from '../components/PageBar'
+import { useKeptRoom } from '../components/kept-room'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { RowList } from '../components/RowList'
 import { keepSheet } from '../components/sheet-address'
@@ -134,6 +135,8 @@ export function SkillsHome({ org, project, items, numbers, onReadNumbers, shown,
   const parts = (filter: SkillFilter) => leftBy(filter) > 0 && leftBy(filter) < items.length
   const filters = SKILL_FILTERS.filter((filter) => now.only.includes(filter) || (!isOff(filter) && parts(filter)))
   const tools = useRef<HTMLDivElement>(null)
+  const head = useRef<HTMLDivElement>(null)
+  useKeptRoom(head, `skillsHead:${project.id}`, numbers.status === 'loading')
   const isNarrowed = shown.words.trim() !== '' || shown.only.length > 0
 
   const { onNew, onAddBuiltin } = deeds
@@ -191,7 +194,7 @@ export function SkillsHome({ org, project, items, numbers, onReadNumbers, shown,
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-skill-lists="" data-skills-home={numbers.status}>
-      {numbers.uses && <Head uses={numbers.uses} org={org} project={project} />}
+      <div ref={head} className="min-w-0 empty:not-data-kept-room:hidden">{numbers.uses && <Head uses={numbers.uses} org={org} project={project} />}</div>
       <div ref={tools} className="flex min-w-0 flex-wrap items-center gap-2" data-skills-tools="">
         <SearchWords words={shown.words} onWords={(words) => onShow({ words })} />
         <label className="flex items-center gap-2">

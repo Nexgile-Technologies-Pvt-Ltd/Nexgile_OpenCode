@@ -4,12 +4,12 @@ import { sourcesRuleOf } from './sources.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, harmLevels, type HarmLevel, type HarmRule, ORDER_MARKS, USUAL_CHECK_PLACES, USUAL_TOPIC_PLACES } from './words.ts'
 
 /** Which part of the rules a change is in. The words are stored nowhere, and the page has a sentence for each. */
-export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'outside', 'sources', 'sources_below', 'check', 'model', 'label'] as const
+export const RULES_PARTS = ['kind', 'mark', 'harm', 'harm_away', 'harm_says', 'harm_tell', 'own', 'topic', 'readable', 'shown', 'outside', 'sources', 'sources_below', 'check', 'model', 'label', 'set', 'set_edition', 'set_answer', 'set_lawyer'] as const
 export type RulesPart = (typeof RULES_PARTS)[number]
 
 export interface RulesChange {
   part: RulesPart
-  /** The kind of data, the mark, the subject, or the name that somebody gave a rule, a topic, a server or a model. */
+  /** The kind of data, the mark, the subject, or the name that somebody gave a rule, a topic, a server or a model. Of a ready set: its id, and with an answer the rule behind it, `gdpr/special`. */
   what?: string
   place?: ContentPlace
   level?: HarmLevel

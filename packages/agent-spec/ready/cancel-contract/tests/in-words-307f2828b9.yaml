@@ -1,0 +1,12 @@
+id: in-words-307f2828b9
+title: "in-words: day 2026-01-15"
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:ff5169973f9b1290d7a3a7f6f15de285fd758ecef3c1c0a53bc459d612f13a6a
+  test: sha256:6723195005178a5b806e023e46f4d86d508473b7a1a7ddeea37f1c883cabfdb4
+at: 2026-01-15T12:00:00Z
+input: { day: 2026-01-15 }
+expect:
+  state: done
+  output: ["${output.english} == '15 January 2026'", "${output.german} == '15. Januar 2026'"]

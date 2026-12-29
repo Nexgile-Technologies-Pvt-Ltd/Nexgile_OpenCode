@@ -1,0 +1,11 @@
+id: works-for-themselves
+title: Somebody works for themselves and sends one year of tax papers
+workflow: loan-request
+input:
+  requestId: l-303
+  kind: free
+  amount: "9000.00"
+  rate: "200.00"
+  letter: I run a small bakery and need a new oven. My tax paper for 2025 is attached.
+  papers: Tax paper 2025, income after taxes 41200.00.
+expect: { result: papers-missing, output: ["${output.missing} == 'the tax papers of the last two years'"] }

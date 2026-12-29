@@ -13,8 +13,11 @@
 import { MEASUREMENT_COLUMNS, MEASUREMENT_LIMITS as LIMITS, type MeasurementColumn, type MeasurementFault } from '@nexgile/platform-client'
 import { personalColumn } from '@nexgile/shared/personal-data'
 import { readPeriod, readUnit, readValue, type DecimalMark } from '@nexgile/spec-model/measurement-values'
+import { dayOrderOf, type DayOrder } from '@nexgile/spec-model/written-days'
 import { measurementKey, mixedRow, seriesOf, type MeasuredRow, type MeasuredSeries } from '@nexgile/spec-model/measurements'
 import { csvRows } from '@nexgile/file-readers/csv'
+import { TableFileFault } from '@nexgile/file-readers/table-file'
+import { readTableText } from '../table-text/thread.ts'
 
 export interface MeasurementFaultDetails {
   column?: string
@@ -48,6 +51,8 @@ const CHARS: Record<MeasurementColumn, number> = { name: LIMITS.nameChars, value
 /** Rows after which a column that is not known is judged, and rows read before others have a turn. */
 const ROWS_LOOKED_AT = 500
 const TURN = 5_000
+/** The markup of a workbook's sheet, unpacked: about three times what 50,000 rows need. */
+const PART_BYTES = 64 * 1024 * 1024
 
 interface Header {
   at: Map<MeasurementColumn, number>
@@ -88,14 +93,18 @@ function refuseOthers({ others }: Header): void {
 export async function readMeasurementFile(bytes: Uint8Array, opts: { decimal: DecimalMark; today: string }): Promise<MeasurementFile> {
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    throw new MeasurementFileFault('characters')
+    text = await readTableText(bytes, { columns: [['name', 'value', 'unit', 'period']], decimal: opts.decimal, rows: LIMITS.rows, partBytes: PART_BYTES })
+  } catch (err) {
+    if (!(err instanceof TableFileFault)) throw err
+    throw new MeasurementFileFault(err.fault === 'one_column' ? 'not_a_table' : err.fault)
   }
   const lines = csvRows(text)
   if (!lines) throw new MeasurementFileFault('not_a_table')
   const latest = new Date(Date.parse(`${opts.today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
   let header: Header | null = null
+  let order: DayOrder | undefined
+  // Excel writes a day as the region of the computer does, which only the whole column can tell
+  const orderOfDays = () => (order ??= dayOrderOf([...csvRows(text)!].map((cells) => cells[header!.at.get('period')!]?.trim() ?? '')))
   const rows: MeasuredRow[] = []
   const rowAt: number[] = []
   const names = new Map<string, { name: string; row: number }>()
@@ -128,7 +137,8 @@ export async function readMeasurementFile(bytes: Uint8Array, opts: { decimal: De
     if (!unit) throw new MeasurementFileFault('unit_unknown', { column: 'unit', row })
     const value = readValue(cell('value'), unit, opts.decimal)
     if (value === null) throw new MeasurementFileFault('value_not_read', { column: 'value', row })
-    const period = readPeriod(cell('period'))
+    const written = cell('period')
+    const period = readPeriod(written) ?? readPeriod(written, orderOfDays())
     if (!period) throw new MeasurementFileFault('period_not_read', { column: 'period', row })
     if (period.from > latest) throw new MeasurementFileFault('period_ahead', { column: 'period', row })
     if (!names.has(key)) {

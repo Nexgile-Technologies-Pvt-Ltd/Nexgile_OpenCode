@@ -1,0 +1,30 @@
+id: the-payment-f2f6372153
+title: "the-payment: payments [{\"id\":\"something else\",\"day\":\"somethin…, payment something else"
+description: "payments: 2 items."
+rule: the-payment
+made_from:
+  entry: rule:the-payment
+  digest: sha256:b5fb96145948e5a2acea0d0cb6bd50f4565db89ea90dd9ae59c27760541467bc
+  test: sha256:2e137cbbe183f0fbd14c0a2ac14d7518c9e71d7705817e0c28b103089b6bd971
+at: 2026-01-15T12:00:00Z
+input:
+  payments:
+    - id: something else
+      day: "something "
+      amount: "100.00"
+      shop: something else
+      how: online
+    - id: something else
+      day: "something "
+      amount: "100.00"
+      shop: something else
+      how: online
+  payment: something else
+expect:
+  state: done
+  output:
+    - ${output.found} == false
+    - ${output.amount} == 200.00
+    - ${output.day} == 'something , something '
+    - ${output.shop} == 'something else, something else'
+    - ${output.how} == 'online, online'

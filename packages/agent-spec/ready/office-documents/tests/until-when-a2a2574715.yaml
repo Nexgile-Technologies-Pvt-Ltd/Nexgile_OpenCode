@@ -1,0 +1,11 @@
+id: until-when-a2a2574715
+title: "until-when: arrived missing, months 10"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"until-when\", at \"arrived\". The field \"arrived\" is missing. arrived: missing."
+rule: until-when
+made_from:
+  entry: rule:until-when
+  digest: sha256:3406d5fe6f8282f191b710c049a9e61048808ab1a0394c2ac4d678e53e9c0f39
+  test: sha256:67574242a4d185c1ae8c6af90aedb329af6e017605296b3c34c46a65bd54da34
+at: 2026-01-15T12:00:00Z
+input: { months: 10 }
+expect: { state: failed }

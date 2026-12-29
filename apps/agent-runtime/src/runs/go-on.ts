@@ -68,7 +68,7 @@ export async function failedAt(tx: AreaTx, runs: ReadonlyArray<{ id: string; eng
   return runs.map((run) => {
     const { step, hasUnknownResult, inside, ...at } = byRun.get(run.id)!
     const code = at.code ?? run.code
-    return { step: step ?? keyOf(run.engineStep), code, isRefused: code === 'approval_refused', isUnknown: code === 'action_unknown' && hasUnknownResult, after: notDone(inside) }
+    return { step: step ?? keyOf(run.engineStep), code, isRefused: code === 'approval_refused' || code === 'plan_refused', isUnknown: code === 'action_unknown' && hasUnknownResult, after: notDone(inside) }
   })
 }
 

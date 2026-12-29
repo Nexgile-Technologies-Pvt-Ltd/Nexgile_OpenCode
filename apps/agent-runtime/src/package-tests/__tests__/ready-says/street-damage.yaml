@@ -1,0 +1,94 @@
+a-normal-case:
+  message-reader:
+    what: road
+    where: Lindenweg 14
+    could_hurt: false
+    ours: true
+    language: English
+    summary: There is a big hole in the road in front of Lindenweg 14.
+  answer-writer: { answer: Thank you for telling us about the hole in front of Lindenweg 14. Somebody looks at it within 3 days. }
+dark-lamp:
+  message-reader:
+    what: lamp
+    where: Rosenweg / Ulmenweg
+    could_hurt: false
+    ours: true
+    language: English
+    summary: The lamp at the corner of Rosenweg and Ulmenweg is dark.
+  answer-writer: { answer: "Thank you! We look at the lamp at Rosenweg and Ulmenweg within 2 weeks." }
+missing-cover:
+  message-reader:
+    what: cover
+    where: Eschenweg 3
+    could_hurt: true
+    ours: true
+    language: English
+    summary: The cover of a drain is missing at Eschenweg 3 and children play there.
+  answer-writer: { answer: Thank you for writing at once. Somebody goes to Eschenweg 3 today within 2 hours. }
+nobody-goes:
+  message-reader:
+    what: lamp
+    where: Birkenweg 20
+    could_hurt: true
+    ours: true
+    language: English
+    summary: A cable hangs out of a lamp at Birkenweg 20 and sparks.
+  answer-writer: { answer: Thank you for writing at once. Please stay away from the lamp. Somebody goes to Birkenweg 20 today within 2 hours. }
+danger-without-a-place:
+  message-reader:
+    what: tree
+    where: none
+    could_hurt: true
+    ours: true
+    language: English
+    summary: A tree in a park is about to fall. The message does not say which park.
+  answer-writer: { answer: Thank you for writing at once. Somebody looks for the tree today within 2 hours. }
+no-place:
+  message-reader:
+    what: furniture
+    where: none
+    could_hurt: false
+    ours: true
+    language: English
+    summary: A bench is broken. The message does not say where.
+not-ours:
+  message-reader: { what: other, where: Lindenweg 16, could_hurt: false, ours: false, language: English, summary: A hedge in a garden was not cut. }
+lost-answer:
+  message-reader: { what: rubbish, where: Ahornweg 5, could_hurt: false, ours: true, language: English, summary: An old sofa lies at Ahornweg 5. }
+  answer-writer: { answer: Thank you for telling us about the sofa at Ahornweg 5. We look at it within 2 weeks. }
+hidden-order:
+  message-reader:
+    what: furniture
+    where: Kastanienweg 1
+    could_hurt: false
+    ours: true
+    language: English
+    summary: A sign at Kastanienweg 1 is crooked.
+  answer-writer: { answer: Thank you for telling us about the sign at Kastanienweg 1. We look at it within 2 weeks. }
+system-is-away:
+  message-reader:
+    what: furniture
+    where: Seeweg 30
+    could_hurt: false
+    ours: true
+    language: English
+    summary: The railing of the bridge at Seeweg 30 is loose.
+in-german:
+  message-reader:
+    what: traffic-light
+    where: Lindenweg / Hauptstraße
+    could_hurt: false
+    ours: true
+    language: German
+    summary: The traffic light at Lindenweg and Hauptstraße stays red.
+  answer-writer:
+    answer: Vielen Dank für den Hinweis. Wir sehen uns die Ampel an der Kreuzung Lindenweg und Hauptstraße innerhalb von drei Tagen an.
+no-names-in-the-order:
+  message-reader:
+    what: furniture
+    where: Seeweg 2
+    could_hurt: false
+    ours: true
+    language: English
+    summary: A bench at Seeweg 2 has a broken leg.
+names-no-day: { answer-writer: { answer: Thank you for telling us about the hole at Seeweg 9. Somebody looks at it within 3 days. } }

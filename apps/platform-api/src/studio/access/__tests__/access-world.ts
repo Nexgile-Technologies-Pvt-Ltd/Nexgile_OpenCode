@@ -26,7 +26,7 @@ export interface AccessWorld {
 }
 
 export async function accessWorld(tag: string): Promise<AccessWorld> {
-  const w = await orgsWorld({ config: { trials: trialsConfig() } })
+  const w = await orgsWorld({ config: { trials: trialsConfig(), givenCheckers: ['check@nexgile.test'] } })
   const c = await twoOrgs(w, tag)
   const [A, B] = [c.orgA.id, c.orgB.id]
   const { editor, admin } = c.members.A

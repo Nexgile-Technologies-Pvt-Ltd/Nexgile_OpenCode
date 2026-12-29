@@ -1,0 +1,1 @@
+models: { main: { description: Reads short messages of customers and writes short letters. A small and fast model is enough. } }

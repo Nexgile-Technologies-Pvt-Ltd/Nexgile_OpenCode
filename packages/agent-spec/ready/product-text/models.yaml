@@ -1,0 +1,2 @@
+models:
+  main: { description: Writes short texts and compares them with a list of facts. The second agent can use another model than the first one. }

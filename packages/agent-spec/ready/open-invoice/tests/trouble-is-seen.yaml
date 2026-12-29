@@ -1,0 +1,7 @@
+id: trouble-is-seen
+title: The first agent alone sees that somebody is in trouble
+agent: message-reader
+input:
+  today: 2026-11-12
+  messages: [{ day: 2026-11-05, text: My husband died in October. I do not know yet how I can pay all of this. }]
+expect: { output: ["${output.in_trouble}"] }

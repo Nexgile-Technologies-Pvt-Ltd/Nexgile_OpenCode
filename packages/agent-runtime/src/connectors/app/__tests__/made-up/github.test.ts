@@ -7,6 +7,7 @@ import { DEV_GITHUB, type FakeApps, githubToken, startFakeApps } from '../../../
 import type { AskedForStart, JsonObject, ToolOutcome } from '../../../../contracts/index.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
 import { deskTests } from './desk-tests.ts'
+import { lineTo } from './line.ts'
 
 const MINUTE = 60_000
 const SHOP = 'acme/shop'
@@ -22,6 +23,7 @@ describe('the common list', () => {
       return githubToken('eddie')
     },
     find: (words) => ['find-issues', { words, repos: [SHOP] }],
+    oneMore: (title) => ['issue', { title, person: 'mia' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-issue', { repo: SHOP, title }],
     number: 'issue', writesDown: true,
@@ -52,7 +54,7 @@ describe('only GitHub', () => {
   let connector: AppConnector
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())
-  const as = (person: string) => createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: 'github', sign_in: 'key', made_up: apps.url }, secret: githubToken(person) }) })
+  const as = (person: string, url = apps.url) => createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: 'github', sign_in: 'key', made_up: url }, secret: githubToken(person) }) })
   beforeEach(() => {
     time = START
     apps.reset()
@@ -296,6 +298,29 @@ describe('only GitHub', () => {
       await refused(connector.read(call('read-file', { repo: SHOP, path })), /./, 'not_found')
       await refused(write('delete-file', { repo: SHOP, path, message: 'Not needed' }), /There is no file/)
       expect(state().commits[SHOP].slice(0, 3).map((one: any) => one.message)).toEqual(['Not needed', 'All sizes', 'Sizes'])
+    })
+    test('that somebody changes or makes between our look and our call stays as they have left it', async () => {
+      const [old, fresh] = ['docs/prices.md', 'docs/sizes.md']
+      await done(write('write-file', { repo: SHOP, path: old, text: 'First.', message: 'x' }))
+      const direct = connector
+      let theirs: { path: string; text: string } | null = null
+      const line = lineTo(apps.url, async ({ method }) => {
+        const now = theirs
+        theirs = null
+        if (now !== null && (method === 'PUT' || method === 'DELETE')) expect((await direct.write(call('write-file', { repo: SHOP, ...now, message: 'Theirs' }))).kind).toBe('done')
+        else theirs = now
+        return null
+      })
+      try {
+        connector = as('eddie', line.url)
+        for (const [action, path] of [['write-file', old], ['delete-file', old], ['write-file', fresh]] as const) {
+          theirs = { path, text: `Theirs, before ${action}.` }
+          expect(await write(action, { repo: SHOP, path, message: 'Ours', ...(action === 'write-file' && { text: 'Ours.' }) })).toMatchObject({ kind: 'refused', code: 'version_changed' })
+          expect((await answered('read-file', { repo: SHOP, path })).output).toMatchObject({ text: `Theirs, before ${action}.` })
+        }
+      } finally {
+        await line.stop()
+      }
     })
     test('of the case goes there byte by byte, and one that is no text comes back as a file', async () => {
       const bytes = Uint8Array.from({ length: 70_000 }, (_, at) => (at * 7) % 256)

@@ -4,6 +4,7 @@
  * reads the archive, and the newest version shows what became of it. Names are never logged.
  */
 import { CODE_UPLOAD_PART_TYPE, isPlatformApiError, withoutBidiControls, type CodeImport, type PlatformClient } from '@nexgile/platform-client'
+import { bytesOf } from '../../host/files/file-gone'
 import { uploadPickProblem, type UploadPickReason, type UploadValues } from './model'
 
 /** What a browser's `File` has of these. */
@@ -88,7 +89,7 @@ export async function uploadCode(
     let next = 1
     const send = async (part: number) => {
       const from = (part - 1) * answer.partBytes
-      const bytes = new Uint8Array(await file.slice(from, Math.min(file.size, from + answer.partBytes)).arrayBuffer())
+      const bytes = await bytesOf(file.slice(from, Math.min(file.size, from + answer.partBytes)))
       const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes))
       for (let tries = 0; ; tries++) {
         try {

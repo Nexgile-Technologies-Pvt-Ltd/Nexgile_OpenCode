@@ -1,0 +1,34 @@
+id: fitting-times
+title: The three earliest times
+input:
+  type: object
+  properties:
+    times:
+      type: array
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          day: { type: string, format: date }
+          hour: { type: integer, minimum: 0, maximum: 23 }
+          for: { type: string, enum: [check-up, talk, treatment] }
+          words: { type: string, minLength: 1, maxLength: 80 }
+        required: [day, hour, for, words]
+  required: [times]
+output:
+  type: object
+  properties:
+    count: { type: integer }
+    words: { type: string }
+  required: [count, words]
+expressions:
+  count: len(first(${input.times}, 3))
+  words: "join(pick(first(sort(sort(${input.times}, \"hour\"), \"day\"), 3), \"words\"), \"; \")"
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-give-appointments.md
+  place: Everything else
+  quote: The patient gets up to three times that fit to what they wrote.
+owner: role:practice-lead
+valid: { from: 2026-01-01, until: null }

@@ -4,7 +4,7 @@
  * Run by `bun run test:platform studio/store` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { filesOfReady, READY } from '@nexgile/agent-spec/app-store'
+import { filesOfReady, INDUSTRY_READY_IDS, READY } from '@nexgile/agent-spec/app-store'
 import {
   ORG_ROLES, STUDIO_STORE_LIMITS as L, StudioComparison, StudioPackage, StudioProject, StudioProjectOrigin, StudioSaveConflict, StudioSaved, StudioStoreEntry, StudioStoreList, StudioStoreRefusal, type STUDIO_STORE_ROUTES,
   type StudioFileInput, type StudioStorePutIn,
@@ -311,6 +311,25 @@ describe('a project made from it', () => {
     }
     expect((await use({ ready: 'nothing-of-this-name' })).status).toBe(404)
     expect((await use({ ready: 'toString' })).status).toBe(404)
+  })
+
+  test('is made of a ready project for one industry only where the library is on', async () => {
+    const key = 'studio.gaps.lib'
+    const one = INDUSTRY_READY_IDS[0]!
+    await w.t.admin`delete from feature_flags where key = ${key}`
+    await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled: false }}::jsonb, now(), 'test')`
+    try {
+      await w.deps.flags.refresh()
+      const said = (answer: { status: number; body: unknown }) => [answer.status, (answer.body as { error: { code: string; message: string } }).error.message]
+      // The same words as for one that does not exist
+      expect(said(await use({ ready: one }))).toEqual(said(await use({ ready: 'nothing-of-this-name' })))
+      expect((await use({ ready: one })).status).toBe(404)
+      expect((await use({ ready: 'leave-request' }, other)).status).toBe(201)
+    } finally {
+      await w.t.admin`delete from feature_flags where key = ${key}`
+      await w.deps.flags.refresh()
+    }
+    expect((await use({ ready: one }, other)).status).toBe(201)
   })
 
   test('stays as it is when the entry is withdrawn, brought back and deleted', async () => {

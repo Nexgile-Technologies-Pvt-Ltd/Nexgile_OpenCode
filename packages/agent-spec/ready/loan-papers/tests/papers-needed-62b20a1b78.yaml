@@ -1,0 +1,13 @@
+id: papers-needed-62b20a1b78
+title: "papers-needed: kind car, works own, payslips 13, tax_years 0, offer true"
+description: "The row \"no-tax-papers\" decides. tax_years: exactly 0."
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:aa26452b43439d635701cd2d715021d2dfe23b83addd012a43a4e5c26f4691d0
+  test: sha256:9a386c5b257c0cfe778db5306eeaad18ec34dfc6f5fbdc55031eb7e954544a7f
+at: 2026-01-15T12:00:00Z
+input: { kind: car, works: own, payslips: 13, tax_years: 0, offer: true }
+expect:
+  state: done
+  output: ["${output.missing} == 'the tax papers of the last two years'"]

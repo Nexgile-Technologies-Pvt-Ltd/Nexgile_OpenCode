@@ -38,17 +38,20 @@
  * `proposed` (an agent named it) becomes `open` when a person accepts it. A decision says who, when and why. A point
  * that is decided or dismissed can be opened again; nothing of its history is ever changed or taken away.
  *
+ * `alike` names the other points about the same sentence of a source (`specs-open-point-alike.ts`), and `also` of a decision answers them with it.
+ *
  * Refusals: 422 `source_refused` (`details.sides`: which side, by its place in the list, and why, as TRC-1 says it), 409
  * `open_point_exists` (`details.number`), 409 `version_conflict` and `already_decided` (`details.current`: the point as
  * it is now), 422 `limit_reached`, 403 `feature_disabled` while `specs.open_points` is off (for a rule that looks wrong
  * also while `specs.rule_decisions` is, for an oddity while `specs.oddities` is). 409 `conflict` with `details.reason`: `not_in_text` and `reworded` (the rule is
- * gone, or has other words than the person saw), `bug_open` and `code_unchanged` (it is too early for new words).
+ * gone, or has other words than the person saw), `alike_changed` (`details.points`: those of `also` that somebody changed or decided meanwhile), `bug_open` and `code_unchanged` (it is too early for new words).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
+import { ALIKE_POINTS_MAX, AnsweredToo, OpenPointAlike } from './specs-open-point-alike.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { linesOfText, linesOrNull, OPEN_POINT_TITLE_CHARS, OpenPointTitle, RELIED_ON_BY_CHARS, ReliedOnBy } from './specs-open-point-words.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -238,23 +241,25 @@ const Reason = linesOfText(L.reasonChars)
 const SeenRule = z.string().max(FEATURE_RULE_LIMITS.ruleChars)
 /** IMP-7: who relies on it, when that is said with the decision, and until when it is kept, or by when it is fixed. */
 const oddityFields = { reliedOnBy: ReliedOnBy.optional(), dueOn: Day.nullable().optional() } as const
+/** Other points about the same sentence that are answered in the same way with it. */
+const answered = { also: AnsweredToo.optional() } as const
 export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
   /** A person takes over what an agent proposed. */
   z.strictObject({ outcome: z.literal('accepted'), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen }),
   /** What holds from now on: a side's words (`sideId` says which one it follows) or a third answer. */
-  z.strictObject({ outcome: z.literal('decided'), sideId: Id.nullable().optional(), decision: linesOfText(L.decisionChars), reason: Reason, ...seen }),
+  z.strictObject({ outcome: z.literal('decided'), sideId: Id.nullable().optional(), decision: linesOfText(L.decisionChars), reason: Reason, ...answered, ...seen }),
   /** Of an assumption: it holds. `reason`: how it was confirmed; `decision`: what holds in better words than what was assumed. */
   z.strictObject({ outcome: z.literal('confirmed'), decision: linesOfText(L.decisionChars).optional(), reason: Reason, ...seen }),
   /** Of an assumption: it does not hold; `decision` says what does. */
   z.strictObject({ outcome: z.literal('wrong'), decision: linesOfText(L.decisionChars), reason: Reason, ...seen }),
   /** RUL-4, of a rule that looks wrong, IMP-7, of an oddity: this is how it stays. `rule` is needed of a rule, and only there. */
-  z.strictObject({ outcome: z.literal('keep'), rule: SeenRule.optional(), reason: Reason, ...oddityFields, ...seen }),
+  z.strictObject({ outcome: z.literal('keep'), rule: SeenRule.optional(), reason: Reason, ...oddityFields, ...answered, ...seen }),
   /** RUL-4, IMP-7: the code is wrong and is to be changed; `right` is the rule as it should be, or what the product should do. A bug is filed with it. */
-  z.strictObject({ outcome: z.literal('fix'), rule: SeenRule.optional(), right: linesOfText(L.decisionChars), reason: Reason, ...oddityFields, ...seen }),
+  z.strictObject({ outcome: z.literal('fix'), rule: SeenRule.optional(), right: linesOfText(L.decisionChars), reason: Reason, ...oddityFields, ...answered, ...seen }),
   /** RUL-4: nobody can say yet. The point stays open; `ownerId` finds out until `dueOn`. */
   z.strictObject({ outcome: z.literal('unknown'), ownerId: Id, dueOn: Day, reason: Reason.optional(), ...seen }),
   /** There is nothing to decide. A proposal needs no reason. */
-  z.strictObject({ outcome: z.literal('dismissed'), reason: Reason.optional(), ...seen }),
+  z.strictObject({ outcome: z.literal('dismissed'), reason: Reason.optional(), ...answered, ...seen }),
   /** A settled or dismissed point is open again. */
   z.strictObject({ outcome: z.literal('reopened'), reason: Reason, ...seen }),
 ])
@@ -415,6 +420,8 @@ export const OpenPoint = z.strictObject({
   /** What a decided or dismissed point came to; null while it is open. */
   decision: OpenPointDecision.nullable(),
   sides: z.array(OpenPointSide).max(L.sidesMax),
+  /** In a list: the numbers of other points about the same sentence of a source; absent without any. */
+  alike: z.array(z.number().int().min(1)).max(ALIKE_POINTS_MAX).optional(),
   links: z.array(OpenPointLink).max(L.links),
   source: z.enum(SUGGESTION_SOURCES),
   createdBy: Id.nullable(),
@@ -453,6 +460,8 @@ export const OpenPointDetail = z.strictObject({
   tests: z.array(OpenPointTest).max(OPEN_POINT_TESTS_LISTED),
   /** OLD-4: the difference between code and an old handbook that waits for the same decision, in the newest comparison that has it: it is decided in the words of that list (`specs.oldSpecs.decide`). Null without one, and while it cannot be decided there: a side that the reader may not open, a rule with other words by now, or several old statements that say different things. */
   oldDifference: z.strictObject({ planId: Id, id: Id }).nullable(),
+  /** Other points about the same sentence of a source, those that wait first; absent without any. */
+  alike: z.array(OpenPointAlike).max(ALIKE_POINTS_MAX).optional(),
 })
 export type OpenPointDetail = z.infer<typeof OpenPointDetail>
 

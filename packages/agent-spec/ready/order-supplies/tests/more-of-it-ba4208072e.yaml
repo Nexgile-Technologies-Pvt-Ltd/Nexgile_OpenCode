@@ -1,0 +1,16 @@
+id: more-of-it-ba4208072e
+title: "more-of-it: more [{\"item\":\"something else\",\"percent\":1,\"…, item something else, on the first day"
+description: This is the first day on which the rule holds.
+rule: more-of-it
+made_from:
+  entry: rule:more-of-it
+  digest: sha256:a74d8e888aea2dd878847067ea96d9c62a82e6270b9c25a5cfac32ae9de16863
+  test: sha256:eeb1453a1f17bc2776f4cbb8fb8a6fa9924e03226960ed44d51f480ced2e0675
+at: 2026-01-01T12:00:00Z
+input:
+  more:
+    - { item: something else, percent: 1, why: something else }
+  item: something else
+expect:
+  state: done
+  output: ["${output.percent} == 1", "${output.why} == 'something else'"]

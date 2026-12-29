@@ -22,6 +22,10 @@
  * A result's `snippet` is plain text with `marks`, the `[start, end)` ranges of the matched words in UTF-16 code units
  * (JavaScript string indexes): a client draws `<mark>` from them, never HTML. `url` is the web app's address of the
  * result: the document at its section (`?block=`), the document with the comment thread open (`?thread=`), or the item.
+ *
+ * Beside the results, the first page of a signed-in person's search says in `named` which other things have what was typed
+ * as their name or their key: feedback (`FB-12`), themes, releases, phases, change requests, runs and bugs of tests, files of
+ * Knowledge, drawings, sets of questions, automations, requests, urgent fixes, differences and projects.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -33,6 +37,29 @@ import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 export const SPECS_SEARCH_OBJECT_TYPES = ['document', 'comment', 'work_item', 'test_case', 'open_point'] as const
 export type SpecsSearchObjectType = (typeof SPECS_SEARCH_OBJECT_TYPES)[number]
 export const SpecsSearchObjectTypeSchema = z.enum(SPECS_SEARCH_OBJECT_TYPES)
+
+/**
+ * What the search finds by its name or its key alone, in the order they are shown where nothing else decides: places with
+ * lists and pages of their own, whose texts this search does not read.
+ */
+export const SPECS_SEARCH_NAMED_KINDS = [
+  'project',
+  'release',
+  'phase',
+  'theme',
+  'feedback',
+  'change_request',
+  'test_run',
+  'test_bug',
+  'knowledge',
+  'drawing',
+  'question_set',
+  'automation',
+  'project_request',
+  'urgent_fix',
+  'difference',
+] as const
+export type SpecsSearchNamedKind = (typeof SPECS_SEARCH_NAMED_KINDS)[number]
 
 /** The kinds Specs search finds: a knowledge note (KB-3) is found by the knowledge search, not this one. */
 export const SPECS_SEARCH_DOCUMENT_KINDS = SpecDocumentKindSchema.exclude(['knowledge']).options
@@ -47,6 +74,8 @@ export const SPECS_SEARCH_LIMITS = {
   pages: 10,
   /** Characters of a snippet, at most. */
   snippetChars: 1200,
+  /** Things found by their name (`named`), at most. */
+  named: 20,
   /** Searches a minute: per person, and per API token. */
   perPersonPerMinute: 30,
   perTokenPerMinute: 120,
@@ -301,8 +330,32 @@ export const SpecsSearchResult = z.strictObject({
 })
 export type SpecsSearchResult = z.infer<typeof SpecsSearchResult>
 
+/** A thing found by its name or its key (`SPECS_SEARCH_NAMED_KINDS`). */
+export const SpecsSearchNamed = z.strictObject({
+  kind: z.enum(SPECS_SEARCH_NAMED_KINDS),
+  objectId: Id,
+  /** null: a file of the organisation's own knowledge. */
+  projectId: Id.nullable(),
+  projectKey: z.string().max(6).nullable(),
+  /** The name of the programme it belongs to (SGN-4); absent for what is a project's. */
+  programme: z.string().max(120).optional(),
+  /** `FB-12`, `THM-3`, `CR-4`, `BUG-7`; null for what people know by its name alone. */
+  key: z.string().max(20).nullable(),
+  title: z.string().max(300),
+  /** What was typed is this name or key, and nothing more. */
+  exact: z.boolean(),
+  /** The web app's address of the thing, from the site root. */
+  url: z.string().max(1000),
+  updatedAt: Timestamp,
+})
+export type SpecsSearchNamed = z.infer<typeof SpecsSearchNamed>
+
 export const SpecsSearchPage = z.strictObject({
   items: z.array(SpecsSearchResult).max(SPECS_SEARCH_LIMITS.pageMax),
+  /** On the first page of a search of a person who is signed in, without filters other than `project:`: what has this name. */
+  named: z.array(SpecsSearchNamed).max(SPECS_SEARCH_LIMITS.named).optional(),
+  /** When nothing was found, and a word was probably mistyped: the search that finds something ("invoice" for "invoise"). */
+  instead: z.string().max(4 * SPECS_SEARCH_LIMITS.queryChars).optional(),
   /** null on the last page, and after the tenth. */
   nextCursor: z.string().max(64).nullable(),
 })

@@ -1,0 +1,11 @@
+id: contract-pays-87e7f13dcb
+title: "contract-pays: contract liability, cause accident, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: contract-pays
+made_from:
+  entry: rule:contract-pays
+  digest: sha256:1574f6cc4e43ff214278a8d82896d9b75149d5f65b23368b1d8b38674a8a883b
+  test: sha256:94be9e30f0b14d99381af8fab7f2cbd5f68e73695f8c42024d04827eb06f5830
+at: 2025-12-31T12:00:00Z
+input: { contract: liability, cause: accident }
+expect: { state: failed }

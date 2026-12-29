@@ -328,6 +328,7 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
       {...(props.onChatAction ? { onAction: props.onChatAction } : {})}
       {...(props.chatMenuItems ? { extraItems: props.chatMenuItems } : {})}
       tall={tall}
+      place={props.place}
     />
   )
 }

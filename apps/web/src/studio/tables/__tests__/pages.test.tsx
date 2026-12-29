@@ -32,7 +32,7 @@ const nothing = () => {}
 describe('the grid', () => {
   const show = (over: Partial<GridProps> = {}) => html(
     <Grid
-      label="Who approves" describedBy="x" columns={columns} widths={widthsOf(columns, draft)} draft={draft} marks={new Map()} flagged={new Set()} decided={null} mayEdit area={at(0, 0)}
+      label="Who approves" describedBy="x" columns={columns} widths={widthsOf(columns, draft)} draft={draft} marks={new Map()} flagged={new Set()} decided={new Set()} mayEdit area={at(0, 0)}
       onArea={nothing} onWrite={nothing} onTyping={nothing} onPaste={nothing} onHead={nothing} onCommand={nothing} initialRect={{ width: 1000, height: 400 }} {...over}
     />,
   )
@@ -57,7 +57,7 @@ describe('the grid', () => {
 
   test('an empty condition is marked as empty, and a mistake, a finding and the row that decides are named', () => {
     const next = write({ columns, draft }, [{ row: 3, column: 2, text: 'team' }], [])
-    const page = show({ draft: next, marks: new Map([['row-1', { 0: 'error', 1: 'error' }]]), flagged: new Set(['large']), decided: 'small', area: at(3, 1) })
+    const page = show({ draft: next, marks: new Map([['row-1', { 0: 'error', 1: 'error' }]]), flagged: new Set(['large']), decided: new Set(['small']), area: at(3, 1) })
     expect(page.match(/>empty</g)).toHaveLength(2)
     expect(page.match(/data-row-mark/g)).toHaveLength(2)
     expect(page.match(/data-cell-mark="error"/g)).toHaveLength(2)

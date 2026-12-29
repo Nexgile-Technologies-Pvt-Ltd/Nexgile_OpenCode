@@ -40,6 +40,10 @@ refusals:
   codes: { "401": sign_in_needed, "409": version_changed }
   details: [{ at: [message] }]
 
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  space: { title: { en: Space, de: Bereich }, docs: "https://docs.atlassian.com/ConfluenceServer/rest/9.2.1/#api/space-spaces", right: read }
+
 actions:
   find-pages:
     version: "1"
@@ -53,6 +57,7 @@ actions:
     docs: https://developer.atlassian.com/server/confluence/rest/v1110/api-group-content-resource/#api-rest-api-content-search-get
     changes: false
     right: read
+    choices: { space: space }
     input:
       type: object
       properties:
@@ -261,6 +266,7 @@ actions:
     undo: delete-page
     repeat: look
     right: [write, read]
+    choices: { space: space }
     input:
       type: object
       properties:
@@ -492,6 +498,7 @@ starts:
       de: [wenn jemand eine Seite veröffentlicht, neuer Artikel, neues Protokoll]
     docs: https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html
     right: read
+    choices: { space: space }
     input: &which
       type: object
       properties:
@@ -518,7 +525,7 @@ starts:
       is: { at: event, one_of: [page_created] }
       # an event says only the numbers of the page and of the person
       tells_only: true
-    ask: { every: 5m, id: "{page}", time: at, code: new-pages, answer: { list: pages } }
+    ask: { every: 5m, behind: 1m, id: "{page}", time: at, code: new-pages, answer: { list: pages } }
 
   page-changed:
     version: "1"
@@ -528,6 +535,7 @@ starts:
       de: [wenn jemand eine Seite bearbeitet, geänderte Richtlinie, neue Version einer Seite]
     docs: https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html
     right: read
+    choices: { space: space }
     input: *which
     output:
       type: object
@@ -543,7 +551,7 @@ starts:
     fields: *entry
     only: *only
     event: { <<: *event, is: { at: event, one_of: [page_updated] } }
-    ask: { every: 5m, id: "{page}/{version}", time: at, code: changed-pages, answer: { list: pages } }
+    ask: { every: 5m, behind: 1m, id: "{page}/{version}", time: at, code: changed-pages, answer: { list: pages } }
 
   comment-written:
     version: "1"
@@ -553,6 +561,7 @@ starts:
       de: [neuer Kommentar, wenn jemand auf einer Seite fragt, Rückmeldung zu einem Artikel]
     docs: https://confluence.atlassian.com/doc/managing-webhooks-1021225606.html
     right: read
+    choices: { space: space }
     input: *which
     output:
       type: object
@@ -566,4 +575,4 @@ starts:
     fields: { at: { time: at }, link: { text: "https://${settings.host}/pages/viewpage.action?pageId={page}&focusedCommentId={comment}" } }
     only: *only
     event: { <<: *event, is: { at: event, one_of: [comment_created] } }
-    ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
+    ask: { every: 5m, behind: 1m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }

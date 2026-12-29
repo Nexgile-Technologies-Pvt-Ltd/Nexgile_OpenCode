@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PlatformErrorCode, STUDIO_CONTENT_RULES_REACH, STUDIO_CONTENT_RULES_REFUSALS, STUDIO_CONTENT_RULES_STATES, type StudioContentRulesRuntime } from '@nexgile/platform-client'
 import { AWAY_RULES, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, FOUND_RULES, HARM_CHOICES, HARM_LEVELS, HARM_RULES, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content'
-import { changesOfRules, type OrganizationRules, RULES_PARTS, type RulesChange } from '@nexgile/agent-spec/content-rules'
+import { changesOfWritten, findLawSet, LAW_SETS, type OrganizationRules, PROOFS, RULES_PARTS, type RulesChange, SET_ANSWERS, SET_RULE_REASONS, SET_RULE_STATES, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { CLOUDS, KIND_CHOICES } from '../rules'
@@ -19,13 +19,16 @@ test('every word that the page puts together has its text', () => {
     ...CONTENT_HARMS.map((harm) => [`harm.${harm}`, HARM_LEVELS] as const), ['harm.away', ['wait', 'go_on']], ['harm.role', ['operator', 'approver', 'administrator', 'builder', 'auditor']], ['harm.says', ['self_harm', 'refused', 'short', 'long']],
     ['checks.away', AWAY_RULES], ['checks.found', FOUND_RULES], ['marks', ORDER_MARKS], ['marks.then', MARK_RULES], ['outside', OUTSIDE_FAILS], ['topics.then', TOPIC_RULES], ['title', STUDIO_CONTENT_RULES_STATES],
     ['reach', STUDIO_CONTENT_RULES_REACH.filter((reach) => reach !== 'holds' && reach !== 'refused')], ['review.not', ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space']],
+    ['sets.state', SET_RULE_STATES], ['sets.why', SET_RULE_REASONS], ['sets.says', SET_ANSWERS], ['sets.proof', Object.keys(PROOFS)], ['sets.proofState', ['there', 'list', 'none', 'deleted', 'kept_back', 'not_told']],
+    ...['on', 'off', 'newer'].map((mode) => [`sets.turn.${mode}`, ['title', 'about', 'press']] as const),
+    ...LAW_SETS.flatMap(({ id, rules }) => [[`sets.of.${id}`, ['title', 'law', 'about']] as const, ...rules.map((rule) => [`sets.of.${id}.${rule.id}`, ['title', 'law', 'here', ...(rule.held.by === 'person' || rule.held.by === 'groups' ? ['ask'] : [])]] as const)]),
   ]
   for (const [group, list] of groups) for (const one of list) expect(said(`${group}.${one}`), `${group}.${one}`).toBeTruthy()
 })
 
 /** Every line of the difference between two versions, as the table shows it. */
-const lines = (before: OrganizationRules, after: OrganizationRules) => differenceLines(t, changesOfRules(before, after)).map(({ what, before: was, after: is }) => [what, was, is])
-const summary = (before: OrganizationRules, after: OrganizationRules, more = 0) => summaryOf(t, changesOfRules(before, after), more)
+const lines = (before: WrittenRules, after: WrittenRules) => differenceLines(t, changesOfWritten(before, after)).map(({ what, before: was, after: is }) => [what, was, is])
+const summary = (before: WrittenRules, after: WrittenRules, more = 0) => summaryOf(t, changesOfWritten(before, after), more)
 
 const BEFORE: OrganizationRules = {
   content: {
@@ -42,10 +45,12 @@ const AFTER: OrganizationRules = {
   },
   checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] },
 }
+const GDPR = switchedOn({}, findLawSet('gdpr'))
+const ANSWERED: WrittenRules = { sets: { gdpr: { ...GDPR.sets!.gdpr!, edition: 2, answers: { special: { says: 'no', words: 'Not yet.' } }, lawyer: { name: 'Nora Notary', on: '2026-12-01' } } } }
 
 describe('what is different', () => {
   test('each part of the rules has its line, and no line has a bare name of the program in it', () => {
-    const all = [...changesOfRules(BEFORE, AFTER), ...changesOfRules({}, AFTER), ...changesOfRules(BEFORE, {}), ...changesOfRules({}, { content: { harm: {} } })]
+    const all = [...changesOfWritten(BEFORE, AFTER), ...changesOfWritten({}, AFTER), ...changesOfWritten(BEFORE, {}), ...changesOfWritten({}, { content: { harm: {} } }), ...changesOfWritten({}, GDPR), ...changesOfWritten(GDPR, ANSWERED), ...changesOfWritten(ANSWERED, {})]
     expect(new Set(all.map(({ part }) => part))).toEqual(new Set(RULES_PARTS))
     for (const change of all) {
       const [{ what, before, after }, ...others] = differenceLines(t, [change]) as [Difference, ...Difference[]]
@@ -53,6 +58,16 @@ describe('what is different', () => {
       expect(`${what}|${before}|${after}`, JSON.stringify(change)).not.toMatch(/studio\.|undefined|\{\{|birth_date|self_harm|to_model|from_outside|invisible_|go_on/)
       expect([what, after].every(Boolean), JSON.stringify(change)).toBe(true)
     }
+  })
+  test('a set of rules for a law: it, its edition, an answer and a lawyer', () => {
+    expect(lines({}, GDPR)[0]).toEqual(['Set “GDPR”', 'Off', 'In use'])
+    expect(lines(GDPR, ANSWERED)).toEqual([
+      ['Edition of the set “GDPR”', '1', '2'], ['GDPR: Sensitive data has a reason', 'No answer yet', 'No'], ['GDPR: checked by a lawyer', 'No, not yet', 'By Nora Notary, on Dec 1, 2026'],
+    ])
+    expect(lines(GDPR, switchedOff(GDPR, 'gdpr'))[0]).toEqual(['Set “GDPR”', 'In use', 'Off'])
+    expect(summary({}, GDPR)).toContain('“GDPR” switched on')
+    expect(summary(GDPR, {})).toContain('“GDPR” switched off')
+    expect(summary(GDPR, ANSWERED)).toBe('1 answer and checked by a lawyer')
   })
   test('says what it was and what it is', () => {
     const table = lines(BEFORE, AFTER)

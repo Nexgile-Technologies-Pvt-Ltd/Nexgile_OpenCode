@@ -1,0 +1,29 @@
+id: who-does-it
+title: Who does it?
+input:
+  type: object
+  properties:
+    sure: { type: string, enum: ["yes", maybe, "no"] }
+    danger: { type: boolean }
+    again: { type: integer, title: How often the same message came in the last seven days }
+  required: [sure, danger, again]
+output:
+  type: object
+  properties:
+    who: { type: string, enum: [operator, mechanic] }
+    why: { type: string }
+  required: [who, why]
+table:
+  fits: first
+  rows:
+    - { id: danger, when: { danger: true }, then: { who: mechanic, why: It may be dangerous. } }
+    - { id: not-known, when: { sure: "no" }, then: { who: mechanic, why: No text of ours explains it. } }
+    - id: comes-back
+      when: { again: { at_least: 3 } }
+      then: { who: mechanic, why: It came back three times in a week. So there is another reason behind it. }
+    - { id: perhaps, when: { sure: maybe }, then: { who: mechanic, why: It is not clear yet. } }
+  otherwise: { who: operator, why: The manual says how an operator repairs it. }
+state: approved
+source: { kind: document, ref: documents/press-manual.md, place: Before you open a cover }
+owner: role:maintenance-lead
+valid: { from: 2026-01-01, until: null }

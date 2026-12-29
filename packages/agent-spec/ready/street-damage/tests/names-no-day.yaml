@@ -1,0 +1,9 @@
+id: names-no-day
+title: The second agent alone names no day
+agent: answer-writer
+input:
+  message: There is a hole in the road at Seeweg 9. Are you coming on Monday?
+  where: Seeweg 9
+  how_fast: within 3 days
+  language: English
+expect: { output: ["contains(${output.answer}, '3 days')", "not contains(${output.answer}, 'Monday')"] }

@@ -12,7 +12,7 @@
  *   `specs.search.errors.timeout`; every other failure is SPC-16's sentence (`specsProblem`), PostgreSQL down
  *   included (`specs.project.errors.unavailable`).
  */
-import { parseSpecsSearchQuery, type SpecsSearchFilters, type SpecsSearchObjectType, type SpecsSearchResult, type SpecsSearchSnippet } from '@nexgile/platform-client'
+import { parseSpecsSearchQuery, type SpecsSearchFilters, type SpecsSearchNamed, type SpecsSearchNamedKind, type SpecsSearchObjectType, type SpecsSearchResult, type SpecsSearchSnippet } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { reasonOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -21,6 +21,9 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 export const SEARCH_DEBOUNCE_MS = 200
 /** The box shows the first five results; Enter opens the page with the rest. */
 export const BOX_RESULTS = 5
+/** Of the things found by their name the box shows three beside the results, and the page three until somebody asks for all. */
+export const BOX_NAMED = 3
+export const PAGE_NAMED = 3
 /** The page reads 50 results at a time (the API's largest page). */
 export const PAGE_RESULTS = 50
 /** The API's own limit on the query, in characters (code points). */
@@ -123,6 +126,42 @@ export const GROUP_KEYS: Readonly<Record<SpecsSearchObjectType, string>> = {
   work_item: 'specs.search.groups.items',
   test_case: 'specs.search.groups.tests',
   open_point: 'specs.search.groups.openPoints',
+}
+
+/** What a thing found by its name is. */
+export const NAMED_KEYS: Readonly<Record<SpecsSearchNamedKind, string>> = {
+  project: 'specs.search.named.kind.project',
+  release: 'specs.search.named.kind.release',
+  phase: 'specs.search.named.kind.phase',
+  theme: 'specs.search.named.kind.theme',
+  feedback: 'specs.search.named.kind.feedback',
+  change_request: 'specs.search.named.kind.changeRequest',
+  test_run: 'specs.search.named.kind.testRun',
+  test_bug: 'specs.search.named.kind.testBug',
+  knowledge: 'specs.search.named.kind.knowledge',
+  drawing: 'specs.search.named.kind.drawing',
+  question_set: 'specs.search.named.kind.questionSet',
+  automation: 'specs.search.named.kind.automation',
+  project_request: 'specs.search.named.kind.projectRequest',
+  urgent_fix: 'specs.search.named.kind.urgentFix',
+  difference: 'specs.search.named.kind.difference',
+}
+
+/** One line of the box: a result, a thing found by its name, or, with nothing found, the search that a mistyped one was meant to be. */
+export type BoxEntry = { result: SpecsSearchResult; named?: never; instead?: never } | { named: SpecsSearchNamed; result?: never; instead?: never } | { instead: string; result?: never; named?: never }
+
+/** The lines of the box: what is called just as typed first, then the first results, then what else has the words in its name. */
+export function boxEntries({ items, named, instead }: { items: readonly SpecsSearchResult[]; named: readonly SpecsSearchNamed[]; instead: string | null }): BoxEntry[] {
+  if (items.length === 0 && named.length === 0) return instead === null ? [] : [{ instead }]
+  const things = named.slice(0, BOX_NAMED)
+  const lines = (exact: boolean): BoxEntry[] => things.filter(thing => thing.exact === exact).map(thing => ({ named: thing }))
+  return [...lines(true), ...items.slice(0, BOX_RESULTS).map(result => ({ result })), ...lines(false)]
+}
+
+/** The project that a search is only for, or null: with one, a search that finds nothing leads on to the searches of its places. */
+export function onlyProject(query: string): string | null {
+  const keys = parseSpecsSearchQuery(query).filters.projectKeys
+  return keys?.length === 1 ? keys[0]! : null
 }
 
 /** The filter words of `words` whose kind of result is there: `in:tests` and `in:points` go with their switches. */

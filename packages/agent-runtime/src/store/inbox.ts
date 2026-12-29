@@ -261,11 +261,11 @@ export async function moveApproval(tx: AreaTx, id: string, times: InboxTimes & {
   await tellOfAsked(tx, 'approval', id)
 }
 
-/** Ends an approval, and with it what was asked back about it. A signal is due unless the run itself took it back. */
-export async function endApproval(tx: AreaTx, id: string, end: { state: 'given' | 'refused' | 'over' | 'withdrawn'; reason: string | null; at: Date }): Promise<void> {
+/** Ends an approval, and with it what was asked back about it. A signal is due unless the run itself took it back. `isHeard`: a person did that, and the run goes on. */
+export async function endApproval(tx: AreaTx, id: string, end: { state: 'given' | 'refused' | 'over' | 'withdrawn'; reason: string | null; at: Date; isHeard?: boolean }): Promise<void> {
   const sql = sqlOf(tx)
   await sql`
-    update approvals set state = ${end.state}, ended_at = coalesce(ended_at, ${end.at}), ended_reason = ${end.reason}, next_at = null, signal_due = ${end.state !== 'withdrawn'}
+    update approvals set state = ${end.state}, ended_at = coalesce(ended_at, ${end.at}), ended_reason = ${end.reason}, next_at = null, signal_due = ${end.state !== 'withdrawn' || end.isHeard === true}
     where area_id = ${tx.area} and id = ${id} and (state = 'open' or (state = 'given' and ${end.state}::text = 'withdrawn'))`
   const askedBack = await sql<{ id: string }>`
     update questions set state = 'withdrawn', ended_at = ${end.at}, ended_reason = 'The approval is closed.', next_at = null
@@ -454,13 +454,13 @@ export async function moveQuestion(tx: AreaTx, id: string, times: InboxTimes & {
   await tellOfAsked(tx, 'question', id)
 }
 
-/** Ends a question. The run hears of it, unless it took the question back itself, or an approver had asked. */
+/** Ends a question. The run hears of it, unless it took the question back itself, or an approver had asked. `isHeard`: a person took it back, and the run goes on. */
 /** An `answer` holds signs in place of what the area hides. */
-export async function endQuestion(tx: AreaTx, q: Pick<QuestionRow, 'id' | 'runId' | 'about'>, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; at: Date }): Promise<void> {
+export async function endQuestion(tx: AreaTx, q: Pick<QuestionRow, 'id' | 'runId' | 'about'>, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; at: Date; isHeard?: boolean }): Promise<void> {
   const answer = toColumns(end.answer, `runs/${q.runId}`)
   await sqlOf(tx)`
     update questions set state = ${end.state}, ended_at = ${end.at}, ended_reason = ${end.reason}, answer = ${answer.json}::text::jsonb, answer_digest = ${answer.digest}, answer_size = ${answer.size}, is_looked_at = ${end.answer !== undefined},
-      next_at = null, signal_due = ${end.state !== 'withdrawn' && q.about === null}
+      next_at = null, signal_due = ${(end.state !== 'withdrawn' || end.isHeard === true) && q.about === null}
     where area_id = ${tx.area} and id = ${q.id} and state = 'open'`
   await touchCards(tx, [q.id, ...(q.about ? [q.about.approvalId] : [])])
   await tellOfRun(tx, q.runId)
@@ -760,7 +760,7 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // ---------------------------------------------------------------------------------------------------------------------
 // The outbox of the emails
 
-export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look'
+export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look' | 'not_right'
 /** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, approved pages that have a new version, a text that can hurt somebody, or a knowledge base whose new version waits. */
 export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page' | 'harm' | 'base'
 /** `in_chat`: the person has a card for it in their chat program. */

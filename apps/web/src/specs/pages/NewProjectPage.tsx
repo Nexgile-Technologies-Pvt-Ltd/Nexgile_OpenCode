@@ -21,11 +21,12 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { ProjectKeyInput } from '../components/ProjectKeyInput'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import { useKeyCheck } from '../hooks/useKeyCheck'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
-import { keyAfterKeyInput, keyAfterNameChange, KEY_MAX, type KeyField } from '../key-suggest'
+import { keyAfterKeyInput, keyAfterNameChange, type KeyField } from '../key-suggest'
 import { getStartedPath, programmePath, projectPath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type Visibility } from '../project-form'
@@ -149,23 +150,17 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
             />
             <div className="flex min-w-0 flex-col gap-1.5">
               <label htmlFor={`${id}-key`} className="text-label-sm font-medium">{t('specs.project.form.key')}</label>
-              <input
+              <ProjectKeyInput
                 ref={keyRef}
                 id={`${id}-key`}
-                name="key"
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                maxLength={KEY_MAX}
                 value={key}
                 aria-invalid={keyError ? true : undefined}
                 aria-describedby={describedKey}
-                onChange={(event) => {
-                  setKeyField(keyAfterKeyInput(event.target.value))
+                onKey={(typed) => {
+                  setKeyField(keyAfterKeyInput(typed))
                   if (problem?.field === 'key') setProblem(null)
                 }}
                 className={`${SPECS_FIELD} font-mono uppercase ${keyError ? 'border-destructive' : ''}`}
-                data-project-key-input=""
               />
               <p id={`${id}-key-hint`} className="text-label-sm text-muted-foreground">
                 {keyField.edited ? t('specs.project.form.keyHint') : t('specs.project.form.keySuggested')}

@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { generateKeys, keySigner, readPublicKey } from '@nexgile/agent-spec/release'
-import type { StudioSetKey, StudioSigning } from '@nexgile/platform-client'
+import { STUDIO_RELEASE_LIMITS, type StudioSetKey, type StudioSigning } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { StudioActor } from '../projects/service.ts'
@@ -19,7 +19,7 @@ type Person = StudioActor & { userId: string }
 
 export async function signingOf(tx: OrgTx, mayChange: boolean): Promise<StudioSigning> {
   const keys = (await listKeys(tx)).map(keyJson)
-  return { key: keys.find(({ replacedAt }) => replacedAt === null) ?? null, older: keys.filter(({ replacedAt }) => replacedAt !== null), reportDays: await reportDays(tx), mayChange }
+  return { key: keys.find(({ replacedAt }) => replacedAt === null) ?? null, older: keys.filter(({ replacedAt }) => replacedAt !== null).slice(0, STUDIO_RELEASE_LIMITS.keys), reportDays: await reportDays(tx), mayChange }
 }
 
 const refuseText = (reason: 'private_key' | 'not_a_key' | 'known_key', message: string): ApiError => new ApiError('validation_failed', message, { details: { field: 'publicKey', reason } })

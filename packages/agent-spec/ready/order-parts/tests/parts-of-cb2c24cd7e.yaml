@@ -1,0 +1,19 @@
+id: parts-of-cb2c24cd7e
+title: "parts-of: stock [{\"part\":\"something else\",\"supplier\":\"s…, supplier missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"parts-of\", at \"supplier\". The field \"supplier\" is missing. supplier: missing."
+rule: parts-of
+made_from:
+  entry: rule:parts-of
+  digest: sha256:bb2d1da6d39d3823ff4943afe09e8525d8a2b05e73eda167b87f63692d672426
+  test: sha256:297f4cec5258316265388af57830277ef77bb0e6899b23097d412edd1cc06761
+at: 2026-01-15T12:00:00Z
+input:
+  stock:
+    - part: something else
+      supplier: something else
+      left: 1
+      per_day: 1
+      smallest: 1
+      price: "100.00"
+      days: 1
+expect: { state: failed }

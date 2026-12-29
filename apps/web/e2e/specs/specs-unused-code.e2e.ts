@@ -88,7 +88,7 @@ test('DBR-8: what production called, imported by keyboard: refusals, 30 days wit
     await expect(dialog(page).getByRole('heading', { level: 2 })).toHaveText(u('import.title'))
     await expect(dialog(page).locator('[data-usage-submit]')).toBeDisabled()
     await choose(page, file(''))
-    await expect(problem(page)).toContainText(u('refused.empty'))
+    await expect(problem(page)).toContainText(en('specs.tableFile.empty'))
     await choose(page, file('PROGRAM;OWNER\nPAYROLL;team a\nOLDPROG;team b\n'))
     await expect(problem(page)).toContainText(u('refused.noCalls'))
     await choose(page, file('PROGRAM;RUNS\nPAYROLL;365\nOLDPROG;many\n'))

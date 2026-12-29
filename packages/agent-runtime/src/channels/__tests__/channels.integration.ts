@@ -91,6 +91,38 @@ describe('who is who', () => {
     expect((await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'], linked: true })))).toEqual([])
   })
 
+  test('whoever writes on while the page shows the number is told to write it, and no other link takes it away', async () => {
+    await w.write({ text: 'Hello' })
+    const token = w.tokenIn(MIA)
+    const { code } = (await w.desk.links.claim('finance', token, 'ada')) as { code: string }
+    await w.write({ text: 'Are you there?' })
+    expect(w.chat.in(MIA)).toHaveLength(1)
+    w.clock.forward(2 * MINUTE)
+    await w.write({ text: 'Hello?' })
+    await w.write({ text: 'What is open?' })
+    expect(w.chat.in(MIA).slice(1)).toEqual(['Write the number here that the page shows after the sign-in. If you have closed the page, open the link above once more.'])
+    expect(w.tokenIn(MIA)).toBe(token)
+    await w.write({ text: code })
+    expect(w.chat.in(MIA)[2]).toBe('You are linked with the account of Ada. I am looking at your question now.')
+    // of what they wrote before, the last one is answered
+    expect(w.talks.said.map(({ text }) => text)).toEqual(['What is open?'])
+  })
+
+  test('a number of a link before this one is refused with words, not with silence, and is not asked as a question later', async () => {
+    await w.write({ text: 'Hello' })
+    const { code } = (await w.desk.links.claim('finance', w.tokenIn(MIA), 'ada')) as { code: string }
+    w.clock.forward(OFFER_MS)
+    await w.write({ text: 'Hello again' })
+    const token = w.tokenIn(MIA)
+    for (let i = 0; i < 2 * MOST_CODE_TRIES; i++) await w.write({ text: code })
+    const old = 'This number does not link you. Open the link above, and write the number that its page shows.'
+    expect(w.chat.in(MIA).slice(2)).toEqual(Array.from({ length: MOST_CODE_TRIES - 1 }, () => old))
+    // it was no guess, so the link still holds
+    const now = (await w.desk.links.claim('finance', token, 'ada')) as { code: string }
+    await w.write({ text: now.code })
+    expect((await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'], linked: true })))).toHaveLength(1)
+  })
+
   test('after five wrong numbers the link is over, the right one does nothing any more, and a new link comes only an hour later', async () => {
     await w.write({ text: 'Hello' })
     const token = w.tokenIn(MIA)

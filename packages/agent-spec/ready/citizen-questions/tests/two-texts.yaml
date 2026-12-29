@@ -1,0 +1,7 @@
+id: two-texts
+title: Two questions, and two texts have the answers
+workflow: question
+input:
+  questionId: q-2
+  question: I have moved. When can I come on Thursday, and what do I have to bring?
+expect: { result: answered, output: ["len(${output.places}) == 2"] }

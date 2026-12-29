@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: application-complete
+version: "1.0.0"
+title: Is an application complete?
+description: Somebody applies for something at your office. An agent looks which papers came and which page is missing, a table compares them with what the law asks for, and a second agent writes a letter in simple words that says exactly what is missing and until when. A person of the office reads each letter. The project never says yes or no to an application.
+owner: role:office-lead

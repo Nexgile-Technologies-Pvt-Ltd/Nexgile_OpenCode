@@ -20,6 +20,8 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | --- | --- |
 | Nobody is signed in | A page with **Sign in**. After it, the person is at the address that they opened, such as that of a link in an email, also when the first try [took too long](runtime.md#signing-in) |
 | A mail program took the full stop or the bracket after a link into it, or a chat has added something behind the id | The entry opens all the same: an id is read without such signs, and in capital letters too. When a part of the address of a list is missing, the page says so |
+| Somebody may open pages of more than one kind | The list of pages has headings: **Work** for every day, **Knowledge and files** for what the agents know, **Set up** for what an administrator changes seldom. Whoever sees the pages of one kind only sees no heading |
+| The window is narrower than 768 pixels, as on a phone | The pages of the area stand behind the button **All pages**, beside the name of the page that is open. So each page begins at its top |
 | The person goes back to a list with the button of the browser | It is at the place where they were, and the keyboard is at the link through which they went |
 | The session ends while a page is open | A dialog. The person signs in in another tab, and the page goes on with what was written into it. When it is another person, it starts anew |
 | The Runtime does not answer | A notice since when. What is shown stays, with its age. The page asks again after 1 second, then more and more seldom up to 15 seconds, and at once when the person comes back to the tab |
@@ -55,6 +57,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 | Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
 | Files (`/files/<file>/<page>`) | In an area with the part `files` or `sealed_box`: what came in with the case, [what the agents made](calculate.md#charts-and-tables), and beside it a chart, the first rows of a table, or the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
 | Agents and costs (`/agents`) | Who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
+| Plan (`/plan`) | Only when a step of the run [plans its own work](plans.md): the parts of the plan with their workers as they are now, each version with its reason, and what the plans, the workers and the end have cost. An operator stops one worker here, or says something to the planner |
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
 - **Live**: the page asks for new events every 1.5 seconds while the run goes on (`src/runs/follow.ts`), and every 30 seconds after its end, because a person can let a failed step go again.
@@ -192,9 +195,9 @@ One agent (`agents/<package>/<agent>`) shows what it may do, in sentences made f
 It is worked out from the active package, never by a model. A field counts when its business object says `personal: true` ([package-format.md](package-format.md#business-objects)) and it reaches the agent in one of two ways:
 
 - One of its tools gives it. Of a [question over tables](questions.md) only the columns count that agents may use.
-- A step of a workflow hands it on, also through an item of a list, a step `data`, a script or a file that is written.
+- A step of a workflow hands it on, also through an item of a list, a list that a step `rank` has put in order, a step `data`, a script, a function (`code`), a file that is written, a workflow that another one starts, on the way there and on the way back, and what a workflow remembers.
 
-What nobody can know from a package stands there too: the reads that name no business object, by their titles, and that a letter, an email or a document can hold personal data. What another agent answers is such a text. [What is looked for in texts](content-checks.md) says what happens with it.
+What nobody can know from a package stands there too: the reads that name no business object, by their titles, and that a letter, an email or a document can hold personal data. What another agent answers is such a text, and what a workflow of another package gives is known only to that package. [What is looked for in texts](content-checks.md) says what happens with it.
 
 Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a program that was built with another kit works as this agent through the [open door](open-door.md). An agent is shown as governed while an access key of the role `agent` for it is valid, and for 24 hours after it last began a run through the door. The list then says how many runs it began through the door in 24 hours. Its page has the part **The open door**: how many keys open the door for it now, how often it came, and the list **What this level does not give**, so that nobody takes a governed agent for a native one. When calls came without a case id, the list and the page say how many, and what that means: each such call is a case of its own, limits for a case do not hold for it, and no action in it is checked against what the agent read before. "Today" counts the calls of models of this Runtime, so it shows no run and no cost of a governed agent.
 
@@ -324,7 +327,7 @@ When a system did not say whether an action happened, and the Runtime cannot ask
 | Nothing was done after a yes | The card says why, for example that others have used up a limit meanwhile |
 | An answer that failed | Why, in one sentence, and **Try again** when that can help |
 | A source | Opens beside the text, at the place that the agent has read |
-| Below an answer | Copy it, a thumb up or down ([quality.md](quality.md#what-people-think)), and one line why |
+| Below an answer | Copy it, a thumb up or down ([quality.md](quality.md#what-people-think)), one line why, and of an answer out of tables [what was wrong](questions.md#was-that-right) |
 | At the top | How long it is kept, **Rename**, **Export** and **Delete**. Above a long conversation, its summary, which the person can correct |
 
 - **It is one approval, in two places.** An answer in the conversation is in the inbox within two seconds, and the other way round, also when an entry is open there.
@@ -369,7 +372,7 @@ A prompt of a server stands there in the same way, with its text as the instruct
 
 ## Changed sources
 
-The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too.
+The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too. Below the list stand the numbers and tables with [answers that somebody found wrong](questions.md#was-that-right), until their owner has looked at them.
 
 ## Approved documents
 

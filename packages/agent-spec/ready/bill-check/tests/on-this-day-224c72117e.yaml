@@ -1,0 +1,418 @@
+id: on-this-day-224c72117e
+title: "on-this-day: lines [{\"code\":\"something else\",\"day\":\"2026-0…, code something else, day 2026-01-15"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"on-this-day\", at \"lines\". This list has 101 items. At most 100 are possible. lines: 101 items."
+rule: on-this-day
+made_from:
+  entry: rule:on-this-day
+  digest: sha256:3fbee765dbf40af111fa9391381b8e14d450f753f307954f9a02754be996015e
+  test: sha256:98402058f54bda7764518f9fd7319a5bbb69d2cab8b0f0c524d8abbc340df09d
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+    - code: something else
+      day: 2026-01-15
+      times: 1
+      sum: "100.00"
+  code: something else
+  day: 2026-01-15
+expect: { state: failed }

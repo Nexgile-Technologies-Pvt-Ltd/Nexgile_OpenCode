@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ReadRows, streamObjectType, toProjectEvent } from '../events.ts'
+import { SpecsProjectEvent } from '@nexgile/platform-client'
+import { ownAccessEvent, parseMembershipChange, ReadRows, streamObjectType, toProjectEvent } from '../events.ts'
 
 const ROOT = join(import.meta.dir, '../../../../../..')
 
@@ -38,6 +39,23 @@ describe('names of the project event stream', () => {
       ...found(text, /event\.objectType === '([a-z_]+)'/g).filter((name) => !objects.has(name)),
     ].map((name) => `${file}: ${name}`))
     expect(unheard).toEqual([])
+  })
+})
+
+describe('what a person may do in the project', () => {
+  const me = '018f0000-0000-7000-8000-000000000001'
+
+  it('is told as an event about that person, also in a project where nothing has happened yet', () => {
+    for (const [last, id] of [[0n, '1'], [41n, '41']] as const) {
+      const event = ownAccessEvent(me, last, 'specs.member.access_changed', new Date(0))
+      expect(SpecsProjectEvent.parse(event)).toMatchObject({ id, type: 'member.changed', objectType: 'member', objectId: me })
+    }
+  })
+
+  it('may change with a membership: of one person, or of everybody in the organisation', () => {
+    expect(parseMembershipChange(JSON.stringify({ org_id: 'o1', user_id: 'u1' }))).toEqual({ orgId: 'o1', userId: 'u1' })
+    expect(parseMembershipChange(JSON.stringify({ org_id: 'o1', user_id: null, reason: 'org_suspended' }))).toEqual({ orgId: 'o1', userId: null })
+    for (const other of ['', 'null', '{}', '[1]', '{"org_id":7}', 'o1:u1']) expect(parseMembershipChange(other)).toBeNull()
   })
 })
 

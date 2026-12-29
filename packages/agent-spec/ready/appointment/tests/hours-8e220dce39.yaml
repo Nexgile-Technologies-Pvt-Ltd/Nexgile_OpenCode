@@ -1,0 +1,11 @@
+id: hours-8e220dce39
+title: "hours: part_of_day morning, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: hours
+made_from:
+  entry: rule:hours
+  digest: sha256:fdfee13a29e7e9d1bbbcccb6dd9ce3187ca20b750c3d6f863927386af9998f1b
+  test: sha256:538b5c61d2c8c4d1cdf3603cf23e74ddf686967c970f908f7d0eb9560a25c4d6
+at: 2025-12-31T12:00:00Z
+input: { part_of_day: morning }
+expect: { state: failed }

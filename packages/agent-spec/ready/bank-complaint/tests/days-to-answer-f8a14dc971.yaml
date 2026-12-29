@@ -1,0 +1,13 @@
+id: days-to-answer-f8a14dc971
+title: "days-to-answer: topic other"
+description: The row "later" decides.
+rule: days-to-answer
+made_from:
+  entry: rule:days-to-answer
+  digest: sha256:372dcedcc2022b1407c98102eb048f77e0c293765c6b7f10532ef898d2170409
+  test: sha256:044b8d7e0bd864677badeac0ec6dd1e2995e9af9c91f5ed7def0964d5ea68e9e
+at: 2026-01-15T12:00:00Z
+input: { topic: other }
+expect:
+  state: done
+  output: ["${output.days} == 25"]

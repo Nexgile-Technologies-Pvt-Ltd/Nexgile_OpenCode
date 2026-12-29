@@ -259,7 +259,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
       {step.contracts.length > 0 && <ApisApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} required={policy.requireBreakingChangePlans === true} hrefOf={contractHref} refreshKey={round} />}
       {step.phase === 'requirements' && <TopicsApproveNotice client={target.client} orgId={target.orgId} projectId={at.projectId} at={at} />}
       <OverlapsApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} />
-      {step.phase === 'design' && step.documentId && <ApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
+      {step.phase === 'design' && step.documentId && <ApproveNotice client={target.client} orgId={target.orgId} projectId={at.projectId} documentId={step.documentId} />}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-note`} className="text-label-sm font-medium">{t('specs.approvals.approve.note')}</label>
         <textarea

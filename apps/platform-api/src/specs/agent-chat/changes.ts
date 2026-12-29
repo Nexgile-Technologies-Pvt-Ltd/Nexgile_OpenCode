@@ -223,6 +223,8 @@ export interface DecideChatChangesInput {
   actor: SuggestionActor
   decision: 'accept' | 'reject'
   documentIds?: readonly string[] | undefined
+  /** When the person was asked: what the agent suggested after it waits on. */
+  until?: Date | undefined
 }
 
 const refused = (documentId: string, code: AgentChatDecideCode, outcome: 'refused' | 'failed' = 'refused'): AgentChatDocumentDecision => ({ documentId, outcome, code, decided: [], skipped: [] })
@@ -266,7 +268,7 @@ export async function decideChatChanges(env: ChatChangesEnv, input: DecideChatCh
       continue
     }
     try {
-      const result = await decideSuggestions(env.suggestions, actor, orgId, documentId, { decision: input.decision, agentChatId: chat.id }, { canUndo: true })
+      const result = await decideSuggestions(env.suggestions, actor, orgId, documentId, { decision: input.decision, agentChatId: chat.id, until: input.until }, { canUndo: true })
       documents.push({ documentId, outcome: 'decided', code: null, decided: result.decided.map((r) => r.id), skipped: result.skipped })
     } catch (err) {
       const code = err instanceof ApiError ? err.code : null

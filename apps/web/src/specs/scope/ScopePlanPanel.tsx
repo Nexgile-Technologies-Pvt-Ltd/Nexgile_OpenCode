@@ -14,7 +14,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { describedBy, FIELD, Labelled } from '../demands/parts'
 import { useOneAction } from '../hooks/useOneAction'
-import { COLUMN_KEYS, columnOf, daysText, faultText, movesOf, planFormOf, planOf, samePlan, scopeProblem, sumsOf, tooMuchMust, type ScopeProblem } from './model'
+import { COLUMN_KEYS, columnOf, daysText, faultText, movesOf, planFormOf, planOf, samePlan, scopeProblem, sumsOf, tooMuchMust, type ScopeName, type ScopeProblem } from './model'
 
 /** The changes of a cut that are listed; the rest is a number. */
 const MOVES_SHOWN = 20
@@ -54,7 +54,7 @@ export function PlanToggle({ board, panel, isOpen, onToggle }: { board: ScopeBoa
 export interface PlanPanelProps {
   board: ScopeBoard
   editable: boolean
-  names: ReadonlyMap<string, { name: string; title: string; spec: string | null }>
+  names: ReadonlyMap<string, ScopeName>
   /** Where a release's date is changed. */
   releasesHref: string
   onPlan(plan: ScopePlan, was: ScopePlan): Promise<void>
@@ -169,7 +169,7 @@ export function CutPanel({ board, editable, names, busy, problem, onTake, onUndo
   const { rows, atRisk, left, used } = board.cut
   const cutBefore = board.requirements.filter((r) => r.cutFrom !== null).length
   if (board.plan.capacityDays === null || (rows.length === 0 && cutBefore === 0)) return null
-  const nameOf = (key: string) => names.get(key)?.name ?? key.slice(key.indexOf(' ') + 1)
+  const nameOf = (key: string) => names.get(key)?.full ?? key.slice(key.indexOf(' ') + 1)
   const inDays = (n: number) => t('specs.scope.days', { count: n, days: daysText(n, formatNumber) })
   const fits = rows.filter((r) => r.state === 'in').length
   const also = rows.filter((r) => r.state === 'also')

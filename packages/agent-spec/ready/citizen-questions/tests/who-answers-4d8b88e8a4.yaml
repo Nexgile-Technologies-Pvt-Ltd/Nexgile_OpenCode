@@ -1,0 +1,15 @@
+id: who-answers-4d8b88e8a4
+title: "who-answers: found no, own_case true, places 10"
+description: The row "own-case" decides.
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:89e5a8d9bfc59dd67be38fba405c30f123dc5e464c4051338aacc57e7625d247
+  test: sha256:13434505523eb2dd9ec2de89fcc349272a98dcf46814266f8396056311d51719
+at: 2026-01-15T12:00:00Z
+input: { found: "no", own_case: true, places: 10 }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'official'
+    - ${output.why} == 'It is about the own case of a person.'

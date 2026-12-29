@@ -60,11 +60,13 @@ export interface Release {
   key: string
   number: string
   forTests: boolean
-  state: 'asked' | 'approved' | 'refused' | 'withdrawn' | 'published' | 'taken_back'
+  state: 'asked' | 'approved' | 'refused' | 'withdrawn' | 'published' | 'replaced' | 'taken_back'
   asked: Who
   reviewed: Who | null
   reportId: string | null
   signedWith: string | null
+  /** The release whose files this one signs once more, with the report of newer tests. */
+  againOf: string | null
 }
 interface Report {
   id: string
@@ -115,7 +117,7 @@ export type Op = { who: Who } & (
   | { kind: 'report'; project: string; about: string; failed: boolean; at: number }
   | { kind: 'allow'; project: string; report: string; until: number }
   | { kind: 'ask'; project: string; version: number; forTests: boolean }
-  | { kind: 'approve'; project: string; release: string; report: string }
+  | { kind: 'approve' | 'signAgain'; project: string; release: string; report: string }
   | { kind: 'refuse' | 'withdraw' | 'takeBack'; project: string; release: string }
   | { kind: 'sign'; project: string; release: string; key: string }
   | { kind: 'remove' | 'bringBack'; project: string }
@@ -203,10 +205,14 @@ const asFileSays = (entry: Entry, says: boolean): Entry => (entry.state === 'app
 const publishedOf = (world: World, project: Project): Release[] => world.releases.filter((one) => one.project === project.id && one.state === 'published' && !one.forTests).sort((a, b) => a.of - b.of)
 export const beforeOf = (world: World, project: Project): Release | null => publishedOf(world, project).at(-1) ?? null
 
-/** Everybody who wrote something of the newest version that is in no published release: none of them approves it. */
-export function writersOf(world: World, project: Project): Set<Who> {
-  const now = newest(project)
-  const released = publishedOf(world, project).map(({ of }) => project.versions[of - 1]!)
+/** What a release is about: the newest version, or the version of the published release that is signed once more. */
+export type About = Pick<Release, 'of' | 'againOf'>
+const versionOf = (project: Project, about?: About): Version => (about?.againOf ? project.versions[about.of - 1]! : newest(project))
+
+/** Everybody who wrote something of this version that is in no published release before it: none of them approves it. What is signed once more is in none. */
+export function writersOf(world: World, project: Project, about?: About): Set<Who> {
+  const now = versionOf(project, about)
+  const released = publishedOf(world, project).filter(({ id, of }) => !about?.againOf || (id !== about.againOf && of <= about.of)).map(({ of }) => project.versions[of - 1]!)
   const isReleased = (path: string, is: (file: ModelFile | undefined) => boolean): boolean => released.some(({ files }) => is(files.get(path)))
   const wrote = new Set<Who>()
   for (const [path, { title, owner, made }] of now.files) {
@@ -225,21 +231,28 @@ const proves = (world: World, { failed, at, until }: Report): boolean =>
   (!failed || until !== null) && (until === null || until + DAY > world.now) && world.now - at <= 90 * DAY && (world.days === null || Math.floor((world.now - at) / DAY) < world.days)
 
 /** The codes of what is missing, in the order of the page. `second_person` stands in `maybe` alone when only the page can say it. */
-export function missing(world: World, looked: Project, forTests: boolean, approvedReport: string | null = null): { sure: string[]; maybe: boolean } {
-  const { files } = newest(looked)
+export function missing(world: World, looked: Project, forTests: boolean, approvedReport: string | null = null, about?: About): { sure: string[]; maybe: boolean } {
+  const version = versionOf(looked, about)
+  const { files } = version
   const inside = [...looked.map].filter(([, { where }]) => where === 'package')
   const sure: string[] = []
   // for tests nobody has to approve an entry, but what an agent works with has to say it in its file
   if (NEEDED.some((key) => !files.has(fileOf(key)) || (forTests && files.get(fileOf(key))!.state !== 'approved'))) sure.push('check')
-  if (!forTests && inside.some(([, { state }]) => state !== 'approved')) sure.push('map')
-  const reports = [newestReport(looked), ...(approvedReport === null ? [] : [looked.reports.find(({ id }) => id === approvedReport)!])]
+  // the map is about the newest version: of an older one everything was approved with its release
+  if (!forTests && keyOf(version) === keyOf(newest(looked)) && inside.some(([, { state }]) => state !== 'approved')) sure.push('map')
+  const reports = [newestReport(looked, keyOf(version)), ...(approvedReport === null ? [] : [looked.reports.find(({ id }) => id === approvedReport)!])]
   if (!forTests && !reports.every((report) => report !== null && proves(world, report))) sure.push('tests')
   const [number, key] = [numberOf(newest(looked)), keyOf(newest(looked))]
-  if (world.releases.some((one) => ['published', 'taken_back'].includes(one.state) && one.number === number && (one.key !== key || !one.forTests || forTests))) sure.push('number')
+  if (!about?.againOf && world.releases.some((one) => ['published', 'taken_back'].includes(one.state) && one.number === number && (one.key !== key || !one.forTests || forTests))) sure.push('number')
   // what a second person has approved stays approved
   if (forTests || approvedReport !== null) return { sure, maybe: false }
-  if (APPROVERS.every((who) => writersOf(world, looked).has(who))) sure.push('second_person')
+  if (APPROVERS.every((who) => writersOf(world, looked, about).has(who))) sure.push('second_person')
   return { sure, maybe: !sure.includes('second_person') && APPROVERS.every((who) => looked.touched.has(who)) }
+}
+/** The published release of these files that can be signed once more, because tests ran since it was signed. */
+export const signableAgain = (world: World, project: Project): Release | null => {
+  const [report, key] = [newestReport(project), keyOf(newest(project))]
+  return (report && publishedOf(world, project).find((one) => one.key === key && one.reportId !== report.id)) || null
 }
 const ORDER = ['check', 'map', 'tests', 'number', 'second_person']
 const notReady = (codes: string[]): string => `not_ready: ${codes.toSorted((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join(', ')}`
@@ -359,24 +372,30 @@ function ruleOfProject(world: World, project: Project, op: Exclude<Op, { kind: '
       }
     }
     case 'allow': {
-      const counts = newestReport(project)
+      // of a published version too: its tests can run again, and whoever wrote it allows nothing there either
+      const [{ key } = { key: '' }] = project.reports.filter(({ id }) => id === op.report)
+      const again = publishedOf(world, project).find((one) => one.key === key)
+      const counts = newestReport(project, again?.key)
       return {
-        because: [...right(mayApprove(who)), ...(hasSignedInLately(world, who) ? [] : ['reauth_required']), ...(counts?.id === op.report ? [] : ['report_changed']), ...(writersOf(world, project).has(who) ? ['edited_by_you'] : [])],
+        because: [
+          ...right(mayApprove(who)), ...(hasSignedInLately(world, who) ? [] : ['reauth_required']), ...(counts?.id === op.report ? [] : ['report_changed']),
+          ...(writersOf(world, project, again && { of: again.of, againOf: again.id }).has(who) ? ['edited_by_you'] : []),
+        ],
         maybe: project.touched.has(who) ? ['edited_by_you'] : [],
-        then: ({ id }) => ({ world: put(world, { ...look(project), reports: [...project.reports, { ...counts!, id, until: op.until }] }), rows: [`studio.test_report.exception_given ${id}`] }),
+        then: ({ id }) => ({ world: put(world, { ...(!again || again.key === keyOf(now) ? look(project) : project), reports: [...project.reports, { ...counts!, id, until: op.until }] }), rows: [`studio.test_report.exception_given ${id}`] }),
       }
     }
 
     case 'ask': {
       const looked = look(project)
-      const open = world.releases.find((one) => one.project === project.id && one.forTests === op.forTests && isOpen(one))
+      const open = world.releases.find((one) => one.project === project.id && one.forTests === op.forTests && one.againOf === null && isOpen(one))
       const needs = missing(world, looked, op.forTests)
       return {
         because: [...right(op.forTests ? mayApprove(who) : mayEdit(who)), ...(op.version === project.versions.length ? [] : ['newer_version']), ...(open?.key === keyOf(now) ? ['already_asked'] : []), ...(needs.sure.length > 0 ? [notReady(needs.sure)] : [])],
         maybe: needs.maybe ? [notReady([...needs.sure, 'second_person'])] : [],
         then({ id }) {
           const release: Release = {
-            id, project: project.id, of: project.versions.length, key: keyOf(now), number: numberOf(now), forTests: op.forTests, state: op.forTests ? 'approved' : 'asked', asked: who, reviewed: null, reportId: null, signedWith: null,
+            id, project: project.id, of: project.versions.length, key: keyOf(now), number: numberOf(now), forTests: op.forTests, state: op.forTests ? 'approved' : 'asked', asked: who, reviewed: null, reportId: null, signedWith: null, againOf: null,
           }
           const after = open ? setRelease(world, open.id, { state: 'withdrawn' }) : world
           return { world: put({ ...after, releases: [...after.releases, release] }, looked), rows: [...(open ? ['studio.release.withdrawn'] : []), 'studio.release.asked'] }
@@ -404,17 +423,25 @@ function releaseRule(world: World, project: Project, op: Extract<Op, { release: 
     return { because: [...right(mayEdit(who)), ...is('asked', 'approved', 'withdrawn')], then: () => ({ world: setRelease(world, release.id, { state: 'withdrawn' }), rows: release.state === 'withdrawn' ? [] : ['studio.release.withdrawn'] }) }
   }
   if (op.kind === 'refuse') return { because: [...right(mayApprove(who)), ...is('asked', 'approved')], then: () => ({ world: setRelease(world, release.id, { state: 'refused', reviewed: who }), rows: ['studio.release.refused'] }) }
-  if (op.kind === 'takeBack') return { because: [...right(mayApprove(who)), ...is('published')], then: () => ({ world: setRelease(world, release.id, { state: 'taken_back' }), rows: ['studio.release.taken_back'] }) }
+  if (op.kind === 'takeBack') return { because: [...right(mayApprove(who)), ...is('published')], then() {
+    // nobody signs again what was taken back
+    const open = openAgain(world, project)
+    const after = open?.againOf === release.id ? setRelease(world, open.id, { state: 'withdrawn' }) : world
+    return { world: setRelease(after, release.id, { state: 'taken_back' }), rows: [...(after === world ? [] : ['studio.release.withdrawn']), 'studio.release.taken_back'] }
+  } }
 
-  const looked = look(project)
-  const needs = missing(world, looked, release.forTests, op.kind === 'sign' ? release.reportId : null)
+  const about = op.kind === 'signAgain' ? { of: release.of, againOf: release.id } : release
+  const isNewest = release.key === keyOf(newest(project))
+  const looked = isNewest || about.againOf === null ? look(project) : project
+  const needs = missing(world, looked, release.forTests, op.kind === 'sign' ? release.reportId : null, about)
+  if (op.kind === 'signAgain') return signAgainRule(world, looked, release, op, needs)
   // of an outdated request nobody hears that something is missing: it can never go on
-  const isOutdated = release.key !== keyOf(newest(project))
+  const isOutdated = release.againOf === null && !isNewest
   const because = [...right(mayApprove(who)), ...lately, ...(isOutdated ? ['outdated'] : needs.sure.length > 0 ? [notReady(needs.sure)] : [])]
   const maybe = needs.maybe && !isOutdated ? [notReady([...needs.sure, 'second_person'])] : []
   if (op.kind === 'approve') {
     return {
-      because: [...because, ...is('asked'), ...(writersOf(world, project).has(who) ? ['edited_by_you'] : []), ...(newestReport(project)?.id === op.report ? [] : ['report_changed'])],
+      because: [...because, ...is('asked'), ...(writersOf(world, project, release).has(who) ? ['edited_by_you'] : []), ...(newestReport(project, release.key)?.id === op.report ? [] : ['report_changed'])],
       maybe: [...maybe, ...(project.touched.has(who) ? ['edited_by_you'] : [])],
       then: () => ({ world: setRelease(put(world, looked), release.id, { state: 'approved', reviewed: who, reportId: op.report }), rows: ['studio.release.approved'] }),
     }
@@ -422,7 +449,32 @@ function releaseRule(world: World, project: Project, op: Extract<Op, { release: 
   const isAnotherKey = op.kind === 'sign' && op.key !== world.key
   return {
     because: [...because, ...is('approved'), ...(isAnotherKey ? ['key_changed'] : [])], maybe,
-    then: () => ({ world: setRelease(put(world, looked), release.id, { state: 'published', signedWith: world.key }), rows: ['studio.release.published'] }),
+    then() {
+      const before = put(world, looked)
+      // it takes the place of the release whose files it signs
+      const after = release.againOf === null ? before : setRelease(before, release.againOf, { state: 'replaced' })
+      return { world: setRelease(after, release.id, { state: 'published', signedWith: world.key }), rows: ['studio.release.published'] }
+    },
+  }
+}
+
+const openAgain = (world: World, project: Project): Release | undefined => world.releases.find((one) => one.project === project.id && one.againOf !== null && isOpen(one))
+
+/** One more signature of a published release: with newer tests, under its number, and otherwise like every request. */
+function signAgainRule(world: World, looked: Project, release: Release, op: { who: Who; report: string }, needs: ReturnType<typeof missing>): Rule {
+  const open = openAgain(world, looked)
+  const report = newestReport(looked, release.key)
+  return {
+    because: [
+      ...(mayEdit(op.who) ? [] : ['forbidden']), ...(release.state === 'published' && !release.forTests ? [] : ['not_open']), ...(open?.againOf === release.id ? ['already_asked'] : []),
+      ...(report && report.id !== release.reportId ? [] : ['no_newer_tests']), ...(report?.id === op.report ? [] : ['report_changed']), ...(needs.sure.length > 0 ? [notReady(needs.sure)] : []),
+    ],
+    maybe: needs.maybe ? [notReady([...needs.sure, 'second_person'])] : [],
+    then({ id }) {
+      const next: Release = { ...release, id, state: 'asked', asked: op.who, reviewed: null, reportId: null, signedWith: null, againOf: release.id }
+      const after = open ? setRelease(world, open.id, { state: 'withdrawn' }) : world
+      return { world: put({ ...after, releases: [...after.releases, next] }, looked), rows: [...(open ? ['studio.release.withdrawn'] : []), 'studio.release.asked'] }
+    },
   }
 }
 

@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { InvitationStarts, OrgHomeResponse, type InvitableRole, type InvitationStartRef } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { createProjectDoc } from '../../../specs/project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../../specs/store.ts'
 import { closePackageReading } from '../../../studio/reading/index.ts'
 import { releasesWorld, type ReleasesWorld } from '../../../studio/releases/__tests__/releases-world.ts'
@@ -44,6 +45,20 @@ async function aSpec(visibility: 'private' | 'organisation' = 'private') {
   }, { userId: owner.userId })
 }
 
+/** A page of a project that belongs to no spec; `summary`: it is the one-page summary for people who decide. */
+async function aPage(projectId: string, { summary = false, kind = 'product' as 'product' | 'feature' | 'skill' } = {}) {
+  const n = ++made
+  const doc = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, { userId: owner.userId, source: 'person' }, projectId, { kind, name: `page-${n}`, title: `On one page ${n}`, markdown: '# In short\n\nThe basket comes along.\n' }), { userId: owner.userId })
+  if (summary) {
+    await w.t.admin`insert into document_summaries (document_id, org_id, project_id, of_kind, sources, made_by, made_at, compared_at) values (${doc.id}, ${A}, ${projectId}, 'product', '[]'::jsonb, ${owner.userId}, now(), now())`
+  }
+  return { id: doc.id, name: `page-${n}`, title: `On one page ${n}` }
+}
+const starts = async (query = '', who = admin) => {
+  const { status, body } = await w.call(who, 'GET', `/api/v1/orgs/${A}/invitations/starts${query}`)
+  return { status, ...(status === 200 ? InvitationStarts.parse(body) : { items: [], asked: undefined }) }
+}
+
 const invite = (body: { email: string; role: InvitableRole; start?: InvitationStartRef; sendEmail?: boolean }, who = admin) => w.call(who, 'POST', `/api/v1/orgs/${A}/invitations`, body)
 
 /** Invites a new person and has them accept; their first page is what they then see. */
@@ -77,13 +92,39 @@ describe('what an invitation can start with', () => {
     for (const [who, status] of [[editor, 403], [viewer, 403], [r.m.c.members.B.owner, 404], [null, 401]] as const) expect((await w.call(who, 'GET', `/api/v1/orgs/${A}/invitations/starts`)).status).toBe(status)
   })
 
+  test('QAL-1: the one-page summaries for whoever asks for documents, and the page that was open, itself or by its spec', async () => {
+    const spec = await aSpec()
+    const [summary, plain, skill] = [await aPage(spec.projectId, { summary: true }), await aPage(spec.projectId), await aPage(spec.projectId, { kind: 'skill' })]
+    // an app of before gets what it knows
+    const before = await starts()
+    expect([before.items.some(({ kind }) => kind === 'document'), before.asked]).toEqual([false, undefined])
+
+    const all = await starts('?documents=true')
+    expect(all.items.filter(({ kind }) => kind === 'document').map(({ id }) => id)).toContain(summary.id)
+    expect(all.items.find(({ id }) => id === summary.id)).toEqual({ kind: 'document', id: summary.id, name: summary.title, place: expect.stringContaining('Place'), isPrivate: true })
+    expect(all.items.some(({ id }) => id === plain.id)).toBe(false)
+
+    const open = await starts(`?documents=true&document=${plain.id}`)
+    expect([open.asked, open.items[0]?.id]).toEqual([{ kind: 'document', id: plain.id }, plain.id])
+    const [{ id: requirements }] = (await w.t.admin`select id::text from spec_documents where spec_id = ${spec.id} and kind = 'requirements'`) as [{ id: string }]
+    await w.t.admin`update specs set updated_at = updated_at - interval '1 year' where id = ${spec.id}`
+    const ofSpec = await starts(`?documents=true&document=${requirements}`)
+    expect([ofSpec.asked, ofSpec.items.find(({ kind }) => kind === 'spec')?.id]).toEqual([{ kind: 'spec', id: spec.id }, spec.id])
+    // a skill has nothing to read for somebody new; one that is not there; no document at all
+    for (const id of [skill.id, crypto.randomUUID()]) expect((await starts(`?documents=true&document=${id}`)).asked).toBeNull()
+    expect((await starts('?document=x')).status).toBe(400)
+    expect((await starts(`?document=${plain.id}`, r.m.c.members.A.editor)).status).toBe(403)
+  })
+
   test('a spec or agent that is not there, or is another organisation’s, is refused and nobody is invited', async () => {
     const gone = await aSpec()
     await w.t.admin`update specs set deleted_at = now() where id = ${gone.id}`
     const archived = await aSpec()
+    const pageOfArchived = await aPage(archived.projectId)
     await w.t.admin`update spec_projects set archived_at = now() where id = ${archived.projectId}`
+    const open = await aSpec()
     const email = `nobody-${Date.now().toString(36)}@a.test`
-    for (const start of [{ kind: 'spec', id: gone.id }, { kind: 'spec', id: archived.id }, { kind: 'agent', id: gone.id }, { kind: 'spec', id: crypto.randomUUID() }] as const) {
+    for (const start of [{ kind: 'spec', id: gone.id }, { kind: 'spec', id: archived.id }, { kind: 'agent', id: gone.id }, { kind: 'spec', id: crypto.randomUUID() }, { kind: 'document', id: pageOfArchived.id }, { kind: 'document', id: open.id }] as const) {
       const { status, body } = await invite({ email, role: 'editor', start })
       expect([status, body.error.code, body.error.details]).toEqual([400, 'validation_failed', [{ path: 'body.start.id', message: 'is not there any more' }]])
     }
@@ -124,6 +165,23 @@ describe('joining', () => {
     expect([await roleOn(open.projectId, looks.person), (await welcome(looks.person))?.start]).toEqual([null, expect.objectContaining({ specSlug: open.slug, mayWrite: false })])
     const runs = await join('admin', { kind: 'spec', id: hidden.id })
     expect([await roleOn(hidden.projectId, runs.person), (await welcome(runs.person))?.start]).toEqual([null, expect.objectContaining({ specSlug: hidden.slug, mayWrite: true })])
+  })
+
+  test('QAL-1: a page of a project, such as its one-page summary: a viewer gets in to read it, an editor to write', async () => {
+    const [hidden, open] = [await aSpec(), await aSpec('organisation')]
+    const page = await aPage(hidden.projectId, { summary: true })
+    const reads = await join('viewer', { kind: 'document', id: page.id })
+    expect(await roleOn(hidden.projectId, reads.person)).toBe('viewer')
+    expect((await welcome(reads.person))?.start).toEqual({ kind: 'document', mayWrite: false, projectKey: hidden.projectKey, projectName: expect.stringContaining('Place'), documentKind: 'product', documentId: page.id, docName: page.name, name: page.title })
+    const writes = await join('editor', { kind: 'document', id: page.id })
+    expect([await roleOn(hidden.projectId, writes.person), (await welcome(writes.person))?.start]).toEqual(['editor', expect.objectContaining({ kind: 'document', mayWrite: true })])
+    // open to all: nothing has to be given to read it
+    const looks = await join('viewer', { kind: 'document', id: (await aPage(open.projectId)).id })
+    expect(await roleOn(open.projectId, looks.person)).toBeNull()
+    expect((await welcome(looks.person))?.start?.kind).toBe('document')
+    // gone since
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${page.id}`
+    expect(await welcome(reads.person)).toEqual({ invitedBy: 'Adam Admin', start: null })
   })
 
   test('an agent of Studio, which every member sees', async () => {

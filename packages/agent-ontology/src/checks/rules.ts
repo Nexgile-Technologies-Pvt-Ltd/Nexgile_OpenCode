@@ -111,6 +111,8 @@ type Good = Omit<CaseOfRule, 'decided'> & { decided: Values; output: Values; by:
 const WHY: Record<Exclude<RuleResult, { ok: true }>['code'], string> = {
   no_row: 'no row of its table fits',
   several_rows: 'more than one row of its table fits',
+  no_place: 'its table does not say how important the result of a row is',
+  two_currencies: 'the rows that fit give amounts in different currencies',
   expression: 'an expression cannot be worked out',
   output: 'what comes out does not fit its output',
   value_too_large: 'what comes out is too large',

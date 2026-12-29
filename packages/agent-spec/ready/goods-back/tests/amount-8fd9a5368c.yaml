@@ -1,0 +1,12 @@
+id: amount-8fd9a5368c
+title: "amount: price 1.00, part 1.00"
+rule: amount
+made_from:
+  entry: rule:amount
+  digest: sha256:1106f6a908dd51ddcedd971f3e4540fe16455e7c6eb5ba3806fd6a16c9f5b8ba
+  test: sha256:c9584690576f4748a541f11b2826964ac6c3a85187d4a98f2ad2958bf28a10d0
+at: 2026-01-15T12:00:00Z
+input: { price: "1.00", part: "1.00" }
+expect:
+  state: done
+  output: ["${output.amount} == 1.00"]

@@ -96,6 +96,10 @@ describe('the box in the item', () => {
       expect(shown).not.toContain('data-run-end')
     }
     expect(text(box(cloudRun({ errorCode: 'ai_failed', errorMessage: null })))).toContain(en('specs.cloudRun.waits.aiFailed'))
+    // the bill comes before what follows from it
+    const unpaid = text(box(cloudRun({ errorCode: 'ai_failed', errorMessage: '402 Payment Required: add credit to go on.' })))
+    expect(unpaid.indexOf('Why it waits: 402 Payment Required')).toBeGreaterThanOrEqual(0)
+    expect(unpaid.indexOf(en('specs.cloudRun.waits.aiFailed'))).toBeGreaterThan(unpaid.indexOf('402 Payment Required'))
     // it goes on: the words are gone, and what it does now stands there again
     for (const shown of [box(cloudRun()), page(cloudRun())]) {
       expect(shown).not.toContain('data-run-tries-again')

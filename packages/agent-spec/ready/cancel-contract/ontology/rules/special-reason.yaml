@@ -1,0 +1,28 @@
+id: special-reason
+title: Is there a special reason?
+input:
+  type: object
+  properties:
+    reason: { type: string, enum: [sold, price, damage, unhappy, none] }
+    shown: { type: boolean, title: Is there a paper or an entry in our files? }
+  required: [reason, shown]
+output:
+  type: object
+  properties:
+    special: { type: boolean }
+    why: { type: string }
+  required: [special, why]
+table:
+  fits: first
+  rows:
+    - { id: sold, when: { reason: sold, shown: true }, then: { special: true, why: You sold what was insured. } }
+    - { id: price, when: { reason: price, shown: true }, then: { special: true, why: The price went up. } }
+    - { id: damage, when: { reason: damage, shown: true }, then: { special: true, why: We decided about a damage. } }
+    - id: not-shown
+      when: { reason: [sold, price, damage], shown: false }
+      then: { special: false, why: "We have no paper for a special reason, so the usual day holds." }
+  otherwise: { special: false, why: This is the usual day. }
+state: approved
+source: { kind: document, ref: documents/how-we-end-contracts.md, place: Special reasons, quote: A customer has to show this with a paper }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

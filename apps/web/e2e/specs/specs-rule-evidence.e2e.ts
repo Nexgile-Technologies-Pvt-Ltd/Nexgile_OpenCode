@@ -12,6 +12,8 @@
  *   each other with both links and lists only those on a press; an Editor says **Still right** by keyboard and the mark is
  *   as before, on a Viewer's page too, who has no such button. Lines that a push took away. How many of the feature's files
  *   hold evidence. The tab opens within a second.
+ * - New lines with another number than the rule (QAL-2): the page says so, **No longer right** makes a difference of them, and until it is
+ *   settled nobody can say that they are still right.
  * - Exports of ServiceNow, Power Platform and SAP (DBR-9): a rule rests on an object with its id and the day of the export; the
  *   link opens the file without a line, nobody who set it up is named, and the next export takes the evidence along.
  * - axe, and 320 px.
@@ -295,6 +297,77 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   } finally {
     await setFlag('specs.rule_evidence', '--remove-deny-org', team.orgSlug)
   }
+})
+
+test('QAL-2: new lines with another number than the rule: the page says so, "No longer right" makes a difference of them, and until it is settled nobody can say that they are still right', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { orgId } = team
+  const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['billing-demo'] })
+  const repo = repositories[0]!
+  const project = await createProject(team, { name: 'Refunds', key: 'REFU', visibility: 'private' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const owner = clientOf(team)
+  await owner.call('specs.repositories.connect', { params: { orgId, projectId: project.id }, body: { gitRepositoryId: repo.id } })
+  const feature = await owner.call('specs.projectDocs.create', { params: { orgId, projectId: project.id }, body: { kind: 'feature', name: 'refunds', title: 'Refunds' } })
+  await fakeGithub.pushCommit(repo.fullName, { [REFUND]: refund(500) }, 'Refunds')
+  await seedDocument(team, feature.id, RULES)
+  const editor = team.people[EDITOR]!.page
+  const limit = await clientOf(team, editor).call('specs.sources.create', { params: { orgId, documentId: feature.id }, body: { anchor: 'REQ-REF-001', target: { kind: 'code', path: REFUND, lineFrom: 2, lineTo: 3, part: 'the limit' } } }, { idempotencyKey: randomUUID() })
+  const source = async () => (await owner.call('specs.sources.list', { params: { orgId, documentId: feature.id }, query: {} })).items.find((s) => s.id === limit.id)
+  const push = async (files: Record<string, string>, message: string) => {
+    await fakeGithub.pushCommit(repo.fullName, files, message)
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
+  }
+  await push({ [REFUND]: refund(300) }, 'Another limit')
+  await expect.poll(async () => (await source())?.code?.state, { timeout: 60_000 }).toBe('changed')
+
+  // on the document: what the numbers say, and the button that does no harm comes first
+  await openShown(editor, team, refundsUrl(team), ready(editor))
+  await openPanel(editor, 'sources')
+  const changed = editor.locator(`[data-source="${limit.id}"]`)
+  await expect(changed.locator('[data-source-contrary]')).toHaveText('This text says 500, as the old lines did. The new lines have 300.')
+  await expect(changed.getByRole('button', { name: /right:/ })).toHaveText(['No longer right', 'Still right'])
+  await expectNoSeriousViolations(editor, { include: '[data-sources-panel]' })
+
+  // the same on "Sources to check", where "Still right" asks once more
+  const project_ = specsPaths.project(team.orgSlug, 'REFU')
+  await openShown(editor, team, `${project_}/sources-to-check`, editor.locator('[data-check-list="1"]'))
+  await expect(editor.locator('[data-check-action]').first()).toHaveText('No longer right')
+  await editor.locator('[data-check-action="confirm"]').click()
+  await expect(editor.getByRole('dialog').locator('[data-source-contrary="500/300"]')).toBeVisible()
+  await editor.keyboard.press('Escape')
+  await expect(editor.getByRole('dialog')).toHaveCount(0)
+  await editor.locator('[data-check-action="wrong"]').focus()
+  await editor.keyboard.press('Enter')
+  await editor.waitForURL(/\/differences\/1$/)
+  await expect(editor.getByText('REQ-REF-001 says 500, and refund.ts has 300 since its lines were changed: which of the two is right?').first()).toBeVisible()
+  await expectNoSeriousViolations(editor)
+
+  // the code is wrong: from now on these lines cannot become the proof of the rule
+  await clientOf(team, editor).call('specs.differences.decide', { params: { orgId, projectId: project.id, number: 1 }, body: { answer: 'code_wrong', reason: 'The board decided 500.' } })
+  await openShown(editor, team, `${project_}/sources-to-check`, editor.locator('[data-check-list="1"]'))
+  await expect(editor.locator('[data-source-difference="1/code_wrong"]')).toContainText('Somebody decided that this code is wrong.')
+  await expect(editor.locator('[data-check-action="confirm"], [data-check-action="wrong"], [data-source-contrary]')).toHaveCount(0)
+  await openShown(editor, team, refundsUrl(team), ready(editor))
+  await openPanel(editor, 'sources')
+  await expect(changed.locator('[data-source-difference="1/code_wrong"]')).toBeVisible()
+  await expect(changed.locator('[data-source-still-right], [data-source-no-longer]')).toHaveCount(0)
+  await editor.setViewportSize({ width: 320, height: 700 })
+  await openPanel(editor, 'sources')
+  await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
+  await editor.setViewportSize({ width: 1280, height: 800 })
+  await openPanel(editor, 'sources')
+  await changed.getByRole('link', { name: 'Open difference 1' }).click()
+  await editor.waitForURL(/\/differences\/1$/)
+
+  // somebody repairs the code: the difference is settled, and the rule rests on its lines again without a word from anybody
+  await push({ [REFUND]: refund(500, '// The limit of the board\n') }, 'The limit is 500 again')
+  await expect.poll(async () => { const s = await source(); return [s?.code?.state, s?.difference ?? null] }, { timeout: 60_000 }).toEqual(['checked', null])
+  await openShown(editor, team, refundsUrl(team), ready(editor))
+  await openPanel(editor, 'sources')
+  await expect(changed.locator('[data-source-code-text]')).toContainText('const limitInEuros = 500')
+  await expect(changed.locator('[data-source-difference]')).toHaveCount(0)
 })
 
 const BUYING = ['# Buying', '', '## Requirements', '', '- REQ-BUY-001: A request above 10,000 needs a cost center.', '- REQ-BUY-002: A large request in the app needs a supplier.', '- REQ-BUY-003: An invoice may be 50 euros or 5 percent above its order.', ''].join('\n')

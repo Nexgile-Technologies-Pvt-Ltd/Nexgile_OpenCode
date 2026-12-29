@@ -339,6 +339,32 @@ describe('propose_open_point', () => {
     })
   })
 
+  test('a sentence that another point asks about, or decided about, is answered with that one, and is proposed with another: true when it is another question', async () => {
+    const [handbook, first] = await pair()
+    const [second, third] = [await passage(`Thing ${questions} takes 45 days`), await passage(`Thing ${questions} takes 60 days`)]
+    await withTurn(c.members.A.editor, async (client) => {
+      const { key } = (await propose(client, { sides: [handbook, first] })).structuredContent
+      const before = await count()
+      const waits = await propose(client, { sides: [handbook, second] })
+      expect([codeOf(waits), waits.structuredContent.result, waits.structuredContent.key, waits.structuredContent.state]).toEqual([null, 'exists', key, 'proposed'])
+      expect(textOf(waits)).toContain(`${key} asks about the same sentence of a source already, and nothing was added. Read it with list_open_points. It waits for a person, who can answer yours with it`)
+      expect(textOf(waits)).toContain('call again with another: true')
+      const { point } = await read(key)
+      await decide(key, { outcome: 'decided', sideId: point.sides[1]!.id, decision: 'It takes 30 days', reason: 'The handbook is of 2009' })
+      const decided = await propose(client, { sides: [handbook, second] })
+      expect([decided.structuredContent.key, decided.structuredContent.state]).toEqual([key, 'decided'])
+      expect(textOf(decided)).toContain('A person decided it: where that says which of the two holds, follow it.')
+      // the agent reads there what was said, as the answer tells it to
+      expect(textOf(await call(client, 'list_open_points', { project: 'OPA', point: key }))).toContain('Decided: It takes 30 days Because: The handbook is of 2009')
+      expect(await count()).toBe(before)
+      const other = await propose(client, { sides: [handbook, second], another: true })
+      expect([codeOf(other), other.structuredContent.result, other.structuredContent.key === key]).toEqual([null, 'proposed', false])
+      // the very same passages are the same point, whatever the agent says
+      expect((await propose(client, { sides: [second, handbook], another: true })).structuredContent).toMatchObject({ result: 'exists', key: other.structuredContent.key })
+      expect((await propose(client, { sides: [second, third] })).structuredContent).toMatchObject({ result: 'exists', key: other.structuredContent.key })
+    })
+  })
+
   test('two proposals of the same passages at once make one; a call sent again with its request id answers the first', async () => {
     const sides = await pair()
     const before = await count()

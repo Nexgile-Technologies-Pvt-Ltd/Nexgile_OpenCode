@@ -1,0 +1,13 @@
+id: next-step-5abb857f3f
+title: "next-step: found same, note something else"
+description: The row "same" decides.
+rule: next-step
+made_from:
+  entry: rule:next-step
+  digest: sha256:58e8423b0398ae437c4095d4d0687d436b2387f7d74f4f96e15597e616e05501
+  test: sha256:d5f4cc758313bcdcae8eedff7f5480c0bd4e6505ac52dd6f7e84ac08edc6d233
+at: 2026-01-15T12:00:00Z
+input: { found: same, note: something else }
+expect:
+  state: done
+  output: ["${output.way} == 'compliance'", "${output.why} == 'A list has this name.'"]

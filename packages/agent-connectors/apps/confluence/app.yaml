@@ -74,6 +74,10 @@ refusals:
     - { code: NOT_FOUND, says: not found, only_changes: true, means: not_allowed }
   details: [{ at: [errors, "*", title] }, { at: [errors, "*", detail] }, { at: [message] }]
 
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  space: { title: { en: Space, de: Bereich }, docs: "https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-space/#api-spaces-get", right: "read:space:confluence" }
+
 actions:
   find-pages:
     version: "1"
@@ -87,6 +91,7 @@ actions:
     docs: &search https://developer.atlassian.com/cloud/confluence/rest/v1/api-group-content/#api-wiki-rest-api-content-search-get
     changes: false
     right: &details "read:content-details:confluence"
+    choices: { space: space }
     input:
       type: object
       properties:
@@ -295,6 +300,7 @@ actions:
     undo: delete-page
     repeat: look
     right: [&write "write:page:confluence", *read, *spaces, *details]
+    choices: { space: space }
     input:
       type: object
       properties:
@@ -527,6 +533,7 @@ starts:
       de: [wenn jemand eine Seite veröffentlicht, neuer Artikel, neues Protokoll]
     docs: &list https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-get
     right: [*read, *spaces, *people, *details]
+    choices: { space: space }
     input: &which
       type: object
       properties:
@@ -557,6 +564,7 @@ starts:
       de: [wenn jemand eine Seite bearbeitet, geänderte Richtlinie, neue Version einer Seite]
     docs: *list
     right: [*read, *spaces, *people, *details]
+    choices: { space: space }
     input: *which
     output:
       type: object
@@ -581,6 +589,7 @@ starts:
       de: [neuer Kommentar, wenn jemand auf einer Seite fragt, Rückmeldung zu einem Artikel]
     docs: https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-comment/#api-footer-comments-get
     right: [*comments, *read, *spaces, *people, *details]
+    choices: { space: space }
     input: *which
     output:
       type: object

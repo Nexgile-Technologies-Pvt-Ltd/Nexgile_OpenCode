@@ -23,6 +23,8 @@ import { studioProjectPath } from '../paths'
 import { keptCount, useKeepPlace } from '../kept-place'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
+import { queryOf as triedAt } from '../try/place'
+import { AnswersNotRight } from './AnswersNotRight'
 import { Decisions, type DecisionsHandle } from './Decisions'
 import { EntryStore } from './entry-store'
 import { entryName } from './entry-words'
@@ -289,6 +291,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
               <EntryView
                 ref={heading} client={client} params={params} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
                 tableHref={tableHrefOf(shown.entry!)} {...(hasQuestions && { asked })}
+                {...(hasQuestions && isAsked(shown.entry!) && { notRight: <AnswersNotRight key={`not right ${openText}`} client={client} params={params} entry={shown.entry!} chatHref={(chat) => studioProjectPath(org.slug, project.id, 'try', triedAt({ chat }))} /> })}
                 {...(mayEdit && hasQuestions && isAsked(shown.entry!) && { checkNow: <CheckNow key={`check ${openText}`} client={client} params={params} entry={shown.entry!} asked={asked} databaseHref={path({ page: 'database' })} onChecked={() => { void one.read(); void list.read(filters); void tables.read() }} /> })}
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
                 {...(mayDecide && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}

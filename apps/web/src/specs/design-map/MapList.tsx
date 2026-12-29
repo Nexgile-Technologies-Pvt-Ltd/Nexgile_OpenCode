@@ -72,7 +72,8 @@ function Row({ map, item, isOpen, isCurrent, onPress }: { map: ShownMap; item: S
         <span className="map-row-name" dir="auto">{name}</span>
         {line !== null && <span dir="auto">{line}</span>}
         <span className="map-row-facts">
-          {item.is === 'box' && <span>{t(KIND_KEYS[item.box.kind])}</span>}
+          {/* without a line, what kind of part it is stands in its place */}
+          {item.is === 'box' && item.box.line !== null && <span>{t(KIND_KEYS[item.box.kind])}</span>}
           {state && <span className="map-row-state" data-state={state.is}>{state.words}</span>}
           {looked && <span>{looked}</span>}
           {mark !== null && <span className="map-row-mark" data-map-mark=""><CircleAlert aria-hidden="true" />{mark}</span>}

@@ -108,6 +108,7 @@ export const OrgHomeWelcome = z.strictObject({
   start: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('spec'), mayWrite: z.boolean(), ...SpecFields }),
     z.strictObject({ kind: z.literal('agent'), mayWrite: z.boolean(), studioProjectId: Id, name: Name }),
+    z.strictObject({ kind: z.literal('document'), mayWrite: z.boolean(), ...ProjectFields, documentKind: SpecDocumentKindSchema, documentId: Id, docName: Name, name: Name }),
   ]).nullable(),
 })
 

@@ -9,7 +9,7 @@
  * - The words of old requests, and the numbers of days that no page shows any more, are deleted.
  */
 import type { Db } from '@nexgile/db'
-import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_PIN_LIMITS } from '@nexgile/platform-client'
+import { STUDIO_ANSWER_LIMITS, STUDIO_RUNTIME_LIMITS, STUDIO_TRY_PIN_LIMITS } from '@nexgile/platform-client'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { endLent } from './ours.ts'
 import { ORDER_DAYS, STUDIO_ORDERS_CHANNEL, TRIES } from './orders.ts'
@@ -33,6 +33,8 @@ export async function watchRuntimes(db: Db, now: number): Promise<{ ended: numbe
       const lent = await endLent(tx, at)
       const deleted = await tx.named('studio.runtimes.old_orders')`delete from studio_runtime_orders where created_at < ${new Date(now - ORDER_DAYS * DAY_MS)} or (kind = 'text' and created_at < ${new Date(now - TEXT_MS)}) returning 1`
       await tx.named('studio.runtimes.old_pins')`delete from studio_try_pins where used_at < ${new Date(now - STUDIO_TRY_PIN_LIMITS.days * DAY_MS)}`
+      const [looked, open] = [STUDIO_ANSWER_LIMITS.days, STUDIO_ANSWER_LIMITS.openDays].map((days) => new Date(now - days * DAY_MS))
+      await tx.named('studio.runtimes.old_answer_marks')`delete from studio_answer_marks where at < ${looked!} and (is_right or done_at < ${looked!} or at < ${open!})`
       await tx.named('studio.runtimes.old_words')`delete from studio_runtime_nonces where until < ${at}`
       const oldest = new Date(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS).toISOString().slice(0, 10)
       await tx.named('studio.runtimes.old_numbers')`delete from studio_runtime_numbers where day < ${oldest}::date`

@@ -9,6 +9,7 @@
  */
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
+import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
 import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { whyInputHeld } from '../agent-step/index.ts'
 import { type BudgetDesk, OverBudget } from '../budgets/index.ts'
@@ -16,7 +17,7 @@ import { saysSomething } from '../content-checks/note.ts'
 import type { StoredPolicies } from '../content-checks/stored-policies.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
-import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, inputOf, lookAtEvent, type Pins, PROGRAM, type RunStart } from '../interpreter/index.ts'
+import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, type Pins, PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, type PostgresQuestions, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
 import { problemsInArchive, sayProblem } from '../releases/index.ts'
@@ -270,7 +271,7 @@ export class Tries {
     if (there.worlds.some(({ takenAwayAt }) => takenAwayAt !== null)) throw new OrderFailed('input_refused', 'The business systems that were made for the earlier try are gone, and with them what it did there. Start one from the beginning.')
     const { caseId } = there
     if (input === undefined && !files?.length) return { caseId }
-    const form = inputOf(pkg, step)
+    const form = inputOfStep(pkg, step)
     if (!form) throw new OrderFailed('input_refused', `The step "${id}" takes no input of its own.`)
     return { caseId, input: { form, value: (await checked(input, files, form, `The input of the step "${id}"`)).input } }
   }

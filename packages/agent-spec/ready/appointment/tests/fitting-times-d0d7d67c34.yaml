@@ -1,0 +1,17 @@
+id: fitting-times-d0d7d67c34
+title: "fitting-times: times [{\"day\":\"2026-01-15\",\"hour\":1,\"for\":\"ch…"
+rule: fitting-times
+made_from:
+  entry: rule:fitting-times
+  digest: sha256:b714d47dd24affab16f1d8867a040fa36d740a845c966d68938dc0c381da5def
+  test: sha256:392f5f9a1ad3dd60239d3ead4d7ab03fb90eccc1fba39dcf55cba5ed490a9470
+at: 2026-01-15T12:00:00Z
+input:
+  times:
+    - day: 2026-01-15
+      hour: 1
+      for: check-up
+      words: something else
+expect:
+  state: done
+  output: ["${output.count} == 1", "${output.words} == 'something else'"]

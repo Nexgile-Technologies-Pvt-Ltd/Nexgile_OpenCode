@@ -943,7 +943,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         signal: abort.signal,
         onProgress: (sent, total) => patchFile(chatId, key, { percent: total > 0 ? Math.min(99, Math.floor((sent / total) * 100)) : 0 }),
       })
-      await o.client.call('objects.complete', { params: { orgId: o.orgId, objectId: made.objectId } }, { signal: abort.signal })
+      await o.client.call('objects.complete', { params: { orgId: o.orgId, objectId: made.objectId } }, { idempotencyKey: newKey(), signal: abort.signal })
       if (abort.signal.aborted) return
       patchFile(chatId, key, { status: 'processing', percent: 100 })
       poll(chatId)

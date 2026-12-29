@@ -1,0 +1,29 @@
+id: add-up
+title: Add up the order
+input:
+  type: object
+  properties:
+    lines:
+      type: array
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          packs: { type: integer }
+          costs: { type: string, format: decimal, currency: EUR }
+          words: { type: string }
+        required: [packs, costs, words]
+  required: [lines]
+output:
+  type: object
+  properties:
+    sum: { type: string, format: decimal, currency: EUR }
+    words: { type: string }
+  required: [sum, words]
+expressions:
+  sum: "sum(${input.lines}, \"costs\")"
+  words: "join(pick(where(${input.lines}, \"packs\", \">\", 0), \"words\"), \"; \")"
+state: approved
+source: { kind: document, ref: documents/how-we-order.md, place: How much }
+owner: role:supplies-lead
+valid: { from: 2026-01-01, until: null }

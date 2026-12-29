@@ -1,0 +1,11 @@
+id: two-suppliers
+title: Two suppliers get one order each
+workflow: order-parts
+input:
+  listId: b-1502
+  stock:
+    - { part: M8-20, supplier: Bolt and Nut, left: 1200, per_day: 100, smallest: 1000, price: "0.04", days: 10 }
+    - { part: M10-30, supplier: Bolt and Nut, left: 100, per_day: 10, smallest: 1000, price: "0.09", days: 10 }
+    - { part: SEAL-4, supplier: Rubber Works, left: 60, per_day: 5, smallest: 50, price: "1.20", days: 8 }
+  news: [{ supplier: Bolt and Nut, message: "Our new catalogue is here! 10 % off all screws in December." }]
+expect: { result: order, output: ["len(${output.orders}) == 2", "decimal(${output.sum}) == 390"] }

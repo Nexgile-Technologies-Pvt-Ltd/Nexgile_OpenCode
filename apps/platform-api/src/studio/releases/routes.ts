@@ -9,13 +9,14 @@ import { roleAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { studioEnv } from '../env.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
 import type { ReleaseEnv } from './env.ts'
 import { setKey, signingOf, updateSigning } from './keys.ts'
-import { allow, approve, askFor, detailsOf, fileOfRelease, keepReport, pageOf, refuse, releasesOf, sign, statementToSign, takeBack, withdraw, type ReleaseActor } from './service.ts'
+import { allow, approve, askFor, detailsOf, fileOfRelease, keepReport, pageOf, refuse, releasesOf, sign, signAgain, statementToSign, takeBack, withdraw, type ReleaseActor } from './service.ts'
 import { runTests, stopTests } from './test-runs.ts'
 
 /** Each of them checks the whole package. */
@@ -33,6 +34,7 @@ const GZIP = 'application/gzip'
 
 export const releaseEnvOf = (deps: AppDeps): ReleaseEnv => ({
   ...studioEnv(deps), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
+  signsAgain: (orgId) => deps.flags.isEnabled('studio.gaps.cnx', { orgId }),
   asksKnownAnswers: (orgId) => deps.flags.isEnabled('studio.gaps.dat', { orgId }),
   encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
 })
@@ -48,6 +50,13 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
     'studio.releases.list': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params, query }) => releasesOf(orgScope(ctx).tx, params.projectId, query.before ?? null, query.limit) },
     'studio.releases.ask': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => askFor(env, orgScope(ctx).tx, who(ctx), params.projectId, body) },
     'studio.releases.get': { authz: VIEW, rateLimit: PAGES, audit: null, handle: (ctx, { params }) => detailsOf(env, orgScope(ctx).tx, who(ctx), params.projectId, params.releaseId) },
+    'studio.releases.signAgain': {
+      authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
+      handle(ctx, { params, body }) {
+        if (!env.signsAgain(params.orgId)) throw new ApiError('feature_disabled', 'A release cannot be signed again for now.', { details: { flag: 'studio.gaps.cnx' } })
+        return signAgain(env, orgScope(ctx).tx, who(ctx), params.projectId, params.releaseId, body)
+      },
+    },
     'studio.releases.approve': {
       authz: APPROVE, rateLimit: CHANGES, audit: OWN_ROWS,
       handle(ctx, { params, body }) {

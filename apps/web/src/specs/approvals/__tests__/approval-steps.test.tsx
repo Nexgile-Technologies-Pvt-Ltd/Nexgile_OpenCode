@@ -12,7 +12,7 @@ import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
 import { ApproveSummary } from '../ApproveDialog'
 import { ChangesList } from '../ChangesSinceApproval'
-import { approvalProblem, approverNames, completesPhase, standingRefusal, stepsOf, stepsToApprove, stepWords, textChangeShows, waitingOf, type NameWords } from '../model'
+import { approvalProblem, approverNames, completesPhase, nextToWrite, standingRefusal, stepsOf, stepsToApprove, stepWords, textChangeShows, waitingOf, type NameWords } from '../model'
 import { draftOf, shortOf, type PolicyCandidate } from '../policy-draft'
 import { PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
 import { WorkflowBar } from '../WorkflowBar'
@@ -51,6 +51,21 @@ const bar = (value: SpecApprovals, userId = SAM) => render(<WorkflowBar approval
 const actionsIn = (html: string) => [...html.matchAll(/aria-label="([^"]+)"[^>]*data-step-action="(\w+)"/g)].map((m) => `${m[2]}: ${m[1]}`)
 /** The words of the bar's list of steps, as they are read one after the other. */
 const groups = (html: string) => textOf(/<ol[^>]*data-step-groups[\s\S]*?<\/ol>/.exec(html)![0]).replace(/ ,/g, ',')
+
+describe('QAL-1: from an agreed page to the next one', () => {
+  const on = (design: Partial<SpecPhaseStatus>, shown: SpecPhaseStatus['phase'] | null) => {
+    const { phases, ...rest } = view({ state: 'approved', progress: undefined, steps: undefined }, { currentPhase: 'design' })
+    return nextToWrite(stepsOf({ ...rest, phases: phases.map((p) => (p.phase === 'design' ? { ...p, state: 'current' as const, ...design } : p)) }, WORDS, SAM), shown)?.phase ?? null
+  }
+  test('the document in turn, while nothing is written in it, and only on a page that is agreed', () => {
+    expect(on({ starter: true }, 'requirements')).toBe('design')
+    // a draft waits in it, or somebody wrote it: its own cards say what to do there
+    expect(on({ starter: true, pendingSuggestions: 6 }, 'requirements')).toBeNull()
+    expect(on({ starter: false }, 'requirements')).toBeNull()
+    // on the document itself, on one that is not in turn, on the plan
+    for (const shown of ['design', 'tasks', null] as const) expect([shown, on({ starter: true }, shown)]).toEqual([shown, null])
+  })
+})
 
 describe('the workflow bar with steps', () => {
   test('says where each step stands: "Legal ✓, Security: 1 of 2, Business: waiting"', () => {

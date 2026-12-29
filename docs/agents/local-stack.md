@@ -117,7 +117,7 @@ bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/parcels --
 ```
 
 1. Sign in to the Console as Adam Admin, open **Connections**, then **Agents of other platforms**, and press **Add an agent**. Its address is `http://127.0.0.1:4154/freight.partner.test`.
-2. Turn on **Find a shipment**, which only reads, and **Change a delivery day**. The client ID is `nexgile-runtime`; `http://127.0.0.1:4154/_dev` names the made-up secret. Call the connection `freight`, because the package calls it so.
+2. Turn on **Find a shipment** and choose **Only reads** beside it: a skill counts as one that changes something until you say otherwise. Turn on **Change a delivery day** too. The client ID is `nexgile-runtime`; `http://127.0.0.1:4154/_dev` names the made-up secret. Call the connection `freight`, because the package calls it so.
 3. Activate the release under **Releases**, and start a run under **Starts**: "Where is my parcel?" with the number 88213. The freight agent asks for the number, ours gives it, and the answer comes with the delivery note.
 4. "Please deliver it on 2027-01-15." waits for Olivia Owner in the inbox.
 

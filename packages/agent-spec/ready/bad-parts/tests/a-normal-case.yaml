@@ -1,0 +1,14 @@
+id: a-normal-case
+title: A few scratches, and three days are enough
+workflow: bad-parts
+input:
+  complaintId: Q-1401
+  delivery: Lot 88120, 500 covers, delivered on 2 November.
+  email: Of 200 covers C-55 of lot 88120, 6 have scratches on the front. Please tell us what we should do with them.
+answers:
+  - { step: ask-quality, by: "role:quality-team", value: { send: "yes" }, after: 3h }
+expect:
+  result: answered
+  output:
+    - not is_missing(${output.level}) and ${output.level} == 'normal'
+    - not is_missing(${output.answer}) and contains(${output.answer}, 'Q-1401')

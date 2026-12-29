@@ -66,6 +66,7 @@ A signature is better than a key: whoever sees a signed event cannot make anothe
 - **A name and a password, a key in a header or in the address** has at least 24 signs. Shorter ones can be guessed.
 - **A secret in the settings file** ([`events`](starts.md#with-a-signature)) holds as well, also beside those of the page. Only the file ends it: take it out there when the new one is in use. The page says whether there is one.
 - **Without a secret**, every event is refused, and the page says so.
+- **When a new release asks for a value** that nobody takes out of the message, every event is refused too. The list says **Refuses everything** and which value it is as soon as the release is active, and not only when an event comes. Say where it stands in the message. **Take again** brings the events that were refused in the meantime.
 
 Whoever makes, renews or ends a secret stands in the record of the area, and the secret never does.
 

@@ -77,8 +77,10 @@ export const RecheckFinding = z.strictObject({
   /** What it says instead; null for one that is gone. */
   after: RuleText.nullable(),
   why: z.string().max(1_000),
-  /** Null: there is none, because the document is approved or somebody changed the rule meanwhile. */
+  /** Null: there is none, because the document is approved, somebody changed the rule meanwhile, or the code was decided to be wrong (`decided`). */
   suggestion: z.strictObject({ id: Id, status: z.enum(['pending', 'accepted', 'rejected', 'outdated', 'withdrawn']) }).nullable(),
+  /** The number of the difference in which a person decided that the rule is right and the code is not: its value was not suggested. */
+  decided: z.number().int().min(1).optional(),
   /**
    * The people who had confirmed the rule and are asked which words are right. `said` is what they answered: missing while
    * the rule waits in their queue, `new` also when they say that a rule that is gone does not hold any more.

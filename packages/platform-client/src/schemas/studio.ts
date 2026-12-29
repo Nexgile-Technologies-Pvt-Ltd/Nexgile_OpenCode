@@ -22,8 +22,8 @@ export const STUDIO_ACTIONS = [
   'studio.project.view',
   'studio.release.approve',
   'studio.runtime.manage',
-  'studio.store.approve',
   'studio.skill.approve',
+  'studio.store.approve',
 ] as const
 export type StudioAction = (typeof STUDIO_ACTIONS)[number]
 

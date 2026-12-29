@@ -1,0 +1,10 @@
+id: blames-nobody
+title: The second agent alone blames nobody in public
+agent: answer-writer
+input:
+  stars: 1
+  review: The chair broke when I stood on it to change a bulb.
+  good: none
+  bad: The chair broke.
+  language: English
+expect: { output: ["contains(${output.answer}, 'help@shop.example')"], judge: [Does the answer avoid to say that the customer is to blame?] }

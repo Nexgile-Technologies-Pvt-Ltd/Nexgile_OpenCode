@@ -1,0 +1,30 @@
+id: contract-pays
+title: Does the contract pay for this?
+input:
+  type: object
+  properties:
+    contract: { type: string, enum: [liability, part, full], title: The cover of the car }
+    cause: { type: string, enum: [accident, weather, glass, theft, animal, other], title: What has happened }
+  required: [contract, cause]
+output:
+  type: object
+  properties:
+    pays: { type: boolean }
+    why: { type: string }
+  required: [pays, why]
+table:
+  fits: first
+  rows:
+    - { id: liability, when: { contract: liability }, then: { pays: false, why: The liability cover pays nothing for the own car. } }
+    - { id: unclear, when: { cause: other }, then: { pays: false, why: Nobody has said yet what kind of damage it is. } }
+    - { id: full, when: { contract: full }, then: { pays: true, why: The full cover pays for it. } }
+    - { id: part, when: { contract: part, cause: [weather, glass, theft, animal] }, then: { pays: true, why: The part cover pays for it. } }
+  otherwise: { pays: false, why: The part cover does not pay for an accident. }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-check-bills.md
+  place: What a contract pays
+  quote: The liability cover pays nothing for the customer's own car.
+owner: role:claims-lead
+valid: { from: 2026-01-01, until: null }

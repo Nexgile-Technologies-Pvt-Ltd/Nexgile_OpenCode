@@ -1,13 +1,13 @@
 /**
  * "Invite people" (docs/cloud/organisations-and-roles.md#what-they-see-first), shown on the Members page at `#invite`:
- * several addresses, what they may do, and the spec or agent they see first, beside a picture of their first page. Each
+ * several addresses, what they may do, and the spec, page or agent they see first, beside a picture of their first page. Each
  * address gets an invitation of its own; the links are shown once, to whoever invites, and never stored. An address that
  * was refused stays in the field with the reason.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Check } from 'lucide-react'
-import type { InvitableRole, InvitationStartChoice } from '@nexgile/platform-client'
+import type { InvitableRole, InvitationStartAnswer, InvitationStartChoice } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -39,13 +39,14 @@ type FieldFault = 'required' | 'invalid' | 'over'
 const FAULTS: Readonly<Record<FieldFault, string>> = { required: 'web.settings.members.emailRequired', invalid: 'web.settings.invite.notAnAddress', over: 'web.settings.invite.tooMany' }
 
 const keyOf = (start: InvitationStartChoice) => `${start.kind}:${start.id}`
+const NOTHING_TO_SHOW: InvitationStartAnswer = { items: [] }
 
 /** The newest that everybody here may see anyway: nobody gets into a closed place because of a field that was not looked at. */
 export const firstOffer = (starts: readonly InvitationStartChoice[]): InvitationStartChoice | null => starts.find(start => !start.isPrivate) ?? null
 
-/** What comes with the spec beside itself: a role on the place it is in. */
+/** What comes with the spec or the page beside itself: a role on the place it is in. */
 export function comesWith(start: InvitationStartChoice | null, role: InvitableRole): string | null {
-  if (start?.kind !== 'spec' || role === 'admin') return null
+  if (!start || start.kind === 'agent' || role === 'admin') return null
   if (role === 'editor') return 'web.settings.invite.start.writes'
   return start.isPrivate ? 'web.settings.invite.start.reads' : null
 }
@@ -53,21 +54,22 @@ export function comesWith(start: InvitationStartChoice | null, role: InvitableRo
 /** That they would arrive on an empty page: nothing is chosen, and all there is is open to its own people only. */
 export function seesNothing(starts: readonly InvitationStartChoice[], start: InvitationStartChoice | null, role: InvitableRole): string | null {
   if (start || role === 'admin' || starts.length === 0 || firstOffer(starts)) return null
-  return starts.some(one => one.kind === 'spec') ? 'web.settings.invite.start.closed' : 'web.settings.invite.start.closedAgents'
+  return starts.some(one => one.kind !== 'agent') ? 'web.settings.invite.start.closed' : 'web.settings.invite.start.closedAgents'
 }
 
-export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(): void }) {
+/** `documentId`: the page that was open when somebody pressed "Invite" in its Share. It is what they see first, unless another is chosen. */
+export function InvitePeople({ documentId, onDone, onInvited }: { documentId?: string | undefined; onDone(): void; onInvited(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const roleLabel = useRoleLabel()
   const me = useKnownSession().session?.user
   const id = useId()
   const [form] = useState(() => new InviteForm({ client: platform, orgId: org.orgId }))
-  const starts = useLoaded(`${org.orgId}/starts`, () => platform.call('orgs.invitations.starts', { params: { orgId: org.orgId } }).then(answer => answer.items))
+  const starts = useLoaded(`${org.orgId}/starts/${documentId ?? ''}`, () => platform.call('orgs.invitations.starts', { params: { orgId: org.orgId }, query: { documents: 'true', ...(documentId ? { document: documentId } : {}) } }))
   const [addresses, setAddresses] = useState<readonly KeptAddress[]>([])
   const [text, setText] = useState('')
   const [fault, setFault] = useState<FieldFault | null>(null)
-  const [role, setRole] = useState<InvitableRole>('editor')
+  const [role, setRole] = useState<InvitableRole>(documentId ? 'viewer' : 'editor')
   const [picked, setPicked] = useState<string | null>(null)
   const [going, setGoing] = useState<{ done: number; total: number; emails: boolean; pausing?: boolean } | null>(null)
   const [problem, setProblem] = useState<MembersProblem | null>(null)
@@ -75,8 +77,9 @@ export function InvitePeople({ onDone, onInvited }: { onDone(): void; onInvited(
   const { left, hold } = useCountdown()
   const field = useRef<HTMLInputElement>(null)
 
-  const offers = starts.state.status === 'ready' ? starts.state.data : []
-  const offer = firstOffer(offers)
+  const { items: offers, asked } = starts.state.status === 'ready' ? starts.state.data : NOTHING_TO_SHOW
+  // whoever comes from a page chose it there; it may be closed, and the line below says that they get in with it
+  const offer = offers.find(one => one.kind === asked?.kind && one.id === asked.id) ?? firstOffer(offers)
   const chosen = picked ?? (offer ? keyOf(offer) : '')
   const start = offers.find(one => keyOf(one) === chosen) ?? null
   const typed = readAddresses(text).found
@@ -261,7 +264,7 @@ interface StartFieldProps {
 function StartField({ id, state, offers, value, hint, warning, place, error, disabled, onPick }: StartFieldProps) {
   const { t } = useTranslation()
   const groups = [
-    { name: t('web.shell.products.specs'), items: offers.filter(one => one.kind === 'spec') },
+    { name: t('web.shell.products.specs'), items: offers.filter(one => one.kind !== 'agent') },
     { name: t('web.shell.products.studio'), items: offers.filter(one => one.kind === 'agent') },
   ].filter(group => group.items.length > 0)
   if (state === 'ready' && groups.length === 0) {
@@ -289,7 +292,7 @@ function StartField({ id, state, offers, value, hint, warning, place, error, dis
         <option value="">{t('web.settings.invite.start.nothing')}</option>
         {groups.map(group => (
           <optgroup key={group.name} label={group.name}>
-            {group.items.map(one => <option key={one.id} value={keyOf(one)}>{one.place ? t('web.settings.invite.start.option', { name: one.name, place: one.place }) : one.name}</option>)}
+            {group.items.map(one => <option key={keyOf(one)} value={keyOf(one)}>{one.place ? t('web.settings.invite.start.option', { name: one.name, place: one.place }) : one.name}</option>)}
           </optgroup>
         ))}
       </select>

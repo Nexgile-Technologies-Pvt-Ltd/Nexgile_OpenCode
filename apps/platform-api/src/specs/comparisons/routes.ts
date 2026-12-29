@@ -4,7 +4,7 @@
  * switch `specs.compare_systems` is off, what there is can be read and nothing changes (the route gates of the registry).
  */
 import type { SPECS_COMPARISON_ROUTES } from '@nexgile/platform-client'
-import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { fileTitle } from '@nexgile/spec-model/spec-names'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -88,7 +88,7 @@ export function comparisonHandlers(deps: AppDeps): Handlers<R> {
         )
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        const name = slugifySpecName(comparison.systems[0]?.features[0]?.title ?? '')
+        const name = fileTitle(comparison.systems[0]?.features[0]?.title ?? '')
         return { body: comparisonMarkdown(comparison, translator()), contentType: 'text/markdown; charset=utf-8', fileName: `${name ? `${name}-` : ''}comparison.md` }
       },
     },

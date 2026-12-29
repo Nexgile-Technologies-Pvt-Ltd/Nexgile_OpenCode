@@ -1,0 +1,13 @@
+id: document
+title: Document
+description: A file in the archive, with everything that was filed about it.
+key: [id]
+fields:
+  id: { type: string, title: Its number in the archive }
+  folder: { type: string, title: Folder }
+  name: { type: string, title: Name }
+  sha256: { type: string, title: The digest of its bytes }
+state: approved
+source: { kind: service, ref: archive, place: "GET /files/{id}" }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

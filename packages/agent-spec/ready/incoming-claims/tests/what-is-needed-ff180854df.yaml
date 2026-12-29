@@ -1,0 +1,15 @@
+id: what-is-needed-ff180854df
+title: "what-is-needed: kind water, papers [\"photos\"], on the first day"
+description: The row "no-bill" decides. This is the first day on which the rule holds.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:e4072b0f3d3ff403fcc3c391b4f33cf225e8b8faae0c590d0fc40d73e95cdbc7
+  test: sha256:bf8a5f47d4769585fe4c9439977f8a4fc02b46a5e5cfc65dcde6c20a3d3c0749
+at: 2026-01-01T12:00:00Z
+input:
+  kind: water
+  papers: [photos]
+expect:
+  state: done
+  output: ["${output.missing} == 'a bill or an offer for the repair'"]

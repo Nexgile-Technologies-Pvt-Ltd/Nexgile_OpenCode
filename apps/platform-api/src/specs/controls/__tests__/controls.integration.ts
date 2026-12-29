@@ -36,6 +36,7 @@ import { dayOf, loadControls } from '../chain.ts'
 import { proposeRequirements } from '../../demands/links.ts'
 import { requireList } from '../../demands/store.ts'
 import { followControls, followControlsEnv } from '../follow.ts'
+import { sameTable } from '../../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(60_000)
 
@@ -973,6 +974,8 @@ describe('the export of a frozen version for an auditor', () => {
     const audit = (await auditRows(w.t.admin, A, 'specs.release.controls_exported')).filter((r) => JSON.stringify(r).includes(releaseId))
     expect(audit).toHaveLength(5)
     expect(JSON.stringify(audit)).toContain('"controls":60')
+    const german = await w.fetch(`${BASE}${org()}/spec-releases/${releaseId}/control-lists/${at.listId}/export?format=csv&separator=semicolon`, { headers: { cookie: P.viewer.cookie } })
+    expect(sameTable(new TextDecoder('utf-8', { ignoreBOM: true }).decode(await german.arrayBuffer()), strFromU8(csv.bytes))).toHaveLength(61)
   })
 
   test('names the sentence that led to a requirement, and the file of a proof with its sum', async () => {

@@ -1,0 +1,8 @@
+id: in-german
+title: A question in German about an English contract
+workflow: question
+input:
+  messageId: q-708
+  question: Bis wann muss ich kündigen, damit der Vertrag nicht weiterläuft?
+  contract: Household contract 88-8. § 9 The period of notice is three months before 31 December.
+expect: { result: answered }

@@ -34,7 +34,8 @@ export function madeUpWorld({ app: id, service, secretOf, person, fields, change
   let count = 0
   let connector: AppConnector
   const kept = new Map<string, JsonObject>()
-  const as = (who: string) => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }) }, secret: secretOf(who) }) }))
+  const connect = (sign_in: JsonObject | 'key', secret: string, who = person): void => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in, made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields: typeof fields === 'function' ? fields(who) : fields }), ...(only && { only }) }, secret }) }))
+  const as = (who: string) => connect('key', secretOf(who), who)
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())
   beforeEach(() => {
@@ -106,5 +107,7 @@ export function madeUpWorld({ app: id, service, secretOf, person, fields, change
       return outcome.entries.map(({ output }) => output)
     },
     state: () => apps.state(service) as any,
+    /** From now on the connection signs in as a program of the company. */
+    asProgram: (client_id: string, secret: string) => connect({ program: { client_id } }, secret),
   }
 }

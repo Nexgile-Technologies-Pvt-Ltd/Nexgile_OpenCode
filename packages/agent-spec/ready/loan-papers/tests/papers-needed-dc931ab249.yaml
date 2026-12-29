@@ -1,0 +1,13 @@
+id: papers-needed-dc931ab249
+title: "papers-needed: kind car, works employed, payslips 13, tax_years 6, offer true, on the first day"
+description: No row fits, so the output for all other cases is given. This is the first day on which the rule holds.
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:aa26452b43439d635701cd2d715021d2dfe23b83addd012a43a4e5c26f4691d0
+  test: sha256:d7fded63816915f876ce6f541b4c70b2ad50a7e8f2c1012290522e7ef38b2ba4
+at: 2026-01-01T12:00:00Z
+input: { kind: car, works: employed, payslips: 13, tax_years: 6, offer: true }
+expect:
+  state: done
+  output: ["${output.missing} == 'nothing'"]

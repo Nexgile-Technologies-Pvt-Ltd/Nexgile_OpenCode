@@ -17,6 +17,7 @@ import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
 import { checkData } from './data-check.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
+import { ToolRefSchema } from './agents.ts'
 import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
@@ -224,6 +225,32 @@ export interface ImproveStep extends Failing {
   timeout?: string
 }
 export const USUAL_WITHOUT_GAIN = 2
+/** Who looks at the first plan before anybody begins. */
+export interface PlanApproval { to: string; deadline: string; stand_in?: string; give_up?: string }
+/** What one worker may use up at most, below what the file of the agent allows. */
+export interface WorkerLimits { model?: string; max_model_calls?: number; timeout?: string; budget?: StepBudget }
+/** Lets an agent plan its own work: it writes a list of jobs, workers do them side by side, it looks at the results, and at the end it puts them together. */
+export interface PlanStep extends Failing {
+  kind: 'plan'
+  /** It plans, its copies do the work, and it puts the results together: its output is the result. */
+  agent: string
+  /** What has to come out. A fixed text: what comes from outside stands in `with`. */
+  goal: string
+  with?: StepInput
+  /** What the workers may use. All tools of the agent when nothing is written. */
+  tools?: string[]
+  /** How many workers work side by side. */
+  at_once: number
+  /** The most workers of all rounds: each does one piece of work. */
+  max: number
+  /** How often it makes a plan at most, with the first one. `USUAL_PLANS` when nothing is written. */
+  rounds?: number
+  worker?: WorkerLimits
+  approval?: PlanApproval
+  budget: StepBudget
+  timeout?: string
+}
+export const USUAL_PLANS = 3
 /** The ways in which a step `remember` works with a value that the workflow keeps. */
 export const REMEMBER_WAYS = ['set', 'add', 'put', 'look', 'forget'] as const
 export type RememberWay = (typeof REMEMBER_WAYS)[number]
@@ -257,7 +284,7 @@ export interface EndStep extends StepBase { kind: 'end'; result: string; state?:
 
 export type Step =
   | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep
-  | ClassifyStep | RankStep | ImproveStep | RememberStep | WorkflowStep | EndStep
+  | ClassifyStep | RankStep | ImproveStep | PlanStep | RememberStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -629,6 +656,44 @@ const STEP_SCHEMAS = [
     }),
   z
     .strictObject({
+      ...head('plan'),
+      agent: IdSchema.describe('A file in agents/, without helpers. It writes the plan, its workers do the jobs with its instructions, and it puts the results together: what its "output" says is the result.'),
+      goal: text({ max: PACKAGE_LIMITS.goal })
+        .refine((goal) => !goal.includes('${'), 'The goal is a fixed text. Give what is different in each case in "with": the agent and its workers read it there.')
+        .describe('What has to come out, for whoever makes the plan: "Work out an offer for each part in the request."'),
+      with: withSchema,
+      tools: z.array(ToolRefSchema).max(PACKAGE_LIMITS.tools).superRefine(noneTwice).describe('What the workers may use, out of the tools of the agent: "read:get-price". Left out: all of them. An empty list: they only think.').optional(),
+      at_once: z.int().min(1).max(PACKAGE_LIMITS.planWorkers).describe('How many workers work side by side.'),
+      max: z.int().min(1).max(PACKAGE_LIMITS.plannedJobs).describe('The most workers of all rounds. Each does one piece of work, and a plan that needs more is refused.'),
+      rounds: z.int().min(1).max(PACKAGE_LIMITS.planRounds).describe(`How often it makes a plan at most. After each one it looks at the results, and may change what is not done yet. ${USUAL_PLANS} when nothing is written, and 1 never changes it.`).optional(),
+      worker: z
+        .strictObject({
+          model: IdSchema.describe('The role of the model in models.yaml, such as "small". Left out: the model of the agent.').optional(),
+          max_model_calls: z.int().min(1).max(PACKAGE_LIMITS.modelCalls).describe('The most calls of a model.').optional(),
+          timeout: DurationSchema.describe('The longest time, without the time it waits for a person.').optional(),
+          budget: stepBudget('What it may cost.').optional(),
+        })
+        .describe('What one worker may use up. What the file of the agent says holds too, so this only makes it less.')
+        .optional(),
+      approval: z
+        .strictObject({
+          to: RoleSchema.describe('Who looks at the plan: "role:sales-lead".'),
+          deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
+          stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
+          give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+        })
+        .superRefine(giveUpAfterDeadline)
+        .describe('A person looks at the first plan before anybody begins, and can have it changed. Without it, the work begins at once.')
+        .optional(),
+      budget: stepBudget('What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together.'),
+      timeout: DurationSchema.describe('The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together.').optional(),
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      if (value.at_once > value.max) ctx.addIssue({ code: 'custom', message: `${value.at_once} workers side by side are more than all that may work, which are ${value.max}. Write ${value.max} or less.`, path: ['at_once'] })
+    }),
+  z
+    .strictObject({
       ...head('remember'),
       name: IdSchema.describe('What it works with: a name in "kept" of this workflow.'),
       key: ExpressionSchema.describe('Which one, when each key has a value of its own: "${item.customer}". Without it, the key that stands in "kept" counts.').optional(),
@@ -928,7 +993,7 @@ export function listsInside(step: Step): { steps: Step[]; path: StepPath }[] {
 export const ownWorkflowOf = (step: Step): string | null => (step.kind === 'workflow' && step.package === undefined ? step.workflow : null)
 
 /** The agent that works in this step, or null. */
-export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' ? step.agent : null)
+export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan' ? step.agent : null)
 
 /** Goes through every step of a workflow, those inside others too, in the order of the file. `list` is the list in which the step stands. */
 export function walkSteps(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visit: (step: Step, path: StepPath, list: Step[]) => void): void {

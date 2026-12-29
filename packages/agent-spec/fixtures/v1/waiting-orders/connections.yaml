@@ -1,0 +1,6 @@
+connections:
+  plant:
+    kind: knowledge
+    base: plant-documents
+    title: The documents of the plant
+    access: person

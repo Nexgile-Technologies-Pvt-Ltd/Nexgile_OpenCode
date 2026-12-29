@@ -26,6 +26,7 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { isHandledBySession } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useNow } from '../../shell/use-now'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SpecsScreen, SpecsSectionHeading } from '../components/SpecsScreen'
 import { copyText } from '../components/copy-text'
@@ -259,7 +260,7 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
   const [grants, setGrants] = useState<readonly OAuthGrantItem[] | null>(null)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const [skillDownload, setSkillDownload] = useState<'yes' | 'no' | null>(null)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
 
   useEffect(() => {
     let live = true
@@ -281,7 +282,7 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
       if (!isHandledBySession(error)) setGrants(null)
     }
     setNow(serverNow())
-  }, [api])
+  }, [api, setNow])
 
   useEffect(() => {
     void loadGrants()

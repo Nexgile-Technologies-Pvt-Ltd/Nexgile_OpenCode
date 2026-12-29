@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -124,8 +124,8 @@ export class Systems {
     if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
     const fits = fitData(tool.output, outcome.output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
-    const { version, at, notes, more, used } = outcome
-    const [shown, documents] = [await this.shown(asking, fits.value), await this.documents(asking, outcome.documents ?? [])]
+    const { version, at, notes, more, used, personal } = outcome
+    const [shown, documents] = [await this.shown(asking, fits.value, personal), await this.documents(asking, outcome.documents ?? [])]
     return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }) }
   }
 
@@ -174,7 +174,7 @@ export class Systems {
       if (!isAway(err)) throw err
       return { kind: 'not_sent', code: SETTINGS_AWAY, message: `The settings of the connection "${tool.connection.name}" cannot be read at the moment.` }
     })
-    if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
+    if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome), notes: wordsFrom(outcome.notes) }
     if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
     // nobody hears this question again when it gets lost here
     const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, outcome)) }
@@ -208,7 +208,7 @@ export class Systems {
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
     const kept = found.kind === 'answered' && found.files ? await this.withFiles(asking, tool, found, way.call) : found
     if (found.kind === 'found') await this.tellPlace(asking, tool, way.call, found)
-    const seen = { output: await this.answerOf(asking, tool, kept.output ?? null), notes: wordsFrom(kept.notes) }
+    const seen = { output: await this.answerOf(asking, tool, { output: kept.output ?? null }), notes: wordsFrom(kept.notes) }
     return found.kind === 'found' ? { saw: 'happened', times: found.times, ...seen } : { saw: 'said_done', ...seen }
   }
 
@@ -270,7 +270,7 @@ export class Systems {
   }
 
   /** That it happened must not be lost with its answer: an answer that nobody can use becomes none. */
-  private async answerOf(asking: Asking, tool: PreparedAction, output: Json): Promise<Json> {
+  private async answerOf(asking: Asking, tool: PreparedAction, { output, personal }: Pick<Extract<ToolOutcome, { kind: 'done' }>, 'output' | 'personal'>): Promise<Json> {
     if (!tool.output) return null
     const fits = fitData(tool.output, output)
     if (!fits.ok) {
@@ -279,7 +279,7 @@ export class Systems {
     }
     try {
       // nobody can ask the system for this answer again, so a database that is away for a moment must not make it lost
-      return (await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.shown(asking, fits.value)))?.value ?? null
+      return (await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.shown(asking, fits.value, personal)))?.value ?? null
     } catch (err) {
       this.parts.log.warn('action_answer_not_checked', { action: tool.id, problem: errorName(err) })
       return null
@@ -306,8 +306,8 @@ export class Systems {
     return typeof shown?.value === 'string' ? shown.value : 'The words of the system are left out.'
   }
 
-  private async shown({ scope, about, signal, note }: Asking, value: Json): Promise<{ value: Json } | null> {
-    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value, about }, signal)
+  private async shown({ scope, about, signal, note }: Asking, value: Json, personal?: PersonalFields): Promise<{ value: Json } | null> {
+    const answer = await this.parts.content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value, about, ...(personal && { personal }) }, signal)
     await note(answer)
     return answer.verdict === 'refuse' ? null : { value: answer.value }
   }

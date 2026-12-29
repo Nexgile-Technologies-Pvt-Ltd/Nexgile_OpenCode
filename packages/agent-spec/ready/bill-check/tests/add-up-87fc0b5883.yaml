@@ -1,0 +1,14 @@
+id: add-up-87fc0b5883
+title: "add-up: lines [{\"sum\":\"100.00\",\"fits\":true,\"words\":\"s…, total 50.00, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:1c17639a0cb9ae2b978355d8765abb6ef2733c2939a70fd4b46f1f17adba119a
+  test: sha256:959f4da7b435abceff32f1f6bd7ff168d2d2fa4e5d0161482e60712d6dbaf858
+at: 2025-12-31T12:00:00Z
+input:
+  lines:
+    - { sum: "100.00", fits: true, words: something else }
+  total: "50.00"
+expect: { state: failed }

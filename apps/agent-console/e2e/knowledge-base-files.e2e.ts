@@ -1,8 +1,9 @@
 /** Documents on their way into a knowledge base (KBS-3, #1996): a whole folder at once, what nobody can read, and everything that can go wrong between the browser and the Runtime. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { BrowserContext, Locator, Page, Route } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { settled } from './support/settled.ts'
@@ -311,4 +312,49 @@ test('where the owner approves, a new document says that it waits, and nobody fi
   await expect(card(page)).toContainText('Agents find them as soon as the owner has approved the new version.')
   await expect(main(page)).toContainText('Version 1 waits for librarian')
   expect(await api()).toMatchObject({ latest: 1, inUse: 0, state: 'waits' })
+})
+
+test.describe('scans and photos (KBS-10)', () => {
+  /** Has the part `files` too. */
+  const SCAN_AREA = 'scanhouse'
+  const picture = (name: string): Buffer => readFileSync(resolve(import.meta.dirname, '../../../packages/text-recognition/src/__tests__/fixtures', name))
+  /** A letter with a written page, and a delivery note that somebody has scanned behind it. */
+  const mixed = { name: 'may.pdf', mimeType: 'application/pdf', buffer: picture('page-and-scan.pdf') }
+  const photo = { name: 'note.webp', mimeType: 'image/webp', buffer: picture('table.webp') }
+  const nobodyReads = { name: 'scribbles.webp', mimeType: 'image/webp', buffer: picture('scribbles.webp') }
+
+  test('are read by a program, and the page of the document says on which pages, and how sure it was', async ({ page, context, bench }) => {
+    const id = await madeBase(bench, { area: SCAN_AREA })
+    await bench.signInAs(context, 'Ada Admin', { [SCAN_AREA]: ['administrator', 'support'] })
+    await page.goto(`${bench.address}/areas/${SCAN_AREA}/knowledge-bases/${id}`)
+    await choose(page, 'files', [mixed, photo, nobodyReads])
+    await expect(card(page)).toHaveAttribute('data-adding', 'over', { timeout: 60_000 })
+    await expect(card(page)).toContainText('2 documents were added.')
+    await expect(file(page, 'scribbles.webp')).toContainText('Nobody can read the text in it.')
+    await main(page).locator('[data-document="may.pdf"]').getByRole('link').first().click()
+    await expect(main(page)).toContainText(/Text recognised on page 2, \d\d% sure/)
+    await expect(main(page)).toContainText('Delivery notes of May')
+    // it stands there once, and is nothing that an agent lacks
+    await expect(main(page)).not.toContainText('What an agent does not get')
+    await expect(main(page)).not.toContainText('in 1 picture recognised')
+    await expectAccessible(page)
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 700 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    }
+    await page.goto(`${bench.address}/areas/${SCAN_AREA}/knowledge-bases/${id}/document?name=note.webp`)
+    await expect(main(page)).toContainText(/Text in 1 picture recognised, \d\d% sure/)
+    await expect(main(page)).toContainText('Hose clamp')
+  })
+
+  test('are not read where the area has only the bases', async ({ page, context, bench }) => {
+    await emptyBase(bench, context, page)
+    await choose(page, 'files', [mixed, photo])
+    await isOver(page)
+    await expect(card(page)).toContainText('1 document was added.')
+    await expect(file(page, 'note.webp')).toContainText('No text is read from this kind of file.')
+    await main(page).locator('[data-document="may.pdf"]').getByRole('link').first().click()
+    await expect(main(page)).toContainText('Page 2 of 2 is a picture without a text.')
+    await expect(main(page)).not.toContainText('recognised')
+  })
 })

@@ -1,0 +1,13 @@
+id: who-agrees-86c9e8c44d
+title: "who-agrees: count 10, sum 2000.01, late \"\""
+description: "The row \"large\" decides. sum: one step above 2000.00."
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:38da65ceb9644850c3fb91a5b5e73556714ffc6845010d97767e9f60cd1a9b23
+  test: sha256:1826b9c125055f271fc01db9e5f07f0bd9ce9b49ab37618f7c1fcfc5e43ad68e
+at: 2026-01-15T12:00:00Z
+input: { count: 10, sum: "2000.01", late: "" }
+expect:
+  state: done
+  output: ["${output.way} == 'ask'", "${output.why} == 'It is more than 2000 euros.'"]

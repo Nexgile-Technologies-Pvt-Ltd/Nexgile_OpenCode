@@ -1,0 +1,12 @@
+id: a-normal-case
+title: The light barrier is dirty, and the operator does it alone
+workflow: stop
+input:
+  stopId: h-1301
+  machine: P-20
+  again: 0
+  seen: Nothing special, there is dust everywhere.
+  log: "10:14:02 cycle 4411 done / 10:14:09 E12 / 10:14:09 stop"
+answers:
+  - { step: ask-operator, by: "role:operator", value: { runs: "yes" }, after: 6m }
+expect: { result: runs-again, output: ["${output.who} == 'operator'"] }

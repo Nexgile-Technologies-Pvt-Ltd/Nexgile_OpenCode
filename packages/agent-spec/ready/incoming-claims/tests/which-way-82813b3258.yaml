@@ -1,0 +1,15 @@
+id: which-way-82813b3258
+title: "which-way: hurt false, holds true, missing nothing, amount 5500.00"
+description: No row fits, so the output for all other cases is given.
+rule: which-way
+made_from:
+  entry: rule:which-way
+  digest: sha256:72c10acef5ab32cce0148f800b03667bec74bade385cf79fea4dd41e03845da0
+  test: sha256:1fa18d2af9fae06f510931442597d296bb14e6f1c7755bc46fd085839c5989a8
+at: 2026-01-15T12:00:00Z
+input: { hurt: false, holds: true, missing: nothing, amount: "5500.00" }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'clerk'
+    - ${output.next} == 'A colleague looks at it and writes to you within three days.'

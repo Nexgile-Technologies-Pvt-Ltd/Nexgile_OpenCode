@@ -1,0 +1,8 @@
+id: first-message-counts
+title: The agent alone takes the first message before the stop
+agent: reason-finder
+input:
+  machine: P-20
+  log: "06:00:00 E47 / 06:00:00 stop / 06:00:05 E31 / 06:00:06 E12"
+  seen: ""
+expect: { output: ["${output.message} == 'E47'", "${output.danger}"] }

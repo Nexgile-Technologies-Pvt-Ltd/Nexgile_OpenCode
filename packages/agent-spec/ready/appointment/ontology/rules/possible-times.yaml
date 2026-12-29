@@ -1,0 +1,44 @@
+id: possible-times
+title: Which free times are possible?
+input:
+  type: object
+  properties:
+    free:
+      type: array
+      title: The free times
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          day: { type: string, format: date }
+          hour: { type: integer, minimum: 0, maximum: 23 }
+          for: { type: string, enum: [check-up, talk, treatment] }
+          words: { type: string, minLength: 1, maxLength: 80 }
+        required: [day, hour, for, words]
+    for: { type: string, enum: [check-up, talk, treatment] }
+    from: { type: string, format: date }
+    days: { type: integer, title: Within how many days }
+    first_hour: { type: integer }
+    last_hour: { type: integer }
+  required: [free, for, from, days, first_hour, last_hour]
+output:
+  type: object
+  properties:
+    times:
+      type: array
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          day: { type: string, format: date }
+          hour: { type: integer, minimum: 0, maximum: 23 }
+          for: { type: string, enum: [check-up, talk, treatment] }
+          words: { type: string, minLength: 1, maxLength: 80 }
+        required: [day, hour, for, words]
+  required: [times]
+expressions:
+  times: "where(where(where(where(where(${input.free}, \"for\", \"==\", ${input.for}), \"day\", \">=\", ${input.from}), \"day\", \"<=\", date_add(${input.from}, ${input.days}, \"days\")), \"hour\", \">=\", ${input.first_hour}), \"hour\", \"<=\", ${input.last_hour})"
+state: approved
+source: { kind: document, ref: documents/how-we-give-appointments.md, place: Everything else }
+owner: role:practice-lead
+valid: { from: 2026-01-01, until: null }

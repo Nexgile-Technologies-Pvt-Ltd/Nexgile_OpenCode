@@ -1,122 +1,113 @@
 # Work items in Specs
 
-This page is for Nexgile Specs. It says how a spec's tasks become work items, how to plan them on the table, board and
-roadmap, how pull requests move them, and how to hand one to an agent with **Run in cloud**.
+This page is for Nexgile Specs. It says how a spec's tasks become work items, how to plan and follow them, how pull
+requests move them, how an agent builds one, and how they come into a release.
 
-**Screens on this page:** the project's **Work items** tab with its **Board** and **Roadmap**, a work item's page, **My
-work** on the Specs home, and the project's **Pull requests** settings.
+**Screens on this page:** the project's page **Work** with its views, the page of a work item, **My work**, the page
+**Releases** under **All tools**, and **Statuses**, **Pull requests** and **Tickets** in the project's **Settings**.
 
 ## What a work item is
 
-A work item is one piece of work in a project: a task of a spec's `tasks.md`, or an item of the project's backlog that
-belongs to no spec. Each has a key made of the project's key and a number, such as `NEX-12`; numbers are never used
-twice. Once a project has its first item, its key can no longer change.
-
-An item has a title, a status, a priority, a type, an assignee, a parent, a phase, start and due dates, labels, a
-description (Purpose, Acceptance, Out of scope), the requirements it meets, the items it waits for, and links to pull
-requests and cloud threads. Every change is in its **History**, with who made it and from where (a person, an agent,
-an automation, an MCP client, `tasks.md` or GitHub).
+A work item is one piece of work: a task of a spec, or something of the backlog that belongs to no spec. Its key is the
+project's key and a number, such as `NEX-12`.
 
 | Status | Means |
 |---|---|
-| Backlog | Not ready to start. |
-| Ready | Can be started. |
-| Blocked | Cannot go on; the item says why and who set it. |
-| In progress, In review, Done | As they say. |
-| Canceled | Will not be done. Its task line leaves `tasks.md` so agents never run it; **Restore item** puts it back. |
+| **Backlog** | Not ready to start. |
+| **Ready** | Can be started. |
+| **Blocked** | Cannot go on; the item says why and who set it. |
+| **In progress**, **In review**, **Done** | As they say. |
+| **Canceled** | Will not be done. **Restore item** brings it back. |
 
-Agents and other programs may set In progress, In review and Blocked. They set Done only when a linked pull request is
-merged. Canceled, Backlog and Ready are for people.
+- **Names of your own:** the project's **Settings** > **Statuses** (Owners and Admins). Rename a status, add one, change
+  their order. Each belongs to one of the seven above, and the rules follow that one.
+- Agents and programs set In progress, In review and Blocked. They set Done only when a linked pull request is merged.
 
-## From tasks to items
+## Making them
 
-- Approving the tasks phase ([Approvals](./specs-approvals.md)) makes an item for every task line.
-- In a Quick spec, or for lines added later, an Editor or above selects **Create work items** in the bar above
-  `tasks.md` ("3 new task lines"). Making items again never makes one twice.
-- Each task line then carries its key (`_Item: NEX-12_`) and a chip with the item's status and assignee. The chip
-  opens the item.
+- **From a plan:** when the tasks of a spec are approved, each task line becomes a work item. In a **Quick Spec**, or for lines
+  added later, choose **Create work items** in the bar over the tasks. Item and line then stay in step: a tick in the plan sets the
+  status, and the status sets the tick.
+- **By hand:** **New item** on the page **Work**. A title is enough. **New item** below a phase puts it into that phase.
+- **From Jira, Azure DevOps, GitHub or GitLab:** connect the tracker, and its tickets are copied and kept up to date. Open the
+  project's **Settings** > **Tickets** and choose where your tickets live. An owner or admin of the organisation makes the
+  connection first, in the organisation's **Settings** > **Connections**. For tickets that you only have as a file, attach the export
+  to a question to the agent.
+- **From feedback, a test or a question:** a theme, a bug and an answer of the agent each offer to make one.
 
-Items and `tasks.md` stay in step both ways, within moments:
+## Planning and following
 
-- The title, parent, requirements and dependencies of an item with a task line follow the line, so the item page shows
-  "Set by task 2.1 in tasks.md" there.
-- Ticking a task's checkbox sets the item's status, and changing the status rewrites the checkbox: `[ ]` is Backlog,
-  Ready or Blocked, `[-]` is In progress or In review, `[x]` is Done.
-- Deleting a task line leaves its item without a line; the item page offers **Cancel item** or **Put back in
-  tasks.md**. Canceling an item with open sub-tasks asks first and offers **Cancel it and its sub-tasks**.
-- An item added on the item page for a spec gets a new task line at the end of the plan.
+**Work** in the menu opens the list by phase, the current phase first.
 
-## The table, board and roadmap
+- **Another view:** the menu of the views has **By phase**, **All items**, **Board**, **Roadmap**, **My items**, **Blocked** and
+  **Epics**, and those that you saved. **Table** shows the same list as a table.
+- **To see what is planned for a month:** the **Roadmap** shows the items from start to due date, and the headings of the list by phase say
+  until when each phase goes. Phases are made and dated in **More actions** > **Change the phases** (Editors and above).
+- **Find:** the search over the list, **Filter work items** for person, status, label, date and more, and **Options** to group and
+  sort. The address holds it all, so a copied link shows the same items. **Save this view** in **More actions** keeps it under a name.
+- **Change:** press a status, a priority or a person in the row. Drag a row to another phase, or a card to another column.
+  Tick several rows to change them at once.
+- **What is mine:** **My work** on the page **Specs** lists your items of every project.
+- **As a file:** **More actions** > **Export CSV**.
 
-The project's **Work items** tab is a table. **Board** and **Roadmap** next to its heading show the same items with the
-same filters. The page's address holds the view and its filters, so a copied link shows the same items to anyone who
-may see them.
+## The page of an item
 
-- **Table**: filter by status, priority, type, assignee, phase, labels, due date, blocked or words of the title
-  (**Clear filters** removes them all), sort by a column's header, **Group by** a field, and choose **Columns**. Editors
-  and above change status, priority, type, assignee, phase, labels and dates right in the row. Tick rows to change up
-  to 200 items at once; either all change or none.
-- **Board**: cards in columns by status (or priority, type, assignee or phase), with optional **Swimlanes**. Drag a
-  card, or use **Move to…** on it, to change its column and place for everyone.
-- **Roadmap**: bars from each item's start to its due date, in lanes by phase, assignee or spec, with lines to the items
-  that wait. Drag a bar or its edges to change its dates; **Unscheduled** lists items without dates, and
-  **Schedule…** gives one its dates. Editors and above manage the project's phases with **Phases…**.
-- Saved views: **Save view as…** keeps the filters, sort, columns and layout under a name, for you, or for every
-  member with **Share with every member**. The **View** list has the built-in views (All items, My items, Blocked,
-  Board, Roadmap), yours and the shared ones.
-- **My work** on the Specs home lists the items assigned to you in every project you can see.
-
-Other people's changes appear within a couple of seconds. If someone changed an item first, the row or card shows their
-change and yours is not saved. Every view works with the keyboard alone: Tab, the arrow keys, Enter, and **Move to…**
-on the board.
+It says what to do (the purpose, **Done when**, what is not part of it), and beside that who does it, until when, in which phase, and
+what it rests on. Press a value to change it; **Add a field** has the others. **Talk** holds the comments. **More actions** has **Start agent
+chat**, **Work on this in your editor**, **Cancel item** and **Delete item**. Its **History** says who changed what.
 
 ## Pull requests
 
-A pull request on a repository connected to the project links itself to an item when it names the item's key:
+A pull request on a repository of the project links itself to an item when it names the key: `NEX-12` in its title, `Fixes NEX-12` in its
+description, or `nex-12-lockout` as its branch. You can also link one on the item's page with **Link a pull request**.
 
-| Where | How | Example |
-|---|---|---|
-| Title | upper case | `NEX-12 Lock the account after 5 failed sign-ins` |
-| Description | upper case, outside code blocks | `Fixes NEX-12 and NEX-14.` |
-| Branch name | any case | `nex-12-lockout`, `feature/NEX-12` |
+A draft moves the item to In progress, an open pull request to In review, and once all are merged the item is Done. The
+project's **Settings** > **Pull requests** (Owners and Admins) switches this off, and has **Re-scan** for a repository whose changes did
+not arrive.
 
-You can also link one with **Link a pull request** on the item page, and remove a link with **Unlink**. The item page
-shows each pull request's state, checks and review.
+## Let an agent build it
 
-With **Move items with their pull requests** on (the default), a draft pull request moves the item to In progress, an
-open one to In review, and, with **Done when merged** on, merging every linked pull request makes it Done. Done,
-Blocked and Canceled items do not move. **Comment on pull requests** (off by default) writes one comment on each linked
-pull request listing its items; it sends their keys and titles to GitHub. These switches are in the project's
-settings under **Pull requests**, with **Re-scan** for a repository whose changes did not arrive.
+**In the cloud:**
 
-## Run in cloud
+1. Open the item and choose **Run in cloud** (Editors and above). It stands over the item or in **More actions**.
+2. Choose the repository, and after how many dollars it stops and asks. Workspace, branch and **Read only** are folded below.
+3. Press **Run in cloud**. The agent plans, builds, has a second agent check it, runs the tests, tries it out, and opens
+   a pull request. You read and merge it.
 
-**Run in cloud** on an item's page hands the item to an agent in a thread of one of your cloud workspaces
-([Getting started with Nexgile Cloud](./cloud-getting-started.md)).
+The box **Cowork builds this** in the item shows the steps, what it costs, **Watch** and **Stop**. When the agent has a question, the item and
+your notifications say so. What all agents do now is on the project's **Home** under **Agents at work**.
 
-1. Choose the repository, the workspace (a stopped one starts for the run), the mode (**Code** changes files, runs
-   commands and commits; **Read only** reads the code and answers) and, if you like, a budget in USD.
-2. The run starts **Queued**. The item moves to In progress, then to In review with its pull request linked; a person
-   merges the pull request to make it Done.
-3. The item's **Cloud run** panel shows the run's status, **Open thread** and **Stop**. While a run is going, the button
-   reads **View run**.
+**A whole plan:** open the spec, then its step **Build**, choose the stories and press **Start building**.
 
-If the item is assigned to someone else, the dialog offers **Take over and run**. If it waits for items that are not
-done, it lists them and offers **Start anyway**.
+**The next one:** **Build the next one** in the list by phase takes the item that can start now.
+
+**With your own coding agent, such as Claude Code or Cursor:** [Connect a coding agent](./specs-mcp.md).
+
+An agent needs a repository in the project (**Settings** > **Repositories**) and an AI connection of the organisation.
+
+## Releases
+
+**All tools** > **Releases** holds the versions of the project. A release keeps the documents, the approvals, the work items and the
+tests as they were in one moment.
+
+- **Plan one:** **New release or baseline**. Choose what it holds: the whole project, some features or some specs.
+- **Put a work item into the next release:** an item comes into a release with its spec, or with the whole project. Open the
+  planned release, press **Change**, and choose its spec or feature. To say when an item is worked on, give it a phase.
+- **What fits before the date:** **All tools** > **Scope**.
+- **Freeze** keeps it for good (Owners and Admins). After that, new wishes come as **Change requests**.
+- **Compare two releases:** open a frozen one and press **Compare**, then choose the other one, or the project as it is now. You
+  see which requirements are new, changed or gone.
 
 ## When something goes wrong
 
 | You see | What to do |
 |---|---|
-| **Create work items** is missing | The spec has no task lines without an item, or your role cannot edit items. |
-| Your change was not saved | Select **Try again**. If it keeps failing, check your connection. |
-| Live updates paused | The connection dropped; the page reads the items again once it is back. |
-| "Set by task 2.1 in tasks.md" | Change that field on the task line in `tasks.md`, not on the item. |
-| A pull request did not link | Check that the key is in upper case in the title or description, and that its repository is connected to the project. Then use **Re-scan** or **Link a pull request**. |
-| An item did not move with its pull request | Check **Move items with their pull requests**, and that the item is not Done, Blocked or Canceled. |
-| "Not reachable since" a date | GitHub no longer returns the pull request. An organisation admin checks the GitHub App ([Repositories](./cloud-repositories.md)). |
-| **Run in cloud** says **Connect a repository** | Connect one to the project first, in its settings under Repositories. |
-| "None of your workspaces holds" the repository | Select **Create a workspace**, or add the repository to a workspace you own or edit. |
-| The cloud run says **Needs you** | Answer the question or approval in the thread: **Open thread**. |
+| **Create work items** is missing | Every task line has its item already, or your role cannot change items. |
+| "Set by task 2.1 of the spec" | Change that field on the task line in the plan, not on the item. |
+| A pull request did not link | Its title or description needs the key in capital letters, and its repository has to be in the project. Then **Re-scan**, or **Link a pull request**. |
+| An item did not move with its pull request | See **Settings** > **Pull requests**. An item that is Done, Blocked or Canceled does not move. |
+| **Run in cloud** says **Connect a repository** | Connect one in the project's **Settings** > **Repositories** first. |
+| "Cowork needs you" | The agent asks something. **Watch** leads to the question. |
+| Your change was not saved | Select **Try again**. If somebody else was faster, the row shows their change. |
 
 If it keeps happening, use **Help > Report a problem** ([Get help](./cloud-help.md)).

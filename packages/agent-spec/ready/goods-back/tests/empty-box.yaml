@@ -1,0 +1,23 @@
+id: empty-box
+title: The box was empty
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "480.00", status: paid, description: Camera }]
+input:
+  returnId: r-7
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "480.00"
+  delivered: 2026-11-02
+  arrived: 2026-11-08
+  found: empty
+  letter: Here is the camera.
+answers:
+  - { step: ask-service, by: "role:service-team", value: { decision: call, note: We ask the parcel service first. }, after: 1h }
+expect:
+  result: by-a-person
+  output: ["not is_missing(${output.why}) and ${output.why} == 'The box was empty.'"]
+  actions:
+    - { action: pay-back, times: 0 }

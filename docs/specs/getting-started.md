@@ -134,8 +134,8 @@ few places directly in the menu.
 
 - **Another project.** Press the name at the top of the menu, and type a part of the name or the key.
 - **The numbers.** Beside Requirements: the comments that wait for you, beside Work: your items that are in progress, beside
-  Feedback: what is new. They change by themselves. A menu without them works as well: when they cannot be counted, they are
-  left out.
+  Feedback: what nobody has sorted yet. They change by themselves. A menu without them works as well: when they cannot be
+  counted, they are left out.
 - **All tools** holds what you need now and then, one line for each tool with what it is for. The search finds a tool by its
   name and by the name that it had before. The pin at the end of a line puts the tool into your menu, up to three of them. The pins
   are yours, for this project, in this browser.
@@ -283,7 +283,7 @@ numbers count only what you may see: with access to a part of the project, they 
 | Number | Counts | Is done | The grey line | Opens |
 | --- | --- | --- | --- | --- |
 | **Requirements** | The specs of the project, each by its requirements or its bug report, and the features of its feature tree. Deleted specs and retired features are left out. | It is **written**: it has text of its own, and nothing of the starter text is left to fill in, such as `<trigger>`. A title alone is not a text. | How many have an open flag: a comment that says what is wrong with the text ([its kind](comments.md#the-kind-of-a-comment)) and that nobody resolved yet. A normal comment is no flag. | The list of the requirements |
-| **Designs** | The designs that somebody began: of a spec, and [of the system](design-documents.md). A spec whose design is still the starter text does not count. | It is **agreed**: the phase Design of its spec is approved. A design of the system needs no approval. A design no longer matches when it names a file that is no longer in the code ([linked files](drift-checks.md)), or when it and the code, or it and another document, say different things ([differences](drift-checks.md#differences)). It is then not agreed any more, until one side is put right. | How many no longer match the code. | The list of the designs |
+| **Designs** | The designs that somebody began: of a spec, and [of the system](design-documents.md). A spec whose design is still the starter text does not count. | It is **agreed**: the phase Design of its spec is approved. A design of the system needs no approval. A design no longer matches when it names a file that is no longer in the code ([linked files](drift-checks.md)), or when it and the code, or it and another document, say different things and nobody has decided which is right ([differences](drift-checks.md#differences)). It is then not agreed any more. After the decision its line says "Decided, the change is still to come" until both sides agree; it is agreed again at once when it was right, and with its new text when it is the one to change. | How many no longer match the code; when there are none, how many were decided and wait for the change. | The list of the designs |
 | **Work** | The work items that are not canceled. Those of a deleted spec are left out. | Its status is **Done**. | How many are in progress and how many are blocked. | The work items |
 | **Tests** | The acceptance criteria of the requirements and bug reports. Those of a requirement that is "not now" are left out, and of a bug report what it says happens today. | An **active** test case checks it ([test cases](tests.md)). A draft does not count. | How many criteria have no test. | The list of the criteria |
 | **Feedback** | What came in during the last seven days ([feedback](feedback.md)). | Somebody looked at it: its status is not **New** any more. | How many themes that are open or planned grew in these days. | The inbox, with the last seven days |
@@ -328,7 +328,7 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |
+| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
 | **Go on** | the old system, with its next step open |
@@ -477,6 +477,9 @@ menu of a folder and on **Requirements** (editors and above). It opens `/o/<shor
 | say that something is wrong, broken or shows an error, or is so since an update | a bug page |
 | change a small thing: rename, hide, another text, a typo | a small change (Quick Spec) |
 | say anything else | a feature, requirements first |
+
+What you began and left stays in your browser for 60 days, with the card of the agent. While the project has no requirement page, **Requirements** says
+**You began a change**, with your first words, and **Go on with it** leads back to it.
 
 The rules stand in the section "A new change" of the project's skill [Get started](skills.md#get-started), so a project can change them.
 

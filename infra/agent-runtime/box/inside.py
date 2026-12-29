@@ -32,6 +32,8 @@ LOOK_SECONDS = 0.05
 PROXY_PORT = 8118
 # where the image of a box with a browser has the program that drives it (infra/agent-runtime/browser)
 DRIVER = "/box/drive.ts"
+# the same for a browser that stays open (infra/agent-runtime/browser/computer.ts): it gets its acts line by line, for as long as the box lives
+KEEPER = "/box/computer.ts"
 # Node.js finds the door of the box through its settings, and says each time that this is new
 QUIET = "--disable-warning=UNDICI-EHPA"
 AUTHORITIES = f"{RUN}/authorities.pem"
@@ -135,9 +137,9 @@ def command_of(work):
     if work["language"] == "python":
         # -P: a file of the case that is called json.py is a file, and not the library
         return "program.py", ["/usr/local/bin/python3", "-P", f"{RUN}/program.py"]
-    if work["language"] == "browser":
-        # the text of the call is a list of steps, and the program is always the same one
-        return "task.json", ["/usr/local/bin/node", "--disable-warning=ExperimentalWarning", QUIET, DRIVER, f"{RUN}/task.json"]
+    if work["language"] in ("browser", "computer"):
+        # the text of the call is a list of steps, or what a computer may do, and the program is always the same one
+        return "task.json", ["/usr/local/bin/node", "--disable-warning=ExperimentalWarning", QUIET, DRIVER if work["language"] == "browser" else KEEPER, f"{RUN}/task.json"]
     heap = max(32, work["limits"]["memory"] * 3 // 4 // (1 << 20))
     return "program.js", ["/usr/local/bin/node", f"--max-old-space-size={heap}", "--disable-wasm-trap-handler", QUIET, f"{RUN}/program.js"]
 
@@ -349,11 +351,24 @@ def run(work, body, frames, failed):
     selector = selectors.DefaultSelector()
     sites = Sites(selector) if work["sites"] else None
     began = time.monotonic()
-    child = subprocess.Popen(command, cwd=WORK, env=environment(work["sites"]), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    stays = work["language"] == "computer"
+    child = subprocess.Popen(command, cwd=WORK, env=environment(work["sites"]), stdin=subprocess.PIPE if stays else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              close_fds=True, preexec_fn=limits_of_child(limits))
     say({"is": "begun"})
     state = {"broke": None, "written": 0, "open": 2, "how": None}
     tail = bytearray()
+    waiting = bytearray()
+
+    def pass_on():
+        """What waits for the program, as much as it takes now. Its lines to the sites go on meanwhile."""
+        try:
+            del waiting[:os.write(child.stdin.fileno(), waiting[:PIECE])]
+        except BlockingIOError:
+            return
+        except OSError:
+            waiting.clear()
+        if not waiting:
+            selector.unregister(child.stdin)
 
     def output(pipe, of):
         piece = os.read(pipe.fileno(), PIECE)
@@ -361,8 +376,9 @@ def run(work, body, frames, failed):
             selector.unregister(pipe)
             state["open"] -= 1
             return
-        room = limits["output"] - state["written"]
-        state["written"] += len(piece)
+        # one that stays says something for as long as it lives, and the service counts each of its answers
+        room = PIECE if stays and of == "out" else limits["output"] - state["written"]
+        state["written"] += 0 if stays and of == "out" else len(piece)
         if of == "err":
             tail.extend(piece[-2000:])
             del tail[:-2000]
@@ -377,7 +393,14 @@ def run(work, body, frames, failed):
             # nobody waits for the answer any more
             end_all()
             os._exit(0)
+        told(piece)
+
+    def told(piece):
         for head, bytes_ in frames.add(piece):
+            if head["do"] == "input" and stays and bytes_:
+                if not waiting:
+                    selector.register(child.stdin, selectors.EVENT_WRITE, pass_on)
+                waiting.extend(bytes_)
             if sites is None:
                 continue
             if head["do"] == "site":
@@ -387,9 +410,13 @@ def run(work, body, frames, failed):
             elif head["do"] == "site_end":
                 sites.end(head["line"], tell=False)
 
+    if stays:
+        os.set_blocking(child.stdin.fileno(), False)
     selector.register(child.stdout, selectors.EVENT_READ, lambda: output(child.stdout, "out"))
     selector.register(child.stderr, selectors.EVENT_READ, lambda: output(child.stderr, "err"))
     selector.register(0, selectors.EVENT_READ, service)
+    # what has come together with the call
+    told(b"")
     was_full = False
     looked = 0.0
     while state["broke"] is None and state["how"] is None:
@@ -404,7 +431,7 @@ def run(work, body, frames, failed):
         if len(there) > limits["processes"]:
             state["broke"] = "processes"
         # the programs of a browser share most of what they have, and a sum would count it for each of them. The wall outside counts the box as a whole
-        elif work["language"] != "browser" and sum(memory_of(pid) for pid in there) > limits["memory"]:
+        elif work["language"] not in ("browser", "computer") and sum(memory_of(pid) for pid in there) > limits["memory"]:
             state["broke"] = "memory"
         elif now - began > limits["seconds"]:
             state["broke"] = "time"
@@ -412,6 +439,8 @@ def run(work, body, frames, failed):
     was_full = was_full or is_full(limits)
     # what the program has left behind works for nobody
     selector.unregister(0)
+    if waiting:
+        selector.unregister(child.stdin)
     if sites:
         sites.close()
     end_all()

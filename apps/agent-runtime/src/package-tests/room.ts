@@ -1,6 +1,6 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { answerIn, type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
@@ -11,7 +11,7 @@ import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, countLevels, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAskedRuns, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
-import { type AgentPackage, agentOfStep, mediaTypeOf, readPart, type TestFile, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, CASE_OF_TEST, mediaTypeOf, readPart, type TestFile, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
 import type { OpenSystems } from './systems.ts'
@@ -373,9 +373,10 @@ export class ProgramRoom implements Room {
     }
   }
 
-  kept(asked: readonly AskedKept[]): Promise<KeptAtTheEnd> {
+  async kept(asked: readonly AskedKept[], runId: string): Promise<KeptAtTheEnd> {
     const { runtime, areaId } = this.parts
-    return keptAtTheEnd({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, asked)
+    const run = asked.some(({ key }) => key === CASE_OF_TEST) ? await runtime.store.inArea(areaId, (tx) => getRun(tx, runId), 'test.case') : null
+    return keptAtTheEnd({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, run ? asked.map((one) => (one.key === CASE_OF_TEST ? { ...one, key: run.caseId } : one)) : asked)
   }
 
   async evidence(runId: string): Promise<Evidence> {
@@ -400,10 +401,14 @@ export class ProgramRoom implements Room {
       const said = chatAgentOf(workflow) === null ? null : await this.saidInRun(id)
       runs.push({
         caseId,
-        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({
-          key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done',
-          ...(said && step === CHAT_STEP ? { input: { message: said.message }, output: said.answer && { answer: withoutSigns(said.answer.text) } } : { input: await load(input), output: await load(output) }),
-        }))),
+        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => {
+          const loaded = await load(output)
+          const answer = answerIn(kind, loaded)
+          return {
+            key, agent: answer && (agents.get(step) ?? agentAlone ?? step), isDone: state === 'done',
+            ...(said && step === CHAT_STEP ? { input: { message: said.message }, output: said.answer && { answer: withoutSigns(said.answer.text) } } : { input: await load(input), output: answer ? answer.answer : loaded }),
+          }
+        })),
         events,
       })
     }

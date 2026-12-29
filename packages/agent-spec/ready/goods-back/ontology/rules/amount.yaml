@@ -1,0 +1,19 @@
+id: amount
+title: Work out the amount
+input:
+  type: object
+  properties:
+    price: { type: string, format: decimal, currency: EUR, title: What the article cost }
+    part: { type: string, format: decimal, currency: EUR }
+  required: [price, part]
+output:
+  type: object
+  properties:
+    amount: { type: string, format: decimal, currency: EUR }
+  required: [amount]
+expressions:
+  amount: round(decimal(${input.price}) * decimal(${input.part}), 2)
+state: approved
+source: { kind: document, ref: documents/how-we-take-back.md, place: How much }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

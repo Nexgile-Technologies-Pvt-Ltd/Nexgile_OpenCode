@@ -141,6 +141,8 @@ refusals:
     MaximumTasksCreatedByUser: not_possible
     MaximumTasksAssignedToUser: not_possible
     MaximumAssigneesInTasks: not_possible
+    MaximumUsersSharedWithProject: not_possible
+    MaximumChecklistItemsOnTask: not_possible
 
 actions:
   # ── Mail ──────────────────────────────────────────────────────────────────────────────────

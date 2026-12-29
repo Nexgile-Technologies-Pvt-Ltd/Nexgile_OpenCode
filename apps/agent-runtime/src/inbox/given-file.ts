@@ -92,13 +92,27 @@ export async function filesOfCase(runtime: Runtime, area: string, caller: Caller
 }
 
 /** Which of these files this caller may open. The others stand in lists with their name and their size alone. */
-export async function openTo(runtime: Runtime, area: string, caller: Caller, ids: readonly string[]): Promise<Set<string>> {
-  const all = await runtime.store.inArea(area, async (tx): Promise<Found[]> => {
+export const openTo = async (runtime: Runtime, area: string, caller: Caller, ids: readonly string[]): Promise<Set<string>> =>
+  new Set([...(await openAmong(runtime, area, caller, await filesWith(runtime, area, ids)))].map(({ file }) => file.id))
+
+const filesWith = (runtime: Runtime, area: string, ids: readonly string[]): Promise<Found[]> =>
+  runtime.store.inArea(area, async (tx): Promise<Found[]> => {
     const files = await getFiles(tx, ids)
     const answers = await getQuestionFiles(tx, ids.filter((id) => !files.has(id)))
     return [...[...files.values()].map((file) => ({ kind: 'start' as const, file })), ...answers.map((file) => ({ kind: 'answer' as const, file }))]
   }, 'inbox.files')
-  return new Set([...(await openAmong(runtime, area, caller, all))].map(({ file }) => file.id))
+
+const NUMBER_IN_TEXT = /\bfile-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g
+/** Of one text. */
+const MOST_NAMED = 10
+
+/** What a person is asked, for a place that has no links: the name of a file stands there and not its number, in quotes, because whoever gave the file chose it. One of which this person is not asked keeps its number. */
+export async function withNamesOfFiles(runtime: Runtime, area: string, personId: string, text: string): Promise<string> {
+  const ids = [...new Set(text.match(NUMBER_IN_TEXT))].slice(0, MOST_NAMED)
+  if (ids.length === 0) return text
+  const names = new Map<string, string>()
+  for (const found of await filesWith(runtime, area, ids)) if (await askedAboutFile(runtime, area, personId, found)) names.set(found.file.id, `“${found.file.name}”`)
+  return text.replace(NUMBER_IN_TEXT, (id) => names.get(id) ?? id)
 }
 
 /** Several at once: a case can have a thousand files. The files of a page belong to many runs, and each of them is looked at once. */

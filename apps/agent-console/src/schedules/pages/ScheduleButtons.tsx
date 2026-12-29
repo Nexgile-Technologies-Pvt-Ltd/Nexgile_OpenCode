@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
-import { namesOfRequests } from '../../starts/refusal.ts'
+import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Asking } from '../../ui/ReasonDialog.tsx'
@@ -121,6 +121,7 @@ export function ScheduleButtons({ area, schedule, at, refresh, onDone }: Schedul
           {...shared}
           title={t('schedules.goOn.title', { title })}
           confirm={t('schedules.goOn')}
+          isForm={Boolean(missed)}
           send={async () => {
             done.current = { text: 'schedules.said.wentOn', title }
             const { schedule: after, run } = await client('schedules.go_on', { params, body: { ...(alsoMissed && { catchUp: true }) } })

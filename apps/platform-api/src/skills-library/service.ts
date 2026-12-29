@@ -366,7 +366,7 @@ export async function skillDetail(tx: OrgTx, viewer: LibraryViewer, skillId: str
 
 /** SSK-4: 409 `conflict` (`specs_agent_skill`) for what only coding agents' skills do (install, For everyone). */
 function notForSpecsSkills(): ApiError {
-  return new ApiError('conflict', 'This skill is for the Specs agent: spec projects add it from their Skills tab, so it is never installed or loaded by desktop apps and workspaces.', { details: { reason: 'specs_agent_skill' } })
+  return new ApiError('conflict', 'This skill is for the Specs agent: spec projects add it on their page Skills, so it is never installed or loaded by desktop apps and workspaces.', { details: { reason: 'specs_agent_skill' } })
 }
 
 /**

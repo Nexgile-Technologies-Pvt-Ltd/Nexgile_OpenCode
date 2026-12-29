@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, DockerBoxes, KubernetesBoxes, RemoteBoxes, serveBoxes } from '@nexgile/agent-runtime/box'
+import { type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, type BoxUse, COMPUTER, ComputerKeeper, DockerBoxes, KubernetesBoxes, RemoteBoxes, serveBoxes } from '@nexgile/agent-runtime/box'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type BoxesSettings, BOXES_SETTINGS, readBoxesSettings } from './boxes-settings.ts'
@@ -53,9 +53,9 @@ export function readBoxesCommand(args: string[]): BoxesCommand | null {
 /** What a browser puts aside while it works: its own files, and the memory that its programs share. */
 const TEMPORARY_OF_BROWSER = 512 * 1024 * 1024
 
-function makerOf({ maker, name }: BoxesSettings, { image, limits, processors }: Pick<BoxesSettings, 'image' | 'limits' | 'processors'>, of: 'programs' | typeof BROWSER, env: Record<string, string | undefined>): BoxMaker {
-  // each of the two takes away its own boxes only
-  const common = { image, limits, processors, installation: of === BROWSER ? `${name}-browser` : name, ...(of === BROWSER && { temporary: TEMPORARY_OF_BROWSER }) }
+function makerOf({ maker, name }: BoxesSettings, { image, limits, processors }: Pick<BoxesSettings, 'image' | 'limits' | 'processors'>, of: BoxUse, env: Record<string, string | undefined>): BoxMaker {
+  // each of them takes away its own boxes only
+  const common = { image, limits, processors, installation: of === 'programs' ? name : `${name}-${of}`, ...(of !== 'programs' && { temporary: TEMPORARY_OF_BROWSER }) }
   if (maker.kind === 'docker') return new DockerBoxes({ ...common, address: maker.address, gvisor: maker.gvisor })
   const { NEXGILE_AGENTS_POD_NAME: pod, NEXGILE_AGENTS_POD_UID: uid } = env
   const { namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, requests } = maker
@@ -68,19 +68,22 @@ function makerOf({ maker, name }: BoxesSettings, { image, limits, processors }: 
 export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'authorities'>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
   const { waitMs, sitesInside, unreachable, listen, key } = settings
   const sites = { inside: sitesInside, ...(network && { proxyOf: network.proxyOf, authorities: network.authorities }) }
-  const keeperOf = (its: Pick<BoxesSettings, 'image' | 'limits' | 'processors' | 'most' | 'warm'>, runs: 'programs' | typeof BROWSER): BoxKeeper =>
+  const keeperOf = (its: Pick<BoxesSettings, 'image' | 'limits' | 'processors' | 'most' | 'warm'>, runs: BoxUse): BoxKeeper =>
     new BoxKeeper({ maker: makerOf(settings, its, runs, env), runs, clock: systemClock, limits: its.limits, most: its.most, warm: its.warm, waitMs, sites, places: unreachable, log })
   const keeper = keeperOf(settings, 'programs')
   const browser = settings.browser && keeperOf(settings.browser, BROWSER)
+  const open = settings.computers && keeperOf({ ...settings.computers, image: settings.browser!.image, warm: 0 }, COMPUTER)
+  const computers = open && { boxes: open, keeper: new ComputerKeeper({ boxes: open, limits: settings.computers!.limits, log }) }
   let service: ReturnType<typeof serveBoxes>
   try {
-    service = serveBoxes({ keeper, ...(browser && { browser }), key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
+    service = serveBoxes({ keeper, ...(browser && { browser }), ...(computers && { computers }), key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
   } catch (error) {
     const code = (error as { code?: unknown }).code
     throw new SettingsError([{ field: 'listen', message: code === 'EADDRINUSE' ? `the port ${listen.port} is taken by another program` : `the program cannot listen there (${String(code ?? 'unknown error')})` }])
   }
   keeper.start()
   browser?.start()
+  open?.start()
   return { url: service.url, keeper, browser, stop: service.stop }
 }
 
@@ -141,7 +144,8 @@ export async function boxesCommand(command: BoxesCommand, output: Output, env: R
     if ('program' in command) return await tryProgram(command, remote, state, output, untilStopped())
     for (const line of sayState(state)) output.out(line)
     if (state.browser) for (const line of ['', 'Boxes with a browser, for pages of the web:', ...sayState(state.browser)]) output.out(line)
-    return state.way === null || state.browser?.way === null ? 1 : 0
+    if (state.computers) for (const line of ['', 'Computers that stay open, for agents that work on one:', ...sayState(state.computers)]) output.out(line)
+    return state.way === null || state.browser?.way === null || state.computers?.way === null ? 1 : 0
   } catch (err) {
     if (!(err instanceof SettingsError)) throw err
     output.err(`${path}: ${err.problems.length === 1 ? 'a setting is' : `${err.problems.length} settings are`} wrong.\n${err.message}`)

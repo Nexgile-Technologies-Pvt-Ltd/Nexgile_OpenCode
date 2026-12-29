@@ -1,7 +1,7 @@
 /** Makes a project: its name, and what it begins with, which is nothing, a template (STU-4, TMS-2) or a file (FLW-8). */
 import { lazy, Suspense, useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { STUDIO_PROJECT_LIMITS, type StudioProjectAccessKind } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS, type StudioProjectAccessKind, type StudioTextInfo } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -17,6 +17,8 @@ import { useOnce } from '../once'
 import { studioProjectPath, studioStorePath } from '../paths'
 import { FIELD } from '../release/parts'
 import { studioProblem } from '../studio-errors'
+import { ProposedTexts } from '../texts/ProposedTexts'
+import { textProblem } from '../texts/text-words'
 import { UnitField } from '../units/Belongs'
 import type { UnitId } from '../units/unit-words'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
@@ -96,6 +98,12 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const { personal } = useCurrentOrg()
   const hasAccess = useGap('org', orgId) && !personal
+  const hasTexts = useGap('lib', orgId)
+  /** The texts that the organisation proposes for it, and those of them that the person does not want. */
+  const [proposed, setProposed] = useState<readonly StudioTextInfo[]>([])
+  const [without, setWithout] = useState<ReadonlySet<string>>(new Set())
+  /** Goes up when the service refused them: one of them is another one meanwhile, or gone. */
+  const [round, setRound] = useState(0)
   const [error, setError] = useState<unknown>(null)
   const [isMissing, setIsMissing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -133,17 +141,19 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       }
       const files = beginning === 'file' ? file!.files(wanted) : await filesOf(beginning, wanted)
       const message = beginning === 'file' ? t('studio.asFile.take.message', { name: file!.name }).slice(0, 500) : beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
-      const body = { title: wanted, files, message, ...(access && { access }), ...(unitId !== undefined && { unitId }) }
+      const texts = proposed.filter(({ id }) => !without.has(id)).map(({ id, version, proposed: read }) => ({ textId: id, version, read }))
+      const body = { title: wanted, files, message, ...(access && { access }), ...(unitId !== undefined && { unitId }), ...(texts.length > 0 && { texts }) }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
       const view = beginning === 'file' ? await file!.made(id) : undefined
       if (now.isThere()) navigateShell(studioProjectPath(orgSlug, id, view))
     } catch (caught) {
       setError(caught)
       setBusy(false)
+      setRound((last) => last + 1)
       now.failed(caught)
     }
   }
-  const problem = error === null ? null : studioProblem(error)
+  const problem = error === null ? null : proposed.length > without.size ? textProblem(t, error) : studioProblem(error)
   return (
     <SettingsDialog
       name="studio-new-project"
@@ -161,6 +171,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       />
       {hasAccess && <UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy} hint={t('studio.unit.belongs.hint')} />}
       {hasAccess && <WhoSees client={client} orgId={orgId} chosen={access} disabled={busy} onChoose={setAccess} />}
+      {hasTexts && <ProposedTexts client={client} orgId={orgId} unitId={unitId} round={round} without={without} disabled={busy} onWithout={setWithout} onProposed={setProposed} />}
       <p className="text-label-sm text-secondary">{t('studio.templates.more')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-new-project-store="">{t('studio.home.toStore')}</ShellLink></p>
       <BeginningChoice
         chosen={beginning} disabled={busy} onChoose={(next) => { setBeginning(next); setFile(null); setFileProblem(null) }}

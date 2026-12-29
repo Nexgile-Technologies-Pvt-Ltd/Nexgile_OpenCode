@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -1681,6 +1681,16 @@ export const NOTIFICATION_TYPES = {
     batch: true,
     resource: ofStudioProject,
   },
+  // DAT-6 (#2008): an answer out of a number or a table was not right: to whoever answers for its meaning, or where nobody does, to those who may approve
+  // it. Never the question or what somebody wrote about it: they are read beside the entry. Batched: whoever tries an agent often says it of several.
+  'studio.answer.not_right': {
+    category: 'agents',
+    owner: 'DAT-6',
+    payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), what: z.enum(STUDIO_NOT_RIGHT), kind: z.enum(['number', 'object']), entryId: z.string().max(PACKAGE_LIMITS.id), entryTitle: Display }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: ofStudioProject,
+  },
   // SAF-1 (#2033): a version of the organisation's content rules waits: to everybody who may approve it and wrote nothing in it. Never a word of a rule.
   'studio.rules.waits': {
     category: 'agents',
@@ -1717,6 +1727,39 @@ export const NOTIFICATION_TYPES = {
     owner: 'HST-1',
     payload: z.strictObject({ trialId: Id, endsAt: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
+  },
+  // LIB-4 (#2079): what somebody at Nexgile did with a project that the organisation gives to others: to whoever sent it, and when it was taken down also to the Owners and Admins. The reason is read on
+  // its page.
+  'studio.given.decided': {
+    category: 'agents',
+    owner: 'LIB-4',
+    payload: z.strictObject({ givenId: Id, name: Display, number: z.number().int().positive(), what: z.enum(['approved', 'refused', 'taken_down']) }),
+    defaults: { inApp: true, email: true },
+  },
+  // LIB-4 (#2079): the project from which one here was made was taken back: to the people who manage that one. It stays as it is.
+  'studio.given.ended': {
+    category: 'agents',
+    owner: 'LIB-4',
+    payload: z.strictObject({ projectId: Id, name: Display, from: Display }),
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // LIB-4 (#2079): somebody at Nexgile answered what the recipient had reported. The answer is read on the page.
+  'studio.given.answered': {
+    category: 'agents',
+    owner: 'LIB-4',
+    payload: z.strictObject({ givenId: Id, name: Display }),
+    defaults: { inApp: true, email: true },
+  },
+  // LIB-4 (#2079): something waits for the people at Nexgile who check projects for other organisations: to each address of STUDIO_GIVEN_CHECKERS, who need not belong to the organisation. `maker`: the
+  // organisation that gives the project, and never the one from which a report came.
+  'studio.given.waits': {
+    category: 'agents',
+    owner: 'LIB-4',
+    payload: z.strictObject({ what: z.enum(['sent', 'reported']), name: Display, maker: Display }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
   },
   // OBS-5 (#2051): each Monday, what the agents of all Runtimes did in the week before, for those who want it. Counts only, of what the reader may see.
   'studio.all_runtimes.weekly': {

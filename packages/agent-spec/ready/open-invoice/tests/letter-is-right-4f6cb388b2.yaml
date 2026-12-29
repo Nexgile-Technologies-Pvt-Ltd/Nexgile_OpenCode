@@ -1,0 +1,11 @@
+id: letter-is-right-4f6cb388b2
+title: "letter-is-right: letter something else, invoice something else, amount something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: letter-is-right
+made_from:
+  entry: rule:letter-is-right
+  digest: sha256:6ca9be703711e8d765f10386a6b04166e09b05f531b1b5eabfe291bc57f5967d
+  test: sha256:b8a3bc71e98b75e0224058e54208631f0296523109410ad27e611c550e97793a
+at: 2025-12-31T12:00:00Z
+input: { letter: something else, invoice: something else, amount: something else }
+expect: { state: failed }

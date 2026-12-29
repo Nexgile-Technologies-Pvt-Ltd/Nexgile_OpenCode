@@ -1,0 +1,13 @@
+id: days-to-answer-33e2c7cc0c
+title: "days-to-answer: topic investment"
+description: The row "later" decides.
+rule: days-to-answer
+made_from:
+  entry: rule:days-to-answer
+  digest: sha256:372dcedcc2022b1407c98102eb048f77e0c293765c6b7f10532ef898d2170409
+  test: sha256:e4528ae811243286c7f95bc5840a6a2445cac025ae0ff340cfdaabf9b0828652
+at: 2026-01-15T12:00:00Z
+input: { topic: investment }
+expect:
+  state: done
+  output: ["${output.days} == 25"]

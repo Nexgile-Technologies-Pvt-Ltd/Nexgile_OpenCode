@@ -53,6 +53,8 @@ const quarter = (steps = 0) => {
   for (let n = steps; n < 0; n++) p = resultPeriodStep(p, -1)
   return `quarter:${resultPeriodName(p)}`
 }
+/** The same in the name of a file: `2026-Q4`. */
+const quarterOfFile = () => quarter().replace(/^quarter:(\d{4})-(\d\d)$/, (_, year: string, month: string) => `${year}-Q${Math.ceil(Number(month) / 3)}`)
 const tight = (words: string) => words.replace(/\s+/g, '')
 
 async function fileOf(page: Page) {
@@ -163,7 +165,7 @@ test('from the home of a project to its numbers, the list behind "sent back" and
   const people = [team.owner.email, ...['Olivia', 'Owner', '@']]
   const file = await fileOf(page)
   await expect(said(page)).toHaveText(r('saved', { name: file.name }))
-  expect([file.name, file.pages]).toEqual([`storefront-checkout-results-${quarter().replace(':', '-')}.pdf`, 1])
+  expect([file.name, file.pages]).toEqual([`storefront-checkout-results-${quarterOfFile()}.pdf`, 1])
   for (const words of ['Results of Storefront checkout', r('sentBack.name'), '33%', '2 of 6 items, each counted once', r('agreed.few', { count: 5 }), r('cost.how'), r('file.noPeople')]) expect(file.text, words).toContain(tight(words))
   for (const name of people) expect(file.text).not.toContain(tight(name))
   // the text
@@ -188,7 +190,7 @@ test('from the home of a project to its numbers, the list behind "sent back" and
   await expect(page.getByRole('heading', { name: r('table.title') })).toBeFocused()
   expect(await lines(page)).toEqual(['RSLT', 'WARE'])
   const all = await fileOf(page)
-  expect([all.pages, all.name.endsWith(`-results-${quarter().replace(':', '-')}.pdf`)]).toEqual([1, true])
+  expect([all.pages, all.name.endsWith(`-results-${quarterOfFile()}.pdf`)]).toEqual([1, true])
   expect(all.text).toContain(tight('Warehouse app'))
   await line(page, 'WARE').getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`${specsPaths.project(team.orgSlug, other.key)}/results$`))

@@ -1,0 +1,1 @@
+models: { main: { description: Reads short messages of patients and writes short answers in their language. } }

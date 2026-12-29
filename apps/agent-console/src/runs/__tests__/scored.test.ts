@@ -12,7 +12,7 @@ const NAMES: RunNames = {
   ...NO_NAMES,
   steps: {
     about: { title: 'What is it about?', kind: 'classify', parent: null, classes: { order: 'Order', question: 'A question' } }, before: { title: 'Without titles', kind: 'classify', parent: null },
-    first: { title: 'Which first?', kind: 'rank', parent: null }, write: { title: 'Write it', kind: 'improve', parent: null }, read: { title: 'Read', kind: 'read', parent: null },
+    first: { title: 'Which first?', kind: 'rank', parent: null }, write: { title: 'Write it', kind: 'improve', parent: null }, read: { title: 'Read', kind: 'read', parent: null }, offer: { title: 'Work it out', kind: 'plan', parent: null },
   },
 }
 /** Each fact as one line, as a person reads it. */
@@ -48,6 +48,17 @@ test('the best answer, its score, and why there was no other round', () => {
   expect(new Set(whys).size).toBe(4)
   // a Runtime that is newer than the page
   expect(said('write', { best: 'a', score: '1', stopped: 'constructor' })).toEqual(['The best answer: a', 'Its score: 1'])
+})
+
+test('what came of a plan: the result, what is missing, each job with its workers, and why nobody planned any more', () => {
+  const output = { result: { total: '12.50' }, complete: false, missing: ['The price of P-7'], stopped: 'time', rounds: 2, jobs: [{ id: 'prices', title: 'Prices', state: 'partly', workers: 4 }, { id: 'days', title: 'Days', state: 'done', workers: 1 }, { id: 'sums', title: 'Sums', state: 'newer', workers: 0 }] }
+  expect(said('offer', output)).toEqual([
+    'Result: total: 12.50', 'Everything is there: no', 'Missing: The price of P-7', 'Jobs: Prices: done in part, 4 workers · Days: done, 1 worker · Sums: newer, 0 workers', 'Why it stopped: The time for the work was over.',
+  ])
+  expect(said('offer', { ...output, complete: true, missing: [], jobs: [], stopped: 'enough' }, 'de')).toEqual(['Ergebnis: total: 12.50', 'Alles ist da: ja', 'Warum Schluss war: Der Planer sagt, dass nichts mehr zu tun ist.'])
+  // a Runtime that is newer than the page
+  expect(said('offer', { ...output, stopped: 'constructor' })).toHaveLength(4)
+  expect(said('offer', { total: 1 })).toBeNull()
 })
 
 test('another kind of step, a step that nobody knows and an output that is not all there stay as they are', () => {

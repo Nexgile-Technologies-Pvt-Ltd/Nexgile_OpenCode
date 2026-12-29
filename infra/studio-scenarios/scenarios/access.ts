@@ -18,7 +18,7 @@ const ADMINS_ONLY = new Set([
   'studio.contentRules.file', 'studio.contentRules.save', 'studio.contentRules.goBack', 'studio.contentRules.discard', 'studio.contentRules.ask', 'studio.contentRules.withdraw',
   'studio.contentRules.approve', 'studio.contentRules.refuse', 'studio.contentRules.statement', 'studio.contentRules.sign',
   'studio.contentRules.addExample', 'studio.contentRules.changeExample', 'studio.contentRules.deleteExample', 'studio.contentRules.begin',
-  'studio.store.decide', 'studio.store.withdraw', 'studio.store.bringBack', 'studio.store.delete',
+  'studio.store.decide', 'studio.store.withdraw', 'studio.store.bringBack', 'studio.store.delete', 'studio.giving.allow', 'studio.giving.send', 'studio.giving.takeBack',
 ])
 /** Reads that a viewer has no use for: only who may change something talks to the assistant. */
 const NOT_FOR_VIEWERS = (id: string) => id.startsWith('studio.assistant.') || id === 'studio.releases.statement' || id === 'studio.contentRules.statement' || id === 'studio.contentRules.file'
@@ -69,6 +69,10 @@ const BODIES: Record<string, unknown> = {
   'studio.store.use': { from: { ready: 'offer' }, title: 'Should not be there' },
   'studio.store.decide': { decision: 'approve' },
   'studio.store.take': { base: 1, number: 1 },
+  'studio.given.report': { number: 1, kind: 'wrong', words: 'Should not be there' },
+  'studio.giving.allow': { allowed: false },
+  'studio.giving.send': { entryId: NONE, number: 1, licence: 'MIT', confirmed: true },
+  'studio.giving.takeBack': { reason: 'Should not be there' },
   'studio.contentRules.save': { draft: null, newest: null, rules: { models: { names: ['should-not-be-there'] } } },
   'studio.contentRules.goBack': { to: 1 },
   'studio.contentRules.discard': { id: NONE, revision: 1 },
@@ -95,6 +99,7 @@ const BODIES: Record<string, unknown> = {
   'studio.judges.use': { name: 'tone', on: true, base: 1 },
   'studio.judges.measure': { version: 1, runtimeId: NONE, area: 'finance' },
   'studio.systems.ask': { do: 'kinds', runtimeId: NONE, area: 'finance', connection: 'crm' },
+  'studio.answers.mark': { right: false, step: 'answer', read: 'x', what: 'number' },
   'studio.tables.ask': { do: 'list', runtimeId: NONE, area: 'finance', connection: 'warehouse' },
   'studio.texts.create': { title: 'Should not be there', description: 'x', body: 'x' },
   'studio.texts.write': { base: 1, title: 'Should not be there', description: 'x', body: 'x' },
@@ -108,18 +113,21 @@ const BODIES: Record<string, unknown> = {
 const QUERIES: Record<string, string> = {
   'studio.versions.file': '?path=agent-package.yaml',
   'studio.versions.compare': '?to=1',
+  'studio.answers.unmark': '?read=x',
   'studio.map.history': `?before=${NONE}`,
   'studio.assistant.addDocument': '?name=a.txt',
   'studio.documents.read': '?name=a.txt',
   'studio.contentRules.tryFile': '?name=a.txt',
+  'studio.contentRules.setReport': '?format=json',
   'studio.store.compare': '?from=1&to=1',
+  'studio.given.compare': '?from=1&to=1',
   'studio.skills.file': '?path=SKILL.md',
 }
 
 async function call(route: Route, who: Person, projectId: string, more: Ask = {}, orgId?: string) {
   const org = orgId ?? (await owner()).org(ORG).orgId
   const path = route.path
-    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':kind', 'rule').replace(':number', '1').replace(':caseId', '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(':beginning', 'bank').replace(/:[a-zA-Z]+/g, NONE)
+    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':set', 'gdpr').replace(':kind', 'rule').replace(':number', '1').replace(':caseId', '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(':beginning', 'bank').replace(/:[a-zA-Z]+/g, NONE)
   const isUpload = UPLOADS.has(route.id)
   return who.ask(`${path}${QUERIES[route.id] ?? ''}`, {
     method: route.method,

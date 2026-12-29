@@ -52,6 +52,8 @@ says how many of the spec's work items are done and opens them.
 - **Assumptions** ([open-points.md](open-points.md#assumptions)) that concern the spec are counted and named in the
   dialog in the same way. They block nothing, because a team may go on with an assumption, unless the spec's policy
   says so.
+- Once a phase is approved and nothing is written in the next one, the page says so at the top, with a button that goes there (**Next: Tasks**,
+  **Go to Tasks**), for everybody who may write it.
 - **Withdraw** takes back your approval while the phase still waits for more.
 - Where the policy asks for **signatures**, you choose in the dialog what yours means and sign in again; then you see what will be
   printed, and sign ([signatures.md](signatures.md)). The history and every file of the document show it.

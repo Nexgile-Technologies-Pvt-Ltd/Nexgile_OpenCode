@@ -1,0 +1,20 @@
+id: who-decides-ac7e525162
+title: "who-decides: contract_pays true, adds_up false, dear something else, odd [\"something else\"], pays 1500.00"
+description: The row "wrong-sum" decides.
+rule: who-decides
+made_from:
+  entry: rule:who-decides
+  digest: sha256:9d7605d1b10c14c815c38e19efccbef5da1cce78a75cbacf54366c2af4d861bd
+  test: sha256:af83da1693bea516e4f0945c8fdea0b6285d4f6c4c61f3f4afe388f2b5ea3c58
+at: 2026-01-15T12:00:00Z
+input:
+  contract_pays: true
+  adds_up: false
+  dear: something else
+  odd: [something else]
+  pays: "1500.00"
+expect:
+  state: done
+  output:
+    - ${output.way} == 'clerk'
+    - ${output.why} == 'The lines do not add up to the sum of the bill.'

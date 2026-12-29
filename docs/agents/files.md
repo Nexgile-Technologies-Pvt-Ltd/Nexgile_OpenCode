@@ -309,6 +309,8 @@ Many papers come as a picture: a scan of a contract, a fax, a photo of a deliver
 - **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
 - **What is recognised goes through the same [content checks](content-checks.md)** as every text from outside. An IBAN in a photo gets a sign in its place, and an order to the model that somebody wrote on a paper makes the next action wait for a person.
 
+The documents of a [knowledge base](knowledge-bases.md#scans-and-photos-in-a-base) are read in the same way.
+
 In the record of the run, [`file.read`](#what-an-agent-reads-of-a-file) says for such a file how many pages and words were recognised, how many words are not sure, and how many pages nobody could read. The words lie in the database, encrypted with the key of the case, and go with [its personal data](record.md#delete-the-personal-data-of-one-case). The [search for a person](record.md) looks into them too, and the copy of a case has them as `file-text`.
 
 ```yaml
@@ -332,7 +334,7 @@ areas:
 
 ### A person says what a word is
 
-**Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages.
+**Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages. The page of a question has it at each file that the text of the question names, so whoever is asked whether the numbers are right puts a wrong one right on the photo itself.
 
 - **What came in** stands on the left, with what was read in each file: `Text recognised, 98% sure · 1 word to check`. **Look** marks a file with a word to check or a page that nobody could read. The first such file is open.
 - **The page** stands beside it, upright. A dashed line is around each word that is not sure. A press on a word shows it large, with the field in which the person writes what stands there. The words to check are buttons above the page too, so all of it works with the keyboard, and **The text of this page** finds every other word by a few letters.

@@ -46,6 +46,8 @@ export const RULE_VERDICT_REASONS = [
   'not_placed',
   /** Skipped: its words are others by now. */
   'changed_meanwhile',
+  /** Skipped: a person decided in a difference that the code is wrong about it, so it keeps its words. */
+  'code_is_wrong',
   /** Skipped: no line of code is named for it. */
   'no_evidence',
   /** Skipped: its code is in a repository that the person who started the run may not open. */

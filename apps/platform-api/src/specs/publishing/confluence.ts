@@ -124,7 +124,11 @@ export class ConfluencePages {
       }
     }
     if (res.status === 200) return this.pageOf(res)
-    if (res.status === 404) return 'gone'
+    if (res.status === 404) {
+      // Cloud has this answer for an account that may no longer change the page, too: the page is gone only if nobody finds it
+      if (await this.read(there.id)) throw new PublishProblem('place_closed')
+      return 'gone'
+    }
     if (title !== there.title && (await this.isTaken(res, title))) return 'taken'
     throw refusal(res)
   }

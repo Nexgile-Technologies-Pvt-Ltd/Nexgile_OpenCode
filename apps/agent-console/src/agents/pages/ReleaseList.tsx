@@ -283,7 +283,7 @@ function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: b
     known,
     (digest: string, { releases }) => {
       const one = releases.find((release) => release.digest === digest)
-      return one?.installed ? { ...one, id: one.installed.id, isActive: one.installed.isActive } : null
+      return one?.installed && !one.isSignedAgain ? { ...one, id: one.installed.id, isActive: one.installed.isActive } : null
     },
     () => {
       void known.refresh()
@@ -292,20 +292,24 @@ function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: b
   )
   const { connection, releases } = known.data ?? { connection: null, releases: [] }
   if (!connection) return null
-  const more = releases.filter(({ installed, state: of }) => installed === null && of === 'published')
+  const more = releases.filter(({ installed, isSignedAgain, state: of }) => (installed === null || isSignedAgain) && of === 'published')
   return (
     <Section title={t('agents.studio')}>
       {more.length === 0 ? (
         <p className="text-label">{t('agents.studio.none')}</p>
       ) : (
         <ul className="mb-3 divide-y divide-subtle rounded-lg border bg-paper text-label">
-          {more.map(({ digest, package: name, version }) => (
+          {more.map(({ digest, package: name, version, installed }) => (
             <li key={digest} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
-              <span className="min-w-0 font-medium break-words">
-                {visible(name)} {version}
-              </span>
+              <div className="min-w-0 flex-1 basis-72">
+                <span className="font-medium break-words">
+                  {visible(name)} {version}
+                </span>
+                {/* the same files: whoever installs them changes nothing about what the agents do */}
+                {installed && <p className="text-secondary">{t(installed.state === 'revoked' ? 'agents.studio.again.revoked' : 'agents.studio.again')}</p>}
+              </div>
               {mayInstall && (
-                <Button aria-label={t('agents.studio.install', { release: `${visible(name)} ${version}` })} disabled={outcome.isBusy} onClick={() => void install(digest, () => client('studio.install', { params: { area, digest } }, { timeoutMs: LONGEST_MS }))}>
+                <Button aria-label={t(installed ? 'agents.studio.again.install' : 'agents.studio.install', { release: `${visible(name)} ${version}` })} disabled={outcome.isBusy} onClick={() => void install(digest, () => client('studio.install', { params: { area, digest } }, { timeoutMs: LONGEST_MS }))}>
                   {t('agents.install.now')}
                 </Button>
               )}

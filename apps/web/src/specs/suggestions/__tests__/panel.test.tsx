@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, jobFilterOf, keptFilter, linkedFilterOf, matches, noteOf, NO_FILTER, ofAgentChat, ofAgentJob, ofDriftCheck, shortChange, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { authorOf, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, jobFilterOf, keptFilter, linkedFilterOf, matches, noteOf, NO_FILTER, ofAgentChat, ofAgentJob, ofDriftCheck, shortChange, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { withMarks } from '../marks-in-document'
 import { SuggestionsPanelView, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
@@ -272,17 +272,13 @@ describe('filters and bulk decisions', () => {
     expect([own, there].filter((r) => matches(r, { author: null, source: 'automation' }))).toEqual([there])
   })
 
-  test('"Accept all from" the spec agent sends source agent; an author sends authorUserId; no filter decides every pending one (AC8)', () => {
+  test('"Accept all from" the spec agent, an author or both, and every one, say whose and how many (AC8)', () => {
     const agent: PanelFilter = { author: null, source: 'agent' }
     expect(EVERY_SOURCE.filter((r) => matches(r, agent)).map((r) => r.id)).toEqual([id(2)])
-    expect(bulkBody(agent, 'accept')).toEqual({ decision: 'accept', source: 'agent' })
     expect(bulkLabel(agent, 'accept', 1, options, t)).toBe('Accept all from Spec agent (1)')
     const ann: PanelFilter = { author: ANN, source: null }
-    expect(bulkBody(ann, 'reject')).toEqual({ decision: 'reject', authorUserId: ANN })
     expect(bulkLabel(ann, 'reject', 4, options, t)).toBe('Reject all from Ann Owner (4)')
-    expect(bulkBody({ author: ANN, source: 'api' }, 'accept')).toEqual({ decision: 'accept', authorUserId: ANN, source: 'api' })
     expect(bulkLabel({ author: ANN, source: 'api' }, 'accept', 1, options, t)).toBe('Accept all from Ann Owner, API (1)')
-    expect(bulkBody(NO_FILTER, 'accept')).toEqual({ decision: 'accept' })
     expect(bulkLabel(NO_FILTER, 'accept', 5, options, t)).toBe('Accept all (5)')
   })
 
@@ -306,6 +302,15 @@ describe('filters and bulk decisions', () => {
     expect(markup).toContain('data-suggestions-confirm="reject"')
     expect(textOf(markup)).toContain('Reject these 5 suggestions? Reject Cancel')
     expect(textOf(render(<SuggestionsPanelView {...props({ confirming: 'accept', pending: [record(1)] })} />))).toContain('Accept this suggestion? Accept Cancel')
+  })
+
+  test('one that comes while the question stands is not part of it, and with all of them decided by somebody else there is no question left', () => {
+    const asked = (...ids: string[]) => textOf(render(<SuggestionsPanelView {...props({ confirming: 'accept', confirmingIds: new Set(ids) })} />))
+    expect(asked(id(1), id(2))).toContain('Accept these 2 suggestions? Accept Cancel')
+    expect(asked(id(1), id(99))).toContain('Accept this suggestion? Accept Cancel')
+    expect(asked(id(99))).toContain('Accept all (5) Reject all (5)')
+    // the ids go along, never "every one"
+    expect(idsBulkBody([id(1), id(2)], 'accept')).toEqual({ decision: 'accept', ids: [id(1), id(2)] })
   })
 
   test('on an approved document (SPC-07) accepting asks first: it reopens the phase (AC6); rejecting keeps the approvals (#1301)', () => {

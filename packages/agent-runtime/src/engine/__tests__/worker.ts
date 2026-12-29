@@ -1,5 +1,6 @@
 /** A worker as a process of its own, for the tests that stop one hard: `bun worker.ts <settings as JSON>`. */
 import { SQL } from 'bun'
+import { NotNow } from '../../contracts/index.ts'
 import { FolderObjects } from '../../store/index.ts'
 import { PostgresEngine } from '../index.ts'
 import { EngineTables } from '../tables.ts'
@@ -52,6 +53,13 @@ const began = async (runId: string, step: string, attempt: number) => {
   await sql`insert into trial_steps (run_id, step, attempt, worker, began_at, stood_still) values (${runId}, ${step}, ${attempt}, ${settings.workerId}, ${new Date()}, ${stoodStill})`
 }
 engine.register('trial@1', trialProgram(began))
+// What its one step needs is away, for longer than any test
+engine.register('away@1', (ctx) =>
+  ctx.step('need', async () => {
+    console.log(JSON.stringify({ asked: ctx.runId }))
+    throw new NotNow('the store is away')
+  }, { ...STEP, retryOn: 'any_error' }),
+)
 if (settings.version === '2') {
   engine.register('trial@2', trialProgram(began, true))
   // It fails until somebody has mended what it needs
@@ -69,7 +77,13 @@ if (settings.start) {
   const { runIds, rounds, stepMs, program = `trial@${settings.version}` } = settings.start
   await Promise.all(runIds.map((runId) => engine.start({ runId, program, input: { rounds, stepMs } })))
 }
-;(process as NodeJS.EventEmitter).on('SIGTERM', () => void engine.close({ graceMs: 5000 }).then(() => process.exit(0)))
+;(process as NodeJS.EventEmitter).on('SIGTERM', () => {
+  void engine.close({ graceMs: 5000 }).then(async () => {
+    if (settings.memory || settings.answer) process.exit(0)
+    // it ends by itself, as the real one: what the engine leaves behind would keep it alive
+    await sql.close()
+  })
+})
 
 if (settings.memory) setInterval(() => console.log(JSON.stringify({ rssMb: Math.round(process.memoryUsage().rss / 1e6) })), 200)
 

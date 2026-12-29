@@ -1,7 +1,7 @@
 /**
  * The app store (#1775) on the local stack:
  *
- * - Fourteen ready projects, found by words and by their area, looked at before anybody uses one, and used: a project of one's own, with its
+ * - The fourteen ready projects for every company (without the switch `studio.gaps.lib`), found by words and by their area, looked at before anybody uses one, and used: a project of one's own, with its
  *   tests and without a finding. With the keyboard, with axe in both themes, on a phone and at 320 px.
  * - A project of the organisation: an editor puts it in, what must not be there is named with its line, an admin sees it before the others
  *   and approves it, and a viewer looks and cannot use it.
@@ -9,7 +9,7 @@
  * - Refused, taken out, brought back and deleted: what each person sees, and that the projects made from it stay.
  */
 import type { Browser, Page } from '@playwright/test'
-import { filesOfReady, READY } from '@nexgile/agent-spec/app-store'
+import { filesOfReady, READY as ALL_READY } from '@nexgile/agent-spec/app-store'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -24,6 +24,9 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
+
+/** Those for every company. The ones for one industry stand behind a switch: ./store-all.e2e.ts. */
+const READY = ALL_READY.filter(({ industry }) => industry === undefined)
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 const storePath = (org: StudioOrg, rest = '') => `/o/${org.slug}/studio/store${rest}`
@@ -127,7 +130,7 @@ test('each ready project can be looked at, and an address that is none says so',
   }
   await expectAccessible(page)
   await shot(page, 'phone-look')
-  for (const none of ['/ready/no-such-project', '/ready', '/ready/offer/more', '/not-an-id', '/00000000-0000-4000-8000-000000000000']) {
+  for (const none of ['/ready/no-such-project', '/ready', '/ready/offer/more', '/ready/incoming-claims', '/not-an-id', '/00000000-0000-4000-8000-000000000000']) {
     await page.goto(storePath(org, none))
     await expect(page.locator('[data-not-found], [data-page="not-found"]').or(page.getByRole('heading', { name: en('web.shell.notFound.title') })).first(), none).toBeVisible()
   }

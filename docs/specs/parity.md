@@ -138,7 +138,7 @@ for each feature: [merge-products.md](merge-products.md). Such a plan cannot be 
 ## Export
 
 **CSV** has one row for each feature, followed by its rules, and what was added at the end. Excel shows umlauts as they
-are, and no cell can start a formula. The words of the old rules are left out for someone who may not read them.
+are, the columns stand apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet), and no cell can start a formula. The words of the old rules are left out for someone who may not read them.
 
 **Download as Word or PDF** makes a [Word file or a PDF](word-and-pdf.md) for people without an account, such as the customer who agrees
 to the list. It has the two systems with the day, the numbers, what is still open, each feature with what it is paired

@@ -75,7 +75,8 @@ export function FreezeDialog({ orgId, projectId, client, release, onClose, onFro
   )
 }
 
-export function DeleteReleaseDialog({ orgId, client, release, onClose, onDeleted }: { orgId: string; client: SpecsClient; release: Release; onClose(): void; onDeleted(): void }) {
+/** `onStale`: the release is not as this dialog says any more; the page reads it again, and the dialog then says what goes now. */
+export function DeleteReleaseDialog({ orgId, client, release, onStale, onClose, onDeleted }: { orgId: string; client: SpecsClient; release: Release; onStale?(): void; onClose(): void; onDeleted(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useAction()
@@ -98,7 +99,10 @@ export function DeleteReleaseDialog({ orgId, client, release, onClose, onDeleted
           return
         }
         void run(async () => {
-          await client.call('specs.releases.delete', { params: { orgId, releaseId: release.id }, body: { reason: text } })
+          await client.call('specs.releases.delete', { params: { orgId, releaseId: release.id }, body: { reason: text, state: release.state } }).catch((error: unknown) => {
+            if (releaseProblem(error).stale) onStale?.()
+            throw error
+          })
           onDeleted()
         })
       }}

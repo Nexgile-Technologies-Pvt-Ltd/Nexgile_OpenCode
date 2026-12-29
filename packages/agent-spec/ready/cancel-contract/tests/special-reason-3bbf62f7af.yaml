@@ -1,0 +1,13 @@
+id: special-reason-3bbf62f7af
+title: "special-reason: reason unhappy, shown true"
+description: No row fits, so the output for all other cases is given.
+rule: special-reason
+made_from:
+  entry: rule:special-reason
+  digest: sha256:0804e1d587040b6f48082d985c43166cacba750c18acaa4e4b6e340997758db6
+  test: sha256:7ea14d2e0b1fd928532d4d575028feb185137718b062bcae25e9efe2fb683d60
+at: 2026-01-15T12:00:00Z
+input: { reason: unhappy, shown: true }
+expect:
+  state: done
+  output: ["${output.special} == false", "${output.why} == 'This is the usual day.'"]

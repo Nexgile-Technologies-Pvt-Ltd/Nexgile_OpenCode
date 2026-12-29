@@ -8,7 +8,7 @@ import { openProject } from '../projects/service.ts'
 import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { ReleaseEnv } from '../releases/env.ts'
-import { refuseStep, rulesOf } from './env.ts'
+import { holdsOf, refuseStep } from './env.ts'
 import * as db from './store.ts'
 
 export interface OrganizationRulesToTry {
@@ -19,7 +19,7 @@ export interface OrganizationRulesToTry {
 
 export async function organizationRules(env: Pick<ReleaseEnv, 'decryptForOrg'>, tx: OrgTx, which: StudioWhichRules): Promise<OrganizationRulesToTry> {
   const row = which === 'draft' ? await db.openVersion(tx) : which === 'newest' ? await db.newestSigned(tx) : await db.findVersion(tx, which)
-  if (row) return { shown: { number: row.number, state: row.state === 'signed' ? 'signed' : 'draft' }, rules: await rulesOf(env, tx, row) }
+  if (row) return { shown: { number: row.number, state: row.state === 'signed' ? 'signed' : 'draft' }, rules: await holdsOf(env, tx, row) }
   if (which === 'newest') return { shown: null, rules: null }
   if (which === 'draft') throw refuseStep('changed', 'Nobody is writing a new version any more: somebody signed it, or threw it away. Look at the rules again.', { draft: null })
   throw new ApiError('not_found', 'There is no such version of the rules.')

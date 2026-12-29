@@ -32,6 +32,7 @@ import { formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 import { codeOf } from '../../shell/errors'
 import { feedbackItemPath, themePath } from '../paths'
+import { limitWords } from '../refusal-words'
 import { detailsOf, feedbackProblem, refusedPath, type FeedbackProblem } from './model'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -253,7 +254,7 @@ export function caseProblem(error: unknown): CaseProblem {
   if (code === 'case_decided') return { key: 'specs.cases.errors.decided', conflict: true }
   if (code === 'case_reason_same') return { key: 'specs.cases.errors.reasonSame', field: 'reason' }
   if (code === 'case_not_shipped') return { key: 'specs.cases.errors.notShipped' }
-  if (code === 'limit_reached') return { key: 'specs.cases.errors.tooManyDecisions', values: { max: THEME_CASE_LIMITS.decisions - 1 } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.cases.errors.tooManyDecisions', values: { max: THEME_CASE_LIMITS.decisions - 1 } }
   if (code === 'validation_failed') {
     const name = refusedPath(error)?.replace(/^body\./, '').split('.')[0] as NonNullable<CaseProblem['field']> | undefined
     const field = name && PROBLEM_FIELDS.includes(name) ? name : undefined

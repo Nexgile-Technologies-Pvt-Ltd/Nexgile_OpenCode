@@ -55,6 +55,15 @@ describe('an example', () => {
     expect(asks[0]).toBeFalse()
   })
 
+  test('is the one that is called a normal case, also when somebody is asked in it', async () => {
+    const files = await filesOfReady('bank-complaint')
+    const first = (pkg: ReturnType<typeof read>) => examplesOf(pkg).examples[0]!.id
+    expect(read(files).tests['a-normal-case']!.answers).toBeDefined()
+    expect(first(read(files))).toBe('a-normal-case')
+    // one that cannot be done by hand is no example, whatever its name
+    expect(first(read(changed(files, 'tests/a-normal-case.yaml', (yaml) => `${yaml}\nat: "2027-01-11T09:00:00Z"\n`)))).toBe('day-missing')
+  })
+
   test('is none when something else has to be arranged for it, or when its systems hold something else than those of the first', async () => {
     const files = await filesOfReady('it-tickets')
     const pkg = read(files)

@@ -11,7 +11,7 @@ pull request the team reviews; downloads give the same files without a repositor
 ## The layout
 
 The roots are the connected repository's **Specs folder** and **Steering folder** (SPC-01; `.nexgile/specs` and
-`.nexgile/steering` unless changed when the repository was connected). Neither can be `.github` or `.gitlab` or a folder in them,
+`.nexgile/steering` unless changed when the repository was connected, under **Folders for this project's own specs**). Neither can be `.github` or `.gitlab` or a folder in them,
 where an export writes nothing, and the steering folder cannot be the specs folder or lie in it, where its files would be read as specs.
 
 | Document | File |
@@ -318,12 +318,16 @@ An import reads the repository with read-only access (contents and metadata); it
 
 Anyone who can read a spec can download it, also while exports are turned off:
 
-- **Download** on a document: its Markdown as `<kind>.md` (`<name>.md` for a product or steering document). When approvals of it are
+- **Download** on a document: its Markdown as `<slug>-<kind>.md`, such as `saved-basket-requirements.md` (`<name>.md` for a product or
+  steering document). When approvals of it are
   signed, a section with the [signatures](signatures.md) follows the text, here and in one file of many documents.
 - **Download spec**: a zip of the spec's files at their repository paths, `workflow.json` included (`<slug>.zip`).
 - **Download project**: a zip of every spec and the product, steering and system design documents
   (`<project key>.zip`). **Download specs and pages (.zip)** on the start page of [Knowledge](knowledge.md#knowledge-in-an-export) has its
   pages too (`?knowledge=true`).
+
+A spec whose name has letters of another script, such as 登录, has a folder called `spec` or `spec-2`, because a path in a repository
+has Latin letters only. The files you download are called after the name itself: `登录-requirements.md`, `登录.zip`.
 
 A zip holds exactly the paths and bytes an export would commit, the specs' `assets/` images included, with the
 folders of the project's first connected repository (or the defaults). The credential check applies as for an export. Each download is recorded in the

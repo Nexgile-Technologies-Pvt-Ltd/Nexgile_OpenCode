@@ -16,6 +16,7 @@ import {
   type ReturnedItemKind,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { bytesOf } from '../../host/files/file-gone'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -64,7 +65,7 @@ export function refusedReturnedFile(file: Pick<File, 'name' | 'size'>): SpecsPro
 }
 
 export async function readReturnedFile(client: Client, orgId: string, documentId: string, file: File): Promise<ReturnedFileAnswer> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
+  const bytes = await bytesOf(file)
   return client.call('specs.returnedFiles.read', { params: { orgId, documentId } }, { rawBody: { contentType: DOCX_CONTENT_TYPE, bytes } })
 }
 

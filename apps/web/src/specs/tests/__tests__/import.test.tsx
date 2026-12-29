@@ -91,7 +91,7 @@ describe('the form', () => {
     const gone = { name: 'cases.csv', arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotFoundError')) } as unknown as File
     const error = await bodyOf(gone).catch((err: unknown) => err)
     expect(error).toBeInstanceOf(FileGone)
-    expect(en(importProblem(error).key)).toBe('The file cannot be read any more. Choose it again.')
+    expect(en(importProblem(error).key)).toBe('The file is gone or was changed since you chose it. Choose it again.')
   })
 })
 

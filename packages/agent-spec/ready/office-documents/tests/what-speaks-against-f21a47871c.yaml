@@ -1,0 +1,16 @@
+id: what-speaks-against-f21a47871c
+title: "what-speaks-against: person true, company true, court true, draft true"
+description: The row "court" decides.
+rule: what-speaks-against
+made_from:
+  entry: rule:what-speaks-against
+  digest: sha256:9de6816acf2d4bee36b6805c0793fe0794af5cb7fc97c487c02d6615b5d500c2
+  test: sha256:e09a3d0ac440068abafbfca82da1e37fc4bfd5de40bb20b2339c06cfb8991570
+at: 2026-01-15T12:00:00Z
+input: { person: true, company: true, court: true, draft: true }
+expect:
+  state: done
+  output:
+    - ${output.lawyer} == true
+    - ${output.others_first} == false
+    - ${output.why} == 'It is about a case in court that is still open.'

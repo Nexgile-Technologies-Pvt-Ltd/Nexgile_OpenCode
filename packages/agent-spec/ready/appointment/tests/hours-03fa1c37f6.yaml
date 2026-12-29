@@ -1,0 +1,11 @@
+id: hours-03fa1c37f6
+title: "hours: part_of_day something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"hours\", at \"part_of_day\". This is not one of the possible values: \"morning\", \"afternoon\", \"any\". part_of_day: not one of the choices."
+rule: hours
+made_from:
+  entry: rule:hours
+  digest: sha256:fdfee13a29e7e9d1bbbcccb6dd9ce3187ca20b750c3d6f863927386af9998f1b
+  test: sha256:2df6e643eac3a436087c2ee4e3769d2a4723c36d58eb57a90264725137fabeee
+at: 2026-01-15T12:00:00Z
+input: { part_of_day: something else }
+expect: { state: failed }

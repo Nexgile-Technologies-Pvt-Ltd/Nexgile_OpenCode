@@ -26,6 +26,7 @@ import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { useSession } from '../../shell/session'
 import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { DeletedSpecs } from '../components/DeletedSpecs'
 import { FilterFold } from '../components/FilterFold'
@@ -51,6 +52,7 @@ import type { ListSnapshot } from '../list-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { begunChange } from '../new-change/new-change'
 import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { flowWords, PHASE_FILTERS, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
@@ -366,7 +368,12 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
     <>
       {newScreens && urgent?.dialog}
       {newScreens && repo.rest}
-      {newScreens && inFolders && snapshot.status === 'ready' && snapshot.items.length === 0 && !part && <FeaturesSay org={org} project={project} client={client} />}
+      {newScreens && inFolders && snapshot.status === 'ready' && snapshot.items.length === 0 && !part && (
+        <>
+          <FeaturesSay org={org} project={project} client={client} />
+          {mayCreate && <BegunSays org={org} project={project} />}
+        </>
+      )}
       <SpecList
         orgSlug={org.slug}
         projectKey={project.key}
@@ -487,6 +494,26 @@ function FeaturesSay({ org, project, client }: OfProject) {
   )
 }
 
+/** What this person began in this browser, and nothing was made of it. Once the project has a page nobody can tell without the chat: it may be of that. */
+function useBegunChange({ project }: Pick<OfProject, 'project'>): ReturnType<typeof begunChange> {
+  const userId = useSession().session?.user.id ?? ''
+  const [begun] = useState(() => begunChange(userId, project.id))
+  return begun
+}
+
+/** QAL-1: the same over folders without a requirement page. */
+function BegunSays({ org, project }: Pick<OfProject, 'org' | 'project'>) {
+  const { t } = useTranslation()
+  const begun = useBegunChange({ project })
+  if (!begun) return null
+  return (
+    <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm wrap-anywhere" data-begun-says="">
+      <span>{begun.words === null ? `${t('specs.help.empty.requirements.begun.heading')}.` : t('specs.help.empty.requirements.begun.line', { words: begun.words })}</span>
+      <ShellLink href={startChangePath(org.slug, project.key)} className="font-medium text-accent underline-offset-2 hover:underline" data-begun-change="">{t('specs.help.empty.requirements.begun.goOn')}</ShellLink>
+    </p>
+  )
+}
+
 /**
  * What a project without a requirement page offers (HLP-3). QAL-2: whoever takes over a system finds what was written from its code under
  * Features: this page would otherwise say to them that there is nothing.
@@ -496,16 +523,20 @@ function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite
   const agentDrafts = useAgentDrafts(org.orgId, project)
   const features = useFeatureCount(client, org.orgId, project.id)
   const withAgent = onWrite !== null && agentDrafts
+  // "Draft it with me" alone would read as beginning again, while what they wrote and what the agent proposed is there
+  const kept = useBegunChange({ project })
+  const begun = onWrite === null ? null : kept
   if (features === null) return <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />
   return (
     <PlaceEmpty
       place="specs"
       mayMake={onWrite !== null}
-      heading={features > 0 ? t('specs.help.empty.requirements.headingFeatures', { count: features }) : undefined}
-      sentence={features > 0 ? t('specs.help.empty.requirements.sentenceFeatures') : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
+      heading={begun ? t('specs.help.empty.requirements.begun.heading') : features > 0 ? t('specs.help.empty.requirements.headingFeatures', { count: features }) : undefined}
+      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : features > 0 ? t('specs.help.empty.requirements.sentenceFeatures') : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
       ways={[
+        begun && { label: t('specs.help.empty.requirements.begun.goOn'), href: startChangePath(org.slug, project.key), data: { 'data-begun-change': '' } },
         features > 0 && { label: t('specs.project.rules.open'), href: featuresPath(org.slug, project.key), data: { 'data-open-features': '' } },
-        withAgent && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
+        withAgent && !begun && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
         onWrite && { label: t('specs.help.empty.requirements.write'), onPress: onWrite, data: { 'data-new-spec': '' } },
         withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
       ]}

@@ -1,0 +1,11 @@
+id: desk-is-away
+title: The case desk fails, and a person has to look
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-408
+  today: 2026-11-10
+  message: What is this payment of 61.20 euros to GARDENLINE? I live on the fifth floor and have no garden.
+  payments: [{ id: p-8, day: 2026-11-03, amount: "61.20", shop: GARDENLINE, how: online }]
+faults: [{ connection: desk, fault: error_500, tool: open-case }]
+expect: { result: no-case, actions: [{ action: open-case, times: 0 }] }

@@ -76,7 +76,7 @@ export function StageList({ stage, show, place, snapshot, counts, onMore, onRetr
     (row: ProjectStageRow): RowWords => {
       const words = stageRowWords(row, { orgSlug, projectKey })
       const Icon = ROW_ICONS[row.criterion ? 'criterion' : row.kind]
-      const waits = row.waiting && WAITING[stage]
+      const waits = row.waiting ? WAITING[stage] : row.decided && 'specs.project.stages.list.decided'
       const state = <Chip key="state" tone={row.done ? 'good' : 'neutral'}>{t(stateOf(stage, row))}</Chip>
       return {
         id: words.id,

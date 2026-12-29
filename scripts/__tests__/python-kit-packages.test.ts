@@ -60,6 +60,8 @@ test.skipIf(!uv).each([
   ['judges', 'tests/packages/judges.py'],
   // simulated users, what they want, and a test with several messages
   ['talks', 'tests/packages/talks.py'],
+  // a test that compares groups of people
+  ['lending', 'tests/packages/lending.py'],
   // which models may answer for an agent, and how different the answers may be
   ['region', 'tests/packages/region.py'],
   // a tool, the texts and a prompt of an MCP server
@@ -70,6 +72,8 @@ test.skipIf(!uv).each([
   ['freight', 'tests/packages/freight.py'],
   // knowledge bases of the area
   ['knowledge', 'tests/packages/knowledge.py'],
+  // questions over the facts of a knowledge base
+  ['waiting-orders', 'tests/packages/waiting_orders.py'],
   // questions about tables, and the agent that answers them
   ['figures', 'tests/packages/figures.py'],
   // a system of the catalogue of ready connections
@@ -89,7 +93,10 @@ test.skipIf(!uv).each([
   // files in folders and beside records
   ['contract-changes', 'tests/packages/contract_changes.py'],
   ['incoming-letters', 'tests/packages/incoming_letters.py'],
+  ['parts-offer', 'tests/packages/parts_offer.py'],
   ['opening-hours', 'tests/packages/opening_hours.py'],
+  // decision tables in which several rows may fit
+  ['delays', 'tests/packages/delays.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {

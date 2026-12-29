@@ -1,0 +1,46 @@
+id: which-reminder
+title: Which reminder goes out?
+input:
+  type: object
+  properties:
+    complains: { type: boolean }
+    in_trouble: { type: boolean }
+    promised: { type: string, format: date, title: Until when the customer wants to pay }
+    today: { type: string, format: date }
+    due: { type: string, format: date, title: Until when it had to be paid }
+    sent: { type: integer, title: How many reminders went out already }
+  required: [complains, in_trouble, promised, today, due, sent]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [call, wait, write, person] }
+    tone: { type: string, enum: [friendly, clear, last] }
+    why: { type: string }
+  required: [way, tone, why]
+table:
+  fits: first
+  rows:
+    - { id: complaint, when: { complains: true }, then: { way: call, tone: friendly, why: The customer has a complaint. } }
+    - { id: trouble, when: { in_trouble: true }, then: { way: call, tone: friendly, why: The customer is in trouble. } }
+    - id: promised
+      when: { promised: { expr: "${input.promised} > ${input.today}" } }
+      then: { way: wait, tone: friendly, why: The customer has said until when they pay. }
+    - { id: all-sent, when: { sent: { at_least: 3 } }, then: { way: person, tone: friendly, why: All three reminders went out. } }
+    - id: third
+      when: { sent: 2, due: { expr: "days_between(${input.due}, ${input.today}) >= 35" } }
+      then: { way: write, tone: last, why: It is open for 35 days or more. }
+    - id: second
+      when: { sent: 1, due: { expr: "days_between(${input.due}, ${input.today}) >= 21" } }
+      then: { way: write, tone: clear, why: It is open for 21 days or more. }
+    - id: first
+      when: { sent: 0, due: { expr: "days_between(${input.due}, ${input.today}) >= 7" } }
+      then: { way: write, tone: friendly, why: It is open for 7 days or more. }
+  otherwise: { way: wait, tone: friendly, why: It is too early. }
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-remind.md
+  place: When
+  quote: The first reminder goes out 7 days after the day on which the invoice had to be paid
+owner: role:finance-lead
+valid: { from: 2026-01-01, until: null }

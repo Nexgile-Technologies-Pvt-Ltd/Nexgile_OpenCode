@@ -94,7 +94,7 @@ export function ImportListDialog({ orgId, projectId, client, onImported, onClose
     reading.current++
     setRead(null)
     setBusy(null)
-    setProblem(file.size === 0 ? { key: 'specs.unusedCode.refused.empty' } : tooLarge())
+    setProblem(file.size === 0 ? { key: 'specs.tableFile.empty' } : tooLarge())
   }
 
   async function send() {

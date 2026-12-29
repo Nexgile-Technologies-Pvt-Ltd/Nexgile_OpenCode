@@ -401,6 +401,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
           without={!isNew && plainSteps}
           plain={plainHeader}
           shown={onScreen}
+          mayWrite={mayWrite}
           refreshKey={eventsSeen}
           onChanged={afterApproval}
         />

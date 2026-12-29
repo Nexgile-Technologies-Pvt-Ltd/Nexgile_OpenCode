@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
 import { groupOf, isValid, randomFrom, valueOf } from '@nexgile/agent-spec/testing'
 import { studioProjectPath } from '../../paths'
 import { canBeTest, handedInOf, idFrom, testOf } from '../as-test'
@@ -10,7 +11,7 @@ import type { StudioTryFile } from '@nexgile/platform-client'
 import type { GivenFile } from '../../given/given'
 import { asJson, draftOf, filesInField, isKeptInput, LONGEST_TYPED, mayStayEmpty, readInput, textInField, withFilesIn, withTyped, type InputDraft } from '../input'
 import { placeOf, queryOf, queryOfStart, startOf } from '../place'
-import { areasFor, inputOfStep, stepToBeginAt, thingOf, thingsOf } from '../start'
+import { areasFor, stepToBeginAt, thingOf, thingsOf } from '../start'
 import { fieldsOfStep, endedWith, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
 import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, ours, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
 
@@ -71,9 +72,11 @@ describe('what can be tried, and where', () => {
   })
   test('the form of a step is that of what it uses, and a step without `with` has none', () => {
     const formOf = (id: string) => { const form = inputOfStep(EVERYTHING, EVERYTHING.workflows.everything!.steps.find((one) => one.id === id)!); return form && Object.keys(form.properties) }
-    expect(Object.fromEntries(['think', 'look', 'judge', 'close', 'more', 'ask', 'fork', 'both', 'every', 'again', 'rest', 'compute', 'over'].map((id) => [id, formOf(id)]))).toEqual({
+    expect(Object.fromEntries(['think', 'look', 'judge', 'close', 'more', 'ask', 'fork', 'both', 'every', 'again', 'rest', 'compute', 'better', 'shared', 'over'].map((id) => [id, formOf(id)]))).toEqual({
       think: Object.keys(EVERYTHING.agents.helper!.input?.properties ?? {}), look: ['orderId'], judge: ['country', 'amount', 'days'], close: ['orderId', 'amount'], more: ['orderId'],
       ask: null, fork: null, both: null, every: null, again: null, rest: null, compute: null, over: null,
+      // their agent gets what stands in `with`, as that of a step `agent` does
+      better: ['orderId', 'photo'], shared: ['orderId', 'photo'],
     })
   })
   test('only areas for tests of a connected Runtime that takes tries; every other Runtime with its reason', () => {
@@ -296,6 +299,10 @@ describe('the names of steps', () => {
     expect(names('decide')).toEqual([['amount', 'status'], ['allowed', 'reason']])
     expect(names('read-letter')).toEqual([['invoiceId', 'letter'], ['amount', 'reason']])
     expect(names('allowed')).toEqual([[], []])
+    const inEverything = (id: string) => fieldsOfStep(EVERYTHING, { step: EVERYTHING.workflows.everything!.steps.find((one) => one.id === id)!, agent: null }).output.map(({ id }) => id).filter((id) => !/^(best|result)\.(?!text$)/.test(id))
+    // what the step gives, and not what its agent answers each time
+    expect(inEverything('better')).toEqual(['best.text', 'score', 'most', 'stopped', 'answers'])
+    expect(inEverything('shared')).toEqual(['result.text', 'complete', 'missing', 'stopped', 'rounds', 'jobs'])
     for (const agent of [null, 'gone', 'constructor']) expect(fieldsOfStep(MODEL, { step: null, agent })).toEqual({ input: [], output: [] })
     // a helper, or an agent that is tried alone
     const { input, output } = fieldsOfStep(MODEL, { step: null, agent: 'letter-reader' })

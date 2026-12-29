@@ -135,6 +135,7 @@ function Allow({ area, rules, known, domain: before }: Omit<RulesPart, 'mayChang
       title={before ? t('outside.change.title', { domain: before.domain }) : t('outside.allow.title')}
       confirm={t(before ? 'outside.change.now' : 'outside.allow.now')}
       reasonLabel={t('box.reason')}
+      isForm
       onOpen={() => {
         setDomain('')
         setChosen(before?.packages ?? null)

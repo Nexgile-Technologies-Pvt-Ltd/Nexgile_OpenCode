@@ -1,0 +1,21 @@
+id: used
+title: Shoes that somebody wore for a week
+workflow: goods-back
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "90.00", status: paid, description: Shoes }]
+input:
+  returnId: r-2
+  invoiceId: inv-1
+  customerId: cus-1
+  price: "90.00"
+  delivered: 2026-11-02
+  arrived: 2026-11-20
+  found: used
+  letter: I do not like the colour any more.
+expect:
+  result: paid-back
+  output: ["not is_missing(${output.amount}) and decimal(${output.amount}) == 45"]
+  actions:
+    - { action: pay-back, times: 1, with: { amount: "45.00" } }

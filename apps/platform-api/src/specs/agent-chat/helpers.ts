@@ -14,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_HELPER_LIMITS, AGENT_CHAT_LIMITS, type AgentChatHelper, type AgentChatHelperReason, type AgentChatHelperState, type AgentChatHelperWithResult, type StoppedAgentChatHelper } from '@nexgile/platform-client'
 import { parseAgentChatCitations, removeAgentChatMarkers } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecAgentChatHelper } from '@nexgile/shared/specs/agent-helpers'
+import { guidesAsLinks } from '@nexgile/shared/docs/guide-links'
 import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import { ApiError } from '../../http/errors.ts'
 import { fitText } from '../fit-text.ts'
@@ -173,7 +174,7 @@ export async function helperOf(tx: OrgTx, userId: string, ids: { chatId: string;
     select result from spec_agent_chat_helpers where org_id = ${tx.orgId} and message_id = ${message.id} and position = ${row.position}`
   const helper = helperJson(row)
   if (!told?.result) return { projectId: chat.projectId, helper: { ...helper, result: told?.result ?? null, citations: [] } }
-  const text = await withLinksThatOpen(tx, chat.projectId, codeReferencesAsCitations(told.result))
+  const text = await withLinksThatOpen(tx, chat.projectId, codeReferencesAsCitations(guidesAsLinks(told.result)))
   const found = await resolveCitations(tx, { userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text))
   const result = fitText(removeAgentChatMarkers(text, found.dropped), AGENT_CHAT_HELPER_LIMITS.resultChars)
   return { projectId: chat.projectId, helper: { ...helper, result, citations: found.citations.filter((c) => result.includes(c.marker)).slice(0, AGENT_CHAT_LIMITS.citationsPerMessage) } }

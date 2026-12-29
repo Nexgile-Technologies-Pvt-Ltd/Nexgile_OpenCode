@@ -1,7 +1,8 @@
 /** SPC-14: the filters of the search box, the object types they leave, the request rules and the cursor (no database). */
 import { describe, expect, test } from 'bun:test'
 import { decodeSpecsSearchCursor, encodeSpecsSearchCursor, parseSpecsSearchQuery, SpecsSearchQuery, specsSearchFilterKeys } from '@nexgile/platform-client'
-import { documentKindsOf, namesSpec, searchTypes } from '../query.ts'
+import { namesSpec } from '../names.ts'
+import { documentKindsOf, searchTypes } from '../query.ts'
 
 describe('the filters of the box', () => {
   test('in:comments is:open lockout: open comment threads with the word', () => {

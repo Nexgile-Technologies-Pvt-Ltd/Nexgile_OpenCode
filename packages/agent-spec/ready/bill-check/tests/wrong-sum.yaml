@@ -1,0 +1,9 @@
+id: wrong-sum
+title: The lines are right, and the sum is not
+workflow: check
+input:
+  billId: r-1106
+  bill: "Practice at the Mill. 6 November 2026: C11 twice 82.40. Total 92.40 euros."
+answers:
+  - { step: ask-billing, by: "role:billing-team", value: { decision: ask }, after: 1d }
+expect: { result: asked, output: ["${output.why} == 'The lines do not add up to the sum of the bill.'"] }

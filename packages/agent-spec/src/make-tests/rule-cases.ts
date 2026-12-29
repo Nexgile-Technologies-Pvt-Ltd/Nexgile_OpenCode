@@ -3,6 +3,7 @@ import type { CheckedExpression } from '../expr/index.ts'
 import { evaluateCondition } from '../expr/index.ts'
 import { checkData } from '../schema/data-check.ts'
 import { holdsOn } from '../schema/entry.ts'
+import { givesList, takesAll } from '../schema/fits.ts'
 import type { Row, Rule } from '../schema/rules.ts'
 import { type CheckedRule, checkRule, evaluateRule, type RuleResult } from '../tables/index.ts'
 import { type Case, chooseCases, inputOf } from './choose.ts'
@@ -27,8 +28,8 @@ export function casesOfRule(rule: Rule, { most }: MakeOptions): Drafts {
   const points = pointsOf(fields, conditions.flat(), at)
   const decide = (input: JsonFields) => markOf(checked, evaluateRule(checked, input, runAt(at)))
   const rows = checked.way.by === 'table' ? checked.way.table.rows : []
-  const { cases, notes, bases, isComplete } = chooseCases({
-    fields, points, decide, most, others: 2,
+  const { cases, notes, bases, seen, isComplete } = chooseCases({
+    fields, points, decide, most, others: 2, partsOf,
     wanted: rows.map(({ id }, index) => ({ mark: `row ${id}`, may: mayLeadTo(rule.table!.rows[index]!, fields, conditions[index]!, at) })),
     // a table with many rows is asked less often, because each question goes through all of them
     budget: Math.min(20_000, Math.ceil(2_000_000 / Math.max(1, rows.length))),
@@ -38,7 +39,7 @@ export function casesOfRule(rule: Rule, { most }: MakeOptions): Drafts {
   const [base] = [...bases.values()].filter(({ mark }) => !isFailure(mark))
   if (base) for (const which of ['before', 'first', 'last', 'after'] as const) if (days[which] !== null && days[which] !== days.usual) drafts.push(draftOf(checked, fields, base, noon(days[which]), which))
 
-  const unreached = isComplete ? rows.filter(({ id }) => !bases.has(`row ${id}`)).map(({ id }) => `"${id}"`) : []
+  const unreached = isComplete ? rows.filter(({ id }) => !seen.has(`row ${id}`)).map(({ id }) => `"${id}"`) : []
   if (unreached.length > 0) notes.push(`No case was found in which ${unreached.length === 1 ? 'the row' : 'one of the rows'} ${unreached.slice(0, 10).join(', ')}${unreached.length > 10 ? ` and ${unreached.length - 10} more` : ''} decides. Look at whether it can.`)
   notes.push(...findings(checked, fields, bases, at))
   return { cases: drafts.slice(0, most), notes }
@@ -69,10 +70,13 @@ function mayLeadTo(row: Row, fields: readonly Field[], conditions: readonly Chec
 
 const isFailure = (mark: string): boolean => mark.startsWith('fails ')
 
-/** What tells two decisions apart: the row, or the fields that say yes or no. An amount that was calculated is another one each time. */
+/** Of several rows, each one: a case for every combination of them would be far too many. */
+const partsOf = (mark: string): string[] => (mark.startsWith('rows ') ? mark.slice('rows '.length).split(' ').map((row) => (row === '' ? 'no row' : `row ${row}`)) : [mark])
+
+/** What tells two decisions apart: the row or the rows, or the fields that say yes or no. An amount that was calculated is another one each time. */
 function markOf({ rule, way }: CheckedRule, result: RuleResult): string {
   if (!result.ok) return `fails ${result.code} ${(result.rows ?? []).join(' ')}`
-  if (way.by === 'table') return `row ${result.row}`
+  if (way.by === 'table') return takesAll(way.table.fits) && result.rows ? `rows ${result.rows.map(({ row }) => row).join(' ')}` : `row ${result.row}`
   const told = Object.entries(rule.output.properties).flatMap(([name, { type }]) => (type === 'boolean' ? [`${name} ${String(result.output[name])}`] : []))
   return `gives ${told.join(' ')}`
 }
@@ -94,8 +98,12 @@ function draftOf(checked: CheckedRule, fields: readonly Field[], { points }: Pic
 
 function expectOf({ rule }: CheckedRule, result: RuleResult): { decided: string; expect: Draft['expect'] } {
   if (!result.ok) return { decided: `The rule gives an error, and the run stops. ${result.message}`, expect: FAILED }
-  const { expressions, left } = expectedOutput(rule.output, result.output)
-  const said = [result.row === undefined ? '' : result.row === 'otherwise' ? 'No row fits, so the output for all other cases is given.' : `The row "${result.row}" decides.`, left.length === 0 ? '' : `Not compared: ${left.join(', ')}.`]
+  const fits = rule.table?.fits ?? 'one'
+  const { expressions, left } = expectedOutput(rule.output, result.output, { fromRows: givesList(fits) })
+  const rows = takesAll(fits) && result.row !== 'otherwise' ? result.rows : undefined
+  const names = (rows ?? []).slice(0, 10).map(({ row }) => `"${row}"`)
+  const together = rows && (rows.length === 0 ? 'No row fits.' : rows.length === 1 ? `The row ${names[0]} fits.` : rows.length > names.length ? `The rows ${names.join(', ')} and ${rows.length - names.length} more fit.` : `The rows ${names.slice(0, -1).join(', ')} and ${names.at(-1)} fit.`)
+  const said = [together ?? (result.row === undefined ? '' : result.row === 'otherwise' ? 'No row fits, so the output for all other cases is given.' : `The row "${result.row}" decides.`), left.length === 0 ? '' : `Not compared: ${left.join(', ')}.`]
   return { decided: said.filter((one) => one !== '').join(' '), expect: { state: 'done', ...(expressions.length > 0 && { output: expressions }) } }
 }
 

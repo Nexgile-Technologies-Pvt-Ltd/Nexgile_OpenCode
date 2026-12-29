@@ -5,7 +5,7 @@
 import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type LookUp, lookUp, type NotOutside, overProxy, whereItLeads } from '@nexgile/agent-runtime/http'
+import { type LookUp, lookUp, type NotOutside, overHttpsProxy, whereItLeads } from '@nexgile/agent-runtime/http'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type AreaSecrets, sealSecret, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import { agreeToChannel, type AreaTx, dropChannelSecret, listChannelAgreements, listChannels, listChannelSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
@@ -33,7 +33,7 @@ export interface ShownSecret {
  * probably not: the address has no encryption, it leads into the network of the company, nobody knows the name, or it has a port to which the chat
  * program sends nothing.
  */
-export type ChannelReach = 'seen' | 'open' | 'other_port' | NotOutside
+export type ChannelReach = 'seen' | 'open' | 'other_port' | Exclude<NotOutside, 'never'>
 
 export interface ShownChannel {
   title: string
@@ -280,7 +280,8 @@ export class SavedChannels {
   private async reach({ ports }: ChannelProgram): Promise<ChannelReach> {
     const { settings: { address }, lookup = lookUp } = this.options
     if (ports && address.origin.startsWith('https:') && !ports.includes(Number(new URL(address.origin).port || 443))) return 'other_port'
-    const looks = whereItLeads(address.origin, { hosts: [], isOpen: false, isOverProxy: (host) => overProxy(host) }, lookup)
-    return (await Promise.race([looks, Bun.sleep(LOOK_UP_MS).then(() => 'unknown' as const)])) ?? 'open'
+    const looks = whereItLeads(address.origin, { hosts: [], isOpen: false, isOverProxy: (host) => overHttpsProxy(host) }, lookup)
+    const why = await Promise.race([looks, Bun.sleep(LOOK_UP_MS).then(() => 'unknown' as const)])
+    return why === 'never' ? 'inside' : why ?? 'open'
   }
 }

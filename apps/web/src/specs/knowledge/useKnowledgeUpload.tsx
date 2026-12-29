@@ -12,7 +12,7 @@ import { KNOWLEDGE_ACCEPT, sizeWords, type KnowledgeScope } from './model'
 import { KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingTypeOf, recordingUploadProblem, refusedFileProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import type { NewPlace } from './tree-model'
-import { KnowledgePickError, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
+import { bytesOf, inUploadGroups, KnowledgePickError, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export interface KnowledgeUploadOptions {
   client: Pick<PlatformClient, 'call'>
@@ -40,9 +40,24 @@ export interface LeftOut {
 }
 const NOTHING_LEFT_OUT: LeftOut = { problems: [], others: false }
 
+/** Files that nothing is wrong with and that did not get through: the server or the network was away. They are kept until the person decides. */
+export interface Unsent {
+  names: readonly string[]
+  problem: SpecsProblem
+  /** Sends them again, each to the place it was meant for. */
+  again(): void
+  drop(): void
+}
+interface Batch {
+  files: PickedFile[]
+  into: NewPlace
+  recordingsAgreed: boolean
+}
+
 export interface KnowledgeUpload {
   progress: KnowledgeUploadProgress | null
   leftOut: LeftOut
+  unsent: Unsent | null
   /** Takes what somebody dropped; on a folder: into that one. */
   pick(files: PickedFile[], into?: NewPlace): void
   /** Opens the window of the browser in which files are chosen; `into`: another place for these. */
@@ -60,6 +75,7 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, own, i
   const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, orgId)
   const [progress, setProgress] = useState<KnowledgeUploadProgress | null>(null)
   const [leftOut, setLeftOut] = useState<LeftOut>(NOTHING_LEFT_OUT)
+  const [unsent, setUnsent] = useState<{ batches: Batch[]; problem: SpecsProblem } | null>(null)
   /** The picked files that wait for the word that everyone agreed. */
   const [agreeing, setAgreeing] = useState<{ files: PickedFile[]; into: NewPlace } | null>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -106,15 +122,20 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, own, i
     isSending.current = true
     onProblem(null)
     onSay(t('specs.knowledge.announce.uploading', { count: picked.length }))
+    const [added, unconfirmed]: [KnowledgeFile[], KnowledgeFile[]] = [[], []]
+    const notConfirmed = () => ({ key: 'specs.knowledge.errors.uploadUnconfirmed', values: { names: unconfirmed.map((f) => f.name).join(', ') } })
+    let done = 0
     try {
       // never into the project instead
       const target = into.isPrivate ? await own!.scope() : scope
-      const [added, unconfirmed]: [KnowledgeFile[], KnowledgeFile[]] = [[], []]
-      const all = picked.length
-      for (let done = 0; done < all; done += KNOWLEDGE_FILES_PER_REQUEST) {
+      const groups = inUploadGroups(picked)
+      const all = bytesOf(picked)
+      let before = 0
+      for (const files of groups) {
         const lost: KnowledgeFile[] = []
-        const sent = await uploadKnowledgeFiles({ client, ...uploadDeps }, target, picked.slice(done, done + KNOWLEDGE_FILES_PER_REQUEST), {
-          onProgress: (now) => setProgress(all > KNOWLEDGE_FILES_PER_REQUEST ? { ...now, group: { done, all } } : now),
+        const group = { before, here: bytesOf(files), all }
+        const sent = await uploadKnowledgeFiles({ client, ...uploadDeps }, target, files, {
+          onProgress: (now) => setProgress(groups.length > 1 ? { ...now, group } : now),
           onRefused: (file, error) => setLeftOut((l) => ({ ...l, problems: [...l.problems, refusedFileProblem(error, file, locale)] })),
           onUnconfirmed: (file) => lost.push(file),
           folderId: into.folderId,
@@ -122,18 +143,25 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, own, i
         })
         added.push(...sent)
         unconfirmed.push(...lost)
+        before += group.here
+        done += files.length
         // each group shows as soon as it is there
         onAdded([...added, ...unconfirmed])
       }
       setLeftOut((l) => ({ ...l, others: added.length > 0 }))
       if (unconfirmed.length > 0) {
-        const values = { names: unconfirmed.map((f) => f.name).join(', ') }
-        onProblem({ key: 'specs.knowledge.errors.uploadUnconfirmed', values })
-        onSay(t('specs.knowledge.errors.uploadUnconfirmed', values))
+        const said = notConfirmed()
+        onProblem(said)
+        onSay(t(said.key, said.values))
       } else onSay(added.length > 0 ? t('specs.knowledge.announce.uploaded', { count: added.length }) : t('specs.knowledge.announce.uploadFailed'))
     } catch (error) {
-      if (error instanceof KnowledgePickError) onProblem(pickProblem(error.reason, picked[error.index]?.name ?? ''))
-      else onProblem(recordingUploadProblem(error, picked, locale))
+      const problem = error instanceof KnowledgePickError ? pickProblem(error.reason, picked[error.index]?.name ?? '') : recordingUploadProblem(error, picked, locale)
+      if (problem.retryable) {
+        // the person may be elsewhere by now: the names stay until somebody decides, and the files are not chosen a second time
+        const batch = { files: picked.slice(done), into, recordingsAgreed }
+        setUnsent((before) => ({ batches: [...(before?.batches ?? []), batch], problem }))
+        if (unconfirmed.length > 0) onProblem(notConfirmed())
+      } else onProblem(problem)
       onSay(t('specs.knowledge.announce.uploadFailed'))
     } finally {
       isSending.current = false
@@ -142,9 +170,21 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, own, i
     }
   }
 
+  async function sendAgain(batches: Batch[]) {
+    if (isSending.current) return
+    setUnsent(null)
+    for (const batch of batches) await upload(batch.files, batch.into, batch.recordingsAgreed)
+  }
+
   return {
     progress,
     leftOut,
+    unsent: unsent && {
+      names: unsent.batches.flatMap(({ files }) => files.map(({ name }) => name)),
+      problem: unsent.problem,
+      again: () => void sendAgain(unsent.batches),
+      drop: () => setUnsent(null),
+    },
     pick,
     choose: (into) => {
       chosenFor.current = into

@@ -145,6 +145,21 @@ function bareColumns(rows: RawSheet['rows']): Columns | null {
   return { name, kind: null, package: -1, method: -1, calls, last: -1, day: -1 }
 }
 
+const isWhole = ({ name, calls, last }: Columns): boolean => name >= 0 && (calls >= 0 || last >= 0)
+
+/** The row with the headings, -1 where there is none, and what its columns are; null when nothing says so. */
+function headingOf(sheet: RawSheet): { heading: number; columns: Columns } | null {
+  let found: { heading: number; columns: Columns } | null = null
+  for (let heading = 0; heading < Math.min(ROWS_ABOVE, sheet.rows.length); heading++) {
+    const columns = columnsOf(sheet.rows[heading]!.cells)
+    if (columns && isWhole(columns)) return { heading, columns }
+    if (columns) found ??= { heading, columns }
+  }
+  if (found) return found
+  const columns = bareColumns(sheet.rows)
+  return columns && { heading: -1, columns }
+}
+
 function fromTable(bytes: Uint8Array, wanted: string | undefined): ReadUsageFile {
   let found: RawSheet[]
   try {
@@ -155,19 +170,18 @@ function fromTable(bytes: Uint8Array, wanted: string | undefined): ReadUsageFile
     throw new UsageListRefused(err.fault === 'one_column' ? 'no_calls' : err.fault)
   }
   const isCsv = found[0]!.name === null
-  const sheet = isCsv || wanted === undefined ? found[0]! : found.find((s) => s.name === wanted)
+  // a workbook often begins with a cover or with notes
+  const fits = (s: RawSheet) => {
+    const its = s.hidden ? null : headingOf(s)
+    return its !== null && isWhole(its.columns)
+  }
+  const sheet = isCsv ? found[0]! : wanted === undefined ? (found.find(fits) ?? found[0]!) : found.find((s) => s.name === wanted)
   if (!sheet) throw new UsageListRefused('no_sheet')
   if (sheet.isStopped) throw new UsageListRefused('too_large')
 
-  let heading = -1
-  let columns: Columns | null = null
-  for (let row = 0; row < Math.min(ROWS_ABOVE, sheet.rows.length); row++) {
-    const read = columnsOf(sheet.rows[row]!.cells)
-    if (read && (!columns || (read.name >= 0 && (read.calls >= 0 || read.last >= 0)))) [heading, columns] = [row, read]
-    if (columns && columns.name >= 0 && (columns.calls >= 0 || columns.last >= 0)) break
-  }
-  if (!columns) [heading, columns] = [-1, bareColumns(sheet.rows)]
-  if (!columns || columns.name < 0) throw new UsageListRefused('no_name')
+  const its = headingOf(sheet)
+  if (!its || its.columns.name < 0) throw new UsageListRefused('no_name')
+  const { heading, columns } = its
   if (columns.calls < 0 && columns.last < 0) throw new UsageListRefused('no_calls')
 
   const said: Said[] = []

@@ -468,8 +468,9 @@ export class Execution implements DurableContext {
       awayInARow = isAway ? awayInARow + 1 : 0
       // many runs wait for the same: they do not all come back at the same moment
       const wait = isAway ? notNowPauseMs(awayInARow) * (0.5 + Math.random() / 2) : Math.min(options.backoffMs * 2 ** failures, LONGEST_BACKOFF_MS)
-      await asStep({ runId: this.runId, key }, () => pause(settings.clock, wait, AbortSignal.any([canceled, this.left.signal]))).catch((err: unknown) => {
-        if (!this.handedOver) throw err
+      // and its timer goes with it: a program that is told to stop would live on until the pause is over
+      await asStep({ runId: this.runId, key }, () => pause(settings.clock, wait, AbortSignal.any([canceled, this.left.signal, this.tools.closing]))).catch((err: unknown) => {
+        if (!this.handedOver && !this.tools.closing.aborted) throw err
       })
     }
   }

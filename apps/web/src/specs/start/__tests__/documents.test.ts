@@ -59,6 +59,9 @@ describe('readDocuments', () => {
     expect(read.ready.map(file => file.id)).toEqual(['good.md'])
     expect(read.unreadable).toEqual(['key.md', 'scan.pdf'])
     expect(read.late).toEqual(['long.pdf'])
+    // each of them is a file of the project, so the next page shows what became of it
+    expect(read.files.map(file => file.id)).toEqual(['key.md', 'scan.pdf', 'long.pdf', 'good.md'])
+    expect(read.refused).toEqual([])
     expect(time()).toBeGreaterThanOrEqual(READ_WAIT_MS)
   })
 })

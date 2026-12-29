@@ -4,7 +4,7 @@
  * stays a link with its address: opened in another tab, or before the page's script has loaded, it is the plain download.
  */
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import type { PlatformClient } from '@nexgile/platform-client'
+import { PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
 import { saveBlobAs } from '../../settings/audit-export'
 import { platform } from '../../shell/platform'
 import { plainClick } from '../agent/chat/answer-changes'
@@ -26,10 +26,13 @@ export interface DownloadLinkProps {
   [data: `data-${string}`]: string
 }
 
-/** Gets the file through the tab's client, and saves it. */
+/** Gets the file through the tab's client, and saves it when it is there whole: one that breaks off is a lost connection. */
 export async function saveDownload(get: DownloadLinkProps['get'], fallback: string, client: DownloadClient = platform, save: (blob: Blob, fileName: string) => void = saveBlobAs): Promise<void> {
   const res = await get(client)
-  save(await res.blob(), fileNameOf(res.headers.get('content-disposition'), fallback))
+  const file = await res.blob().catch((error: unknown) => {
+    throw new PlatformApiError({ status: 0, code: 'network', message: `the file broke off (${error instanceof Error ? error.message : 'network error'})` })
+  })
+  save(file, fileNameOf(res.headers.get('content-disposition'), fallback))
 }
 
 export function DownloadLink({ href, get, fallback, className, children, client = platform, save = saveBlobAs, ...data }: DownloadLinkProps) {

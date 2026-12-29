@@ -1,0 +1,13 @@
+id: what-we-need-be122df45b
+title: "what-we-need: part something else, lot something else, looked_at -1"
+description: "No row fits, so the output for all other cases is given. looked_at: one step below 0."
+rule: what-we-need
+made_from:
+  entry: rule:what-we-need
+  digest: sha256:122d6a62ca8b294e0e1f8955769d44eb2139cdc92fd0d18b7b7eecf46a595d4a
+  test: sha256:b285fbfed064efd0d116bdcd7c73257fd6e62510fd0d45af291385d20e8567dc
+at: 2026-01-15T12:00:00Z
+input: { part: something else, lot: something else, looked_at: -1 }
+expect:
+  state: done
+  output: ["${output.need} == 'three of the bad parts for our laboratory'"]

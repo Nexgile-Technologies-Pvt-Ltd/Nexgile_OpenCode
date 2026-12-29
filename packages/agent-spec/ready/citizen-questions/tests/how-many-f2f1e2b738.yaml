@@ -1,0 +1,22 @@
+id: how-many-f2f1e2b738
+title: "how-many: places [\"something else\",\"something else\",\"som…"
+description: "places: 6 items."
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:4e7ce30b8f3ba94c9e653405b0dbce87c3d49fbd1f0e5ed9b96aa2f2a705bc30
+  test: sha256:eacafaa88fd69482ae5fd1b0c5a1c10b8e959a7422d586a840421425e88d4576
+at: 2026-01-15T12:00:00Z
+input:
+  places:
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+expect:
+  state: done
+  output:
+    - ${output.count} == 6
+    - ${output.words} == 'something else; something else; something else; something else; something else; something else'

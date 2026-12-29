@@ -16,11 +16,11 @@ import { isSearchShortcut, searchProblem } from '../model'
 import { SearchBoxView, type SearchBoxViewProps } from '../SearchBox'
 import { SearchPageView } from '../SearchPage'
 import { IDLE_SEARCH } from '../useSpecsSearch'
-import { commentResult, documentResult, itemResult, searched, testCaseResult } from './fixtures'
+import { DOC_ID, commentResult, documentResult, itemResult, namedThing, searched, testCaseResult } from './fixtures'
 
 const noop = () => {}
 function box(props: Partial<SearchBoxViewProps>): string {
-  return render(<SearchBoxView value="" open={false} active={-1} state={IDLE_SEARCH} mac={false} onChange={noop} onKeyDown={noop} onFocus={noop} onBlur={noop} onOpen={noop} onSeeAll={noop} onActive={noop} {...props} />)
+  return render(<SearchBoxView value="" open={false} active={-1} state={IDLE_SEARCH} mac={false} onChange={noop} onKeyDown={noop} onFocus={noop} onBlur={noop} onOpen={noop} onOpenNamed={noop} onSeeAll={noop} onActive={noop} {...props} />)
 }
 const page = (value: string, state = IDLE_SEARCH, on?: { tests: boolean; openPoints: boolean }) =>
   render(<SearchPageView orgSlug="acme-dev" value={value} state={state} onChange={noop} onOpen={noop} onMore={noop} onRetry={noop} {...(on ? { on } : {})} />)
@@ -58,6 +58,36 @@ describe('the search box', () => {
     expect(text).not.toContain('Design 3')
     expect(html).toContain('<mark')
     expect(text).toContain(en('specs.search.box.count', { count: 5 }))
+  })
+
+  test('things found by their name: what is called just so before the results, the others after them, three at most', () => {
+    const named = [
+      namedThing({ exact: true }),
+      namedThing({ kind: 'feedback', objectId: DOC_ID, key: 'FB-7', title: 'Winter release is late' }),
+      namedThing({ kind: 'knowledge', projectId: null, projectKey: null, title: 'Winter release plan.pdf' }),
+      namedThing({ kind: 'theme', title: 'Winter releases' }),
+    ]
+    const html = box({ value: 'winter release', open: true, state: searched([documentResult(), itemResult()], { named }) })
+    expect([...html.matchAll(/data-search-option="([^"]*)"/g)].map(m => m[1])).toEqual(['release', 'document', 'work_item', 'feedback', 'knowledge'])
+    const text = textOf(html)
+    expect(text).toContain('FB-7')
+    expect(text).toContain(en('specs.search.named.kind.orgKnowledge'))
+    expect(text).toContain(en('specs.search.box.count', { count: 5 }))
+    expect(text).not.toContain('Winter releases')
+    // only by its name: there is a result
+    expect(textOf(box({ value: 'winter', open: true, state: searched([], { named }) }))).not.toContain(en('specs.search.box.none'))
+  })
+
+  test('a mistyped word: no results, and the search it was probably meant to be as a line to choose', () => {
+    const html = box({ value: 'invoise', open: true, state: searched([], { query: 'invoise', instead: 'invoice' }) })
+    expect([...html.matchAll(/data-search-option="([^"]*)"/g)].map(m => m[1])).toEqual(['instead'])
+    const text = textOf(html)
+    expect(text).toContain(en('specs.search.box.none'))
+    expect(text).toContain(en('specs.search.instead', { query: 'invoice' }))
+    const onPage = page('invoise', searched([], { query: 'invoise', instead: 'invoice' }))
+    expect(onPage).toContain('data-search-instead')
+    expect(textOf(onPage)).toContain(en('specs.search.instead', { query: 'invoice' }))
+    expect(page('quokka', searched([], { query: 'quokka' }))).not.toContain('data-search-instead')
   })
 
   test('no results, and while searching', () => {
@@ -122,6 +152,37 @@ describe('the search page', () => {
     expect(textOf(page('quokka', searched([], { query: 'quokka' })))).toContain(en('specs.search.page.none', { query: 'quokka' }))
     const html = page('the', { ...IDLE_SEARCH, query: 'the', status: 'error', problem: { key: 'specs.search.errors.timeout', retryable: true } })
     expect(textOf(html)).toContain('Search took too long. Try more specific words.')
+  })
+
+  test('things found by their name stand above the groups, three of them until somebody asks for all, and count', () => {
+    const named = Array.from({ length: 7 }, (_, i) => namedThing({ title: `Winter release ${i}`, objectId: `00000000-0000-4000-8000-00000000010${i}` }))
+    const html = page('winter', searched([documentResult()], { named: [namedThing({ kind: 'change_request', key: 'CR-4', title: 'Winter prices' }), ...named] }))
+    expect([...html.matchAll(/data-search-group="([^"]*)"/g)].map(m => m[1])).toEqual(['named', 'document'])
+    expect(html.match(/data-search-named="/g)).toHaveLength(3)
+    expect(html.match(/data-search-result-link/g)).toHaveLength(4)
+    const text = textOf(html)
+    expect(text).toContain('CR-4 Winter prices')
+    expect(text).toContain(en('specs.search.named.more', { count: 5 }))
+    expect(text).toContain(en('specs.search.page.results', { count: 9 }))
+    expect(page('lockout', searched([documentResult()]))).not.toContain('data-search-group="named"')
+    // a thing with this name and no passage is not nothing
+    expect(textOf(page('winter', searched([], { named })))).not.toContain(en('specs.search.page.none', { query: 'winter' }))
+  })
+
+  test('with nothing found it says what is not read here, and in one project leads to the searches that read it', () => {
+    const html = page('project:NEX "cold room" & more', searched([], { query: 'project:NEX "cold room" & more' }))
+    expect(textOf(html)).toContain(en('specs.search.elsewhere.note'))
+    expect([...html.matchAll(/<a href="([^"]*)"/g)].map(m => m[1]!.replaceAll('&amp;', '&')).filter(href => href.includes('?q='))).toEqual([
+      '/o/acme-dev/specs/NEX/knowledge?q=%22cold%20room%22%20%26%20more',
+      '/o/acme-dev/specs/NEX/feedback?q=%22cold+room%22+%26+more',
+    ])
+    for (const query of ['quokka', 'project:NEX project:SHOP quokka']) {
+      const any = page(query, searched([], { query }))
+      expect(textOf(any)).toContain(en('specs.search.elsewhere.note'))
+      expect(any).not.toContain('/knowledge?q=')
+    }
+    // filters without a word say what is missing
+    expect(textOf(page('project:NEX', searched([], { query: 'project:NEX' })))).not.toContain(en('specs.search.elsewhere.note'))
   })
 
   test('TST-1: test cases are their own group, last, with the case key below the title and a link to the case', () => {

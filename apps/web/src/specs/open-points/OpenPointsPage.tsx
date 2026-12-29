@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
+import { openPointKey, RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Anchor, CircleHelp, FileStack, Plus, SearchCheck } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -82,6 +82,7 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
         <span data-point-owner="">{point.ownerId ? t('specs.openPoints.list.owner', { name: point.ownerName ?? t('specs.members.unnamed') }) : t('specs.openPoints.list.noOwner')}</span>
         {untilKey(point, now) ? <UntilText point={point} now={now} /> : <DueText point={point} now={now} />}
         {about.length > 0 && <span className="min-w-0 wrap-anywhere" data-point-about="">{t('specs.openPoints.list.about', { names: about.join(', ') })}{links.length > about.length && ` ${t('specs.openPoints.list.aboutMore', { count: links.length - about.length })}`}</span>}
+        {point.alike && <span className="min-w-0 wrap-anywhere" data-point-same-sentence={point.alike.length}>{t('specs.openPoints.alike.row', { keys: point.alike.map(openPointKey).join(', ') })}</span>}
       </p>
     </li>
   )

@@ -62,13 +62,13 @@ describe('the words of a state', () => {
     expect(numbers({ ...reading, files: 12, total: null })).toBe('12 files')
     const opening = { ...EMPTY, place: 'on_demand' as const, state: 'opening' as const }
     expect([numbers({ ...opening, step: 'cloning', percent: 45 }), says({ ...opening, step: 'cloning', percent: 45 })]).toEqual(['45% copied', 'The agent is getting its files.'])
-    expect(says({ ...opening, step: 'waiting' })).toBe('The agent gets to it next.')
+    expect(says({ ...opening, step: 'waiting' })).toBe('The agent gets to it next. You can go on meanwhile.')
     expect(says(reading)).toBeNull()
   })
 
   test('what a waiting one waits for: a question, or its turn', () => {
     expect(says(waiting)).toBe('The agent reads it with the next question that somebody asks.')
-    expect(says({ ...EMPTY, waits: 'turn' })).toBe('The agent gets to it next.')
+    expect(says({ ...EMPTY, waits: 'turn' })).toBe('The agent gets to it next. You can go on meanwhile.')
   })
 
   test('while it is brought to a newer commit it stays ready, or partly read, and says so', () => {

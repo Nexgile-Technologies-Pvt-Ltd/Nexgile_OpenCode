@@ -12,9 +12,12 @@
  * - A key the answer does not have, an answer not received yet and a failed load all count as on:
  *   the web app never hides a feature because it could not ask (a failed refresh keeps the last
  *   answer). A 401 is the session's (`platform.ts`).
+ * - What is switched off while somebody writes on the page goes only when their words are sent or gone (`typedNow`): the
+ *   form would go with them. Until then the platform refuses it and says why, and the words stay in the form.
  */
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { FlagKey, Me, PlatformClient } from '@nexgile/platform-client'
+import { typedNow } from './kept-typing'
 import { platform } from './platform'
 
 /** How often a shown scope is read again. */
@@ -27,6 +30,8 @@ export interface FlagsStoreDeps {
   client: Pick<PlatformClient, 'call'>
   setInterval?: (fn: () => void, ms: number) => unknown
   clearInterval?: (handle: unknown) => void
+  /** Whether words stand on the page that nobody has stored: nothing is taken away from it then. */
+  isWriting?: () => boolean
   /** Logs a load that failed (kept, not shown). */
   warn?: (message: string, error: unknown) => void
 }
@@ -81,7 +86,9 @@ export class FlagsStore {
         if (previous?.['specs.enabled'] === products['specs.enabled'] && previous?.['studio.enabled'] === products['studio.enabled']
           && previous?.['cloud.cowork.direct'] === products['cloud.cowork.direct']
           && previous?.['specs.new_screens'] === products['specs.new_screens']) continue
-        this.values.set(orgId, { ...previous, ...products })
+        const next = this.whileWriting(previous, { ...previous, ...products })
+        if (JSON.stringify(previous) === JSON.stringify(next)) continue
+        this.values.set(orgId, next)
         changed = true
       }
     }
@@ -127,7 +134,7 @@ export class FlagsStore {
         const answer = scope === 'me' ? await this.deps.client.call('flags.me', {}) : await this.deps.client.call('flags.org', { params: { orgId: scope } })
         if (generation !== this.generation) return
         const before = this.values.get(scope)
-        const next = { ...answer.flags } as Partial<Record<FlagKey, boolean>>
+        const next = this.whileWriting(before, { ...answer.flags })
         this.values.set(scope, next)
         const isFirst = !this.answered.has(scope)
         this.answered.add(scope)
@@ -168,6 +175,12 @@ export class FlagsStore {
     }
   }
 
+  /** What was on and is off now stays on while somebody writes; the next read asks again. */
+  private whileWriting(before: Readonly<Partial<Record<FlagKey, boolean>>> | undefined, next: Partial<Record<FlagKey, boolean>>): Partial<Record<FlagKey, boolean>> {
+    const off = before ? (Object.keys(next) as FlagKey[]).filter((key) => next[key] === false && before[key] === true) : []
+    return off.length > 0 && this.deps.isWriting?.() ? { ...next, ...Object.fromEntries(off.map((key) => [key, true])) } : next
+  }
+
   private changed(): void {
     this.version += 1
     for (const listener of [...this.listeners]) listener()
@@ -175,7 +188,7 @@ export class FlagsStore {
 }
 
 /** The tab's flags. */
-export const flagsStore = new FlagsStore({ client: platform, warn: (message, error) => console.warn(message, error) })
+export const flagsStore = new FlagsStore({ client: platform, isWriting: () => typeof document !== 'undefined' && typedNow(true).length > 0, warn: (message, error) => console.warn(message, error) })
 
 /** Older servers omit the initial flags. Reveal the links together once the
  * first read settles, keeping Studio hidden if it wasn't explicitly enabled. */

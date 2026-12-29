@@ -1,0 +1,15 @@
+id: special-reason-7b97c11256
+title: "special-reason: reason sold, shown false"
+description: The row "not-shown" decides.
+rule: special-reason
+made_from:
+  entry: rule:special-reason
+  digest: sha256:0804e1d587040b6f48082d985c43166cacba750c18acaa4e4b6e340997758db6
+  test: sha256:da2fc5e2840febdc1102712fef0ca6b68c519de02749a0ac6845f6d90d0d26d3
+at: 2026-01-15T12:00:00Z
+input: { reason: sold, shown: false }
+expect:
+  state: done
+  output:
+    - ${output.special} == false
+    - ${output.why} == 'We have no paper for a special reason, so the usual day holds.'

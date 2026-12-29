@@ -3,8 +3,12 @@
  * `index.ts`. All of it is about a made-up case in an area for tests, on test systems: somebody asked for it, so the values are in it.
  */
 import { z } from 'zod'
+import { JOB_STATES } from '../plans/index.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { ID_PATTERN } from '../schema/text.ts'
+
+/** So many rows of a table are named that decided together. */
+export const MOST_ROWS_SAID = 20
 
 export const TRY_LIMITS = {
   /** The input and the output of a step, as JSON. What is longer comes as its beginning. */
@@ -172,7 +176,7 @@ export type TrySource = TryTalk['sources'][number]
 
 export const TryStep = z.object({
   key: StepKey,
-  /** Of the file. A helper of an agent has the id of its agent here. */
+  /** Of the file. A helper of an agent, and a worker of a plan, has the id of its agent here. */
   id: Name,
   kind: z.string().max(40),
   state: z.enum(TRY_STEP_STATES),
@@ -187,6 +191,8 @@ export const TryStep = z.object({
     by: z.enum(['expressions', 'table', 'person']),
     /** The row of the table that decided, or `otherwise`. */
     row: z.string().max(300).nullable(),
+    /** Of a table in which several rows may fit: the first ones of those that did, and how many they are. */
+    rows: z.object({ first: z.array(z.string().max(300)).max(MOST_ROWS_SAID), count: z.int().min(0) }).optional(),
     output: TryValue,
   })),
   /** How an agent used what it remembers from one case for the next one. A Runtime from before #1773 does not say it. */
@@ -261,6 +267,20 @@ export const TryStep = z.object({
     reason: Text,
     output: TryValue,
   })).optional(),
+  /** The newest version of the plan of a step whose agent shares its work out, with what has become of each job. A Runtime from before #2068 does not say it. */
+  plan: z.object({
+    version: z.int().min(1),
+    /** When the first plan was made, and how often it was changed since. */
+    madeAt: At,
+    changed: z.int().min(0),
+    /** Why it is as it is, in the words of the planner. */
+    why: Text,
+    /** Nobody else begins: the results are put together, or were. */
+    isOver: z.boolean(),
+    jobs: list(z.object({ id: Name, title: Name, state: z.enum(JOB_STATES), /** That have begun on it so far. */ workers: z.int().min(0) })),
+    /** So many more jobs than those in `jobs`. */
+    more: z.int().min(0),
+  }).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
   /** Of the step that answers in a chat. */
@@ -298,6 +318,7 @@ export type TryAsk = TryStep['asks'][number]
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
 export type TrySentences = NonNullable<TryStep['sentences']>
+export type TryPlan = NonNullable<TryStep['plan']>
 export type TryTool = TryStep['tools'][number]
 export type TryCode = NonNullable<TryStep['code']>[number]
 export type TryAnswer = NonNullable<TryStep['answers']>[number]

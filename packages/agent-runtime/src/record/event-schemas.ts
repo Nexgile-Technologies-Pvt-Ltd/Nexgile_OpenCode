@@ -8,6 +8,7 @@
  * later. Who decided, when and by which rule is never marked: it stays as long as the record.
  */
 
+import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
@@ -247,6 +248,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       input: personal(jsonObject),
       output: personal(jsonObject),
     }),
+    2: z.strictObject({
+      type: z.literal('rule.decided'),
+      v: v2,
+      step: name,
+      rule: name,
+      by: z.literal('table'),
+      row: name.nullable(),
+      rows: z.array(name).max(PACKAGE_LIMITS.rows),
+      gives: personal(z.array(jsonObject).max(PACKAGE_LIMITS.rows).nullable()),
+      person: z.null(),
+      input: personal(jsonObject),
+      output: personal(jsonObject),
+    }),
   },
   'answer.scored': {
     1: z.strictObject({
@@ -260,6 +274,38 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       most: decimal.nullable(),
       reason: personal(z.string()),
       judges: personal(z.array(z.strictObject({ judge: name, result: z.number(), least: z.number(), most: z.number(), reason: z.string() })).max(100)),
+    }),
+  },
+  'plan.made': {
+    1: z.strictObject({
+      type: z.literal('plan.made'),
+      v: v1,
+      step: name,
+      version: count,
+      why: personal(words),
+      enough: z.boolean(),
+      missing: personal(z.array(words).max(1_000)),
+      jobs: personal(z.array(z.strictObject({ id: name, title: z.string(), what: z.string(), parts: z.array(z.string()), needs: z.array(name), tools: z.array(name) })).max(1_000)),
+    }),
+  },
+  'job.asked': {
+    1: z.strictObject({ type: z.literal('job.asked'), v: v1, step: name, plan: name, version: count, job: name, part: personal(words), tools: z.array(name).max(1_000) }),
+  },
+  'job.stopped': {
+    1: z.strictObject({ type: z.literal('job.stopped'), v: v1, step: name, person: name }),
+  },
+  'plan.told': {
+    1: z.strictObject({ type: z.literal('plan.told'), v: v1, step: name, person: name, words: personal(words) }),
+  },
+  'plan.ended': {
+    1: z.strictObject({
+      type: z.literal('plan.ended'),
+      v: v1,
+      step: name,
+      version: count,
+      stopped: z.enum(['enough', 'rounds', 'budget', 'time', 'planner']),
+      complete: z.boolean(),
+      missing: personal(z.array(words).max(1_000)),
     }),
   },
   'memory.used': {

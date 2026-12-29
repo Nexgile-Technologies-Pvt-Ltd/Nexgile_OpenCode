@@ -1,0 +1,15 @@
+id: who-does-it-6058d95d48
+title: "who-does-it: sure yes, danger false, again 13"
+description: The row "comes-back" decides.
+rule: who-does-it
+made_from:
+  entry: rule:who-does-it
+  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
+  test: sha256:73674dd8feff083fe50e6fcb7fcb29c5f0a8fec882804f4de586b689041652ef
+at: 2026-01-15T12:00:00Z
+input: { sure: "yes", danger: false, again: 13 }
+expect:
+  state: done
+  output:
+    - ${output.who} == 'mechanic'
+    - ${output.why} == 'It came back three times in a week. So there is another reason behind it.'

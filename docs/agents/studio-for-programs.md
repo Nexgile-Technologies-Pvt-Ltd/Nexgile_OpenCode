@@ -52,6 +52,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | [Lock and unlock a project](project-locks.md) or a part of it. A program can ask for it | Whoever locked it has a reason, such as an audit |
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
 | Accept, withdraw or delete something in the app store | Everybody builds on it |
+| Give a project of the app store to other organisations, take it back, or report one of another organisation | It leaves the organisation, and somebody answers for it |
 | Approve or refuse a version of a [skill](skills.md) | Every project can take it, and somebody has to have looked at it |
 | Connect a Runtime or a repository, and choose a side when both were changed | It opens a way to another system |
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |

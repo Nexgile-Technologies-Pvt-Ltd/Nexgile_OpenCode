@@ -94,6 +94,13 @@ describe('the text of a block a program writes', () => {
     expect(block(addToComponentSource('name: A\ndepends_on: B', { dependsOn: [{ on: 'C' }] })!)).toMatchObject({ dependsOn: ['B', 'C'] });
   });
 
+  test('what it is for, before the places of its code, where the block says nothing of it', () => {
+    expect(addToComponentSource('name: NIGHT # ours\nkind: job\ncode: jcl/NIGHT.jcl', { responsibility: 'Closes the day: all of it' })).toBe('name: NIGHT # ours\nkind: job\nresponsibility: "Closes the day: all of it"\ncode: jcl/NIGHT.jcl');
+    expect(addToComponentSource('name: NIGHT\nresponsibility:\ncode: a', { responsibility: 'Closes the day' })).toBe('name: NIGHT\nresponsibility: Closes the day\ncode: a');
+    expect(addToComponentSource('name: NIGHT\nresponsibility: Ours', { responsibility: 'Closes the day' })).toBeNull();
+    expect(addToComponentSource('name: NIGHT', { responsibility: null })).toBeNull();
+  });
+
   test('nothing to add, a kind that is said already, or a block that does not read: null', () => {
     expect(addToComponentSource('name: A\ndepends_on: [B]', { dependsOn: [{ on: 'b' }] })).toBeNull();
     expect(addToComponentSource('name: A\nkind: job', { part: 'service' })).toBeNull();

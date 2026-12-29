@@ -1,0 +1,15 @@
+id: who-agrees-c02bedf151
+title: "who-agrees: count 1, sum 1000.00, late something else"
+description: "The row \"too-late\" decides. count: one step above 0."
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:38da65ceb9644850c3fb91a5b5e73556714ffc6845010d97767e9f60cd1a9b23
+  test: sha256:56767dfe294d6eaa8d5cf284032bb69e8501e5849108e099af3fad4cdeb10088
+at: 2026-01-15T12:00:00Z
+input: { count: 1, sum: "1000.00", late: something else }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'ask'
+    - "${output.why} == 'These parts run out before a delivery can be here: something else.'"

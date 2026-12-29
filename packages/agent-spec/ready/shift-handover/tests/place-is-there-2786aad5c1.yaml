@@ -1,0 +1,11 @@
+id: place-is-there-2786aad5c1
+title: "place-is-there: page something else, where something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: place-is-there
+made_from:
+  entry: rule:place-is-there
+  digest: sha256:46b3851344b70be6a3ce47a24ce1e2854b9fe93f4530d161f228fed5d26cc5f6
+  test: sha256:28a4d8f85e66c48166ad0d9d34ad494887e8969a507de62b84c3085cdba55483
+at: 2025-12-31T12:00:00Z
+input: { page: something else, where: something else }
+expect: { state: failed }

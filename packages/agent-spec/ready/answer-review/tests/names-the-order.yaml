@@ -1,0 +1,11 @@
+id: names-the-order
+title: A draft that names the order does not go out by itself
+workflow: review
+input:
+  reviewId: w-7
+  stars: 5
+  order: "7007"
+  review: Everything great!
+answers:
+  - { step: ask-team, by: "role:service-team", value: { decision: own, answer: "Thank you! We hope to see you again." }, after: 1h }
+expect: { result: answered, output: ["${output.way} == 'at-once'"] }

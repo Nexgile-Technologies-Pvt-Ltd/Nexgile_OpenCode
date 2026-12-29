@@ -10,6 +10,7 @@
 import type { ConditionKind, SearchWay } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { dropThings, thingsOfDocuments } from './knowledge-facts.ts'
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
@@ -190,8 +191,13 @@ export async function deleteBase(tx: AreaTx, { id, shelf }: Pick<BaseRow, 'id' |
   await sql`delete from search_shelves where area_id = ${tx.area} and id = ${shelf}::uuid`
 }
 
-const letFilesGo = async (tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<number> =>
-  (await sqlOf(tx)`update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and state <> 'gone' and ${which} returning id`).length
+/** What was read on their pages goes at once. */
+const letFilesGo = async (tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<number> => {
+  const gone = all(await sqlOf(tx)<{ id: string }>`
+    update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and state <> 'gone' and ${which} returning id`)
+  if (gone.length > 0) await sqlOf(tx)`delete from read_pages where area_id = ${tx.area} and file_id = any(${words(tx, gone.map(({ id }) => id))})`
+  return gone.length
+}
 
 // --- Versions ---------------------------------------------------------------------------------------------------------------
 
@@ -525,17 +531,22 @@ export interface ItemRow {
   file: string
   /** With this one. More than one: a program has ended while it read this document. */
   tries: number
+  /** Its text is found, and its pages that are pictures are recognised now. */
+  pictures: boolean
 }
 type RawItem = Omit<ItemRow, 'readers' | 'fields' | 'about'> & { readers: string | null; fields: string | null; about: string | null }
 const toItem = ({ readers, fields, about, ...row }: RawItem): ItemRow => ({ ...row, about: about === null ? null : (JSON.parse(about) as SourceAbout), fields: fields === null ? null : (JSON.parse(fields) as WrittenFields), readers: readers === null ? null : (JSON.parse(readers) as string[]) })
 const itemColumns = (tx: AreaTx) => partOf(tx)`
-  i.id::text as id, i.base_id as base, i.change, i.name, i.title, i.address, i.changed_on as "changedOn", i.source, to_jsonb(i.readers)::text as readers, i.fields::text as fields, i.about::text as about, i.file_id as file, i.tries`
+  i.id::text as id, i.base_id as base, i.change, i.name, i.title, i.address, i.changed_on as "changedOn", i.source, to_jsonb(i.readers)::text as readers, i.fields::text as fields, i.about::text as about, i.file_id as file, i.tries, i.pictures`
 
-/** The next document that nobody has read, for `holder` until `until`: those of a small change first. What a program held when it ended comes again after that. */
-export async function takeItem(tx: AreaTx, holder: string, now: Date, until: Date): Promise<ItemRow | null> {
+/**
+ * The next document that nobody has read, for `holder` until `until`: those of a small change first. What a program held when it ended comes again after that.
+ * `pictures`: of those whose pages have to be recognised, which stand in a line of their own.
+ */
+export async function takeItem(tx: AreaTx, holder: string, now: Date, until: Date, { pictures = false } = {}): Promise<ItemRow | null> {
   const sql = sqlOf(tx)
   const next = one(await sql<{ id: string }>`
-    select id::text as id from knowledge_items where area_id = ${tx.area} and state = 'waiting' and (held_until is null or held_until <= ${now}) order by beside, added_at, id limit 1 for update skip locked`)
+    select id::text as id from knowledge_items where area_id = ${tx.area} and state = 'waiting' and pictures = ${pictures} and (held_until is null or held_until <= ${now}) order by beside, added_at, id limit 1 for update skip locked`)
   if (!next) return null
   const row = one(await sql<RawItem>`
     update knowledge_items i set held_by = ${holder}, held_until = ${until}, tries = tries + 1 where i.area_id = ${tx.area} and i.id = ${next.id}::uuid returning ${itemColumns(tx)}`)
@@ -551,6 +562,17 @@ export async function holdItem(tx: AreaTx, id: string, holder: string, until: Da
 export async function letGoItems(tx: AreaTx, holder: string, id: string | null = null, until: Date | null = null): Promise<void> {
   await sqlOf(tx)`
     update knowledge_items set held_by = null, held_until = ${until}, tries = greatest(0, tries - 1) where area_id = ${tx.area} and held_by = ${holder} and state = 'waiting' and (${id}::uuid is null or id = ${id}::uuid)`
+}
+
+/** It has pages that are pictures, so it waits in the other line. Coming here was no attempt. */
+export async function itemHasPictures(tx: AreaTx, id: string, holder: string): Promise<void> {
+  await sqlOf(tx)`
+    update knowledge_items set pictures = true, held_by = null, held_until = null, tries = greatest(0, tries - 1) where area_id = ${tx.area} and id = ${id}::uuid and held_by = ${holder} and state = 'waiting'`
+}
+
+/** Some of its pages are recognised and kept, so the attempts begin anew. False: another program has it now, or it was taken out. */
+export async function itemWentOn(tx: AreaTx, id: string, holder: string): Promise<boolean> {
+  return (await sqlOf(tx)`update knowledge_items set tries = 1 where area_id = ${tx.area} and id = ${id}::uuid and held_by = ${holder} and state = 'waiting' returning id`).length > 0
 }
 
 /** Its text stands on the shelf as this document. */
@@ -722,6 +744,11 @@ export async function forgetUnreadable(tx: AreaTx, base: string, name: string | 
 export type AboutBaseDocument = SaidOfDocument & {
   /** Of what keeps it up to date by itself. Left out: a person or a program has brought it. */
   page?: SourceAbout
+  /**
+   * What a program has recognised in its pictures (KBS-10). `pages`: how many, and `on` names them for a PDF. `certainty`: how sure it was, from 0 to 100.
+   * Left out: nothing.
+   */
+  recognised?: { pages: number; on: number[]; words: number; unsure: number; certainty: number }
 }
 interface SaidOfDocument extends JsonObject {
   /** Where a person finds the original. Null: nobody said it. */
@@ -793,7 +820,9 @@ export async function eraseDocument(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shel
   await sql`
     update knowledge_versions v set documents = v.documents - 1, parts = v.parts - d.parts, words = v.words - d.words
     from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.name = ${name} and v.area_id = d.area_id and v.base_id = ${base.id} and d.editions @> v.number`
+  const named = await thingsOfDocuments(tx, gone.map(({ id }) => id))
   await deleteDocuments(tx, gone.map(({ id }) => id))
+  if (named.length > 0) await dropThings(tx, base.id, named)
   await ownIndexesAreBehind(tx, base.shelf)
   const brought = all(await sql<{ file: string | null; state: string }>`delete from knowledge_items where area_id = ${tx.area} and base_id = ${base.id} and name = ${name} and what = 'put' returning file_id as file, state`)
   await forgetFiles(tx, base, [...gone, ...brought].map(({ file }) => ({ name, file })))

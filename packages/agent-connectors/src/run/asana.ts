@@ -12,6 +12,7 @@
 import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
+import { type ChoicesOf, eachOnce, MOST_CHOICES, nameOrNumber, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText } from './common.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, AskedAnswer, AskHow, FieldReader, FunctionParts } from './index.ts'
@@ -733,6 +734,15 @@ const newComments: AppFunction = async (parts) => {
   const comments: JsonObject[] = []
   for (const task of tasks) for (const story of await storiesOf(parts, task, 'comment_added')) if (isWanted(story.created_by)) comments.push({ task: gidOf(task)!, title: task.name ?? '', ...commentFrom(story, gidOf(task)!), link: task.permalink_url! })
   return { comments: inOrder(comments) }
+}
+
+const namedIn = (all: readonly JsonObject[]) => nameOrNumber(all.map((each) => ({ id: gidOf(each)!, name: nameIn(each) ?? '' })))
+/** What a company has set up. A section belongs to one project, and tags to all. */
+export const CHOICES: ChoicesOf = {
+  project: async (parts) => namedIn(await pagesOf(parts, { path: '/projects' }, { workspace: WORKSPACE, archived: false, opt_fields: 'name' }, { most: MOST_CHOICES })),
+  section: async (parts) => eachOnce((await sectionsOf(parts, await projectIn(parts, withinOne(parts, 'project')))).map((each) => ({ name: nameIn(each) ?? '' }))),
+  // the list of all tags needs a right that nothing else does. This one shows a hundred, those that were used last first
+  tag: async (parts) => namedIn(await suggested(parts, 'tag', '')),
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {

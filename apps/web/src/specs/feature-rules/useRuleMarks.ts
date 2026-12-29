@@ -5,8 +5,8 @@
  * each can be relied on (RUL-2), and what was decided about one that looks wrong (RUL-4), go to the editor's `ruleMarksPlugin`, the numbers to the line above the text
  * (`rule-list.ts`).
  *
- * Nothing is shown while they are not read, and none once the server refuses them (the kill switch `specs.rule_states`
- * off: 403 `feature_disabled`; the feature gone: 404). A failed or slow read keeps the marks shown; an answer older
+ * Nothing is shown while they are not read, while the kill switch `specs.rule_states` is off, and once the server refuses them (switched
+ * off meanwhile: 403 `feature_disabled`; the feature gone: 404). A failed or slow read keeps the marks shown; an answer older
  * than one that came back first is dropped.
  */
 import { useEffect, useRef } from 'react'
@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { FeatureRuleList } from '@nexgile/platform-client'
 import { shortName } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { refusesCounts } from '../tests/useCriterionTests'
@@ -74,6 +75,13 @@ export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty'>, 
   })
 }
 
+/** Null: there are none, and the marks that stood in the text go. */
+function showRules(editor: RuleMarksEditor, documentId: string, list: FeatureRuleList | null, t: Translate): void {
+  publishRules(documentId, list)
+  if (editor.isDestroyed || !ruleMarksKey.getState(editor.state)) return
+  editor.view.dispatch(setRuleMarks(editor.state.tr, list ? ruleMarksOf(list, t) : []))
+}
+
 export function startRuleMarks(editor: RuleMarksEditor, target: RuleMarksTarget, deps: RuleMarksDeps): () => void {
   const settleMs = deps.settleMs ?? RULES_SETTLE_MS
   const subscribe = deps.onEvent ?? onProjectEvent
@@ -84,10 +92,7 @@ export function startRuleMarks(editor: RuleMarksEditor, target: RuleMarksTarget,
   let timer: ReturnType<typeof setTimeout> | null = null
 
   const show = (list: FeatureRuleList | null) => {
-    if (stopped) return
-    publishRules(target.documentId, list)
-    if (editor.isDestroyed || !ruleMarksKey.getState(editor.state)) return
-    editor.view.dispatch(setRuleMarks(editor.state.tr, list ? ruleMarksOf(list, deps.t) : []))
+    if (!stopped) showRules(editor, target.documentId, list, deps.t)
   }
   const load = async () => {
     timer = null
@@ -124,12 +129,16 @@ export function startRuleMarks(editor: RuleMarksEditor, target: RuleMarksTarget,
 
 /** The marks of the open document, for a feature; else nothing. */
 export function useRuleMarks(editor: Editor | null, target: RuleMarksTarget & { kind: string }, api: Pick<SpecsClient, 'call'> = platform): void {
+  // no editor: nothing is shown here, and a guest may not ask what the organisation has switched off
+  const isOn = useFlag('specs.rule_states', editor ? target.orgId : null)
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
   const { orgId, projectId, documentId, kind } = target
   useEffect(() => {
     if (!editor || editor.isDestroyed || kind !== 'feature') return
-    return startRuleMarks(editor, { orgId, projectId, documentId }, { api, t: (key, values) => translate.current(key, values) })
-  }, [api, documentId, editor, kind, orgId, projectId])
+    const say: Translate = (key, values) => translate.current(key, values)
+    if (!isOn) return showRules(editor, documentId, null, say)
+    return startRuleMarks(editor, { orgId, projectId, documentId }, { api, t: say })
+  }, [api, documentId, editor, isOn, kind, orgId, projectId])
 }

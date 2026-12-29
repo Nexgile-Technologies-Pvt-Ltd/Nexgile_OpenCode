@@ -1,0 +1,256 @@
+id: add-up-4632e2d64b
+title: "add-up: lines [{\"what\":\"something else\",\"sum\":\"100.00…, total 100.00, own_share 100.00"
+description: "lines: 60 items. total: exactly 100.00."
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:b9f9f5be5eb104a7862f0e87a9218348ee77143a9c5f2dea5fa11817eb48006d
+  test: sha256:4131d43c3df6d72925ca8f2aa6460d87d963a6e6758d76a7fa2c5c52233d2811
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+  total: "100.00"
+  own_share: "100.00"
+expect:
+  state: done
+  output: ["${output.adds_up} == false", "${output.pays} == 0.00", "${output.dear} == ''"]

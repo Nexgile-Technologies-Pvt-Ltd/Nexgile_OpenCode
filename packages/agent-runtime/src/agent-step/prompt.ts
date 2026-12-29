@@ -5,11 +5,13 @@
  */
 
 import type { Json } from '../contracts/index.ts'
+import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
 import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
 import { markAsData } from './data-text.ts'
 import type { RuleStanding } from './own-tools.ts'
-import type { Draft } from './types.ts'
+import type { StepSkill } from './skills.ts'
+import type { Draft, StepPart } from './types.ts'
 
 /** An approved entry of the business map that the agent needs, as text for the model. */
 export interface KnowledgeEntry {
@@ -59,7 +61,8 @@ export interface PromptParts {
   serverPrompts?: readonly ServerPrompt[]
   knowledge: readonly KnowledgeEntry[]
   withheld: readonly WithheldEntry[]
-  skills: ReadonlyArray<{ name: string; description: string }>
+  /** Those whose text stands in the instructions have `isAlwaysRead`. The model opens the others when it needs them. */
+  skills: readonly StepSkill[]
   /** The name of the tool that reads the text of a skill. */
   skillTool: string
   /** The name of the tool that starts a program of a skill, or null when none has one. */
@@ -83,6 +86,7 @@ export interface PromptParts {
   /** What lies in the folder of its programs, marked as data. */
   folder?: string | null
   draft?: Draft
+  part?: StepPart
 }
 
 const DATA_RULE =
@@ -131,14 +135,15 @@ const ANSWER_RULE =
   'When your work is finished, answer with one JSON value that fits this JSON Schema, and with no other text:'
 
 export function buildInstructions(parts: PromptParts): string {
-  const sections = [parts.role.trim(), parts.instructions.trim(), ...(parts.serverPrompts ?? []).map((one) => serverPrompt(one, parts.isChat ?? false))]
+  const always = alwaysReadWords(parts.skills.filter(({ isAlwaysRead }) => isAlwaysRead), { read: parts.skillTool, programs: parts.programTool ?? null })
+  const sections = [always, parts.role.trim(), parts.instructions.trim(), ...(parts.serverPrompts ?? []).map((one) => serverPrompt(one, parts.isChat ?? false))]
   const objects = parts.knowledge.filter((entry) => entry.kind === 'object')
   const rules = parts.knowledge.filter((entry) => entry.kind === 'rule')
   if (objects.length > 0) sections.push(entries('Business objects', objects))
   if (rules.length > 0) sections.push(entries('Business rules that hold', rules))
   if (parts.withheld.length > 0) sections.push(withheldEntries(parts.withheld))
   if (parts.tables !== undefined) sections.push(parts.tables)
-  if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool, parts.programTool ?? null))
+  sections.push(knowHow(parts.skills.filter(({ isAlwaysRead }) => !isAlwaysRead), parts.skillTool, parts.programTool ?? null))
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
   if (parts.writing) sections.push(writingRules(parts.writing, parts.isChat ?? false))
@@ -148,6 +153,7 @@ export function buildInstructions(parts: PromptParts): string {
   }
   sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}`)
   if (parts.draft) sections.push(`# Several answers\n\n${DRAFT_RULE}`)
+  if (parts.part) sections.push(`# ${parts.part.title}\n\n${parts.part.rule}`)
   if (parts.isChat) sections.push(`# Your answer\n\n${CHAT_ANSWER}\n\n${SOURCE_RULE}`)
   else sections.push(`# Your answer\n\n${ANSWER_RULE}\n\n${JSON.stringify(parts.outputSchema, null, 2)}`)
   return sections.filter((section) => section !== '').join('\n\n')
@@ -159,6 +165,7 @@ export function buildFirstMessage(parts: PromptParts): string {
   for (const document of parts.documents) blocks.push(markAsData(document.source, document.text))
   if (parts.folder) blocks.push(parts.folder)
   if (parts.draft) blocks.push(draftWords(parts.draft))
+  if (parts.part) blocks.push(...parts.part.data.map(({ name, text }) => markAsData(name, text)), parts.part.last)
   return blocks.join('\n\n')
 }
 
@@ -197,10 +204,13 @@ function withheldEntries(list: readonly WithheldEntry[]): string {
   return `# Not in use\n\nYour instructions may speak of these. Do not guess what they say, and do not follow them:\n\n${lines.join('\n')}`
 }
 
-function knowHow(skills: PromptParts['skills'], tool: string, programs: string | null): string {
+function knowHow(skills: readonly StepSkill[], tool: string, programs: string | null): string {
   const lines = skills.map(({ name, description }) => `- ${name}: ${description}`)
-  const run = programs === null ? '' : `\n\nWhere a text tells you to run a program of its know-how, use the tool "${programs}", and never guess what the program would give.`
-  return `# Know-how\n\nThe tool "${tool}" gives you the whole text. Read it before you do what it is about:\n\n${lines.join('\n')}${run}`
+  const parts = [
+    ...(skills.length === 0 ? [] : [`The tool "${tool}" gives you the whole text. Read it before you do what it is about:\n\n${lines.join('\n')}`]),
+    ...(programs === null ? [] : [`Where a text tells you to run a program of its know-how, use the tool "${programs}", and never guess what the program would give.`]),
+  ]
+  return parts.length === 0 ? '' : ['# Know-how', ...parts].join('\n\n')
 }
 
 function memoryRules({ recall, remember, about, what }: NonNullable<PromptParts['remembers']>): string {

@@ -8,7 +8,8 @@
  * - Ask the agent (SAG-09): the documents of such a spec carry it in the prompt.
  * - The brief of a work item (SPC-10) lists the rules its spec changes, as they hold today and as they will be.
  * - RUL-2: how far each rule can be relied on: `read_spec_document` says it of every rule of a feature document
- *   (`ruleCertaintyNote`), and a rule that is named in one of the notes above says when it was only concluded.
+ *   (`ruleCertaintyNote`), and a rule that is named in one of the notes above says when it was only concluded. A rule that was
+ *   reworded since its code was read is one that has code: it comes with those lines and what it said then.
  *
  * Only specs with a change of a rule a person accepted are marked, so nothing changes for a project that links none.
  * The words are people's: callers hand them on as data. Every caller checks the kill switch `specs.rule_states`, and
@@ -20,7 +21,8 @@ import { SPECS_MCP_LIMITS, type RuleCertaintyNote, type RuleStatesNote } from '@
 import { escapeUntrustedData } from '@nexgile/spec-model/agent-jobs'
 import { isMarked, ruleCountsText, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
 import { isOpenChange, linksOfDocument, ruleRows, specProgress, syncFeatureRules, wordingsOf } from './feature-rules.ts'
-import { countsOf, rulesOfFeature, uncertainRules, type Uncertain } from './rule-certainty.ts'
+import { evidenceOf } from './open-points/behaviour-rows.ts'
+import { countsOf, rulesOfFeature, rulesOfNow, uncertainRules, type RuleCertaintyRow, type Uncertain } from './rule-certainty.ts'
 import { contextReader } from './work-items/context.ts'
 import { briefSectionIds, registerBriefSection, unregisterBriefSection } from './work-items/brief.ts'
 import { uuidArray } from './work-items/rules.ts'
@@ -137,18 +139,48 @@ export function ruleStatesText(note: RuleStatesNote): string {
   return [`_${head}_`, '', ...note.rules.map((r) => ruleLine(r, note.spec !== null)), ...more].join('\n')
 }
 
-/** RUL-2: how far the rules of a feature document can be relied on, or null while nobody said anything of them. */
-export async function ruleCertaintyNote(tx: OrgTx, documentId: string, at: Date): Promise<RuleCertaintyNote | null> {
+type EarlierCode = NonNullable<RuleCertaintyNote['rules'][number]['earlier']>
+
+/** The rules that were reworded since their code was read, each with that code. An agent that hears only that nothing is named for the new words takes them for rules without any. */
+async function readForEarlierWords(tx: OrgTx, rules: readonly RuleCertaintyRow[], showsCode: boolean): Promise<Map<string, EarlierCode>> {
+  const reworded = rules.filter((r) => r.pieces > 0 && r.earlier === r.pieces)
+  const shown = showsCode ? reworded.slice(0, SPECS_MCP_LIMITS.ruleEarlierCode) : []
+  const code = await evidenceOf(tx, [...(await rulesOfNow(tx, shown.map((r) => r.id))).values()])
+  return new Map(
+    reworded.map((r) => [
+      r.id,
+      {
+        words: r.readText === null ? null : flat(r.readText),
+        code: (code.get(r.id) ?? []).slice(0, SPECS_MCP_LIMITS.ruleEarlierPieces).map((c) => {
+          // where the lines stand now, when a push moved them
+          const { path, lineFrom: from, lineTo: to } = c.now ?? c
+          return { repository: c.repository, path, from, to }
+        }),
+      },
+    ]),
+  )
+}
+
+/** RUL-2: how far the rules of a feature document can be relied on, or null while nobody said anything of them. `showsCode`: whether lines of code are named (`specs.rule_evidence`); every reader here has a role on the project, as the list of sources wants it. */
+export async function ruleCertaintyNote(tx: OrgTx, documentId: string, at: Date, showsCode: boolean): Promise<RuleCertaintyNote | null> {
   if (!(await syncFeatureRules(tx, documentId, at))) return null
   const rows = await rulesOfFeature(tx, documentId)
   const counts = countsOf(rows)
   if (!isMarked(counts)) return null
   const others = rows.filter((r) => r.state !== 'read')
   const testsOnly = rows.filter((r) => r.state === 'read' && r.ref && r.onlyTests).map((r) => r.ref!)
+  const listed = others.slice(0, SPECS_MCP_LIMITS.ruleCertainties)
+  const earlier = await readForEarlierWords(tx, listed, showsCode)
   return {
     counts,
     ...(testsOnly.length > 0 ? { testsOnly: testsOnly.slice(0, SPECS_MCP_LIMITS.ruleCertainties) } : {}),
-    rules: others.slice(0, SPECS_MCP_LIMITS.ruleCertainties).map((r) => ({ ref: r.ref, ...(r.ref ? {} : { words: startOf(r.text) }), state: r.state, ...(r.reason ? { reason: r.reason } : {}) })),
+    rules: listed.map((r) => ({
+      ref: r.ref,
+      ...(r.ref ? {} : { words: startOf(r.text) }),
+      state: r.state,
+      ...(r.reason ? { reason: r.reason } : {}),
+      ...(earlier.has(r.id) ? { earlier: earlier.get(r.id)! } : {}),
+    })),
     total: others.length,
   }
 }
@@ -164,6 +196,8 @@ export function ruleCertaintyText(note: RuleCertaintyNote): string {
   const named = (r: RuleCertaintyNote['rules'][number]) => r.ref ?? `"${r.words}"`
   const of = (state: RuleCertainty) => note.rules.filter((r) => r.state === state)
   const listed = (state: RuleCertainty) => of(state).map(named).join(', ')
+  const reworded = note.rules.filter((r) => r.earlier)
+  const bare = of('without_evidence').filter((r) => !r.earlier)
   const more = note.total - note.rules.length
   return [
     `_How far these rules can be relied on, not part of the document: ${ruleCountsText(note.counts)}._`,
@@ -171,7 +205,17 @@ export function ruleCertaintyText(note: RuleCertaintyNote): string {
     ...(of('concluded').length > 0 ? ['Concluded by an agent, not read in the code: uncertain. Say so when you name one, and do not build on it before you read the code or a person confirms it:', ...of('concluded').map((r) => `- ${named(r)}: ${r.reason ?? 'no reason given'}`)] : []),
     ...(of('observed').length > 0 ? ['Observed: somebody saw it on a screen of a program whose source is lost. What the program does with values that nobody tried is not known. Say so when you name one, and do not fill the gaps:', ...of('observed').map((r) => `- ${named(r)}: ${r.reason ? flat(r.reason) : 'seen on a screen'}`)] : []),
     ...(of('confirmed').length > 0 ? [`Confirmed by a person: ${listed('confirmed')}.`] : []),
-    ...(of('without_evidence').length > 0 ? [`Without evidence, so nobody has said where it comes from: ${listed('without_evidence')}.`] : []),
+    ...(bare.length > 0 ? [`Without evidence, so nobody has said where it comes from: ${bare.map(named).join(', ')}.`] : []),
+    ...(reworded.length > 0
+      ? [
+          'Reworded since their code was read. These rules have code, and nobody has said yet whether it says the new words too: read the lines before you say that it does, or that it does not, and never call them rules without code:',
+          ...reworded.map((r) => {
+            const { words, code } = r.earlier!
+            const at = code.map((c) => `${c.repository}: ${c.path}:${c.from}${c.to === c.from ? '' : `-${c.to}`}`).join(', ')
+            return `- ${named(r)}${at ? `: ${at}` : ''}${words === null ? '' : `${at ? ', read' : ': read'} when the rule said "${words}"`}`
+          }),
+        ]
+      : []),
     ...(more > 0 ? [`… and ${more} more that ${more === 1 ? 'is' : 'are'} not read.`] : []),
     ...(note.testsOnly ? [`Read in a test alone, no line of the code it checks is named: ${note.testsOnly.join(', ')}. Read the code before you build on one.`] : []),
     ...(note.counts.read > 0 ? [more > 0 ? 'The others were read in the code, or are among those left out here.' : 'The others were read in the code.'] : []),

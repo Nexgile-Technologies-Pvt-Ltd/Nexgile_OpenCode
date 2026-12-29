@@ -1,0 +1,13 @@
+id: may-we-answer-bc9b4d4da0
+title: "may-we-answer: about contract, known false, quote something else, contract something else"
+description: The row "not-known" decides.
+rule: may-we-answer
+made_from:
+  entry: rule:may-we-answer
+  digest: sha256:ae9d52529ca2330e8f084561f987c41ecac22ff323fd54f08e6e6b4a17564076
+  test: sha256:3115d186faf5441ce8cd1040fe1e15ae5a1f3847591e05be59e7b11701689435
+at: 2026-01-15T12:00:00Z
+input: { about: contract, known: false, quote: something else, contract: something else }
+expect:
+  state: done
+  output: ["${output.may} == false", "${output.why} == 'The contract does not say it.'"]

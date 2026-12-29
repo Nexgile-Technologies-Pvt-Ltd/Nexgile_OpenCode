@@ -1,0 +1,19 @@
+id: what-now-4782404f95
+title: "what-now: bad_news true, lost [\"something else\"], changed [\"something else\"], added [\"something else\"], on the first day"
+description: The row "bad-news" decides. This is the first day on which the rule holds.
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:447380c1bf2adb1765bb1800ea8756e57184704680db0b45a86114b5d1fe2851
+  test: sha256:7c6833ae5cd57b4330f19e46f600663bb5c355aa1a41a337af0b5cbd8fbc5d0c
+at: 2026-01-01T12:00:00Z
+input:
+  bad_news: true
+  lost: [something else]
+  changed: [something else]
+  added: [something else]
+expect:
+  state: done
+  output:
+    - ${output.way} == 'talk'
+    - ${output.hint} == 'The letter may have bad news. Please talk with the patient first.'

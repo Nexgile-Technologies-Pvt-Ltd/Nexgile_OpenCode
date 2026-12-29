@@ -1,0 +1,12 @@
+id: nobody-decides
+title: Nobody has time to look at the name
+workflow: new-account
+input:
+  caseId: a-208
+  kind: company
+  today: 2026-11-03
+  letter: We trade with coffee machines and need an account in euros for our new branch.
+  papers: "Extract from the register: Corvanta Holding, number 8801, owned by A. Lind with 60 % and B. Moor with 40 %. --- Passport of A. Lind, valid until 01.03.2029. --- Bill for the office, Dock 3. --- Tax number 62 300 198 077."
+answers:
+  - { step: ask-compliance, answer: none }
+expect: { result: open }

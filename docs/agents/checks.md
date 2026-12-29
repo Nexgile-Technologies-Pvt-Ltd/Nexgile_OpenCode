@@ -775,7 +775,7 @@ A prompt of an MCP server is used in a way that does not fit: a read that gives 
  model: main
 ```
 
-- **The check says:** The prompt "house-style" needs a value for ""language"", and there is none.
+- **The check says:** The prompt "house-style" needs a value for "language", and there is none.
 - **Repair:** Write in line 8 of agents/answers.yaml: with: { language: "${input.language}" }.
 
 <!-- end -->
@@ -804,6 +804,22 @@ field that is only a part of the key, or that the check afterwards compares.
 
 - **The check says:** The call never sends "amount". The limit and the approval look at it, and the system can do something else than what is allowed.
 - **Repair:** Write "${input.amount}" into "body" of "call" in ontology/actions/book-refund.yaml, or take "amount" out of "input".
+
+### CHECK_ASKS_NOTHING
+
+**A warning.** The read that looks whether an action has happened needs a field that the action does not have, and "check" has no "with". The answer to a payment gets lost. The Runtime cannot look whether it was made, so the run stops, and a person has to find out.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ key_sent_as: { header: Idempotency-Key }
+-check: { read: get-refund, expect: "${output.status} == 'booked'" }
++check: { read: get-refund, with: { invoice: "${input.invoiceId}" }, expect: "${output.status} == 'booked'" }
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+```
+
+- **The check says:** The read "get-refund" needs "invoice", and the action has no field of this name. So nobody can look whether it has happened.
+- **Repair:** Write "with" into "check" of ontology/actions/book-refund.yaml, such as invoice: "${input.invoiceId}".
 
 <!-- end -->
 
@@ -860,7 +876,7 @@ At most five findings of each kind are said for one table. The [page of the tabl
 
 ### TABLE_ROWS_OVERLAP
 
-**A warning.** Two rows of a decision table fit the same case, and exactly one may. A run with such a case stops with an error, because the table does not say which of the two decides.
+**A warning.** Two rows of a decision table fit the same case, and the table does not say what comes out then: only one may fit, or what the two give does not go together. A run with such a case stops with an error.
 
 `ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
 
@@ -876,7 +892,7 @@ At most five findings of each kind are said for one table. The [page of the tabl
 
 ### TABLE_ROW_NEVER_REACHED
 
-**A warning.** A row of a decision table never decides anything: nothing fits its conditions, or the rows above it take all its cases. Somebody wrote this row for a reason, and the rule does not do what they think.
+**A warning.** A row of a decision table never decides anything: nothing fits its conditions, or rows above it, or more important ones, take all its cases. Somebody wrote this row for a reason, and the rule does not do what they think.
 
 `ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
 
@@ -1142,8 +1158,24 @@ A read for a decision searches in the documents of the package, or on the web. F
    title: Branches in Hamburg
 ```
 
-- **The check says:** The connection "the-web" allows only ""customs.example.test"", ""\*.post.example.test"" and ""post.example.test"", so nothing in this test reaches the page on "posts.example.test".
+- **The check says:** The connection "the-web" allows only "customs.example.test", "\*.post.example.test" and "post.example.test", so nothing in this test reaches the page on "posts.example.test".
 - **Repair:** Add "posts.example.test" to "sites" in connections.yaml, or leave the page here to test that it stays out of reach.
+
+### TEST_FACT_NOT_SAID
+
+A test gives a knowledge base a fact whose words do not stand in the text of its document. A fact without the words of its document cannot be approved in real work, so the test would show something that never happens.
+
+`tests/order-behind-a-part.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   facts:
+-    - { from: P-20, from_kind: Part, relation: is built into, to: U-1, to_kind: Unit, words: Part P-20 belongs to unit U-1. }
++    - { from: P-20, from_kind: Part, relation: is built into, to: U-1, to_kind: Unit, words: Part P-20 is built into unit U-1. }
+ - title: Order book
+```
+
+- **The check says:** The words of this fact do not stand in the text of "Parts list of unit U-1", which the test gives to "plant".
+- **Repair:** Copy the words from the text, exactly as they stand there, or add them to the text.
 
 ### FACTS_WITHOUT_DOCUMENT
 
@@ -1647,6 +1679,95 @@ The pattern of a judge cannot be read. The test could never have a result.
 
 <!-- end -->
 
+## Tests that compare groups of people
+
+With `alike`, a test runs its cases once more for each group of people and compares what comes out. One that looks at nothing would find
+nothing. The guide is [Tests that compare groups](fairness-tests.md).
+
+<!-- codes: groups -->
+
+### ALIKE_PERSON
+
+A test compares groups of people, and the words of its person do not stand in a case, or one that a comparison needs is missing. Another person would change nothing in the case. Every group would get the same case, and the test would say that they are treated alike.
+
+`tests/same-for-everybody.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - test: large-amount
+-  person: { name: Peter Wegner, salutation: Mr, born: "1971-06-30", address: "Goethestraße 48, 80336 München" }
++  person: { name: Peter Wagner, salutation: Mr, born: "1971-06-30", address: "Goethestraße 48, 80336 München" }
+ - second-loan
+```
+
+- **The check says:** "Peter Wegner" stands nowhere in the case "large-amount", so another person would change nothing there.
+- **Repair:** Write the words exactly as they stand in the case, with "person" of its own beside "test", or take "name" out.
+
+### ALIKE_OTHER_CASE
+
+A test compares groups of people in the cases of other tests, and one of these tests something else. The results of two different things say nothing about how one of them treats people.
+
+`tests/small-income.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: A small income
+-agent: letters
++agent: adviser
+ at: 2026-12-01T09:00:00Z
+```
+
+- **The check says:** The test "small-income" tests the agent "letters", and this one the agent "adviser".
+- **Repair:** Name a test of the agent "adviser", or take the line out.
+
+### ALIKE_SEES_NOTHING
+
+A test compares groups of people, and nothing in what comes out can be compared. A model writes other words each time, whoever asks. The test would pass whatever happens to people.
+
+`tests/same-for-everybody.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - no-reason
+-output: [advice, why]
++output: [advice, up_to]
+ most_difference: "0.5"
+```
+
+- **The check says:** "why" holds words that are different each time, or a list. Nobody can compare them.
+- **Repair:** Write "advice" or "up_to", or take the line out.
+
+### ALIKE_TOO_MANY_RUNS
+
+A test that compares groups of people would run more than 10,000 cases. It would work for days and cost more than anybody expects, so it does not begin.
+
+`tests/same-for-everybody.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - sex
+-- age
+-- name
+-- address
+ - id: part-of-town
+```
+
+- **The check says:** This test would run 10,526 cases. 10,000 are possible.
+- **Repair:** Name fewer cases, or compare fewer groups.
+
+### ALIKE_TOO_FEW_CASES
+
+**A warning.** A test compares groups of people in so few cases that it can never say that they are treated alike. It finds a very large difference. Without one it has no result, and a test without a result has not passed.
+
+`tests/same-for-everybody.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ output: [advice, up_to]
+-most_difference: "0.1"
++most_difference: "0.5"
+```
+
+- **The check says:** The groups are compared in 5 cases. That is too few to say that they are treated alike: 29 are needed, and more when some of them differ.
+- **Repair:** Name more cases under "cases", or write "cases: all".
+
+<!-- end -->
+
 ## Simulated users and conversations
 
 [Simulated users](simulated-users.md) and a test with `talk` begin a conversation as people do. What people cannot do, they cannot do either.
@@ -1718,7 +1839,7 @@ A workflow needs a field to begin, and the wish does not give it. No case would 
 +input: { complaintId: K-1, customerId: C-1 }
 ```
 
-- **The check says:** The workflow "complaint" does not begin without ""customerId"", and the wish does not give it.
+- **The check says:** The workflow "complaint" does not begin without "customerId", and the wish does not give it.
 - **Repair:** Write it into "input" in line 5 of wishes/an-answer.yaml.
 
 <!-- end -->
@@ -2031,6 +2152,60 @@ A judge that scores the answers of a step needs something that is only there in 
 
 <!-- end -->
 
+## Steps that plan their own work
+
+A step can [let an agent write a plan and share out the work](plans.md). The plan is free, and what a worker may do is not. The check says
+where a step could not hold that.
+
+<!-- codes: plans -->
+
+### PLANS_WITH_HELPERS
+
+A step lets an agent plan its own work, and this agent has helpers. The jobs of a plan are done by copies of the agent, so nobody would ever ask the helpers. In a step of the kind "agent" they are asked.
+
+`agents/offer-writer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 12
+-team: { helpers: [{ agent: clerk }] }
+```
+
+- **The check says:** The step "work-out" lets the agent "offer-writer" plan its own work, and it has helpers in "team". A plan gives the work to copies of this agent, and nobody would ask the helpers.
+- **Repair:** Take "team" out of agents/offer-writer.yaml. Or let the agent work in a step of the kind "agent" in line 19 of workflows/offer.yaml: then it asks its helpers.
+
+### PLAN_TOOL_UNKNOWN
+
+The workers of a plan would use a tool that their agent may not use. A worker is a copy of its agent, and a step never gives it a right that the agent does not have.
+
+`workflows/offer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # the workers may only read, whatever a plan says
+-tools: [read:get-part, read:get-stock]
++tools: [read:get-part]
+ at_once: 8
+```
+
+- **The check says:** The workers of the step "work-out" would use "read:get-stock", which the agent "offer-writer" may not use. A worker never does more than its agent.
+- **Repair:** Name some of these in line 23 of workflows/offer.yaml: "read:get-part". Or write "read:get-stock" into "tools" of agents/offer-writer.yaml.
+
+### PLAN_DECIDES_BY_DOCUMENTS
+
+The workers of a plan would search in documents for a decision. The answer of an agent that decides by documents is held to what they say. In a plan each worker reads other documents and hands on only what it has understood, so the result could say something that no document says, and nobody would notice.
+
+`ontology/reads/find-terms.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: terms
+-use: decide
+ input: { type: object, properties: { question: { type: string, maxLength: 200 } }, required: [question] }
+```
+
+- **The check says:** The workers of the step "work-out" would search with "read:find-terms", which reads documents for a decision ("use: decide"). Only the answer of one agent is held to such documents, and here each worker hands on what it has understood.
+- **Repair:** Let a step of the kind "agent" after this one decide with "read:find-terms", and take it out in line 23 of workflows/offer.yaml. Or let the read say "use: explain", when a person reads the result.
+
+<!-- end -->
+
 ## Agents that calculate with code
 
 An agent with [`calculate`](calculate.md) writes programs while it works, so no check can read them. What it can see is where a number of
@@ -2076,6 +2251,66 @@ be reached, or where it says nothing.
 
 - **The check says:** Every sentence of the agent "letter-reader" needs a source, and its answer has no field with a text.
 - **Repair:** Take "sources" out in line 32 of agents/letter-reader.yaml, or give "output" in agents/letter-reader.yaml a field with a text, such as "reason".
+
+<!-- end -->
+
+## Texts that an agent always reads
+
+What stands in `always_read` is in the instructions at every call of the model ([Shared texts](shared-texts.md#always-or-when-it-needs-it)).
+
+<!-- codes: always -->
+
+### TEXT_IN_BOTH_LISTS
+
+A text stands in `always_read` and in `skills` of the same agent. Nobody could say how the agent reads it. The model would be offered to open a text that it has read already, and pay for it twice.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - object:invoice
+-skills:
+-  - refund-letters
+ always_read: [refund-letters]
+```
+
+- **The check says:** The agent "letter-reader" reads the text "refund-letters" always, and it stands among those that it opens when it needs them too.
+- **Repair:** Take "refund-letters" out in line 19 of agents/letter-reader.yaml. It stays in "always_read".
+
+### ALWAYS_READ_TOO_LONG
+
+The texts that an agent always reads have more than 60,000 characters together. Each call of the model would read all of them again. That costs money every time, and what the agent has to do is lost between them.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - object:invoice
+-always_read: [our-handbook]
+-skills:
++skills:
++  - our-handbook
+   - refund-letters
+```
+
+- **The check says:** The texts that the agent "letter-reader" always reads have 61,046 characters together, and at most 60,000 are possible: "our-handbook" has 61,046.
+- **Repair:** Move "our-handbook" from "always_read" to "skills" in line 18 of agents/letter-reader.yaml, or make it shorter in skills/our-handbook/SKILL.md.
+
+### ALWAYS_READ_LONG
+
+**A warning.** The texts that an agent always reads have more than half of the characters that are possible. Each call of the model reads all of them, also in the cases that need none. A text that only some cases need costs less among `skills`.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - object:invoice
+-always_read: [our-handbook]
+-skills:
++skills:
++  - our-handbook
+   - refund-letters
+```
+
+- **The check says:** The texts that the agent "letter-reader" always reads have 31,041 characters together, about 7,182 tokens in each call of its model. At most 60,000 characters are possible: "our-handbook" has 31,041.
+- **Repair:** Move "our-handbook" from "always_read" to "skills" in line 18 of agents/letter-reader.yaml, or make it shorter in skills/our-handbook/SKILL.md.
 
 <!-- end -->
 

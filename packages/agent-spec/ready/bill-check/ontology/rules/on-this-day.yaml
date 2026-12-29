@@ -1,0 +1,30 @@
+id: on-this-day
+title: How often is it on the bill on this day?
+input:
+  type: object
+  properties:
+    lines:
+      type: array
+      maxItems: 100
+      items:
+        type: object
+        properties:
+          code: { type: string }
+          day: { type: string, format: date }
+          times: { type: integer }
+          sum: { type: string, format: decimal, currency: EUR }
+        required: [code, day, times, sum]
+    code: { type: string }
+    day: { type: string, format: date }
+  required: [lines, code, day]
+output:
+  type: object
+  properties:
+    times: { type: integer }
+  required: [times]
+expressions:
+  times: "sum(where(where(${input.lines}, \"code\", \"==\", ${input.code}), \"day\", \"==\", ${input.day}), \"times\")"
+state: approved
+source: { kind: document, ref: documents/fee-list.md, place: How we check a bill, quote: The same code on the same day in two lines counts together. }
+owner: role:billing-lead
+valid: { from: 2026-01-01, until: null }

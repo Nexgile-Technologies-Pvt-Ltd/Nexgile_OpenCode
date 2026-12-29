@@ -1,0 +1,23 @@
+id: whose
+title: Whose invoice is it, and how old?
+input:
+  type: object
+  properties:
+    customer: { type: string }
+    paid_by: { type: string }
+    delivered: { type: string, format: date }
+    arrived: { type: string, format: date }
+  required: [customer, paid_by, delivered, arrived]
+output:
+  type: object
+  properties:
+    same: { type: boolean }
+    days: { type: integer }
+  required: [same, days]
+expressions:
+  same: ${input.customer} == ${input.paid_by}
+  days: days_between(${input.delivered}, ${input.arrived})
+state: approved
+source: { kind: document, ref: documents/how-we-take-back.md, place: How long }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

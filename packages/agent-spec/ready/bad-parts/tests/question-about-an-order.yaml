@@ -1,0 +1,8 @@
+id: question-about-an-order
+title: A question about a delivery is no complaint
+workflow: bad-parts
+input:
+  complaintId: Q-1405
+  delivery: ""
+  email: When does our next delivery of C-55 arrive? We need it before the 20th.
+expect: { result: no-complaint }

@@ -1,0 +1,12 @@
+id: until-when-9efed173be
+title: "until-when: arrived 2026-01-15, months 10"
+rule: until-when
+made_from:
+  entry: rule:until-when
+  digest: sha256:3406d5fe6f8282f191b710c049a9e61048808ab1a0394c2ac4d678e53e9c0f39
+  test: sha256:cdb0199a152de0c332bc6b44ac2194e43807bf9c1b088a1ba173c96ca7e1d705
+at: 2026-01-15T12:00:00Z
+input: { arrived: 2026-01-15, months: 10 }
+expect:
+  state: done
+  output: ["${output.until} == '15 November 2026'", "${output.day} == 2026-11-15"]

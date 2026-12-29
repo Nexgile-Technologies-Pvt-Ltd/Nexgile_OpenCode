@@ -6,6 +6,7 @@
 import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
 import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../../shell/errors'
 import { agentProblem, DAY_COST_RAISABLE, raisable, type AgentProblem } from '../model'
+import { limitWords, refusalWords } from '../../refusal-words'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
 const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required', 'questions_closed', 'chat_empty', 'summary_closed'] as const
@@ -116,6 +117,8 @@ export function applyProblem(error: unknown): AgentProblem {
   const code = codeOf(error)
   const status = statusOf(error)
   if (code && (CHAT_CODES as readonly string[]).includes(code)) return chatProblem(error)
+  const limit = limitWords(error)
+  if (limit) return limit
   if (code && (APPLY_REGISTRY_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof APPLY_REGISTRY_CODES)[number]].i18nKey }
   // WI-2: what changed under a plan since it was proposed (nothing of it was applied)
   const item = detailString(error, 'item')
@@ -129,9 +132,13 @@ export function applyProblem(error: unknown): AgentProblem {
     if (reason === 'connected') return { key: 'specs.agent.chat.errors.moveConnected' }
     // PGE-7: somebody made the summary of the same meanwhile
     if (reason === 'summary_exists') return { key: 'specs.agent.chat.errors.summaryExists' }
+    // the page of a change that was proposed is deleted since
+    if (reason === 'spec_gone') return { key: 'specs.agent.chat.errors.applyGone' }
     if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
     if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }
   }
+  const refusal = refusalWords(error)
+  if (refusal) return refusal
   // GRN-5.2: a feature's (DOC-2.1) or a knowledge folder's (KB-2) move that the tree no longer allows: not "try again"
   if (code === 'tree_invalid') return { key: 'specs.agent.chat.errors.treeInvalid' }
   // the change's own switch (agent drafting for suggestions, knowledge files for a note), not the chat's

@@ -302,6 +302,10 @@ describe('the Recommended section', () => {
     const labelled = [...html.matchAll(/<li [^>]*aria-labelledby="([^"]+)"[^>]*data-recommended="/g)].map((m) => m[1]!)
     expect(labelled).toHaveLength(2)
     for (const id of labelled) expect(html).toContain(`<h3 id="${id}"`)
+    // and so is its Add: "Add Review design changes", not two times "Add"
+    const adds = [...html.matchAll(/<button[^>]*data-recommended-add=""[^>]*>/g)].map(([button]) => /aria-labelledby="([^"]+)"/.exec(button)![1]!.split(' '))
+    expect(adds.map(([, name]) => name)).toEqual(labelled)
+    for (const [own] of adds) expect(html).toContain(`id="${own}"`)
   })
 
   test('SYNC-5: an entry that checks against a knowledge file: a labelled picker of the files, nothing chosen for the person, the organisation\'s marked, with its hint; Add', () => {

@@ -1,0 +1,11 @@
+id: for-whom-38a6666cf3
+title: "for-whom: about contract, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: for-whom
+made_from:
+  entry: rule:for-whom
+  digest: sha256:e043205ca48fac43e3000d25392269081a2894845415f9ed7614b53d4f8c3c31
+  test: sha256:f7b0dddf39fe1e25e91b2f702f4f9c5355e330e1a704e56b15ac48e2f19b887e
+at: 2025-12-31T12:00:00Z
+input: { about: contract }
+expect: { state: failed }

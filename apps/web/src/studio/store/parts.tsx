@@ -3,13 +3,14 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, CircleSlash, Hourglass, Undo2, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
+import type { Industry } from '@nexgile/agent-spec/app-store'
 import type { StudioStoreArea, StudioStoreSummary } from '@nexgile/platform-client'
 import { iconOf, KIND_ICONS } from '@nexgile/agent-picture/page'
 import { formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import type { OnShelf } from './shelf'
-import { AREAS, storeProblem } from './store-words'
+import { AREAS, INDUSTRY_WORDS, storeProblem } from './store-words'
 
 const MARK = 'inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-sunken px-2.5 py-0.5 text-label-sm font-medium'
 
@@ -17,6 +18,12 @@ export function AreaMark({ area }: { area: StudioStoreArea }) {
   const { t } = useTranslation()
   const { label, icon: Icon } = AREAS[area]
   return <span className={MARK} data-store-area={area}><Icon aria-hidden="true" className="size-4 shrink-0 text-accent" />{t(label)}</span>
+}
+
+export function IndustryMark({ industry }: { industry: Industry }) {
+  const { t } = useTranslation()
+  const { label, icon: Icon } = INDUSTRY_WORDS[industry]
+  return <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent-tint px-2.5 py-0.5 text-label-sm font-medium text-accent" data-store-industry={industry}><Icon aria-hidden="true" className="size-4 shrink-0" />{t(label)}</span>
 }
 
 const STATES: Readonly<Record<'waiting' | 'refused' | 'withdrawn', { label: string; icon: LucideIcon; look: string }>> = {
@@ -28,7 +35,7 @@ const STATES: Readonly<Record<'waiting' | 'refused' | 'withdrawn', { label: stri
 /** Nothing for what is approved and in the store: that is what everybody expects. */
 export function StateMark({ of: { from } }: { of: OnShelf }) {
   const { t } = useTranslation()
-  if ('ready' in from) return null
+  if (!('entry' in from)) return null
   const state = from.entry.withdrawn ? 'withdrawn' : from.version.state
   if (state === 'approved') return null
   const { label, icon: Icon, look } = STATES[state]
@@ -63,10 +70,10 @@ export function SmallFlow({ flow, most }: { flow: NonNullable<StudioStoreSummary
 }
 
 /** Why something did not work: a sentence of the store in the page, and a lost connection as everywhere else. */
-export function Refused({ error, children }: { error: unknown; children?: ReactNode }) {
+export function Refused({ error, children, problemOf = storeProblem }: { error: unknown; children?: ReactNode; problemOf?: typeof storeProblem }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = storeProblem(t, error)
+  const problem = problemOf(t, error)
   if (problem.isRefusal) return <Notice><p data-store-refused={problem.key}>{t(problem.key, problem.values)}</p>{children}</Notice>
   return problem.silent ? null : <RequestError problem={problem} />
 }

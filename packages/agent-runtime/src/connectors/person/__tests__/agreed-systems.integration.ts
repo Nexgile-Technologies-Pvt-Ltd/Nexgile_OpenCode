@@ -2,7 +2,8 @@
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { CLICKUP_WORKSPACE, DEV_ASANA, DEV_CONFLUENCE, DEV_GITHUB, DEV_JIRA, DEV_LINEAR, DEV_NOTION, DEV_TODOIST, DEV_TRELLO, type FakeApps, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
+import { CLICKUP_WORKSPACE, DEV_ASANA, DEV_CONFLUENCE, DEV_GITHUB, DEV_JIRA, DEV_LINEAR, DEV_NOTION, DEV_SLACK_APP, DEV_TODOIST, DEV_TRELLO, type FakeApps, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
+import { DEV_CALENDLY } from '../../../../../../infra/dev/fake-apps/calendly.ts'
 import { DEV_CLICKUP } from '../../../../../../infra/dev/fake-apps/clickup.ts'
 import type { JsonObject } from '../../../contracts/index.ts'
 import type { Fetch } from '../../../http/index.ts'
@@ -18,6 +19,7 @@ interface System { service: Service; client: { clientId: string; clientSecret: s
 const SYSTEMS: Readonly<Record<string, System>> = {
   asana: { service: 'asana', client: DEV_ASANA, fields: { workspace: DEV_ASANA.workspace } }, clickup: { service: 'clickup', client: DEV_CLICKUP, fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { service: 'confluence', client: DEV_CONFLUENCE, fields: { site: DEV_CONFLUENCE.site, cloud: DEV_CONFLUENCE.cloud } }, github: { service: 'github', client: DEV_GITHUB }, jira: { service: 'jira', client: DEV_JIRA, fields: { site: DEV_JIRA.site, cloud: DEV_JIRA.cloud } },
+  calendly: { service: 'calendly', client: DEV_CALENDLY }, slack: { service: 'slack', client: DEV_SLACK_APP },
   linear: { service: 'linear', client: DEV_LINEAR }, notion: { service: 'notion', client: DEV_NOTION }, todoist: { service: 'todoist', client: DEV_TODOIST }, trello: { service: 'trello', client: DEV_TRELLO },
 }
 const OTHERS = ['dynamics', 'google-workspace', 'hubspot', 'microsoft-365', 'salesforce', 'zendesk']

@@ -1,0 +1,64 @@
+id: wanted-ones-32f5dc6465
+title: "wanted-ones: wanted [\"something else\",\"something else\",\"som…"
+description: "wanted: 50 items."
+rule: wanted-ones
+made_from:
+  entry: rule:wanted-ones
+  digest: sha256:e25dddd2872a58f48ce77ebc3176e4617b9fa6262b4ece92654f35082414ef81
+  test: sha256:8014b0f43138845792f377bd73e1545249affb4c62450fd37bfe8be8dd239b12
+at: 2026-01-15T12:00:00Z
+input:
+  wanted:
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+    - something else
+expect:
+  state: done
+  output: ["${output.count} == 50"]

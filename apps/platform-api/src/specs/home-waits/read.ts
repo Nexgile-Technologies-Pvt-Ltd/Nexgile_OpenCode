@@ -239,7 +239,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     }))
   },
 
-  /** The person's own, of a spec that is not deleted. Urgent: its priority, or its last day is over. */
+  /** The person's own, of a spec that is not deleted. Urgent: its priority, or its last day is over. Who may not change it (any more) reads why. */
   async blocked_item(q) {
     const { tx, project, reader } = q
     const rows = await tx.named('specs.home.waits.blocked_items')<Counted & { id: string; key: string; title: string; reason: string | null; by: string | null; byAgent: boolean; hasBy: boolean; since: Date; dueOn: string | null; isUrgent: boolean }>`
@@ -253,7 +253,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     return found(rows, (r) => ({
       id: `blocked_item:${r.id}`,
       kind: 'blocked_item',
-      ...weighed('blocked_item', { isUrgent: r.isUrgent }),
+      ...weighed('blocked_item', { isUrgent: r.isUrgent, isOnlyToRead: !reader.allowed.has('workItem.write') }),
       title: r.title,
       person: r.hasBy ? person(r.by) : null,
       byAgent: r.byAgent,

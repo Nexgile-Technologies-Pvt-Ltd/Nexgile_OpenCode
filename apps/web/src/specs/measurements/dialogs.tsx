@@ -18,6 +18,8 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
+import { spreadsheetSeparator } from '../spreadsheet'
+import { FileGone, TABLE_ACCEPT, tableBody } from '../table-file'
 import { calledIn, canHaveTarget, EMPTY_ROW, marginIn, marginOf, marginRange, measurementsProblem, periodWords, previewOf, specsWithRequirements, targetProblems, targetsThere, valueWords, type MeasurementsProblem, type TargetRow, type TargetThere, type Words } from './model'
 import { ChangeBadge, NoMonthEnd, SeriesFacts } from './parts'
 
@@ -32,8 +34,6 @@ interface DialogProps {
   /** What the page shows is no longer what is there: it reads again, and the dialog stays with what was typed. */
   onStale(): void
 }
-
-class FileGone extends Error {}
 
 /** One request at a time; its problem stays until the next. */
 function useSend(onStale: () => void) {
@@ -100,23 +100,17 @@ export function ImportDialog({ client, params, onClose, onStale, onImported }: D
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send, clear } = useSend(onStale)
-  const [decimal, setDecimal] = useState<'point' | 'comma'>('point')
+  const [decimal, setDecimal] = useState<'point' | 'comma'>(() => (spreadsheetSeparator() === 'semicolon' ? 'comma' : 'point'))
   const [file, setFile] = useState<File | null>(null)
   const [touched, setTouched] = useState(false)
   const [seen, setSeen] = useState<ImportedMeasurements | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const fault = !file ? t('specs.measurements.import.fileMissing') : file.size > L.bytes ? t('specs.measurements.import.fileTooLarge', { max: formatBytes(L.bytes) }) : null
+  const fault = !file ? t('specs.measurements.import.fileMissing') : file.size === 0 ? t('specs.tableFile.empty') : file.size > L.bytes ? t('specs.measurements.import.fileTooLarge', { max: formatBytes(L.bytes) }) : null
 
   const read = (check: boolean) =>
     send(
       async () => {
-        const bytes = new Uint8Array(
-          await file!.arrayBuffer().catch(() => {
-            // the file went away or was changed since it was chosen
-            throw new FileGone()
-          }),
-        )
-        const answer = await client.call('specs.measurements.import', { params, query: { decimal, check: check ? 'true' : 'false' } }, { rawBody: { contentType: 'text/csv', bytes } })
+        const answer = await client.call('specs.measurements.import', { params, query: { decimal, check: check ? 'true' : 'false' } }, { rawBody: await tableBody(file!) })
         if (check) setSeen(answer)
         else onImported(answer)
       },
@@ -125,7 +119,7 @@ export function ImportDialog({ client, params, onClose, onStale, onImported }: D
         setSeen(null)
         if (!(error instanceof FileGone)) return null
         setFile(null)
-        return { key: 'specs.measurements.import.fileGone' }
+        return { key: 'specs.project.errors.fileGone' }
       },
     )
   const again = () => {
@@ -175,7 +169,7 @@ export function ImportDialog({ client, params, onClose, onStale, onImported }: D
             <input
               ref={input}
               type="file"
-              accept=".csv,text/csv"
+              accept={TABLE_ACCEPT}
               className="hidden"
               aria-hidden="true"
               tabIndex={-1}

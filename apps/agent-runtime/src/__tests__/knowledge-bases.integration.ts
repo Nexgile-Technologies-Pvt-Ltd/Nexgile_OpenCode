@@ -3,8 +3,9 @@
  * the record of a run opens the version that it read. Behind the switch `knowledge`: with it off, nothing of all this is there.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { type HandbookOptions, handbookFiles, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
+import { type HandbookOptions, handbookFiles, madeUpModels, madeUpVectorModel, pdfFile } from '@nexgile/agent-runtime/testing'
 import { startReceiver } from '@nexgile/agent-runtime/telemetry/testing'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { newRelease } from './installed-release.ts'
@@ -25,7 +26,7 @@ beforeAll(async () => {
 afterAll(() => t.drop())
 
 /** One program at a time: the library of the engine allows one in a process. */
-async function startWith(features: Array<'knowledge'> = ['knowledge'], change?: (text: string) => string): Promise<Program> {
+async function startWith(features: Array<'knowledge' | 'files'> = ['knowledge'], change?: (text: string) => string): Promise<Program> {
   await program?.stop()
   const settings = t.settings(change)
   program = await t.start({ search: { models: madeUpModels(madeUpVectorModel()) } }, { ...settings, areas: settings.areas.map((area) => ({ ...area, features })) })
@@ -452,6 +453,39 @@ describe('with a collector for traces beside it', () => {
       program = null
       await collector.stop()
     }
+  })
+})
+
+describe('a scan and a photo (KBS-10)', () => {
+  const file = (base: string, name: string, bytes: Uint8Array) => as('eddie', 'PUT', `${BASES}/${base}/documents?name=${name}&file=${name}&wait=30`, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }))
+  const of = (base: string, name: string) => good(as('eddie', 'GET', `${BASES}/${base}/document?name=${name}`))
+  const scan = async (): Promise<Uint8Array> => {
+    const jpeg = await new Bun.Image(await madeUpPicture('table.webp').bytes()).jpeg({ quality: 80 }).bytes()
+    return pdfFile([{ lines: ['Delivery notes of May'] }, { photo: { jpeg, ...(await new Bun.Image(jpeg).metadata()) } }])
+  }
+
+  test('are read where the area has the files too, and a person sees which pages a program has recognised', async () => {
+    await startWith(['knowledge', 'files'])
+    const base = await newBase()
+    await good(file(base, 'may.pdf', await scan()))
+    await good(file(base, 'note.webp', await madeUpPicture('table.webp').bytes()))
+    const { parts } = await good(as('sven', 'POST', `${BASES}/${base}/search`, { question: 'hose clamp' }))
+    expect(parts.map((one: any) => [one.document.name, one.place]).sort()).toEqual([['may.pdf', 'Page 2'], ['note.webp', expect.any(String)]])
+    const [may, note] = [await of(base, 'may.pdf'), await of(base, 'note.webp')]
+    expect(may).toMatchObject({ isInPart: false, recognised: { pages: 1, on: [2], words: expect.any(Number) } })
+    expect(note.recognised).toMatchObject({ pages: 1 })
+    expect(may.recognised.certainty).toBeGreaterThan(80)
+    expect((await good(as('eddie', 'GET', `${BASES}/${base}/documents`))).documents.map(({ recognised }: any) => recognised.pages)).toEqual([1, 1])
+  })
+
+  test('are not read where it has only the bases: the reason is the one that it always was', async () => {
+    await startWith()
+    const base = await newBase()
+    await good(file(base, 'may.pdf', await scan()))
+    await good(file(base, 'note.webp', await madeUpPicture('table.webp').bytes()))
+    expect(await of(base, 'may.pdf')).toMatchObject({ isInPart: true, recognised: null, texts: [{ place: 'Page 1', text: 'Delivery notes of May' }] })
+    const { documents } = await good(as('eddie', 'GET', `${BASES}/${base}/unreadable`))
+    expect(documents.map(({ name, why }: any) => [name, why])).toEqual([['note.webp', 'other_kind']])
   })
 })
 

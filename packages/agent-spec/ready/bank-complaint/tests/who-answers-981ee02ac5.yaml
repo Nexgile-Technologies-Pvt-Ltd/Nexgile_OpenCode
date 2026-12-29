@@ -1,0 +1,11 @@
+id: who-answers-981ee02ac5
+title: "who-answers: amount 2500.00, authority true, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:49cbc944f8d650a8a5720b62eafe3f590fc7e4bee9aea1a1272c00026d1e3559
+  test: sha256:f1426f12d31360aa0c6553a8b0a8c35e71df6a9ded1deb3315e6cf10a5c6e9b7
+at: 2025-12-31T12:00:00Z
+input: { amount: "2500.00", authority: true }
+expect: { state: failed }

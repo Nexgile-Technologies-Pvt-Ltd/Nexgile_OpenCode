@@ -1,0 +1,11 @@
+id: days-84d04a90bd
+title: "days: arrived 2025-12-16, ends 2025-12-16, notice_months 6, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: days
+made_from:
+  entry: rule:days
+  digest: sha256:09ae4e653725400d9101f18c997b1f4ca8b9cbef84a9929bd7724e4b12652775
+  test: sha256:ed94f65ba7a50fbb7bdd71091c1594fef430ae9012923919ec9f82538f657959
+at: 2025-12-31T12:00:00Z
+input: { arrived: 2025-12-16, ends: 2025-12-16, notice_months: 6 }
+expect: { state: failed }

@@ -2,6 +2,7 @@
  * Two people changed the same table: what each of them changed is put together, cell by cell. Where both wrote something else into the same
  * cell, `mine` stays and the cell is listed with what the other person wrote, so that a person decides.
  */
+import { givesList } from '../schema/fits.ts'
 import { changeColumn, isSameColumn, newNames, type NewNames, removeColumn, renameRow, rowsWithNames, type TableColumn, withNewFields } from './columns.ts'
 import { newRowIds, type DraftRow, type TableDraft } from './draft.ts'
 
@@ -11,7 +12,7 @@ export interface DraftSide {
 }
 
 export interface BothChanged {
-  /** The id of the row, "otherwise" for all other cases, or null for how the table is read. */
+  /** The id of the row, "otherwise" for all other cases, or null for how the table is read when several rows fit. */
   row: string | null
   /** The place in the columns of the result, `columns.length` for the note, or null for the whole row. */
   column: number | null
@@ -85,13 +86,18 @@ export function joinDrafts(before: DraftSide, mine: TableDraft, theirs: DraftSid
     rows.set(name, { ...row, id: name })
   }
 
-  const isAsTheirs = columns.length === theirs.columns.length && columns.every((column, index) => isSaidAlike(column, theirs.columns[index]!) && (column.was ?? column.name) === theirs.columns[index]!.name)
+  const fits = mine.fits === before.draft.fits ? theirs.draft.fits : mine.fits
+  if (mine.fits !== before.draft.fits && theirs.draft.fits !== before.draft.fits && mine.fits !== theirs.draft.fits) both.push({ row: null, column: null, theirs: theirs.draft.fits })
+  // a list and a number of rows are said beside the columns
+  const whole = (givesList(fits) || fits === 'count') && mine.whole
+  const isAsTheirs = !whole && columns.length === theirs.columns.length && columns.every((column, index) => isSaidAlike(column, theirs.columns[index]!) && (column.was ?? column.name) === theirs.columns[index]!.name)
   return {
     draft: {
-      fits: mine.fits === before.draft.fits ? theirs.draft.fits : mine.fits,
+      fits,
       rows: inOrder(rows, old.draft.rows.map(({ id }) => id), changed.rows.map(({ id }) => renamed.get(id) ?? id), others.draft.rows.map(({ id }) => id)),
       otherwise: otherwiseOf(old.draft.otherwise && fromOld(old.draft.otherwise), changed.otherwise && fromMine(changed.otherwise), others.draft.otherwise && fromOthers(others.draft.otherwise)),
       ...(!isAsTheirs && { columns }),
+      ...(whole && { whole }),
     },
     both,
     gaveWay,
@@ -161,7 +167,7 @@ function named({ columns, draft }: DraftSide, { input, output, rows }: NewNames)
   }
 }
 
-const isSaidAlike = (one: TableColumn, other: TableColumn): boolean => one.name === other.name && one.isRequired === other.isRequired && JSON.stringify(one.schema) === JSON.stringify(other.schema)
+const isSaidAlike = (one: TableColumn, other: TableColumn): boolean => one.name === other.name && one.isRequired === other.isRequired && JSON.stringify([one.schema, one.order]) === JSON.stringify([other.schema, other.order])
 
 function joinColumns(before: readonly TableColumn[], mine: readonly TableColumn[], theirs: readonly TableColumn[], isChanged: boolean, gaveWay: string[]): readonly TableColumn[] {
   if (!isChanged) return theirs

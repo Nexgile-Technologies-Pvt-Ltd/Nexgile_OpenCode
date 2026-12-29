@@ -136,7 +136,7 @@ export function Column({ client, params, model, title, role, turns, sending, err
                 {before !== undefined && before !== version && <p className="flex items-center gap-2 text-label-sm text-secondary before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border" data-version-from={version}>{t('studio.try.chat.fromVersion', { version })}</p>}
                 <Message text={turn.text} files={turn.files} />
                 <AnswerView
-                  client={client} params={params} model={model} one={turn.answer} error={error} isLast={isLast} mayEdit={mayEdit} onSource={open} onAsked={onAsked}
+                  client={client} params={params} model={model} one={turn.answer} error={error} isLast={isLast} mayEdit={mayEdit} onSource={open} onAsked={onAsked} question={turn.text} isFirst={turn.turn === 1}
                   onAgain={isLast && onAgain && !isOpenTry(turn.answer.try) && state !== 'done' ? () => onAgain(turn) : null}
                 />
               </div>

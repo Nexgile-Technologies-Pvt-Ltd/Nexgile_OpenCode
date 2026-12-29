@@ -1,0 +1,15 @@
+id: what-is-needed-309e197251
+title: "what-is-needed: kind theft, papers [\"photos\"]"
+description: The row "no-police" decides.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:e4072b0f3d3ff403fcc3c391b4f33cf225e8b8faae0c590d0fc40d73e95cdbc7
+  test: sha256:2669bde17b17106e30704f5ea94d964905e1d6c3ba98744b7067f56d94669bba
+at: 2026-01-15T12:00:00Z
+input:
+  kind: theft
+  papers: [photos]
+expect:
+  state: done
+  output: ["${output.missing} == 'the report of the police and a list of what was stolen'"]

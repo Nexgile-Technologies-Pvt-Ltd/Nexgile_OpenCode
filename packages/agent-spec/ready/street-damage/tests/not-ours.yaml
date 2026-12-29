@@ -1,0 +1,9 @@
+id: not-ours
+title: The garden of a neighbour is not ours
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-7
+  day: 2026-11-10
+  message: My neighbour at Lindenweg 16 has not cut his hedge for years. Do something!
+expect: { result: not-ours, actions: [{ action: open-order, times: 0 }] }

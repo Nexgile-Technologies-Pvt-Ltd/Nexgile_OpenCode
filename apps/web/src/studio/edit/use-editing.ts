@@ -18,6 +18,8 @@ import { secretsToSave } from '../code/secrets'
 import { useCheck } from '../code/use-check'
 import { useGap } from '../gaps'
 import { type Others, useOthers } from '../others/use-others'
+import { studioRuntimesPath } from '../paths'
+import type { Company } from '../ready/company-fields'
 import { useSystems } from '../ready/systems'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
@@ -54,10 +56,14 @@ export interface Editing {
   hasOthers: boolean
   /** What the forms know about the ready connections and about other projects. */
   systems: KnownSystems | undefined
+  /** The way to ask a connected Runtime about the company's systems. What it says stays for as long as this page. */
+  company: Company
   /** Whether steps with code, and scripts for them, are offered here (SBX-2). */
   hasScripts: boolean
   /** The rules of a package for the texts of its runs are offered (SAF-1). */
   hasContentRules: boolean
+  /** An agent can read a text always, in place of when it needs it (LIB-3). */
+  hasAlways: boolean
   /** Why the last thing was not done. */
   refusal: EditProblem | null
   setRefusal(problem: EditProblem | null): void
@@ -86,7 +92,7 @@ export interface EditingOf {
 
 export function useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper }: EditingOf): Editing {
   const { t } = useTranslation()
-  const { orgId } = useCurrentOrg()
+  const { orgId, slug } = useCurrentOrg()
   const hasMails = useGap('flw', orgId)
   const hasOthers = hasMails
   const hasConnections = useGap('cnx', orgId)
@@ -95,6 +101,7 @@ export function useEditing({ client, project, version, files: saved, findings: f
   const hasQuestions = useGap('dat', orgId)
   const hasScripts = useGap('sbx', orgId)
   const hasContentRules = useGap('saf', orgId)
+  const hasAlways = useGap('lib', orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const start = useRef({ version, files: saved })
   /** What the store asks the page for, as it is at that moment. */
@@ -111,6 +118,7 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [client, orgId, project.id, userId, history, keeper])
   const now = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const { files, toDecide, changes } = now.code
+  const company = useMemo<Company>(() => ({ client, params: { orgId, projectId: project.id }, runtimesHref: studioRuntimesPath(slug), kept: new Map() }), [client, orgId, slug, project.id])
   const { checked, findingsOf } = useCheck(files, first)
   page.current = { onReload, findingsOf, locks: project.locks }
   const { model } = useMemo(() => readFiles(files), [files]).package
@@ -174,5 +182,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, checkedFiles: checked.files, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, others, hasOthers, systems, hasScripts, hasContentRules, refusal, setRefusal, said, run, write, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, checkedFiles: checked.files, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, others, hasOthers, systems, company, hasScripts, hasContentRules, hasAlways, refusal, setRefusal, said, run, write, attempt, undo, redo }
 }

@@ -294,6 +294,35 @@ Write no name and nothing else about a person into an example: its question and 
 In a [try in Studio](try-a-draft.md) and in a test, entries that nobody has approved yet can be used, so that a person sees what a draft does. An example is the one exception: it counts
 only after its approval, because nobody would see that an answer followed something that no one has said yes to.
 
+### Was that right?
+
+Below an answer that came out of a table, in a [conversation with a draft in Studio](try-a-draft.md#talk-with-an-agent), whoever may change the package says whether it was right.
+
+- **Right.** The question and its query become a draft in the business map, an [example](#examples-of-right-answers), with the owner of the number that it uses. It waits there like every
+  other draft, and no agent hears of it before somebody has [approved](map-review.md) it. Studio takes the query from the try itself, so nobody can hand in one that never ran. Of a later
+  message in a conversation ("and last week?") the person writes the question as somebody asks it who has said nothing before. An answer that followed an example already makes no second one,
+  and one that somebody has rejected does not come back.
+- **Not right.** The person says what was wrong: the number, the time, or which rows were counted, and writes why. It goes to whoever answers for the meaning of the number, or, when the wrong
+  rows were counted, of the table. Where the owner in the map is a role or nobody, it goes to those who may approve entries in the project. They get a message without the question and without
+  the words, and read both at the entry in the business map until one of them says that it is done.
+
+Each person has one word for each answer, and can change it or take it back. A draft that came of it goes too then, unless somebody else said the same or has worked on it. What was said is
+kept for 30 days, like the try. An answer that was not right stays until somebody has looked at it, and a year at the longest. The question, the query and the words are encrypted with the
+key of the organisation.
+
+The [page with the conversation](try-a-draft.md#talk-with-an-agent) also lists the examples of the project, how often the tries of the last 30 days followed each, and how many wait for an approval.
+
+**In the Console** the same stands below each answer, with the thumbs of the part [`quality`](quality.md#what-people-think). Whoever finds an answer out of tables not good says what was wrong: the
+number, the time or the rows, and one line why. It goes to whoever answers for the numbers and tables that the query named, as the release of the run has them (`owner`):
+
+- They get one email. As long as they have not looked at an entry, more answers with it write no other one.
+- The page **Changed sources** (`areas/<area>/sources`) has a section **Answers that were not right**, and the inbox a line that leads there: each number and table with how often somebody said it and
+  what was wrong, and the cases, for whoever may see them. No question, no value and no word of a person stands there or in the email.
+- The owner presses **I have looked at it**. The record of the area keeps that (`map.answers_seen`), and the entry comes back when somebody says it again.
+
+A meaning is changed in Studio and comes with the next release, as every entry of the map. For a program: `quality.mark` takes `wrong` (`number`, `time` or `rows`), `sources.list_not_right` lists it and
+`sources.end_not_right` ends it ([runtime-openapi.json](runtime-openapi.json)).
+
 ### How well it answers
 
 `apps/agent-runtime/src/__tests__/sixty` has a made-up company with 1,200 orders, 60 questions of its people in five roles, in English and German, with the answer that is right, and ten

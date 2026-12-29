@@ -1,0 +1,7 @@
+# Nobody knows before how many parts a request has. The agent plans its own work, and a budget, a number of workers and a number of rounds hold it.
+format: nexgile.agents/v1
+name: parts-offer
+version: "1.0.0"
+title: Work out an offer for many parts
+description: A customer asks for the prices of many parts at once. One agent plans the work, several workers look up the parts side by side, and the results become one offer.
+owner: role:sales-lead

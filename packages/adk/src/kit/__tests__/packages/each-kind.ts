@@ -114,6 +114,7 @@ export const eachKind = workflow(
     })
     w.rank('order', look.output.notes, { by: 'The newest note first.', max: 10, model: 'main', budget: { money: money('0.05', 'EUR') }, retry: { ...TRY, errors: 'before_effect' }, onFailure: { steps: (f) => f.end('order-failed'), then: 'continue' } })
     w.improve('best', sorter, with_, { score: { judges: [clear] }, goodFrom: '1', atOnce: 1, max: 2, budget: { money: money('0.50', 'EUR') }, onFailure: { steps: (f) => f.end('best-failed'), then: 'continue' } })
+    w.plan('shared', sorter, with_, { goal: 'Every note is sorted.', atOnce: 2, max: 4, budget: { money: money('0.50', 'EUR') }, onFailure: { steps: (f) => f.end('shared-failed'), then: 'continue' } })
     w.remember('how-many', done, { look: true, onFailure: 'continue' })
     w.remember('one-more', done, { add: 1, onFailure: { steps: (f) => f.end('one-more-failed'), then: 'continue' } })
     w.code('compute', { connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { ...TRY, errors: 'any_error' }, onFailure: { steps: (f) => f.end('compute-failed'), then: 'continue' } })

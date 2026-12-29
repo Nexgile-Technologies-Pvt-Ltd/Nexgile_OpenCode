@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, STUDIO_RULE_TRY_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
+import { ROUTES, STUDIO_MAP_LIMITS, STUDIO_PACKAGE_WORK, STUDIO_PIPELINE_LIMITS, STUDIO_RULE_SETS_LIMITS, STUDIO_RULE_TRY_LIMITS, type AnyRouteDef } from '@nexgile/platform-client'
 import type { HandlerDef } from '../../../http/bind-routes.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { createPackagePlaces, needPlace, READS_PACKAGES, WAIT_MS, withPlaces, type PackagePlaces, type PlaceOf } from '../places.ts'
@@ -125,6 +125,7 @@ describe('places for requests that read whole packages', () => {
       'studio.map.serviceFile': STUDIO_MAP_LIMITS.serviceFileSeconds + 5, 'studio.tryFiles.text': 100,
       'studio.pipeline.tests': STUDIO_PIPELINE_LIMITS.waitSeconds + 10, 'studio.pipeline.release': STUDIO_PIPELINE_LIMITS.waitSeconds + 10,
       'studio.contentRules.try': 60, 'studio.contentRules.runExamples': 60, 'studio.contentRules.approve': 100, 'studio.contentRules.tryInRuntime': STUDIO_RULE_TRY_LIMITS.runtimeSeconds + 15,
+      'studio.contentRules.setReport': STUDIO_RULE_SETS_LIMITS.reportSeconds,
     }
     // these take their place themselves, for a transaction of their own after the one of the request
     const inTheirOwn = ['studio.testReports.file']

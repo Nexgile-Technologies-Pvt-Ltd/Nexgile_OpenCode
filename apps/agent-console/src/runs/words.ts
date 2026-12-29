@@ -27,7 +27,8 @@ export const shortened = (text: string, longest = MAX_LENGTH): string => (text.l
 /**
  * `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`.
  * `book/2/back-1`: the same as `book/2`, done once more because the run went back to read again. `assess/attempt-2`: the step `assess`, in
- * which the agent has begun once more.
+ * which the agent has begun once more. `offer/workers/3`: the third worker of the step `offer`, which plans its own work, and `offer/plan-2`
+ * is that step itself, while it plans for the second time.
  */
 export interface StepPlace {
   /** The id of the step, or of the helper. */
@@ -42,12 +43,13 @@ export interface StepPlace {
 const NUMBER = /^\d+$/
 const AGAIN = /(?<=.)\/back-(\d+)$/
 
-const ATTEMPT = /(?<=.)\/attempt-\d+$/
+/** What an agent does more than once at the same place, and what a step that plans its own work does beside its workers. */
+const WITHIN = /(?<=.)(?:\/(?:attempt|plan|look|together)-\d+)+$/
 /** `book@approval-1`: for the engine a step is made of several. It names one of them when a person lets it run again. */
 const PART = /(?<=.)@[^/]*$/
 
 /** The key of the step in which something happened: an agent that begins once more does it in the same step. */
-export const stepOfKey = (key: string): string => key.replace(PART, '').replace(ATTEMPT, '')
+export const stepOfKey = (key: string): string => key.replace(PART, '').replace(WITHIN, '')
 
 /** The name that a step has each time that it is done. */
 export const everyTime = (stepKey: string): string => stepKey.replace(AGAIN, '')
@@ -105,6 +107,13 @@ export class Words {
   person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id)
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
   tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
+  /** A tool by the name that a model knows: its id, or its kind and its id when two have the same id. */
+  toolOfModel(name: string): string {
+    const kinds = ['read', 'action', 'rule'] as const
+    const refs = [...kinds.map((kind) => [kind, name] as const), ...kinds.flatMap((kind) => (name.startsWith(`${kind}-`) ? [[kind, name.slice(kind.length + 1)] as const] : []))]
+    const titles = refs.map(([kind, id]) => (kind === 'rule' ? nameIn(this.names.rules, id)?.title : nameIn(this.names.tools, `${kind}:${id}`)))
+    return this.quoted(titles.find((title) => title !== undefined) ?? name)
+  }
   /** A role is an id of the package, such as `finance-lead`, and is read as words. In its place can stand one person. */
   role = (role: string): string => role.startsWith('person:') ? this.person(role.slice('person:'.length)) : this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
 
@@ -114,14 +123,25 @@ export class Words {
   stepTitle(stepKey: string): string {
     const { id } = placeOf(stepKey)
     // `@output`: what the run does beside its steps
-    if (id.startsWith('@')) return this.t('runs.again.itself')
+    if (id.startsWith('@')) return this.t('runs.itself')
     const [of, agent] = id.split('.')
     if (agent !== undefined) return nameIn(nameIn(this.names.others ?? {}, of!)?.agents ?? {}, agent) ?? agent
+    const worker = this.workerOf(stepKey)
+    if (worker !== null) return this.t('runs.worker', { number: worker })
     return nameIn(this.names.steps, id)?.title ?? nameIn(this.names.agents, id) ?? id
+  }
+
+  /** The number of a worker of a step that plans its own work, for `offer/workers/12`. Null: this is another step. */
+  workerOf(stepKey: string): number | null {
+    const { id, places: [number, ...more], callerKey } = placeOf(stepKey)
+    if (id !== 'workers' || callerKey === null || number === undefined || more.length > 0) return null
+    // an agent can have a helper with this name too
+    return (nameIn(this.names.steps, placeOf(callerKey).id)?.kind ?? 'plan') === 'plan' ? number : null
   }
 
   step = (stepKey: string): string => {
     const { again, id, callerKey } = placeOf(stepKey)
+    if (this.workerOf(stepKey) !== null) return this.stepTitle(stepKey)
     const step = (callerKey === null ? null : this.agentOfOther(id, '.')) ?? this.quoted(this.stepTitle(stepKey))
     return again === 0 ? step : this.t('runs.stepAgain', { step, time: again + 1 })
   }

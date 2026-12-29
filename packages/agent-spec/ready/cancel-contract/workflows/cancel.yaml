@@ -1,0 +1,144 @@
+id: cancel
+title: End a contract
+time_zone: Europe/Berlin
+case:
+  key: ${input.letterId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-mailbox, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    letterId: { type: string, minLength: 1, maxLength: 80, title: Number of the letter }
+    arrived: { type: string, format: date, title: The day on which it came in }
+    contract: { type: string, minLength: 1, maxLength: 80, title: Number of the contract }
+    ends: { type: string, format: date, title: The last day of the contract now }
+    notice_months: { type: integer, minimum: 0, maximum: 12, title: Period of notice in months }
+    shown: { type: boolean, title: Is there a paper or an entry for a special reason? }
+    letter: { type: string, minLength: 1, maxLength: 10000, title: What the customer writes }
+  required: [letterId, arrived, contract, ends, notice_months, shown, letter]
+steps:
+  - id: read
+    title: What does the customer want?
+    kind: agent
+    agent: letter-reader
+    with: { letter: "${input.letter}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: clear
+    title: Do they want to cancel?
+    kind: choose
+    branches:
+      - id: not-clear
+        title: They want something else, or it is not clear
+        when: ${steps.read.output.wants} != 'cancel'
+        steps:
+          - id: to-a-person
+            title: A person reads the letter
+            kind: end
+            result: to-a-person
+            message: ${steps.read.output.summary} Nothing is cancelled. A person of the service team writes to the customer.
+    otherwise: { steps: [] }
+  - id: special
+    title: Is there a special reason?
+    kind: rule
+    rule: special-reason
+    with: { reason: "${steps.read.output.reason}", shown: "${input.shown}" }
+  - id: days
+    title: Which days are possible?
+    kind: rule
+    rule: days
+    with: { arrived: "${input.arrived}", ends: "${input.ends}", notice_months: "${input.notice_months}" }
+  - id: last
+    title: Which day is it?
+    kind: rule
+    rule: last-day
+    with:
+      special: ${steps.special.output.special}
+      special_why: ${steps.special.output.why}
+      in_time: ${steps.days.output.in_time}
+      ends: ${input.ends}
+      a_month_later: ${steps.days.output.a_month_later}
+      a_year_later: ${steps.days.output.a_year_later}
+  - { id: words, title: The day in words, kind: rule, rule: in-words, with: { day: "${steps.last.output.day}" } }
+  - id: write
+    title: Write the confirmation
+    kind: agent
+    agent: confirmation-writer
+    with:
+      contract: ${input.contract}
+      english_day: ${steps.words.output.english}
+      german_day: ${steps.words.output.german}
+      why: ${steps.last.output.why}
+      language: ${steps.read.output.language}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: check
+    title: Does it say the contract and the day?
+    kind: rule
+    rule: letter-fits
+    with:
+      letter: ${steps.write.output.letter}
+      contract: ${input.contract}
+      english: ${steps.words.output.english}
+      german: ${steps.words.output.german}
+  - id: right
+    title: Is the letter right?
+    kind: choose
+    branches:
+      - id: wrong
+        title: The number or the day is missing
+        when: not ${steps.check.output.fits}
+        steps:
+          - id: letter-by-hand
+            title: A person writes the letter
+            kind: end
+            result: letter-by-hand
+            message: The confirmation for ${input.contract} has to be written by hand. The last day is ${steps.last.output.day}.
+      - id: call
+        title: The customer is unhappy with us
+        when: ${steps.read.output.reason} == 'unhappy'
+        steps:
+          - id: ask-call
+            title: Call once
+            kind: ask
+            to: role:service-team
+            question: ${steps.read.output.summary} The contract ${input.contract} ends on ${steps.last.output.day}, and the confirmation is ready. Can we repair what went wrong? Please call once, and do not talk them out of it.
+            form:
+              - id: result
+                label: What came out?
+                kind: choice
+                required: true
+                options:
+                  - { value: ends, label: It stays with the end }
+                  - { value: stays, label: The customer takes the letter back }
+            deadline: 2d
+            stand_in: role:service-lead
+            give_up: 5d
+            on_failure:
+              steps:
+                - { id: ask-call-open, title: Nobody has answered, kind: end, result: open, message: "${steps.write.output.letter}" }
+              then: stop
+          - id: goes-on-or-not
+            title: Does the contract go on?
+            kind: choose
+            branches:
+              - id: goes-on
+                title: The customer takes it back
+                when: ${steps.ask-call.output.result} == 'stays'
+                steps:
+                  - id: stays
+                    title: The contract goes on
+                    kind: end
+                    result: stays
+                    message: As we agreed on the phone, your contract ${input.contract} goes on as before.
+            otherwise: { steps: [] }
+    otherwise: { steps: [] }
+  - { id: confirmed, title: The end is confirmed, kind: end, result: confirmed, message: "${steps.write.output.letter}" }
+output:
+  reason: ${steps.read.output.reason}
+  last_day: ${steps.last.output.day}
+  why: ${steps.last.output.why}
+  letter: ${steps.write.output.letter}
+deadline: 10d
+budget:
+  money: { amount: "0.15", currency: EUR }

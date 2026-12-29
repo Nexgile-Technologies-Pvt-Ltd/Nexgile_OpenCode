@@ -1,0 +1,19 @@
+id: what-is-needed-72c194c20e
+title: "what-is-needed: kind parking"
+description: The row "parking" decides.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:fba3720c8dda562418c44f1ff0c2df9dbb49ef77002c3f7455c159fd111ba6dc
+  test: sha256:2ad961d04b6cfe287cb803f272797d0bebae2342237655aa331d8b80e59c9e77
+at: 2026-01-15T12:00:00Z
+input: { kind: parking }
+expect:
+  state: done
+  output:
+    - ${output.name} == 'Parking permit'
+    - ${output.first} == 'home'
+    - ${output.first_words} == 'a paper that shows where you live'
+    - ${output.second} == 'car'
+    - ${output.second_words} == 'the papers of the car'
+    - ${output.months} == 0

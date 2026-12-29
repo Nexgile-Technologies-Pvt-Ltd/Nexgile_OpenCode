@@ -20,6 +20,9 @@ export const STUDIO_SYSTEMS_LIMITS = {
   places: 500,
   /** Characters of the name of a kind of record, as `FIELDS_LIMITS` of `@nexgile/agent-spec/studio-link` says. */
   name: 300,
+  /** Characters of a choice that another one is within, and how many of those there are. */
+  value: 1_000,
+  within: 5,
 } as const
 const L = STUDIO_SYSTEMS_LIMITS
 
@@ -33,6 +36,8 @@ export const StudioSystem = z.strictObject({
   connection: z.string(),
   /** The id of the system in the catalogue of ready connections. */
   app: z.string(),
+  /** What the Runtime can ask the system for with `choices`, by the ids of the catalogue. Empty for a program that knows only fields. */
+  choices: z.array(z.string()),
   /** False: nothing is heard of the Runtime now. */
   isThere: z.boolean(),
 })
@@ -48,7 +53,7 @@ export const STUDIO_SYSTEM_MISSING = [
   'no_system',
 ] as const
 
-export const STUDIO_SYSTEMS_WORKS = ['kinds', 'fields'] as const
+export const STUDIO_SYSTEMS_WORKS = ['kinds', 'fields', 'choices'] as const
 export type StudioSystemsWorkKind = (typeof STUDIO_SYSTEMS_WORKS)[number]
 
 export const StudioSystemsPlaces = z.strictObject({
@@ -59,10 +64,14 @@ export const StudioSystemsPlaces = z.strictObject({
 export type StudioSystemsPlaces = z.infer<typeof StudioSystemsPlaces>
 
 const at = { runtimeId: Id, area: Name, connection: Name }
+const ChoiceName = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9-]*$/)
+const Within = z.record(ChoiceName, z.string().min(1).max(L.value)).refine((all) => Object.keys(all).length <= L.within, { message: `At most ${L.within} of them.` })
 export const StudioSystemsAsk = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('kinds'), ...at }),
   /** `kind`: as the system calls it, such as `Case`. */
   z.strictObject({ do: z.literal('fields'), ...at, kind: z.string().min(1).max(L.name) }),
+  /** What the company has set up there: `of` is the id in the catalogue, such as `state`, and `within` says of which others, by their ids: `{ "project": "WEB" }`. */
+  z.strictObject({ do: z.literal('choices'), ...at, of: ChoiceName, within: Within }),
 ])
 export type StudioSystemsAsk = z.input<typeof StudioSystemsAsk>
 
@@ -71,6 +80,9 @@ export const StudioSystemsWork = z.strictObject({
   do: z.enum(STUDIO_SYSTEMS_WORKS),
   /** Of `fields`: the kind of record. */
   kind: z.string().nullable(),
+  /** Of `choices`: what was asked for, and within which others. */
+  of: z.string().nullable(),
+  within: z.record(z.string(), z.string()).nullable(),
   runtimeId: Id,
   runtime: z.string(),
   area: z.string(),
@@ -81,7 +93,7 @@ export const StudioSystemsWork = z.strictObject({
   endedAt: Timestamp.nullable(),
   /** Why there is no result, for people. */
   message: z.string().nullable(),
-  /** When it is done: read with `CompanyKinds` or `CompanyFields` of `@nexgile/agent-spec/studio-link`. */
+  /** When it is done: read with `CompanyKinds`, `CompanyFields` or `CompanyChoices` of `@nexgile/agent-spec/studio-link`. */
   result: z.record(z.string(), z.unknown()).nullable(),
 })
 export type StudioSystemsWork = z.infer<typeof StudioSystemsWork>

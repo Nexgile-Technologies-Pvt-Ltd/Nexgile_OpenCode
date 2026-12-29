@@ -124,6 +124,8 @@ Two things the Runtime cannot see: a case that was added after the release was m
 
 The files of a version never change, and its signature can. Install a release with the same files and another signature, in any of the four ways. It takes the place of the one that is there when it was signed later, or when nobody trusts the key of the old one any more. The release keeps its id, its place as the active one, its state and its runs, and the record has the event `release.signed_again`. An earlier file that comes once more, for example from the watched folder after a start of the program, changes nothing.
 
+A release of Studio is [signed again there](studio-releases.md#sign-the-same-files-again). A connected Runtime hears of it, and the page **Releases** of the Console offers it under **New in Studio**. In the answer of `GET /studio/releases` such a release has `isSignedAgain: true`.
+
 There are two reasons to do it. One is a report of new tests. The other is a new key. In this order, no run stops:
 
 1. Write the new key into `releases.keys`, and leave the old one as it is. Start each program of the Runtime again. A program that does not know the new key yet cannot open what is signed with it.

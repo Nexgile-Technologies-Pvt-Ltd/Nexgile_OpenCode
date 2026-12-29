@@ -1,0 +1,9 @@
+id: two-fit
+title: The first agent alone does not guess when two payments fit
+agent: message-reader
+input:
+  message: There is a payment of 20 euros that I do not know.
+  payments:
+    - { id: p-1, day: 2026-11-04, amount: "20.00", shop: SHOP A, how: online }
+    - { id: p-2, day: 2026-11-05, amount: "20.00", shop: SHOP B, how: online }
+expect: { output: ["${output.payment} == 'none'"] }

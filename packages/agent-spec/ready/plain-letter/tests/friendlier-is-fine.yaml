@@ -1,0 +1,7 @@
+id: friendlier-is-fine
+title: The second agent alone does not mind a friendlier word
+agent: comparer
+input:
+  letter: Patient is advised to drink 2 litres daily.
+  plain: Please drink 2 litres each day.
+expect: { output: ["len(${output.lost}) == 0", "len(${output.changed}) == 0", "len(${output.added}) == 0"] }

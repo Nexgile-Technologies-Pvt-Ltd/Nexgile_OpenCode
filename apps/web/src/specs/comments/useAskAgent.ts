@@ -27,6 +27,8 @@ export const mayAskAgent = (ctx: Pick<SpecDocumentContext, 'allowed' | 'shared' 
 export const LOOKING_POLL_MS = 5000
 
 export interface AskAgent {
+  /** The project whose AI connection the agent works with. */
+  projectId: string
   /** A press on it does nothing now: one is under way, or the agent looks at the comment. */
   isBusy(thread: SpecCommentThread): boolean
   /** Why the last press was refused. */
@@ -50,6 +52,7 @@ export function useAskAgent(client: Pick<PlatformClient, 'call'>, ctx: SpecDocum
   }, [isLooking, store])
   if (!isNew || !isOn || !mayAskAgent(ctx)) return null
   return {
+    projectId: ctx.projectId,
     isBusy: (thread) => desk.isAsking(thread.id) || isLookedAt(thread),
     problemOf: (thread) => desk.problemOf(thread.id),
     onAsk: (threadId) => void desk.ask(threadId),

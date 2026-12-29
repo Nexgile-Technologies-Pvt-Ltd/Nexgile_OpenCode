@@ -1,0 +1,11 @@
+id: amount-a0d4590220
+title: "amount: price missing, part 1.00"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"amount\", at \"price\". The field \"price\" is missing. price: missing."
+rule: amount
+made_from:
+  entry: rule:amount
+  digest: sha256:1106f6a908dd51ddcedd971f3e4540fe16455e7c6eb5ba3806fd6a16c9f5b8ba
+  test: sha256:b28e41d2f9504c773124c82545db8597fd7d93ed9a8d808559ed27b8191d5eb8
+at: 2026-01-15T12:00:00Z
+input: { part: "1.00" }
+expect: { state: failed }

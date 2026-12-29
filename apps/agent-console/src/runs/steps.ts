@@ -24,6 +24,12 @@ export interface StepLine {
   number: number
 }
 
+/** Workers begin side by side, and any of them can be the first in the record. They stand by their numbers. */
+function inOrder(steps: readonly StepState[], words: Words): readonly StepState[] {
+  const numbers = new Map(steps.map((step) => [step, words.workerOf(step.key)]))
+  return [...numbers.values()].includes(null) ? steps : steps.toSorted((a, b) => numbers.get(a)! - numbers.get(b)!)
+}
+
 export function stepLines(events: readonly RunEventView[], words: Words): StepLine[] {
   const index = indexRun(events, words.names)
   const inside = new Map<string | null, StepState[]>()
@@ -35,13 +41,14 @@ export function stepLines(events: readonly RunEventView[], words: Words): StepLi
   }
   const lines: StepLine[] = []
   const add = (holder: string | null, depth: number): void => {
-    for (const step of inside.get(holder) ?? []) {
+    for (const step of inOrder(inside.get(holder) ?? [], words)) {
       lines.push({
         key: step.key,
         title: words.stepTitle(step.key),
         kind: step.kind,
         depth,
-        place: placeOf(step.key).places.join('.'),
+        // the number of a worker is in its name
+        place: words.workerOf(step.key) === null ? placeOf(step.key).places.join('.') : '',
         again: placeOf(step.key).again,
         // what was going on when the run ended did not end by itself
         state: step.isTaken && step.result === 'done' ? 'taken' : step.result === 'canceled' && step.isPast ? 'back' : (step.result ?? (index.finished ? 'canceled' : 'open')),

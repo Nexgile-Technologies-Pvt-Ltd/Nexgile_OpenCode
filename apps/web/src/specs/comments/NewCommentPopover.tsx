@@ -25,6 +25,8 @@ export interface NewCommentPopoverProps {
   drafts: DraftStore
   busy: boolean
   error: string | null
+  /** What the sentence of the error names, such as how many comments there can be. */
+  errorValues?: Record<string, string | number>
   mac?: boolean
   /** Guests read the document: the comment says so, and can be kept from them. */
   guestsRead: boolean
@@ -59,7 +61,7 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
         <div data-comment-error={props.error}>
           <Notice>
             <span className="flex flex-col items-start gap-1.5">
-              <span>{t(props.error)}</span>
+              <span>{t(props.error, props.errorValues)}</span>
               {props.onExisting ? (
                 <SecondaryButton className={COMMENT_BUTTON} onClick={props.onExisting} data-comment-existing="">
                   {t('specs.comments.kinds.openExisting')}

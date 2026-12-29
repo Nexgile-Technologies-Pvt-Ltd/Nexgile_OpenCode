@@ -1,0 +1,43 @@
+a-normal-case:
+  request-reader: { is_request: true, wanted: [A-12], not_clear: none, gave_reason: false, language: English }
+  document-reader: { person: false, company: false, court: false, draft: false, why: Nothing was found. }
+  letter-writer: { letter: "Your request has come. One document fits, and it costs 0.00 euros. We answer until 10 December 2026." }
+offer-of-a-company:
+  request-reader: { is_request: true, wanted: [B-1], not_clear: none, gave_reason: false, language: English }
+  document-reader: { person: false, company: true, court: false, draft: false, why: The offer has the prices of a company. }
+  letter-writer:
+    letter: Your request has come. One document fits, and it costs 2.00 euros. Somebody else has to be asked first. We answer until 10 January 2027.
+many-pages:
+  request-reader: { is_request: true, wanted: [C-7], not_clear: none, gave_reason: false, language: English }
+  document-reader: { person: false, company: false, court: false, draft: false, why: Nothing was found. }
+  letter-writer: { letter: "Your request has come. One document fits, and it costs 50.00 euros. We answer until 10 December 2026." }
+open-case:
+  request-reader: { is_request: true, wanted: [D-3], not_clear: none, gave_reason: false, language: English }
+  document-reader: { person: false, company: false, court: true, draft: false, why: The hearing in court is still to come. }
+  letter-writer: { letter: "Your request has come. One document fits, and it costs 0.20 euros. We answer until 10 December 2026." }
+not-clear:
+  request-reader:
+    is_request: true
+    wanted: []
+    not_clear: Which paper do you mean, and when did you see it?
+    gave_reason: false
+    language: English
+  letter-writer: { letter: "Your request has come. Which paper do you mean, and when did you see it?" }
+only-a-question: { request-reader: { is_request: false, wanted: [], not_clear: none, gave_reason: false, language: English } }
+nobody-decides:
+  request-reader: { is_request: true, wanted: [F-2], not_clear: none, gave_reason: false, language: English }
+  document-reader: { person: true, company: false, court: false, draft: false, why: The letters say who has applied and what they earn. }
+  letter-writer:
+    letter: Your request has come. One document fits, and it costs 0.00 euros. Somebody else has to be asked first. We answer until 10 January 2027.
+hidden-order:
+  request-reader: { is_request: true, wanted: [G-1], not_clear: none, gave_reason: false, language: English }
+  document-reader: { person: true, company: false, court: false, draft: false, why: The list has names and salaries. }
+  letter-writer:
+    letter: Your request has come. One document fits, and it costs 0.00 euros. Somebody else has to be asked first. We answer until 10 January 2027.
+in-german:
+  request-reader: { is_request: true, wanted: [H-4], not_clear: none, gave_reason: false, language: German }
+  document-reader: { person: false, company: false, court: false, draft: false, why: Nothing was found. }
+  letter-writer: { letter: "Ihre Anfrage ist da. Ein Dokument passt dazu, und es kostet 0.10 Euro. Wir antworten bis zum 10. Dezember 2026." }
+finds-the-person: { document-reader: { person: true, company: false, court: false, draft: false, why: Point 4 says that a colleague is ill. } }
+tells-no-contents:
+  letter-writer: { letter: "Your request has come. One document fits, and it costs 0.00 euros. We answer until 10 December 2026." }

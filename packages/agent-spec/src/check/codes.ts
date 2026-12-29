@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -27,6 +27,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   texts: { title: 'Texts with values', about: 'A reference is filled in only where [the guide of the expressions](expressions.md#texts-with-values) says it. Everywhere else it stays in the text.' },
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
+  always: { title: 'Texts that an agent always reads', about: 'What stands in `always_read` is in the instructions at every call. [The guide of the shared texts](shared-texts.md#always-or-when-it-needs-it) says how to choose.' },
   others: { title: 'Other packages', about: 'What this package says about flows and agents of other packages, and about who may use its own. Whether a release of the other one gives it is compared where both are ([Other packages](other-packages.md)).' },
   memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
   kept: { title: 'What a workflow keeps for its next run', about: 'Two runs at the same time never write over what the other one has kept without anybody hearing of it.' },
@@ -34,11 +35,13 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
+  groups: { title: 'Tests that compare groups of people', about: 'With `alike`, a test runs its cases once more for each group of people and compares what comes out ([Tests that compare groups](fairness-tests.md)). One that looks at nothing would find nothing.' },
   talks: { title: 'Conversations that are tried out', about: 'Simulated users and tests of a conversation begin as people do ([Simulated users](simulated-users.md)). What people cannot do, they cannot do either.' },
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
   scores: { title: 'Steps that work with scores', about: 'A step can decide with a score, put a list in order, or let an agent answer again until an answer is good enough ([Steps with scores](scores.md)). A score that nobody can give, or that nobody has measured, helps nobody.' },
+  plans: { title: 'Steps that plan their own work', about: 'An agent can write a plan, let several workers do it, and put the results together ([Plan, share out, put together](plans.md)). The plan is free, and what a worker may do is not.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
@@ -225,6 +228,31 @@ export const CODES = codes({
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
   },
+  ALIKE_PERSON: {
+    group: 'groups', severity: 'error',
+    says: 'A test compares groups of people, and the words of its person do not stand in a case, or one that a comparison needs is missing.',
+    why: 'Another person would change nothing in the case. Every group would get the same case, and the test would say that they are treated alike.',
+  },
+  ALIKE_OTHER_CASE: {
+    group: 'groups', severity: 'error',
+    says: 'A test compares groups of people in the cases of other tests, and one of these tests something else.',
+    why: 'The results of two different things say nothing about how one of them treats people.',
+  },
+  ALIKE_SEES_NOTHING: {
+    group: 'groups', severity: 'error',
+    says: 'A test compares groups of people, and nothing in what comes out can be compared.',
+    why: 'A model writes other words each time, whoever asks. The test would pass whatever happens to people.',
+  },
+  ALIKE_TOO_MANY_RUNS: {
+    group: 'groups', severity: 'error',
+    says: 'A test that compares groups of people would run more than 10,000 cases.',
+    why: 'It would work for days and cost more than anybody expects, so it does not begin.',
+  },
+  ALIKE_TOO_FEW_CASES: {
+    group: 'groups', severity: 'warning',
+    says: 'A test compares groups of people in so few cases that it can never say that they are treated alike.',
+    why: 'It finds a very large difference. Without one it has no result, and a test without a result has not passed.',
+  },
   CANNOT_TALK: {
     group: 'talks', severity: 'error',
     says: 'A wish of simulated users or a test is about a conversation with an agent that has no "chat".',
@@ -308,6 +336,12 @@ export const CODES = codes({
     why: 'A person approves 50 euros, the system hears of no amount, and pays the whole invoice back. Or a read is asked for one customer, and gives the invoices of all of them.',
   },
 
+  CHECK_ASKS_NOTHING: {
+    group: 'calls', severity: 'warning',
+    says: 'The read that looks whether an action has happened needs a field that the action does not have, and "check" has no "with".',
+    why: 'The answer to a payment gets lost. The Runtime cannot look whether it was made, so the run stops, and a person has to find out.',
+  },
+
   NOT_FILLED_IN: {
     group: 'texts', severity: 'warning',
     says: 'A title, a description, or what an agent is told holds a reference, and nothing is filled in there.',
@@ -327,12 +361,12 @@ export const CODES = codes({
   },
   TABLE_ROWS_OVERLAP: {
     group: 'tables', severity: 'warning',
-    says: 'Two rows of a decision table fit the same case, and exactly one may.',
-    why: 'A run with such a case stops with an error, because the table does not say which of the two decides.',
+    says: 'Two rows of a decision table fit the same case, and the table does not say what comes out then: only one may fit, or what the two give does not go together.',
+    why: 'A run with such a case stops with an error.',
   },
   TABLE_ROW_NEVER_REACHED: {
     group: 'tables', severity: 'warning',
-    says: 'A row of a decision table never decides anything: nothing fits its conditions, or the rows above it take all its cases.',
+    says: 'A row of a decision table never decides anything: nothing fits its conditions, or rows above it, or more important ones, take all its cases.',
     why: 'Somebody wrote this row for a reason, and the rule does not do what they think.',
   },
 
@@ -463,6 +497,11 @@ export const CODES = codes({
     says: 'A test begins with a page of the web on a site that the connection does not allow.',
     why: 'Nothing reaches this page, in the test as in real work. That can be what the test is about, or a slip of the pen.',
   },
+  TEST_FACT_NOT_SAID: {
+    group: 'documents', severity: 'error',
+    says: 'A test gives a knowledge base a fact whose words do not stand in the text of its document.',
+    why: 'A fact without the words of its document cannot be approved in real work, so the test would show something that never happens.',
+  },
   FACTS_WITHOUT_DOCUMENT: {
     group: 'documents', severity: 'error',
     says: 'A file with facts belongs to a document that is not in the package.',
@@ -580,6 +619,21 @@ export const CODES = codes({
     why: 'A second person has to read every script before a release, and this one for nothing.',
   },
 
+  PLANS_WITH_HELPERS: {
+    group: 'plans', severity: 'error',
+    says: 'A step lets an agent plan its own work, and this agent has helpers.',
+    why: 'The jobs of a plan are done by copies of the agent, so nobody would ever ask the helpers. In a step of the kind "agent" they are asked.',
+  },
+  PLAN_TOOL_UNKNOWN: {
+    group: 'plans', severity: 'error',
+    says: 'The workers of a plan would use a tool that their agent may not use.',
+    why: 'A worker is a copy of its agent, and a step never gives it a right that the agent does not have.',
+  },
+  PLAN_DECIDES_BY_DOCUMENTS: {
+    group: 'plans', severity: 'error',
+    says: 'The workers of a plan would search in documents for a decision.',
+    why: 'The answer of an agent that decides by documents is held to what they say. In a plan each worker reads other documents and hands on only what it has understood, so the result could say something that no document says, and nobody would notice.',
+  },
   IMPROVES_AN_ACTION: {
     group: 'scores', severity: 'error',
     says: 'A step lets an agent answer several times, and this agent can change something in a business system.',
@@ -621,6 +675,22 @@ export const CODES = codes({
     group: 'sources', severity: 'warning',
     says: 'Every sentence of the answer of an agent needs a source, and its answer has no text in it.',
     why: 'A number, a yes or one of several words is no sentence. Nothing of this answer is held against what the agent has read, and a reader could think that it was.',
+  },
+
+  TEXT_IN_BOTH_LISTS: {
+    group: 'always', severity: 'error',
+    says: 'A text stands in `always_read` and in `skills` of the same agent.',
+    why: 'Nobody could say how the agent reads it. The model would be offered to open a text that it has read already, and pay for it twice.',
+  },
+  ALWAYS_READ_TOO_LONG: {
+    group: 'always', severity: 'error',
+    says: 'The texts that an agent always reads have more than 60,000 characters together.',
+    why: 'Each call of the model would read all of them again. That costs money every time, and what the agent has to do is lost between them.',
+  },
+  ALWAYS_READ_LONG: {
+    group: 'always', severity: 'warning',
+    says: 'The texts that an agent always reads have more than half of the characters that are possible.',
+    why: 'Each call of the model reads all of them, also in the cases that need none. A text that only some cases need costs less among `skills`.',
   },
 
   TEMPLATE_BROKEN: {

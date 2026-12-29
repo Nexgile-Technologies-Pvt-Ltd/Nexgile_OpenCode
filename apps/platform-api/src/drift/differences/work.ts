@@ -36,6 +36,7 @@ import { createTestCase, deleteTestCase, type TestsEnv } from '../../testing/ser
 import { differenceUrl } from './address.ts'
 import { bugAcceptance, bugPurpose, bugTitle, draftTest, type BugInput, type BugText } from './bug.ts'
 import { differencesEnv, type DifferencesEnv } from './env.ts'
+import { askToWithdraw } from './queue.ts'
 import { readersOfLess, repositoriesOf } from './repositories.ts'
 import { otherPlacesOf, rightPlaceOf } from './sides.ts'
 import { problemCode } from './states.ts'
@@ -358,6 +359,7 @@ export async function startWork(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsC
   if (!row || row.beforeMerge) return
   if (row.state === 'code_wrong') {
     if (!row.workItemId) await makeBug(tx, env, actor, row)
+    await askToWithdraw(tx, { differenceId: row.id })
     if (await hasOtherTexts(tx, row)) await suggestChanges(tx, env, actor, [row], { together: false })
     else if (row.workItemId && row.changesProblem) await tx.named('drift.differences.no_problem')`update drift_differences set changes_problem = null where org_id = ${tx.orgId} and id = ${row.id}`
   } else if (row.state === 'text_wrong') await suggestChanges(tx, env, actor, [row], { together: false })
@@ -370,6 +372,7 @@ export async function startBugs(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsC
     const row = await readDifference(tx, projectId, number)
     if (!row || row.beforeMerge || row.state !== 'code_wrong') continue
     if (!row.workItemId) await makeBug(tx, env, actor, row)
+    await askToWithdraw(tx, { differenceId: row.id })
     if (await hasOtherTexts(tx, row)) others.push(row)
   }
   return others.length === 0 ? null : suggestChanges(tx, env, actor, others, { together: true })

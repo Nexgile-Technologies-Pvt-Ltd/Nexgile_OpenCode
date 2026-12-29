@@ -1,0 +1,13 @@
+id: who-looks-1e8b9589ce
+title: "who-looks: stars 13, hurt false, lawyer false, about goods, bad something else"
+description: The row "something-bad" decides.
+rule: who-looks
+made_from:
+  entry: rule:who-looks
+  digest: sha256:c8e51956c643fd8109d188f045d3269722d3e069a20c6439264ea9f20e1eeb6c
+  test: sha256:cf872ab8fa4dde328d8733d2ba7dc766dbfb769baaee2751b40545a1dd6cf487
+at: 2026-01-15T12:00:00Z
+input: { stars: 13, hurt: false, lawyer: false, about: goods, bad: something else }
+expect:
+  state: done
+  output: ["${output.way} == 'person'", "${output.why} == 'Something was not good.'"]

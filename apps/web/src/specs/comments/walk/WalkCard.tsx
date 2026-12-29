@@ -6,7 +6,7 @@
  * The number keys choose an answer and Enter goes on, anywhere in the card but in a field, where Ctrl+Enter (Cmd+Enter on macOS) does. A
  * finding that the agent wrote no answers for has the changes that it offers itself, and the field.
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, Minus, Plus } from 'lucide-react'
 import { REVIEW_WALK_LIMITS, type ReviewWalkQuestion, type SpecComment } from '@nexgile/platform-client'
@@ -43,7 +43,7 @@ export interface WalkCardProps {
   /** The document is approved: an answer waits. */
   isApproved: boolean
   /** Why there are no answers of the agent: it still writes them, it wrote none, or a sentence of what went wrong. */
-  missing: 'writing' | 'none' | { sentence: string } | null
+  missing: 'writing' | 'none' | { sentence: string; /** What the provider of the agent's AI connection said about it. */ trouble?: ReactNode } | null
   draft: string
   busy: 'answer' | 'other' | null
   people: readonly MentionCandidate[]
@@ -310,6 +310,7 @@ function NoAnswers({ missing, isLocked, onWriteAgain }: { missing: NonNullable<W
         {isWriting && <LoaderCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 motion-safe:animate-spin" />}
         {typeof missing === 'object' ? missing.sentence : t(isWriting ? 'specs.comments.walk.stillWriting' : 'specs.comments.walk.none')}
       </p>
+      {typeof missing === 'object' && missing.trouble}
       {!isWriting && (
         <SecondaryButton className={COMMENT_BUTTON} disabled={isLocked} onClick={onWriteAgain} data-walk-write-again="">
           {t('specs.comments.walk.again')}

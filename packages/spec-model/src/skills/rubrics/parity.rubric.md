@@ -1,6 +1,6 @@
 ---
 skill: builtin/parity
-version: 1
+version: 2
 points: 25
 pass: 19
 ---

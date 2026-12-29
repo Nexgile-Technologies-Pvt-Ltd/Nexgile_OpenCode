@@ -5,7 +5,7 @@
  */
 import type { Places } from '@nexgile/platform-client'
 import type { PlaceState } from '@nexgile/spec-model/places'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
 
 const STATE_KEYS: Readonly<Record<PlaceState, string>> = {
@@ -15,17 +15,14 @@ const STATE_KEYS: Readonly<Record<PlaceState, string>> = {
   off: 'specs.places.state.off',
   not_planned: 'specs.places.state.not_planned',
 }
-const BOM = '\uFEFF'
-const EOL = '\r\n'
 
-export function placesCsv(answer: Pick<Places, 'places' | 'features'>, names: boolean, words: Words = englishWords): string {
+export function placesCsv(answer: Pick<Places, 'places' | 'features'>, names: boolean, words: Words = englishWords, separator?: CsvSeparator): string {
   const head = answer.places.map((p, n) => (names && p.name !== null ? (p.group ? `${p.name} (${p.group})` : p.name) : words('specs.places.numbered').replace('{{number}}', String(n + 1))))
-  const row = (cells: readonly string[]) => cells.map((c) => csvCell(c)).join(',')
-  const lines = [row([words('specs.places.feature'), ...head])]
+  const rows = [[words('specs.places.feature'), ...head]]
   for (const f of answer.features) {
     const cells = answer.places.map(() => words(STATE_KEYS.not_yet))
     for (const s of f.states) for (const n of s.places) cells[n] = s.since ? `${words(STATE_KEYS[s.state])} ${s.since}` : words(STATE_KEYS[s.state])
-    lines.push(row([f.title, ...cells]))
+    rows.push([f.title, ...cells])
   }
-  return `${BOM}${lines.join(EOL)}${EOL}`
+  return csvFile(rows, separator)
 }

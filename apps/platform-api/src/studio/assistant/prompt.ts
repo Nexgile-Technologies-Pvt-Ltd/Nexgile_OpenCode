@@ -37,7 +37,7 @@ export interface PromptProject {
   hasSystems?: boolean
   /** The assistant may write steps with code of their own (`studio.gaps.sbx`). It also may where the package has some already. */
   hasScripts?: boolean
-  /** The assistant may write the steps with a score (`studio.gaps.flw`): `classify`, `rank` and `improve`. */
+  /** The assistant may write the steps with a score and those that plan their own work (`studio.gaps.flw`): `classify`, `rank`, `improve` and `plan`. */
   hasScores?: boolean
   /** The assistant may use flows and agents of other projects (`studio.gaps.flw`). */
   hasOthers?: boolean
@@ -71,8 +71,9 @@ const WITHOUT_CODE = `- Do not write the field "calculate" into an agent that do
 `
 
 const WITH_SCORES = `- When a model decides between fixed classes, such as what a letter is about, use a step of the kind "classify" and not an agent: it says how sure it is. Behind it a step "choose" asks a person when the score is low, such as \${steps.kind.output.score} < 0.8. An agent never says itself how sure it is. A list that a model puts in order is a step "rank". A text that has to be good, such as a letter to a customer, can be a step "improve": an agent answers several times, and a judge or a rule scores each answer.
+- Work of many small jobs that nobody knows before the case is there, such as an offer for all parts in a mail, can be a step "plan": an agent writes the list of jobs, workers do them side by side, and it puts the results together. When a step before gives the list already, use "each", which is cheaper and easier to follow. A plan never gets more tools, more workers or more money than the step says, so write these limits as small as the work allows, and let a person look at the first plan ("approval") when the work is dear.
 `
-const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank" and "improve" into a package that has none of them: this organisation cannot use them yet.
+const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank", "improve" and "plan" into a package that has none of them: this organisation cannot use them yet.
 `
 
 const WITH_OTHERS = `- What another project of the company does already, such as a credit check, is used and not copied. read_package without "paths" lists the flows and agents of other projects that this package may use. A step of the kind "workflow", or a helper of a team, names one with "package", "release" and "expects", written exactly as in the list, and the part "others" of the format says the rest. What is not in the list cannot be used: say to the person that the owner of the other project has to name this package in "open_to" and to sign a release. Name nobody in "open_to" of this package unless the person says who may use it.
@@ -87,8 +88,9 @@ const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the fie
 `
 
 const WITH_SOURCES = `- An agent whose sentences somebody relies on, such as a letter to a customer that nobody reads before it goes out, or an answer in a talk, gets the field "sources" with "every_sentence: true": each sentence is held against what the agent has read, and under the share in "least" a person decides, or what "below" says. Also when the person asks that nothing may be made up. It is one more call of a model for each answer, so leave it out where the answer has no text, only a word of a list or a number. It does not make an answer right: what the agent reads has to say it.
+- A decision about people, such as a loan, a price, a place or an application, gets a test with "expect.alike", which runs the same cases with other made-up names, ages and addresses and compares the results. The part "groups" of the format says how. Never ask for the group of a real person, and never let an agent guess it.
 `
-const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules" into a package that has none of them: this organisation cannot use them yet.
+const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.
 `
 
 type Offered = Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasScores' | 'hasOthers' | 'hasFiles' | 'hasSources'>
@@ -98,7 +100,7 @@ const rules = ({ hasSystems = false, hasScripts = false, hasScores = false, hasO
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout({ hasScripts, hasFiles, hasOthers }).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasFiles, hasOthers, hasGroups: hasSources }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions, numbers with one meaning and examples of right answers that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.

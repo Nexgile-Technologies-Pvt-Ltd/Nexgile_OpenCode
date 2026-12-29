@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: answer-review
+version: "1.0.0"
+title: Answer a review
+description: Somebody has written a review of your shop. An agent finds out what it is about, a table says whether a person has to look first, and a second agent drafts the answer. Good reviews are thanked at once. Nobody gets blamed in public, no order is named, and a review that says that somebody was hurt goes to a person at once.
+owner: role:service-lead

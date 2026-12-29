@@ -435,7 +435,7 @@ describe('a rule', () => {
     expect(problems([rule('r', { ...shape, decidedBy: role('x'), expressions: { allowed: 'true' } })])[0]!.message).toContain('Here are "expressions" and "decided_by".')
     expect(messages([rule('r', { ...shape, table: { rows: [{ id: 'a', when: {} } as never] } })])).toEqual(['The rule "r": "then" is missing. Every one of them has to be said, also when the answer is "none".'])
     expect(messages([rule('r', { ...shape, table: { rows: [{ id: 'a', when: { amount: { at_least: '1' } as never }, then: {} }] } })])).toEqual(['The rule "r": A range has no field "at_least". Write "atLeast".'])
-    expect(messages([rule('r', { ...shape, table: { rows: [], fit: 'one' } as never })])).toEqual(['The rule "r": A table has no field "fit". Did you mean "fits"? Its fields are: fits, rows, otherwise.'])
+    expect(messages([rule('r', { ...shape, table: { rows: [], fit: 'one' } as never })])).toEqual(['The rule "r": A table has no field "fit". Did you mean "fits"? Its fields are: fits, order, rows, otherwise.'])
     const sign = problems([rule('r', { ...shape, expressions: { allowed: (({ input }: { input: { amount: number } }) => input.amount > 500) as never } })])
     expect(sign).toMatchObject([{ file: 'ontology/rules/r.yaml', code: 'code', source: { file: import.meta.path } }])
     expect(sign[0]!.message).toStartWith('The rule "r": A sign of JavaScript (such as >, <, +, - or ==) does not work on a value of the case.')

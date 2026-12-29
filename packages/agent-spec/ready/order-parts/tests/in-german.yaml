@@ -1,0 +1,8 @@
+id: in-german
+title: A supplier writes in German
+workflow: order-parts
+input:
+  listId: b-1509
+  stock: [{ part: FEDER-9, supplier: Federn Nord, left: 200, per_day: 10, smallest: 100, price: "0.80", days: 6 }]
+  news: [{ supplier: Federn Nord, message: Wegen Betriebsferien liefern wir FEDER-9 erst zwei Wochen später. }]
+expect: { result: order, output: ["${output.late} == ''", "decimal(${output.sum}) == 240"] }

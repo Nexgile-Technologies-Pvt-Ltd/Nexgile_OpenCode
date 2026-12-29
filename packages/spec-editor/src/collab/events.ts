@@ -21,6 +21,8 @@
  *   hidden for `HIDDEN_CLOSE_MS` closes its stream, one that was opened in the background makes none, and when the tab is
  *   shown the stream resumes from the last event seen. Its subscribers hear `reconnecting` and then `open`, as after any
  *   other drop, and read again what they show.
+ * - What the person may do in the project may change between the page's reading of it and the opening of the stream. So the
+ *   stream names the role that the page knows (`noteOwnRole`), and the server tells a page that knows another one at once.
  * - A page that is online again, or whose computer slept, opens the stream again too (`comes-back.ts`): the old one may be dead
  *   without a word, and what its last event asked for may not have been read any more.
  */
@@ -168,9 +170,18 @@ export function parseProjectEvent(data: string): ProjectEvent | null {
   }
 }
 
-export function projectEventsUrl(baseUrl: string, orgId: string, projectId: string, lastEventId: string | null): string {
+/** The person's role in a project as the page last read it, by the project's id. */
+const rolesRead = new Map<string, string>()
+
+/** Called by whoever reads a project for a page: the next opening of its stream names this role. */
+export function noteOwnRole(projectId: string, role: string): void {
+  rolesRead.set(projectId, role)
+}
+
+export function projectEventsUrl(baseUrl: string, orgId: string, projectId: string, lastEventId: string | null, role?: string): string {
   const path = `${baseUrl.replace(/\/$/, '')}/api/v1/orgs/${encodeURIComponent(orgId)}/spec-projects/${encodeURIComponent(projectId)}/events`
-  return lastEventId && EVENT_ID.test(lastEventId) ? `${path}?lastEventId=${lastEventId}` : path
+  const query = [...(lastEventId && EVENT_ID.test(lastEventId) ? [`lastEventId=${lastEventId}`] : []), ...(role ? [`role=${encodeURIComponent(role)}`] : [])]
+  return query.length > 0 ? `${path}?${query.join('&')}` : path
 }
 
 /** One open stream and what it tells: the events and its status. */
@@ -201,7 +212,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     timer = null
     if (stopped) return
     to.onStatus(attempt === 0 && !missed ? 'connecting' : 'reconnecting')
-    const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId), { withCredentials: true })
+    const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId, rolesRead.get(projectId)), { withCredentials: true })
     source = es
     es.onopen = () => {
       attempt = 0
@@ -296,7 +307,7 @@ interface SharedStream {
   stream: { close(): void } | null
 }
 
-/** The shared streams, by EventSource class, then by URL (without `?lastEventId=`). */
+/** The shared streams, by EventSource class, then by URL (without what it asks for). */
 const shared = new WeakMap<EventSourceFactory, Map<string, SharedStream>>()
 
 /** Passes a call on to every listener, even when one of them throws (that error is thrown afterwards, on its own). */
@@ -315,6 +326,15 @@ function tellEach(listeners: Iterable<StreamListener>, call: (l: StreamListener)
 /** How many open `EventSource`s the page's subscribers share (tests). */
 export function sharedProjectStreams(ES: EventSourceFactory): number {
   return shared.get(ES)?.size ?? 0
+}
+
+/**
+ * Tells the page's subscribers of the project an event that its stream did not bring: a page whose stream is refused (too many are
+ * open) finds out by itself that its person may do something else now, and whatever it shows follows as after an event.
+ */
+export function tellProjectEvent(event: ProjectEvent, orgId: string, projectId: string, ES: EventSourceFactory | undefined = (globalThis as { EventSource?: EventSourceFactory }).EventSource): void {
+  const entry = ES && shared.get(ES)?.get(projectEventsUrl('', orgId, projectId, null))
+  if (entry) tellEach(entry.listeners, (l) => l.onEvent(event))
 }
 
 /**

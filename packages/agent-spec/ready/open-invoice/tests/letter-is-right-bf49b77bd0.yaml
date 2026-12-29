@@ -1,0 +1,12 @@
+id: letter-is-right-bf49b77bd0
+title: "letter-is-right: letter debt collector, invoice something else, amount something else"
+rule: letter-is-right
+made_from:
+  entry: rule:letter-is-right
+  digest: sha256:6ca9be703711e8d765f10386a6b04166e09b05f531b1b5eabfe291bc57f5967d
+  test: sha256:1d45f38f278f57b143f8e550940f7b4ba15614151aba40c907412cae53f8db77
+at: 2026-01-15T12:00:00Z
+input: { letter: debt collector, invoice: something else, amount: something else }
+expect:
+  state: done
+  output: ["${output.right} == false"]

@@ -6,6 +6,7 @@ An agent gets a task, some tools and some limits, and works until it has an answ
 
 | Part | Where it comes from |
 | --- | --- |
+| What it always knows | The whole text of each skill in `always_read`, in this order and with its name, before everything else and in each call of the model ([always, or when it needs it](shared-texts.md#always-or-when-it-needs-it)) |
 | Who it is and what to do | `role` and `instructions` |
 | Business objects and rules | `knows`. Only what is approved and holds on the day on which the run was started, in the time zone of the workflow. Of the others the model reads the name and the reason, so that it does not guess |
 | Know-how | The name and the description of each skill in `skills`. The model reads the text, and the files beside it, with the tool `read-skill` when it needs them |

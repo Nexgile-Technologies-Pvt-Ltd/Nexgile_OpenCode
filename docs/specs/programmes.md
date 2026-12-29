@@ -100,7 +100,7 @@ One line for each project: how it stands (a word, never only a colour), the name
 - What a frozen release shows of a project stays when the project leaves the programme. Whether the project published its
   numbers when it was frozen decides who reads them there.
 - **Download as CSV** gives the same lines, with a column for each state of work items. It has no line with the sum, so
-  that nobody adds that one up as well.
+  that nobody adds that one up as well. The columns stand apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet).
 
 ## The weekly state
 

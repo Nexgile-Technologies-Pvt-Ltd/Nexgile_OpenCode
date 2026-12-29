@@ -1,0 +1,33 @@
+id: line-fits
+title: Is the line right?
+input:
+  type: object
+  properties:
+    known: { type: boolean }
+    price: { type: string, format: decimal, currency: EUR }
+    most: { type: integer }
+    times: { type: integer }
+    on_day: { type: integer, title: How often on this day }
+    sum: { type: string, format: decimal, currency: EUR }
+  required: [known, price, most, times, on_day, sum]
+output:
+  type: object
+  properties:
+    fits: { type: boolean }
+    why: { type: string }
+  required: [fits, why]
+table:
+  fits: first
+  rows:
+    - { id: unknown, when: { known: false }, then: { fits: false, why: The list has no such code } }
+    - id: too-often
+      when: { on_day: { expr: "${input.on_day} > ${input.most}" } }
+      then: { fits: false, why: "It stands there ${input.on_day} times on this day, and the list allows ${input.most}" }
+    - id: other-price
+      when: { sum: { expr: "decimal(${input.sum}) != decimal(${input.price}) * ${input.times}" } }
+      then: { fits: false, why: "The list says ${input.price} euros for one" }
+  otherwise: { fits: true, why: right }
+state: approved
+source: { kind: document, ref: documents/fee-list.md, place: How we check a bill, quote: its price is the one of the list }
+owner: role:billing-lead
+valid: { from: 2026-01-01, until: null }

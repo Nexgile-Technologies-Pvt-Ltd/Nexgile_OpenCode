@@ -1,0 +1,1 @@
+models: { main: { description: Reads the log of a machine and looks into its manual. A model that is good with technical texts. } }

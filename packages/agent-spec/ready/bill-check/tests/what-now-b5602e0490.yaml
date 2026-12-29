@@ -1,0 +1,15 @@
+id: what-now-b5602e0490
+title: "what-now: adds_up false, open 100.00, wrong \"\""
+description: The row "wrong-sum" decides.
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:0c43b9b2eab7276f3d69751ea955dec9b0a5cce551c99f00007bb2dfcf7dd7d5
+  test: sha256:1855ca4aaaaf771f65517abe3dfc15d731cb92f3fa9e84480770632c71c72701
+at: 2026-01-15T12:00:00Z
+input: { adds_up: false, open: "100.00", wrong: "" }
+expect:
+  state: done
+  output:
+    - ${output.pay} == false
+    - ${output.why} == 'The lines do not add up to the sum of the bill.'

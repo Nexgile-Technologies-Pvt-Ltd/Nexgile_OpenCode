@@ -7,6 +7,7 @@
  * values.
  */
 import { type AgentPackage, listsInside, type Step, type Workflow } from '@nexgile/agent-spec/schema'
+import { outputOfStep } from '@nexgile/agent-spec/step-shapes'
 import type { CheckedWorkflow } from './checked.ts'
 import type { Repeats } from './services.ts'
 import { endsIn, isLoop, listsSeenFrom } from './work.ts'
@@ -223,23 +224,8 @@ export function differsBefore(old: Pick<CheckedWorkflow, 'orderIn' | 'workflow' 
 const stepsAndInside = (step: Step): Step[] => [step, ...listsInside(step).flatMap(({ steps }) => steps.flatMap(stepsAndInside))]
 
 /** What the package says about the result of a step, as far as it does not stand in the step. */
-function givenBy(pkg: AgentPackage, step: Step): unknown {
-  switch (step.kind) {
-    case 'agent':
-    case 'improve':
-      return pkg.agents[step.agent]?.output ?? null
-    case 'read':
-      return pkg.reads[step.read]?.output ?? null
-    case 'action':
-      return pkg.actions[step.action]?.output ?? null
-    case 'rule':
-      return pkg.rules[step.rule]?.output ?? null
-    case 'workflow':
-      return step.package === undefined ? (pkg.workflows[step.workflow]?.output ?? null) : (step.expects.output ?? null)
-    default:
-      return null
-  }
-}
+const givenBy = (pkg: AgentPackage, step: Step): unknown =>
+  step.kind === 'workflow' && step.package === undefined ? (pkg.workflows[step.workflow]?.output ?? null) : outputOfStep(pkg, step)
 
 /** What a step says by itself: which way a `choose` goes, over what an `each` goes. The steps inside of it are looked at one by one. */
 function withoutLists(step: Step): unknown {

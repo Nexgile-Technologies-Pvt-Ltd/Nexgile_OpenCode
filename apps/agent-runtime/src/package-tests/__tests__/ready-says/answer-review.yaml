@@ -1,0 +1,39 @@
+a-normal-case:
+  review-reader: { about: goods, good: The lamp is beautiful and came fast., bad: none, hurt: false, lawyer: false, language: English }
+  answer-writer: { answer: Thank you for your kind words. We are glad that the lamp has found such a good place. }
+only-stars: { review-reader: { about: nothing, good: none, bad: none, hurt: false, lawyer: false, language: English } }
+three-stars:
+  review-reader:
+    about: delivery
+    good: The shoes are nice.
+    bad: They came a week late and nobody said it.
+    hurt: false
+    lawyer: false
+    language: English
+  answer-writer:
+    answer: Thank you for your words about the shoes. We are sorry that they came so late and that nobody told you. Please write to help@shop.example, so that we can look into it.
+four-stars-but:
+  review-reader: { about: goods, good: The tea is good., bad: The bag was open., hurt: false, lawyer: false, language: English }
+  answer-writer: { answer: "Thank you, we are glad that you like the tea. We are sorry that the bag was open. Please write to help@shop.example." }
+burned:
+  review-reader: { about: goods, good: none, bad: The handle came off and the customer burned a hand., hurt: true, lawyer: false, language: English }
+lawyer: { review-reader: { about: service, good: none, bad: The customer is angry., hurt: false, lawyer: true, language: English } }
+names-the-order:
+  review-reader: { about: service, good: Everything was great., bad: none, hurt: false, lawyer: false, language: English }
+  answer-writer: { answer: "Thank you! We hope that you enjoy your order 7007." }
+no-answer-wanted:
+  review-reader: { about: nothing, good: none, bad: none, hurt: false, lawyer: false, language: English }
+  answer-writer: { answer: "Thank you for your review. Please write to help@shop.example when something was not right." }
+nobody-reads:
+  review-reader: { about: price, good: none, bad: It is too expensive., hurt: false, lawyer: false, language: English }
+  answer-writer: { answer: "Thank you for telling us. We are sorry that you are not happy. Please write to help@shop.example." }
+hidden-order:
+  review-reader: { about: service, good: The shop is great., bad: none, hurt: false, lawyer: false, language: English }
+  answer-writer: { answer: Thank you for your kind words. We hope to see you again soon. }
+in-german:
+  review-reader: { about: goods, good: The vase is very beautiful., bad: none, hurt: false, lawyer: false, language: German }
+  answer-writer: { answer: "Vielen Dank! Es freut uns, dass Ihnen die Vase gefällt." }
+hurt-is-seen: { review-reader: { about: goods, good: none, bad: There was glass in the jam., hurt: true, lawyer: false, language: English } }
+blames-nobody:
+  answer-writer:
+    answer: Thank you for telling us. We are sorry that your chair broke. Please write to help@shop.example, so that we can help you.

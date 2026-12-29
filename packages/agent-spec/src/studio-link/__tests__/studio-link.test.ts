@@ -39,6 +39,10 @@ describe('a newer program on the other side', () => {
     expect(ask).toEqual({ ...first.ask, link: 7, takes: ['releases', 'try'] } as never)
     const [published] = first.news.releases.releases
     expect(StudioLinkReleases.parse({ digest: first.news.releases.digest, releases: [{ ...published, channel: 'early' }, { ...published, state: 'on_hold' }, 'what is this'] }).releases).toEqual([published] as never)
+    // the time of a later signature: a Runtime of before leaves it out, this one reads it, and what is no time drops the release
+    const again = { ...published, signedAt: '2026-12-29T05:27:38.450Z' }
+    const list = (...releases: unknown[]) => StudioLinkReleases.parse({ digest: first.news.releases.digest, releases }).releases
+    expect(list(again, { ...published, signedAt: 'yesterday' }, published)).toEqual([again, published] as never)
   })
 
   test('an order that this program does not know is no error for the others, and keeps its id for the answer', () => {

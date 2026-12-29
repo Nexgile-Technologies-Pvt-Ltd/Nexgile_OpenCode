@@ -64,7 +64,7 @@ const refuse = (code: FileRefusal, message: string) => ({ ok: false as const, co
 const fromExamples = (form: FileForm, title: string, { requests, taken }: { requests: Parameters<typeof apiOfRequests>[1]; taken: TakenOut[] }): { ok: true; file: ApiFile } => ({ ok: true, file: { root: apiOfRequests(title, requests), form, version: '3.0.3', taken } })
 
 /** Reads the text of an OpenAPI file, JSON or YAML, of a Postman collection, of cURL commands, or of a WSDL file. It never throws. Of a name that is there twice, the last one counts, as for other readers. */
-export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: false; code: FileRefusal; message: string } {
+export function readApiFile(text: string, withFiles = false): { ok: true; file: ApiFile } | { ok: false; code: FileRefusal; message: string } {
   const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   if (clean.trim() === '') return refuse('empty', 'This file is empty.')
   if (looksLikeCurl(clean)) { const read = readCurl(clean); return read.ok ? fromExamples('curl', '', read) : read }
@@ -97,7 +97,7 @@ export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: f
   const named = field(fields, 'openapi') ?? field(fields, 'swagger')
   if (!fields || (typeof named !== 'string' && typeof named !== 'number')) return refuse('not_openapi', 'This file does not describe a service: it is no OpenAPI file, no Postman collection, no WSDL file and no cURL command.')
   const version = String(named)
-  if (/^2(\.0){0,2}$/.test(version) && field(fields, 'swagger') !== undefined) return { ok: true, file: { root: fromSwagger(fields), form: 'openapi', version: '2.0', taken: [] } }
+  if (/^2(\.0){0,2}$/.test(version) && field(fields, 'swagger') !== undefined) return { ok: true, file: { root: fromSwagger(fields, withFiles), form: 'openapi', version: '2.0', taken: [] } }
   if (!/^3(\.\d+){0,2}(-.*)?$/.test(version)) return refuse('other_version', `This file is written in version ${version.slice(0, 20)}. OpenAPI 2.0, 3.0 and 3.1 can be read. Most tools of the service can save it as 3.0, or a converter can.`)
   return { ok: true, file: { root: fields, form: 'openapi', version, taken: [] } }
 }

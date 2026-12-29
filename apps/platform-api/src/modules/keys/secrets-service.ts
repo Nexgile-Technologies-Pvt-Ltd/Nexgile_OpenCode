@@ -9,7 +9,9 @@
  * - `resolveOrgSecrets` (SAG-04's webhook headers): organisation secrets by name, in the caller's transaction, expired
  *   ones left out; it sets `last_used_at` on what it returns.
  * - `resolveForWorkspace`: the organisation's secrets shared with workspaces plus the workspace's own, the workspace's
- *   winning on equal names, expired ones left out; it sets `last_used_at` on what it returns. A value that fails to
+ *   winning on equal names, expired ones left out; it sets `last_used_at` on what it returns. A workspace that an agent of
+ *   the platform works in (a project's, Studio's) gets none of the organisation's: whoever may ask that agent, a Viewer or
+ *   a guest too, could have a command print them in a form that the mask of secrets does not know. A value that fails to
  *   decrypt fails the whole call (`KeyUnavailableError`, 503): never partial data. `resolveWithVersion` (PLT-15's
  *   `secrets` answer) returns them with the platform secrets apart (`platformEnv`, never for commands) and the
  *   `secretsVersion` of the same moment, in the caller's transaction.
@@ -281,7 +283,9 @@ export class SecretsService {
       select s.id, s.updated_at from secrets s
       where s.org_id = ${tx.orgId} and (s.expires_at is null or s.expires_at > ${now})
         and ((s.scope = 'workspace' and s.workspace_id = ${workspaceId})
-          or (s.scope = 'org' and s.share_with_workspaces and not exists (
+          or (s.scope = 'org' and s.share_with_workspaces
+            and not exists (select 1 from workspaces a where a.org_id = ${tx.orgId} and a.id = ${workspaceId} and a.kind <> 'interactive')
+            and not exists (
             select 1 from secrets w
             where w.org_id = ${tx.orgId} and w.scope = 'workspace' and w.workspace_id = ${workspaceId} and w.name = s.name
               and (w.expires_at is null or w.expires_at > ${now}))))
@@ -324,7 +328,9 @@ export class SecretsService {
         select s.id from secrets s
         where s.org_id = ${orgId} and (s.expires_at is null or s.expires_at > ${now})
           and ((s.scope = 'workspace' and s.workspace_id = ${workspaceId})
-            or (s.scope = 'org' and s.share_with_workspaces and not exists (
+            or (s.scope = 'org' and s.share_with_workspaces
+              and not exists (select 1 from workspaces a where a.org_id = ${orgId} and a.id = ${workspaceId} and a.kind <> 'interactive')
+              and not exists (
               select 1 from secrets w
               where w.org_id = ${orgId} and w.scope = 'workspace' and w.workspace_id = ${workspaceId} and w.name = s.name
                 and (w.expires_at is null or w.expires_at > ${now}))))

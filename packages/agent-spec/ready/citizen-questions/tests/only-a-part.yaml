@@ -1,0 +1,9 @@
+id: only-a-part
+title: The texts answer only a part
+workflow: question
+input:
+  questionId: q-5
+  question: I need a passport at once, and my child too. What does it cost for both of us?
+answers:
+  - { step: ask-official, by: "role:office-lead", value: { answer: Please come together with your child tomorrow at 8. }, after: 26h }
+expect: { result: answered-by-official, output: ["${output.found} == 'partly'"] }

@@ -1,0 +1,15 @@
+id: next-step-4e73078d39
+title: "next-step: amount 50000.00, left -0.01"
+description: "The row \"large-and-tight\" decides. amount: exactly 50000.00. left: one step below 0.00."
+rule: next-step
+made_from:
+  entry: rule:next-step
+  digest: sha256:779ef7eaf7711928a7ebba2ca3a18aa92a14c48074f152bf63c1a692b1ebec53
+  test: sha256:222c1ae3b703b9158f427a59ff9e60414ba34cba07f8e07b016addcef738e5fa
+at: 2026-01-15T12:00:00Z
+input: { amount: "50000.00", left: "-0.01" }
+expect:
+  state: done
+  output:
+    - ${output.who} == 'head'
+    - ${output.hint} == 'It is a large loan, and less than 100 euros stay free each month.'

@@ -270,6 +270,8 @@ export const closingFacts = facts(closingOrders, {
   ],
 })
 export const tidyDesk = skill('tidy-desk', { description: 'How to keep a desk tidy.', body: 'Put things back.\n' })
+export const howWeWrite = skill('how-we-write', { description: 'How we write to customers. Read it before you write to one.', body: '# How we write\n\nShort sentences. The answer comes first, and then the reason.\n' })
+export const ourProducts = skill('our-products', { description: 'What our products are called.', body: '# Our products\n\nA "Kit" is a box with parts, and a "Set" is one that is put together.\n' })
 
 export const helper = agent('helper', {
   description: 'Looks and acts.',
@@ -280,6 +282,7 @@ export const helper = agent('helper', {
   tools: [oneOrder, closeOrder, mayClose],
   knows: [order, mayClose],
   skills: [tidyDesk],
+  alwaysRead: [howWeWrite, ourProducts],
   memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, least: '0.85', below: 'try_again', model: 'small' },
   writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }], language: 'de' },
   input: fields(
@@ -404,7 +407,11 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       ...THEN, after: [best], score: { rule: mayClose, with: ({ output }) => ({ country: output.text }), field: 'who' }, goodFrom: '4.5', atOnce: 2, max: 6, withoutGain: 2,
       budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
     })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [better], onFailure: 'stop' })
+    const shared = w.plan('shared', helper, { orderId: 'a' }, {
+      ...THEN, after: [better], goal: 'Look at it.', tools: [oneOrder], atOnce: 2, max: 6, rounds: 2, worker: { model: 'main', maxModelCalls: 5, timeout: '2m', budget: { money: money('0.10', 'EUR'), tokens: 50_000 } },
+      approval: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
+    })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [shared], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },

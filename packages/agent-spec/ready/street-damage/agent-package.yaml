@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: street-damage
+version: "1.0.0"
+title: A citizen reports damage in the street
+description: Somebody writes that there is a hole in the road or that a lamp is dark. An agent finds out what it is and where, a table says how fast somebody has to go there, and the project opens one order for the workshop, also when five neighbours report the same thing. When somebody could be hurt, a person is called at once.
+owner: role:workshop-lead

@@ -8,7 +8,7 @@
  * - After a delete, `/welcome` says so (`deleted-notice.ts`).
  */
 import { roleAllows, type OrgRole } from '@nexgile/platform-client'
-import { checkName, checkSlug, type NameFault, type SlugFault } from '../../pages/create-org'
+import { checkName, checkSlug, slugTakenProblem, type NameFault, type SlugFault } from '../../pages/create-org'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 export interface GeneralControls {
@@ -54,12 +54,14 @@ export function checkGeneral(values: { name: string; slug: string }, saved: { na
 
 export interface GeneralProblem extends SettingsProblem {
   field?: 'name' | 'slug'
+  /** Beside the taken URL name: one that is free. */
+  freeSlug?: string
 }
 
 /** The words for a refused save, transfer or leave. */
 export function generalProblem(error: unknown): GeneralProblem {
   const problem: GeneralProblem = settingsProblem(error)
-  if (problem.key === 'web.orgs.create.slugTaken') return { ...problem, field: 'slug' }
+  if (problem.key === 'web.orgs.create.slugTaken') return { ...problem, ...slugTakenProblem(error) }
   if (problem.key === 'web.settings.invalid') {
     // A reserved slug such as `api`: the server's 400, or the client's own schema check before sending
     if (problem.fields?.includes('slug')) return { key: 'web.orgs.create.slugReserved', field: 'slug' }

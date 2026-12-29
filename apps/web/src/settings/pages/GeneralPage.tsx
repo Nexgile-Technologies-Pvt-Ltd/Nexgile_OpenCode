@@ -15,6 +15,7 @@ import { roleAllows, type Member } from '@nexgile/platform-client'
 import { ORG_NAME_MAX } from '../../pages/create-org'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { TakeFreeSlug } from '../../pages/TakeFreeSlug'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
@@ -246,30 +247,33 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
             if (problem?.field === 'name') setProblem(null)
           }}
         />
-        <TextField
-          ref={slugRef}
-          id="settings-org-slug"
-          name="slug"
-          autoComplete="off"
-          spellCheck={false}
-          autoCapitalize="none"
-          label={t('web.orgs.create.slug')}
-          inputPrefix={
-            <>
-              <span className="hidden truncate sm:block" title={window.location.host}>{window.location.host}</span>
-              {ORG_URL_PREFIX}
-            </>
-          }
-          hint={t('web.settings.general.slugHint')}
-          readOnly={busy}
-          value={slug}
-          error={slugError}
-          onChange={(event) => {
-            setSlug(event.target.value)
-            onSaved(false)
-            if (problem?.field === 'slug') setProblem(null)
-          }}
-        />
+        <div className="flex flex-col gap-2">
+          <TextField
+            ref={slugRef}
+            id="settings-org-slug"
+            name="slug"
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
+            label={t('web.orgs.create.slug')}
+            inputPrefix={
+              <>
+                <span className="hidden truncate sm:block" title={window.location.host}>{window.location.host}</span>
+                {ORG_URL_PREFIX}
+              </>
+            }
+            hint={t('web.settings.general.slugHint')}
+            readOnly={busy}
+            value={slug}
+            error={slugError}
+            onChange={(event) => {
+              setSlug(event.target.value)
+              onSaved(false)
+              if (problem?.field === 'slug') setProblem(null)
+            }}
+          />
+          <TakeFreeSlug slug={slugError ? problem?.freeSlug : undefined} field={slugRef} disabled={busy} onTake={(free) => { setSlug(free); setProblem(null) }} />
+        </div>
       </div>
       {problem && !problem.field && <ProblemNotice problem={problem} />}
       <div className="-mx-4 -mb-4 flex flex-wrap items-center justify-between gap-3 rounded-b-lg border-t border-border bg-sunken px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">

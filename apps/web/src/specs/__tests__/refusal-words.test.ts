@@ -1,0 +1,141 @@
+/**
+ * Every refusal says why. The server gives a reason with it (`details.reason`); here each reason that its code can give is looked for in the
+ * code of the pages. One that nothing there knows would be read as "This isn't possible as things are now": give it a sentence, in the
+ * words of its page or in `refusal-words.ts`, or write below why no person can meet it. The limits are in `limit-words.test.ts`.
+ */
+import { describe, expect, test } from 'bun:test'
+import { Glob } from 'bun'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { agentProblem } from '../agent/model'
+import { applyProblem } from '../agent/chat/model'
+import { changeProblem } from '../change-requests/model'
+import { REFUSAL_KEYS } from '../refusal-words'
+import { specsProblem } from '../specs-errors'
+import { en } from './fixtures'
+
+const refusedWith = (status: number, code: string, details?: Record<string, unknown>) => ({ status, code, message: 'English for a developer', ...(details && { details }) })
+
+const ROOT = resolve(import.meta.dir, '../../../../..')
+
+/** Reasons that no person meets in the app: a page never sends what they refuse, or says it with other words before. */
+const NOT_FOR_A_PERSON: Readonly<Record<string, string>> = {
+  // the page asks only for a document of the right kind, by an ID that it was given
+  document_kind: 'drawings are asked for on pages that have them',
+  document_mismatch: 'a job is asked for on the page of its document',
+  document_not_in_project: 'a job is asked for on the page of its document',
+  document_required: 'a job is asked for on the page of its document',
+  no_document_of_kind: 'a job is asked for on the page of its document',
+  not_a_regulation: 'the page of the controls is there for a regulation only',
+  not_agent_thread: 'only a comment of the agent has the buttons',
+  not_feature: 'only the page of a feature asks',
+  not_feature_document: 'only the page of a feature asks',
+  not_project_document: 'only the page of such a document asks',
+  not_steering_document: 'a job is asked for on the page of its document',
+  not_system_design: 'only the page of a design asks',
+  spec_not_for_steering: 'a job is asked for on the page of its document',
+  spec_not_in_project: 'a job is asked for on the page of its document',
+  spec_required: 'a job is asked for on the page of its document',
+  // the page offers it only where it can be done
+  not_decided: 'a request can be copied once it is decided',
+  not_stale: 'only a check that could not write has the button',
+  other_side: 'each project has the buttons of its own side only',
+  // what an agent or a program is told
+  drift_check_gone: 'a job that starts by itself',
+  extract_not_found: 'the agent names the code',
+  extract_too_short: 'the agent names the code',
+  no_linked_items: 'a job that starts by itself',
+  unsupported_target: 'an agent of another version',
+  urgent_fix_gone: 'a job that starts by itself',
+  // a file goes up in parts, which the page counts itself
+  part_number: 'the page counts the parts',
+  part_size: 'the page counts the parts',
+  parts_missing: 'the page counts the parts',
+  // said by the code that came with it, or by the field
+  not_a_link: 'the field of the address says it',
+  term_taken: 'the code name_taken',
+  // the answer names the reason for each demand, and is no refusal of the whole
+  demand_not_found: 'one of several',
+  document_not_found: 'one of several',
+  place_not_found: 'one of several',
+  place_repeated: 'one of several',
+}
+
+/** The text of the call that begins at `start`, up to its closing parenthesis. */
+function callAt(source: string, start: number): string {
+  let depth = 0
+  for (let i = source.indexOf('(', start); i < source.length; i++) {
+    if (source[i] === '(') depth++
+    else if (source[i] === ')' && --depth === 0) return source.slice(start, i + 1)
+  }
+  return source.slice(start)
+}
+
+const sourcesOf = (...folders: string[]) =>
+  folders.flatMap((folder) =>
+    [...new Glob('**/*.{ts,tsx}').scanSync(join(ROOT, folder))].filter((file) => !/(^|\/)(__tests__|test)\/|\.(test|integration)\.tsx?$/.test(file)).map((file) => ({ file: `${folder}/${file}`, source: readFileSync(join(ROOT, folder, file), 'utf8') })),
+  )
+
+/** Each reason of the server's code, with the first place that gives it. */
+function reasonsOfTheServer(): Map<string, string> {
+  const files = sourcesOf('apps/platform-api/src/specs', 'apps/platform-api/src/drift')
+  const found = new Map<string, string>()
+  const add = (reason: string, file: string) => void (found.has(reason) || found.set(reason, file))
+  for (const { file, source } of files) {
+    for (const { index } of source.matchAll(/new ApiError\(/g)) for (const [, reason] of callAt(source, index).matchAll(/\breason: '(\w+)'/g)) add(reason!, file)
+    // `refused('told_already', 'Somebody sent …')`: a function of the file, or of one that it imports, that puts the reason in
+  }
+  const helpers = new Set(files.flatMap(({ source }) => [...source.matchAll(/(?:const|function) (\w+) ?(?:= ?)?\((?:reason|why)\b[^)]*\)[^\n]*(?:\n[^\n]*){0,2}?new ApiError\(/g)].map(([, name]) => name!)))
+  for (const { file, source } of files) for (const [, name, reason] of source.matchAll(/\b(\w+)\('(\w+)'/g)) if (helpers.has(name!)) add(reason!, file)
+  return found
+}
+
+describe('the words of a refusal', () => {
+  test('every reason that the server can give is known to a page, or says why no person meets it', () => {
+    const known = new Set(sourcesOf('apps/web/src').flatMap(({ source }) => [...source.matchAll(/['"](\w+)['"]|\b(\w+):/g)].map(([, quoted, key]) => quoted ?? key)))
+    const reasons = reasonsOfTheServer()
+    expect(reasons.size).toBeGreaterThan(250)
+    const unknown = [...reasons].filter(([reason]) => !known.has(reason) && !Object.hasOwn(NOT_FOR_A_PERSON, reason)).map(([reason, file]) => `${reason} (${file})`)
+    expect(unknown).toEqual([])
+  })
+
+  test('none is excused that the server does not give any more, or that has words by now', () => {
+    const reasons = reasonsOfTheServer()
+    expect(Object.keys(NOT_FOR_A_PERSON).filter((reason) => !reasons.has(reason) || Object.hasOwn(REFUSAL_KEYS, reason))).toEqual([])
+    expect(Object.keys(REFUSAL_KEYS).filter((reason) => !reasons.has(reason))).toEqual([])
+  })
+
+  test('each has a sentence of its own, on a page and where the agent is asked', () => {
+    for (const [reason, key] of Object.entries(REFUSAL_KEYS)) {
+      expect(en(key), reason).toMatch(/^[A-Z].*\.$/)
+      const refused = refusedWith(409, 'conflict', { reason })
+      expect(specsProblem(refused).key, reason).toBe(key)
+      expect(agentProblem(refused).key, reason).toBe(key)
+      expect(applyProblem(refused).key, reason).toBe(reason === 'phase_gone' ? 'specs.agent.chat.errors.planPhaseGone' : key)
+    }
+  })
+
+  test('a try a moment later is offered only where it may work', () => {
+    expect(specsProblem(refusedWith(409, 'conflict', { reason: 'scope_changing' })).retryable).toBe(true)
+    expect(specsProblem(refusedWith(409, 'conflict', { reason: 'feature_retired' })).retryable).toBeUndefined()
+  })
+
+  test('a right that is missing still has the page read what the person may do', () => {
+    expect(specsProblem(refusedWith(403, 'forbidden', { reason: 'second_person_needed' }))).toEqual({ key: 'specs.refusals.secondPersonNeeded', notAllowed: true })
+  })
+
+  test('who asks the agent for something outside of their part, or of a repository that is gone, reads that', () => {
+    expect(agentProblem(refusedWith(403, 'forbidden', { reason: 'outside_area' }))).toEqual({ key: 'specs.areas.errors.outside' })
+    expect(agentProblem(refusedWith(409, 'conflict', { reason: 'repository_removed', provider: 'github' })).key).toStartWith('specs.repo.errors.')
+    // nothing is known of it: a try again is offered, as before
+    expect(agentProblem(refusedWith(500, 'internal_error'))).toEqual({ key: 'specs.agent.errors.unexpected', retryable: true })
+  })
+
+  test('a decision on a change request that is given already', () => {
+    expect(changeProblem(refusedWith(409, 'conflict', { reason: 'already_given' }))).toEqual({ key: 'specs.changes.errors.alreadyGiven', stale: true })
+  })
+
+  test('the page of a change that the agent proposed is deleted since', () => {
+    expect(applyProblem(refusedWith(409, 'conflict', { reason: 'spec_gone' })).key).toBe('specs.agent.chat.errors.applyGone')
+  })
+})

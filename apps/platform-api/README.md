@@ -261,7 +261,9 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
    person's access again: a stream ends when they lose the project, and events of documents they cannot read are
    left out, apart from the delete row of a project's own document (`specs.project_document.deleted`,
    `specs.design_document.deleted`: a feature, product or design document, which everyone who reads the project could
-   read), so an open feature tree or list drops it at once (DOC-2.2). At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
+   read), so an open feature tree or list drops it at once (DOC-2.2). What the stream's person may do also changes without
+   a row of the project, because their role in the organisation decides too: the stream then sends `member.changed` with the
+   verb `specs.member.access_changed` to them alone (woken by `membership_changed`), and open pages follow. At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
    KB-3: the organisation's knowledge project streams too, to every member (its notes' comments, versions and
    changes reach everyone who has the note open), while its other project routes answer 404.
 
@@ -975,6 +977,7 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
 |---|---|---|
 | `POST /documents/:documentId/rule-ids` | `specs.ruleIds.create` | `specs.document.suggest` |
 | `POST /documents/:documentId/sources/:sourceId/confirm` | `specs.sources.confirm` | `specs.document.edit` |
+| `POST /documents/:documentId/sources/:sourceId/difference` `{ changedAt }` or `{ words }` | `specs.differences.fromSource` (QAL-2: the lines of code that a source names do something else than the text says; answers the number of the difference) | as `specs.sources.confirm` |
 | `GET /documents/:documentId/code-files` | `specs.sources.codeFiles` | `specs.document.read` and a role on the project |
 
 - **Ids.** `allocateRuleIds` gives the next numbers of a prefix under the lock of its row in `feature_rule_prefixes`;

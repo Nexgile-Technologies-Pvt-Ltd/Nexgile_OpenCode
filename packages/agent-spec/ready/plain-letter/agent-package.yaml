@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: plain-letter
+version: "1.0.0"
+title: Explain a letter in plain words
+description: A letter from a hospital is hard to understand. One agent writes it again in plain words, and a second one compares the two, so that nothing is lost, changed or made up. A doctor reads both and says yes before the patient gets it. A letter with bad news is never sent, because a doctor talks with the patient.
+owner: role:medical-lead

@@ -2,6 +2,7 @@
 import { fieldsOf } from '@nexgile/agent-spec/answers'
 import { Answered, Connect } from '../../inbox/pages/Answered.tsx'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
+import { nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
 import { TrueValues, Until } from '../../inbox/pages/parts.tsx'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
 import type { Question } from '../../inbox/words.ts'
@@ -35,7 +36,7 @@ function Known({ place, asked, times }: CardProps<'question'>) {
       {view.connects !== null && view.state === 'open' && <Connect area={place.area.id} connection={view.connects} />}
       {view.text && (
         <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : view.system !== null ? t('inbox.question.fromSystem', { system: visible(view.system) }) : undefined}>
-          <LongText text={view.text} />
+          <LongText text={view.text} nameFile={nameOfFile} />
         </OutsideBox>
       )}
       <TrueValues kinds={view.trueValues} />

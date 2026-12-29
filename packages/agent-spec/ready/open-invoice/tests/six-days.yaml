@@ -1,0 +1,14 @@
+id: six-days
+title: After six days nothing goes out
+workflow: reminder
+start:
+  ledgerly: { customers: [{ id: cus-1 }], invoices: [{ id: inv-1, customerId: cus-1, total: "48.90", status: open, description: Two lamps }] }
+input:
+  lookId: inv-1-b
+  invoiceId: inv-1
+  today: 2026-11-08
+  due: 2026-11-02
+  sent: 0
+  language: English
+  messages: []
+expect: { result: later, output: ["not is_missing(${output.why}) and ${output.why} == 'It is too early.'"] }

@@ -21,6 +21,12 @@ export interface ReleaseFacts {
   reasons: Looked['reasons'] | null
   /** The numbers that the organisation gave this package, the one that Runtimes have now first. */
   numbers: readonly ReleasedNumber[]
+  /**
+   * The published release whose files are signed once more: they keep its number. Null: this is a release of its own, and `canSignAgain` names the one
+   * with the same files that newer tests are about.
+   */
+  again: string | null
+  canSignAgain: string | null
   /** The agents of the package, and those for which nobody answers. Null: this organisation does not ask for it. */
   owners: { nobody: readonly string[]; total: number } | null
   isPersonal: boolean
@@ -84,18 +90,21 @@ function testsNeed({ reasons }: ReleaseFacts): StudioReleaseNeed {
   return { code: 'tests', ok: reasons?.length === 0, message, reasons: (reasons ?? []).slice(0, 20) }
 }
 
-function numberNeed({ package: named, numbers, digest }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
+function numberNeed({ package: named, numbers, digest, again, canSignAgain }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
   // a release for tests is none that others are compared with, except by those that are only for tests too
   const counted = numbers.filter((one) => forTests || !one.forTests)
   const now = counted[0]
   const elsewhere = now && !now.isOurs ? { version: now.version, project: now.project, ...(now.isShut && { shut: true as const }) } : null
-  const need = (problem: 'none' | 'taken' | 'draft' | 'missing', message = '', lowerThan: string | null = null): StudioReleaseNeed => ({ code: 'number', ok: problem === 'none', message, problem, lowerThan, elsewhere })
+  const need = (problem: 'none' | 'taken' | 'draft' | 'missing', message = '', lowerThan: string | null = null): Extract<StudioReleaseNeed, { code: 'number' }> => ({ code: 'number', ok: problem === 'none', message, problem, lowerThan, elsewhere })
   if (!named) return need('missing', 'The package does not say its name and its version. Write both into "agent-package.yaml", for example version: "1.0.0".')
   const { name, version } = named
+  if (again !== null) return need('none')
   if (!forTests && !NUMBER.test(version)) return need('draft', `"${version}" is the number of a draft. Write three numbers without a word behind them into "agent-package.yaml", for example "${version.replace(/[-+].*$/, '')}".`)
   // the same files can be released for tests first, and then for the real work
   const taken = numbers.find((one) => one.version === version && (one.digest !== digest || !one.forTests || forTests))
-  if (taken) return need('taken', taken.digest === digest ? `${name} ${version} is released already.` : `${name} ${version} was released with other files, and a number stands for one set of files for ever. Write a new number into "agent-package.yaml".`)
+  if (taken && taken.id === canSignAgain) return { ...need('taken', `${name} ${version} is released already. Its tests have run again since then, so it can be signed again with their report.`), again: taken.id }
+  if (taken?.digest === digest) return { ...need('taken', `${name} ${version} is released already.`), same: true }
+  if (taken) return need('taken', `${name} ${version} was released with other files, and a number stands for one set of files for ever. Write a new number into "agent-package.yaml".`)
   const highest = numbers.filter((one) => !one.forTests).reduce<string | null>((high, one) => (high === null || compareNumbers(one.version, high) > 0 ? one.version : high), null)
   return need('none', '', highest !== null && compareNumbers(version, highest) < 0 ? highest : null)
 }

@@ -1,5 +1,30 @@
 # Written from the strict made-up Asana (infra/dev/fake-apps/asana.ts): what it answers.
 settings: { workspace: "480327510" }
+choices:
+  project:
+    - asks:
+        - request: { method: GET, path: /projects, query: { workspace: "480327510", archived: "false", opt_fields: name, limit: "100" } }
+          answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website }, { gid: "1209000000000814", resource_type: project, name: Office move } ], next_page: null }
+      gives: [ { value: Website, title: Website }, { value: Office move, title: Office move } ]
+  section:
+    - within: { project: Website }
+      asks:
+        - request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+          answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+        - request: { method: GET, path: /projects/1209000000000666/sections, query: { opt_fields: name, limit: "100" } }
+          answer:
+            data: [ { gid: "1209000000000703", resource_type: section, name: To do }, { gid: "1209000000000740", resource_type: section, name: Doing }, { gid: "1209000000000777", resource_type: section, name: Done } ]
+            next_page: null
+      gives: [ { value: To do, title: To do }, { value: Doing, title: Doing }, { value: Done, title: Done } ]
+  tag:
+    - asks:
+        - request: { method: GET, path: /typeahead, query: { resource_type: tag, query: "", count: "100", opt_fields: name } }
+          answer:
+            data:
+              - { gid: "1209000000001073", resource_type: tag, name: urgent }
+              - { gid: "1209000000001110", resource_type: tag, name: "customer: Kunde GmbH" }
+              - { gid: "1209000000001147", resource_type: tag, name: internal }
+      gives: [ { value: urgent, title: urgent }, { value: "customer: Kunde GmbH", title: "customer: Kunde GmbH" }, { value: internal, title: internal } ]
 account: { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }, name: Eddie Editor, id: "299373284" }
 fields_of:
   kind: task

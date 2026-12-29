@@ -16,7 +16,11 @@ export const PictureOfWorkflow = z.object({
 })
 export type PictureOfWorkflow = z.infer<typeof PictureOfWorkflow>
 
-const USED: Partial<Record<Step['kind'], string>> = { agent: 'agent', read: 'read', rule: 'rule', action: 'action', code: 'function', workflow: 'workflow' }
+/** The field in which a kind of step names what it uses. */
+const USED: Readonly<Record<Step['kind'], string | null>> = {
+  agent: 'agent', improve: 'agent', plan: 'agent', read: 'read', rule: 'rule', action: 'action', script: 'script', code: 'function', workflow: 'workflow',
+  ask: null, choose: null, parallel: null, each: null, repeat: null, wait: null, data: null, 'write-file': null, remember: null, classify: null, rank: null, end: null,
+}
 
 /** Null: the package has no such workflow. */
 export function pictureOfWorkflow({ workflows }: Pick<AgentPackage, 'workflows'>, id: string): PictureOfWorkflow | null {

@@ -21,6 +21,7 @@ import { formatPercent } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog, type SettingsDialogProps } from '../../settings/components/SettingsDialog'
 import { formatShortDateTime } from '../../settings/format'
+import { useFlag } from '../../shell/flags'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { openingMode } from '../versions/compare-model'
@@ -39,7 +40,8 @@ export interface Copies {
   decide: Decide
 }
 
-export function useCopies(client: Client, orgId: string, projectId: string | null, on = true): Copies {
+export function useCopies(client: Client, orgId: string, projectId: string | null, isWanted = true): Copies {
+  const on = useFlag('specs.knowledge_copies', orgId) && isWanted
   const [data, setData] = useState<KnowledgeCopies | null>(null)
   /** A read that began before a change must not bring back what was there before it. */
   const reads = useRef(0)
@@ -77,7 +79,7 @@ export function useCopies(client: Client, orgId: string, projectId: string | nul
     },
     [client, orgId, reload],
   )
-  return { data, reload, decide }
+  return { data: on ? data : null, reload, decide }
 }
 
 export function SimilarFilesLine({ copies, onOpen }: { copies: KnowledgeCopies | null; onOpen(): void }) {

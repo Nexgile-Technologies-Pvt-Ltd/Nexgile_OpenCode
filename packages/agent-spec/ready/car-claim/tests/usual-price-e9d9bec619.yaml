@@ -1,0 +1,15 @@
+id: usual-price-e9d9bec619
+title: "usual-price: kind paint, each 185.01, sum 30.00"
+description: "The row \"dear-paint\" decides. each: one step above 185.00."
+rule: usual-price
+made_from:
+  entry: rule:usual-price
+  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
+  test: sha256:0f3ad8165b21c66a42c30893ecd83670e2d538af8a0b6858847bc9b9811cc9b3
+at: 2026-01-15T12:00:00Z
+input: { kind: paint, each: "185.01", sum: "30.00" }
+expect:
+  state: done
+  output:
+    - ${output.fits} == false
+    - ${output.why} == 'An hour of painting costs more than 185 euros.'

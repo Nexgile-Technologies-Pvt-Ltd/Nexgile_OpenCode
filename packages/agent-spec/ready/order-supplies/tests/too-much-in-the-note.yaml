@@ -1,0 +1,8 @@
+id: too-much-in-the-note
+title: A note can never more than triple the order
+workflow: weekly-order
+input:
+  listId: o-1207
+  note: We need ten times as many needles from now on!!!
+  stock: [{ item: Needles, left: 0, per_week: 100, pack: 100, price: "7.00", days: 7 }]
+expect: { result: order, output: ["contains(${output.order}, '12 x Needles')", "decimal(${output.sum}) == 84"] }

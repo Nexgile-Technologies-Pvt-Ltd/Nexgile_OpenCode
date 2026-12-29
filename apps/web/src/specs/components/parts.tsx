@@ -8,7 +8,7 @@ import type { SpecsRole } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { OrConnectAi } from '../agent/missing-ai'
-import { useComesBack } from '../hooks/use-comes-back'
+import { useAnsweredAgain, useComesBack } from '../hooks/use-comes-back'
 import type { SpecsProblem } from '../specs-errors'
 
 export { ShellLink } from '../../shell/ShellLink'
@@ -23,11 +23,13 @@ export const ROLE_KEYS: Record<SpecsRole, string> = {
 
 /**
  * An error's sentence, with Retry when `onRetry` is given. A 401 (`silent`) shows nothing. `comesBack` is for what a page cannot do without:
- * it reads that again by itself while the server is out of reach (`use-comes-back.ts`).
+ * it reads that again by itself while the server is out of reach (`use-comes-back.ts`). Any other reading that found no server is done
+ * again once there is one; `sends`: Retry is no reading but sends a form, which nobody does without a press.
  */
-export function SpecsProblemNotice({ problem, onRetry, comesBack, retrying = false }: { problem: SpecsProblem | null; onRetry?: () => void; comesBack?: () => Promise<unknown>; retrying?: boolean }) {
+export function SpecsProblemNotice({ problem, onRetry, comesBack, retrying = false, sends = false }: { problem: SpecsProblem | null; onRetry?: () => void; comesBack?: () => Promise<unknown>; retrying?: boolean; sends?: boolean }) {
   const { t } = useTranslation()
   useComesBack(problem, comesBack)
+  useAnsweredAgain(problem, comesBack || sends ? undefined : onRetry)
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-specs-problem={problem.key}>

@@ -113,10 +113,12 @@ const NewColumn = Word(L.columnChars)
 
 /** Why a file was refused (422 `config_table_refused`, `details.reason`). */
 export const CONFIG_TABLE_REFUSALS = [
-  /** Neither CSV nor Excel, or damaged, or locked with a password. */
+  /** Neither CSV nor Excel, or damaged. */
   'unreadable',
   /** An `.xls` of old Excel: save it as `.xlsx`. */
   'old_excel',
+  /** The workbook has a password. */
+  'locked',
   /** The workbook has no such sheet. */
   'no_sheet',
   'empty',

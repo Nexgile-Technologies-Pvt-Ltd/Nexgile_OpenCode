@@ -230,6 +230,28 @@ describe('a question', () => {
     expect(Date.parse(question.answer.call)).toBe(Date.UTC(2027, 2, 28, 1, 30))
   }, 20_000)
 
+  test('a file that the question names is called by its name, and one of another case keeps its number', async () => {
+    const role = newRole()
+    const [mia, sam] = [await addPerson(program, 'Mia', { finance: [role] }), await addPerson(program, 'Sam', { finance: ['approver'] })]
+    const given = async (run: string, name: string): Promise<string> => {
+      const { questions } = program.runtime
+      const answered = { areaId: 'finance', questionId: await askQuestion(program, { run }), person: sam.id }
+      const added = await questions.addFile({ ...answered, field: 'letter', name, type: 'text/plain', bytes: new TextEncoder().encode('We have moved.') })
+      if (added.kind !== 'taken') throw new Error(added.kind)
+      expect((await questions.answer({ ...answered, answer: { address: 'new', letter: added.file.id } })).kind).toBe('taken')
+      return added.file.id
+    }
+    const run = await openRun(program)
+    const [letter, other] = [await given(run, 'Letter of 3 May.txt'), await given(await openRun(program), 'Salaries.txt')]
+    const nobody = `file-${crypto.randomUUID()}`
+    const form: JsonObject = { type: 'object', properties: { note: { type: 'string' } } }
+    const id = await askQuestion(program, { run, role, requestKey: 'ask-2', form, text: `Is ${letter} from them, and not ${other} or ${nobody}? Look at ${letter}.` })
+    const { card } = open(await look(mia, id, { about: 'question' }))
+    expect(card.text).toBe(`Is “Letter of 3 May.txt” from them, and not ${other} or ${nobody}? Look at “Letter of 3 May.txt”.`)
+    // the page of the question still has the numbers, which say who may open the files
+    expect((await call(program, mia, 'GET', `${AREA}/questions/${id}`)).body.text).toContain(letter)
+  })
+
   test('a file, eleven fields, too many choices and an account to connect are for the Console, and say so', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

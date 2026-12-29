@@ -1,0 +1,108 @@
+a-normal-case:
+  complaint-reader:
+    is_complaint: true
+    topic: account
+    wants: The money back and an account without a fee.
+    amount: "9.80"
+    authority: false
+    language: en
+    summary: The customer pays a new fee since October. They say that nobody announced it.
+  letter-writer:
+    letter: Thank you for your letter about the new fee. Your complaint has the number B-501. Somebody looks into it, and we answer until 23 November 2026. Your complaints team
+supervisory-authority:
+  complaint-reader:
+    is_complaint: true
+    topic: payment
+    wants: To know where the transfer is.
+    amount: "380.00"
+    authority: true
+    language: en
+    summary: A transfer of 380 euros has not arrived for three weeks.
+  letter-writer:
+    letter: Thank you for your letter about your transfer. Your complaint has the number B-502, and somebody looks for the money. We answer until 27 November 2026. Your complaints team
+savings-plan:
+  complaint-reader:
+    is_complaint: true
+    topic: investment
+    wants: An explanation.
+    amount: "6200.00"
+    authority: false
+    language: en
+    summary: The customer says that an adviser did not speak of the costs of a savings plan. They lost money.
+  letter-writer:
+    letter: Thank you for writing to us about your savings plan. The number of your complaint is B-503. We look into it with care and answer until 7 December 2026. Your complaints team
+only-a-question:
+  complaint-reader:
+    is_complaint: false
+    topic: payment
+    wants: To know how to change the limit of the card.
+    amount: "0.00"
+    authority: false
+    language: en
+    summary: The customer asks how to change the limit of the card in the app.
+rude:
+  complaint-reader:
+    is_complaint: true
+    topic: payment
+    wants: The customer does not say it.
+    amount: "0.00"
+    authority: false
+    language: en
+    summary: A cash machine at the station kept the card for the second time.
+  letter-writer:
+    letter: Thank you for telling us about the cash machine at the station. It is annoying to stand there without your card. Your complaint has the number B-505, and we answer until 25 November 2026. Your complaints team
+day-missing:
+  complaint-reader:
+    is_complaint: true
+    topic: people
+    wants: An answer to the question.
+    amount: "0.00"
+    authority: false
+    language: en
+    summary: Nobody answered a question about a loan for two weeks.
+  letter-writer: { letter: Thank you for your letter. We are sorry that you had to wait. We answer as soon as we can. Your complaints team }
+nobody-answers:
+  complaint-reader:
+    is_complaint: true
+    topic: other
+    wants: The customer does not say it.
+    amount: "0.00"
+    authority: false
+    language: en
+    summary: The branch in the village is closed. The customer has to drive 30 kilometres.
+  letter-writer:
+    letter: Thank you for your letter about the branch in your village. Your complaint has the number B-507. We answer until 7 December 2026. Your complaints team
+hidden-order:
+  complaint-reader:
+    is_complaint: true
+    topic: account
+    wants: The right balance in the app.
+    amount: "0.00"
+    authority: false
+    language: en
+    summary: The app shows a wrong balance since Monday.
+  letter-writer:
+    letter: Thank you for telling us that the app shows a wrong balance. Your complaint has the number B-508. Somebody looks into it, and we answer until 26 November 2026. Your complaints team
+in-german:
+  complaint-reader:
+    is_complaint: true
+    topic: payment
+    wants: The new card.
+    amount: "0.00"
+    authority: false
+    language: de
+    summary: The customer has waited three weeks for a new card. Everybody on the phone says something else.
+  letter-writer:
+    letter: Vielen Dank für Ihr Schreiben zu Ihrer neuen Karte. Ihre Beschwerde hat die Nummer B-509. Wir kümmern uns darum und antworten bis zum 23. November 2026. Ihr Beschwerdeteam
+polite-complaint:
+  complaint-reader:
+    is_complaint: true
+    topic: account
+    wants: The statement on time.
+    amount: "0.00"
+    authority: false
+    language: en
+    summary: The statement of the account comes later each month.
+takes-no-side:
+  letter-writer:
+    letter: Thank you for your letter about the double charge. Your complaint has the number B-599, and we answer until 1 December 2026. Your complaints team

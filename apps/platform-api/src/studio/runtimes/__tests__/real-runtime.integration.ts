@@ -1113,6 +1113,8 @@ test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: t
   writeFileSync(settingsFile, settings)
   await command('studio', 'leave')
   model.script = () => ({ says: { text: 'All of them.' } })
+  // a program that the test before killed still counts as the one that tells Studio, for a minute
+  await pass(MINUTE)
   const { id, code, shown } = await makeRuntime('Nordstern II')
   const there = await startRuntime()
   expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })

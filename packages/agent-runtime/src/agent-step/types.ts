@@ -237,7 +237,13 @@ export interface AgentStepRequest extends AskedAsHelper {
   isTrial?: true
   /** It is one of several answers to the same input, and the best one is used (FLW-6). */
   draft?: Draft
-  /** For a helper: what the agent that asks it has read. Its own input was written by that agent, and is no source. */
+  /** Which part of a planned work this is (FLW-7). Left out: it has the whole work for itself. */
+  part?: StepPart
+  /** Looks at an answer that has its shape: what is wrong with it, in words for the model, which then answers once more. The same answer always gets the same. */
+  accepts?(answer: Json): string | null
+  /** A person can end this work alone while others go on. Left out: only a stop holds it. */
+  ends?: StepEnds
+  /** What it has read besides its documents, in place of its input. For a helper: what the agent that asks it has read, because that one wrote the input. */
   readBefore?: readonly ReadThing[]
   /** Whoever starts it needs to know what it has read (`AgentStepResult.things`): the agent that asks a helper, or a judge that holds its sentences against that. */
   tellsThings?: true
@@ -253,6 +259,28 @@ export interface Draft {
   most: number
   /** The best one so far, with its score and what was said about it. Null: nobody has scored one yet. */
   best: { answer: Json; score: string; said: string } | null
+}
+
+/** What the agent hears of a planned work, beside its input. */
+export interface StepPart {
+  /** The heading above the rule. */
+  title: string
+  /** What it does now and what it does not. The same for all who do the same, so that a vendor reads it for a part of the price. */
+  rule: string
+  /** What others have written: jobs, results, the words of a person. It is something to read, like all data. */
+  data: ReadonlyArray<{ name: string; text: string }>
+  /** The last sentence. */
+  last: string
+}
+
+/** Whether a person still wants this work. */
+export interface StepEnds {
+  /** Fires when they do not. */
+  signal: AbortSignal
+  /** Asks now, so that a program that has just begun knows it too. */
+  look(): Promise<void>
+  /** Asks again and again while the call runs, so that the signal fires in the middle of it. */
+  during<T>(call: () => Promise<T>): Promise<T>
 }
 
 export interface AgentStepServices {

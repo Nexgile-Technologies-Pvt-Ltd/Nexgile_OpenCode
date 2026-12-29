@@ -1,11 +1,12 @@
 /** Facts out of documents (docs/agents/knowledge.md): whether they fit the business map, whether agents hear of them, and which cannot both be true. */
-import { graphOf, type PlacedFact } from '../graph/index.ts'
-import { filePath, type DocumentFacts } from '../schema/index.ts'
+import { finderIn, graphOf, type PlacedFact } from '../graph/index.ts'
+import { filePath, type DocumentFacts, TestBaseDocumentsSchema } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 
 export function checkFacts(known: Known, add: Add): void {
   const { pkg } = known
+  checkTests(known, add)
   const files = Object.entries(pkg.facts)
   const reads = Object.values(pkg.reads).filter(({ call }) => 'facts' in call)
   if (files.length === 0 && reads.length === 0) return
@@ -90,5 +91,25 @@ function checkFile(known: Known, id: string, { things, facts }: DocumentFacts, k
       message: `The link "${fact.link}" goes from "${link.from.object}" to "${link.to.object}", and this fact goes from "${from}" to "${to}".`,
       fix: isTurned ? `Change "from" and "to" with each other ${HERE}.` : `Use a link that joins these two kinds ${HERE}, or correct the kind of the thing.`,
     })
+  }
+}
+
+/** The facts of a knowledge base that a test fills itself (docs/agents/knowledge-facts.md): each is said by the text beside it. */
+function checkTests({ pkg }: Known, add: Add): void {
+  for (const { id, start = {} } of Object.values(pkg.tests)) {
+    for (const [name, value] of Object.entries(start)) {
+      const connection = Object.hasOwn(pkg.connections?.connections ?? {}, name) ? pkg.connections!.connections[name]! : null
+      const documents = connection?.kind === 'knowledge' ? TestBaseDocumentsSchema.safeParse(value) : null
+      for (const [at, { title, text, facts = [] }] of (documents?.data ?? []).entries()) {
+        const find = finderIn([text])
+        const wrong = facts.findIndex(({ words }) => find(words) < 0)
+        if (wrong < 0) continue
+        add({
+          code: 'TEST_FACT_NOT_SAID', file: filePath('tests', id), path: ['start', name, at, 'facts', wrong, 'words'],
+          message: `The words of this fact do not stand in the text of "${title}", which the test gives to "${name}".`,
+          fix: 'Copy the words from the text, exactly as they stand there, or add them to the text.',
+        })
+      }
+    }
   }
 }

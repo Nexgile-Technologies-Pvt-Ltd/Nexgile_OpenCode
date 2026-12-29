@@ -109,7 +109,7 @@ const HOLDS_NONE: Record<string, string> = {
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'which program got words of which file, by ids': `program_given_files`,
-  'links between things, by ids and names': `studio_project_origins feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_design_updates spec_overlaps test_bug_cases test_bug_work_items test_case_criteria test_case_item_lines work_item_ticks ai_target_cases rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
+  'links between things, by ids and names': `studio_project_origins studio_given_projects feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_design_updates spec_overlaps test_bug_cases test_bug_work_items test_case_criteria test_case_item_lines work_item_ticks ai_target_cases rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells published_page_edits`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
@@ -120,12 +120,14 @@ const HOLDS_NONE: Record<string, string> = {
   'texts that a person keeps as examples for these rules, encrypted, and no knowledge file': `studio_rule_examples`,
   'cases that a person writes or takes over to set the scores of a step right, encrypted, and no knowledge file': `studio_class_cases studio_class_measurements`,
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,
+  'whether an answer of a try of a draft was right, with its question and what a person wrote about it, encrypted, and no knowledge file': `studio_answer_marks`,
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
   'tests that a Runtime makes out of its own cases, with made-up data, and no knowledge file': `studio_case_tests`,
   'changes of an agent that a model writes after what went wrong in its work, and what people said to them, encrypted, and no knowledge file': `studio_improve_decisions`,
   'numbers of tests, with their titles': `studio_test_numbers`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'code that is probably never used, by the names in the repositories, and names of what production called, from a file that a person sends to the project': `usage_lists unused_code_looks unused_code_kept`,
+  'what somebody writes to Nexgile about a project of another organisation, and the answer': `studio_given_reports`,
   'test data that a person makes, or that an owner brings into the tests as files of their own': `test_data_sets test_data_files test_data_tables`,
   'where test cases of another tool came from, out of a file that a person sends to the project': `test_case_origins test_case_import_tools`,
   'who calls an API: callers in a log that a person sends to the project, calls in its repositories, and what people write of both': `spec_apis spec_api_looks spec_api_look_repositories spec_api_logs
@@ -421,9 +423,9 @@ describe('what the report reads', () => {
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     old_spec_decisions: 'kind outcome old_keys now_keys now_side',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
-    // the pull request's title and author are the Git host's; the names and shapes of code are no sentences
+    // the pull request's title and author, and those of a commit, are the Git host's; the names and shapes of code are no sentences
     drift_differences: 'state sides pr_title pr_author responsible_why opinion_side ended_why ended_commit changes_problem reopened_by',
-    drift_difference_places: 'kind anchor commit_sha path names shapes by_name',
+    drift_difference_places: 'kind anchor commit_sha path names shapes by_name change_for change_commit change_author change_words',
     open_point_events: 'event source',
     question_sets: 'state',
     question_set_questions: 'kind unit same_key',
@@ -505,8 +507,9 @@ describe('what the report reads', () => {
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     studio_store_versions: 'state area digest',
+    studio_given_versions: 'state area industry licence digest',
     // the name is made out of the first title, and is that of a folder
-    studio_texts: 'name owner_role audience',
+    studio_texts: 'name owner_role audience proposed',
     studio_text_versions: 'sha256 state folder_sha256 notices source',
     studio_text_files: 'path sha256',
     studio_registry_outside: 'address does card_address problem owner_role tags',

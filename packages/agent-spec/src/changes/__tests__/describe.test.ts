@@ -200,6 +200,21 @@ describe('more is riskier, less is safer', () => {
     expect([change.before, change.after]).toEqual([{ at_most: '5000.00' }, { at_most: '8000.00' }])
     says(RULE, [['id: not-paid', 'id: unpaid']], ['neutral row renamed unpaid'])
   })
+
+  test('a table that is read in another way, and another order of what is more important', () => {
+    const rule = (name: string) => `ontology/rules/delay-${name}.yaml`
+    const delays = example('v1/delays')
+    const fits = only(says(rule('points'), [['fits: sum', 'fits: largest']], ['unclear table.fits changed'], delays))
+    expect([fits.before, fits.after]).toEqual(['sum', 'largest'])
+    const order = only(says(rule('reasons'), [['order: { weight: [high, middle, low] }', 'order: { weight: [middle, high, low] }']], ['unclear table.order changed'], delays))
+    expect([order.before, order.after]).toEqual([{ weight: ['high', 'middle', 'low'] }, { weight: ['middle', 'high', 'low'] }])
+    says(rule('reasons'), [['fits: list_by_priority\n  order: { weight: [high, middle, low] }', 'fits: list_by_row']], ['unclear table.fits changed', 'unclear table.order removed'], delays)
+    // the rows of a list count from top to bottom, and those of a sum in any order
+    const people = textOf(delays, rule('people')).split(/(?=^    - id: )/m)
+    const [head, first, second, ...rest] = people as [string, string, string, ...string[]]
+    const turned = new Map(delays).set(rule('people'), bytes([head, second, first, ...rest].join('')))
+    expect(between(delays, turned).changes.map(line)).toHaveLength(1)
+  })
 })
 
 describe('steps', () => {

@@ -1,0 +1,17 @@
+id: in-words-c50c262d01
+title: "in-words: not_in_facts [\"something else\"], against_facts [\"something else\"], on the first day"
+description: This is the first day on which the rule holds.
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:365984c15f008e0ac33c2d64fe37dadc5fe721d183eb335c868142673670e357
+  test: sha256:15c54ee3f71da0929df5d4954d7d481dd93768a9b06286dab7492c23672d5a83
+at: 2026-01-01T12:00:00Z
+input:
+  not_in_facts: [something else]
+  against_facts: [something else]
+expect:
+  state: done
+  output:
+    - ${output.not_in_facts} == 'something else'
+    - ${output.against_facts} == 'something else'

@@ -14,7 +14,7 @@ import { hold } from '../dev/lock.ts'
 import { openPlace, type Place } from '../dev/place.ts'
 import { portFor } from '../dev/program.ts'
 import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, type OwnModel } from '../dev/settings.ts'
-import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayJudges, sayJudging, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
+import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayComparing, sayCounts, sayGroups, sayJudges, sayJudging, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
 import { TestWorkers } from '../dev/test-workers.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import type { Finding } from '../findings.ts'
@@ -327,6 +327,7 @@ class Tests {
       this.expected = expectedCost(withLast(line.judges, judging))
       return tell(sayJudging(line.judges, judging))
     }
+    if (line.kind === 'comparing') return tell(sayComparing(line.tests))
     if (line.kind === 'end') {
       this.end = line
       return
@@ -377,6 +378,7 @@ class Tests {
         ...all.filter((one) => one.some(({ result }) => result !== 'passed')).flatMap(sayTest),
         ...(report ? sayRules(report) : []),
         ...sayJudges(all.flat()),
+        ...sayGroups(all.flat()),
         ...sayChanged(changed, this.before.version),
         sayCounts(counts, runs),
         ...(beside ? sayBeside(beside) : []),

@@ -1,0 +1,11 @@
+id: orders-in-words-92433b6c16
+title: "orders-in-words: orders missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"orders-in-words\", at \"orders\". The field \"orders\" is missing. orders: missing."
+rule: orders-in-words
+made_from:
+  entry: rule:orders-in-words
+  digest: sha256:a6effc1f33b08e9588be97e2c285f4ded7275cee311e9d115b4698a5e24eccc7
+  test: sha256:aa58a78148cbed132a8208c2a4d0d025a9484e235bcbc00ed4ad730633295263
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

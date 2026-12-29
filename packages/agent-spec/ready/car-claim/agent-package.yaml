@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: car-claim
+version: "1.0.0"
+title: Check a claim for a car
+description: The bill of a garage comes in. One agent reads its lines, a second one looks whether they belong to the damage, and code holds each line against the usual prices and the contract. What fits is ready to be paid. A person decides about everything else, and only a person says no.
+owner: role:claims-lead

@@ -13,6 +13,7 @@ import { nameProps } from '../../shell/display'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { bytesOf } from '../../host/files/file-gone'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { DOCUMENT_FILES_FLAG } from '../doc-files/model'
@@ -119,8 +120,8 @@ export function WordTemplateSettings({ org, client }: { org: Pick<CurrentOrg, 'o
     }
     void change('upload', async () => {
       const contentType = /\.dotx$/i.test(file.name) ? DOTX_CONTENT_TYPE : DOCX_CONTENT_TYPE
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      return (await client.call('specs.wordTemplate.put', { params: { orgId: org.orgId }, query: { name: withoutBidiControls(file.name).slice(0, WORD_TEMPLATE_LIMITS.nameChars) } }, { rawBody: { contentType, bytes } })).template
+      const bytes = await bytesOf(file)
+      return (await client.call('specs.wordTemplate.put', { params: { orgId: org.orgId }, query: { name: withoutBidiControls(file.name).slice(0, WORD_TEMPLATE_LIMITS.nameChars).replace(/[\uD800-\uDBFF]$/, '') } }, { rawBody: { contentType, bytes } })).template
     })
   }
 

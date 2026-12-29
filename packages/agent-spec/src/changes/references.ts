@@ -36,7 +36,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('models', agent.sources?.model, ['sources', 'model'])
     agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))
     agent.knows?.forEach((ref, index) => add(PART_OF[ref.slice(0, ref.indexOf(':')) as 'object' | 'rule'], ref.slice(ref.indexOf(':') + 1), ['knows', index]))
-    agent.skills?.forEach((skill, index) => add('skills', skill, ['skills', index]))
+    for (const list of ['skills', 'always_read'] as const) agent[list]?.forEach((skill, index) => add('skills', skill, [list, index]))
     agent.prompts?.forEach(({ read }, index) => add('reads', read, ['prompts', index, 'read']))
     agent.write_files?.templates?.forEach(({ template }, index) => add('templates', template, ['write_files', 'templates', index, 'template']))
     agent.team?.helpers.forEach((helper, index) => {
@@ -60,6 +60,10 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       if (step.kind === 'write-file' && step.template !== undefined) add('templates', step.template, [...path, 'template'], here)
       if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)
       if (step.kind === 'classify' || step.kind === 'rank') add('models', step.model, [...path, 'model'], here)
+      if (step.kind === 'plan') {
+        add('models', step.worker?.model, [...path, 'worker', 'model'], here)
+        step.tools?.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, [...path, 'tools', index], here))
+      }
       if (step.kind !== 'improve') return
       if ('rule' in step.score) add('rules', step.score.rule, [...path, 'score', 'rule'], here)
       else step.score.judges.forEach((judge, index) => add('judges', judge, [...path, 'score', 'judges', index], here))
@@ -124,6 +128,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       add('judges', judge, ['expect', 'judges', index, 'judge'])
       if (check) toolsOfCheck(check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['expect', 'judges', index, 'check', ...path])))
     })
+    if (Array.isArray(test.expect.alike?.cases)) test.expect.alike.cases.forEach((one, index) => add('tests', typeof one === 'string' ? one : one.test, ['expect', 'alike', 'cases', index, ...(typeof one === 'string' ? [] : ['test'])]))
     test.expect.other_changes?.forEach((change, index) => add('connections', change.connection, ['expect', 'other_changes', index, 'connection']))
   },
   judges(judge: Model['judges'][string], add) {

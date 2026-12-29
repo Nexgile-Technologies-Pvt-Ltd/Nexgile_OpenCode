@@ -32,6 +32,8 @@ const STOPPED_MS = 15_000
 /** The time after a look that failed doubles each time, up to this. */
 const LONGEST_REST_MS = 60 * 60_000
 const USUAL_EVERY_MS = 5 * 60_000
+/** After an event, a system whose answers are behind is asked again: the first time so soon, and then each time after four times as long. */
+const SOONEST_AGAIN_MS = 4_000
 /** One look that failed is no news. */
 const TELL_AFTER = 2
 /** What is wrong with the account of a connection, the operators read there (`connectors/area/ready.ts`). */
@@ -62,6 +64,13 @@ export interface AppAskerOptions {
 export function everyMsOf({ app, start, version }: Pick<AppStartWanted, 'app' | 'start' | 'version'>): number {
   const every = Object.hasOwn(APPS, app) ? startIn(APPS[app]!, { start, version })?.ask.every : undefined
   return every === undefined ? USUAL_EVERY_MS : lengthOf(every)
+}
+
+/** When to ask after a look that is over now. An event may be here before the system has what it tells in its answers, and nobody waits for the usual time then. */
+function nextAfter(everyMs: number, behindMs: number | undefined, eventAt: Date | null, now: Date): number {
+  const passed = eventAt === null ? Infinity : now.getTime() - eventAt.getTime()
+  if (behindMs === undefined || passed >= behindMs) return everyMs
+  return Math.min(everyMs, Math.min(Math.max(SOONEST_AGAIN_MS, passed * 4), behindMs + SOONEST_AGAIN_MS) - passed)
 }
 
 /** What became of a look: when to ask again, and what is known now. */
@@ -205,7 +214,7 @@ export class AppAsker {
       if (asked.toldByItself !== undefined) await this.tellOfEvents(areaId, trigger.id, asked.system, asked.toldByItself, clock.now())
       await this.tellLost(areaId, trigger.id, asked, clock.now())
       known = { askedUntil: until }
-      if (until >= end) return { ...known, nextMs: every, problem: null }
+      if (until >= end) return { ...known, nextMs: nextAfter(every, asked.behindMs, taken.eventAt, clock.now()), problem: null }
       from = until
       longest = Math.min(LONGEST_WINDOW_MS, longest * 2)
       await store.inArea(areaId, (tx) => lease.moveOn(tx, until, clock.now()), 'app_starts.move_on')

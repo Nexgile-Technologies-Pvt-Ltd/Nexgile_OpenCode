@@ -96,7 +96,7 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     set: (w, { who, source }) => w.sources.set(AREA, who, BASE, source, { title: 'IT' }),
     pause: async (w, { who, source }) => [await w.sources.pause(AREA, who, BASE, source, true), await w.sources.pause(AREA, who, BASE, source, false)],
     read: (w, { who, source }) => w.sources.read(AREA, who, BASE, source),
-    remove: 'names no document', add: 'names no document', addSystem: 'names no document', basesOf: 'names no document',
+    remove: 'names no document', add: 'names no document', addSystem: 'names no document', basesOf: 'names no document', basesByConnection: 'names no document',
     // it shows what the connection of the area sees, and only to administrators
     places: 'names no document',
     view: 'private', chooser: 'private', mayAdd: 'private', keep: 'private', otherPages: 'private', otherPlace: 'private', readerThere: 'private', checked: 'private',

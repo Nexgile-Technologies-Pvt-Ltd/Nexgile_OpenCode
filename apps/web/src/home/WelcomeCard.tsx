@@ -1,13 +1,13 @@
 /**
- * What somebody who was invited sees first (docs/cloud/organisations-and-roles.md#what-they-see-first): the spec or the
- * agent that the invitation named, and what they may do there. On their first page it is a link; "Invite people" shows the
+ * What somebody who was invited sees first (docs/cloud/organisations-and-roles.md#what-they-see-first): the spec, the page or
+ * the agent that the invitation named, and what they may do there. On their first page it is a link; "Invite people" shows the
  * same card, before anything is sent, as a picture.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OrgHomeWelcomeEntry, OrgRole } from '@nexgile/platform-client'
 import { ShellLink } from '../shell/ShellLink'
-import { specPath } from '../specs/paths'
+import { ownDocPath, specPath } from '../specs/paths'
 import { studioProjectPath } from '../studio/paths'
 import { PRODUCTS } from './products'
 import './welcome.css'
@@ -18,10 +18,12 @@ type Kind = Start['kind']
 /** What they may do there, by the role: an administrator approves too, a viewer only reads. */
 const MAY: Readonly<Record<Kind, Readonly<Record<'reads' | 'writes' | 'runs', string>>>> = {
   spec: { reads: 'web.home.welcome.spec.reads', writes: 'web.home.welcome.spec.writes', runs: 'web.home.welcome.spec.runs' },
+  document: { reads: 'web.home.welcome.spec.reads', writes: 'web.home.welcome.spec.writes', runs: 'web.home.welcome.document.runs' },
   agent: { reads: 'web.home.welcome.agent.reads', writes: 'web.home.welcome.agent.writes', runs: 'web.home.welcome.agent.runs' },
 }
 const OPEN: Readonly<Record<Kind, Readonly<Record<'reads' | 'writes', string>>>> = {
   spec: { reads: 'web.home.welcome.spec.read', writes: 'web.home.welcome.spec.open' },
+  document: { reads: 'web.home.welcome.document.read', writes: 'web.home.welcome.document.open' },
   agent: { reads: 'web.home.welcome.agent.look', writes: 'web.home.welcome.agent.open' },
 }
 
@@ -42,7 +44,7 @@ export interface WelcomeCardProps {
 export function WelcomeCard({ kind, name, mayWrite, role, line, href }: WelcomeCardProps) {
   const { t } = useTranslation()
   const id = useId()
-  const area = kind === 'spec' ? 'specs' : 'studio'
+  const area = kind === 'agent' ? 'studio' : 'specs'
   const { Icon, name: product } = PRODUCTS[area]
   const open = t(OPEN[kind][mayWrite ? 'writes' : 'reads'])
   return (
@@ -58,4 +60,6 @@ export function WelcomeCard({ kind, name, mayWrite, role, line, href }: WelcomeC
 
 /** Where the card leads. */
 export const welcomePath = (orgSlug: string, start: Start): string =>
-  start.kind === 'spec' ? specPath(orgSlug, start.projectKey, start.specSlug) : studioProjectPath(orgSlug, start.studioProjectId)
+  start.kind === 'spec' ? specPath(orgSlug, start.projectKey, start.specSlug)
+    : start.kind === 'document' ? ownDocPath(orgSlug, start.projectKey, { kind: start.documentKind, name: start.docName })
+      : studioProjectPath(orgSlug, start.studioProjectId)

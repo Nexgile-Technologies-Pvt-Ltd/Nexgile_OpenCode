@@ -1,0 +1,20 @@
+id: add-up-32eb7662b2
+title: "add-up: lines [{\"what\":\"something else\",\"sum\":\"100.00…, total 99.99, own_share 100.00"
+description: "total: one step below 100.00."
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:b9f9f5be5eb104a7862f0e87a9218348ee77143a9c5f2dea5fa11817eb48006d
+  test: sha256:e3ca724c310c74cf99e091ea574ddd789a055ae2c3706362d53d56a486bffcfa
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - what: something else
+      sum: "100.00"
+      fits: true
+      why: something else
+  total: "99.99"
+  own_share: "100.00"
+expect:
+  state: done
+  output: ["${output.adds_up} == false", "${output.pays} == 0", "${output.dear} == ''"]

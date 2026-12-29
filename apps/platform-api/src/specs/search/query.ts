@@ -32,16 +32,21 @@ import {
   type SpecsSearchCursor,
   type SpecsSearchDocumentKind,
   type SpecsSearchFilters,
+  type SpecsSearchNamed,
+  type SpecsSearchNamedKind,
   type SpecsSearchObjectType,
   type SpecsSearchResult,
 } from '@nexgile/platform-client'
 import { NOT_YET } from '@nexgile/spec-model/places'
-import { viewableProjectCondition } from '../authz.ts'
+import { viewableProjectCondition, wholeProjectCondition } from '../authz.ts'
 import { placeProject, statesInPlace } from '../places/store.ts'
 import { findMarks, markedSnippet } from '../../text-search/highlight.ts'
-import { questionQueries } from '../../text-search/store.ts'
+import { begunQueries, questionQueries, type QuestionQueries } from '../../text-search/store.ts'
 import { readQuestion, type Question } from '../../text-search/words.ts'
+import { corrected, titlesOf, wordsOfTitles } from './instead.ts'
 import { MARK_END, MARK_START, snippetMarks } from './marks.ts'
+import { thingsNamed } from './named.ts'
+import { canBeName, mayHold, namesSpec, plainName } from './names.ts'
 
 /** Who searches: a person (their project roles count), or a service token (`userId` null: its organisation role only). */
 export interface SpecsSearchViewer {
@@ -71,10 +76,19 @@ export interface SpecsSearchOptions {
   sleepSeconds?: number
   /** The kill switch `specs.search_languages` for the organisation (LNG-2); absent: on. */
   languages?: boolean
+  /**
+   * Also what has the typed words as its name (`named.ts`), without these kinds (`thingsOff`), and with nothing found the search
+   * that a mistyped one was meant to be (`instead.ts`), unless this is that one (`isAgain`). Absent: neither is looked for.
+   */
+  named?: { without: readonly SpecsSearchNamedKind[]; isAgain?: boolean }
 }
 
 export interface SpecsSearchAnswer {
   items: SpecsSearchResult[]
+  /** With `options.named`, on the first page. */
+  named?: SpecsSearchNamed[]
+  /** With `options.named`, when nothing was found: the same search with its mistyped words as they are written here. */
+  instead?: string
   nextCursor: string | null
   /** Why nothing was searched: no word to search, or filters that leave nothing. */
   skipped?: 'no_words' | 'no_scope'
@@ -86,6 +100,8 @@ export class SpecsSearchNotFound extends Error {
 }
 
 const ITEM_KEY = /^[A-Za-z][A-Za-z0-9]{1,5}-\d{1,6}$/
+/** The key of an item, a test case or an open point as people also type it: `SHOP 5`. */
+const SPACED_KEY = /^([A-Za-z][A-Za-z0-9]{1,5}) ([1-9]\d{0,5})$/
 const SPEC_SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -123,6 +139,9 @@ interface ProjectRow {
   key: string
   name: string
   kind: SpecProjectKind
+  updatedAt: Date
+  /** They see all of it; false: only the parts they work on (SGN-7). */
+  whole: boolean
 }
 
 interface HitRow {
@@ -174,17 +193,59 @@ function contractPlace(anchor: HitRow['anchor'], path: string): string {
   return path.length + where.length <= URL_CHARS ? where : ''
 }
 
+/** The key that was typed alone, in its usual form: `shop-5`, and `shop 5` where a project has the key SHOP. */
+export function keyTyped(text: string, projectKeys: readonly string[]): string | null {
+  if (ITEM_KEY.test(text)) return text.toUpperCase()
+  const m = SPACED_KEY.exec(text)
+  const prefix = m?.[1]!.toUpperCase()
+  return m && (prefix === 'TC' || prefix === 'OP' || projectKeys.includes(prefix!)) ? `${prefix}-${m[2]}` : null
+}
+
 /** The page of results for `input`, as `viewer` may see them, in `tx` (a `withOrg` transaction). */
 export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: SpecsSearchInput, options: SpecsSearchOptions = {}): Promise<SpecsSearchAnswer> {
+  const { answer, scope, text, filters } = await searchPassages(tx, viewer, input, options)
+  const isFirst = (input.cursor?.page ?? 1) === 1 && (input.cursor?.offset ?? 0) === 0
+  // a filter that keeps to documents, items or comments leaves nothing of the other places
+  const isWide = input.type === undefined && input.placeId === undefined && Object.keys(filters).every((key) => key === 'projectKeys')
+  if (!options.named || !viewer.userId || !isFirst || !text) return answer
+  let named: SpecsSearchNamed[] | undefined
+  if (isWide) {
+    const [org] = await tx.named('specs.search.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
+    named = await thingsNamed(tx, scope.filter((p) => p.whole), text, {
+      userId: viewer.userId,
+      orgSlug: org?.slug ?? '',
+      without: options.named.without,
+      inProjects: input.projectId !== undefined || filters.projectKeys !== undefined,
+    })
+  }
+  const found = { ...answer, ...(named ? { named } : {}) }
+  const isFound = (a: SpecsSearchAnswer) => a.items.length > 0 || (a.named?.length ?? 0) > 0
+  if (isFound(found) || options.named.isAgain) return found
+  const instead = corrected(input.q, wordsOfTitles(await titlesOf(tx, scope.map((p) => p.id))))
+  if (instead === null || [...instead].length > SPECS_SEARCH_LIMITS.queryChars) return found
+  // named only when it finds something: a second search that finds nothing helps nobody
+  const other = await searchSpecs(tx, viewer, { ...input, q: instead, limit: 1 }, { ...options, named: { ...options.named, isAgain: true } })
+  return isFound(other) ? { ...found, instead } : found
+}
+
+interface Passages {
+  answer: SpecsSearchAnswer
+  /** The projects that were searched. */
+  scope: ProjectRow[]
+  /** The words, without the filters. */
+  text: string
+  filters: SpecsSearchFilters
+}
+
+async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: SpecsSearchInput, options: SpecsSearchOptions): Promise<Passages> {
   const limit = Math.max(1, Math.min(SPECS_SEARCH_LIMITS.pageMax, Math.trunc(input.limit ?? SPECS_SEARCH_LIMITS.pageDefault)))
   const page = input.cursor?.page ?? 1
   const offset = input.cursor?.offset ?? 0
   const { text: words, filters } = parseSpecsSearchQuery(input.q)
-  const text = words.trim()
 
   // The projects the viewer can view: the only ones searched. A project asked for by id must be one of them.
   const projects = await tx.named('specs.search.projects')<ProjectRow>`
-    select p.id, p.key, p.name, p.kind
+    select p.id, p.key, p.name, p.kind, p.updated_at as "updatedAt", ${wholeProjectCondition(tx, viewer.orgRole)} as whole
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}::uuid
     where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, viewer.orgRole)}`
@@ -199,13 +260,17 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
     if (scope.length === 0) throw new SpecsSearchNotFound('no such place')
   }
   if (filters.projectKeys) scope = scope.filter((p) => filters.projectKeys!.includes(p.key))
+  const text = words.trim()
+  const of = (answer: SpecsSearchAnswer): Passages => ({ answer, scope, text, filters })
   const types = searchTypes(input.type, filters).filter((t) => !input.without?.includes(t))
-  if (!text) return { items: [], nextCursor: null, skipped: 'no_words' }
-  if (scope.length === 0 || types.length === 0) return { items: [], nextCursor: null, skipped: 'no_scope' }
+  if (!text) return of({ items: [], nextCursor: null, skipped: 'no_words' })
+  if (scope.length === 0 || types.length === 0) return of({ items: [], nextCursor: null, skipped: 'no_scope' })
   const projectIds = scope.map((p) => p.id)
 
   // Words an index can find: not only stop words or punctuation, and not only excluded words.
-  const question = readQuestion(text)
+  const key = keyTyped(text, scope.map((p) => p.key))
+  // "Tax 2027" can be the item TAX-2027, and words: both are asked for, and the item goes first.
+  const question = readQuestion(key && !ITEM_KEY.test(text) ? `${text} or ${key}` : text)
   const questions = await questionQueries(tx, question, { asWritten: true })
   const known = new Map(projects.map((p) => [p.id, p]))
   // SGN-4: a programme's name typed alone puts its own documents first
@@ -216,18 +281,17 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const lead = page === 1 && offset === 0 ? [...ofProgrammes, ...ofName].slice(0, Math.max(1, limit - 1)) : []
   if (!questions) {
     const items = await resultsOf(tx, lead, known, question.marks)
-    return items.length > 0 ? { items, nextCursor: null } : { items: [], nextCursor: null, skipped: 'no_words' }
+    return of(items.length > 0 ? { items, nextCursor: null } : { items: [], nextCursor: null, skipped: 'no_words' })
   }
 
   let specIds: string[] | null = null
   if (filters.specSlugs) {
     const rows = await tx.named('specs.search.spec_filter')<{ id: string }>`
       select id from specs where org_id = ${tx.orgId} and project_id = any(${uuids(projectIds)}::uuid[]) and slug = any(${texts(filters.specSlugs)}::text[]) and deleted_at is null`
-    if (rows.length === 0) return { items: [], nextCursor: null, skipped: 'no_scope' }
+    if (rows.length === 0) return of({ items: [], nextCursor: null, skipped: 'no_scope' })
     specIds = rows.map((r) => r.id)
   }
   // An item key or a spec slug typed alone goes first.
-  const key = ITEM_KEY.test(text) ? text.toUpperCase() : null
   let slugSpecs: string[] | null = null
   if (SPEC_SLUG.test(text.toLowerCase())) {
     const rows = await tx.named('specs.search.slug_boost')<{ id: string }>`
@@ -238,19 +302,19 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const allTypes = types.length === SPECS_SEARCH_OBJECT_TYPES.length
   const resolved = filters.threadStates && filters.threadStates.length === 1 ? filters.threadStates[0] === 'resolved' : null
   const assignee = filters.assigneeMe ? viewer.userId : null
-  if (filters.assigneeMe && !assignee) return { items: [], nextCursor: null, skipped: 'no_scope' }
+  if (filters.assigneeMe && !assignee) return of({ items: [], nextCursor: null, skipped: 'no_scope' })
   const sleep = options.sleepSeconds && options.sleepSeconds > 0 ? tx.fragment`cross join lateral (select pg_sleep(${options.sleepSeconds})) z` : tx.fragment``
 
   const languages = options.languages ?? true
   await tx.named('specs.search.timeout')`select set_config('statement_timeout', ${String(SPECS_SEARCH_LIMITS.timeoutMs)}, true)`
-  const rows = await tx.named('specs.search.query')<HitRow>`
+  const ask = (asked: QuestionQueries) => tx.named('specs.search.query')<HitRow>`
     select s.id::text as id, s.object_type as "objectType", s.object_id as "objectId", s.project_id as "projectId",
       s.document_id as "documentId", s.spec_id as "specId", s.heading_path as "headingPath", s.anchor, s.snippet, s.whole,
       s.updated_at as "updatedAt"
     from spec_search_languages(
-      ${questions.english}::tsquery,
-      ${languages ? questions.configs : null}::text[],
-      ${languages ? questions.queries : null}::text[]::tsquery[],
+      ${asked.english}::tsquery,
+      ${languages ? asked.configs : null}::text[],
+      ${languages ? asked.queries : null}::text[]::tsquery[],
       ${question.marks.runs.length > 0},
       ${uuids(projectIds)}::uuid[],
       ${allTypes ? null : texts(types)}::text[],
@@ -264,6 +328,11 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
       ${limit - lead.length + 1}::integer,
       ${offset}::integer
     ) s ${sleep}`
+  let rows = await ask(questions)
+  // Nothing has all of these words: the last one may still be half typed ("total is wro"). A further page of such a search comes
+  // here too: one of whole words is asked for only when it has a row.
+  const begun = rows.length === 0 ? await begunQueries(tx, text) : null
+  if (begun) rows = await ask(begun)
   await readUnmarked(tx, rows, question.marks)
   const room = limit - lead.length
   const more = rows.length > room && page < SPECS_SEARCH_LIMITS.pages
@@ -272,7 +341,7 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const hits = [...lead, ...rows.slice(0, room).filter((h) => !first.has(h.id))]
   const found = await resultsOf(tx, hits, known, question.marks)
   const items = input.placeId === undefined ? found : await withPlace(tx, found, input.placeId)
-  return { items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + room }) : null }
+  return of({ items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + room }) : null })
 }
 
 /**
@@ -296,8 +365,6 @@ async function readUnmarked(tx: OrgTx, hits: HitRow[], marks: Question['marks'])
 /** How many documents of a programme a search for its name puts first. */
 const PROGRAMME_LEAD = 5
 
-const plainName = (text: string): string => text.normalize('NFC').replace(/^["“”]+|["“”]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
-
 /** The programmes among `scope` whose whole name is what was typed. */
 function programmesNamed(scope: readonly ProjectRow[], text: string): string[] {
   const typed = plainName(text)
@@ -318,33 +385,16 @@ async function programmeDocuments(tx: OrgTx, projectIds: readonly string[], max:
 /** How many names a search for them puts first, and how many the database offers to choose from. */
 const NAME_LEAD = 3
 const NAMES_READ = 50
-/** Fewer letters stand in too many names to mean one of them. */
-const NAME_CHARS = 3
-
-/** Whether every typed word stands in the name, each from the beginning of a word on (anywhere in a script without spaces). */
-export function namesSpec(name: string, typed: string): boolean {
-  const own = plainName(name)
-  const stands = (word: string) => {
-    for (let at = own.indexOf(word); at >= 0; at = own.indexOf(word, at + 1)) {
-      const before = own.slice(0, at).at(-1) ?? ''
-      if (!/[\p{L}\p{N}]/u.test(before) || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(before)) return true
-    }
-    return false
-  }
-  return typed !== '' && typed.split(' ').every(stands)
-}
-
 /**
  * The first document of the specs, the project's own documents (a feature, a system design, a steering or product
  * document) and the API contracts of specs, whose name holds what was typed: the shortest names first, so a whole name
- * before a longer one. Every project has the built-in skills, whose names hold many usual words: they come first only
+ * before a longer one. A note of Knowledge is found by its name as a file is (`named.ts`): it is on no page of documents. Every project has the built-in skills, whose names hold many usual words: they come first only
  * when `kinds` asks for skills. With `kinds`, only documents of these kinds with a name of their own: a spec's name is
  * not that of its design.
  */
 async function documentsNamed(tx: OrgTx, projectIds: readonly string[], text: string, kinds: readonly SpecsSearchDocumentKind[] | null): Promise<HitRow[]> {
   const typed = plainName(text)
-  if ([...typed].length < NAME_CHARS) return []
-  const longest = typed.split(' ').reduce((a, b) => (b.length > a.length ? b : a))
+  if (!canBeName(typed)) return []
   const named = await tx.named('specs.search.names')<{ id: string; ofSpec: boolean; title: string; slug: string }>`
     select id, "ofSpec", title, slug from (
       select id, true as "ofSpec", title, slug, updated_at from specs
@@ -353,9 +403,9 @@ async function documentsNamed(tx: OrgTx, projectIds: readonly string[], text: st
       select d.id, false, d.title, d.name, d.updated_at from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       where d.org_id = ${tx.orgId} and d.project_id = any(${uuids(projectIds)}::uuid[]) and d.deleted_at is null
         and (d.spec_id is null or (d.kind = 'contract' and s.deleted_at is null))
-        and case when ${kinds === null} then d.kind <> 'skill' else d.kind = any(${texts(kinds ?? [])}::text[]) end
+        and case when ${kinds === null} then d.kind not in ('skill', 'knowledge') else d.kind = any(${texts(kinds ?? [])}::text[]) end
     ) n
-    where position(${longest} in lower(normalize(title, NFC))) > 0 or slug = ${typed}
+    where ${mayHold(tx, tx.fragment`title`, typed)} or slug = ${typed}
     order by length(title), updated_at desc, id limit ${NAMES_READ}`
   const lead = named.filter((n) => n.slug === typed || namesSpec(n.title, typed)).slice(0, NAME_LEAD)
   if (lead.length === 0) return []

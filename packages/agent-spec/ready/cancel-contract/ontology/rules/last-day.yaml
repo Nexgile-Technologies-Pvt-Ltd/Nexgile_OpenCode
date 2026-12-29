@@ -1,0 +1,34 @@
+id: last-day
+title: The last day of the contract
+input:
+  type: object
+  properties:
+    special: { type: boolean }
+    special_why: { type: string }
+    in_time: { type: boolean }
+    ends: { type: string, format: date }
+    a_month_later: { type: string, format: date }
+    a_year_later: { type: string, format: date }
+  required: [special, special_why, in_time, ends, a_month_later, a_year_later]
+output:
+  type: object
+  properties:
+    day: { type: string, format: date }
+    why: { type: string }
+  required: [day, why]
+table:
+  fits: first
+  rows:
+    - { id: special, when: { special: true }, then: { day: "${input.a_month_later}", why: "${input.special_why}" } }
+    - { id: in-time, when: { in_time: true }, then: { day: "${input.ends}", why: "${input.special_why} Your letter came in time." } }
+  otherwise:
+    day: ${input.a_year_later}
+    why: ${input.special_why} Your letter came after the period of notice had begun, so the contract goes on for one more year.
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-end-contracts.md
+  place: The usual way
+  quote: When it comes later, the contract goes on for one more year and ends then.
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

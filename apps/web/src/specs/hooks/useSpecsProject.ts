@@ -19,7 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { PlatformClient, Spec, SpecArchivedProjectItem, SpecProjectDetail, SpecProjectListItem } from '@nexgile/platform-client'
-import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { noteOwnRole, subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
@@ -174,9 +174,12 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
   // a page that shows the failure asks again itself
   useComesBack(isOld && state.id === id && state.value.status === 'ready' ? { key: 'specs.project.errors.unavailable' } : null, () => load(true))
 
+  // A state of another project (the key changed) is never shown: loading until this one answers
+  const shown: ProjectState = state.id === id ? state.value : { status: 'loading' }
+  // before anything on the page opens the project's event stream, which happens in effects
+  if (shown.status === 'ready') noteOwnRole(shown.project.id, shown.project.myRole)
   return {
-    // A state of another project (the key changed) is never shown: loading until this one answers
-    state: state.id === id ? state.value : { status: 'loading' },
+    state: shown,
     reload: () => load(true),
     look,
     replace: (project) => {

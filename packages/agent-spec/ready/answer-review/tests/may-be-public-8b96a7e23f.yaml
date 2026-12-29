@@ -1,0 +1,13 @@
+id: may-be-public-8b96a7e23f
+title: "may-be-public: answer something else, order something else"
+description: The row "order" decides.
+rule: may-be-public
+made_from:
+  entry: rule:may-be-public
+  digest: sha256:0aa46a3b471098a0abc050177796edceddcb488e550610f1ab76f715d173c23d
+  test: sha256:4134fd89e3c16ab17102900f6ac9378bd0a66f85bdb8a6bfead4af61bffc9e94
+at: 2026-01-15T12:00:00Z
+input: { answer: something else, order: something else }
+expect:
+  state: done
+  output: ["${output.fine} == false", "${output.why} == 'It names the order.'"]

@@ -1,0 +1,1 @@
+models: { main: { description: Writes and compares medical letters. Take a strong model that knows medical words in your languages. } }

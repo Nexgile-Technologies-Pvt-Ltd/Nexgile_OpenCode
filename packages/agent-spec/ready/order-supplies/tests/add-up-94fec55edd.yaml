@@ -1,0 +1,14 @@
+id: add-up-94fec55edd
+title: "add-up: lines [{\"packs\":1,\"costs\":\"100.00\",\"words\":\"s…"
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:b842ece869eadb0973e835d4ca0b7c7f2ac78880e9c0881435d024d863b43018
+  test: sha256:a19ef216c1a315ec91addc5eaaff22d3a83d6641c183b5a758b1e79ffea8a213
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - { packs: 1, costs: "100.00", words: something else }
+expect:
+  state: done
+  output: ["${output.sum} == 100.00", "${output.words} == 'something else'"]

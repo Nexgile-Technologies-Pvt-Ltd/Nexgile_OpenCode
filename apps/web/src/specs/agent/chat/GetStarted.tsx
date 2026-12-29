@@ -15,6 +15,7 @@ import type { PlatformClient, SpecWorkflowView } from '@nexgile/platform-client'
 import type { GetStartedStep } from '@nexgile/platform-client/schemas/specs-workflows'
 import { PrimaryButton } from '../../../pages/page-parts'
 import { statusOf } from '../../../shell/errors'
+import { useFlag } from '../../../shell/flags'
 import { useNewScreens } from '../../hooks/useNewScreens'
 import { runUnderWay, STAGE_KEYS, stripOf } from './get-started'
 import { streamingAnswer, type ChatStore } from './store'
@@ -76,7 +77,8 @@ export function resetWorkflowViews(): void {
 }
 
 /** The project's Get started view (null until read, or when it cannot be), read when the view mounts; `refresh` reads it again. */
-export function useWorkflowView(client: WorkflowClient, orgId: string, projectId: string, on = true): { view: SpecWorkflowView | null; refresh(): Promise<void> } {
+export function useWorkflowView(client: WorkflowClient, orgId: string, projectId: string, isWanted = true): { view: SpecWorkflowView | null; refresh(): Promise<void> } {
+  const on = useFlag('specs.agent_workflows', orgId) && isWanted
   const store = useMemo(() => workflowViewStoreFor(client, orgId, projectId), [client, orgId, projectId])
   const view = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const refresh = useCallback(async () => {

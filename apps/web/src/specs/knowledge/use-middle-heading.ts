@@ -4,7 +4,7 @@
  */
 import { useCallback, useRef, type RefCallback } from 'react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { typingIn } from '../../shell/page-heading'
+import { isBusyElsewhere } from '../../shell/page-heading'
 
 export function useMiddleHeading(): { headingRef: RefCallback<HTMLHeadingElement>; focusNext(): void; /** What had the focus went away without another page: the heading of this one takes it. */ focusHere(): void } {
   const isAwaited = useRef(true)
@@ -12,7 +12,7 @@ export function useMiddleHeading(): { headingRef: RefCallback<HTMLHeadingElement
   const headingRef = useCallback((heading: HTMLHeadingElement | null) => {
     shown.current = heading
     if (!heading) return
-    if (!isFocusLost() && (!isAwaited.current || typingIn(document.activeElement))) return
+    if (!isFocusLost() && (!isAwaited.current || isBusyElsewhere(heading))) return
     isAwaited.current = false
     heading.focus({ preventScroll: true })
   }, [])

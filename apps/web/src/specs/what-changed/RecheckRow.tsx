@@ -21,7 +21,7 @@ export interface RowActions {
   onTakeLines(item: FeatureRecheckItem): void
 }
 
-export function RecheckRow({ item, href, mayLook, busy, onSettle, onTakeLines }: { item: FeatureRecheckItem; href: string } & RowActions) {
+export function RecheckRow({ item, href, differenceHref, mayLook, busy, onSettle, onTakeLines }: { item: FeatureRecheckItem; href: string; differenceHref(number: number): string } & RowActions) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
@@ -54,7 +54,7 @@ export function RecheckRow({ item, href, mayLook, busy, onSettle, onTakeLines }:
       {failed && <p className="min-w-0 text-destructive wrap-anywhere" data-recheck-error={item.error}>{t(failed.key, failed.values)}</p>}
       {item.findings.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-3" aria-label={t('specs.whatChanged.findingsOf', { title })}>
-          {item.findings.map((f, i) => <Finding key={i} finding={f} href={href} />)}
+          {item.findings.map((f, i) => <Finding key={i} finding={f} href={href} differenceHref={differenceHref} />)}
         </ul>
       )}
       {item.right > 0 && (
@@ -92,10 +92,10 @@ const SAID_WORDS: Readonly<Record<NonNullable<RecheckFinding['asked'][number]['s
   unknown: 'specs.whatChanged.said.unknown',
 }
 
-function Finding({ finding, href }: { finding: RecheckFinding; href: string }) {
+function Finding({ finding, href, differenceHref }: { finding: RecheckFinding; href: string; differenceHref(number: number): string }) {
   const { t, i18n } = useTranslation()
   const words = 'min-w-0 wrap-anywhere'
-  const { before, after, suggestion } = finding
+  const { before, after, suggestion, decided } = finding
   const nameOf = (p: { name: string | null }) => p.name ?? t('specs.members.unnamed')
   // nobody is asked any more once somebody decided the suggestion
   const asked = finding.asked.filter((p) => !p.said && suggestion?.status === 'pending')
@@ -109,8 +109,8 @@ function Finding({ finding, href }: { finding: RecheckFinding; href: string }) {
       {finding.why && <p className={words}><span className="text-foreground/70">{t('specs.whatChanged.finding.why')}</span> <span dir="auto">{finding.why}</span></p>}
       {asked.length > 0 && <p className={words} data-recheck-asked={asked.length}>{t('specs.whatChanged.finding.asked', { count: asked.length, names: formatList(asked.map(nameOf), { locale: i18n.language || 'en' }) })}</p>}
       {answered.map((p) => <p key={p.id} className={words} data-recheck-said={p.said}>{t(after === null && p.said === 'new' ? 'specs.whatChanged.said.gone' : SAID_WORDS[p.said], { name: nameOf(p) })}</p>)}
-      <p className={words} data-recheck-suggestion={suggestion?.status ?? 'none'}>
-        {!suggestion ? t('specs.whatChanged.suggestion.none') : suggestion.status === 'pending' ? <ShellLink href={suggestionHref(href, suggestion.id)} className="underline underline-offset-2">{t(SUGGESTION_WORDS.pending)}</ShellLink> : t(SUGGESTION_WORDS[suggestion.status])}
+      <p className={words} data-recheck-suggestion={suggestion?.status ?? (decided ? 'decided' : 'none')}>
+        {!suggestion && decided ? <>{t('specs.whatChanged.suggestion.decided')} <ShellLink href={differenceHref(decided)} className="underline underline-offset-2">{t('specs.whatChanged.suggestion.difference', { number: decided })}</ShellLink></> : !suggestion ? t('specs.whatChanged.suggestion.none') : suggestion.status === 'pending' ? <ShellLink href={suggestionHref(href, suggestion.id)} className="underline underline-offset-2">{t(SUGGESTION_WORDS.pending)}</ShellLink> : t(SUGGESTION_WORDS[suggestion.status])}
       </p>
     </li>
   )

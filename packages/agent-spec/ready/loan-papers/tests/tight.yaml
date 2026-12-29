@@ -1,0 +1,20 @@
+id: tight
+title: Little is left, and the adviser wants to talk first
+workflow: loan-request
+input:
+  requestId: l-305
+  kind: free
+  amount: "15000.00"
+  rate: "310.00"
+  letter: I want to put three smaller loans together into one. We are four people at home and pay 880 euros of rent.
+  papers: Payslips July, August, September 2026, paid out 3120.00 each. Rental contract, 880.00 a month. Contract of a loan for a sofa, 65.00 a month.
+answers:
+  - step: ask-adviser
+    by: role:loan-adviser
+    value: { decision: talk, words: We would like to talk with you about all your loans together. }
+    after: 1d
+expect:
+  result: talk
+  output:
+    - not is_missing(${output.left}) and decimal(${output.left}) == -35
+    - not is_missing(${output.hint}) and ${output.hint} == 'Less than 100 euros stay free each month.'

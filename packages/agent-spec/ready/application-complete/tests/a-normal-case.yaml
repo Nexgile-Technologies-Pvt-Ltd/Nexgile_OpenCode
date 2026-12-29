@@ -1,0 +1,15 @@
+id: a-normal-case
+title: The signature is missing, and nothing else
+workflow: application
+input:
+  applicationId: a-102
+  kind: parking
+  today: 2026-11-10
+  papers:
+    - { name: Form, text: "Application for a parking permit. Signature: (empty)" }
+    - { name: Home and car, text: "Lives at Birkenweg 9. Papers of the car XX-CD 9, valid until 2027." }
+answers:
+  - { step: ask-official, by: "role:official", value: { decision: "yes" }, after: 4h }
+expect:
+  result: letter
+  output: ["${output.missing} == 'your signature'", "not is_missing(${output.until}) and ${output.until} == '8 December 2026'"]

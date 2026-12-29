@@ -14,8 +14,9 @@
  *   one with `..`.
  * - The live region reads whole sentences, not every piece of text (`sentencesOf`).
  */
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { AgentChatCitation } from '@nexgile/platform-client'
+import { guidesAsLinks } from '@nexgile/shared/docs/guide-links'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { isListLine, listFrom, tableFrom, type LineList, type LineTable } from '../../comments/line-blocks'
@@ -60,7 +61,7 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
   const fence = out.search(/(^|\n)\s{0,3}```json\b/)
   if (fence !== -1) out = out.slice(0, fence)
   // a marker goes with the space before it, so "asked [doc:…]." reads "asked."
-  return codeReferencesAsCitations(out)
+  return codeReferencesAsCitations(guidesAsLinks(out))
     .replace(PARTIAL_REFERENCE, '')
     .replace(MARKED_MARKER, '')
     .replace(MARKER, '')

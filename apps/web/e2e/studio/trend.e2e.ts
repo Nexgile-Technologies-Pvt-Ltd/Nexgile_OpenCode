@@ -211,7 +211,7 @@ test('the files have every report, and a title that a spreadsheet would run is o
     return { name: file.suggestedFilename(), text: readFileSync(await file.path(), 'utf8') }
   }
   const csv = await saved('csv')
-  expect(csv.name).toBe('test-reports-Kunden-Geld-&-bmehrb.csv')
+  expect(csv.name).toBe('test-reports-Kunden-Geld-&-b-mehr-b.csv')
   expect(csv.text.split('\r\n')).toHaveLength(4)
   expect(csv.text).toContain(`,'=1+2,`)
   const json = await saved('json')

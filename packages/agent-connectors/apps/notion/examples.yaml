@@ -1,5 +1,220 @@
 # Written from the strict made-up Notion (infra/dev/fake-apps/notion.ts): what it answers.
 settings: {}
+choices:
+  database:
+    - asks:
+        - request: { method: POST, path: /search, body: { filter: { property: object, value: data_source }, sort: { timestamp: last_edited_time, direction: ascending }, page_size: 100 } }
+          answer:
+            object: list
+            results:
+              - object: data_source
+                id: 16db09a8-0f45-4f51-af30-5a6561f0dd92
+                title: [ { type: text, text: { content: Tasks, link: null }, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: default }, plain_text: Tasks, href: null } ]
+                description:
+                  - type: text
+                    text: { content: What is to do in the product, link: null }
+                    annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: default }
+                    plain_text: What is to do in the product
+                    href: null
+                parent: { type: database_id, database_id: 02246a24-739b-4bcf-a326-37af2402cad6 }
+                database_parent: { type: page_id, page_id: 22efc20c-9d14-4e70-a2a0-2aa8bea542d4 }
+                is_inline: false
+                database_type: null
+                in_trash: false
+                created_time: 2027-02-08T11:00:00.000Z
+                last_edited_time: 2027-02-08T11:00:00.000Z
+                created_by: { object: user, id: ead12b1d-4dd7-45c0-a33b-34ca53d972a6 }
+                last_edited_by: { object: user, id: ead12b1d-4dd7-45c0-a33b-34ca53d972a6 }
+                url: https://app.notion.com/p/02246a24739b4bcfa32637af2402cad6
+                public_url: null
+                properties:
+                  Name: { id: title, name: Name, description: null, type: title, title: {} }
+                  Status:
+                    id: Sta%3A6
+                    name: Status
+                    description: null
+                    type: status
+                    status:
+                      options:
+                        - { id: e4a6a6e3-b51a-4a9c-a902-db07eae73078, name: Not started, color: default, description: null }
+                        - { id: 816deb23-41c1-4303-a553-3d87137e5337, name: In progress, color: default, description: null }
+                        - { id: f886d781-f3e2-4935-a2b2-0d9e7f17cb1b, name: Done, color: default, description: null }
+                      groups:
+                        - { id: 60f9f048-3501-40bf-a487-c37e8081626f, name: Not started, color: gray, option_ids: [ e4a6a6e3-b51a-4a9c-a902-db07eae73078 ] }
+                        - { id: 1f40fbbf-d880-4fae-a307-eb8c445dc106, name: In progress, color: gray, option_ids: [ 816deb23-41c1-4303-a553-3d87137e5337 ] }
+                        - { id: a7715a82-bdb3-4dab-ad0a-6cb6c4c8368c, name: Done, color: gray, option_ids: [ f886d781-f3e2-4935-a2b2-0d9e7f17cb1b ] }
+                  Area:
+                    id: Are%3A5
+                    name: Area
+                    description: Where in the product it is
+                    type: select
+                    select:
+                      options:
+                        - { id: 5a8ebe63-9b79-4a39-a0b1-67d4988603cc, name: Shop, color: default, description: null }
+                        - { id: e68dace5-9d40-472d-aefa-36a514648484, name: Blog, color: default, description: null }
+                        - { id: cddcc475-c379-4bbd-a993-a72bfeb96be8, name: Help, color: default, description: null }
+                  Channels:
+                    id: Cha%3A7
+                    name: Channels
+                    description: null
+                    type: multi_select
+                    multi_select:
+                      options:
+                        - { id: 97d1aada-420c-461e-a2eb-2f528d3e47b4, name: Web, color: default, description: null }
+                        - { id: 0a9c50d3-273d-4cbf-a992-790d4eca4188, name: Phone, color: default, description: null }
+                        - { id: 6e2e85c2-c9a6-46ad-aa0a-189b2067c3d0, name: Letter, color: default, description: null }
+                  Effort: { id: Eff%3A8, name: Effort, description: null, type: number, number: { format: number } }
+                  Order number: { id: Ord%3A9, name: Order number, description: null, type: rich_text, rich_text: {} }
+                  Due: { id: Due%3A10, name: Due, description: null, type: date, date: {} }
+                  Checked by legal: { id: Che%3A11, name: Checked by legal, description: null, type: checkbox, checkbox: {} }
+                  Page: { id: Pag%3A12, name: Page, description: null, type: url, url: {} }
+                  Contact: { id: Con%3A13, name: Contact, description: null, type: email, email: {} }
+                  Phone: { id: Pho%3A14, name: Phone, description: null, type: phone_number, phone_number: {} }
+                  Responsible: { id: Res%3A15, name: Responsible, description: null, type: people, people: {} }
+                  Blocked by:
+                    id: Blo%3A16
+                    name: Blocked by
+                    description: null
+                    type: relation
+                    relation: { data_source_id: 16db09a8-0f45-4f51-af30-5a6561f0dd92, database_id: 02246a24-739b-4bcf-a326-37af2402cad6, type: single_property, single_property: {} }
+                  Files: { id: Fil%3A17, name: Files, description: null, type: files, files: {} }
+                  Double effort: { id: Dou%3A18, name: Double effort, description: null, type: formula, formula: { expression: prop("Effort") * 2 } }
+                  Number: { id: Num%3A19, name: Number, description: null, type: unique_id, unique_id: { prefix: TASK } }
+                  Made on: { id: Mad%3A20, name: Made on, description: null, type: created_time, created_time: {} }
+                  Made by: { id: Mad%3A21, name: Made by, description: null, type: created_by, created_by: {} }
+              - object: data_source
+                id: cfc1969c-7fac-4029-a2c4-4bc65c70eb4f
+                title: [ { type: text, text: { content: Rooms, link: null }, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: default }, plain_text: Rooms, href: null } ]
+                description: []
+                parent: { type: database_id, database_id: d6fdb0d7-85c4-4f35-a69b-7fbe9180adcc }
+                database_parent: { type: page_id, page_id: 22efc20c-9d14-4e70-a2a0-2aa8bea542d4 }
+                is_inline: false
+                database_type: null
+                in_trash: false
+                created_time: 2027-02-08T11:00:00.000Z
+                last_edited_time: 2027-02-08T11:00:00.000Z
+                created_by: { object: user, id: ead12b1d-4dd7-45c0-a33b-34ca53d972a6 }
+                last_edited_by: { object: user, id: ead12b1d-4dd7-45c0-a33b-34ca53d972a6 }
+                url: https://app.notion.com/p/d6fdb0d785c44f35a69b7fbe9180adcc
+                public_url: null
+                properties:
+                  Name: { id: title, name: Name, description: null, type: title, title: {} }
+                  Seats: { id: Sea%3A26, name: Seats, description: null, type: number, number: { format: number } }
+                  Area:
+                    id: Are%3A27
+                    name: Area
+                    description: null
+                    type: select
+                    select: { options: [ { id: 80b85c67-397b-43c2-aea3-f3cac61c8ce7, name: North, color: default, description: null }, { id: b17209bf-f2bd-442a-a28c-17ff88e6bfc6, name: South, color: default, description: null } ] }
+              - object: data_source
+                id: e8600d5c-f4c7-4eaf-afad-3ca5f631831b
+                title: [ { type: text, text: { content: Keys, link: null }, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: default }, plain_text: Keys, href: null } ]
+                description: []
+                parent: { type: database_id, database_id: d6fdb0d7-85c4-4f35-a69b-7fbe9180adcc }
+                database_parent: { type: page_id, page_id: 22efc20c-9d14-4e70-a2a0-2aa8bea542d4 }
+                is_inline: false
+                database_type: null
+                in_trash: false
+                created_time: 2027-02-08T11:00:00.000Z
+                last_edited_time: 2027-02-08T11:00:00.000Z
+                created_by: { object: user, id: ead12b1d-4dd7-45c0-a33b-34ca53d972a6 }
+                last_edited_by: { object: user, id: ead12b1d-4dd7-45c0-a33b-34ca53d972a6 }
+                url: https://app.notion.com/p/d6fdb0d785c44f35a69b7fbe9180adcc
+                public_url: null
+                properties: { Name: { id: title, name: Name, description: null, type: title, title: {} }, Given to: { id: Giv%3A28, name: Given to, description: null, type: people, people: {} } }
+            next_cursor: null
+            has_more: false
+            type: page_or_data_source
+            page_or_data_source: {}
+      gives: [ { value: 16db09a8-0f45-4f51-af30-5a6561f0dd92, title: Tasks }, { value: cfc1969c-7fac-4029-a2c4-4bc65c70eb4f, title: Rooms }, { value: e8600d5c-f4c7-4eaf-afad-3ca5f631831b, title: Keys } ]
+  field:
+    - within: { database: 16db09a80f454f51af305a6561f0dd92 }
+      asks:
+        - request: { method: GET, path: /data_sources/16db09a8-0f45-4f51-af30-5a6561f0dd92 }
+          answer: &answer1
+            object: data_source
+            id: 16db09a8-0f45-4f51-af30-5a6561f0dd92
+            title: [ { type: text, text: { content: Tasks, link: null }, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: default }, plain_text: Tasks, href: null } ]
+            description:
+              - type: text
+                text: { content: What is to do in the product, link: null }
+                annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: default }
+                plain_text: What is to do in the product
+                href: null
+            parent: { type: database_id, database_id: 02246a24-739b-4bcf-a326-37af2402cad6 }
+            database_parent: { type: page_id, page_id: 22efc20c-9d14-4e70-a2a0-2aa8bea542d4 }
+            is_inline: false
+            database_type: null
+            in_trash: false
+            created_time: 2027-02-08T11:00:00.000Z
+            last_edited_time: 2027-02-08T11:00:00.000Z
+            created_by: { object: user, id: ead12b1d-4dd7-45c0-a33b-34ca53d972a6 }
+            last_edited_by: { object: user, id: ead12b1d-4dd7-45c0-a33b-34ca53d972a6 }
+            url: https://app.notion.com/p/02246a24739b4bcfa32637af2402cad6
+            public_url: null
+            properties:
+              Name: { id: title, name: Name, description: null, type: title, title: {} }
+              Status:
+                id: Sta%3A6
+                name: Status
+                description: null
+                type: status
+                status:
+                  options:
+                    - { id: e4a6a6e3-b51a-4a9c-a902-db07eae73078, name: Not started, color: default, description: null }
+                    - { id: 816deb23-41c1-4303-a553-3d87137e5337, name: In progress, color: default, description: null }
+                    - { id: f886d781-f3e2-4935-a2b2-0d9e7f17cb1b, name: Done, color: default, description: null }
+                  groups:
+                    - { id: 60f9f048-3501-40bf-a487-c37e8081626f, name: Not started, color: gray, option_ids: [ e4a6a6e3-b51a-4a9c-a902-db07eae73078 ] }
+                    - { id: 1f40fbbf-d880-4fae-a307-eb8c445dc106, name: In progress, color: gray, option_ids: [ 816deb23-41c1-4303-a553-3d87137e5337 ] }
+                    - { id: a7715a82-bdb3-4dab-ad0a-6cb6c4c8368c, name: Done, color: gray, option_ids: [ f886d781-f3e2-4935-a2b2-0d9e7f17cb1b ] }
+              Area:
+                id: Are%3A5
+                name: Area
+                description: Where in the product it is
+                type: select
+                select:
+                  options:
+                    - { id: 5a8ebe63-9b79-4a39-a0b1-67d4988603cc, name: Shop, color: default, description: null }
+                    - { id: e68dace5-9d40-472d-aefa-36a514648484, name: Blog, color: default, description: null }
+                    - { id: cddcc475-c379-4bbd-a993-a72bfeb96be8, name: Help, color: default, description: null }
+              Channels:
+                id: Cha%3A7
+                name: Channels
+                description: null
+                type: multi_select
+                multi_select:
+                  options:
+                    - { id: 97d1aada-420c-461e-a2eb-2f528d3e47b4, name: Web, color: default, description: null }
+                    - { id: 0a9c50d3-273d-4cbf-a992-790d4eca4188, name: Phone, color: default, description: null }
+                    - { id: 6e2e85c2-c9a6-46ad-aa0a-189b2067c3d0, name: Letter, color: default, description: null }
+              Effort: { id: Eff%3A8, name: Effort, description: null, type: number, number: { format: number } }
+              Order number: { id: Ord%3A9, name: Order number, description: null, type: rich_text, rich_text: {} }
+              Due: { id: Due%3A10, name: Due, description: null, type: date, date: {} }
+              Checked by legal: { id: Che%3A11, name: Checked by legal, description: null, type: checkbox, checkbox: {} }
+              Page: { id: Pag%3A12, name: Page, description: null, type: url, url: {} }
+              Contact: { id: Con%3A13, name: Contact, description: null, type: email, email: {} }
+              Phone: { id: Pho%3A14, name: Phone, description: null, type: phone_number, phone_number: {} }
+              Responsible: { id: Res%3A15, name: Responsible, description: null, type: people, people: {} }
+              Blocked by:
+                id: Blo%3A16
+                name: Blocked by
+                description: null
+                type: relation
+                relation: { data_source_id: 16db09a8-0f45-4f51-af30-5a6561f0dd92, database_id: 02246a24-739b-4bcf-a326-37af2402cad6, type: single_property, single_property: {} }
+              Files: { id: Fil%3A17, name: Files, description: null, type: files, files: {} }
+              Double effort: { id: Dou%3A18, name: Double effort, description: null, type: formula, formula: { expression: prop("Effort") * 2 } }
+              Number: { id: Num%3A19, name: Number, description: null, type: unique_id, unique_id: { prefix: TASK } }
+              Made on: { id: Mad%3A20, name: Made on, description: null, type: created_time, created_time: {} }
+              Made by: { id: Mad%3A21, name: Made by, description: null, type: created_by, created_by: {} }
+      gives: [ { value: Status, title: Status }, { value: Area, title: Area }, { value: Channels, title: Channels }, { value: Checked_by_legal, title: Checked by legal } ]
+  value:
+    - within: { database: 16db09a80f454f51af305a6561f0dd92, field: Status }
+      asks: [ { request: { method: GET, path: /data_sources/16db09a8-0f45-4f51-af30-5a6561f0dd92 }, answer: *answer1 } ]
+      gives: [ { value: Not started, title: Not started }, { value: In progress, title: In progress }, { value: Done, title: Done } ]
+    - within: { database: 16db09a80f454f51af305a6561f0dd92, field: Checked_by_legal }
+      asks: [ { request: { method: GET, path: /data_sources/16db09a8-0f45-4f51-af30-5a6561f0dd92 }, answer: *answer1 } ]
+      gives: [ { value: "true", title: Yes }, { value: "false", title: No } ]
 account:
   request: { method: GET, path: /users/me, headers: { notion-version: 2026-12-01 } }
   answer:

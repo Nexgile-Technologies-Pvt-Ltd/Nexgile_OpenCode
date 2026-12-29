@@ -33,6 +33,9 @@ export function createStandIn({ base, documents, owner }: { base: string; docume
     async read(call, outer): Promise<ToolOutcome> {
       const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])
       const schema = outputSchemaOf(call.outputSchema)
+      if ('ask_facts' in call.operation) {
+        return { kind: 'done', at: new Date().toISOString(), version: null, output: fitted(schema, [], system), more: false, documents: [], notes: [`Read in ${system}. They have no facts, so nothing can be asked in this try. Say that you could not look it up.`] }
+      }
       const { search, by = 'words', where = [], limit = USUAL_PARTS } = operationOf(call.operation)
       try {
         const at = new Date().toISOString()

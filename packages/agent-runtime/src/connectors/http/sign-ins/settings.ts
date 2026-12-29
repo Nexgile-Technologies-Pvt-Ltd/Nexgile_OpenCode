@@ -51,6 +51,20 @@ export type ProofSettings = z.infer<typeof ProofSchema>
  * places say where the access and its end stand in the answer.
  */
 export type OfInstalledApp = Omit<HttpTokenServiceSettings, 'signed'> & { signed: SignedTokenSettings & { as: 'bearer'; answer: { token: Place; ends_at: Place } } }
+/** What stands in a statement in SAML 2.0. `says`: the names and values that the system wants to read beside the account. */
+export interface StatementSettings {
+  as: 'saml'
+  issuer: string
+  subject: string
+  audience: string
+  seconds: number
+  says: Readonly<Record<string, string>>
+  certificate_as?: SignedTokenSettings['certificate_as']
+}
+/** Only a description of the catalogue has it: a signed statement is the grant (RFC 7522), with these fields `beside` it in the question. */
+export type OfStatement = Omit<HttpTokenServiceSettings, 'signed'> & { signed: StatementSettings & { beside: Readonly<Record<string, string>> } }
+/** Only a description of the catalogue has it: the access of a program goes in this header as it is, and not in "Authorization: Bearer". */
+export type InOwnHeader = HttpTokenServiceSettings & { in_header: string }
 /** Only a description of the catalogue has it: a key in a header with something around it. */
 export interface KeyInHeader { header: string; around: readonly [before: string, after: string] }
 /** And one that is a part of the address, right behind this. */

@@ -48,6 +48,8 @@ export interface StoredFinding {
   after: string | null
   why: string
   suggestionId: string | null
+  /** Nothing was suggested: a person decided in this difference that the rule is right and the code is not. */
+  decided?: number
   asked: string[]
   /** Evidence of a changed rule whose lines are others now: they are its evidence once the new words are the rule's. */
   sources: RightSource[]

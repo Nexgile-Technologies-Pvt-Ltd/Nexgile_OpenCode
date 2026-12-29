@@ -161,6 +161,7 @@ expect:
 
 - Without `kept` the test is the first run. `workflow` is needed only for a value of another workflow that the test calls.
 - `is: null` under `expect` means that nothing is kept at the end.
+- A value whose key is the case (`key: ${run.caseId}`) has the same words as its key in `expect.kept`: `{ name: sentence, key: "${run.caseId}", is: Please hurry. }`. Nobody knows the number of the case before the test has made it.
 - **A value that the run has changed and that `expect.kept` does not name is a failure**, also in a test without `expect.kept`. So nobody finds out in real work that a workflow counts something else too.
 
 A [try](try-a-draft.md) and an [evaluation](test-sets.md) have values of their own, which are empty at the start and go with them. They never read or change the real ones.

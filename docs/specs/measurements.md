@@ -45,8 +45,12 @@ Search: answer time,640,ms,2026-11-30,Web server
   too. A unit that is not known is refused with its line, and so are two kinds of unit under one name.
 - **Places of 100**: with 20 values or more the page works out how long 95 of 100 took. When your tool gives only that number,
   put it into the name: `Search: answer time p95`.
-- The first line names the columns, in any order. The separator can be a comma, a semicolon or a tab. The file is UTF-8, with up
-  to 50,000 rows and 200 names. Say when it writes numbers as `1.234,5`.
+- The first line names the columns, in any order. The separator can be a comma, a semicolon or a tab. Fill the file
+  in with Excel and save it as CSV or as a workbook (`.xlsx`), with up to 50,000 rows and 200 names. Say when a CSV file writes
+  numbers as `1.234,5`; where your browser's language does so, that is chosen already, and the file to fill in has semicolons, as
+  your Excel expects. A workbook keeps its numbers and days without such a question.
+- A day with slashes, such as `11/05/2026`, is read only when another day of the file shows which number is the month
+  (`11/30/2026`). Else write `2026-11-05`.
 - **Nothing about people.** A column that is not in the table, and a cell that looks like an email address, are refused with
   the line and the column. A name of a person can still slip through: leave it out.
 

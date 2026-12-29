@@ -1,0 +1,8 @@
+id: two-contracts
+title: The answer comes from the contract of this customer
+workflow: question
+input:
+  messageId: q-702
+  question: What is the most that you pay when my flat burns down?
+  contract: Household contract 88-2. § 3 The customer pays an excess of 300 euros for each damage. § 4 The sum insured is 25000 euros.
+expect: { result: answered, output: ["contains(${output.answer}, '25000')", "not contains(${output.answer}, '60000')"] }

@@ -1,0 +1,15 @@
+id: letter-fits-ad00907eac
+title: "letter-fits: letter something else, contract something else, english something else, german something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: letter-fits
+made_from:
+  entry: rule:letter-fits
+  digest: sha256:a20eaed87edb29a39c4e38145e58788927b1e46656b7992010ea2e6ac7cc31d4
+  test: sha256:423e038dede615d3942e221eb7092ab00a096ccf8d0716b29f1fa3f2df7857a3
+at: 2025-12-31T12:00:00Z
+input:
+  letter: something else
+  contract: something else
+  english: something else
+  german: something else
+expect: { state: failed }

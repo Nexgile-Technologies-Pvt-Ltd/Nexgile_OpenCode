@@ -99,6 +99,17 @@
           },
           "description": "Names of folders in skills/."
         },
+        "always_read": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "Skills whose text the model reads at every call, in this order. None of them stands in \"skills\" too. At most 60,000 characters together."
+        },
         "prompts": {
           "minItems": 1,
           "maxItems": 10,

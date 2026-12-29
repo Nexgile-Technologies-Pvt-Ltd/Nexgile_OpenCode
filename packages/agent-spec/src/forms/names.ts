@@ -10,7 +10,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
   ['agents', /^chat\.history\.model$/, ['models']],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
-  ['agents', /^skills\.\*$/, ['skills']],
+  ['agents', /^(?:skills|always_read)\.\*$/, ['skills']],
   ['agents', /^prompts\.\*\.read$/, ['reads']],
   ['agents', /^write_files\.templates\.\*\.template$/, ['templates']],
   ['agents', /^team\.helpers\.\*\.agent$/, ['agents']],
@@ -24,7 +24,8 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['workflows', /steps\.\*\.script$/, ['python', 'javascript']],
   ['workflows', /steps\.\*\.template$/, ['templates']],
   ['workflows', /steps\.\*\.connection$/, ['connections']],
-  ['workflows', /steps\.\*\.(?:sources\.)?model$/, ['models']],
+  ['workflows', /steps\.\*\.(?:(?:sources|worker)\.)?model$/, ['models']],
+  ['workflows', /steps\.\*\.tools\.\*$/, TOOLS],
   ['workflows', /steps\.\*\.score\.judges\.\*$/, ['judges']],
   ['workflows', /steps\.\*\.score\.rule$/, ['rules']],
   ['workflows', /^triggers\.\*\.connection$/, ['connections']],
@@ -54,6 +55,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^expect\.systems\.\*\.read$/, ['reads']],
   ['tests', /^expect\.actions\.\*\.action$/, ['actions']],
   ['tests', /^expect\.other_changes\.\*\.connection$/, ['connections']],
+  ['tests', /^expect\.alike\.cases\.\*(?:\.test)?$/, ['tests']],
   ['tests', /^expect\.judges\.\*\.judge$/, ['judges']],
   ['tests', /^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/, TOOLS],
   ['judges', /^model$/, ['models']],
@@ -72,5 +74,5 @@ const patternOf = (part: PartName, path: StepPath) => path.map((name, index) => 
 export function namedAt(part: PartName, path: StepPath): { part: PartName; before: string }[] {
   const where = patternOf(part, path)
   const found = NAMES.find(([of, pattern]) => of === part && pattern.test(where))
-  return (found?.[2] ?? []).map((named) => ({ part: named, before: (part === 'agents' && /(?:tools|knows)\.\*$/.test(where)) || where === 'talk.*.answer.sources.*' ? `${WITH_KIND[named]}:` : '' }))
+  return (found?.[2] ?? []).map((named) => ({ part: named, before: ((part === 'agents' || part === 'workflows') && /(?:tools|knows)\.\*$/.test(where)) || where === 'talk.*.answer.sources.*' ? `${WITH_KIND[named]}:` : '' }))
 }

@@ -188,7 +188,7 @@ describe('notifications.unsubscribe', () => {
   test('digest scope turns off every batched type; all scope every type that has a switch, in that organisation only', async () => {
     const admin = ctx.members.A.admin
     expect((await oneClick(tokenFor(admin, 'digest'))).status).toBe(200)
-    expect((await emailSwitches(admin)).map((r) => r.type)).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'studio.note.named', 'studio.release.decided', 'studio.rules.decided', 'thread.finished', 'thread.turn_finished'])
+    expect((await emailSwitches(admin)).map((r) => r.type)).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'studio.answer.not_right', 'studio.note.named', 'studio.release.decided', 'studio.rules.decided', 'thread.finished', 'thread.turn_finished'])
     expect((await oneClick(tokenFor(admin, 'all'))).status).toBe(200)
     const off = await w.t.admin`select org_id, type from notification_preferences where user_id = ${admin.userId} and channel = 'email' and not enabled order by type collate "C"`
     expect(off.map((r: { type: string }) => r.type)).toEqual([...OPTIONAL_TYPES].sort())

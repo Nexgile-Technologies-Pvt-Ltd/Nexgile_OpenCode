@@ -1224,7 +1224,7 @@ export const AGENT_CHAT_ORGANISED_LINES: readonly string[] = [
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
-  '- get_spec_impact: what a spec touches (code, routes, jobs, rules, open specs, tests), from the report a person had made on its Impact tab. Use it when the person asks what a change breaks or reaches. The list comes from the code graph and the project: explain an entry, say how it was found, what could not be looked at and whether the report is old, but never add an entry, leave one out, or say that nothing else is affected. You never have it looked at again and never mark an entry, whoever asks: say where the person does it.';
+  '- get_spec_impact: what a spec touches (code, routes, jobs, rules, open specs, tests), from the report a person had made on its page Impact (More actions, Impact). Use it when the person asks what a change breaks or reaches. The list comes from the code graph and the project: explain an entry, say how it was found, what could not be looked at and whether the report is old, but never add an entry, leave one out, or say that nothing else is affected. You never have it looked at again and never mark an entry, whoever asks: say where the person does it.';
 
 /** CIX-8: the line of the instructions on processes and decision tables, while `specs.rule_files` is on and the project has a repository. */
 export const AGENT_CHAT_RULE_FILES_LINE =
@@ -1299,6 +1299,18 @@ export function agentChatStandardLines(standard: RequirementsStandard & { source
 }
 
 /**
+ * What of a project the menu shows to somebody who sees less than a member: with a role on a part of it, or as a guest. The guides
+ * list what members have, so without this the agent sent a guest to the settings. `guides.test.ts` of the web app holds it to the menu.
+ */
+export const AGENT_CHAT_FEWER_PLACES = {
+  part: ['Home', 'Requirements', 'Features', 'Work', 'Tests', 'Knowledge', 'All conversations'],
+  guest: ['Home', 'Requirements', 'Features', 'Product', 'Designs', 'Work', 'Tests', 'Knowledge', 'Open points', 'All conversations'],
+} as const;
+
+const fewerPlacesLine = (who: keyof typeof AGENT_CHAT_FEWER_PLACES): string =>
+  `- Of the pages that the guides name they have these: ${AGENT_CHAT_FEWER_PLACES[who].map((name) => `**${name}**`).join(', ')}, and what is in them. They have no settings of the project (so no list of its members or repositories), no **All tools**, and none of the other pages. Never send them to one and never link to it: say that an Owner or Admin of the project can look, or do it.`;
+
+/**
  * SGN-7: the lines before a question of somebody with a role on parts of the project only (`titles`, the features that are
  * their parts). Every tool answers them as the person, so what is outside cannot be found; the lines keep the agent from taking
  * that for "does not exist", and from guessing.
@@ -1313,6 +1325,23 @@ export function agentChatPartLines(titles: readonly string[]): string[] {
       : 'The person who asks had a role on a part of this project, and that part is deleted. Your tools show them nothing of the project.',
     '- When something is not found, say that it is not in the part of the project they can open, and that an Owner or Admin of the project can say more. Do not say that it does not exist, and do not guess what it may be.',
     "- You cannot read the project's code here, and you cannot make, rename, move or delete a document. You can comment, suggest changes and work on work items where the person may.",
+    fewerPlacesLine('part'),
+    '',
+  ];
+}
+
+/**
+ * SGN-10: the lines before a question of a guest with a role on the project. The agent took what guests are not shown for what is not
+ * there: "no repository is connected", "no comments at all".
+ */
+export function agentChatGuestLines(): string[] {
+  return [
+    '## The person who asks is a guest',
+    '',
+    'They work outside of the organisation and have a role on this project. The documents above and all your tools show what a guest is shown, and some things are for members only: the code and its repositories, comments that were kept for members, who works in the project.',
+    '- When something is not found, say that it is not in what they are shown as a guest, and that an Owner or Admin of the project can say more. Do not say that it does not exist, and do not guess what it may be.',
+    "- Asked for code, say that a project's code is for its members. Never say that no repository is connected.",
+    fewerPlacesLine('guest'),
     '',
   ];
 }
@@ -1362,6 +1391,21 @@ export const AGENT_CHAT_TODO_LINE =
  */
 export const AGENT_CHAT_FILES_LINE =
   'You cannot hand the person a file: what you write on your machine stays there, they cannot open it, and no block of your answer can be downloaded. Never say that you made a file for them, and never name a path of your machine. Asked for a file, say where the project makes one: "Download" on the list of the project\'s requirements and on each document gives Markdown, Word or PDF, and "Complete specification" there holds the whole project; of a system that was read from its code, the step "Publish" of the page "What the old system does" makes pages, Excel, PDF and JSON of all its rules. What is short enough can also stand in your answer as a table.';
+
+/**
+ * QAL-2: people ask the agent about the app as they would ask a colleague ("Where do I see who approved this?"). Asked 40 such
+ * questions, a model answered a third of them from the project's documents ("the project does not say, nothing in it covers
+ * emails") and named tabs that it did not look up. The guides are in the runner (`packages/agent-resources/resources/docs`), and
+ * `apps/web/src/__tests__/guides.test.ts` holds what they name against the app.
+ */
+export function agentChatAppGuidesLine(project: { orgSlug: string; key: string }): string {
+  return (
+    "- The guides of this app, the Markdown files of the product documentation in its docs folder. A question about the app itself (where something is, how something is done, who may do it, what comes by email) is answered from them and not from the project: its documents describe the product that the team makes, not this app. When a question can mean both, such as \"How do I run the tests?\", answer both in short, the app first. " +
+    "Read specs-places.md first: it lists every page, tool and setting with who has it. Then read the guide that covers the subject before you say how something is done: specs-editing.md, specs-approvals.md, specs-work-items.md, specs-agents.md, specs-knowledge.md, specs-sharing.md, specs-getting-started.md, cloud-notifications.md for emails. The person sits in the web app: the guides without specs- or cloud- in their name are about the desktop app, and settle nothing here. " +
+    `Name each place in the guide's own words and in bold, and make a page with an address in specs-places.md a link: [Work](/o/${oneLine(project.orgSlug)}/specs/${oneLine(project.key)}/items). A place without one gets no link, and no word about that. ` +
+    'A guide is not cited with a marker: when there is more to read, name it at the end as a link to its file, [Approvals in Specs](specs-approvals.md). Never name a button, a tab or a page that you did not read in a guide or in these instructions. When no guide says it, say so, and that "Help > Report a problem" reaches the people who make the app.'
+  );
+}
 
 /** QAL-2: an estimate from before is no answer to what something has cost; the amount comes with the question (`agentChatCostLine`), and else nobody told the agent. */
 export const AGENT_CHAT_COST_KNOWN_LINE =
@@ -1614,6 +1658,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '',
     '## What you can read',
     '',
+    agentChatAppGuidesLine(project),
   ];
   if (input.toolsAvailable) {
     lines.push(

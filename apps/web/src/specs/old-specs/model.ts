@@ -177,6 +177,7 @@ export const costWords = (plan: Pick<OldSpecPlan, 'estimate' | 'rules'>): string
 
 /** The state of the open point of a difference that has none (yet). */
 export function pointWords(point: NonNullable<OldSpecFinding['point']>): string {
+  if (point.state === 'refused' && point.error === 'sentence_decided') return 'specs.oldSpecs.finding.pointOutdated'
   if (point.state === 'refused') return point.error === RESTRICTED_SOURCES_REASON ? 'specs.oldSpecs.finding.pointRestricted' : 'specs.oldSpecs.finding.pointRefused'
   // it was made and somebody deleted it since
   return point.state === 'made' ? 'specs.oldSpecs.finding.pointGone' : 'specs.oldSpecs.finding.pointWaiting'

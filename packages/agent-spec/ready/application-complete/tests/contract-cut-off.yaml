@@ -1,0 +1,17 @@
+id: contract-cut-off
+title: The contract ends in the middle, and the letter says it
+workflow: application
+input:
+  applicationId: a-104
+  kind: housing
+  today: 2026-11-16
+  papers:
+    - { name: Form, text: Support for housing. Signed by hand. }
+    - { name: Contract, text: "Contract for a flat with one room, page 1 of 6. (The other pages did not come.)" }
+    - { name: Pay, text: "Pay for August, September and October 2026." }
+answers:
+  - step: ask-official
+    by: role:official
+    value: { decision: own, letter: Please bring the whole contract to our office until 14 December 2026. We copy it for you. }
+    after: 3h
+expect: { result: letter, output: ["${output.missing} == 'the contract for the flat'"] }

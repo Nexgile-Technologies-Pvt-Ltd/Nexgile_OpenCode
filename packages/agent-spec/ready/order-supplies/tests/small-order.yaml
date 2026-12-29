@@ -1,0 +1,12 @@
+id: small-order
+title: Two things run out, and it is a small order
+workflow: weekly-order
+input:
+  listId: o-1202
+  note: All as usual, thank you.
+  stock:
+    - { item: Gloves size M, left: 500, per_week: 300, pack: 100, price: "6.50", days: 7 }
+    - { item: Bandages, left: 90, per_week: 40, pack: 50, price: "11.20", days: 7 }
+expect:
+  result: order
+  output: ["decimal(${output.sum}) == 67.90", "contains(${output.order}, '7 x Gloves size M')", "contains(${output.order}, '2 x Bandages')"]

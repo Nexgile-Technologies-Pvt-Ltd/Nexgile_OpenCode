@@ -107,7 +107,8 @@ describe('Where does your application run?', () => {
   test('is asked until somebody said it; then the addresses stand there, and one more is a press away', () => {
     const empty = card({ sender: null })
     expect(textOf(empty)).toContain('Where does your application run?')
-    expect(textOf(empty)).toContain('Without an address, only this page can use the button.')
+    // before anybody pressed something that needs it (QAL-1)
+    expect(textOf(empty)).toContain('The button needs it, whoever adds it: nobody can send from an address that does not stand here.')
     expect(presses(empty)).toEqual(['address-add'])
     expect(textOf(card({ sender: sender({ addresses: [] }) }))).toContain('Nobody can send with the button until its address stands here.')
     const there = card({ sender: sender({ addresses: ['https://shop.example', 'http://localhost:3000'] }) })
@@ -122,9 +123,11 @@ describe('Where does your application run?', () => {
     expect(markup).not.toContain('<script>')
   })
   test('Cowork asks for it first, and who does not know it yet can go on', () => {
-    const problem = { key: 'specs.feedback.connect.address.first' }
-    const asked = card({ sender: null, address: { typed: '', problem }, onLater: noop })
-    expect(textOf(asked)).toContain('Say first where your application runs.')
+    const asked = card({ sender: null, onLater: noop })
+    expect(textOf(asked)).toContain('One thing before Cowork begins: type where your application runs')
+    // a question, no mistake of theirs
+    expect(asked).not.toContain('role="alert"')
+    expect(tagOf(asked, 'address')).not.toContain('aria-invalid="')
     expect(presses(asked)).toEqual(['address-add', 'later'])
     // somebody else said it meanwhile
     expect(presses(card({ onLater: noop }))).toEqual(['address-more'])

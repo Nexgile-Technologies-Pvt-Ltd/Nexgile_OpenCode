@@ -1,0 +1,13 @@
+id: days-to-answer-4f2db6b28b
+title: "days-to-answer: topic account"
+description: The row "soon" decides.
+rule: days-to-answer
+made_from:
+  entry: rule:days-to-answer
+  digest: sha256:372dcedcc2022b1407c98102eb048f77e0c293765c6b7f10532ef898d2170409
+  test: sha256:2aeb50652df0df1b54c1d1a1a41e88ac5dadaba26ca43fa11a9b0f1a6bf69e9c
+at: 2026-01-15T12:00:00Z
+input: { topic: account }
+expect:
+  state: done
+  output: ["${output.days} == 15"]

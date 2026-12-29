@@ -1,7 +1,7 @@
 /** Ready beginnings (SAF-2): rules for a bank, an insurance, a practice, a shop or a public office, with 20 examples each. They go on top of the draft. */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { addRules, changesOfRules, type OrganizationRules, RULE_BEGINNINGS, type RuleBeginning } from '@nexgile/agent-spec/content-rules'
+import { addRules, changesOfWritten, RULE_BEGINNINGS, type RuleBeginning, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import type { StudioContentRulesPage } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -50,8 +50,8 @@ function BeginDialog({ client, orgId, page, beginning, onDone, onRefused, onClos
   const number = draft?.version.number ?? (newest?.version.number ?? 0) + 1
   const name = t(`studio.contentRules.beginning.of.${beginning.id}`)
   // whoever writes the rules sees all of them, so nothing is missing here
-  const now = rulesOf(draft ?? newest) as OrganizationRules
-  const changes = changesOfRules(now, addRules(now, beginning.rules))
+  const { sets, ...now } = rulesOf(draft ?? newest) as WrittenRules
+  const changes = changesOfWritten({ ...now, ...(sets && { sets }) }, { ...addRules(now, beginning.rules), ...(sets && { sets }) })
   const press = () => run('begin', async () => {
     const body = { draft: draft && { id: draft.version.id, revision: draft.version.revision }, newest: newest?.version.number ?? null }
     // pressed again after an answer that never came, it changes nothing the second time

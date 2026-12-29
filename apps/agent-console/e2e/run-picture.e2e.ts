@@ -46,7 +46,9 @@ test('from a slow run over its red step to a fast one beside it, where the retri
   await step(page, 'invoice').click()
   await expect(side(page, 'invoice').getByRole('heading', { name: 'Look at the invoice' })).toBeVisible()
   await expect(side(page, 'invoice').getByRole('heading', { name: '3 tries' })).toBeVisible()
-  await expect(side(page, 'invoice').getByRole('listitem').filter({ hasText: 'The answer took too long.' })).toHaveCount(2)
+  await expect(side(page, 'invoice').getByRole('listitem').filter({ hasText: /^The answer took too long\.$/ })).toHaveCount(2)
+  // and what happened says it in the same words, not in a code
+  await expect(side(page, 'invoice').getByText('“Read an invoice” could not be read. The answer took too long.')).toHaveCount(2)
   await expect(side(page, 'invoice').getByText('inv-1012').first()).toBeVisible()
   expect(query(page)).toEqual({ step: 'invoice' })
   await expectAccessible(page)

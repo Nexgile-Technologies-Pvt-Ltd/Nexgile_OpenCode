@@ -21,6 +21,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useShellSearch } from '../../shell/router'
+import { useNow } from '../../shell/use-now'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -60,7 +61,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const told = useRef<HTMLDivElement>(null)
   const [removals, setRemovals] = useState(0)
   /** The project whose action ended last. */
@@ -99,7 +100,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
       setList(next)
       setNow(serverNow())
     },
-    [readDetail, t],
+    [readDetail, t, setNow],
   )
 
   const refresh = useCallback(async () => {

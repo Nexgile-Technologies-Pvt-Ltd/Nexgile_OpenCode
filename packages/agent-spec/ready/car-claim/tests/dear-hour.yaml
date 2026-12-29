@@ -1,0 +1,16 @@
+id: dear-hour
+title: An hour of work costs too much, and the clerk pays a part
+workflow: check-bill
+input:
+  claimId: c-102
+  contract: full
+  cause: accident
+  own_share: "300.00"
+  damage: I drove backwards against a post in the car park. The rear bumper is broken.
+  bill: "Garage am Hafen, bill 90. Rear bumper, 1 piece: 480.00. Changing the bumper, 3 hours at 210.00: 630.00. Painting the bumper, 2 hours at 180.00: 360.00. Sum: 1470.00 euros before taxes."
+answers:
+  - step: ask-clerk
+    by: role:claims-clerk
+    value: { decision: part, words: We pay the work with 160 euros for an hour. That is 1020 euros without your own share. }
+    after: 3h
+expect: { result: pay-in-part, output: ["${output.dear} == 'Changing the bumper'", "${output.why} == 'Not every price is usual.'"] }

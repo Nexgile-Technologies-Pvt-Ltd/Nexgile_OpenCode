@@ -1,0 +1,27 @@
+id: next-step
+title: Who decides, and what do they have to know?
+input:
+  type: object
+  properties:
+    amount: { type: string, format: decimal, currency: EUR }
+    left: { type: string, format: decimal, currency: EUR }
+  required: [amount, left]
+output:
+  type: object
+  properties:
+    who: { type: string, enum: [adviser, head] }
+    hint: { type: string }
+  required: [who, hint]
+table:
+  fits: first
+  rows:
+    - id: large-and-tight
+      when: { amount: { at_least: "50000.00" }, left: { less: "100.00" } }
+      then: { who: head, hint: "It is a large loan, and less than 100 euros stay free each month." }
+    - { id: large, when: { amount: { at_least: "50000.00" } }, then: { who: head, hint: "It is a large loan, and the rate fits into what is left." } }
+    - { id: tight, when: { left: { less: "100.00" } }, then: { who: adviser, hint: Less than 100 euros stay free each month. } }
+  otherwise: { who: adviser, hint: The rate fits into what is left. }
+state: approved
+source: { kind: document, ref: documents/how-we-check-loans.md, place: Who decides, quote: "From 50000 euros on, the head of loans decides." }
+owner: role:loans-lead
+valid: { from: 2026-01-01, until: null }

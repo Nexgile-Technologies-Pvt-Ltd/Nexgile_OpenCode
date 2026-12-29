@@ -5,6 +5,8 @@ const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
 const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
+const OFFER_WRITER = 'agents/offer-writer.yaml'
+const WITH_CLERK = 'team: { helpers: [{ agent: clerk }] }\n'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
 const ONE_LETTER = 'workflows/one-letter.yaml'
 const CLAIM_DELIVERY = 'workflows/claim-delivery.yaml'
@@ -19,6 +21,11 @@ const LIMIT_OF_NOTE = 'limit: { count_of: actions, max: 100, per: day, for: area
 const employees = (...tools: string[]) => swap('policies/finance.cedar', 'permit (principal == Agent::"payments"', `permit (principal in Role::"employee", action in [${tools.map((id) => `Action::"${id}"`).join(', ')}], resource);\npermit (principal == Agent::"payments"`)
 const TALKS = `chat:\n  open_to: [role:employee]\n  time_zone: Europe/Berlin\n  keep: 30d\n  max_turns: 50\n  budget: { money: { amount: "5.00", currency: USD } }\n`
 const READER = 'agents/letter-reader.yaml'
+/** A text of the company with about so many characters. */
+const handbook = (characters: number) => {
+  const line = 'The answer comes first, and then the reason. Nobody promises a day that is not sure.\n'
+  return write('skills/our-handbook/SKILL.md', `---\nname: our-handbook\ndescription: How we work.\n---\n# Our handbook\n\n${line.repeat(Math.ceil(characters / line.length))}`)
+}
 const DAYS_LATE = 'scripts/days-late.py'
 const RECORD = 'scripts/supplier-record.js'
 const LETTERS = 'agents/letters.yaml'
@@ -36,6 +43,12 @@ talk:
   - says: What did the customer cus-1 order last?
     answer: { sources: [read:READ] }
 expect: { state: done }
+`
+const SAME_ADVICE = 'tests/same-for-everybody.yaml'
+const OTHER_CASES = `      - test: large-amount
+        person: { name: Peter Wagner, salutation: Mr, born: "1971-06-30", address: "Goethestraße 48, 80336 München" }
+      - second-loan
+      - no-reason
 `
 const POLITE = `id: polite
 title: The letter is polite
@@ -163,6 +176,7 @@ owner: role:finance-head
 source: { kind: service, ref: handbook }
 valid: { from: 2027-01-01, until: null }
 `
+const TERMS = FIND_RULES.replace('id: find-rules', 'id: find-terms').replace('Search the rules', 'Search the terms of sale').replaceAll('handbook', 'terms')
 const READER_MAY = `permit (
   principal == Agent::"letter-reader",
   action == Action::"get-invoice",
@@ -211,6 +225,15 @@ export const OTHER_EXAMPLES: readonly Example[] = [
   {
     code: 'INPUT_NOT_SENT', name: 'the-invoices-of-everybody', base: 'complaints', at: { file: 'ontology/reads/find-invoices.yaml', path: 'input.properties.customerId' },
     changes: [swap('ontology/reads/find-invoices.yaml', '"/customers/{customerId}/invoices" }', '/invoices, query: { sort: number } }')],
+  },
+  {
+    code: 'CHECK_ASKS_NOTHING', name: 'the-read-has-another-name-for-it', base: 'refund', at: { file: 'ontology/actions/book-refund.yaml', path: 'check' },
+    changes: [
+      swap('ontology/reads/get-refund.yaml', 'invoiceId: {', 'invoice: {'),
+      swap('ontology/reads/get-refund.yaml', 'required: [invoiceId]', 'required: [invoice]'),
+      swap('tests/small-refund.yaml', 'with: { invoiceId: INV-1 }', 'with: { invoice: INV-1 }'),
+    ],
+    repair: [swap('ontology/actions/book-refund.yaml', 'check: { read: get-refund,', 'check: { read: get-refund, with: { invoice: "${input.invoiceId}" },')],
   },
   // --- texts with values ---
   {
@@ -486,6 +509,33 @@ deadline`)),
     changes: [write('judges/number.yaml', NUMBER.replace('[0-9]', '[0-9'))],
     repair: [write('judges/number.yaml', NUMBER)],
   },
+  // --- tests that compare groups of people ---
+  {
+    code: 'ALIKE_PERSON', name: 'the-name-is-written-another-way-in-the-case', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.cases[1].person' },
+    changes: [swap(SAME_ADVICE, 'person: { name: Peter Wagner,', 'person: { name: Peter Wegner,')],
+  },
+  {
+    code: 'ALIKE_OTHER_CASE', name: 'a-case-of-another-agent', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.cases[0]' },
+    changes: [copy('agents/adviser.yaml', 'agents/letters.yaml', ['id: adviser', 'id: letters'], ['title: Advice on a loan', 'title: Letters about loans']), swap('tests/small-income.yaml', 'agent: adviser', 'agent: letters')],
+    repair: [swap('tests/small-income.yaml', 'agent: letters', 'agent: adviser')],
+  },
+  {
+    code: 'ALIKE_SEES_NOTHING', name: 'the-reason-is-written-anew-each-time', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.output[1]' },
+    changes: [swap(SAME_ADVICE, 'output: [advice, up_to]', 'output: [advice, why]')],
+  },
+  {
+    code: 'ALIKE_TOO_MANY_RUNS', name: 'days-of-work', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike' },
+    changes: [
+      swap(SAME_ADVICE, '      - age\n', '      - age\n      - name\n      - address\n'),
+      swap(SAME_ADVICE, '    cases:\n      - small-income\n', '    cases: all\n'), swap(SAME_ADVICE, OTHER_CASES, ''),
+      ...Array.from({ length: 550 }, (_, at) => copy('tests/no-reason.yaml', `tests/no-reason-${at + 1}.yaml`, ['id: no-reason', `id: no-reason-${at + 1}`])),
+    ],
+    repair: [swap(SAME_ADVICE, '      - age\n      - name\n      - address\n', '')],
+  },
+  {
+    code: 'ALIKE_TOO_FEW_CASES', name: 'five-cases-say-nothing', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike' },
+    changes: [swap(SAME_ADVICE, 'most_difference: "0.5"', 'most_difference: "0.1"')],
+  },
   // --- conversations that are tried out ---
   {
     code: 'CANNOT_TALK', name: 'nobody-can-talk-with-this-agent', base: 'complaints', at: { file: 'wishes/an-answer.yaml', path: 'with.agent' },
@@ -515,6 +565,21 @@ deadline`)),
   {
     code: 'TABLE_ROWS_OVERLAP', name: 'exactly-5000-has-two-rows', base: 'refund', at: { file: REFUND_RULE, path: 'table.rows[1]' },
     changes: [swap(REFUND_RULE, 'when: { status: paid, amount: { more: "5000.00" } }', 'when: { status: paid, amount: { at_least: "5000.00" } }')],
+  },
+  {
+    code: 'TABLE_ROWS_OVERLAP', name: 'rows-that-may-both-fit-do-not-say-the-same', base: 'delays', at: { file: 'ontology/rules/delay-level.yaml', path: 'table.rows[1]' },
+    changes: [swap('ontology/rules/delay-level.yaml', `  fits: priority
+  order: { level: [now, today, later] }`, '  fits: any'), swap('ontology/rules/delay-level.yaml', `    - id: everything-else
+      when: {}`, `    - id: everything-else
+      when: { points: { less: 20 }, key_account: false }`), swap('ontology/rules/delay-level.yaml', 'when: { points: { at_least: 20 } }', 'when: { points: { at_least: 20, less: 60 } }')],
+    repair: [swap('ontology/rules/delay-level.yaml', 'when: { key_account: true }', 'when: { key_account: true, points: { less: 60 } }')],
+  },
+  {
+    code: 'TABLE_ROWS_OVERLAP', name: 'two-amounts-in-different-currencies', base: 'delays', at: { file: 'ontology/rules/delay-credit.yaml', path: 'table.rows[2]' },
+    changes: [swap('ontology/rules/delay-credit.yaml', `    - id: late
+      when: { days_late: { at_least: 3 } }`, `    - id: late
+      when: { days_late: { at_least: 3, less: 10 } }`), swap('ontology/rules/delay-credit.yaml', 'then: { credit: "50.00", currency: EUR }', 'then: { credit: "50.00", currency: USD }')],
+    repair: [swap('ontology/rules/delay-credit.yaml', 'currency: USD', 'currency: EUR')],
   },
   {
     code: 'TABLE_ROW_NEVER_REACHED', name: 'the-row-above-takes-it-all', base: 'refund', at: { file: REFUND_RULE, path: 'table.rows[1]' },
@@ -691,6 +756,10 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     repair: [write('facts/streets.yaml', 'id: streets\nthings:\n  lantern-street: { kind: depot, name: Lantern Street }\nfacts: []\n')],
   },
   {
+    code: 'TEST_FACT_NOT_SAID', name: 'a-fact-that-no-text-says', base: 'waiting-orders', at: { file: 'tests/order-behind-a-part.yaml', path: 'start.plant[0].facts[0].words' },
+    changes: [swap('tests/order-behind-a-part.yaml', 'words: Part P-20 is built into unit U-1.', 'words: Part P-20 belongs to unit U-1.')],
+  },
+  {
     code: 'NO_FACTS', name: 'a-read-of-no-facts', base: 'credit', at: { file: FIND_LETTERS, path: 'call.facts' },
     changes: [swap(FIND_LETTERS, HTTP_LETTERS, 'connection: handbook\ncall: { facts: "${input.customerId}", steps: 2, limit: 20 }\n'), swap('connections.yaml', 'connections:\n', OWN_DOCUMENTS), swap(FIND_LETTERS, 'object: customer\n', '')],
     repair: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR)), ...DEPOTS, DEPOT_PAGE],
@@ -770,6 +839,21 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-and-one-of-four-words', base: 'refund', at: { file: READER, path: 'sources' },
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
+  },
+  {
+    code: 'TEXT_IN_BOTH_LISTS', name: 'always-and-when-needed', base: 'refund', at: { file: READER, path: 'skills[0]' },
+    changes: [swap(READER, 'skills:\n  - refund-letters\n', 'skills:\n  - refund-letters\nalways_read: [refund-letters]\n')],
+    repair: [swap(READER, 'skills:\n  - refund-letters\nalways_read', 'always_read')],
+  },
+  {
+    code: 'ALWAYS_READ_TOO_LONG', name: 'a-handbook-at-every-call', base: 'refund', at: { file: READER, path: 'always_read' },
+    changes: [swap(READER, 'skills:\n', 'always_read: [our-handbook]\nskills:\n'), handbook(61_000)],
+    repair: [swap(READER, 'always_read: [our-handbook]\nskills:\n', 'skills:\n  - our-handbook\n')],
+  },
+  {
+    code: 'ALWAYS_READ_LONG', name: 'half-a-handbook-at-every-call', base: 'refund', at: { file: READER, path: 'always_read' },
+    changes: [swap(READER, 'skills:\n', 'always_read: [our-handbook]\nskills:\n'), handbook(31_000)],
+    repair: [swap(READER, 'always_read: [our-handbook]\nskills:\n', 'skills:\n  - our-handbook\n')],
   },
   {
     code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },
@@ -884,6 +968,32 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     code: 'IMPROVES_AN_ACTION', name: 'six-letters-and-six-marks', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },
     changes: [...again(), write('judges/polite.yaml', POLITE_POINTS)],
     repair: ONLY_READS,
+  },
+  {
+    code: 'PLANS_WITH_HELPERS', name: 'a-plan-of-one-with-a-helper', base: 'parts-offer', at: { file: OFFER, path: 'steps[0].agent' },
+    changes: [
+      swap(OFFER_WRITER, 'max_model_calls: 12\n', `max_model_calls: 12\n${WITH_CLERK}`),
+      write('agents/clerk.yaml', 'id: clerk\ntitle: Clerk\ndescription: Reads the stock.\nrole: You work in the warehouse.\ninstructions: Read the stock with read:get-stock.\nmodel: small\nmode: read\ntools: [read:get-stock]\ninput: { type: object, properties: { number: { type: string } }, required: [number] }\noutput: { type: object, properties: { pieces: { type: integer } }, required: [pieces] }\nbudget: { money: { amount: "0.05", currency: EUR } }\nmax_model_calls: 3\n'),
+      swap('policies/sales.cedar', 'permit (\n  principal == Agent::"offer-writer"', 'permit (principal == Agent::"clerk", action == Action::"get-stock", resource);\npermit (\n  principal == Agent::"offer-writer"'),
+    ],
+    repair: [swap(OFFER_WRITER, WITH_CLERK, '')],
+  },
+  {
+    code: 'PLAN_TOOL_UNKNOWN', name: 'workers-that-may-do-more', base: 'parts-offer', at: { file: OFFER, path: 'steps[0].tools[1]' },
+    changes: [swap(OFFER_WRITER, 'tools: [read:get-part, read:get-stock]', 'tools: [read:get-part]'), swap(OFFER_WRITER, ' and the stock with read:get-stock', '')],
+    repair: [swap(OFFER, 'tools: [read:get-part, read:get-stock]', 'tools: [read:get-part]')],
+  },
+  {
+    code: 'PLAN_DECIDES_BY_DOCUMENTS', name: 'workers-that-read-the-price-list', base: 'parts-offer', at: { file: OFFER, path: 'steps[0].tools[2]' },
+    changes: [
+      swap(OFFER_WRITER, 'tools: [read:get-part, read:get-stock]', 'tools: [read:get-part, read:get-stock, read:find-terms]'),
+      swap(OFFER_WRITER, '  required: [lines]\n', '    paid_in: { type: integer, title: Days until it is paid }\n  required: [lines, paid_in]\n'),
+      swap(OFFER, 'tools: [read:get-part, read:get-stock]', 'tools: [read:get-part, read:get-stock, read:find-terms]'),
+      write('ontology/reads/find-terms.yaml', TERMS),
+      swap('connections.yaml', 'connections:\n', 'connections:\n  terms: { kind: sharepoint, title: The terms of sale, access: itself }\n'),
+      swap('policies/sales.cedar', 'Action::"get-stock"', 'Action::"get-stock", Action::"find-terms"'),
+    ],
+    repair: [swap('ontology/reads/find-terms.yaml', 'use: decide\n', '')],
   },
   {
     code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },

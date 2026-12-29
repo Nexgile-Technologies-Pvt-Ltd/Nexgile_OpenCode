@@ -125,7 +125,9 @@ Without `expected` the new settings always replace the old ones. A `PATCH` compa
 
 - **Additive changes** may ship at any time: new routes, new optional fields, new values a client must tolerate. The web
   app and the desktop app leave a field they do not know out (`packages/platform-client/src/newer-answers.ts`), so a page
-  that is open during a deploy works on.
+  that is open during a deploy works on. A new value in a list of values (a new source of feedback, a new trigger) is
+  something that a page from before cannot read: that answer fails there with `invalid_response`, and the web app then
+  says **The app was updated** with **Reload** (`apps/web/src/shell/newer-app.ts`); its other pages work on.
 - **A breaking change** gets a new route id and path (PLT-13); the old route keeps working until its sunset.
 - **A route on its way out** declares `deprecated: { since, sunset, link }`. Every answer of it carries:
   - `Deprecation: @<unix seconds>` (RFC 9745, a Structured Field Date);

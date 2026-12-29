@@ -17,6 +17,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -165,7 +166,7 @@ export function SentQuestions({ interview, place, actions }: { interview: Expert
 }
 
 /** Where the interview stands, in one or two sentences. */
-export function InterviewState({ interview }: { interview: ExpertInterview }) {
+export function InterviewState({ projectId, interview }: { projectId: string; interview: ExpertInterview }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { state, gaps, questions, leftOut, unread, error, reading } = interview
@@ -186,6 +187,7 @@ export function InterviewState({ interview }: { interview: ExpertInterview }) {
       {leftOut > 0 && <p className="text-foreground/70" data-interview-left-out={leftOut}>{t('specs.expertInterviews.page.leftOut', { count: leftOut })}</p>}
       {state === 'sent' && !interview.expertActive && <p data-interview-gone="">{t('specs.expertInterviews.list.gone')}</p>}
       {state === 'sent' && unread > 0 && !reading && error && <p className="min-w-0 wrap-anywhere" data-interview-unread={unread}>{t('specs.expertInterviews.page.unread', { count: unread })} {t(failureKey(error))}</p>}
+      {(state === 'failed' || (state === 'sent' && unread > 0 && !reading && error)) && <JobTrouble projectId={projectId} errorCode={error} at={interview.updatedAt} />}
     </div>
   )
 }
@@ -288,7 +290,7 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
         {state.status === 'error' && <SpecsProblemNotice problem={interviewProblem(state.error)} onRetry={reload} />}
         {interview && (
           <>
-            <InterviewState interview={interview} />
+            <InterviewState projectId={project.id} interview={interview} />
             {interview.features.length > 0 && <p className="min-w-0 text-label-sm wrap-anywhere">{t('specs.expertInterviews.card.about')} <span dir="auto">{interview.features.map((f) => f.title).join(', ')}</span></p>}
             {interview.state === 'draft' && (
               <>

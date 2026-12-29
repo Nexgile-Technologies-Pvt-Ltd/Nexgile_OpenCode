@@ -14,6 +14,8 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { excelFile } from '@nexgile/file-readers/testing/excel-file'
+import { NO_TABLES, savedTables } from '@nexgile/file-readers/testing/saved-tables'
 import { MEASUREMENT_LIMITS, SPECS_MEASUREMENT_ROUTES, SourcesToCheck, type ImportedMeasurements, type Measurements, type SuggestedMeasuredTargets } from '@nexgile/platform-client'
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
@@ -100,6 +102,7 @@ interface Send {
   type?: string
   via?: WorldApp
 }
+const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 async function send(who: Person | null, projectId: string, file: string | Uint8Array, o: Send = {}): Promise<Answer> {
   const headers = { ...(who ? authHeaders(who, new URL(BASE).origin) : {}), ...(o.token ? { authorization: `Bearer ${o.token}` } : {}), 'content-type': o.type ?? 'text/csv' }
   const res = await (o.via ?? w).fetch(`${BASE}${pathOf('specs.measurements.import', { projectId }, o.query)}`, { method: 'POST', headers, body: file })
@@ -199,6 +202,27 @@ describe('a month of the nightly run', () => {
 })
 
 describe('units', () => {
+  test('a file that Excel saved, as CSV and as a workbook, is the same file; what is no table says what it is', async () => {
+    const projectId = await aProject()
+    const table = [['name', 'value', 'unit', 'period', 'source'], ['Übergabe', '1.5', 's', '2026-11-29', 'Büro'], ['Übergabe', '2.5', 's', '2026-11-30', 'Büro']]
+    const ids = new Set<string>()
+    for (const [form, file] of Object.entries(savedTables(table))) {
+      const its = good<ImportedMeasurements>(await send(P.editor, projectId, file, { type: form.includes('workbook') ? EXCEL : 'text/csv' }), 201)
+      expect([form, its.already]).toEqual([form, ids.size > 0])
+      ids.add(its.importId!)
+    }
+    expect(ids.size).toBe(1)
+    expect((await list(projectId)).importsInAll).toBe(1)
+    // a workbook does not ask how the numbers are written
+    const book = excelFile({ sheets: [{ name: 'S', rows: [table[0]!, ['Übergabe', 1.5, 's', '2026-11-29', 'Büro'], ['Übergabe', 2.5, 's', '2026-11-30', 'Büro']] }] })
+    expect(good<ImportedMeasurements>(await send(P.editor, projectId, book, { type: EXCEL, query: { decimal: 'comma' } }), 201).already).toBe(true)
+    for (const [reason, files] of Object.entries(NO_TABLES))
+      for (const file of files) {
+        const refused = await send(P.editor, projectId, file)
+        expect([refused.status, refused.body.error.details]).toEqual([400, { reason }])
+      }
+    expect((await list(projectId)).importsInAll).toBe(1)
+  })
   test('300 ms and 0.3 s are the same value and the same file; a time and a size under one name are refused', async () => {
     const projectId = await aProject()
     const first = await bring(projectId, answers(11, '300', 'ms'))

@@ -1,0 +1,21 @@
+id: how-fast-3e41842825
+title: "how-fast: card_away true, gave_away true, how something else, day something else, today 2025-10-21, on the first day"
+description: The row "card-away" decides. This is the first day on which the rule holds.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:dfbdd188b970ecad4e9a33b00df98767fa81495844dbd7305fcba33691d260c9
+  test: sha256:7ccb218cef0cfe607d22a34e951abd15856ae3c07e4e0d89ceef49d3b31357ac
+at: 2026-01-01T12:00:00Z
+input:
+  card_away: true
+  gave_away: true
+  how: something else
+  day: something else
+  today: 2025-10-21
+expect:
+  state: done
+  output:
+    - ${output.block} == true
+    - ${output.urgency} == '1'
+    - ${output.why} == 'The card is not with the customer any more.'

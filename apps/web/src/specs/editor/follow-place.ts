@@ -10,7 +10,7 @@ import { useSyncExternalStore } from 'react'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { headingPosition, slugOfHash } from '../agent/chat/cited-heading'
-import { markBlock } from '../search/jump'
+import { markBlock } from '../search/jump-in-text'
 import { placesIn } from '../sources/useRequirementSources'
 import { keepInSight, OPENING_MS, revealRange } from './reveal'
 

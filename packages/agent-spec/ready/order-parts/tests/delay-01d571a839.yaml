@@ -1,0 +1,14 @@
+id: delay-01d571a839
+title: "delay: news [{\"supplier\":\"something else\",\"part\":\"s…, supplier something else, part missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"delay\", at \"part\". The field \"part\" is missing. part: missing."
+rule: delay
+made_from:
+  entry: rule:delay
+  digest: sha256:d01dd8d249a7a2e8325c028a06ae77622fc45448fa8deb5e0a9189fa911e23a3
+  test: sha256:39bebf0843771879f2d55f246e49dfd06e9cf7933a579e823fe37b70c42a006f
+at: 2026-01-15T12:00:00Z
+input:
+  news:
+    - { supplier: something else, part: something else, more_days: 1 }
+  supplier: something else
+expect: { state: failed }

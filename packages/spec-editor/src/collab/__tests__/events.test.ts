@@ -1,7 +1,7 @@
 /** SPC-02 step 11, the browser side: subscribeProjectEvents on a fake EventSource. */
 import { describe, expect, test } from 'bun:test'
 import { AGENTS_AT_WORK_EVENT } from '@nexgile/platform-client'
-import { parseProjectEvent, projectEventsUrl, sharedProjectStreams, subscribeProjectEvents, type EventSourceLike, type ProjectEvent, type ProjectEventsStatus } from '../events.ts'
+import { noteOwnRole, parseProjectEvent, projectEventsUrl, sharedProjectStreams, subscribeProjectEvents, tellProjectEvent, type EventSourceLike, type ProjectEvent, type ProjectEventsStatus } from '../events.ts'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -131,6 +131,43 @@ describe('subscribeProjectEvents', () => {
     FakeEventSource.made = []
     subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, lastEventId: '100' }).close()
     expect(FakeEventSource.made[0]?.url).toEndWith('/events?lastEventId=100')
+  })
+
+  test('an event that the page found out by itself reaches every subscriber of the project, and what it resumes from stays', async () => {
+    FakeEventSource.made = []
+    const heard: string[] = []
+    const options = { EventSource: FakeEventSource, backoff: { minMs: 1, maxMs: 1 }, random: () => 0 }
+    const subs = [subscribeProjectEvents(ORG, PROJECT, (e) => heard.push(`one ${e.id}`), options), subscribeProjectEvents(ORG, PROJECT, (e) => heard.push(`two ${e.id}`), options)]
+    const stream = FakeEventSource.made[0] as FakeEventSource
+    stream.open()
+    stream.send(JSON.stringify(event('7')))
+    tellProjectEvent(event('99') as ProjectEvent, ORG, PROJECT, FakeEventSource)
+    tellProjectEvent(event('100') as ProjectEvent, ORG, DOC, FakeEventSource)
+    expect(heard).toEqual(['one 7', 'two 7', 'one 99', 'two 99'])
+    stream.fail()
+    await tick(20)
+    expect(FakeEventSource.made.at(-1)?.url).toEndWith('lastEventId=7')
+    for (const sub of subs) sub.close()
+    tellProjectEvent(event('101') as ProjectEvent, ORG, PROJECT, FakeEventSource)
+    expect(heard).toHaveLength(4)
+  })
+
+  test('names the role that the page read last for its person, in this project only, and shares the stream as before', async () => {
+    FakeEventSource.made = []
+    const project = '018f0000-0000-7000-8000-0000000000aa'
+    noteOwnRole(project, 'editor')
+    const one = subscribeProjectEvents(ORG, project, () => undefined, { EventSource: FakeEventSource, backoff: { minMs: 1, maxMs: 1 }, random: () => 0 })
+    noteOwnRole(project, 'viewer')
+    const two = subscribeProjectEvents(ORG, project, () => undefined, { EventSource: FakeEventSource })
+    const other = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource })
+    expect(FakeEventSource.made.map((es) => es.url.replace(/^.*\/spec-projects\//, ''))).toEqual([`${project}/events?role=editor`, `${PROJECT}/events`])
+    const first = FakeEventSource.made[0] as FakeEventSource
+    first.open()
+    first.send(JSON.stringify(event('7')))
+    first.fail()
+    await tick(20)
+    expect(FakeEventSource.made.at(-1)?.url).toEndWith(`${project}/events?lastEventId=7&role=viewer`)
+    for (const sub of [one, two, other]) sub.close()
   })
 })
 

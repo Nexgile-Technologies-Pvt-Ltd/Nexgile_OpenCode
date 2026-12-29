@@ -1,0 +1,15 @@
+id: lost-answer
+title: The answer of the workshop's system gets lost, and it is one order all the same
+workflow: damage
+start: { desk: { incident: [] } }
+input:
+  messageId: c-8
+  day: 2026-11-10
+  message: Somebody has left an old sofa at Ahornweg 5.
+faults: [{ connection: desk, fault: lost_answer, tool: open-order }]
+expect:
+  result: planned
+  actions:
+    - { action: open-order, times: 1 }
+  systems:
+    - { read: orders-of-place, with: { about: rubbish at ahornweg 5 in 2026-11 }, expect: "len(${output}) == 1" }

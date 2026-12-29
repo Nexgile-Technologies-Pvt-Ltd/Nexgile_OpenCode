@@ -22,6 +22,8 @@
  * - A 403 `sso_required` (PLT-18: the organisation asks its members to sign in through its own identity provider)
  *   goes to the session with its `details.signInUrl` (`/api/v1/auth/sso/<slug>?returnTo=…`): the tab shows
  *   `web.signIn.ssoRequired`, then signs in there and comes back to the same page.
+ * - A press whose answer got lost, because the network went or the server restarted, and that is made once more makes nothing
+ *   twice (`samePress`), whether or not the page gives its request a key.
  * - Every other answer of 400 or more is the client's error handler's (OPS-09): its request id (the body's `requestId`,
  *   else the `X-Request-Id` header, as `PlatformApiError` reads it) becomes the tab's last one (`last-request-id.ts`),
  *   which the Help menu's "Report a problem" puts in its draft. A 401 keeps none: the session handles it.
@@ -32,6 +34,7 @@ import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
 import { withTraceparent } from './traceparent'
+import { noticingClient } from './unread-answers'
 import { noteServerDate } from '../server-clock'
 
 /** The path a `details.signInUrl` of `reauth_required` has for a sign-in at the account server (PLT-03). */
@@ -128,6 +131,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     baseUrl: '',
     auth: { type: 'cookie' },
     clientName: 'web',
+    samePress: true,
     fetch: (async (url: string, init: RequestInit) => {
       // OPS-04: every call starts a trace that platform-api continues (traceparent.ts)
       const res = await baseFetch(url, withTraceparent(init))
@@ -179,12 +183,12 @@ export function setLegalNotAcceptedHandler(handler: () => void): void {
   legalNotAcceptedHandler = handler
 }
 
-const tabClient = askingClient(createWebPlatformClient({
+const tabClient = askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
-}))
+})))
 let tabToken: string | null = null
 
 /** The tab's client. TRC-9: it asks the person before a text that rests on restricted sources goes on, wherever that is. */

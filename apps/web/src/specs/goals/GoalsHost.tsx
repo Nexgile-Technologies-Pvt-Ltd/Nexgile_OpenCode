@@ -1,5 +1,6 @@
 /** Where the dialog **Goals** opens on a requirements document (SCP-14, `open-state.ts`); it is loaded when it is first asked for. */
-import { lazy, Suspense, useEffect, useMemo } from 'react'
+import { Suspense, useEffect, useMemo } from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
 import { goalsPath } from '../paths'
@@ -7,7 +8,7 @@ import { placesIn } from '../sources/useRequirementSources'
 import type { DocumentGoal } from './document-goals'
 import { closeRequirementGoals, useOpenRequirementGoals } from './open-state'
 
-const RequirementGoalsDialog = lazy(() => import('./RequirementGoalsDialog'))
+const RequirementGoalsDialog = lazyPart(() => import('./RequirementGoalsDialog'))
 
 /** Whether the person may say which goals a requirement serves: whoever may edit the project's documents, not with a part of it only. */
 export const mayLinkGoals = (ctx: Pick<SpecDocumentContext, 'allowed' | 'shared' | 'guest' | 'part'>): boolean => !ctx.shared && !ctx.guest && !ctx.part && ctx.allowed.includes('document.edit')

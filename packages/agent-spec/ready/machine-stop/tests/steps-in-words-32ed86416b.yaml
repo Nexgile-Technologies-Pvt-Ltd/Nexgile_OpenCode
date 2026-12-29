@@ -1,0 +1,13 @@
+id: steps-in-words-32ed86416b
+title: "steps-in-words: steps [\"something else\"]"
+rule: steps-in-words
+made_from:
+  entry: rule:steps-in-words
+  digest: sha256:f6518a269bcaef9f7daa398045cb235b2f7731047c035de8a6f35ebf2d38cd81
+  test: sha256:ff6346dd23c023ab53cc5235100485a3a3b1b985d6edcf2c3810ab3138cfd551
+at: 2026-01-15T12:00:00Z
+input:
+  steps: [something else]
+expect:
+  state: done
+  output: ["${output.words} == 'something else'", "${output.count} == 1"]

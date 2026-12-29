@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: goods-back
+version: "1.0.0"
+title: Goods come back
+description: A customer sends something back. An agent reads why, a table compares it with what the warehouse has found, and says how much money goes back. Small amounts are paid back at once and once only, above 200 euros a person says yes first, and the customer gets an answer that names the amount.
+owner: role:service-lead

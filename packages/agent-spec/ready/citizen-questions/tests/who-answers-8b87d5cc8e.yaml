@@ -1,0 +1,13 @@
+id: who-answers-8b87d5cc8e
+title: "who-answers: found partly, own_case false, places 10"
+description: The row "partly" decides.
+rule: who-answers
+made_from:
+  entry: rule:who-answers
+  digest: sha256:89e5a8d9bfc59dd67be38fba405c30f123dc5e464c4051338aacc57e7625d247
+  test: sha256:4836b852c5547b6c38d17e0c2d0fe00734393e45d21a7706a483fed7b9f92708
+at: 2026-01-15T12:00:00Z
+input: { found: partly, own_case: false, places: 10 }
+expect:
+  state: done
+  output: ["${output.way} == 'official'", "${output.why} == 'Our texts answer only a part of it.'"]

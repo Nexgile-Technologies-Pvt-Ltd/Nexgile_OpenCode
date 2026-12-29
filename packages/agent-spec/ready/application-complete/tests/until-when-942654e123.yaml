@@ -1,0 +1,11 @@
+id: until-when-942654e123
+title: "until-when: today 2026-01-15, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: until-when
+made_from:
+  entry: rule:until-when
+  digest: sha256:147ac4eb32726ac61910fcdbbfb098827ff6b8656a0999077d3af64a6490380a
+  test: sha256:27db2646f497f89fddcb55e0551feed0d616143f295b1a8ed50da8abeeae1299
+at: 2025-12-31T12:00:00Z
+input: { today: 2026-01-15 }
+expect: { state: failed }

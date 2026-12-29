@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type CodeIndexAnswer, type Workspace, type WorkspaceState } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -32,6 +33,7 @@ export function codeIndexProblem(error: unknown): SettingsProblem {
 export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClose(): void; onGone(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const isOn = useFlag('specs.code_index', org.orgId)
   const [answer, setAnswer] = useState<CodeIndexAnswer | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -114,7 +116,7 @@ export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClos
         ws={{ state }}
         answer={answer}
         failed={problem !== null}
-        manager={mayRebuild(ws, org.role)}
+        manager={isOn && mayRebuild(ws, org.role)}
         rebuilding={rebuilding}
         onRebuild={(repositoryId, fullName) => void rebuild(repositoryId, fullName)}
       />

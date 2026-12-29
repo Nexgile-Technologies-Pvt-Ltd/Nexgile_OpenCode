@@ -47,6 +47,14 @@ fields_of:
   docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-field/#api-api-2-field-get
   right: read:jira-work
 
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  project: { title: { en: Project, de: Projekt }, docs: "https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-project/#api-api-2-project-get", right: "read:jira-work" }
+  kind: { title: { en: Type, de: Art }, docs: "https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issuetype/#api-api-2-issuetype-get", right: "read:jira-work", within: { project: optional } }
+  state: { title: { en: State, de: Status }, docs: "https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-project/#api-api-2-project-projectidorkey-statuses-get", right: "read:jira-work", within: { project: optional } }
+  priority: { title: { en: Priority, de: Priorität }, docs: "https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-priority/#api-api-2-priority-get", right: "read:jira-work" }
+  component: { title: { en: Component, de: Komponente }, docs: "https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-project/#api-api-2-project-projectidorkey-components-get", right: "read:jira-work", within: { project: needed } }
+
 actions:
   find-issues:
     version: "1"
@@ -60,6 +68,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-search/#api-api-2-search-post
     changes: false
     right: [&read "read:jira-work", &people "read:jira-user"]
+    choices: { project: project, kind: kind, state: state }
     input:
       type: object
       properties:
@@ -266,6 +275,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-project/#api-api-2-project-projectidorkey-statuses-get
     changes: false
     right: *read
+    choices: { project: project }
     input: { type: object, properties: { project: &project { type: string, title: "Key of the project, such as PAY", maxLength: 100 } }, required: [project] }
     output:
       type: object
@@ -292,6 +302,7 @@ actions:
     undo: delete-issue
     repeat: look
     right: [&write "write:jira-work", *read, *people]
+    choices: { project: project, kind: kind, priority: priority, components: component }
     input:
       type: object
       properties:
@@ -329,6 +340,7 @@ actions:
     undo: null
     repeat: look
     right: [*write, *read, *people]
+    choices: { priority: priority, components: component }
     input:
       type: object
       properties:
@@ -369,6 +381,7 @@ actions:
     undo: null
     repeat: look
     right: [*write, *read, *people]
+    choices: { to: state }
     input:
       type: object
       properties:
@@ -507,6 +520,7 @@ starts:
       de: [wenn ein Fehler gemeldet wird, neues Ticket, Vorgang angelegt, neue Anfrage]
     docs: &hooks https://developer.atlassian.com/server/jira/platform/webhooks/
     right: [*read, *people]
+    choices: { project: project, kind: kind }
     input: &which
       type: object
       properties:
@@ -522,7 +536,7 @@ starts:
       is: { at: webhookEvent, one_of: ["jira:issue_created"] }
       # an event writes the texts in another way and can come late, so it only says that something is new
       tells_only: true
-    ask: &ask { every: 5m, id: "{issue}", time: madeAt, code: new-issues, answer: { list: issues } }
+    ask: &ask { every: 5m, behind: 1m, id: "{issue}", time: madeAt, code: new-issues, answer: { list: issues } }
 
   issue-changed:
     version: "1"
@@ -532,6 +546,7 @@ starts:
       de: [wenn ein Vorgang geändert wird, jemand hat die Priorität geändert, Vorgang zugewiesen, Feld geändert]
     docs: *hooks
     right: [*read, *people]
+    choices: { project: project, kind: kind }
     input: *which
     output:
       type: object
@@ -553,7 +568,7 @@ starts:
     fields: &change_from { at: { time: at }, link: { text: "https://${settings.host}/browse/{issue}" } }
     only: *only
     event: { <<: *event, is: { at: webhookEvent, one_of: ["jira:issue_updated"] } }
-    ask: { every: 5m, id: "{issue}/{change}", time: at, code: changed-issues, answer: { list: changes } }
+    ask: { every: 5m, behind: 1m, id: "{issue}/{change}", time: at, code: changed-issues, answer: { list: changes } }
 
   issue-moved:
     version: "1"
@@ -563,6 +578,7 @@ starts:
       de: [wenn ein Vorgang geschlossen wird, Ticket gelöst, Status geändert, Vorgang ist erledigt, Arbeit beginnt]
     docs: *hooks
     right: [*read, *people]
+    choices: { project: project, kind: kind, state: state }
     input:
       type: object
       properties:
@@ -588,7 +604,7 @@ starts:
     fields: *change_from
     only: { project: project, kind: kind, state: state }
     event: { <<: *event, is: { at: webhookEvent, one_of: ["jira:issue_updated"] } }
-    ask: { every: 5m, id: "{issue}/{change}", time: at, code: moved-issues, answer: { list: changes } }
+    ask: { every: 5m, behind: 1m, id: "{issue}/{change}", time: at, code: moved-issues, answer: { list: changes } }
 
   comment-written:
     version: "1"
@@ -598,6 +614,7 @@ starts:
       de: [neuer Kommentar, wenn der Kunde antwortet, Antwort im Ticket, Kommentar geschrieben]
     docs: *hooks
     right: [*read, *people]
+    choices: { project: project, kind: kind }
     input: *which
     output:
       type: object
@@ -612,4 +629,4 @@ starts:
     fields: { at: { time: at }, changedAt: { time: changedAt }, link: { text: "https://${settings.host}/browse/{issue}?focusedCommentId={comment}" } }
     only: *only
     event: { <<: *event, is: { at: webhookEvent, one_of: [comment_created] } }
-    ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
+    ask: { every: 5m, behind: 1m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }

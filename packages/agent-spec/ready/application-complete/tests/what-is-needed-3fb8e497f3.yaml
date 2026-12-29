@@ -1,0 +1,19 @@
+id: what-is-needed-3fb8e497f3
+title: "what-is-needed: kind street-party"
+description: The row "street-party" decides.
+rule: what-is-needed
+made_from:
+  entry: rule:what-is-needed
+  digest: sha256:fba3720c8dda562418c44f1ff0c2df9dbb49ef77002c3f7455c159fd111ba6dc
+  test: sha256:fef644936c08b4aace663f2f749edfc354f6830b108d4f14af52097a5fc3372c
+at: 2026-01-15T12:00:00Z
+input: { kind: street-party }
+expect:
+  state: done
+  output:
+    - ${output.name} == 'Permission for a street party'
+    - ${output.first} == 'plan'
+    - ${output.first_words} == 'a plan of the street'
+    - ${output.second} == 'insurance'
+    - ${output.second_words} == 'proof of an insurance'
+    - ${output.months} == 0

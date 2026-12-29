@@ -1,0 +1,11 @@
+id: papers-needed-f266eef3b2
+title: "papers-needed: kind car, works employed, payslips 13, tax_years 6, offer true, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:aa26452b43439d635701cd2d715021d2dfe23b83addd012a43a4e5c26f4691d0
+  test: sha256:bfb251aa2ed8914ca07eaa2031f7a54b07232a19cd26e63ab30287b100bc7274
+at: 2025-12-31T12:00:00Z
+input: { kind: car, works: employed, payslips: 13, tax_years: 6, offer: true }
+expect: { state: failed }

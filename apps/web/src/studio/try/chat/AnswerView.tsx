@@ -17,7 +17,9 @@ import type { Say } from '../use-saying'
 import { ASK_STATES, failureWords } from '../words'
 import { AnswerText } from './AnswerText'
 import { numbersOf } from './chat-words'
+import { ratingOf } from './rating'
 import { answerIn, isOpenTry, namedOrLast, type SeenAnswer } from './talk'
+import { WasItRight } from './WasItRight'
 
 export interface AnswerViewProps {
   client: StudioClient
@@ -29,13 +31,16 @@ export interface AnswerViewProps {
   /** The last answer of its column: the numbers of any other stand below it, and those of the last one in the head of the column. */
   isLast: boolean
   mayEdit: boolean
+  /** The message, and whether it is the first one of the conversation. */
+  question: string
+  isFirst: boolean
   /** Null: nobody can send the message again now. */
   onAgain: (() => void) | null
   onSource(source: TrySource): void
   onAsked(tryId: string): void
 }
 
-export const AnswerView = memo(function AnswerView({ client, params, model, one, error, isLast, mayEdit, onAgain, onSource, onAsked }: AnswerViewProps) {
+export const AnswerView = memo(function AnswerView({ client, params, model, one, error, isLast, mayEdit, question, isFirst, onAgain, onSource, onAsked }: AnswerViewProps) {
   const { t } = useTranslation()
   const { try: tried, seen } = one
   const tryId = tried.id
@@ -70,7 +75,12 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
       ))}
       {answer.text !== '' && <AnswerText text={answer.text} sources={answer.sources} isWritten={isWritten && open.length === 0} onSource={onSource} />}
       {held && held.claims > 0 && !isWritten && <Held sentences={held} />}
-      {tables.map(({ tool, found }) => <TableOfTool key={tool.key} tool={tool} answer={found} model={model} />)}
+      {tables.map(({ tool, found }) => (
+        <div key={tool.key} className="flex min-w-0 flex-col gap-2">
+          <TableOfTool tool={tool} answer={found} model={model} />
+          {!isWritten && ratingOf(one, tool, { question, isFirst, model }).map((rating) => <WasItRight key={rating.of.read} {...rating} look="line" />)}
+        </div>
+      ))}
       {answer.by === 'area' && <p className="text-label-sm text-secondary" data-by-area="">{t('studio.try.chat.byArea')}</p>}
       {isWritten && !has && <Reading text={t(tried.state === 'waiting' ? 'studio.try.page.notTaken' : 'studio.try.chat.thinks', { runtime: tried.runtime.name })} />}
       {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={mayEdit && tried.state === 'running' ? say : null} />)}

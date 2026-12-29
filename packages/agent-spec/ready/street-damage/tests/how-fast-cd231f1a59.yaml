@@ -1,0 +1,16 @@
+id: how-fast-cd231f1a59
+title: "how-fast: what road, could_hurt false"
+description: The row "road" decides.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:ffc354c38025db62babab5f4d5b85e691c63a6389b735abcb535c8cd27af87c4
+  test: sha256:2cffb3911975fd72836739e23d27d9e88db13f7f4a51e40da0f2bdf4253ab91f
+at: 2026-01-15T12:00:00Z
+input: { what: road, could_hurt: false }
+expect:
+  state: done
+  output:
+    - ${output.urgency} == '2'
+    - ${output.how_fast} == 'within 3 days'
+    - ${output.call} == false

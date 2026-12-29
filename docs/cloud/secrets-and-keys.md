@@ -167,7 +167,7 @@ replaced with `[REDACTED]`.
 | Function | Used by | What it does |
 |---|---|---|
 | `encryptForOrg(tx, { label, id }, plaintext)`, `decryptForOrg(tx, ctx, value)` | PLT-05, PLT-06, PLT-18 | Encrypt a column with the organisation's current DEK; store `packEncrypted` of it. Give each kind of column its own lower-case `label`, and add the column to `sealed-columns.ts`. |
-| `resolveForWorkspace(orgId, workspaceId)` | other issues | `{ NAME: value }`: organisation secrets with `shareWithWorkspaces` plus the workspace's own (the workspace wins on equal names), leaving out expired ones; sets `last_used_at`. |
+| `resolveForWorkspace(orgId, workspaceId)` | other issues | `{ NAME: value }`: organisation secrets with `shareWithWorkspaces` plus the workspace's own (the workspace wins on equal names), leaving out expired ones; sets `last_used_at`. For an agent's workspace (`specs_agent`, `studio_agent`) the organisation's are left out. |
 | `secrets.resolveWithVersion(tx, workspaceId)` | PLT-15's `secrets` route | In the caller's transaction: `{ env, platformEnv, version }`: `resolveForWorkspace`'s values (for commands), the platform secrets that are set (for the runner's engine only, never for commands), and the `secretsVersion` of the same moment. |
 | `secrets.secretsVersion(tx, workspaceId)` | PLT-15's heartbeat | `sv_…`: a hash of the chosen secrets' ids and change times and of the platform secrets; reads no value. |
 | `getPlatformSecret(name)` | PLT-15, WEB-16 | A platform secret of the configuration table above, or null. |

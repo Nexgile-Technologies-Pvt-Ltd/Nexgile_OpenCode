@@ -3,7 +3,7 @@
  * `../texts/store.ts`, because a skill is a shared text with files. Every function runs in the caller's organisation transaction.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
-import type { StudioSkillInfo, StudioSkillNotice, StudioSkillOwner, StudioSkillSource, StudioSkillVersion } from '@nexgile/platform-client'
+import type { StudioSkillInfo, StudioSkillNotice, StudioSkillOwner, StudioSkillSource, StudioSkillVersion, StudioTextRead } from '@nexgile/platform-client'
 import { uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 import { inUse, newestOf, type VersionState } from '../texts/store.ts'
@@ -30,6 +30,8 @@ export interface SkillRow extends InUnit {
   projects: number
   older: number
   oldest: number | null
+  /** For new projects (LIB-3), with how their agents read it. */
+  proposed: StudioTextRead | null
 }
 
 const ownerOf = ({ ownerId, ownerName, ownerRole }: Pick<SkillRow, 'ownerId' | 'ownerName' | 'ownerRole'>): StudioSkillOwner | null => {
@@ -40,13 +42,13 @@ const ownerOf = ({ ownerId, ownerName, ownerRole }: Pick<SkillRow, 'ownerId' | '
 export const skillJson = (s: SkillRow): StudioSkillInfo => ({
   id: s.id, name: s.name, title: s.title, description: s.description, version: s.state === 'open' ? s.version : null, waiting: s.waiting,
   files: s.files, programs: s.programs, sizeBytes: Number(s.sizeBytes), source: s.source, owner: ownerOf(s), audience: s.audience, writtenAt: s.writtenAt.toISOString(),
-  projects: s.projects, older: s.older, oldest: s.oldest, ...unitOfThing(s),
+  projects: s.projects, older: s.older, oldest: s.oldest, ...unitOfThing(s), ...(s.proposed !== null && { proposed: s.proposed }),
 })
 
 const skillsWith = (tx: OrgTx) => tx.fragment`
   t.id, t.name, v.title, v.description, t.version, v.state, ${newestOf(tx)} as waiting, v.files, v.programs, coalesce(v.size_bytes, octet_length(v.file)) as "sizeBytes",
   coalesce(v.source->>'kind', 'hand') as source, t.owner_id as "ownerId", o.display_name as "ownerName", t.owner_role as "ownerRole", t.audience, v.written_at as "writtenAt",
-  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, n.oldest, ${unitColumns(tx)}
+  coalesce(n.projects, 0) as projects, coalesce(n.older, 0) as older, n.oldest, t.proposed, ${unitColumns(tx)}
   from studio_texts t join studio_text_versions v on v.org_id = t.org_id and v.text_id = t.id and v.version = t.version left join users o on o.id = t.owner_id
     ${unitJoin(tx, tx.fragment`t.unit_id`)} left join ${inUse(tx)} on n.text_id = t.id`
 
@@ -169,6 +171,16 @@ export async function setOwner(tx: OrgTx, id: string, owner: { id: string | null
 
 export async function setAudience(tx: OrgTx, id: string, audience: 'everybody' | 'projects'): Promise<void> {
   await tx.named('studio.skills.set_audience')`update studio_texts set audience = ${audience} where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** One after the other in an organisation: two people at the same moment cannot both take the last place. */
+export async function countProposed(tx: OrgTx): Promise<number> {
+  await tx.named('studio.skills.lock_proposed')`select pg_advisory_xact_lock(hashtextextended(${`studio-proposed-texts:${tx.orgId}`}, 0))`
+  return (await tx.named('studio.skills.count_proposed')<{ n: number }>`select count(*)::int as n from studio_texts where org_id = ${tx.orgId} and proposed is not null`)[0]!.n
+}
+
+export async function setProposed(tx: OrgTx, id: string, proposed: StudioTextRead | null): Promise<void> {
+  await tx.named('studio.skills.set_proposed')`update studio_texts set proposed = ${proposed} where org_id = ${tx.orgId} and id = ${id}`
 }
 
 /** The projects that may take a skill, by their titles: those that the person sees. */

@@ -19,6 +19,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -39,6 +40,7 @@ const CONCLUSION_OPTIONS = [
 export const DRIFT_PAGE_SIZE = 25
 
 export interface DriftSettingsViewProps {
+  projectId: string
   settings: DriftSettingsAnswer
   checks: readonly DriftCheck[]
   /** More checks to read ("Show more"). */
@@ -91,7 +93,7 @@ const TONES = {
   muted: 'border-border text-foreground/70',
 } as const
 
-function CheckRow({ check, canManage, busy, retried, linked, now, locale, reviewHref, onRetry }: { check: DriftCheck; canManage: boolean; busy: boolean; retried: boolean; linked: boolean; now: number; locale: string; onRetry(id: string): void } & Pick<DriftSettingsViewProps, 'reviewHref'>) {
+function CheckRow({ projectId, check, canManage, busy, retried, linked, now, locale, reviewHref, onRetry }: { /** Of the newest one that the agent stopped at: what the provider said is the same for all. */ projectId: string | null; check: DriftCheck; canManage: boolean; busy: boolean; retried: boolean; linked: boolean; now: number; locale: string; onRetry(id: string): void } & Pick<DriftSettingsViewProps, 'reviewHref'>) {
   const { t } = useTranslation()
   const row = useRef<HTMLLIElement>(null)
   // the check a "Details" link named: brought into view once, when the list shows it
@@ -147,6 +149,7 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, review
           {t(reason.key, reason.values)}
         </p>
       )}
+      {projectId && <JobTrouble projectId={projectId} errorCode="turn_failed" at={check.createdAt} />}
       {counts && (
         <p className="text-foreground/70" data-drift-counts="">
           {counts.map((w, i) => (
@@ -168,11 +171,12 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, review
   )
 }
 
-export function DriftSettingsView({ settings, checks, hasMore, canManage, now, busy = false, linked = null, retried = null, problem = null, reviewHref, onChange, onRetry, onMore, children }: DriftSettingsViewProps) {
+export function DriftSettingsView({ projectId, settings, checks, hasMore, canManage, now, busy = false, linked = null, retried = null, problem = null, reviewHref, onChange, onRetry, onMore, children }: DriftSettingsViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
   const locale = i18n.language || 'en'
   const disabled = !canManage || busy
+  const stopped = checks.find((check) => check.reason === 'could_not_run:turn_failed')
   const responsible = settings.responsible
   return (
     <div className="flex flex-col gap-6" data-drift-settings="">
@@ -251,7 +255,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
         ) : (
           <ul className="flex flex-col gap-2" data-drift-list="">
             {checks.map(check => (
-              <CheckRow key={check.id} check={check} canManage={canManage} busy={busy} retried={retried === check.id} linked={linked === check.id} now={now} locale={locale} reviewHref={reviewHref} onRetry={onRetry} />
+              <CheckRow key={check.id} projectId={check.id === stopped?.id ? projectId : null} check={check} canManage={canManage} busy={busy} retried={retried === check.id} linked={linked === check.id} now={now} locale={locale} reviewHref={reviewHref} onRetry={onRetry} />
             ))}
           </ul>
         )}
@@ -311,6 +315,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
   const ready = state
   return (
     <DriftSettingsView
+      projectId={project.id}
       settings={ready.settings}
       checks={ready.checks}
       hasMore={ready.nextCursor !== null}

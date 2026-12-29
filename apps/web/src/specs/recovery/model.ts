@@ -23,6 +23,7 @@ import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
 import { isOwnedBy } from '../code-owners/model'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 // ---- the address ----
@@ -151,6 +152,10 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
   canceled: 'specs.recovery.failed.canceled',
 }
 export const areaErrorKey = (code: string): string => (Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other')
+
+/** The area whose agent stopped last for no reason of its own: what the provider of the AI connection said then may be why. */
+export const lastStopped = (areas: readonly RecoveryArea[]): RecoveryArea | null =>
+  areas.reduce<RecoveryArea | null>((last, area) => (area.lastError === 'turn_failed' && (area.startedAt ?? '') >= (last?.startedAt ?? '') ? area : last), null)
 
 /** What the commit of an area says: that its files were read there, or only that they were counted for the plan. */
 export const commitKey = (area: Pick<RecoveryArea, 'startedAt'>) => (area.startedAt ? 'specs.recovery.area.commit' : 'specs.recovery.area.planned')
@@ -337,7 +342,7 @@ export function recoveryProblem(error: unknown): RecoveryProblem {
   if (code === 'version_conflict') return { key: 'specs.recovery.errors.changed', stale: true }
   if (code === 'agent_not_ready') return { key: 'specs.recovery.errors.agentNotReady' }
   if (code === 'not_found') return { key: 'specs.recovery.errors.gone', stale: true }
-  if (code === 'limit_reached') return { key: 'specs.recovery.errors.tooManyAreas', values: { max: RECOVERY_LIMITS.areas } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.recovery.errors.tooManyAreas', values: { max: RECOVERY_LIMITS.areas } }
   return { ...specsProblem(error), ...(code === 'feature_disabled' ? { stale: true } : {}) }
 }
 

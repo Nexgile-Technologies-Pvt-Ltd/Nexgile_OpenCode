@@ -83,10 +83,18 @@ export const unreadable = (why: Unreadable): NotRead => ({ kind: 'unreadable', w
 /** For whoever hears of a document of which nobody reads these pages. */
 export const noteOfScans = ({ pages, of }: Scans): string => `${pagesOf(pages)} of ${of} ${pages.length === 1 ? 'is a picture' : 'are pictures'} without a text. What stands there is not known.`
 
-/** "The pages 1, 2 and 7", and not more than ten of them. */
+/** "The pages 1, 2, 7 to 40", and not more than ten of such pieces: a long scan has a thousand pages. */
 export function pagesOf(numbers: readonly number[]): string {
-  const some = numbers.slice(0, 10).join(', ')
-  return numbers.length === 1 ? `Page ${some}` : `The pages ${some}${numbers.length > 10 ? ` and ${numbers.length - 10} more` : ''}`
+  if (numbers.length === 1) return `Page ${numbers[0]}`
+  const pieces: Array<[first: number, last: number]> = []
+  for (const number of numbers) {
+    const last = pieces.at(-1)
+    if (last && last[1] === number - 1) last[1] = number
+    else pieces.push([number, number])
+  }
+  const some = pieces.slice(0, 10)
+  const more = numbers.length - some.reduce((sum, [first, last]) => sum + last - first + 1, 0)
+  return `The pages ${some.map(([first, last]) => (first === last ? first : last === first + 1 ? `${first}, ${last}` : `${first} to ${last}`)).join(', ')}${more > 0 ? ` and ${more.toLocaleString('en-US')} more` : ''}`
 }
 
 /** More text than this is not kept: about 2,000 pages. */

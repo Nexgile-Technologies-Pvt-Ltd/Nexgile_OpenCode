@@ -28,7 +28,7 @@ function roomThat(...answers: Array<SaidInTalk | string | null>) {
   }
   return { heard, room: room as Room }
 }
-const plays = (waits: readonly string[] = []) => async (runId: string) => ({ isWaiting: waits.includes(runId), failures: [{ check: 'answer' as const, forbidden: false, step: null, message: `asked in ${runId}` }] })
+const plays = (waits: readonly string[] = []) => async (runId: string) => ({ isWaiting: waits.includes(runId), asked: [`ask-${runId}`], failures: [{ check: 'answer' as const, forbidden: false, step: null, message: `asked in ${runId}` }] })
 const failuresOf = async (message: SaidInTest, answer: SaidInTalk) => (await talk(roomThat(answer).room, talks(message), plays())).failures.map(({ message: text }) => text)
 
 describe('the messages of a test', () => {
@@ -38,6 +38,7 @@ describe('the messages of a test', () => {
     expect([heard, talked.runId, talked.failures, talked.turns.map(({ answer }) => answer.text)]).toEqual([['First', 'Second', ['Third', ['a.txt']]], 'run-3', [], ['One.', 'Two.', 'Three.']])
     // what came of the people counts for every message
     expect(talked.people?.failures.map(({ message }) => message)).toEqual(['asked in run-1', 'asked in run-2', 'asked in run-3'])
+    expect(talked.people?.asked).toEqual(['ask-run-1', 'ask-run-2', 'ask-run-3'])
   })
 
   test('nothing is said after a message that was refused, a run that waits, or one without an answer', async () => {

@@ -73,6 +73,8 @@ export type Watch = ModelWatch & {
   ends(answer: ModelAnswer): Promise<void>
   /** The call was cut off: nothing more is shown. */
   drop(): void
+  /** Does something beside the call for as long as it runs. */
+  during?<T>(call: () => Promise<T>): Promise<T>
 }
 
 export interface ModelStepInput {
@@ -284,7 +286,8 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         lost.tokens += most.tokens
       }
       try {
-        const answer = await models.call({ ...request, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        const call = () => models.call({ ...request, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        const answer = await (watch?.during?.(call) ?? call())
         await watch?.ends(answer)
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
         const kept = { answer, note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }

@@ -1,0 +1,155 @@
+id: explain
+title: Explain a letter
+time_zone: Europe/Berlin
+case:
+  key: ${input.letterId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-practice, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    letterId: { type: string, minLength: 1, maxLength: 80, title: Number of the letter }
+    language: { type: string, enum: [en, de], title: Language of the patient }
+    letter: { type: string, minLength: 1, maxLength: 20000, title: The letter of the doctor }
+  required: [letterId, language, letter]
+steps:
+  - id: write
+    title: Write it in plain words
+    kind: agent
+    agent: plain-writer
+    with: { letter: "${input.letter}", language: "${input.language}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: compare
+    title: Compare the two
+    kind: agent
+    agent: comparer
+    with: { letter: "${input.letter}", plain: "${steps.write.output.text}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: next
+    title: What happens with it?
+    kind: rule
+    rule: what-now
+    with:
+      bad_news: ${steps.write.output.bad_news}
+      lost: ${steps.compare.output.lost}
+      changed: ${steps.compare.output.changed}
+      added: ${steps.compare.output.added}
+  - id: found
+    title: What was found
+    kind: rule
+    rule: in-words
+    with: { lost: "${steps.compare.output.lost}", changed: "${steps.compare.output.changed}", added: "${steps.compare.output.added}" }
+  - id: bad
+    title: Is it bad news?
+    kind: choose
+    branches:
+      - id: talk
+        title: A doctor talks with the patient
+        when: ${steps.next.output.way} == 'talk'
+        steps:
+          - id: ask-talk
+            title: Talk with the patient
+            kind: ask
+            to: role:doctor
+            question: "Letter ${input.letterId}. ${steps.next.output.hint} Please tell us when you have talked with them. After that the plain letter may help: ${steps.write.output.text}"
+            form:
+              - id: done
+                label: What now?
+                kind: choice
+                required: true
+                options:
+                  - { value: send, label: We have talked. Send the plain letter }
+                  - { value: keep, label: We have talked. Do not send it }
+            deadline: 1d
+            stand_in: role:medical-lead
+            give_up: 4d
+            on_failure:
+              steps:
+                - id: ask-talk-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has talked with the patient of the letter ${input.letterId} yet. Nothing was sent.
+              then: stop
+          - id: after-talk
+            title: After the talk
+            kind: choose
+            branches:
+              - id: may-send
+                title: Send it
+                when: ${steps.ask-talk.output.done} == 'send'
+                steps:
+                  - { id: sent-after-talk, title: The patient gets it, kind: end, result: sent, message: "${steps.write.output.text}" }
+            otherwise:
+              title: Do not send it
+              steps:
+                - id: talked
+                  title: The talk was enough
+                  kind: end
+                  result: talked
+                  message: A doctor has talked with the patient of the letter ${input.letterId}.
+    otherwise: { steps: [] }
+  - id: ask-doctor
+    title: A doctor reads both
+    kind: ask
+    to: role:doctor
+    question: "Letter ${input.letterId}. ${steps.next.output.hint} Different: ${steps.found.output.changed}. Missing: ${steps.found.output.lost}. Too much: ${steps.found.output.added}. The plain letter: ${steps.write.output.text}"
+    form:
+      - id: decision
+        label: Is it right?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: It is right. Send it }
+          - { value: changed, label: Send my text instead }
+          - { value: "no", label: Do not send it }
+      - { id: text, label: "Your text, when you change it", kind: text, max_length: 8000 }
+    deadline: 1d
+    stand_in: role:medical-lead
+    give_up: 4d
+    on_failure:
+      steps:
+        - id: ask-doctor-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: No doctor has read the plain letter ${input.letterId} yet. Nothing was sent.
+      then: stop
+  - id: said
+    title: What the doctor said
+    kind: choose
+    branches:
+      - id: right
+        title: It is right
+        when: ${steps.ask-doctor.output.decision} == 'yes'
+        steps:
+          - { id: sent, title: The patient gets it, kind: end, result: sent, message: "${steps.write.output.text}" }
+      - id: own-text
+        title: The doctor wrote it anew
+        when: ${steps.ask-doctor.output.decision} == 'changed' and not is_missing(${steps.ask-doctor.output.text})
+        steps:
+          - id: sent-changed
+            title: The patient gets the text of the doctor
+            kind: end
+            result: sent-changed
+            message: ${steps.ask-doctor.output.text}
+    otherwise:
+      title: It is not sent
+      steps:
+        - id: not-sent
+          title: Nothing is sent
+          kind: end
+          result: not-sent
+          message: The plain letter ${input.letterId} is not sent. A doctor said no to it.
+output:
+  text: ${steps.write.output.text}
+  words: ${steps.write.output.words}
+  way: ${steps.next.output.way}
+  lost: ${steps.compare.output.lost}
+  changed: ${steps.compare.output.changed}
+  added: ${steps.compare.output.added}
+deadline: 7d
+budget:
+  money: { amount: "0.60", currency: EUR }

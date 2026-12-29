@@ -1,0 +1,19 @@
+id: what-now-2890485208
+title: "what-now: bad_news false, lost [\"something else\"], changed [\"something else\"], added [\"something else\"]"
+description: The row "changed" decides.
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:447380c1bf2adb1765bb1800ea8756e57184704680db0b45a86114b5d1fe2851
+  test: sha256:048d7890e7723033899eb6132757554d1d05bec203510b4994210b33f4a2b396
+at: 2026-01-15T12:00:00Z
+input:
+  bad_news: false
+  lost: [something else]
+  changed: [something else]
+  added: [something else]
+expect:
+  state: done
+  output:
+    - ${output.way} == 'look-closely'
+    - ${output.hint} == 'A number or a name is different.'

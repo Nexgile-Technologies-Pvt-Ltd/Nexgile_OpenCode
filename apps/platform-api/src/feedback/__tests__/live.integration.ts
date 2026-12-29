@@ -326,7 +326,7 @@ describe('send, fix, release, message, new report, back again', () => {
     expect(first.live).toMatchObject({ now: { since: new Date(releasedAt).toISOString(), source: 'release', version: '4.12', by: null }, back: null, told: null, tell: { emails: 4, members: 0, more: 0, silent: 2, tickets: [], goesOutAt: null } })
     const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(releasedAt)
     const [orgRow] = await w.t.admin<{ name: string }[]>`select name from organizations where id = ${A}`
-    expect(first.live.tell!.draft).toEqual({ subject: 'Fixed: The basket is empty', words: `You told us about this: The basket is empty.\n\nIt is fixed since ${day}, with version 4.12. Thank you for telling us.\n\n${orgRow!.name}` })
+    expect(first.live.tell!.draft).toEqual({ subject: 'Fixed: “The basket is empty”', words: `You told us about this: “The basket is empty”.\n\nIt is fixed since ${day}, with version 4.12. Thank you for telling us.\n\n${orgRow!.name}` })
     // the person who looks after the theme hears that a message waits, once, and nobody else
     expect((await noticesOf('specs.theme_live.ready')).filter((n) => n.payload.projectId === p.id)).toEqual([{ userId: P.second.userId, payload: { projectId: p.id, projectKey: p.key, themeKey: t.key, people: 4, byItself: false } }])
     expect(await mail()).toEqual([])
@@ -475,7 +475,7 @@ describe('when a theme is live', () => {
     const t = await theme(p, 'Pay with a voucher', { type: 'feature_request' })
     await report(p, t.id, { email: ada, agreed: true })
     const marked = await ok(live(t.id, { version: '7.2' }, P.second))
-    expect(marked.body.theme).toMatchObject({ status: 'shipped', live: { now: { source: 'person', version: '7.2', by: { userId: P.second.userId } }, tell: { emails: 1, draft: { subject: 'It is there: Pay with a voucher' } } } })
+    expect(marked.body.theme).toMatchObject({ status: 'shipped', live: { now: { source: 'person', version: '7.2', by: { userId: P.second.userId } }, tell: { emails: 1, draft: { subject: 'It is there: “Pay with a voucher”' } } } })
     // nobody is asked to read a message that the person who pressed it has before them
     expect((await noticesOf('specs.theme_live.ready', P.second)).filter((n) => n.payload.projectId === p.id)).toEqual([])
     await ok(send(t.id))
@@ -511,20 +511,20 @@ describe('when a theme is live', () => {
       return (await ok(live(t.id))).body.theme.live.tell.draft.subject
     }
     const says = async (title: string, type?: string) => subjectOf(await theme(p, title, type ? { type } : {}))
-    expect([await says('One', 'bug'), await says('Two', 'feature_request'), await says('Three', 'enhancement'), await says('Four', 'other'), await says('Five')]).toEqual(['Fixed: One', 'It is there: Two', 'It is there: Three', 'Solved: Four', 'Solved: Five'])
+    expect([await says('One', 'bug'), await says('Two', 'feature_request'), await says('Three', 'enhancement'), await says('Four', 'other'), await says('Five')]).toEqual(['Fixed: “One”', 'It is there: “Two”', 'It is there: “Three”', 'Solved: “Four”', 'Solved: “Five”'])
     const worked = async (title: string, type: string) => {
       const t = await theme(p, title)
       await link(t.id, (await work(p, `Work on ${title}`, { type })).id)
       return subjectOf(t)
     }
-    expect([await worked('Six', 'bug'), await worked('Seven', 'feature')]).toEqual(['Fixed: Six', 'Solved: Seven'])
+    expect([await worked('Six', 'bug'), await worked('Seven', 'feature')]).toEqual(['Fixed: “Six”', 'Solved: “Seven”'])
     const agentSaid = async (title: string, verdict: string) => {
       const t = await theme(p, title)
       await w.t.admin`insert into feedback_theme_verdicts (id, org_id, project_id, theme_id, verdict, against, sentence, answer, rests_on, read, facts, links, rests, source, made_at, checked_at)
         values (gen_random_uuid(), ${A}, ${p.id}, ${t.id}, ${verdict}, false, 'So it is.', 'write', '[]', '{}', ${'0'.repeat(64)}, ${'0'.repeat(64)}, ${'0'.repeat(64)}, 'agent', now(), now())`
       return subjectOf(t)
     }
-    expect([await agentSaid('Eight', 'new_wish'), await agentSaid('Nine', 'bug'), await agentSaid('Ten', 'known_gap')]).toEqual(['It is there: Eight', 'Fixed: Nine', 'Solved: Ten'])
+    expect([await agentSaid('Eight', 'new_wish'), await agentSaid('Nine', 'bug'), await agentSaid('Ten', 'known_gap')]).toEqual(['It is there: “Eight”', 'Fixed: “Nine”', 'Solved: “Ten”'])
   })
 
   test('what a person took back does not come from the same release again; a newer release says it anew', async () => {

@@ -25,11 +25,13 @@ import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
+import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -132,6 +134,8 @@ export interface Runtime {
   /** What a run asks people for, and what they decide and answer. */
   readonly approvals: PostgresApprovals
   readonly questions: PostgresQuestions
+  /** What a person says to a plan that goes on, and the worker that they stop. */
+  readonly plans: PlanDesk
   /** People outside the company who answer: their page, and what the areas allow. */
   readonly outside: Outside
   /** Looks at every text before it goes on, with the rules of its area. */
@@ -228,6 +232,7 @@ export interface Runtime {
   /** Their questions whose answer is known, and how many of them find it. */
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
+  readonly facts: KnowledgeFacts
   /** The websites and the places in document systems that they read again by themselves. */
   readonly sourcesOfBases: KnowledgeSources
   /** SharePoint, Google Drive, Confluence and Notion, with the accounts of the connections. */

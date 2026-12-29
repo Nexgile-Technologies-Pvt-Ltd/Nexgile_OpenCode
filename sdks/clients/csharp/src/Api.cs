@@ -68,6 +68,7 @@ internal static class Api
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
         sources.list_changes GET /api/v1/areas/{area}/source-changes
         sources.get_changes GET /api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}
+        sources.list_not_right GET /api/v1/areas/{area}/answers-not-right
         knowledge_bases.list GET /api/v1/areas/{area}/knowledge-bases
         knowledge_bases.make POST /api/v1/areas/{area}/knowledge-bases
         knowledge_bases.get GET /api/v1/areas/{area}/knowledge-bases/{base}
@@ -115,6 +116,16 @@ internal static class Api
         knowledge_bases.measurement_file GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file
         knowledge_bases.people GET /api/v1/areas/{area}/knowledge-bases/{base}/people
         knowledge_bases.search_of_run GET /api/v1/areas/{area}/runs/{run}/searches/{receipt}
+        knowledge_facts.view GET /api/v1/areas/{area}/knowledge-bases/{base}/facts
+        knowledge_facts.set_kinds PUT /api/v1/areas/{area}/knowledge-bases/{base}/facts/kinds
+        knowledge_facts.read POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/readings
+        knowledge_facts.change_reading POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/readings/{number}
+        knowledge_facts.waiting GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/waiting
+        knowledge_facts.of_document GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/documents/{document}
+        knowledge_facts.things GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things
+        knowledge_facts.around GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/things/{thing}
+        knowledge_facts.pairs GET /api/v1/areas/{area}/knowledge-bases/{base}/facts/pairs
+        knowledge_facts.ask POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/questions
         knowledge_bases.sources GET /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.add_source POST /api/v1/areas/{area}/knowledge-bases/{base}/sources
         knowledge_bases.source GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}
@@ -234,7 +245,7 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, connections, event_addresses, files, flows, hosted, knowledge, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web</summary>
+    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
 }
 
@@ -873,6 +884,25 @@ public sealed record RunInfoRepeatedBy
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesStepsPlanMoney
+{
+    [JsonPropertyName("amount")] public string Amount { get; init; } = null!;
+    [JsonPropertyName("currency")] public string Currency { get; init; } = null!;
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoNamesStepsPlan
+{
+    [JsonPropertyName("goal")] public string Goal { get; init; } = null!;
+    [JsonPropertyName("max")] public long Max { get; init; }
+    [JsonPropertyName("atOnce")] public long AtOnce { get; init; }
+    [JsonPropertyName("rounds")] public long Rounds { get; init; }
+    [JsonPropertyName("money")] public RunInfoNamesStepsPlanMoney Money { get; init; } = null!;
+    [JsonPropertyName("tokens")] public long? Tokens { get; init; }
+    [JsonPropertyName("timeoutMs")] public long? TimeoutMs { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoNamesSteps
 {
     [JsonPropertyName("title")] public string Title { get; init; } = null!;
@@ -880,6 +910,7 @@ public sealed record RunInfoNamesSteps
     [JsonPropertyName("parent")] public string? Parent { get; init; }
     [JsonPropertyName("branch")] public string? Branch { get; init; }
     [JsonPropertyName("classes")] public IReadOnlyDictionary<string, string>? Classes { get; init; }
+    [JsonPropertyName("plan")] public RunInfoNamesStepsPlan? Plan { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>

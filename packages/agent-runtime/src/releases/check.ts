@@ -11,6 +11,7 @@ import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
 import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
+import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
 import { rolesOfStep, rolesOfSteps } from '@nexgile/agent-spec/scores'
 import { agentProblem } from '../agent-step/index.ts'
@@ -70,9 +71,9 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
  * a rule or another agent, remember, open a skill or a file, calculate, or write files. All of these are tools for a model.
  */
 export function agentsWithTools(pkg: AgentPackage, role: string): string[] {
-  return Object.values(pkg.agents).flatMap(({ id, model, tools, team, skills = [], memory, calculate, write_files: writes }) => {
+  return Object.values(pkg.agents).flatMap(({ id, model, tools, team, skills = [], always_read: always = [], memory, calculate, write_files: writes }) => {
     const isOfRole = model === role || pkg.models?.models[model]?.reserve === role
-    return isOfRole && (tools.length > 0 || (team?.helpers.length ?? 0) > 0 || skills.length > 0 || memory !== undefined || calculate !== undefined || writes !== undefined) ? [id] : []
+    return isOfRole && (tools.length > 0 || (team?.helpers.length ?? 0) > 0 || skills.length > 0 || always.some((skill) => filesBeside(pkg.skillFiles, skill).length > 0) || memory !== undefined || calculate !== undefined || writes !== undefined) ? [id] : []
   })
 }
 
@@ -85,7 +86,7 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   for (const agent of Object.values(pkg.agents)) for (const helper of agentsOfTeam(pkg.agents, agent.id)) if (helper !== agent.id) callers.set(helper, [...(callers.get(helper) ?? []), agent])
   // the model that a step names for the sources reads what the agent has read
   const ofSteps = new Map<string, string[]>()
-  for (const workflow of Object.values(pkg.workflows)) walkSteps(workflow, (step) => void (step.kind === 'agent' && ofSteps.set(step.agent, [...(ofSteps.get(step.agent) ?? []), ...rolesOfStep(step, pkg.judges)])))
+  for (const workflow of Object.values(pkg.workflows)) walkSteps(workflow, (step) => void ((step.kind === 'agent' || step.kind === 'plan') && ofSteps.set(step.agent, [...(ofSteps.get(step.agent) ?? []), ...rolesOfStep(step, pkg.judges)])))
   return Object.values(pkg.agents).flatMap((agent) => {
     const asked = modelLabelsOf([agent, ...(callers.get(agent.id) ?? [])])
     return [...new Set([...modelsOfAgent(agent), ...(ofSteps.get(agent.id) ?? [])])].flatMap((role) => {
@@ -119,6 +120,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   a2a: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'a2a'),
   // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
+  // it asks the facts out of the documents of a knowledge base (docs/agents/knowledge-facts.md)
+  knowledge_facts: ({ reads }) => Object.values(reads).some(({ call }) => 'ask_facts' in call),
   // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
   // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)

@@ -28,15 +28,15 @@ const FILTER_FROM = 6
 export const differenceRowId = (id: string) => `old-difference-${id}`
 
 /** What was said of a difference, by whom and when, and what came of it. */
-export function Said({ difference: d, at }: { difference: Pick<OldSpecDifference, 'state' | 'decision' | 'point'>; at: Place }) {
+export function Said({ difference: d, at }: { difference: Pick<OldSpecDifference, 'state' | 'decision' | 'point' | 'outdated'>; at: Place }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
-  const { decision, point } = d
+  const { decision, point, outdated } = d
   const nameOf = (person: { name: string | null } | null) => person?.name ?? t('specs.members.unnamed')
   const date = decision && formatDate(decision.at, { locale })
-  if (!decision && !point) return null
+  if (!decision && !point && !outdated) return null
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-label-sm wrap-anywhere" data-old-difference-said={decision?.outcome ?? 'point'}>
+    <div className="flex min-w-0 flex-col gap-1 text-label-sm wrap-anywhere" data-old-difference-said={decision?.outcome ?? (point ? 'point' : 'outdated')}>
       {decision?.outcome === 'expert' && (
         <p>
           {t('specs.oldSpecs.difference.expertAsked', { name: nameOf(decision.expert), date: date! })}
@@ -45,6 +45,11 @@ export function Said({ difference: d, at }: { difference: Pick<OldSpecDifference
       )}
       {decision && decision.outcome !== 'expert' && <p>{t(decision.outcome === 'code' ? 'specs.oldSpecs.difference.codeRight' : 'specs.oldSpecs.difference.handbookRight', { name: nameOf(decision.by), date: date! })}</p>}
       {decision?.reason && <p className="whitespace-pre-wrap text-foreground/70" dir="auto" data-old-difference-reason="">{decision.reason}</p>}
+      {outdated && (
+        <p data-old-difference-outdated={outdated.number}>
+          {t('specs.oldSpecs.difference.outdated', { name: outdated.byName ?? t('specs.members.unnamed'), date: formatDate(outdated.at, { locale }) })} <ShellLink href={openPointPath(at.orgSlug, at.projectKey, outdated.number)} className={SPECS_LINK}>{`OP-${outdated.number}`}</ShellLink>
+        </p>
+      )}
       {(decision?.bug || point) && (
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           {decision?.bug && <ShellLink href={testBugPath(at.orgSlug, at.projectKey, bugNumber(decision.bug.key))} className={SPECS_LINK} data-old-difference-bug={decision.bug.key}>{decision.bug.key}</ShellLink>}

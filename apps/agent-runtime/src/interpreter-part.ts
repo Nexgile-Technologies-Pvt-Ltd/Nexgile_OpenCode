@@ -17,6 +17,7 @@ import { cancelRun, registerInterpreter, type CancelRequest, type Functions, typ
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { type CasePicturesOptions, type PicturesOfCases, StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
 import type { StoredOthers } from '@nexgile/agent-runtime/others'
+import { StoredPlanTalk } from '@nexgile/agent-runtime/plans'
 import type { PageShower } from '@nexgile/agent-runtime/recognition'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredRepeatSupport, type RepeatSupportOptions } from '@nexgile/agent-runtime/repeats'
@@ -104,6 +105,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten }),
     kept: base.around?.kept?.(kept) ?? kept,
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
+    plans: new StoredPlanTalk({ store, record, keys: base.settings.encryptionKeys, clock }),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,
     tries: new StoredTrySupport({ store, keys: base.settings.encryptionKeys, clock, releases, content: base.content }),
     repeats: new StoredRepeatSupport({ store, record, releases }),

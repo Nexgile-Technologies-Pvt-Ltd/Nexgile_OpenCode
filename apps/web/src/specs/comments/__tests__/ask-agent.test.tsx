@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { AGENT_JOB_ERRORS, COMMENT_CHECK_PROBLEMS, COMMENT_VERDICTS, PlatformApiError, type CommentCheck, type CommentOffer, type CommentPlace, type SpecCommentThread } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import { askProblem, asksAgent, createAskDesk, isLookedAt, lastCheck, noAnswerProblem } from '../ask-agent'
 import { AllAsked, AskAgentButton, AskedHere, AskedMark, CheckedLine, placeWords, VerdictChip } from '../AskAgent'
 import { CommentsPanelView, type CommentsPanelViewProps } from '../CommentsPanel'
@@ -193,7 +194,7 @@ describe('who may ask', () => {
 })
 
 const NO_ALL: AskAgent['all'] = { isBusy: false, asked: null, problem: null }
-const agent = (extra: Partial<AskAgent> = {}): AskAgent => ({ isBusy: isLookedAt, problemOf: () => null, onAsk: () => {}, all: NO_ALL, onAskAll: () => {}, ...extra })
+const agent = (extra: Partial<AskAgent> = {}): AskAgent => ({ projectId: 'p', isBusy: isLookedAt, problemOf: () => null, onAsk: () => {}, all: NO_ALL, onAskAll: () => {}, ...extra })
 
 function view(one: SpecCommentThread, extra: Partial<ThreadViewProps> = {}): string {
   const noop = () => undefined
@@ -449,5 +450,15 @@ describe('writing a comment', () => {
   test('the button beside the box stands in the composer', () => {
     const html = render(createElement(CommentComposer, { label: 'Reply', sendLabel: 'Reply', people: [], busy: false, onSend: async () => true, drafts: memoryDrafts(), draftKey: 'k', hasAgent: true, beside: 'BESIDE' }))
     expect(textOf(html)).toContain('Reply BESIDE')
+  })
+})
+
+describe('the AI provider refuses', () => {
+  const shown = (asked: SpecCommentThread['asked'], extra: Partial<AskAgent> = {}) => renderRefused(createElement(AskedHere, { thread: thread({ asked }), ask: agent({ projectId: REFUSED_PROJECT, ...extra }), userId: BEN }))
+  test('below a question that got no answer an owner reads why, unless the end says it, or the agent looks again', async () => {
+    expect(refusals(await shown({ ...failed('turn_failed'), at: minutesAgo(2) }))).toBe(1)
+    expect(refusals(await shown({ ...failed('no_answer'), at: minutesAgo(2) }))).toBe(0)
+    expect(refusals(await shown({ ...failed('turn_failed'), at: minutesAgo(2) }, { isBusy: () => true }))).toBe(0)
+    expect(refusals(await shown(undefined))).toBe(0)
   })
 })

@@ -1,0 +1,19 @@
+id: add-up-9f1823cded
+title: "add-up: lines [{\"sum\":\"100.00\",\"fits\":true,\"words\":\"s…, total 50.00"
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:1c17639a0cb9ae2b978355d8765abb6ef2733c2939a70fd4b46f1f17adba119a
+  test: sha256:be2f10b63db8ddc5ebcca659a989718be57aa20b059e7c59fde149aad8adcb17
+at: 2026-01-15T12:00:00Z
+input:
+  lines:
+    - { sum: "100.00", fits: true, words: something else }
+  total: "50.00"
+expect:
+  state: done
+  output:
+    - ${output.right} == 100.00
+    - ${output.open} == 0
+    - ${output.adds_up} == false
+    - ${output.wrong} == ''

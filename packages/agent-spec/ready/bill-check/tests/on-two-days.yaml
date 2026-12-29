@@ -1,0 +1,7 @@
+id: on-two-days
+title: The same code on two days is right
+workflow: check
+input:
+  billId: r-1104
+  bill: Practice Garden Street. A20 on 4 November 2026, 34.50. A20 on 11 November 2026, 34.50. Total 69.00 euros.
+expect: { result: pay }

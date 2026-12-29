@@ -1,8 +1,9 @@
 /** KNW-5: what the address says of a drawing, its criteria and comments, a page of one's own, and the sentence of each refusal. */
 import { describe, expect, test } from 'bun:test'
+import { PICTURE } from '@nexgile/file-readers/testing/saved-tables'
 import { DRAWINGS_LIMITS, PlatformApiError, type DrawingComment, type DrawingVersion } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { criteriaOf, drawingProblem, drawingViewOf, drawnOf, firstSizeOf, kindOfPage, nameOfFile, numberedComments, PAGE_FAULT_KEYS, pageFault, pinsOf, readPage, searchOfView, shownVersion, START_VIEW } from '../model'
+import { criteriaOf, drawingProblem, drawingViewOf, drawnOf, firstSizeOf, kindOfPage, nameOfFile, numberedComments, PAGE_FAULT_KEYS, pageFault, pinsOf, readPage, searchOfView, shownVersion, START_VIEW, type PageFault } from '../model'
 
 describe('the address', () => {
   test('says the version, the size, the criterion and the slide, and nothing of what is so anyway', () => {
@@ -67,9 +68,12 @@ describe('a page of one’s own', () => {
       .toEqual([null, null, 'empty', 'type', 'type', null, 'tooLarge'])
   })
   test('its text, its name and its kind', async () => {
-    expect(await readPage(new Blob(['<p>Größe</p>']))).toBe('<p>Größe</p>')
-    expect(await readPage(new Blob([new Uint8Array([0xff, 0xfe, 0x00])]))).toBeNull()
-    expect([nameOfFile('sign_in  page.HTML'), nameOfFile('.html'), nameOfFile(`${'x'.repeat(300)}.html`).length]).toEqual(['sign in page', '', 200])
+    const page = (bytes: BlobPart, name = 'a.html') => new File([bytes], name)
+    expect(await readPage(page('<p>Größe</p>'))).toEqual({ html: '<p>Größe</p>' })
+    const read = await Promise.all([page(PICTURE), page(' \n'), page(''), page('x', 'a.pdf'), Object.assign(page('x'), { arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) })].map(readPage))
+    expect(read).toEqual(['notText', 'empty', 'empty', 'type', 'gone'])
+    for (const fault of read) expect(en(PAGE_FAULT_KEYS[fault as PageFault])).toMatch(/^[A-Z].*\.$/)
+    expect([nameOfFile('sign_in  page.HTML'), nameOfFile('.html'), nameOfFile(`${'x'.repeat(300)}.html`).length, nameOfFile(`${'x'.repeat(199)}😀.html`)]).toEqual(['sign in page', '', 200, 'x'.repeat(199)])
     expect([kindOfPage('<section data-slide>a</section>'), kindOfPage('<p>a</p>'), kindOfPage('<section data-slide data-criterion="1.1">a</section>')]).toEqual(['slides', 'clickable', 'clickable'])
   })
 })

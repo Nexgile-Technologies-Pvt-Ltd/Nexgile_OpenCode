@@ -21,7 +21,7 @@
  * Kill switch `specs.rule_decisions`, and `specs.open_points` with it.
  */
 import type { OrgTx } from '@nexgile/db'
-import { FEATURE_RULE_LIMITS, OPEN_POINT_LIMITS, openPointKey, TEST_BUG_LIMITS, type DecideOpenPointBody, type OpenPointBug, type OpenPointState, type RequirementSourceCode } from '@nexgile/platform-client'
+import { FEATURE_RULE_LIMITS, OPEN_POINT_LIMITS, openPointKey, TEST_BUG_LIMITS, TEST_LIMITS, type DecideOpenPointBody, type OpenPointBug, type OpenPointState, type RequirementSourceCode } from '@nexgile/platform-client'
 import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { rightRule, rightWords } from '../rule-checks/correction.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -218,7 +218,10 @@ export async function bugOfFix(tx: OrgTx, env: RuleDecisionsEnv, actor: SpecsCha
   if (!(await mayFileBugs(tx, env, actor.userId, point.projectId))) return open ? { id: there.id, key: there.key, made: false } : null
   const tests = env.bugs!.env()
   if (open) {
-    const body = [`${openPointKey(point.number)} was decided again.`, '', `**What is right:** ${plain(point.decision ?? '')}`, '', `**Why:** ${plain(point.reason ?? '')}`].join('\n')
+    // one mistake of the code that several points are about: the bug of the first has what is said of the others too
+    const [of] = await tx.named('specs.open_points.bug_of')<{ ref: string | null }>`select source_ref as ref from test_bugs where org_id = ${tx.orgId} and id = ${there.id}`
+    const isOwn = !of?.ref?.startsWith('open-point:') || of.ref === `open-point:${openPointKey(point.number)}`
+    const body = !isOwn ? cut(`${openPointKey(point.number)} is about this mistake too.\n\n${(await text()).description}`, TEST_LIMITS.commentChars) : [`${openPointKey(point.number)} was decided again.`, '', `**What is right:** ${plain(point.decision ?? '')}`, '', `**Why:** ${plain(point.reason ?? '')}`].join('\n')
     // a bug that takes no more comments, or a text that no comment may have, is the bug of the decision all the same
     await addTestBugComment(tx, tests, actor, there.id, { body }).catch((err: unknown) => {
       if (!(err instanceof ApiError)) throw err

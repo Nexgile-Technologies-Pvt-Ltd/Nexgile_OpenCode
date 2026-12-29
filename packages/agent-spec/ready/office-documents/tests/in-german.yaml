@@ -1,0 +1,12 @@
+id: in-german
+title: A request in German gets a German letter
+workflow: documents
+input:
+  requestId: d-9
+  arrived: 2026-11-10
+  request: Ich möchte das Gutachten über die Linden im Park sehen.
+  list: [{ number: H-4, title: Report about the lime trees, about: Trees in the park, pages: 11 }]
+  texts: [{ number: H-4, text: Two of the nine trees are sick. }]
+answers:
+  - { step: ask-archive, by: "role:records-team", value: { decision: "yes" }, after: 1d }
+expect: { result: letter, output: ["not is_missing(${output.costs}) and decimal(${output.costs}) == 0.1"] }

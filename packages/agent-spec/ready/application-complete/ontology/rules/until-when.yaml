@@ -1,0 +1,22 @@
+id: until-when
+title: Until when?
+input:
+  type: object
+  properties:
+    today: { type: string, format: date }
+  required: [today]
+output:
+  type: object
+  properties:
+    until: { type: string }
+  required: [until]
+expressions:
+  until: format_date(date_add(${input.today}, 28, 'days'), 'd MMMM yyyy', 'en')
+state: approved
+source:
+  kind: document
+  ref: documents/what-applications-need.md
+  place: When something is missing
+  quote: We write what is missing and give 4 weeks.
+owner: role:office-lead
+valid: { from: 2026-01-01, until: null }

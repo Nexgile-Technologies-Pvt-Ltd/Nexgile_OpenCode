@@ -2,7 +2,8 @@
  * Where **Choose quality targets** opens on a document page (SCP-5): the toolbar's button and a finding's **Set a
  * target** ask for it (`open-state.ts`). The dialog and the catalogue are loaded when they are first asked for.
  */
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import type { SpecDocumentContext } from '../editor/registries'
 import { useFlag } from '../../shell/flags'
 import { MEASUREMENTS_FLAG } from '../measurements/flag'
@@ -10,7 +11,7 @@ import { measurementsPath, orgQualityPath, projectOfPath } from '../paths'
 import { askAboutQuality, askAboutQualityShown } from './ask-agent'
 import { closeQualityTargets, useOpenQuality } from './open-state'
 
-const QualityTargetsDialog = lazy(() => import('./QualityTargetsDialog'))
+const QualityTargetsDialog = lazyPart(() => import('./QualityTargetsDialog'))
 
 /** IMP-8: the measurements of the project whose page this is; undefined on a page outside it. */
 function measurementsHere(): string | undefined {

@@ -40,6 +40,11 @@ A statement counts only when its words stand in the file, today's words in the d
 without that is left out, and the file says how many there were. An open point that is there already gets the old statement
 as another side. A point somebody decided stays decided.
 
+One sentence of an old file can speak against several rules. Each is a difference with an open point of its own, and
+[one decision can answer them together](open-points.md#the-same-sentence-beside-something-else). Once a person said at one of them that the
+sentence is out of date, the comparison makes no more points about it: another difference with this sentence stays in the list, which names the
+point, the person and the day.
+
 ### The rules of the code
 
 Then it goes the other way (OLD-4). Each rule of the feature documents that names its lines of code, and of which no file said
@@ -143,7 +148,7 @@ Choose one or more, up to 100 at a time, and say:
 
 The first two need a reason in a few words. A decision is written for all that are chosen or for none. What somebody else decided
 meanwhile stands, and the page says for how many. **Take back** opens it again. The page of the [open point](open-points.md#a-rule-that-looks-wrong)
-of a difference has the same three answers.
+of a difference has the same three answers; there the first two can also answer the other points about the same sentence.
 
 A decided difference **does not come back**: a decision belongs to the two sides and not to the comparison, so it also holds after
 another run or in a new comparison. It ends when one side says something else.

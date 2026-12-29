@@ -1,0 +1,14 @@
+id: unhappy-stays
+title: Somebody is unhappy, and after a call they stay
+workflow: cancel
+input:
+  letterId: k-806
+  arrived: 2026-08-03
+  contract: H-4413
+  ends: 2026-12-31
+  notice_months: 3
+  shown: false
+  letter: I have waited on the phone for 40 minutes three times. I have had enough, please cancel H-4413.
+answers:
+  - { step: ask-call, by: "role:service-team", value: { result: stays }, after: 1d }
+expect: { result: stays }

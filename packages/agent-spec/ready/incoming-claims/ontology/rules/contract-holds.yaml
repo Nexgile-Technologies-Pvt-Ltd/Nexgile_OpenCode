@@ -1,0 +1,39 @@
+id: contract-holds
+title: Does the contract hold?
+input:
+  type: object
+  properties:
+    covers:
+      type: array
+      title: What the contract covers
+      maxItems: 6
+      items: { type: string, enum: [water, fire, theft, glass, storm, to-others] }
+    from: { type: string, format: date }
+    until: { type: string, format: date }
+    paid: { type: boolean }
+    kind: { type: string, enum: [water, fire, theft, glass, storm, to-others, other] }
+    knows_day: { type: boolean, title: Is it said when it happened? }
+    day: { type: string, format: date, title: The day of the damage }
+  required: [covers, from, until, paid, kind, knows_day, day]
+output:
+  type: object
+  properties:
+    holds: { type: boolean }
+    why: { type: string }
+  required: [holds, why]
+table:
+  fits: first
+  rows:
+    - { id: no-day, when: { knows_day: false }, then: { holds: false, why: Nobody said when it happened. } }
+    - id: not-in-time
+      when: { day: { expr: "${input.day} < ${input.from} or ${input.day} > ${input.until}" } }
+      then: { holds: false, why: It happened before or after the contract. }
+    - { id: not-paid, when: { paid: false }, then: { holds: false, why: The contract is not paid. } }
+    - id: not-covered
+      when: { kind: { expr: "not contains(${input.covers}, ${input.kind})" } }
+      then: { holds: false, why: The contract does not name this kind of damage. }
+  otherwise: { holds: true, why: The contract holds. }
+state: approved
+source: { kind: document, ref: documents/how-we-sort-claims.md, place: Does the contract hold, quote: Nobody gets a no from a program. }
+owner: role:claims-lead
+valid: { from: 2026-01-01, until: null }

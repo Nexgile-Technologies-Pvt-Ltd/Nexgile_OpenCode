@@ -305,7 +305,9 @@ never a key). A workspace without a protector key answers 503 `unavailable` (`pr
 `GET /internal/v1/runner/secrets` answers `{ env, platformEnv, version }`, read in one transaction:
 
 - `env`: the organisation's secrets shared with workspaces, then the workspace's own; the workspace's wins on an equal
-  name. Expired secrets are left out. These are the customer's, and the runner hands them to agent commands.
+  name. Expired secrets are left out. These are the customer's, and the runner hands them to agent commands. A workspace that an
+  agent of the platform works in (`specs_agent`, `studio_agent`) gets none of the organisation's: people who may ask that agent
+  need not be people who may have the secrets.
 - `platformEnv`: the platform secrets that are set (PLT-09's `PLATFORM_SECRET_NAMES`, the built-in OAuth client values
   of hosted source sign-in, under the names the engine reads). They belong to the platform, so they are never in `env`:
   the runner keeps them for its engine and never gives them to a command or a file (RUN-04's `platformEnv()`). A

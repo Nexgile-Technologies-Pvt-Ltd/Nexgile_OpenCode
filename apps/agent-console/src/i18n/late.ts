@@ -14,6 +14,7 @@ export const LATE = [
   'agents.cost',
   'agents.door',
   'agents.install',
+  'agents.lift',
   'agents.limit',
   'agents.release',
   'agents.tool',
@@ -54,6 +55,7 @@ export const LATE = [
   'inbox.data',
   'inbox.list',
   'inbox.now',
+  'inbox.outside',
   'inbox.question',
   'inbox.sentences',
   'inbox.sight',
@@ -79,6 +81,7 @@ export const LATE = [
   'paper',
   'part',
   'picture',
+  'plans',
   'problems.about',
   'problems.together',
   'programs',
@@ -86,6 +89,7 @@ export const LATE = [
   'repeat',
   'restore',
   'rules',
+  'runs.again',
   'runs.ask',
   'runs.find',
   'runs.proof',
@@ -106,6 +110,7 @@ export const LATE = [
   'usage',
   'work',
   'written',
+  'wrong',
 ] as const
 export type LateTexts = (typeof LATE)[number]
 

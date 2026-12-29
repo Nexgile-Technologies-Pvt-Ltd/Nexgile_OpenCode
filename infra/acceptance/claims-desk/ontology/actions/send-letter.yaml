@@ -1,0 +1,37 @@
+id: send-letter
+title: Send a letter to a supplier
+description: The archive keeps the letter and sends it.
+object: document
+connection: archive
+call:
+  method: POST
+  path: /files
+  as: multipart
+  body:
+    folder: Claims
+    file: { file: "${input.letter}", name: "Claim ${input.delivery}.docx" }
+    about: { json: { delivery: "${input.delivery}", total: "${input.total}" } }
+input:
+  type: object
+  properties:
+    delivery: { type: string, title: Number of the delivery, minLength: 1, maxLength: 40 }
+    total: { type: string, title: What is claimed, format: decimal, currency: EUR, minimum: "0.01" }
+    letter: { type: string, title: The letter, format: file }
+  required: [delivery, total, letter]
+output:
+  type: object
+  properties:
+    id: { type: string, title: Its number in the archive }
+    name: { type: string, title: Its name there }
+  required: [id, name]
+effect: final            # whoever has read a letter cannot forget it
+undo: null
+key: ["${input.delivery}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: find-letter, with: { letter: "${input.letter}" }, expect: "len(${output.files}) > 0" }
+limit: { sum_of: "${input.total}", currency: EUR, max: "100000.00", per: day, for: area }
+approval: { when: always, by: role:finance-lead, deadline: 5d, stand_in: role:finance-head }
+state: approved
+source: { kind: person, ref: "role:finance-head", quote: Nothing leaves the company before the finance lead has said yes. }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

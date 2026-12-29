@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.10
-# The sealed box with a browser (CNX-10, #2018): Chromium, and the program that goes through the steps of one call. No agent writes a program for
-# it: a call names pages and steps. What runs in it all the same is what a page brings along, so it stands behind the same walls as the box for
+# The sealed box with a browser (CNX-10, #2018): Chromium, the program that goes through the steps of one call, and the one that keeps a browser
+# open for an agent (SBX-4, #2075). No agent writes a program for it: a call names pages and steps. What runs in it all the same is what a page brings along, so it stands behind the same walls as the box for
 # code, and is made and thrown away in the same way. docs/agents/web.md is the guide.
 #
 #   docker build -f infra/agent-runtime/browser/Dockerfile -t nexgile/agent-browser:dev .
@@ -23,7 +23,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     tar -xzf "playwright-core-${PLAYWRIGHT_VERSION}.tgz" --strip-components=1 -C /box/node_modules/playwright-core; \
     # what only installs browsers, records and shows
     rm -rf /box/node_modules/playwright-core/bin /box/node_modules/playwright-core/lib/vite
-COPY infra/agent-runtime/browser/drive.ts /box/
+COPY infra/agent-runtime/browser/drive.ts infra/agent-runtime/browser/computer.ts infra/agent-runtime/browser/page.ts /box/
 COPY infra/agent-runtime/box/inside.py /box/
 COPY LICENSE NOTICE TRADEMARK.md /licenses/
 COPY infra/agent-runtime/browser/notices.mjs ./

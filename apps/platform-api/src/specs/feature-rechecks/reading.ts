@@ -325,7 +325,7 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
           const run = before && (await readRecheck(tx, before.recheckId, { lock: true }))
           const item = run && (await itemOfJob(tx, job.id))
           if (!item || item.state !== 'reading') return
-          const whole = !c.partly && unsaid.rules === 0 && findings.every((f) => f.suggestionId !== null)
+          const whole = !c.partly && unsaid.rules === 0 && findings.every((f) => f.suggestionId !== null || f.decided !== undefined)
           // a repository that could not be compared stays where it was
           await writeItem(tx, { ...item, state: 'done', error: c.partly ?? error, findings, rights: { rules: right.length, sources: right.flatMap(sourcesOf) }, unsaid, settled: whole && item.reason === null }, at)
           if (whole) await writeCommits(tx, job.projectId, commitsOf({ ...item, commits: item.commits.filter((x) => !x.skipped) }), run!.lookedAt ?? at)

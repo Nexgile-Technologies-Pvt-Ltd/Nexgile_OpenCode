@@ -19,6 +19,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { JobTrouble } from '../agent/JobTrouble'
 import { costWords } from '../agent/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -26,7 +27,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { differencesPath, featurePath, featuresPath } from '../paths'
+import { differencePath, differencesPath, featurePath, featuresPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { CLOSED, codeWords, GROUP_WORDS, groupsOf, isAtWork, isQuiet, recheckProblem, saidByPerson, type Words } from './model'
 import { RecheckRow, type RowActions } from './RecheckRow'
@@ -34,6 +35,7 @@ import { RecheckRow, type RowActions } from './RecheckRow'
 const AT_WORK_MS = 4_000
 
 export interface WhatChangedViewProps extends RowActions {
+  projectId: string
   data: LatestFeatureRecheck
   place: { orgSlug: string; projectKey: string }
   onLook(): void
@@ -42,7 +44,7 @@ export interface WhatChangedViewProps extends RowActions {
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function WhatChangedView({ data, place, busy, onLook, onStart, onStop, ...row }: WhatChangedViewProps) {
+export function WhatChangedView({ projectId, data, place, busy, onLook, onStart, onStop, ...row }: WhatChangedViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { recheck, mayLook } = data
@@ -66,7 +68,7 @@ export function WhatChangedView({ data, place, busy, onLook, onStart, onStop, ..
             {recheck.createdBy?.name ? t('specs.whatChanged.lookedBy', { date: formatDate(recheck.lookedAt, { locale }), name: recheck.createdBy.name }) : t('specs.whatChanged.lookedOn', { date: formatDate(recheck.lookedAt, { locale }) })}
           </p>
         )}
-        <RunWords recheck={recheck} locale={locale} differences={differencesPath(place.orgSlug, place.projectKey)} />
+        <RunWords projectId={projectId} recheck={recheck} locale={locale} differences={differencesPath(place.orgSlug, place.projectKey)} />
         {(look || recheck.allowed.length > 0) && (
           <div className="flex min-w-0 flex-wrap gap-2">
             {recheck.allowed.includes('start') && <PrimaryButton disabled={busy} onClick={onStart} data-recheck-start="">{t(recheck.state === 'ready' ? 'specs.whatChanged.start.button' : 'specs.whatChanged.start.rest')}</PrimaryButton>}
@@ -77,7 +79,7 @@ export function WhatChangedView({ data, place, busy, onLook, onStart, onStop, ..
       </section>
       {groupsOf(recheck.items).map(({ group, items }) => (
         <Features key={group} title={t(GROUP_WORDS[group].title)} count={formatNumber(items.length, { locale })} help={GROUP_WORDS[group].help && t(GROUP_WORDS[group].help)} closed={CLOSED.has(group)} name={group}>
-          {items.map((item) => <RecheckRow key={item.feature.id} item={item} href={featurePath(place.orgSlug, place.projectKey, item.feature.name)} busy={busy} {...row} />)}
+          {items.map((item) => <RecheckRow key={item.feature.id} item={item} href={featurePath(place.orgSlug, place.projectKey, item.feature.name)} differenceHref={(number) => differencePath(place.orgSlug, place.projectKey, number)} busy={busy} {...row} />)}
         </Features>
       ))}
     </div>
@@ -103,7 +105,7 @@ function Features({ title, count, help, closed, name, children }: { title: strin
 }
 
 /** Where the comparison and the reading stand, in a sentence or two. */
-function RunWords({ recheck, locale, differences }: { recheck: FeatureRecheck; locale: string; /** The page of what code and documents say differently. */ differences: string }) {
+function RunWords({ projectId, recheck, locale, differences }: { projectId: string; recheck: FeatureRecheck; locale: string; /** The page of what code and documents say differently. */ differences: string }) {
   const { t } = useTranslation()
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const { state, estimate, items, spentUsd } = recheck
@@ -130,6 +132,7 @@ function RunWords({ recheck, locale, differences }: { recheck: FeatureRecheck; l
   return (
     <div className="flex min-w-0 flex-col gap-1.5" role="status">
       {lines.map((l) => <p key={l.key} className="min-w-0 text-label wrap-anywhere">{t(l.key, l.values)}{code && <> {t(code.key, code.values)}</>}</p>)}
+      {read.some((i) => i.error === 'turn_failed') && <JobTrouble projectId={projectId} errorCode="turn_failed" at={recheck.lookedAt ?? recheck.createdAt} />}
       {isQuiet(recheck) && (
         <p className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere" data-recheck-not-the-rules="">
           {t('specs.whatChanged.run.notTheRules')}{' '}
@@ -233,6 +236,7 @@ function WhatChanged({ org, project, client }: { org: CurrentOrg; project: SpecP
       <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-recheck-said="">{said ?? ''}</p>
       {data && (
         <WhatChangedView
+          projectId={project.id}
           data={data}
           place={{ orgSlug: org.slug, projectKey: project.key }}
           mayLook={data.mayLook}

@@ -13,6 +13,7 @@ import { nameProps } from '../../shell/display'
 import { useOnlyReadWords } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
+import { useKeptRoom } from '../components/kept-room'
 import type { SpecsProblem } from '../specs-errors'
 import { waitsPath } from '../paths'
 import type { HomePlace } from './home-model'
@@ -55,6 +56,7 @@ export function WaitsForYou({ waits, problem, onRetry, place, recents, puts, now
   const leave = useFocusAfterRow(shown.map((wait) => wait.id), box, '[data-waits-undo]')
   const { orgSlug, projectKey } = place
   const isRead = waits !== null
+  useKeptRoom(box, `waits:${orgSlug}/${projectKey}`, !isRead && !problem)
   const last = recents.slice(0, LAST_SHOWN)
   return (
     <section ref={box} aria-labelledby={`${id}-heading`} aria-busy={!isRead && !problem} className={`${SPECS_PANEL} @container flex min-w-0 flex-col p-4 sm:px-5`} data-waits={isRead ? total : ''}>

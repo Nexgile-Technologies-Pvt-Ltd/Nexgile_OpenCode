@@ -18,16 +18,20 @@ export function startIn(app: Pick<AppDescription, 'starts' | 'older_starts'>, { 
   return { ...found, ...(event && { event: { ...event, ...(event.page !== undefined && { page: withSettings(event.page, settings) }) } }), ...(fields && { fields: withSettings(fields, settings) }), ask: { ...ask, ...(ask.answer && { answer: withSettings(ask.answer, settings) }) } }
 }
 
-/** The bytes under a signature. `address`: ours, as the system knows it. Null: a header is missing that is signed too. */
-export function signedBytes({ of }: Pick<AppSignature, 'of'>, headerOf: (name: string) => string | null, body: Uint8Array, address: string): Uint8Array | null {
+/** What a header such as "t=1700000000,v1=5257a8" says under a name. It can say several. */
+export const saidUnder = (header: string | null, name: string): string[] => (header ?? '').split(',').map((one) => one.trim()).filter((one) => one.startsWith(`${name}=`)).map((one) => one.slice(name.length + 1))
+
+/** The bytes under a signature. `address`: ours, as the system knows it. Null: something is missing that is signed too. */
+export function signedBytes({ header, of }: Pick<AppSignature, 'header' | 'of'>, headerOf: (name: string) => string | null, body: Uint8Array, address: string): Uint8Array | null {
   const parts: Uint8Array[] = []
-  for (const piece of of.split(/(\{body\}|\{address\}|\{header:[^{}]+\})/)) {
+  for (const piece of of.split(/(\{body\}|\{address\}|\{(?:header|part):[^{}]+\})/)) {
     if (piece === '{body}') parts.push(body)
     else if (piece === '{address}') parts.push(new TextEncoder().encode(address))
-    else if (!piece.startsWith('{header:')) parts.push(new TextEncoder().encode(piece))
+    else if (!/^\{(header|part):/.test(piece)) parts.push(new TextEncoder().encode(piece))
     else {
-      const value = headerOf(piece.slice('{header:'.length, -1))
-      if (value === null) return null
+      const name = piece.slice(piece.indexOf(':') + 1, -1)
+      const value = piece.startsWith('{part:') ? saidUnder(headerOf(header), name)[0] : headerOf(name)
+      if (value === null || value === undefined) return null
       parts.push(new TextEncoder().encode(value))
     }
   }
@@ -76,7 +80,8 @@ export function isAboutTelling({ renew }: Pick<AppEvent, 'renew'>, event: Json):
 export function isMeant({ is }: Pick<AppEvent, 'is'>, event: Json): boolean {
   if (is === undefined) return true
   const found = valueAt(event, is.at)
-  return (typeof found === 'string' || typeof found === 'number') && is.one_of.includes(String(found))
+  if (typeof found !== 'string' && typeof found !== 'number') return false
+  return 'one_of' in is ? is.one_of.includes(String(found)) : String(found).startsWith(is.begins_with)
 }
 
 /** Whose event it is, as the system calls the account. Null: it does not say so, and `undefined`: this system never does. */

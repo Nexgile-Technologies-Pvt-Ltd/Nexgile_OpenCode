@@ -6,14 +6,23 @@
  *   did not answer once.
  * - Every answer takes three seconds: a place says at once where one is and that it waits, the last press counts, and a button that makes
  *   something makes it once, however often it is pressed.
+ * - A laptop changes its network while a page opens, which loses every request under way: the page comes without a word about it. What
+ *   somebody opens before the page is there, a menu or the agent, stays open and keeps the focus.
+ * - The network changes while a file is sent: it is sent again, and is there once.
+ * - A document whose text is still on its way does not look like one that nobody wrote yet, and says it when the text cannot come.
+ * - The project is full: what makes one more says of what there are too many, how many there can be and what to do, and keeps the words, so
+ *   that the same press makes it once there is room.
  * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
  *   what stands in the agent's box is there again.
+ * - The server of after a release answers a tab from before with something that it does not know: the page says that the app was updated and
+ *   offers to load it again, the rest works on, and what stands in the agent's box is there again.
  * - Who was taken out of the project, or of the organisation, a minute ago sees nothing of it any more: not on the open page, not after a
  *   press or a reload, not in the list of projects.
  */
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { openStill } from './support/measure.ts'
@@ -120,6 +129,143 @@ test('the server was out of reach for a moment while a page opened: the page is 
   await context.close()
 })
 
+test('the network changes while a page opens: it comes without a word; a menu or the agent that was opened meanwhile stays open', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  /** Until then every file of the app that is asked for is lost, while the browser says that there is a network. */
+  let changesUntil = 0
+  let lost = 0
+  await page.route(/\/assets\/.+\.js$/, (route) => {
+    if (changesUntil < Date.now()) return route.fallback()
+    lost += 1
+    return route.abort('failed')
+  })
+  let isSlow = false
+  await slowly(page, () => isSlow)
+
+  await test.step('each place of the menu', async () => {
+    await openStill(page, base)
+    await page.evaluate(() => {
+      const own = window as unknown as { said: string[] }
+      own.said = []
+      new MutationObserver(() => {
+        const words = document.querySelector<HTMLElement>('[data-page-problem], [data-specs-problem]')?.innerText
+        if (words) own.said.push(words)
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    for (const id of PLACES) {
+      const before = lost
+      changesUntil = Date.now() + 300
+      await place(page, id).click()
+      await isThere(page, id)
+      expect(lost, `files of ${id} that got lost`).toBeGreaterThan(before)
+    }
+    expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([])
+  })
+
+  await test.step('the agent, opened before the page has its heading, with its own code still on the way', async () => {
+    isSlow = true
+    await page.goto(`${base}/feedback/${shop.feedback[0]!}`)
+    changesUntil = Date.now() + 300
+    await page.locator('[data-agent-drawer-toggle]').click()
+    await expect(page.locator('#desk-item-title')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('[data-agent-drawer] [data-agent-setup-body], [data-agent-drawer] [data-chat-question]').first()).toBeVisible({ timeout: 20_000 })
+    await holds(() => page.evaluate(() => document.activeElement?.closest('[data-agent-drawer]') != null), true, 1_000, 'the focus in the drawer')
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('the menu of the person', async () => {
+    await page.goto(`${base}/feedback/${shop.feedback[1]!}`)
+    await page.getByRole('navigation', { name: en('web.a11y.organisations') }).getByRole('button').click()
+    const own = page.getByRole('menu')
+    await expect(own).toBeVisible()
+    await expect(page.locator('#desk-item-title')).toBeVisible({ timeout: 20_000 })
+    await holds(() => own.count(), 1, 1_000, 'the open menu')
+    // where nobody opened anything the heading has the focus as before
+    await page.keyboard.press('Escape')
+    await page.goto(`${base}/feedback/${shop.feedback[2]!}`)
+    await expect(page.locator('#desk-item-title')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused({ timeout: 20_000 })
+  })
+  await context.close()
+})
+
+test('the network changes while files are sent: they are sent again, and each is there once', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  /** The addresses that took bytes, each as often as it was asked; the first time the request is lost. */
+  const asked = new Map<string, number>()
+  await page.route((url) => !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/assets/'), (route) => {
+    const request = route.request()
+    if (request.method() !== 'PUT') return route.fallback()
+    const times = (asked.get(request.url()) ?? 0) + 1
+    asked.set(request.url(), times)
+    return times === 1 ? route.abort('connectionreset') : route.fallback()
+  })
+  await openStill(page, `${base}/knowledge`)
+  const names = ['prices of the shop.md', 'opening hours.md']
+  await page.locator('[data-knowledge-file-input]').setInputFiles(names.map((name) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(`# ${name}\n\nWhat a customer reads.\n`) })))
+  await expect(page.locator('[data-knowledge-added]')).toHaveAttribute('data-knowledge-added', '2', { timeout: 60_000 })
+  await expect(page.locator('[data-knowledge-added-reading]')).toHaveCount(0, { timeout: 60_000 })
+  await expect(page.locator('[data-specs-problem]').filter({ visible: true })).toHaveCount(0)
+  expect([...asked.values()]).toEqual([2, 2])
+  await context.close()
+})
+
+test('the text of a document is on its way: the page shows that it waits, says when there is no connection, and then stands with its text', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  let line: 'slow' | 'gone' | 'fine' = 'slow'
+  let onward = () => {}
+  await page.route(/\/collab-ticket$/, async (route) => {
+    if (line === 'slow') await new Promise<void>((resolve) => { onward = resolve })
+    if (line === 'gone') return route.abort('timedout')
+    await route.fallback().catch(() => {})
+  })
+  const area = page.locator('[data-editor-ready]')
+  const waits = area.locator('[data-editor-loading]')
+  const notHere = area.locator('[data-editor-not-here]')
+
+  await test.step('it takes long', async () => {
+    await page.goto(`${base}/s/${shop.specs[0]!.slug}/requirements`)
+    await expect(waits).toBeVisible({ timeout: 20_000 })
+    await expect(area).toHaveAttribute('aria-busy', 'true')
+    await holds(() => waits.count(), 1, 1_000, 'the lines that stand for the text')
+    await expect(notHere).toHaveCount(0)
+    line = 'fine'
+    onward()
+    await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 20_000 })
+    await expect(waits).toHaveCount(0)
+    await expect(area).not.toHaveAttribute('aria-busy', 'true')
+    await expect(area.getByRole('heading').first()).toBeVisible()
+  })
+
+  await test.step('there is no connection, and this device has no copy', async () => {
+    line = 'gone'
+    await page.goto(`${base}/features/saved-basket`)
+    await expect(notHere).toHaveText(en('specs.editor.status.notHere'), { timeout: 20_000 })
+    line = 'fine'
+    // it asks by itself
+    await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 40_000 })
+    await expect(notHere).toHaveCount(0)
+  })
+
+  await test.step('there is no connection, and this device has a copy', async () => {
+    line = 'gone'
+    await page.goto(`${base}/s/${shop.specs[0]!.slug}/requirements`)
+    await expect(area.getByRole('heading').first()).toBeVisible({ timeout: 20_000 })
+    await expect(notHere).toHaveCount(0)
+    await expect(waits).toHaveCount(0)
+  })
+  await context.close()
+})
+
 test('after a release, a tab from before loads itself again at the page that was asked for, and keeps what stands in the box', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const shop = await buildBigProject(browser, specsTeam)
@@ -177,6 +323,76 @@ test('after a release, a tab from before loads itself again at the page that was
     await problem(page, 'notLoaded').getByRole('button', { name: en('web.shell.crash.reload') }).click()
     await expect.poll(() => loads).toBe(before + 2)
     await expect(problem(page, 'notLoaded')).toContainText(en('web.shell.crash.newBuildTitle'), { timeout: 30_000 })
+  })
+  await context.close()
+})
+
+test('after a release, a tab from before that cannot read an answer says that the app was updated; the rest works on', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  await connectModel(shop.team)
+  const { context, page, base } = await ownTab(shop)
+  const notice = page.locator('[data-newer-app]')
+  const [reload, close] = ['web.shell.crash.reload', 'common.close'].map((name) => notice.getByRole('button', { name: en(name), exact: true })) as [Locator, Locator]
+  /** The release: the server knows more kinds than this tab, and the site begins with another script. */
+  let [isServerNew, isSiteNew] = [true, false]
+  await page.route(/\/api\/.*\/(?:recommended-automations|templates)(?:\?|$)/, async (route) => {
+    if (!isServerNew || route.request().method() !== 'GET') return route.fallback()
+    const answer = await route.fetch()
+    const body = await answer.json() as { items: Array<Record<string, unknown>> }
+    await route.fulfill({ response: answer, json: { ...body, items: body.items.map((item, at) => (at === 0 ? { ...item, ...(item.trigger ? { trigger: { type: 'full_moon' } } : { type: 'song' }) } : item)) } })
+  })
+  await page.route((url) => url.pathname === '/', async (route) => {
+    if (route.request().resourceType() !== 'fetch' || !isSiteNew) return route.fallback()
+    await route.fulfill({ contentType: 'text/html', body: '<!doctype html><script type="module" crossorigin src="/assets/index-next.js"></script>' })
+  })
+
+  await test.step('without a release it is a fault like any other: nobody is told of an update', async () => {
+    const asked = page.waitForRequest((request) => new URL(request.url()).pathname === '/' && request.resourceType() === 'fetch')
+    await page.goto(`${base}/automations`)
+    await asked
+    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected')).first()).toBeVisible()
+    await holds(() => notice.count(), 0, 2_000, 'the notices')
+  })
+
+  await test.step('after one it is said, also on a phone, and the other places work', async () => {
+    isSiteNew = true
+    await page.goto(`${base}/automations`)
+    await expect(notice).toContainText(en('web.shell.crash.newBuildTitle'))
+    await expect(notice).toContainText(en('web.shell.newer.text'))
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(await sideways(page)).toEqual([])
+    await expect(reload).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await place(page, 'items').click()
+    await isThere(page, 'items')
+    await expect(notice).toBeVisible()
+  })
+
+  await test.step('closed, it does not come back for that page, and comes for the next that cannot be read', async () => {
+    await close.focus()
+    await page.keyboard.press('Enter')
+    await expect(notice).toHaveCount(0)
+    await place(page, 'automations').click()
+    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected')).first()).toBeVisible()
+    await holds(() => notice.count(), 0, 2_000, 'the notices')
+    await page.goto(`${base}/settings/templates`)
+    await expect(notice).toContainText(en('web.shell.newer.text'))
+  })
+
+  await test.step('loaded again, the page is there, and so is the question that was not sent', async () => {
+    const box = page.locator('[data-agent-chat] [data-chat-question]')
+    await page.locator('[data-agent-drawer-toggle]').click()
+    await box.fill('What does the shop promise about refunds?')
+    await expect(notice).toContainText(en('web.shell.newer.words'))
+    ;[isServerNew, isSiteNew] = [false, false]
+    await reload.click()
+    await expect(notice).toHaveCount(0)
+    await expect(page.locator('[data-specs-page]').getByText(en('specs.project.errors.unexpected'))).toHaveCount(0)
+    // the panel is open as it was
+    await expect(box).toHaveValue('What does the shop promise about refunds?')
   })
   await context.close()
 })
@@ -257,6 +473,42 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
   // A person may have five live connections to a project
   await Promise.all(ways.slice(0, 4).map(makeOnce))
   await Promise.all(ways.slice(4).map(makeOnce))
+  await context.close()
+})
+
+test('a project that is full says of what, how many there can be and what to do; the words stay, and with room the same press makes it', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, base } = await ownTab(shop)
+  const NAME = 'The one that is too many'
+  const isFull = async ([path, marker, limit, max, key]: readonly [path: string, marker: string, limit: string, max: number, key: string]) => {
+    const page = await context.newPage()
+    await openStill(page, base + path)
+    await (await tool(page, marker)).first().click()
+    const fields = dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true })
+    for (const field of await fields.all()) if ((await field.inputValue()) === '') await field.fill(NAME)
+    const typed = await fields.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value))
+    await page.route(API, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 422, json: { error: { code: 'limit_reached', message: 'Too many', requestId: 'req_full', details: { limit, max } } } }) : route.fallback()))
+    const submit = dialog(page).locator('button[type="submit"]')
+    await submit.click()
+    await expect(dialog(page).getByText(en(key, { max: max.toLocaleString('en') })), path).toBeVisible()
+    expect(await fields.evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value)), path).toEqual(typed)
+    await expectNoSeriousViolations(page)
+    await page.unroute(API)
+    const answered = page.waitForResponse((response) => response.request().method() === 'POST' && API.test(response.url()) && response.request().postData()?.includes(NAME) === true)
+    await submit.click()
+    expect((await answered).ok(), path).toBe(true)
+    await expect(submit, path).toHaveCount(0)
+    await page.close()
+  }
+  const ways = [
+    ['/items', '[data-new-item-open]', 'work_items_per_project', 50_000, 'specs.refusals.limits.workItems'],
+    // of all kinds of documents together, for one of them
+    ['/product', '[data-new-project-doc]', 'documents_per_project', 5_000, 'specs.refusals.limits.documents'],
+    ['/features', '[data-new-feature]', 'features_per_project', 200, 'specs.features.errors.tooManyFeatures'],
+  ] as const
+  await Promise.all(ways.map(isFull))
   await context.close()
 })
 

@@ -18,6 +18,7 @@ import { NAME_FAULT_KEYS, SLUG_FAULT_KEYS } from './create-org-messages'
 import { useErrorSummary } from './error-summary'
 import { RequestError } from '../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
+import { TakeFreeSlug } from './TakeFreeSlug'
 import { platform } from '../shell/platform'
 
 const ORG_URL_PREFIX = '/o/'
@@ -156,27 +157,30 @@ function CreateOrg() {
                 if (problem?.field === 'name') setProblem(null)
               }}
             />
-            <TextField
-              ref={slugRef}
-              id="org-slug"
-              name="slug"
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="none"
-              label={t('web.orgs.create.slug')}
-              inputPrefix={ORG_URL_PREFIX}
-              placeholder={slugFromName(example)}
-              className="min-h-11 font-mono"
-              readOnly={busy}
-              hint={slugError ? undefined : slugHint}
-              value={slug}
-              error={slugError}
-              onChange={event => {
-                setSlug(event.target.value)
-                setTouched(was => ({ ...was, slug: true }))
-                if (problem?.field === 'slug') setProblem(null)
-              }}
-            />
+            <div className="flex min-w-0 flex-col gap-2">
+              <TextField
+                ref={slugRef}
+                id="org-slug"
+                name="slug"
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="none"
+                label={t('web.orgs.create.slug')}
+                inputPrefix={ORG_URL_PREFIX}
+                placeholder={slugFromName(example)}
+                className="min-h-11 font-mono"
+                readOnly={busy}
+                hint={slugError ? undefined : slugHint}
+                value={slug}
+                error={slugError}
+                onChange={event => {
+                  setSlug(event.target.value)
+                  setTouched(was => ({ ...was, slug: true }))
+                  if (problem?.field === 'slug') setProblem(null)
+                }}
+              />
+              <TakeFreeSlug slug={slugError ? problem?.freeSlug : undefined} field={slugRef} disabled={busy} onTake={(free) => { setSlug(free); setProblem(null) }} />
+            </div>
           </div>
           {formProblem && (formProblem.retryAfterSeconds
             ? <Notice>{heldText ?? t(formProblem.key, formProblem.values)}</Notice>

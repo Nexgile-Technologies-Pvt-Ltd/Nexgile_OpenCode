@@ -7,7 +7,7 @@
  *
  * Below the rows are an empty line, in which typing makes a new row, and the line for all other cases.
  */
-import { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FocusEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type FocusEvent, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
@@ -20,6 +20,8 @@ import { columnWords } from './table-words'
 
 export const ROW_HEIGHT = 36
 const HEADER_HEIGHT = 72
+/** So many rows stay in sight on a low screen. The page scrolls instead. */
+const ROWS_IN_SIGHT = 5
 const HEAD_WIDTH = 132
 const [NARROWEST, WIDEST] = [186, 320]
 /** Rows that say how wide a column has to be. */
@@ -47,7 +49,7 @@ export interface GridProps {
   /** Rows that something is said about beside the table. */
   flagged: ReadonlySet<string>
   /** The row that decides what is tried. */
-  decided: string | null
+  decided: ReadonlySet<string>
   mayEdit: boolean
   area: Area
   onArea(area: Area): void
@@ -295,8 +297,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
       onKeyDown={onKeyDown} onBlur={onBlur} onPointerDown={(event) => { isTouch.current = event.pointerType === 'touch' }} onMouseDown={onMouseDown} onMouseMove={onMouseMove}
       onDoubleClick={onDoubleClick}
       onCopy={onCopy} onCut={onCopy} onPaste={onPaste}
-      className="min-h-0 min-w-0 flex-1 select-none overflow-auto border-y border-border text-label-sm"
-      style={{ scrollPaddingTop: HEADER_HEIGHT, scrollPaddingInlineStart: HEAD_WIDTH }} data-table-grid={draft.rows.length}
+      className="min-h-0 min-w-0 flex-1 basis-0 select-none overflow-auto border-y border-border text-label-sm min-[50rem]:min-h-[var(--table-min-height)]"
+      style={{ scrollPaddingTop: HEADER_HEIGHT, scrollPaddingInlineStart: HEAD_WIDTH, '--table-min-height': `${HEADER_HEIGHT + ROW_HEIGHT * Math.min(ROWS_IN_SIGHT, otherwiseRow + 1)}px` } as CSSProperties} data-table-grid={draft.rows.length}
     >
       <div style={{ width }}>
         <div role="rowgroup" className="sticky top-0 z-[var(--z-sticky)]">
@@ -319,7 +321,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
             return (
               <Line
                 key={index} index={index} start={start} template={template} columns={columns} row={row ?? null} otherwise={index === otherwiseRow ? draft.otherwise : null} kind={row ? 'row' : index === newRow ? 'new' : 'otherwise'}
-                marks={marks.get(key)} isFlagged={flagged.has(key)} isDecided={decided !== null && decided === key} mayEdit={mayEdit}
+                marks={marks.get(key)} isFlagged={flagged.has(key)} isDecided={decided.has(key)} mayEdit={mayEdit}
                 from={isInArea ? chosenArea.left : -1} to={isInArea ? chosenArea.right : -1} activeColumn={index === active.row ? active.column : -1} field={index === active.row ? cell : null}
               />
             )

@@ -1,0 +1,10 @@
+id: nobody-reads
+title: Nobody reads the draft in time
+workflow: bad-parts
+input:
+  complaintId: Q-1406
+  delivery: Lot 88140.
+  email: The paint of the panels P-9, lot 88140, comes off in one corner. We looked at 30, and one is bad.
+answers:
+  - { step: ask-quality, answer: none }
+expect: { result: open }

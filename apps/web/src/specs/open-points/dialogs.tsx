@@ -6,11 +6,12 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, OPEN_POINT_LIMITS, type DecideOpenPointBody, type OpenPoint, type OpenPointDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
+import { createIdempotencyKey, OPEN_POINT_LIMITS, sentenceAnswer, type DecideOpenPointBody, type OpenPoint, type OpenPointDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
+import { useAnswered, type AlikeOfPoint, type SameAnswer } from './AlikePoints'
 import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, isQuestion, pointProblem, sideName, type AssumptionField, type PointProblem } from './model'
 import { FIELD } from './parts'
 
@@ -26,6 +27,12 @@ export interface DialogProps<B> {
   /** Sends it with the version of the point as the page has it now; the same key for the same words sent again. */
   onSend(body: B, idempotencyKey: string): Promise<OpenPointDetail>
   onDone(detail: OpenPointDetail): void
+}
+
+/** Of a dialog that decides: the points about the same sentence, which the answer can go to as well, and an answer of one of them to start with. */
+export interface AnswerProps {
+  alike?: AlikeOfPoint | undefined
+  start?: SameAnswer | null | undefined
 }
 
 /** One request at a time; a refusal is said in the dialog, which keeps its text. */
@@ -116,19 +123,21 @@ export function Shell({ name, title, intro, submit, busy, problem, onClose, onSu
 /** The longest side of a point that still fits a decision, as a start for the person's own words. */
 const startOf = (says: string | null) => Array.from(says ?? '').slice(0, L.decisionChars).join('')
 
-export function DecideDialog({ point, onClose, onSend, onDone }: DialogProps<Outcome>) {
+export function DecideDialog({ point, alike, start = null, onClose, onSend, onDone }: DialogProps<Outcome> & AnswerProps) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend({ onSend, onDone })
   /** A side's id, `other` for a third answer, '' while nothing is chosen. */
-  const [choice, setChoice] = useState('')
-  const [decision, setDecision] = useState('')
+  const [choice, setChoice] = useState(start?.choice ?? '')
+  const [decision, setDecision] = useState(start?.text ?? '')
   /** The words a side gave: they are replaced by another side's while nobody changed them. */
-  const [given, setGiven] = useState('')
-  const [reason, setReason] = useState('')
+  const [given, setGiven] = useState(start?.text ?? '')
+  const [reason, setReason] = useState(start?.reason ?? '')
   const [tried, setTried] = useState(false)
   // a side that went meanwhile cannot be chosen
   const chosen = choice === 'other' || point.sides.some((s) => s.id === choice) ? choice : ''
+  const sideId = chosen === 'other' ? null : chosen
+  const too = useAnswered(alike, (p) => (chosen === '' ? null : sentenceAnswer({ outcome: 'decided', sideId }, p.sideId, point.sides)), busy, decision)
   const faults = {
     choice: chosen === '' ? t('specs.openPoints.decide.choiceMissing') : null,
     decision: decision.trim() === '' ? t('specs.openPoints.decide.decisionMissing') : tooLong(decision, L.decisionChars) ? t('specs.sources.add.tooLong', { max: L.decisionChars }) : null,
@@ -146,14 +155,14 @@ export function DecideDialog({ point, onClose, onSend, onDone }: DialogProps<Out
       name="decide-open-point"
       title={t('specs.openPoints.decide.title', { key: point.key })}
       intro={t('specs.openPoints.decide.intro')}
-      submit={t('specs.openPoints.decide.submit')}
+      submit={too.submit(t('specs.openPoints.decide.submit'))}
       busy={busy}
       problem={problem}
       onClose={onClose}
       onSubmit={() => {
         setTried(true)
         if (faults.choice || faults.decision || faults.reason) return
-        void send({ outcome: 'decided', sideId: chosen === 'other' ? null : chosen, decision: decision.trim(), reason: reason.trim() })
+        void send({ outcome: 'decided', sideId, decision: decision.trim(), reason: reason.trim(), ...too.also })
       }}
     >
       <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={tried && faults.choice ? `${id}-choice-fault` : undefined}>
@@ -175,6 +184,7 @@ export function DecideDialog({ point, onClose, onSend, onDone }: DialogProps<Out
       </fieldset>
       <TextArea name="decision" label={t('specs.openPoints.decide.decision')} hint={t('specs.openPoints.decide.decisionHint')} value={decision} fault={tried ? faults.decision : null} busy={busy} onChange={setDecision} />
       <TextArea name="reason" label={t('specs.openPoints.reason')} hint={t('specs.openPoints.reasonHint')} value={reason} fault={tried ? faults.reason : null} busy={busy} onChange={setReason} />
+      {too.fields}
     </Shell>
   )
 }
@@ -226,12 +236,14 @@ export function CheckedDialog({ outcome, point, onClose, onSend, onDone }: Dialo
 export const dismissIntroKey = (kind: OpenPoint['kind']): string =>
   kind === 'oddity' ? 'specs.oddities.dismiss.intro' : kind === 'assumption' ? 'specs.openPoints.dismiss.introAssumption' : 'specs.openPoints.dismiss.intro'
 
-export function ReasonDialog({ outcome, point, onClose, onSend, onDone }: DialogProps<Outcome> & { outcome: 'dismissed' | 'reopened' }) {
+export function ReasonDialog({ outcome, point, alike, onClose, onSend, onDone }: DialogProps<Outcome> & Pick<AnswerProps, 'alike'> & { outcome: 'dismissed' | 'reopened' }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend({ onSend, onDone })
   const [reason, setReason] = useState('')
   const [tried, setTried] = useState(false)
-  const free = outcome === 'dismissed' && point.state === 'proposed'
+  const too = useAnswered(outcome === 'dismissed' ? alike : undefined, () => 'dismissed', busy)
+  // a proposal needs no reason; one that somebody accepted does
+  const free = outcome === 'dismissed' && point.state === 'proposed' && too.chosen.every((p) => p.state === 'proposed')
   const fault = reason.trim() === '' ? (free ? null : t('specs.openPoints.reasonMissing')) : tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null
   const again = outcome === 'reopened'
   return (
@@ -239,7 +251,7 @@ export function ReasonDialog({ outcome, point, onClose, onSend, onDone }: Dialog
       name={again ? 'reopen-open-point' : 'dismiss-open-point'}
       title={t(again ? 'specs.openPoints.reopen.title' : 'specs.openPoints.dismiss.title', { key: point.key })}
       intro={t(again ? 'specs.openPoints.reopen.intro' : dismissIntroKey(point.kind))}
-      submit={t(again ? 'specs.openPoints.reopen.submit' : 'specs.openPoints.dismiss.submit')}
+      submit={too.submit(t(again ? 'specs.openPoints.reopen.submit' : 'specs.openPoints.dismiss.submit'))}
       busy={busy}
       problem={problem}
       onClose={onClose}
@@ -247,10 +259,11 @@ export function ReasonDialog({ outcome, point, onClose, onSend, onDone }: Dialog
         setTried(true)
         if (fault) return
         const why = reason.trim()
-        void send(outcome === 'reopened' ? { outcome, reason: why } : { outcome, ...(why ? { reason: why } : {}) })
+        void send(outcome === 'reopened' ? { outcome, reason: why } : { outcome, ...(why ? { reason: why } : {}), ...too.also })
       }}
     >
       <TextArea name="reason" label={t('specs.openPoints.reason')} hint={t(free ? 'specs.sources.add.optional' : 'specs.openPoints.reasonHint')} value={reason} fault={tried ? fault : null} busy={busy} autoFocus onChange={setReason} />
+      {too.fields}
     </Shell>
   )
 }

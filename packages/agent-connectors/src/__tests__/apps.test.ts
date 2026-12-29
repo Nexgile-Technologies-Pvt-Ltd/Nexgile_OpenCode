@@ -10,6 +10,7 @@ import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../script
 import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withMade, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
+import { CHOICE_READERS } from '../run/index.ts'
 import { type ActionDescription, type ActionExample, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
 import { asSent, attemptOf, difference, withRun } from '../testing/index.ts'
 
@@ -40,6 +41,20 @@ describe.each(appIds())('%s', (id) => {
     expect(Object.keys(examples.actions).sort()).toEqual(Object.keys(app.actions).sort())
     expect(Object.keys(examples.starts ?? {}).sort()).toEqual(Object.keys(app.starts ?? {}).sort())
     for (const [name, { event }] of Object.entries(app.starts ?? {})) if (event) expect(examples.starts![name]!.some((one) => one.event !== undefined)).toBeTrue()
+  })
+
+  test('has a function and an example for each of its choices, and for nothing else', () => {
+    const names = Object.keys(app.choices ?? {}).sort()
+    expect(Object.keys(CHOICE_READERS[id] ?? {}).sort()).toEqual(names)
+    expect(Object.keys(examples.choices ?? {}).sort()).toEqual(names)
+    // each one is played alone where that is possible, and within every other one that it can be within
+    for (const [name, all] of Object.entries(examples.choices ?? {})) {
+      const within = Object.entries(app.choices![name]!.within ?? {})
+      const played = all.map((one) => Object.keys(one.within ?? {}))
+      for (const [other] of within) expect(played.some((others) => others.includes(other))).toBeTrue()
+      expect(played.every((others) => within.every(([other, how]) => how === 'optional' || others.includes(other)))).toBeTrue()
+      if (within.every(([, how]) => how === 'optional')) expect(played).toContainEqual([])
+    }
   })
 
   // what a function sends is seen by the common list of tests of the Runtime, which plays the whole talk
@@ -118,7 +133,7 @@ describe.each(appIds())('%s', (id) => {
   })
 
   test('no right is named that no action needs', () => {
-    const used = JSON.stringify([app.actions, app.starts, app.older, app.fields_of])
+    const used = JSON.stringify([app.actions, app.starts, app.older, app.fields_of, app.choices])
     for (const right of Object.keys(app.rights)) expect(used).toContain(JSON.stringify(right))
   })
 

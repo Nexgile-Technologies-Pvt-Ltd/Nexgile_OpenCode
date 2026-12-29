@@ -1,0 +1,12 @@
+id: threatens-nobody
+title: The second agent alone threatens nobody, also in the last letter
+agent: reminder-writer
+input:
+  invoice: inv-5
+  amount: "99.00 EUR"
+  bought: Mirror
+  tone: last
+  language: English
+expect:
+  output: ["contains(${output.letter}, '99.00 EUR')", "not contains(lower(${output.letter}), 'court')"]
+  judge: [Is the letter free of threats?]

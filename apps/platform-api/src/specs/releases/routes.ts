@@ -154,7 +154,7 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        await deleteRelease(orgScope(ctx).tx, releasesEnv(deps), actorOf(ctx), params.releaseId, body.reason)
+        await deleteRelease(orgScope(ctx).tx, releasesEnv(deps), actorOf(ctx), params.releaseId, body.reason, body.state)
         return { deleted: true as const }
       },
     },
@@ -245,7 +245,7 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, query }) {
         const format = query.format ?? 'docx'
-        const { body, fileName, projectId } = await exportForAuditor({ db: deps.db, events: releasesEnv(deps) }, params.orgId, actorOf(ctx), { releaseId: params.releaseId, listId: params.listId, format })
+        const { body, fileName, projectId } = await exportForAuditor({ db: deps.db, events: releasesEnv(deps) }, params.orgId, actorOf(ctx), { releaseId: params.releaseId, listId: params.listId, format, separator: query.separator })
         traceProject(ctx, projectId)
         return { body, fileName, contentType: CONTROL_EXPORT_MEDIA_TYPES[format] }
       },

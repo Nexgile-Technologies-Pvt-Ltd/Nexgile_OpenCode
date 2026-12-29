@@ -4,13 +4,15 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { rightsOf } from '@nexgile/agent-connectors/schema'
+import { type Refusals, rightsOf } from '@nexgile/agent-connectors/schema'
 import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { ServiceName } from '../../../../../../../infra/dev/fake-apps/core.ts'
 import type { CallMemory, Json, JsonObject, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
+import { lineTo } from './line.ts'
+import { REFUSALS } from './refusals.ts'
 
 /** An action with its input. */
 type Asked = [action: string, input: JsonObject]
@@ -37,6 +39,8 @@ export interface DeskSystem {
   /** Looks for records with this text in them, and what they are called. */
   find: (words: string) => Asked
   named: (record: JsonObject) => string
+  /** Somebody over there makes one more record with this title, where `find` looks. */
+  oneMore?: (title: string) => [command: string, input: JsonObject]
   /** Makes a record with this title. `madeWith`: how it is sent, when that is no POST. */
   make: (title: string) => Asked
   madeWith?: 'PATCH'
@@ -68,6 +72,12 @@ export interface DeskSystem {
   takesInSearch?: (words: string) => boolean
   /** Texts that a search could take for a command, and that stand in no record. */
   tricky?: readonly string[]
+}
+
+/** What a description says about refusals, one name for each entry. Two with the same words are told apart by their codes. */
+function refusalsIn({ codes, unless = [], says_no: no }: Refusals): string[] {
+  const again = (says: string) => unless.filter((one) => one.says === says).length > 1
+  return [...Object.keys(codes).map((code) => `codes.${code}`), ...unless.map(({ code, says }) => (again(says) ? `${code} ${says}` : says)), ...Object.keys(no?.codes ?? {}).map((code) => `says_no.${code}`)]
 }
 
 export function deskTests(system: DeskSystem): void {
@@ -253,6 +263,67 @@ export function deskTests(system: DeskSystem): void {
     for (const right of rightsOf(app.actions[action]!)) expect((refused as { message: string }).message).toContain(app.rights[right]!.title.en)
     expect(system.count(state(), 'Not allowed')).toBe(0)
   })
+
+  const refusals = REFUSALS[id]
+  if (refusals) {
+    describe('what a refusal means, in the words of the system', () => {
+      test('each one that the description names is tried', () => {
+        expect(refusals.map(({ entry }) => entry).toSorted()).toEqual(refusalsIn(app.refusals!).toSorted())
+      })
+      test.each(refusals.map((one) => [one.entry, one] as const))('%s', async (_, { status, headers, body, means, read }) => {
+        const said = () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': typeof body === 'string' ? 'text/plain' : 'application/json', ...headers } })
+        for (const isChange of [true, false]) {
+          let refused = 0
+          const line = lineTo(apps.url, ({ method, path, body: sent }) => {
+            // with GraphQL a question goes the same way as a change
+            if (isChange && (method === 'GET' || (path.endsWith('/graphql') && !sent.includes('mutation')))) return null
+            refused++
+            return said()
+          })
+          try {
+            connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: system.signIn ?? 'key', made_up: line.url, ...(system.fields && { fields: system.fields }) }, secret }) })
+            const before = written()
+            const outcome = await ask((isChange ? system.change : system.read)(state()), { timeoutMs: 3_000 })
+            expect({ isChange, ...outcome }).toMatchObject({ isChange, kind: expect.stringMatching(/^(refused|not_sent)$/), code: isChange ? means : (read ?? means) })
+            expect(refused).toBeGreaterThan(0)
+            expect(written()).toBe(before)
+          } finally {
+            await line.stop()
+          }
+        }
+      })
+    })
+  }
+
+  const { oneMore } = system
+  if (oneMore) test('a search that finds ten thousand gives as many as were asked for, says that there are more, and asks no more often than it needs', async () => {
+    for (let index = 0; index < 10_000; index++) {
+      // some were made in the same moment
+      if (index % 50 === 0) later(1_000)
+      const [command, input] = oneMore(`One of many ${index}`)
+      await apps.do(service, command as never, input as never)
+    }
+    later(system.searchKnowsMs + 1_000)
+    const [action, input] = system.find('many')
+    const asked = async (limit: number) => {
+      let calls = 0
+      const line = lineTo(apps.url, () => (calls++, null))
+      try {
+        connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: system.signIn ?? 'key', made_up: line.url, ...(system.fields && { fields: system.fields }) }, secret }) })
+        const { output, more } = await good([action, input], { operation: { app: id, action, version: app.actions[action]!.version, limit } as never, timeoutMs: 20_000 })
+        const names = (output as JsonObject[]).map(system.named)
+        return { found: new Set(names).size, given: names.length, others: names.filter((name) => !name.startsWith('One of many ')).length, more, calls }
+      } finally {
+        await line.stop()
+      }
+    }
+    // a page holds fifty of them at least, and one call may be needed to learn what the names mean over there
+    for (const [limit, most] of [[20, 2], [1_000, 22]] as const) {
+      const { calls, ...rest } = await asked(limit)
+      expect(rest).toEqual({ found: limit, given: limit, others: 0, more: true })
+      expect(calls).toBeLessThanOrEqual(most)
+    }
+  }, 120_000)
 
   test('a record that is not there, and a number that is none, are refused and change nothing', async () => {
     const [action, input] = system.read(state())

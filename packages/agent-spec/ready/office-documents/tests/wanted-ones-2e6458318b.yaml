@@ -1,0 +1,13 @@
+id: wanted-ones-2e6458318b
+title: "wanted-ones: wanted [\"something else\"]"
+rule: wanted-ones
+made_from:
+  entry: rule:wanted-ones
+  digest: sha256:e25dddd2872a58f48ce77ebc3176e4617b9fa6262b4ece92654f35082414ef81
+  test: sha256:67c681439e56f7aa7b2d02b502eba9b652ed4de90cd710bf5dcaf7b5705225aa
+at: 2026-01-15T12:00:00Z
+input:
+  wanted: [something else]
+expect:
+  state: done
+  output: ["${output.count} == 1"]

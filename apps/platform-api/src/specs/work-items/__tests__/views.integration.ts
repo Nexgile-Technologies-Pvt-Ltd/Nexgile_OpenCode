@@ -20,6 +20,7 @@ import { addDependency, createWorkItem, type WorkItemsContext } from '../service
 import { createView, registerSavedViewHooks } from '../views.ts'
 import { savedViewsPart } from '../views-export.ts'
 import type { ExportPartContext } from '../../../privacy/index.ts'
+import { sameTable } from '../../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(120_000)
 
@@ -808,6 +809,11 @@ describe('WI-6: a view as CSV', () => {
     expect(audit).toHaveLength(2) // the export and the raw read of its bytes
     expect(audit[0]).toMatchObject({ actor_id: P.viewer.userId, details: { rows: 4, columns: columns.split(','), filters: ['label', 'sort', 'status'] } })
     expect(JSON.stringify(audit[0]!.details)).not.toContain('in_progress')
+    const german = await api(P.viewer, 'GET', `${exportOf(p)}?${filters}&columns=${columns}&separator=semicolon`)
+    expect(sameTable(german.text, res.text)).toEqual(rows)
+    expect((await api(P.viewer, 'GET', `${exportOf(p)}?separator=tab`)).status).toBe(400)
+    const [last] = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.work_items.exported' and target_id = ${p.id} order by occurred_at desc, id desc limit 1`) as Array<{ details: unknown }>
+    expect(last!.details).toEqual(audit[0]!.details)
   })
 
   test('the default columns, relative phases in the viewer\'s time zone, an empty view, and columns key and title kept', async () => {

@@ -81,6 +81,12 @@ export const PARTS: readonly Part[] = [
         where t.org_id = ${tx.orgId} and t.project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_answer_marks', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_answer_marks')`
+      delete from studio_answer_marks where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_answer_marks where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_try_pins', rows: 100,
     go: (tx, id, rows) => tx.named('studio.projects.purge_try_pins')`
       delete from studio_try_pins where org_id = ${tx.orgId} and ctid = any(array(
@@ -245,6 +251,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_store_versions', rows: 20,
     go: (tx, rows) => tx.named('studio.org.purge_store')`
       delete from studio_store_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_store_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    // the same, of what the organisation gave to others
+    table: 'studio_given_versions', rows: 20,
+    go: (tx, rows) => tx.named('studio.org.purge_given')`
+      delete from studio_given_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_given_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     // each up to a megabyte

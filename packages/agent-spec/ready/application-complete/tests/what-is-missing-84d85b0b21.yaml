@@ -1,0 +1,19 @@
+id: what-is-missing-84d85b0b21
+title: "what-is-missing: signed true, has [], income_months -1, first something else, second something else, months 11"
+description: "has: no item. income_months: one step below 0."
+rule: what-is-missing
+made_from:
+  entry: rule:what-is-missing
+  digest: sha256:61bd012a294669d6ae58614eb4713717c4e0056212d063dd127e6b765127d613
+  test: sha256:d872af4f590b227b0acc9add804ad7cc393c68c8c36f0d9c7a9ea65708420591
+at: 2026-01-15T12:00:00Z
+input:
+  signed: true
+  has: []
+  income_months: -1
+  first: something else
+  second: something else
+  months: 11
+expect:
+  state: done
+  output: ["${output.first} == true", "${output.second} == true", "${output.complete} == false"]

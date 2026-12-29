@@ -122,7 +122,7 @@ test('an administrator, finance and an auditor of a large company find what they
         await expect(their.locator('[data-unit-title]')).toHaveText('Europe', SOON)
         await their.locator('[data-rule-change="monthUsd"]').click()
         await their.locator('[data-rule-budget]').fill(to)
-        await their.getByLabel(en('studio.unit.rule.why')).fill(WHY_BUDGET)
+        await their.locator('dialog[open]').getByLabel(en('studio.unit.rule.why')).fill(WHY_BUDGET)
         await their.locator('[data-rule-save]').click()
       }
       // whoever looks after a unit cannot have more than was given to it: that is for whoever gave it

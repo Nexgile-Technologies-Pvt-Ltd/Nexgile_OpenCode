@@ -48,6 +48,20 @@ const wordsOf = (record: DecisionRecord, options: Partial<Parameters<typeof deci
     .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
 const REFUSED = [started, ...readBy({}), done('found', { branch: 'otherwise' }), ...ruled(false, 'not-paid', 'The invoice is not paid.', { status: 'open' }), end('refused', 'refused', 'You do not get the money back. The invoice is not paid.')]
 
+test('of a table in which several rows count together, the notes of all of them are the reason', () => {
+  const rule = pkg.rules['refund-allowed']!
+  const noted: AgentPackage = { ...pkg, rules: { ...pkg.rules, 'refund-allowed': { ...rule, table: { ...rule.table!, rows: rule.table!.rows.map((row, at) => ({ ...row, note: `Note ${at + 1}.` })) } } } }
+  const [first, second] = rule.table!.rows.map(({ id }) => id) as [string, string]
+  const noteOf = (more: object) => {
+    const events = [started, ...readBy({}), { ...ruled(false, first, 'No.')[0]!, ...more } as RunEvent, end('refused', 'refused', 'No.')]
+    return recordOf(events, noted).reasons.flatMap((reason) => (reason.kind === 'rule' ? [reason.note] : []))
+  }
+  expect(noteOf({})).toEqual(['Note 1.'])
+  expect(noteOf({ v: 2, row: null, rows: [second, first], gives: null })).toEqual(['Note 1. Note 2.'])
+  expect(noteOf({ v: 2, row: second, rows: [second, first], gives: null })).toEqual(['Note 2.'])
+  expect(noteOf({ v: 2, row: null, rows: [], gives: null })).toEqual([null])
+})
+
 test('the example is one that decides about a person', () => {
   expect(read.ok).toBe(true)
   expect(refund.decides_about?.review.by).toBe('role:finance-head')

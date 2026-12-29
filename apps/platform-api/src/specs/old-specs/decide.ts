@@ -10,14 +10,16 @@
  * decided meanwhile stands, and is answered as `others`.
  */
 import type { OrgTx } from '@nexgile/db'
-import { OPEN_POINT_LIMITS, type DecideOldSpecDifferencesBody, type OldSpecDecided, type OldSpecDecisionRefusal, type OldSpecDifference, type OldSpecOutcome, type OpenPointState } from '@nexgile/platform-client'
+import { OPEN_POINT_LIMITS, type AnsweredToo, type DecideOldSpecDifferencesBody, type OldSpecDecided, type OldSpecDecisionRefusal, type OldSpecDifference, type OldSpecOutcome, type OpenPointState } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { createTestBug } from '../../testing/bugs.ts'
+import { pointsLike } from '../open-points/alike.ts'
+import { answerAlike, holdPoints, likePoint } from '../open-points/answer-alike.ts'
 import { cutBug, mayFileBugs, placeLine, plain, projectAddress } from '../open-points/behaviour.ts'
-import { createPoint, dayOf, decidePoint, sourceName, updatePoint, type OpenPointsEnv } from '../open-points/service.ts'
-import { sideRowsOf } from '../open-points/store.ts'
+import { createPoint, dayOf, decidePoint, updatePoint, type OpenPointsEnv } from '../open-points/service.ts'
+import { readPoint, sideRowsOf, sourceName } from '../open-points/store.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
 import { projectOf, requireRuleChecks, sendRules, type RuleChecksEnv } from '../rule-checks/service.ts'
 import { mayAnswer, release } from '../rule-checks/store.ts'
@@ -25,7 +27,7 @@ import { projectPeople } from '../authz.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { differencesOf, shown, type Difference } from './differences.ts'
+import { differencesOf, shown, sidesOfDifference, type Difference } from './differences.ts'
 import { said } from './events.ts'
 import { isSameDifference, isSettledThere, isWaiting } from './known.ts'
 import { readPlan, type PlanRow } from './store.ts'
@@ -84,7 +86,11 @@ export async function decideDifferences(tx: OrgTx, env: DecideEnv, ctx: SpecsCon
   if (outcome === 'expert') await askExpert(who, left, body.personId)
   else {
     const reason = await enforceText(tx, body.reason.trim(), OPEN_POINT_LIMITS.reasonChars)
-    for (const d of left) await decideOne(who, d, outcome, reason)
+    const [first] = left
+    if (body.points?.length) {
+      if (left.length !== 1 || !first) throw new ApiError('conflict', 'Somebody decided this meanwhile; the other points were not decided.', { details: { reason: 'alike_changed', points: body.points.map((p) => p.number) } })
+      await decideWithPoints(who, first, outcome, reason, body.points)
+    } else for (const d of left) await decideOne(who, d, outcome, reason)
   }
   if (left.length > 0) {
     await said(tx, ctx, actor, plan, 'decided', { differences: left.length, outcome })
@@ -109,7 +115,20 @@ interface Who {
   plan: PlanRow
 }
 
-async function decideOne(who: Who, d: Seen, outcome: 'code' | 'handbook', reason: string): Promise<void> {
+/** A difference, and with it the open points about the same sentence that the person chose too (open-points/answer-alike.ts). */
+async function decideWithPoints(who: Who, d: Seen, outcome: 'code' | 'handbook', reason: string, points: AnsweredToo): Promise<void> {
+  const { tx, env, actor, plan } = who
+  await holdPoints(tx, plan.projectId, [...(d.point ? [d.point.number] : []), ...points.map((p) => p.number)])
+  const point = d.point && (await readPoint(tx, plan.projectId, d.point.number))
+  const own = point ? await likePoint(tx, { userId: actor.userId }, point) : []
+  const like = [...own, ...(await pointsLike(tx, plan.projectId, d.point?.id ?? null, sidesOfDifference(d))).filter((l) => own.every((o) => o.row.id !== l.row.id))]
+  const { text, bugId } = await decideOne(who, d, outcome, reason)
+  const says = outcome === 'code' ? 'stays' : 'right'
+  await answerAlike([tx, env.points, { userId: actor.userId }, actor], plan.projectId, like, points, { says: () => says, text, reason, bugId })
+}
+
+/** Answers what holds from now on, and the bug that says so. */
+async function decideOne(who: Who, d: Seen, outcome: 'code' | 'handbook', reason: string): Promise<{ text: string; bugId: string | null }> {
   const { tx, env, actor, plan } = who
   const isRight = outcome === 'handbook'
   const old = isRight ? await oldWords(tx, plan, d) : ''
@@ -132,6 +151,7 @@ async function decideOne(who: Who, d: Seen, outcome: 'code' | 'handbook', reason
     if (isRight) bugId = await fileBug(who, d, reason)
   }
   await write(who, d, { outcome, reason, pointId: point?.id ?? null, bugId, expertId: null })
+  return { text: isRight ? old : cut(d.shown.today.text ?? '', OPEN_POINT_LIMITS.decisionChars), bugId }
 }
 
 /** Everybody of the project reads a decision and a bug, and a bug can go to a tracker outside: do they all read these files? */

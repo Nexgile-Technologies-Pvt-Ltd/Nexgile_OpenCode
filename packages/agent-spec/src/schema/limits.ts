@@ -31,6 +31,9 @@ export const PACKAGE_LIMITS = {
   modelLabels: 20,
   /** Prompts of servers in the instructions of one agent. */
   promptsOfAgent: 10,
+  /** Skills whose text an agent reads at every call (LIB-3), and the characters of all these texts together: about 15,000 tokens. The check warns at half of it. */
+  alwaysRead: 20,
+  alwaysReadText: 60_000,
   /** Characters of the text of one skill. */
   skillText: 200_000,
   /** Files beside the text of one skill (LIB-2), all of them together in bytes (10 MB), and the characters of the path of one, below the folder of its skill. */
@@ -127,6 +130,11 @@ export const PACKAGE_LIMITS = {
   /** Answers that one step `improve` makes, and the judges that score each of them. */
   candidates: 50,
   judgesOfStep: 5,
+  /** Characters of the goal of one step `plan`, its workers side by side, all that it sends to work, and how often it makes a plan. */
+  goal: 4_000,
+  planWorkers: 50,
+  plannedJobs: 200,
+  planRounds: 10,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,
@@ -201,6 +209,11 @@ export const PACKAGE_LIMITS = {
   personaText: 2_000,
   personaLine: 500,
   personaLines: 20,
+  /** Tests that compare groups of people (SAF-8): what one of them compares, the groups in each of these, the made-up people of a group, the characters of what a case says of one, and all runs of one test. */
+  groupsCompared: 10,
+  wordsOfPerson: 500,
+  peopleOfGroup: 200,
+  runsOfComparison: 10_000,
   /** Notes that people write to each other on the pictures of a package, the characters of one, its answers, and how far it can lie from the corner. */
   notes: 500,
   noteText: 4_000,

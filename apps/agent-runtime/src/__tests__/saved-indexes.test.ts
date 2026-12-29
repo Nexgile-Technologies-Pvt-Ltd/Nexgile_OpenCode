@@ -41,7 +41,9 @@ describe('an index from a page', () => {
     }
     for (const features of ['connections', 'knowledge', 'outside_index', 'knowledge, connections']) expect([features, said(index(), '', features)]).toEqual([features, [expect.stringMatching(/^kind: is an index outside of the Runtime for a knowledge base, which is off in this area\. Write "features: \[knowledge, outside_index\]"/)]])
     expect(kind('', 'knowledge, outside_index').isThere!('finance')).toBe(true)
-    expect(kind('', 'knowledge').isThere!('finance')).toBe(false)
+    // with the knowledge bases alone, a page connects document systems and no index, and without either there is nothing to connect
+    expect(kind('', 'knowledge').isThere!('finance')).toBe(true)
+    expect(kind('', 'models').isThere!('finance')).toBe(false)
   })
 
   test('without a field for the rights it needs a reason, and nothing else does instead', () => {
@@ -68,7 +70,7 @@ describe('an index from a page', () => {
   test('leads out of the network at every address, and inside only where the settings file names the host', () => {
     const inside = (field: string) => expect.stringMatching(new RegExp(`^settings\\.${field}: leads into the network of the Runtime\\. .+"connectionHosts" of the area$`))
     expect(said(index({ url: 'https://10.0.0.1/' }))).toEqual([inside('url')])
-    expect(said(index({ store: 'weaviate', sign_in: { oauth: { token_url: 'https://169.254.169.254/token', client_id: 'one' } } }))).toEqual([inside('sign_in\\.oauth\\.token_url')])
+    expect(said(index({ store: 'weaviate', sign_in: { oauth: { token_url: 'https://169.254.169.254/token', client_id: 'one' } } }))).toEqual(['settings.sign_in.oauth.token_url: leads to a place that the Runtime never calls'])
     for (const host of ['db.corp', '127.0.0.1', '10.1.2.3', 'localhost', '2130706433']) expect([host, said(index({ host }, KEPT, DATABASE))]).toEqual([host, [inside('host')]])
     expect(said(index({ host: 'db.corp', tls: 'off' }, KEPT, DATABASE), '    connectionHosts: [db.corp]\n')).toEqual([])
     expect(said(index({ tls: 'off' }, KEPT, DATABASE))).toEqual([expect.stringMatching(/^settings\.tls: has to be "verify" for a database outside/)])

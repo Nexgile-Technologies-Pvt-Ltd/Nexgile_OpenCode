@@ -1,0 +1,13 @@
+id: late-key-account
+title: Twelve days late, six orders wait, and it is a key account
+workflow: late-delivery
+input: { delivery: D-1001, days_late: 12, orders: 6, key_account: true }
+expect:
+  state: done
+  output:
+    - ${output.points} == 85
+    - ${output.level} == "now"
+    - len(${output.people}) == 3
+    - ${output.currency} == "EUR" and decimal(${output.credit}) == 75.00
+    - join(pick(${output.reasons}, "weight"), " ") == "high high middle"
+    - ${output.signs} == 3

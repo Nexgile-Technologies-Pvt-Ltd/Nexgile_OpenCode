@@ -15,15 +15,15 @@
 import { resolveSrv } from 'node:dns/promises'
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type LookUp, lookUp, type NotOutside, overProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
+import { type LookUp, lookUp, type NotOutside, overHttpsProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
-import type { SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, lockReleases, putConnection } from '@nexgile/agent-runtime/store'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, isAsBot, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
-import { allowsMore, identityOf, isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
+import { allowsMore, identityOf, isOfMachine, isOpenField, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
 import type { ActiveReleases } from './model-users.ts'
 import type { ModelRules } from './not-allowed.ts'
 
@@ -37,6 +37,7 @@ const nameIt = (kind: string): string => `Whoever runs the Runtime can name the 
 const WORDS: Record<NotOutside, (kind: string) => string> = {
   not_encrypted: (kind) => (kind === 'sql' || kind === DATABASE ? 'has to be "verify" for a database outside of the network of the Runtime: the certificate is what proves that it is the right one' : 'has to begin with "https:"'),
   inside: (kind) => `leads into the network of the Runtime. ${nameIt(kind)}`,
+  never: () => 'leads to a place that the Runtime never calls',
   unknown: (kind) => `leads to a host that nobody knows here. Look whether it is written right. ${nameIt(kind)}`,
 }
 
@@ -68,7 +69,7 @@ export const addressesOf = ({ kind, settings }: Pick<ConnectionSettings, 'kind' 
 const isProblem = (one: { path: string[]; message: string | null }): one is { path: string[]; message: string } => one.message !== null
 
 /** Which addresses a page of an area may name. */
-export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'development'>, ask: LookUp = lookUp, isOverProxy: NonNullable<Reach['isOverProxy']> = (host) => overProxy(host), serversOf: AskServers = askServers): ServerRules {
+export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'development'>, ask: LookUp = lookUp, isOverProxy: NonNullable<Reach['isOverProxy']> = (host) => overHttpsProxy(host), serversOf: AskServers = askServers): ServerRules {
   const byId = new Map(areas.map((area) => [area.id, area]))
   const reachOf = (areaId: string, kind: string): Reach => {
     const { connectionHosts, mcpServers } = byId.get(areaId) ?? NO_AREA
@@ -108,6 +109,9 @@ export const leadsElsewhere = (from: ConnectionSettings, to: ConnectionSettings)
 /** As a page would write what the file says, with each secret kept by the Runtime. */
 export const asOfPage = ({ events: _, moreSecrets = [], secret, ...connection }: ConnectionSettings): ConnectionSettings =>
   ({ ...connection, secret: secret && 'stored', ...(moreSecrets.length > 0 && { moreSecrets: moreSecrets.map((one) => ({ ...one, place: 'stored' as const })) }) })
+/** For a page, whose value names no variable of the machine, no file and no key service: it could take a secret that is not for this area. */
+const ONLY_STORED = 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place'
+const forPage = (message: string): string => (!message.endsWith(SECRET_PLACES) ? message : message.startsWith('is missing') ? `is missing. It ${ONLY_STORED}` : ONLY_STORED)
 const placesOf = ({ name, secret, moreSecrets = [] }: ConnectionSettings): Map<string, SecretPlace> =>
   new Map([...(secret ? [[name, secret] as const] : []), ...moreSecrets.map((one) => [one.name, one.place] as const)])
 
@@ -152,14 +156,14 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
     read(id, value, key) {
       const { features, mcpServers, connectionHosts } = areaOf(id)
       const reading = readValue(connectionsSchema.superRefine((connections, ctx) => checkSwitches({ connections, features }, ctx)), { [key!]: withoutMark(value) })
-      if (!reading.ok) return { ok: false, problems: reading.problems.map(({ path, message }) => ({ path: path.slice(path.indexOf(key!) + 1), message })) }
+      if (!reading.ok) return { ok: false, problems: reading.problems.map(({ path, message }) => ({ path: path.slice(path.indexOf(key!) + 1), message: forPage(message) })) }
       const connection = reading.value[0]!
       const wrong = (path: string[], message: string) => ({ ok: false as const, problems: [{ path, message }] })
       const { kind, settings } = connection
       const needed = kindOfPages(kind).switch
       if (!features.includes(needed)) return wrong(['kind'], `needs the switch "${needed}", which is off in this area`)
       const elsewhere = connection.secret !== null && connection.secret !== 'stored' ? ['secret'] : (connection.moreSecrets ?? []).filter(({ place }) => place !== 'stored').map(({ field }) => (kind === 'app' ? ['events', 'secret'] : ['secrets', field]))[0]
-      if (elsewhere) return wrong(elsewhere, 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place')
+      if (elsewhere) return wrong(elsewhere, ONLY_STORED)
       if (connection.test !== undefined && connection.test !== true) return wrong(['test'], 'is true. Only the settings file can name systems that are made for each test')
       if (isAsBot(connection) && settings.made_up !== undefined) return wrong(['settings', 'made_up'], 'is no place for the key of a bot with which people talk: it goes to the system itself and nowhere else. Sign in with a key that is there for tests')
       if (isOfMachine(settings)) return wrong(['settings', 'sign_in', 'aws', 'access'], 'is "keys" on a page: only the settings file says that the Runtime signs in as its own machine')
@@ -171,8 +175,8 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { ...connection, forTests: development !== null || connection.forTests } }
     },
     write: writeConnection,
-    // the places, the names of the secrets that a function of a worker gets, and a skill that another agent calls "rotate-secret"
-    isNoSecret: (path) => (path.length === 1 && path[0] === 'secret') || path[0] === 'secrets' || (path[0] === 'settings' && ((path[1] === 'functions' && path[3] === 'secrets') || (path[1] === 'skills' && path.length === 3))),
+    // the places, the names of the secrets that a function of a worker gets, a skill that another agent calls "rotate-secret", and what a ready system asks for
+    isNoSecret: (path) => (path.length === 1 && path[0] === 'secret') || path[0] === 'secrets' || isOpenField(path) || (path[0] === 'settings' && ((path[1] === 'functions' && path[3] === 'secrets') || (path[1] === 'skills' && path.length === 3))),
     looser: (from, to) => [...otherWay(from, to), ...allowsMore(from, to), ...(to.test !== undefined && from.test === undefined ? [{ path: ['test'], message: 'lets tests and drafts reach it' }] : [])],
     async look(id, value) {
       return (await Promise.all(addressesOf(value).map(async ({ path, address, servers, ...one }) => ({ path, message: address === null ? null : await rules.look(id, address, inWords(value.kind, one), servers) })))).filter(isProblem)

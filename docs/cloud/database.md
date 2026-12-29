@@ -2051,6 +2051,24 @@ The base tables:
   most that one area may cost, when somebody said what all steps of an old system may cost together. Expand only.
 - `0535_studio_runtime_console.sql` (OBS-5, [../agents/all-runtimes.md](../agents/all-runtimes.md#from-a-number-to-its-runs)) adds `console_address` to
   `studio_runtimes`: where the Console of a Runtime is, when its settings let Studio know it. Expand only.
+- `0538_studio_runtime_proofs.sql` (SAF-8, [sets of rules for laws](../agents/rules-for-laws.md#what-proves-a-rule)) adds `proofs` to
+  `studio_runtime_areas`: how many events of each kind the record of an area holds that prove a rule of a ready set, as the Runtime told it last. Expand only: a new column.
+- `0539_studio_signed_again.sql` (CNX-2, [../agents/studio-releases.md](../agents/studio-releases.md#sign-the-same-files-again)) adds `again_of` and
+  `signed_again_at` to `studio_releases`: the files of a release are signed once more with the report of newer tests, and the one before gets the state `replaced`.
+- `0540_studio_text_proposed.sql` (LIB-3, [Shared texts](../agents/shared-texts.md#for-new-projects)) adds `proposed` to `studio_texts`: whether the
+  organisation proposes the text for new projects, and whether their agents read it always or when they need it. No row is changed.
+- `0541_difference_change.sql` (QAL-2, [../specs/drift-checks.md](../specs/drift-checks.md#who-changed-the-code)) adds to `drift_difference_places` the
+  commit that gave the lines of code their words, who wrote it, what they said about it and when, and the words this was looked up for.
+- `0542_invitation_start_document.sql` (QAL-1, [organisations-and-roles.md](organisations-and-roles.md#what-they-see-first)) lets an invitation name a
+  document of a project as what the person sees first (`start_kind = 'document'`), beside a spec and an agent. Expand only.
+- `0543_studio_answer_marks.sql` (DAT-6, [../agents/questions.md](../agents/questions.md#was-that-right)) adds `studio_answer_marks`, on the tenant convention with the policy
+  `project_access`: whether an answer of a try was right, who said it, which numbers or tables it is about, and as JSON encrypted with the organisation's key the question, the query and
+  what the person wrote. `studio_tries.examples`: which examples of right answers the answer of a try followed. Expand only: one table, and a column with a default.
+- `0544_studio_given.sql` (LIB-4, [../agents/given-projects.md](../agents/given-projects.md)) adds `studio_giving`, `studio_given_projects`,
+  `studio_given_versions` and `studio_given_reports`: what an organisation gives to others, each version with its files, what was decided, and what
+  somebody reported. Row-level security keeps them to their own organisation, as everywhere. Another one reads through four functions
+  (`studio_given_shown`, `_files`, `_writers`, `_origin`), and they return only versions that a person at Nexgile has approved. It adds `given_id` to
+  `studio_project_origins`, and two checks that let it in. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

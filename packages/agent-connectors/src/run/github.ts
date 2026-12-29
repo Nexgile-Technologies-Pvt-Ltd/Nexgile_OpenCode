@@ -12,6 +12,7 @@
  */
 import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
+import { type ChoicesOf, eachOnce, MOST_CHOICES, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isSameText, isText } from './common.ts'
 import { type FieldType, type RecordField, seenFields, writtenFields } from './fields.ts'
 import type { AppRequest } from '../schema/index.ts'
@@ -330,6 +331,16 @@ export const FIELDS: FieldReader = {
     const having = all.filter(({ fields }) => fields.length > 0)
     return { kind, title: 'Issue', fields: having.flatMap(({ owner, fields }) => fields.map((one) => (having.length > 1 ? { ...one, title: `${one.title} (${owner})` } : one))) }
   },
+}
+
+/** What a repository has for its issues. The repository itself comes first: each has other labels. */
+const inRepo = (names: (there: There) => readonly string[]): ChoicesOf[string] => async (parts) => eachOnce(names(await thereIn(parts, repoOf(withinOne(parts, 'repo')))).map((name) => ({ name })))
+export const CHOICES: ChoicesOf = {
+  repo: async ({ ask }) => (await reposOf({ ask }, MOST_CHOICES, ({ archived }) => archived !== true)).map((one) => ({ value: String(one.full_name), title: String(one.full_name), ...(isText(one.description) && { about: one.description }) })),
+  kind: inRepo(({ kinds }) => kinds),
+  status: inRepo(({ statuses }) => statuses),
+  label: inRepo(({ labels }) => labels),
+  milestone: inRepo(({ milestones }) => milestones.map(({ title }) => title)),
 }
 
 // ── Making and changing an issue ─────────────────────────────────────────────

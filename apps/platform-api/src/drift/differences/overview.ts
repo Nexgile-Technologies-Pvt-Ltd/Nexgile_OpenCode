@@ -179,10 +179,11 @@ export const mayTogether = (reader: Pick<Reader, 'actions' | 'isForParts' | 'isG
   !reader.isForParts && !reader.isGuest && RIGHT_FOR[answer].some((a) => reader.actions.has(a))
 
 export async function differenceOverview(tx: OrgTx, projectId: string, query: z.output<typeof DifferenceOverviewQuery>, reader: Reader): Promise<z.input<typeof DifferenceOverview>> {
-  const { mine, waiting, decided, gone } = await countDifferences(tx, projectId, reader.me)
+  const { mine, waiting, decided, codeWrong, textWrong, gone } = await countDifferences(tx, projectId, reader.me)
   return {
     ...(await linesOf(tx, projectId, query, reader)),
     counts: { mine, waiting, decided, gone },
+    toPutRight: { code: codeWrong, documents: textWrong },
     checked: await lastCheck(tx, projectId, (id) => reader.repositories === null || (id !== null && reader.repositories.has(id.toLowerCase()))),
     unread: (await unreadRepositories(tx, projectId)).filter((r) => reader.repositories === null || reader.repositories.has(r.id.toLowerCase())).slice(0, L.unread).map((r) => ({ repository: r.fullName, provider: r.provider, ...unreadJson(r)! })),
     atWork: await atWork(tx, projectId),

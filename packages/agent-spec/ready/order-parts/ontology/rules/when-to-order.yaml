@@ -1,0 +1,33 @@
+id: when-to-order
+title: Does it have to be ordered now?
+input:
+  type: object
+  properties:
+    left: { type: integer }
+    per_day: { type: integer }
+    smallest: { type: integer }
+    price: { type: string, format: decimal, currency: EUR, title: Price of one }
+    days: { type: integer, title: Days until a delivery comes }
+    delay: { type: integer }
+  required: [left, per_day, smallest, price, days, delay]
+output:
+  type: object
+  properties:
+    order: { type: boolean }
+    too_late: { type: boolean }
+    pieces: { type: integer }
+    costs: { type: string, format: decimal, currency: EUR }
+  required: [order, too_late, pieces, costs]
+expressions:
+  order: ${input.left} <= ${input.per_day} * (${input.days} + ${input.delay} + 5) and ${input.per_day} > 0
+  too_late: ${input.left} < ${input.per_day} * (${input.days} + ${input.delay})
+  pieces: max(${input.per_day} * 30, ${input.smallest})
+  costs: max(${input.per_day} * 30, ${input.smallest}) * decimal(${input.price})
+state: approved
+source:
+  kind: document
+  ref: documents/how-we-order-parts.md
+  place: How much
+  quote: We order what we need in 30 days, and at least what the supplier sells as the smallest order.
+owner: role:purchasing-lead
+valid: { from: 2026-01-01, until: null }

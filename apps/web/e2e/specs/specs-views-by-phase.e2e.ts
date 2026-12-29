@@ -94,8 +94,11 @@ test.describe('the work items by phase', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('specs.menu.place.work'))
     await expect(page.getByRole('heading', { level: 2, name: /^Saved baskets/ })).toBeVisible()
 
+    // Every group has a line for a new item: its name says of which
+    await expect(newIn(page, first.id)).toHaveAccessibleName('New item: Saved baskets')
     // Enter saves one and starts the next, also while the one before is on its way
     await newIn(page, first.id).click()
+    await expect(title(page)).toHaveAccessibleName('Title of the new item: Saved baskets')
     for (const name of ['Table for saved baskets', 'Merge the older basket', 'Say when a price has changed', 'Send the email', 'Clear baskets']) {
       await title(page).fill(name)
       await title(page).press('Enter')

@@ -1,0 +1,19 @@
+id: what-now-efaa13ab49
+title: "what-now: bad_news true, lost [\"something else\"], changed [\"something else\"], added [\"something else\"]"
+description: The row "bad-news" decides.
+rule: what-now
+made_from:
+  entry: rule:what-now
+  digest: sha256:447380c1bf2adb1765bb1800ea8756e57184704680db0b45a86114b5d1fe2851
+  test: sha256:dfb908942d09ae26c2c035d86d43b7b7d9537e909ba4fa7ab53b46a772821975
+at: 2026-01-15T12:00:00Z
+input:
+  bad_news: true
+  lost: [something else]
+  changed: [something else]
+  added: [something else]
+expect:
+  state: done
+  output:
+    - ${output.way} == 'talk'
+    - ${output.hint} == 'The letter may have bad news. Please talk with the patient first.'

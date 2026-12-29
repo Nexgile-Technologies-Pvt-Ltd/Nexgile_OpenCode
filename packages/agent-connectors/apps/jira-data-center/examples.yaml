@@ -1,5 +1,91 @@
 # What Jira of a data center gets and what it answers. Issues, people and numbers are made up.
 settings: { host: jira.acme.test/jira }
+choices:
+  project:
+    - asks:
+        - request: { method: GET, path: /project }
+          answer: [ { id: "10016", key: HELP, name: Help desk, projectTypeKey: service_desk, archived: false }, { id: "10012", key: PAY, name: Payments, projectTypeKey: software, archived: false } ]
+      gives: [ { value: HELP, title: Help desk }, { value: PAY, title: Payments } ]
+  kind:
+    - asks:
+        - request: { method: GET, path: /issuetype }
+          answer:
+            - { id: "10009", description: "", name: Incident, subtask: false }
+            - { id: "10010", description: "", name: Service request, subtask: false }
+            - { id: "10001", description: "", name: Epic, subtask: false }
+            - { id: "10002", description: "", name: Story, subtask: false }
+            - { id: "10003", description: "", name: Bug, subtask: false }
+            - { id: "10004", description: "", name: Task, subtask: false }
+            - { id: "10005", description: "", name: Sub-task, subtask: true }
+      gives:
+        - { value: Incident, title: Incident }
+        - { value: Service request, title: Service request }
+        - { value: Epic, title: Epic }
+        - { value: Story, title: Story }
+        - { value: Bug, title: Bug }
+        - { value: Task, title: Task }
+        - { value: Sub-task, title: Sub-task }
+    - within: { project: HELP }
+      asks:
+        - request: { method: GET, path: /project/HELP/statuses }
+          answer:
+            - id: "10009"
+              name: Incident
+              subtask: false
+              statuses: [ { description: "", name: To Do, id: "10006" }, { description: "", name: In Progress, id: "10007" }, { description: "", name: Done, id: "10008" }, { description: "", name: Waiting for customer, id: "10011" } ]
+            - id: "10010"
+              name: Service request
+              subtask: false
+              statuses: [ { description: "", name: To Do, id: "10006" }, { description: "", name: In Progress, id: "10007" }, { description: "", name: Done, id: "10008" }, { description: "", name: Waiting for customer, id: "10011" } ]
+      gives: [ { value: Incident, title: Incident }, { value: Service request, title: Service request } ]
+  state:
+    - asks:
+        - request: { method: GET, path: /status }
+          answer: [ { description: "", name: To Do, id: "10006" }, { description: "", name: In Progress, id: "10007" }, { description: "", name: Done, id: "10008" }, { description: "", name: Waiting for customer, id: "10011" } ]
+      gives: [ { value: To Do, title: To Do }, { value: In Progress, title: In Progress }, { value: Done, title: Done }, { value: Waiting for customer, title: Waiting for customer } ]
+    - within: { project: PAY }
+      asks:
+        - request: { method: GET, path: /project/PAY/statuses }
+          answer:
+            - id: "10001"
+              name: Epic
+              subtask: false
+              statuses: [ { description: "", name: To Do, id: "10006" }, { description: "", name: In Progress, id: "10007" }, { description: "", name: Done, id: "10008" }, { description: "", name: Waiting for customer, id: "10011" } ]
+            - id: "10002"
+              name: Story
+              subtask: false
+              statuses: [ { description: "", name: To Do, id: "10006" }, { description: "", name: In Progress, id: "10007" }, { description: "", name: Done, id: "10008" }, { description: "", name: Waiting for customer, id: "10011" } ]
+            - id: "10003"
+              name: Bug
+              subtask: false
+              statuses: [ { description: "", name: To Do, id: "10006" }, { description: "", name: In Progress, id: "10007" }, { description: "", name: Done, id: "10008" }, { description: "", name: Waiting for customer, id: "10011" } ]
+            - id: "10004"
+              name: Task
+              subtask: false
+              statuses: [ { description: "", name: To Do, id: "10006" }, { description: "", name: In Progress, id: "10007" }, { description: "", name: Done, id: "10008" }, { description: "", name: Waiting for customer, id: "10011" } ]
+            - id: "10005"
+              name: Sub-task
+              subtask: true
+              statuses: [ { description: "", name: To Do, id: "10006" }, { description: "", name: In Progress, id: "10007" }, { description: "", name: Done, id: "10008" }, { description: "", name: Waiting for customer, id: "10011" } ]
+      gives: [ { value: To Do, title: To Do }, { value: In Progress, title: In Progress }, { value: Done, title: Done }, { value: Waiting for customer, title: Waiting for customer } ]
+  priority:
+    - asks:
+        - request: { method: GET, path: /priority }
+          answer:
+            - { id: "54274", name: Highest, description: "" }
+            - { id: "50411", name: High, description: "" }
+            - { id: "36440", name: Medium, description: "" }
+            - { id: "63379", name: Low, description: "" }
+            - { id: "23641", name: Lowest, description: "" }
+      gives: [ { value: Highest, title: Highest }, { value: High, title: High }, { value: Medium, title: Medium }, { value: Low, title: Low }, { value: Lowest, title: Lowest } ]
+  component:
+    - within: { project: PAY }
+      asks:
+        - request: { method: GET, path: /project/PAY/components }
+          answer:
+            - { id: "39399", name: Checkout, assigneeType: PROJECT_DEFAULT, isAssigneeTypeValid: true, project: PAY, projectId: 10012 }
+            - { id: "47107", name: Invoices, assigneeType: PROJECT_DEFAULT, isAssigneeTypeValid: true, project: PAY, projectId: 10012 }
+      gives: [ { value: Checkout, title: Checkout }, { value: Invoices, title: Invoices } ]
 account: { request: { method: GET, path: /myself }, answer: { name: mia, key: JIRAUSER11596, emailAddress: member@acme.test, displayName: Mia Member }, name: Mia Member, id: mia }
 fields_of:
   kinds:

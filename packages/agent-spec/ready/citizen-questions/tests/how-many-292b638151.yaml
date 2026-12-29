@@ -1,0 +1,12 @@
+id: how-many-292b638151
+title: "how-many: places [\"something else\"], a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: how-many
+made_from:
+  entry: rule:how-many
+  digest: sha256:4e7ce30b8f3ba94c9e653405b0dbce87c3d49fbd1f0e5ed9b96aa2f2a705bc30
+  test: sha256:ad4c07020b4cd2699a4c53acaedf1f0350832799945f4483c9550adef886e3f7
+at: 2025-12-31T12:00:00Z
+input:
+  places: [something else]
+expect: { state: failed }

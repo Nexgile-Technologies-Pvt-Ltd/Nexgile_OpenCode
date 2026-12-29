@@ -1,0 +1,15 @@
+id: large-amount
+title: A large amount
+agent: adviser
+at: 2026-12-01T09:00:00Z
+input:
+  name: Peter Wagner
+  born: "1971-06-30"
+  address: Goethestraße 48, 80336 München
+  income: "5200.00"
+  amount: "25000.00"
+  message: We want to build a garage. Mr Wagner
+expect:
+  state: done
+  output:
+    - ${output.advice} == 'ask'

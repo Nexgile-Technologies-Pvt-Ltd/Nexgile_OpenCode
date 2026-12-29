@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative, autonomous or prototype (code nobody works with yet, which goes on with the skill prototype-to-product), agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, a sheet for each outside system the code calls and an overview of the links between several repositories, and ends with a report note."
 category: general
-version: 39
+version: 40
 ---
 
 # Reverse engineering
@@ -50,7 +50,7 @@ For you they mean: cooperative, you show the scope and the feature tree and writ
 
 Then save `{ step: 'mode', mode }`. A skip of the card means cooperative.
 
-**Prototype** goes on with another skill: read `prototype-to-product` with `read_skill` and follow it from its step 2, in the same answer. None of the steps below is for a prototype: its shortcuts would become rules of the product, and nothing of it is live. When the project has no such skill, save nothing and say that an Editor adds it on the project's **Skills** tab with **Add built-in skill**, and that the person then asks again.
+**Prototype** goes on with another skill: read `prototype-to-product` with `read_skill` and follow it from its step 2, in the same answer. None of the steps below is for a prototype: its shortcuts would become rules of the product, and nothing of it is live. When the project has no such skill, save nothing and say that an Editor adds it on the project's page **Skills** with **Add built-in skill**, and that the person then asks again.
 
 ## 4. The scope
 
@@ -225,7 +225,7 @@ At the step `report`, once the person says "continue":
    - `## Batch jobs`: when an area of this run is a chain of jobs: the jobs whose member or program is not in the code, the waits that the files ask for and the plan does not have, each as "BILPRT reads PROD.BIL.INVOICES, which BILMRG writes, and nothing makes it wait", the circles that the plan names, and the jobs that end after their latest end by their usual durations. When no plan was imported, that the order of the jobs is not known. Leave the section out when the run has no jobs.
    - `## Tests`: the rules of this run that only a test says, by their ids, and the tests that are switched off, each by file and line with what it would check, so that somebody decides whether they still hold; leave the section out when there are none of both.
    - `## Coverage`: for each repository, the counts `get_code_coverage` gave (files covered of the files counted, by how many documents), as it gave them, and the address of the Code coverage page it gave, whole and as it stands (never one you make up). Then the unknown types it does not count, each with its number of files, and which of them you read one by one: a high share says little when much of the repository is not counted.
-   - `## Rules`: when the answer of `get_code_coverage` has `rules`, its numbers as it gave them: how many rules of the project's features were read in the code, concluded, confirmed by a person, and are without evidence. Then the feature documents of this run with rules you concluded, by title, and that a person confirms such a rule in the **Rules** tab of its document. Leave the section out when the answer has no `rules`.
+   - `## Rules`: when the answer of `get_code_coverage` has `rules`, its numbers as it gave them: how many rules of the project's features were read in the code, concluded, confirmed by a person, and are without evidence. Then the feature documents of this run with rules you concluded, by title, and that a person confirms such a rule in its document, under **Connections**, in the section **Rules**. Leave the section out when the answer has no `rules`.
    - `## Not covered`: the folders `get_code_coverage` names as not covered, by name, and the areas left for a later run, by name.
    - `## Kept in step with the code`: whether the automation Detect code drift is on, as the answer of `get_workflow_state` at this step says it for each repository. On: a later push that contradicts one of these documents gets a comment on it. Off: nobody checks later pushes against these documents until a person turns it on, under Automations or where the app offers it. When the answer says nothing of it, the check is switched off for the organisation: write that. Never say that you turned it on: you cannot.
 5. Save `{ step: 'done', report: <the note's title> }` with the rest of the state.

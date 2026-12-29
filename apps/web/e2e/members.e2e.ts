@@ -305,6 +305,54 @@ test('several people at once see a spec first: their page leads to it, they may 
   await theirs.close()
 })
 
+test('a page out of Share: a viewer arrives on the page that was open, and reads whom to ask below it (QAL-1)', async ({ page, browser, org, signInNew }) => {
+  const client = platformClient(page.request)
+  const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Shop', key: 'SHOP', visibility: 'private' } })
+  const doc = await client.call('specs.projectDocs.create', { params: { orgId: org.id, projectId: project.id }, body: { kind: 'product', name: 'on-one-page', title: 'The basket on one page' } })
+  // the address that Share leads to; one that is no page of this organisation offers what every invitation offers, here nothing
+  await page.goto(`${membersPath(org)}?show=00000000-0000-4000-8000-000000000000#invite`)
+  const first = page.getByLabel(en('web.settings.invite.start.title'))
+  await expect(invitePage(page)).toContainText(en('web.settings.invite.start.none'))
+  await expect(first).toHaveCount(0)
+  await page.goto(`${membersPath(org)}?show=${doc.id}#invite`)
+  await page.reload()
+  await expect(first.locator('option:checked')).toHaveText(en('web.settings.invite.start.option', { name: 'The basket on one page', place: 'Shop' }))
+  await expect(page.locator('[data-invite-role="viewer"] input')).toBeChecked()
+  await expect(first).toHaveAccessibleDescription(en('web.settings.invite.start.reads', { place: 'Shop' }))
+  await expect(page.locator('[data-invite-preview]')).toContainText(en('web.home.welcome.spec.reads'))
+  await expectNoSeriousViolations(page)
+  const mara = newEmail()
+  await addresses(page).fill(mara)
+  await send(page).click()
+  const link = await page.locator('[data-invitation-link]').inputValue()
+
+  const theirs = await browser.newContext()
+  const guest = await theirs.newPage()
+  await signInNew(guest, mara, '/welcome')
+  await guest.goto(link)
+  await guest.getByRole('button', { name: en('web.invite.accept') }).click()
+  const card = guest.locator('[data-welcome="document"]')
+  await expect(card.getByRole('heading')).toHaveText('The basket on one page')
+  await expectNoSeriousViolations(guest)
+  // what they came for stands above the way to more rights
+  const ask = guest.locator('section[aria-labelledby="ask-for-editor"]')
+  await expect(ask).toBeVisible()
+  expect((await card.boundingBox())!.y).toBeLessThan((await ask.boundingBox())!.y)
+  await card.getByRole('link', { name: en('web.home.welcome.document.read') }).click()
+  await expect(guest.getByRole('region', { name: 'The basket on one page' })).toBeVisible({ timeout: 30_000 })
+  await theirs.close()
+
+  // closing the form forgets the page
+  await expect(page).toHaveURL(`${stack.web}${membersPath(org)}?show=${doc.id}#invite`)
+  await page.reload()
+  await expect(first.locator('option:checked')).toContainText('The basket on one page')
+  await page.locator('[data-invite-back]').click()
+  await expect(page).toHaveURL(`${stack.web}${membersPath(org)}`)
+  await openInvite(page)
+  await expect(page.locator('[data-invite-role="editor"] input')).toBeChecked()
+  await expect(invitePage(page)).toContainText(en('web.settings.invite.start.none'))
+})
+
 test('links instead of emails: one for each address, and the server sends nothing', async ({ page, org }) => {
   await page.goto(`${membersPath(org)}#invite`)
   const bodies: unknown[] = []

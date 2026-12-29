@@ -1,0 +1,11 @@
+id: line-fits-8ab2097595
+title: "line-fits: known true, price 50.00, most 11, times 11, on_day 11, sum 50.00, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: line-fits
+made_from:
+  entry: rule:line-fits
+  digest: sha256:7d46469b6dcabef5800996e61f59acc24f8c3fb2c3ecec21e2f06494c7789e7e
+  test: sha256:68ed1c88a9c31cecaca61384eea26a2e26f7d3372f576c2c8c88ec80d3fe058f
+at: 2025-12-31T12:00:00Z
+input: { known: true, price: "50.00", most: 11, times: 11, on_day: 11, sum: "50.00" }
+expect: { state: failed }

@@ -14,14 +14,17 @@ export interface Share {
 const once = <T>(lists: ReadonlyArray<readonly T[] | undefined>): T[] => [...new Set(lists.flatMap((list) => list ?? []))]
 
 /** `more`: tools that no agent has, because a step of the workflow used them. `first`: the agent that does the work of all, when its input stays as it is. */
-export function toolsOf(agents: readonly Agent[], more: readonly string[], first?: Agent): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'calculate' | 'write_files'> {
+export function toolsOf(agents: readonly Agent[], more: readonly string[], first?: Agent): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills' | 'always_read' | 'calculate' | 'write_files'> {
   // the values of a prompt come from the input of its own agent, which this one does not have. So it reads the prompt with a tool
   const tools = once([...agents.map((agent) => agent.tools), more, ...agents.map(promptReadsOf)])
   const knows = once(agents.map((agent) => agent.knows))
-  const skills = once(agents.map((agent) => agent.skills))
+  // a text that one of them always reads is always there for this one too
+  const always = once(agents.map((agent) => agent.always_read))
+  const skills = once(agents.map((agent) => agent.skills)).filter((id) => !always.includes(id))
   if (tools.length > PACKAGE_LIMITS.tools) throw new Impossible('too_many_tools', `Together they use ${tools.length} tools, and one agent has at most ${PACKAGE_LIMITS.tools}.`)
+  if (always.length > PACKAGE_LIMITS.alwaysRead) throw new Impossible('too_long', `Together they always read ${always.length} texts, and one agent at most ${PACKAGE_LIMITS.alwaysRead}.`)
   if (knows.length > PACKAGE_LIMITS.tools) throw new Impossible('too_long', `Together they are told about ${knows.length} entries of the business map, and one agent about at most ${PACKAGE_LIMITS.tools}.`)
-  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...calculatesOf(agents), ...writesOf(agents, first) }
+  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }), ...(always.length > 0 && { always_read: always }), ...calculatesOf(agents), ...writesOf(agents, first) }
 }
 /** One of them calculates with code, so this one does, with the largest limits. Without a limit for the memory, that of the server holds. */
 function calculatesOf(agents: readonly Agent[]): Pick<Agent, 'calculate'> {

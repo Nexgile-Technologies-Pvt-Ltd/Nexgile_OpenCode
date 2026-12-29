@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: product-text
+version: "1.0.0"
+title: Write a text for a product
+description: The facts of a product go in, and a text for the shop comes out. One agent writes, a second one looks for everything that the facts do not say, and code checks the length and the words that you do not want. What is wrong is written again once, and a person reads each text before it is in the shop.
+owner: role:shop-lead

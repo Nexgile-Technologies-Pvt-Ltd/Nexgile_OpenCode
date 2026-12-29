@@ -1,0 +1,28 @@
+id: who-agrees
+title: Does a buyer have to agree?
+input:
+  type: object
+  properties:
+    count: { type: integer }
+    sum: { type: string, format: decimal, currency: EUR }
+    late: { type: string }
+  required: [count, sum, late]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [nothing, order, ask] }
+    why: { type: string }
+  required: [way, why]
+table:
+  fits: first
+  rows:
+    - { id: nothing, when: { count: 0 }, then: { way: nothing, why: Everything lasts long enough. } }
+    - id: too-late
+      when: { late: { expr: "${input.late} != ''" } }
+      then: { way: ask, why: "These parts run out before a delivery can be here: ${input.late}." }
+    - { id: large, when: { sum: { more: "2000.00" } }, then: { way: ask, why: It is more than 2000 euros. } }
+  otherwise: { way: order, why: It is a small order. }
+state: approved
+source: { kind: document, ref: documents/how-we-order-parts.md, place: Who agrees, quote: A buyer agrees to everything above 2000 euros. }
+owner: role:purchasing-lead
+valid: { from: 2026-01-01, until: null }

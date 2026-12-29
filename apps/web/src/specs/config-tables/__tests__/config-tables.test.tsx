@@ -99,7 +99,7 @@ describe('an import', () => {
     expect((await fileOf(new File(['x'], `${'n'.repeat(400)}.csv`))).name).toHaveLength(CONFIG_TABLE_LIMITS.fileNameChars)
     const gone = await fileOf({ name: 'x.csv', arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) } as unknown as File).catch((e: unknown) => e)
     expect(gone).toBeInstanceOf(FileGone)
-    expect(said(gone)).toBe('The file cannot be read any more. Choose it again.')
+    expect(said(gone)).toBe('The file is gone or was changed since you chose it. Choose it again.')
   })
 
   test('the name that a file gives the table: without its ending and its day', () => {

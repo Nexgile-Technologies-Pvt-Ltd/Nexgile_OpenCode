@@ -5,7 +5,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose'
-import { eventsIn, listIn, signedBytes, valueAt } from '@nexgile/agent-connectors/calls'
+import { eventsIn, listIn, saidUnder, signedBytes, valueAt } from '@nexgile/agent-connectors/calls'
 import { type AppDescription, type AppEvent, type AppSignature, type Examples, type ExchangeExample, type Place, rightsOf, stepsOf, type StartDescription, type StartExample } from '@nexgile/agent-connectors/schema'
 import { asSent, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import type { AskedForStart, AskForStart, EventFound, Json, JsonObject, SentEvent, WaitingStart } from '../../../contracts/index.ts'
@@ -158,11 +158,14 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       const sentWith = (headers: Record<string, string>, bytes: Uint8Array): Signed => ({ headers, body: bytes, address: ADDRESS, headerOf: (name) => headers[name.toLowerCase()] ?? null })
       const theirHeaders = () => Object.fromEntries(Object.entries(sample.event!.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]))
       /** As the system signs it. */
-      const signedAs = ({ header, form, before = '', time, of }: AppSignature, text: string, { secret = EVENT_SECRET, seconds = NOW.getTime() / 1000 } = {}): Signed => {
+      const signedAs = ({ header, part, form, before = '', time, of }: AppSignature, text: string, { secret = EVENT_SECRET, seconds = NOW.getTime() / 1000 } = {}): Signed => {
         const headers: Record<string, string> = theirHeaders()
         if (typeof time === 'string') headers[time.toLowerCase()] = asWritten(headers[time.toLowerCase()], seconds)
-        const sent = sentWith(headers, new TextEncoder().encode(typeof time === 'object' ? withTimeAt(text, time.at, seconds) : text))
-        headers[header.toLowerCase()] = `${before}${createHmac('sha256', secret).update(signedBytes({ of }, sent.headerOf, sent.body, ADDRESS)!).digest(form)}`
+        const name = header.toLowerCase()
+        if (typeof time === 'object' && 'part' in time) headers[name] = sayingUnder(headers[name]!, time.part, String(Math.floor(seconds)))
+        const sent = sentWith(headers, new TextEncoder().encode(typeof time === 'object' && 'at' in time ? withTimeAt(text, time.at, seconds) : text))
+        const mark = `${before}${createHmac('sha256', secret).update(signedBytes({ header, of }, sent.headerOf, sent.body, ADDRESS)!).digest(form)}`
+        headers[name] = part === undefined ? mark : sayingUnder(headers[name]!, part, mark)
         return sent
       }
       /** With the token that the system gives with it. `claims`: what is different in it. */
@@ -206,20 +209,25 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       if (signature) test.concurrent('without the right signature nobody reads it', async () => {
         const right = signedAs(signature, body)
         const name = signature.header.toLowerCase()
+        const mark = signature.part === undefined ? right.headers[name]! : saidUnder(right.headers[name]!, signature.part)[0]!
         const other = (headers: Record<string, string | null>, bytes = right.body): SentEvent => ({ body: bytes, address: ADDRESS, headerOf: (asked) => { const all: Record<string, string | null> = { ...right.headers, ...headers }; return all[asked.toLowerCase()] ?? null } })
         const wrong: SentEvent[] = [
-          signedAs(signature, body, { secret: `${EVENT_SECRET}x` }), other({ [name]: null }), other({ [name]: '' }), other({ [name]: `${right.headers[name]!.slice(0, -4)}AAAA` }), other({ [name]: right.headers[name]!.slice(0, 20) }),
+          signedAs(signature, body, { secret: `${EVENT_SECRET}x` }), other({ [name]: null }), other({ [name]: '' }), other({ [name]: right.headers[name]!.replace(mark, `${mark.slice(0, -4)}AAAA`) }), other({ [name]: right.headers[name]!.slice(0, 20) }),
           other({}, new TextEncoder().encode(`${body} `)), other({}, new Uint8Array()),
           ...(signature.before ? [other({ [name]: right.headers[name]!.slice(signature.before.length) })] : []),
           ...(typeof signature.time === 'string' ? [other({ [signature.time.toLowerCase()]: '1700000000' }), other({ [signature.time.toLowerCase()]: null })] : []),
-          ...(typeof signature.time === 'object' ? [other({}, new TextEncoder().encode(withTimeAt(body, signature.time.at, NOW.getTime() / 1000 + 1)))] : []),
+          ...(signature.part !== undefined ? [other({ [name]: mark }), other({ [name]: right.headers[name]!.replace(`${signature.part}=`, 'v0=') })] : []),
+          ...(typeof signature.time === 'object' && 'part' in signature.time ? [signature.time.part].flatMap((part) => ['1700000000', ''].map((time) => other({ [name]: sayingUnder(right.headers[name]!, part, time) }))) : []),
+          ...(typeof signature.time === 'object' && 'at' in signature.time ? [other({}, new TextEncoder().encode(withTimeAt(body, signature.time.at, NOW.getTime() / 1000 + 1)))] : []),
         ]
+        // a system that changes its secret signs with both of them for a while
+        if (signature.part !== undefined) for (const both of [`${signature.part}=${'0'.repeat(64)},${right.headers[name]}`, `${right.headers[name]},${signature.part}=${'0'.repeat(64)}`]) expect((await events().read('office', 'mine', other({ [name]: both }), [waiting])).kind).toBe('proven')
         // one that was meant for somebody else
         if (signature.of.includes('{address}')) wrong.push({ ...right, address: `${ADDRESS}-too` })
         for (const one of wrong) expect(await events().read('office', 'mine', one, [waiting])).toEqual({ kind: 'not_proven', reason: 'wrong_signature' })
         if (signature.time) for (const minutes of [-6, 6]) expect(await events().read('office', 'mine', signedAs(signature, body, { seconds: NOW.getTime() / 1000 + minutes * 60 }), [waiting])).toEqual({ kind: 'not_proven', reason: 'old_time' })
         // whoever signs a body without its time sends one that can be sent again at any time
-        if (typeof signature.time === 'object') for (const text of ['{}', '7', 'no json', JSON.stringify(withAt(told, signature.time.at, { at: 1 }))]) expect(await events().read('office', 'mine', signedAs({ ...signature, time: undefined }, text), [waiting])).toEqual({ kind: 'not_proven', reason: 'old_time' })
+        if (typeof signature.time === 'object' && 'at' in signature.time) for (const text of ['{}', '7', 'no json', JSON.stringify(withAt(told, signature.time.at, { at: 1 }))]) expect(await events().read('office', 'mine', signedAs({ ...signature, time: undefined }, text), [waiting])).toEqual({ kind: 'not_proven', reason: 'old_time' })
         expect(await events({ secret: 'short' }).read('office', 'mine', signedAs(signature, body, { secret: 'short' }), [waiting])).toEqual({ kind: 'not_proven', reason: 'short_secret' })
         expect(await events().read('office', 'another', right, [waiting])).toEqual({ kind: 'not_proven', reason: null })
       })
@@ -290,7 +298,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         }
         if (event.is) expect(await read(withOther(event.is.at, 'something.else'))).toEqual(nothing)
         // without the time in it, nobody knows when it was signed
-        const isTimed = typeof event.signature?.time === 'object'
+        const isTimed = typeof event.signature?.time === 'object' && 'at' in event.signature.time
         const undated: EventFound = { kind: 'not_proven', reason: 'old_time' }
         const unproven: EventFound | null = isTimed ? undated : secretIn !== undefined ? { kind: 'not_proven', reason: 'wrong_secret' } : null
         for (const odd of ['[]', '{}', 'null', '7']) expect(await read(odd)).toEqual(unproven ?? nothing)
@@ -361,6 +369,9 @@ function withTimeAt(text: string, place: Place, seconds: number): string {
   const time = asWritten(String(there), seconds)
   return JSON.stringify(withAt(body, place, typeof there === 'number' ? Number(time) : time))
 }
+
+/** A header such as "t=1700000000,v1=5257a8", which says something else under this name. */
+const sayingUnder = (header: string, name: string, value: string): string => header.split(',').map((one) => (one.startsWith(`${name}=`) ? `${name}=${value}` : one)).join(',')
 
 /** A time in the way in which the example has one: as seconds, as thousandths of a second, or as a day with its hour. */
 function asWritten(example: string | undefined, seconds: number): string {

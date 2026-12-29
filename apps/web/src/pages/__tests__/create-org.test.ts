@@ -78,6 +78,13 @@ describe('the answer picks the message', () => {
     expect(createOrgProblem(apiError(409, 'conflict', { reason: 'slug_taken' }))).toEqual({ field: 'slug', key: 'web.orgs.create.slugTaken' })
   })
 
+  test('with one that is free, when the platform names one that the field takes', () => {
+    expect(createOrgProblem(apiError(409, 'conflict', { reason: 'slug_taken', suggestedSlug: 'acme-2' }))).toEqual({
+      field: 'slug', key: 'web.orgs.create.slugTakenFree', values: { slug: 'acme-2' }, freeSlug: 'acme-2',
+    })
+    expect(createOrgProblem(apiError(409, 'conflict', { reason: 'slug_taken', suggestedSlug: 'Not a slug' }))).toEqual({ field: 'slug', key: 'web.orgs.create.slugTaken' })
+  })
+
   test('400 validation_failed on slug (a reserved name) and on name', () => {
     expect(createOrgProblem(apiError(400, 'validation_failed', [{ path: 'body.slug', message: 'this slug is reserved' }]))).toEqual({ field: 'slug', key: 'web.orgs.create.slugReserved' })
     expect(createOrgProblem(apiError(400, 'validation_failed', [{ path: 'body.name', message: 'must not contain control characters' }]))).toEqual({ field: 'name', key: 'web.orgs.create.nameInvalid' })

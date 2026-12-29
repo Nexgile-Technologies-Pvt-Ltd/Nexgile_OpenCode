@@ -1,0 +1,25 @@
+id: the-payment-5307620cbc
+title: "the-payment: payments [{\"id\":\"something else\",\"day\":\"somethin…, payment something else, on the first day"
+description: This is the first day on which the rule holds.
+rule: the-payment
+made_from:
+  entry: rule:the-payment
+  digest: sha256:b5fb96145948e5a2acea0d0cb6bd50f4565db89ea90dd9ae59c27760541467bc
+  test: sha256:7d82cd547c7d32ca091cf30e5523f15098318edf06f4dd19f1f133e80f0ad06c
+at: 2026-01-01T12:00:00Z
+input:
+  payments:
+    - id: something else
+      day: "something "
+      amount: "100.00"
+      shop: something else
+      how: online
+  payment: something else
+expect:
+  state: done
+  output:
+    - ${output.found} == true
+    - ${output.amount} == 100.00
+    - ${output.day} == 'something '
+    - ${output.shop} == 'something else'
+    - ${output.how} == 'online'

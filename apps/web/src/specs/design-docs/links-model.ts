@@ -8,7 +8,8 @@
  */
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { relativeLink } from '@nexgile/spec-model/relative-link'
-import { isSafeHref, kindIsSource } from '@nexgile/spec-editor'
+import { kindIsSource } from '@nexgile/spec-editor/kinds'
+import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { DesignScopeName, DocumentLink, DocumentLinkCounts, DocumentLinkKind, DocumentLinkList, DocumentRelease } from '@nexgile/platform-client'
 import type { DesignBlockErrorCode, DesignBlockKind, PartKind } from '@nexgile/spec-model/design-blocks'
 import { hostNameKey } from '../../shell/git-host-name'

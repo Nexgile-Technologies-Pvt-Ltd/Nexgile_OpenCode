@@ -1,0 +1,13 @@
+id: who-agrees-6927f09f21
+title: "who-agrees: sum 250.00, words \"\""
+description: The row "nothing" decides.
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:5f035d0a465a21b89061589fb554762a1c38169b9253e57b992181bfa99a3c96
+  test: sha256:3e864f9ccca1bf304e2878ec8673e7bab9b63a43a58d3fd4d44d1ce265ac1a23
+at: 2026-01-15T12:00:00Z
+input: { sum: "250.00", words: "" }
+expect:
+  state: done
+  output: ["${output.way} == 'nothing'"]

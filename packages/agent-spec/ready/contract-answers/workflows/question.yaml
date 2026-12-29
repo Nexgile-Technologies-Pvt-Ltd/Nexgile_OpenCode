@@ -1,0 +1,74 @@
+id: question
+title: Answer a question about a contract
+time_zone: Europe/Berlin
+case:
+  key: ${input.messageId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-website, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    messageId: { type: string, minLength: 1, maxLength: 80, title: Number of the message }
+    question: { type: string, minLength: 1, maxLength: 5000, title: What the customer asks }
+    contract: { type: string, minLength: 1, maxLength: 60000, title: The text of the contract of this customer }
+  required: [messageId, question, contract]
+steps:
+  - id: look
+    title: Look for it in the contract
+    kind: agent
+    agent: contract-reader
+    with: { question: "${input.question}", contract: "${input.contract}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: check
+    title: Does the sentence stand there?
+    kind: rule
+    rule: may-we-answer
+    with:
+      about: ${steps.look.output.about}
+      known: ${steps.look.output.known}
+      quote: ${steps.look.output.quote}
+      contract: ${input.contract}
+  - id: clear
+    title: Can we answer it?
+    kind: choose
+    branches:
+      - id: from-contract
+        title: The contract says it
+        when: ${steps.check.output.may}
+        steps:
+          - id: answered
+            title: Answered from the contract
+            kind: end
+            result: answered
+            message: "${steps.look.output.answer} Your contract says: ${steps.look.output.quote}"
+    otherwise: { steps: [] }
+  - { id: whom, title: What does the colleague do?, kind: rule, rule: for-whom, with: { about: "${steps.look.output.about}" } }
+  - id: ask-service
+    title: A person answers
+    kind: ask
+    to: role:service-team
+    question: "${steps.check.output.why} ${steps.whom.output.hint} The customer asks: ${input.question}"
+    form:
+      - { id: answer, label: What do we answer?, kind: text, required: true, max_length: 3000 }
+    deadline: 8h
+    stand_in: role:service-lead
+    give_up: 3d
+    on_failure:
+      steps:
+        - id: ask-service-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has answered the message ${input.messageId} yet.
+      then: stop
+  - { id: answered-by-person, title: Answered by a person, kind: end, result: answered-by-person, message: "${steps.ask-service.output.answer}" }
+output:
+  about: ${steps.look.output.about}
+  quote: ${steps.look.output.quote}
+  answer: ${steps.look.output.answer}
+  why: ${steps.check.output.why}
+deadline: 5d
+budget:
+  money: { amount: "0.20", currency: EUR }

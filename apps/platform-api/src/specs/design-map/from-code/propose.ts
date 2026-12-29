@@ -99,7 +99,7 @@ export function boxesOfParts(parts: readonly FoundPart[], map: SystemMap): Map<s
   pair((p, b) => b.level === 'part' && !isOutsideWhatRuns(b.kind) && around(b) === p)
   pair((p, b) => isOutsideWhatRuns(p.kind) === isOutsideWhatRuns(b.kind) && (p.kind === 'piece') === (b.level === 'piece') && namesOf(b).some((n) => looseKey(n) === looseKey(p.name)))
   // "Orders database (PostgreSQL)", the only one of its kind
-  pair((p, b) => isOutsideWhatRuns(p.kind) && b.kind === p.kind && nameKey(`${b.name} ${b.line ?? ''}`).includes(nameKey(p.kind === 'store' ? (p.line ?? p.name) : p.name)))
+  pair((p, b) => isOutsideWhatRuns(p.kind) && b.kind === p.kind && nameKey(`${b.name} ${b.line ?? ''}`).includes(nameKey(p.product ?? p.name)))
   return out
 }
 
@@ -109,6 +109,8 @@ export interface Proposal {
   box: MapBox | null
   /** The kind to write; null where one is written, or where the map says the same. */
   kind: DesignMapKind | null
+  /** What it is for, in the words of the code; null where the map says something of it, or its document has the word. */
+  line: string | null
   code: Array<{ repository: string; path: string }>
   uses: Array<{ key: string; name: string }>
 }
@@ -132,13 +134,15 @@ export function proposalsOf(parts: readonly FoundPart[], map: SystemMap): { prop
       return [{ key, name: to ? name : (componentNameOf(name) ?? name) }]
     })
     if (box === null || !box.isWritten) {
-      proposals.push({ part, box, kind: part.kind, code: part.code, uses })
+      proposals.push({ part, box, kind: part.kind, line: box?.line ?? part.line, code: part.code, uses })
       continue
     }
     const code = box.code.length === 0 ? part.code : []
     const kind = box.level === 'part' && !box.isKindSaid && box.kind !== part.kind && part.kind !== 'piece' ? part.kind : null
-    if (uses.length === 0 && code.length === 0 && kind === null) known++
-    else proposals.push({ part, box, kind, code, uses })
+    // a page of its own says what it is for in its first sentence, which people write
+    const line = box.line === null && box.own === null && box.blockKind === 'component' ? part.line : null
+    if (uses.length === 0 && code.length === 0 && kind === null && line === null) known++
+    else proposals.push({ part, box, kind, line, code, uses })
   }
   return { proposals, known }
 }
@@ -160,7 +164,7 @@ export function placeOfProposal(p: Proposal, document: Pick<MapDocument, 'reposi
     const there = blocksCalled(doc, new Set([nameKey(name), nameKey(title)]))
     if (box?.component) {
       if (there.length !== 1 || there[0]!.waits) return null
-      const source = addToComponentSource(there[0]!.source, { part: p.kind, code, dependsOn: usesOf(p) })
+      const source = addToComponentSource(there[0]!.source, { part: p.kind, responsibility: p.line, code, dependsOn: usesOf(p) })
       return source === null ? null : { from: there[0]!.from, to: there[0]!.to, markdown: fenced(source) }
     }
     if (there.length > 0) return null
@@ -171,7 +175,7 @@ export function placeOfProposal(p: Proposal, document: Pick<MapDocument, 'reposi
         title,
         part: p.kind,
         // the document itself says what it is for
-        responsibility: document.isOwn ? null : (box?.line ?? part.line),
+        responsibility: document.isOwn ? null : p.line,
         code,
         dependsOn: usesOf(p),
       }),
@@ -231,8 +235,8 @@ async function answersOf(tx: OrgTx, projectId: string): Promise<{ waiting: Set<s
 function withoutRejected(p: Proposal, text: string): Proposal | null {
   if (p.box === null || !p.box.isWritten) return null
   const has = (word: string) => text.includes(word)
-  const left = { ...p, kind: p.kind !== null && has(p.kind) ? null : p.kind, code: p.code.filter((c) => !has(c.path)), uses: p.uses.filter((u) => !has(u.name)) }
-  return left.kind === null && left.code.length === 0 && left.uses.length === 0 ? null : left
+  const left = { ...p, kind: p.kind !== null && has(p.kind) ? null : p.kind, line: p.line !== null && has(p.line) ? null : p.line, code: p.code.filter((c) => !has(c.path)), uses: p.uses.filter((u) => !has(u.name)) }
+  return left.kind === null && left.line === null && left.code.length === 0 && left.uses.length === 0 ? null : left
 }
 
 const noteOf = (p: Proposal): string => {

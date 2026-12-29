@@ -155,7 +155,8 @@ export const DesignMapBox = z.strictObject({
   documents: z.array(DesignMapDocument).max(DESIGN_MAP_LIMITS.documents),
   /** Its name in the project's registry of components, for its page; null without one. */
   component: z.string().max(64).nullable(),
-  code: z.array(z.strictObject({ repository: z.string().max(512).nullable(), path: z.string().max(1024) })).max(DESIGN_MAP_LIMITS.code),
+  /** `url`: where it is opened on its Git host, on the default branch; null when it is known not to be there, or its host cannot be opened. Absent from an older server. */
+  code: z.array(z.strictObject({ repository: z.string().max(512).nullable(), path: z.string().max(1024), url: z.string().max(4096).nullable().optional() })).max(DESIGN_MAP_LIMITS.code),
   /** Which of its words the forms of the map can write (`specs.designMap.change`); who may is another question. */
   changes: z.array(z.enum(['name', 'line'])).max(2),
   place: DesignMapPlace,

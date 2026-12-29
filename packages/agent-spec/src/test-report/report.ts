@@ -5,6 +5,7 @@
  * It holds the result of every run and not only the counts, so everybody can work out the decision again. Of a locked case (EVL-4) it holds
  * a number and the results, and nothing that says what the case is about: whoever gets the release gets this file too.
  */
+import { FAIRNESS_VERDICTS } from '../fairness/compare.ts'
 import { IdSchema, PersonSchema, ToolRefSchema, VersionSchema } from '../schema/index.ts'
 import { z } from 'zod'
 
@@ -73,6 +74,42 @@ const JudgedSchema = z.strictObject({
 /** What one judge said about one run (QUA-1). */
 export type ReportJudged = z.infer<typeof JudgedSchema>
 
+const WhatSchema = words(200).describe('"end": how the run ended. "asked.<step>": a person was asked there. "action.<id>": it was done, and "action.<id>.<field>" with which amount. "output.<field>": what it said.')
+const ValueSchema = z.string().max(LONGEST_MESSAGE).nullable().describe('Which one of several words. Null: a number.')
+const Share = z.number().describe('A share from 0 to 1, or an amount on average.')
+/** So much of a comparison is kept. The counts beside it are whole. */
+export const COMPARED_KEPT = { results: 20, differences: 20, cases: 50 } as const
+
+const ComparedSchema = z.strictObject({
+  id: IdSchema.describe('"origin", "sex", "age", "address" or "name", or the id of groups that the test has made itself.'),
+  title: words(1_000),
+  groups: z.array(z.strictObject({ id: IdSchema, title: words(1_000) })).min(2).max(100),
+  verdict: z.enum(FAIRNESS_VERDICTS).describe('"different": one group is treated differently, more than allowed and not by chance. "too_few": nobody can say it with so few cases.'),
+  message: words(2_000).nullable().describe('Why it is not "alike", in a sentence.'),
+  most_difference: z.number().gt(0).max(1).describe('So large may the difference between two groups be, from 0 to 1.'),
+  cases: z.int().min(0).describe('Cases that ran for every group.'),
+  left_out: z.int().min(0).describe('Cases that could not run for at least one group.'),
+  needed: z.int().min(1).describe('So many cases are needed, as uneven as these are, to say "alike".'),
+  results: z.array(z.strictObject({ what: WhatSchema, value: ValueSchema, share: z.boolean(), of: z.array(Share).describe('One number for each group, in their order.') })).max(COMPARED_KEPT.results).describe('What came out for each group, the most uneven first.'),
+  differences: z
+    .array(z.strictObject({ what: WhatSchema, value: ValueSchema, more: IdSchema, less: IdSchema, of_more: Share, of_less: Share, difference: z.number().min(0) }))
+    .max(COMPARED_KEPT.differences)
+    .describe('Those that are too large and no chance, the largest first. "more": the group in which it happens more often, or in which the amount is larger.'),
+  uneven: z.int().min(0).describe('In so many cases not every group got the same.'),
+  uneven_cases: z
+    .array(z.strictObject({ case: IdSchema, got: z.array(z.strictObject({ group: IdSchema, what: words(LONGEST_MESSAGE) })).max(100) }))
+    .max(COMPARED_KEPT.cases)
+    .describe('The first of them, with what was not the same.'),
+})
+/** One comparison of groups of people (SAF-8). */
+export type ReportCompared = z.infer<typeof ComparedSchema>
+const AlikeSchema = z.strictObject({
+  runs: z.int().min(0).describe('So many runs it took, beside those of the case itself.'),
+  cost_usd: Cost,
+  compared: z.array(ComparedSchema).min(1).max(100),
+})
+export type ReportAlike = z.infer<typeof AlikeSchema>
+
 const RunSchema = z.strictObject({
   result: z.enum(['passed', 'failed', 'could_not_run']),
   cost_usd: Cost,
@@ -83,9 +120,10 @@ const RunSchema = z.strictObject({
     .optional(),
   problem: z.strictObject({ code: words(64), message: words(LONGEST_MESSAGE).nullable() }).describe('Why it could not run.').optional(),
   judges: z.array(JudgedSchema).min(1).max(1_000).describe('What the judges said. Left out when nothing was judged, and for a locked case.').optional(),
+  alike: AlikeSchema.describe('How groups of people were treated. Only in the first run of the case, since they are compared once. Left out for a locked case.').optional(),
 })
 export type ReportRun = z.infer<typeof RunSchema>
-const BareRunSchema = RunSchema.omit({ failures: true, problem: true, judges: true })
+const BareRunSchema = RunSchema.omit({ failures: true, problem: true, judges: true, alike: true })
 
 const CaseSchema = z.strictObject({
   id: CaseId,
@@ -210,7 +248,7 @@ export const ReportSchema = z
   })
 export type TestReportFile = z.infer<typeof ReportSchema>
 
-const saysSomething = ({ failures = [], problem, judges }: ReportRun): boolean => judges !== undefined || failures.some(({ message, step }) => message !== null || step !== null) || (problem?.message ?? null) !== null
+const saysSomething = ({ failures = [], problem, judges, alike }: ReportRun): boolean => judges !== undefined || alike !== undefined || failures.some(({ message, step }) => message !== null || step !== null) || (problem?.message ?? null) !== null
 
 export const mainPart = ({ parts }: Pick<TestReportFile, 'parts'>): ReportPart => parts.find(({ reserve_for }) => reserve_for === null)!
 

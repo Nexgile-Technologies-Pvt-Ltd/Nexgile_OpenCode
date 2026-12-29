@@ -1,0 +1,15 @@
+id: who-agrees-c0f3d0c8f3
+title: "who-agrees: count 10, sum 1000.00, late something else, on the first day"
+description: The row "too-late" decides. This is the first day on which the rule holds.
+rule: who-agrees
+made_from:
+  entry: rule:who-agrees
+  digest: sha256:38da65ceb9644850c3fb91a5b5e73556714ffc6845010d97767e9f60cd1a9b23
+  test: sha256:9cdc2cae6e6b1e7ec0264a6b1353d7a9654224f73966cce32298da1b2d6fbc7a
+at: 2026-01-01T12:00:00Z
+input: { count: 10, sum: "1000.00", late: something else }
+expect:
+  state: done
+  output:
+    - ${output.way} == 'ask'
+    - "${output.why} == 'These parts run out before a delivery can be here: something else.'"

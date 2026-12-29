@@ -122,13 +122,14 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
   const { needs, needsForTests, package: named, open, report, may, before, version } = page
   const missing = needs.filter(({ ok, code }) => !ok && code !== 'key')
   const missingForTests = needsForTests.filter(({ ok, code }) => !ok && code !== 'key')
-  const waits = (forTests: boolean) => open.some((one) => one.forTests === forTests && !one.isOutdated)
+  const waits = (forTests: boolean) => open.some((one) => one.forTests === forTests && one.againOf === undefined && !one.isOutdated)
   const allow = useCallback(async (rule: Parameters<NonNullable<Parameters<typeof Report>[0]['onAllow']>>[0], words: string, until: string, idempotencyKey: string) => {
     await client.call('studio.releases.allow', { params: { ...params, reportId: report!.id }, body: { rule, words, until } }, { idempotencyKey })
     onSay(t('studio.releases.done.allowed'))
     onChanged()
   }, [client, params, report, onSay, onChanged, t])
-  const shared = { orgSlug, projectId: params.projectId, isPersonal, isOfSome, keyHref: hrefOf({ page: 'key' }), named }
+  const releaseHref = (release: string) => hrefOf({ release })
+  const shared = { orgSlug, projectId: params.projectId, isPersonal, isOfSome, keyHref: hrefOf({ page: 'key' }), named, releaseHref }
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">

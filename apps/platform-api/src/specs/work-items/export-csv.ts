@@ -25,7 +25,7 @@ import {
   type WorkItemTableColumn,
   type WorkItemType,
 } from '@nexgile/platform-client'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { ApiError } from '../../http/errors.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
@@ -157,14 +157,9 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
   }
 }
 
-const BOM = '\uFEFF'
-const EOL = '\r\n'
-
-/** The whole file: the byte order mark, the header row and one row per item, each line ending in CRLF. */
-export function workItemsCsv(columns: readonly WorkItemTableColumn[], items: readonly WorkItemListItem[], names: ExportNames, words: Words = englishWords): string {
-  const lines = [columns.map((c) => csvCell(words(EXPORT_HEADER_KEYS[c]))).join(',')]
-  for (const item of items) lines.push(columns.map((c) => csvCell(exportValue(c, item, names, words))).join(','))
-  return `${BOM}${lines.join(EOL)}${EOL}`
+/** The whole file: the header row and one row per item. */
+export function workItemsCsv(columns: readonly WorkItemTableColumn[], items: readonly WorkItemListItem[], names: ExportNames, words: Words = englishWords, separator?: CsvSeparator): string {
+  return csvFile([columns.map((c) => words(EXPORT_HEADER_KEYS[c])), ...items.map((item) => columns.map((c) => exportValue(c, item, names, words)))], separator)
 }
 
 /** The file's name: the project's key and today's date (`NEX-work-items-2027-03-14.csv`). */
@@ -179,7 +174,7 @@ export interface WorkItemsExport {
 /** What the export writes, read in the request's transaction; `maxRows` is `WORK_ITEM_EXPORT_LIMITS.rows` but in tests. */
 export async function exportWorkItems(tx: OrgTx, scope: QueryScope, query: WorkItemExportQuery, opts: { maxRows?: number; onLimit?: () => void } = {}): Promise<WorkItemsExport> {
   const maxRows = opts.maxRows ?? WORK_ITEM_EXPORT_LIMITS.rows
-  const { columns: asked, tz: _tz, ...filters } = query
+  const { columns: asked, tz: _tz, separator, ...filters } = query
   const total = await countItems(tx, scope, filters)
   if (total > maxRows) {
     opts.onLimit?.()
@@ -194,7 +189,7 @@ export async function exportWorkItems(tx: OrgTx, scope: QueryScope, query: WorkI
     phases: columns.includes('phase') ? await phaseNames(tx, scope.projectId) : new Map(),
     specs: columns.includes('spec') ? await specNames(tx, [...new Set(items.map((i) => i.specId).filter((id): id is string => !!id))]) : new Map(),
   }
-  return { csv: workItemsCsv(columns, items, names), rows: items.length, columns }
+  return { csv: workItemsCsv(columns, items, names, englishWords, separator), rows: items.length, columns }
 }
 
 async function phaseNames(tx: OrgTx, projectId: string | null): Promise<Map<string, string>> {

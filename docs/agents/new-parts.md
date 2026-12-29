@@ -21,7 +21,7 @@ On a developer's machine: `bun run agents:dev --features=chat,files` switches bo
 | --- | --- |
 | A route of the Runtime | `feature: 'chat'` in its line of the table (`apps/agent-runtime/src/http/routes.ts`). While it is off, people of the area get 404 as at an address that was never there, and everybody else the same answer as always. The description of the API names the switch |
 | Anything else in the Runtime | `hasFeature(settings, area, 'chat')` of `apps/agent-runtime/src/features.ts`. Work in the background asks it for each area, and does nothing for one that has it off |
-| A page of the Console | `feature: 'chat'` in its line of `PAGES` (`apps/agent-console/src/pages/index.ts`). While it is off, the page is neither in the navigation nor behind its address. A part of a page looks at `area.features` |
+| A page of the Console | `feature: 'chat'` in its line of `PAGES` (`apps/agent-console/src/pages/index.ts`). Its `group` says under which heading of the menu it stands, and it stands beside the other pages of that group. While it is off, the page is neither in the navigation nor behind its address. A part of a page looks at `area.features` |
 | A package that needs the part | The Runtime says at the installation which switch is missing, by its name, and does not activate the release |
 | A new name | `AREA_FEATURES` in `apps/agent-runtime/src/features.ts`, its line in the table of [runtime.md](runtime.md#new-parts-of-an-area), and its words in `apps/agent-console/src/pages/Overview.tsx` |
 
@@ -64,7 +64,7 @@ A flag says what Studio offers, and never what a package may hold: a package wit
 
 ## Recipes
 
-Each recipe is a list to tick. It names every file that has to know the new thing. The compiler finds four of the places of a step by itself, and most others say nothing when they are forgotten: a step that no check knows is a step that nobody checks.
+Each recipe is a list to tick. It names every file that has to know the new thing. The compiler finds eight of the places of a step by itself, and most others say nothing when they are forgotten: a step that no check knows is a step that nobody checks.
 
 Ask at any time what is left:
 
@@ -103,20 +103,31 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 - [ ] [`packages/agent-spec/src/make-tests/coverage.ts`](../../packages/agent-spec/src/make-tests/coverage.ts): Whether a test has come to the step, and which tests can be proposed for it.
 - [ ] [`packages/agent-spec/src/one-agent/alone-in-case.ts`](../../packages/agent-spec/src/one-agent/alone-in-case.ts): What one agent alone would do in place of the step, or why it cannot: the comparison with one agent.
 - [ ] [`packages/agent-spec/src/one-agent/at-work.ts`](../../packages/agent-spec/src/one-agent/at-work.ts): Whether agents work in the step: a case shows who is at work.
+- [ ] [`packages/agent-spec/src/step-shapes/index.ts`](../../packages/agent-spec/src/step-shapes/index.ts): The form of its `with`, and the shape of what it gives: for a run or a try that begins again at the step, and for the names of its values in Studio. The compiler asks for both.
+- [ ] [`packages/agent-spec/src/studio-link/pins.ts`](../../packages/agent-spec/src/studio-link/pins.ts): Whether a try can keep what it gives and go on without doing it: not when it changes something. The compiler asks for it.
+- [ ] [`packages/agent-spec/src/changes/references.ts`](../../packages/agent-spec/src/changes/references.ts): The entries that it names, each with its place: who uses an entry, what a new name of it changes, and what a change of it reaches.
+- [ ] [`packages/agent-spec/src/scores/roles.ts`](../../packages/agent-spec/src/scores/roles.ts): The models that it asks by itself, by their names in `models.yaml`: an area that has none for them does not take the release.
 - [ ] [`packages/agent-runtime/src/interpreter/kinds.ts`](../../packages/agent-runtime/src/interpreter/kinds.ts): What the Runtime does for the step. What it does outside goes through the gateway.
 - [ ] [`packages/agent-runtime/src/interpreter/checked.ts`](../../packages/agent-runtime/src/interpreter/checked.ts): What is looked at before a run begins: entries that are not there, whether it can change something, and whether the run can stop in it.
 - [ ] [`packages/agent-runtime/src/interpreter/work.ts`](../../packages/agent-runtime/src/interpreter/work.ts): Whether the step does its steps more than once, and whether the run ends in it.
+- [ ] [`packages/agent-runtime/src/interpreter/repeat.ts`](../../packages/agent-runtime/src/interpreter/repeat.ts): What the step says by itself, without the steps inside of it: whether a run can go on from an earlier one behind it.
+- [ ] [`packages/agent-runtime/src/budgets/most.ts`](../../packages/agent-runtime/src/budgets/most.ts): The most that it can cost, which is set aside when a run begins: its own budget, that of its agent, or that of the steps inside of it. The compiler asks for it.
+- [ ] [`packages/agent-runtime/src/releases/check.ts`](../../packages/agent-runtime/src/releases/check.ts): In `NEEDS_FEATURE`, for a kind behind a switch: which part of the Runtime an area must have on before the release can work there.
 - [ ] [`packages/agent-runtime/src/interpreter/workflow-run.ts`](../../packages/agent-runtime/src/interpreter/workflow-run.ts): In `tookOf`, for a run that goes on from an earlier one: whether the step is done once more in any case.
 - [ ] [`packages/agent-runtime/src/store/events.ts`](../../packages/agent-runtime/src/store/events.ts): Whether something that nobody can do twice has happened when the step is over, so that a run that goes on begins behind it.
 - [ ] [`packages/agent-runtime/src/telemetry/decision-page.ts`](../../packages/agent-runtime/src/telemetry/decision-page.ts): Where a value came from, in a few words in English and in German: the page that explains a decision.
 - [ ] [`packages/agent-runtime/src/telemetry/decision.ts`](../../packages/agent-runtime/src/telemetry/decision.ts): What the step adds to the reasons of a decision.
 - [ ] [`packages/agent-runtime/src/tries/steps.ts`](../../packages/agent-runtime/src/tries/steps.ts): What a person who tries a draft can do while the step waits.
+- [ ] [`packages/agent-runtime/src/case-tests/build.ts`](../../packages/agent-runtime/src/case-tests/build.ts): What a test that is made of a real case has to say in place of the step, because a test cannot do it again.
 - [ ] [`packages/agent-runtime/src/interpreter/__tests__/kinds.test.ts`](../../packages/agent-runtime/src/interpreter/__tests__/kinds.test.ts): The step on its own: it is done, fails, is left out, is stopped at each moment and is canceled.
 - [ ] [`packages/agent-runtime/src/interpreter/__tests__/random-workflows.ts`](../../packages/agent-runtime/src/interpreter/__tests__/random-workflows.ts): The step in workflows that are made at random: they are killed at every moment, and have to come to the same end.
 - [ ] [`apps/agent-runtime/src/__tests__/made-up-values.ts`](../../apps/agent-runtime/src/__tests__/made-up-values.ts): The step in workflows made at random that hand texts from step to step: nobody reads through it what only somebody else may read.
 - [ ] [`apps/agent-runtime/src/runs/package-names.ts`](../../apps/agent-runtime/src/runs/package-names.ts): The names of the steps that it holds, and of the classes between which it decides.
+- [ ] [`apps/agent-runtime/src/agents/personal-data.ts`](../../apps/agent-runtime/src/agents/personal-data.ts): What goes through it to an agent: which fields of a read come out of it again. Without it, the page of the agent keeps silent about personal data that the agent reads.
+- [ ] [`apps/agent-runtime/src/runs/picture.ts`](../../apps/agent-runtime/src/runs/picture.ts): The field in which it names what it uses. The compiler asks for it.
 - [ ] [`apps/agent-console/src/runs/story.ts`](../../apps/agent-console/src/runs/story.ts): How the story of a case tells the step: in a line of its own, by another event, or as a group.
 - [ ] [`apps/agent-console/src/runs/run-index.ts`](../../apps/agent-console/src/runs/run-index.ts): Whether the step is done more than once: its rounds are counted.
+- [ ] [`apps/agent-console/src/runs/picture/run-times.ts`](../../apps/agent-console/src/runs/picture/run-times.ts): Whether its time is time of waiting: the picture of the times shows where the work is slow, and not where a person thinks.
 - [ ] [`packages/adk/src/kit/workflow.ts`](../../packages/adk/src/kit/workflow.ts): A method that writes the step, with types for what it gives, a sentence and an example.
 - [ ] [`packages/adk/src/kit/__tests__/doc-examples.ts`](../../packages/adk/src/kit/__tests__/doc-examples.ts): The example of the method once more, as code that compiles.
 - [ ] [`packages/adk/src/kit/__tests__/packages`](../../packages/adk/src/kit/__tests__/packages): The step with every field of it in the package that has it in the fixtures: `everything`, or one of its own.
@@ -137,7 +148,7 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 
 Each field of the new step is [a new field](#a-new-field) too: `bun scripts/agent-new-parts.ts field <name>` says what is left for it.
 
-Then run `cd packages/agent-spec && bun run docs`, and the tests of `packages/agent-spec`, `packages/agent-runtime`, `packages/adk`, `apps/agent-runtime`, `apps/agent-console` and `apps/web/src/studio`, with those of the Python kit. Some tests count the kinds, and fail until the number in them is right: `src/hints/__tests__/hints.test.ts` of `packages/agent-spec`, `src/interpreter/__tests__/random-workflows.test.ts` of `packages/agent-runtime`, `src/kit/__tests__/examples.test.ts` and `editor.test.ts` of `packages/adk`, `canvas/__tests__/picture.test.ts` of `apps/web/src/studio`. Its `__tests__/data-words.test.ts` names one step of the package `everything` by its place, so put yours behind that one or write the new place. Two keep pictures of all forms, which `bun test -u <file>` writes again: `src/forms/__tests__/forms.test.ts` of `packages/agent-spec`, and `edit/__tests__/new-things.test.ts` in `apps/web/src/studio`.
+Then run `cd packages/agent-spec && bun run docs`, and the tests of `packages/agent-spec`, `packages/agent-runtime`, `packages/agent-picture`, `packages/adk`, `apps/agent-runtime`, `apps/agent-console` and `apps/web/src/studio`, with those of the Python kit. Some tests count the kinds, and fail until the number in them is right: `src/hints/__tests__/hints.test.ts` of `packages/agent-spec`, `src/interpreter/__tests__/random-workflows.test.ts` of `packages/agent-runtime`, `src/kit/__tests__/examples.test.ts` and `editor.test.ts` of `packages/adk`, `src/__tests__/picture.test.ts` of `packages/agent-picture`. `__tests__/data-words.test.ts` of `apps/web/src/studio` names one step of the package `everything` by its place, so put yours behind that one or write the new place. `src/studio/assistant/__tests__/format-help.test.ts` of `apps/platform-api` names the order of a few kinds, as the assistant of Studio reads them: it takes the fields of a new kind out of the page of the format by itself. Three keep pictures of all forms and words, which `bun test -u <file>` writes again: `src/forms/__tests__/forms.test.ts` of `packages/agent-spec`, and `edit/__tests__/new-things.test.ts` and `form/__tests__/labels.test.ts` in `apps/web/src/studio`.
 
 ### A new kind of connection
 

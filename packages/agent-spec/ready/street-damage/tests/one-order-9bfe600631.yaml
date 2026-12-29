@@ -1,0 +1,15 @@
+id: one-order-9bfe600631
+title: "one-order: what something else, place something else, month something else, message something else"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"one-order\", at \"what\". This is not one of the possible values: \"road\", \"lamp\", \"traffic-light\", \"tree\", \"cover\", \"rubbish\", \"furniture\", \"other\". what: not one of the choices."
+rule: one-order
+made_from:
+  entry: rule:one-order
+  digest: sha256:ef4ae04195bad16a92a087af3c756c88c0defed143fde56ea4cd06421e354c1d
+  test: sha256:b64175982e1c5203009ef6c7b83b10c6ae996db4eb10125956b204e8201bf5f3
+at: 2026-01-15T12:00:00Z
+input:
+  what: something else
+  place: something else
+  month: something else
+  message: something else
+expect: { state: failed }

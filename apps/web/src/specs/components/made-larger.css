@@ -18,6 +18,6 @@
     & .frame-scroll { overflow: visible; }
     /* On a phone the tree or the panel stands in the place of the text, whose length is not theirs */
     & .document-frame > .frame-text[inert] { height: 0; overflow: hidden; }
-    & .document-frame > :is(.frame-tree, .frame-panel) { min-height: 28rem; }
+    & .document-frame:has(> .frame-text[inert]) { min-height: 28rem; }
   }
 }

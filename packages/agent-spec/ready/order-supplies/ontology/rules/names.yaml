@@ -1,0 +1,30 @@
+id: names
+title: The names on the list
+input:
+  type: object
+  properties:
+    stock:
+      type: array
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          item: { type: string }
+          left: { type: integer }
+          per_week: { type: integer }
+          pack: { type: integer }
+          price: { type: string, format: decimal, currency: EUR }
+          days: { type: integer }
+        required: [item, left, per_week, pack, price, days]
+  required: [stock]
+output:
+  type: object
+  properties:
+    items: { type: array, maxItems: 200, items: { type: string, maxLength: 100 } }
+  required: [items]
+expressions:
+  items: pick(${input.stock}, 'item')
+state: approved
+source: { kind: document, ref: documents/how-we-order.md, place: What the team knows }
+owner: role:supplies-lead
+valid: { from: 2026-01-01, until: null }

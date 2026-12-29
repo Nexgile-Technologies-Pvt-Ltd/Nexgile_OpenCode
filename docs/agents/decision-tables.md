@@ -63,12 +63,41 @@ can stand in it: a text, one of a few values, an amount, a whole number, a day, 
   `ann, "Lee, Jo"`.
 - **Quotation marks count at the beginning of a value.** In `12" pipe, 19" rack` they stand for inches, and there are two values.
 
-## Two ways to read a table
+## When several rows fit
 
-- **Exactly one row has to fit** (`fits: one`): when two rows fit a case, a run stops and names both.
-- **The first row that fits** (`fits: first`): the rows are read from the top.
+A case can fit several rows, and that is not always a mistake: a delay can count because it is long, because many orders wait, and because the
+customer is a key account. **When several rows fit** above the table says what comes out then. These are all hit policies of the DMN standard,
+with its words in brackets:
 
-The last line, **In all other cases**, is the `otherwise` of the rule.
+| In the list | `fits` in the file | What comes out |
+| --- | --- | --- |
+| One row fits, and two are an error (UNIQUE) | `one` | What the row says. When two rows fit a case, a run stops and names both |
+| Several fit, and all give the same (ANY) | `any` | What they say. When they say different things, a run stops and names them |
+| The upper row wins (FIRST) | `first` | What the first row that fits says |
+| The most important answer wins (PRIORITY) | `priority` | What the row with the most important result says |
+| A list of what they give (COLLECT) | `list` | One entry for each row that fits. Nobody should count on the order |
+| Add up what they give (COLLECT, sum) | `sum` | One number |
+| Count the rows that fit (COLLECT, count) | `count` | One whole number. The rows give nothing |
+| The smallest value, the largest value (COLLECT, min and max) | `smallest`, `largest` | One number or one day |
+| A list, in the order of the rows (RULE ORDER) | `list_by_row` | One entry for each row that fits, the upper row first |
+| A list, the most important answer first (OUTPUT ORDER) | `list_by_priority` | One entry for each row that fits, the most important first |
+
+- **The most important first.** With PRIORITY and OUTPUT ORDER, a card above the table lists the values of a result, and buttons move them up
+  and down. With several results, the one further left counts first. A value that a row gives and the list does not have is a mistake. Two
+  rows with the same place in this order may both fit when they give the same.
+- **A list has a name of its own**, because the rule gives the list and a row gives one entry of it. The line above the table says the name,
+  and changes it together with the steps and tests that use it. Of a table with one result the entries are plain values, and of one with
+  several results they have the names of the columns.
+- **Another way can change what the rule gives**: a list where there was one value. The page names the steps and tests that read the result.
+- **When no row fits**, a list is empty, and a sum and a count are 0. The smallest and the largest value are missing. With the other ways, a
+  run stops. The last line, **In all other cases**, is the `otherwise` of the rule and says something else, such as one entry of a list.
+- **Amounts are added up in one currency.** When the rows that fit give amounts in two currencies, a run stops and names both. Nobody
+  calculates one into the other.
+
+What a run records says each row that had a part in the result, and what it gave ([The record](record.md)).
+
+This stands behind the switch `studio.gaps.flw`. Without it, the page offers "Exactly one row has to fit" and "The first row that fits", as
+before. A table with another way keeps it, also there.
 
 ## What the check finds
 
@@ -77,9 +106,10 @@ The check runs beside the page after each change, for the table as it stands the
 | The check found | What it means |
 | --- | --- |
 | Cells that are not right yet | A cell that nobody can read, or a value that the field does not have. Only these keep the table from being saved |
-| Cases that no row fits | With one case as an example. **Add a row for it** makes the row that is missing, and the person writes its result |
-| Rows that overlap | Two rows fit the same case. Said only for "exactly one row", with an example |
-| Rows that never decide | Nothing fits the row, or the rows above decide all its cases |
+| Cases that no row fits | With one case as an example. **Add a row for it** makes the row that is missing, and the person writes its result. Of a list, a sum and a count this is a hint and no warning: the page says what comes out then |
+| Rows that overlap | Two rows fit the same case, with an example. Said for "one row fits". Said for "all give the same" when the two give different things, and for "the most important answer wins" when the two are equally important and give different things |
+| Rows that never decide | Nothing fits the row, or the rows above decide all its cases, or more important rows do. With the ways that take every row, only a row that nothing fits is named |
+| An order that is not whole | A row gives a value that nobody said how important it is |
 | Written in two ways | `DE` and `Germany`, or `Österreich` and `Oesterreich`, in one column. A run compares texts letter by letter |
 
 The answers are exact, also at the edges: `[1000, 5000)` and `[5000, …)` leave out nothing and share nothing. An amount has up to six digits
@@ -124,7 +154,8 @@ the new name with the same save, and the page names them before. Runs of the pas
 ## Trying a table
 
 **Try it** says what the table on the page decides, also before it is saved: for values that somebody types, or for the settled cases of a
-[test set](test-sets.md) of this rule. The row that decides is marked. A case that comes out in another way than people decided says so.
+[test set](test-sets.md) of this rule. The row that decides is marked. When several rows have a part in the result, each of them is marked and
+named with what it gives, as in "Row 1: 10 + Row 3: 20 = 30 points", and a click on one leads to it. A case that comes out in another way than people decided says so.
 Locked cases are not shown here, because nobody should fit a table to them.
 
 ## Saving
@@ -148,13 +179,14 @@ A rule that is read in part decides wrongly without a word. So nothing is guesse
 - The page first says what of the file is taken over and what is not. A table then opens like a new one that nobody has saved.
 - **A cell that is not understood is empty**, which keeps the table from being saved until a person has written it. The words of the file
   stand in the note of its row.
-- **A decision that no table here can say is left out as a whole**, with its name and the reason: `COLLECT`, `PRIORITY`, `RULE ORDER` and
-  `OUTPUT ORDER`, a decision without a table, a function, a row with too few cells.
+- **A decision that no table here can say is left out as a whole**, with its name and the reason: a decision without a table, a function, a row
+  with too few cells, a hit policy that the standard does not have, and a sum of texts or of two results at once.
 
 | In the file | Here |
 | --- | --- |
-| `UNIQUE`, `FIRST` | exactly one row, the first row that fits |
-| `ANY` | the first row that fits. In the file, the others say the same |
+| `UNIQUE`, `ANY`, `FIRST`, `PRIORITY`, `RULE ORDER`, `OUTPUT ORDER` | the way with this name, see [When several rows fit](#when-several-rows-fit) |
+| `COLLECT`, with `SUM`, `COUNT`, `MIN` or `MAX` | a list, the sum, how many rows fit, the smallest or the largest value |
+| The values of a result (`outputValues`) of `PRIORITY` and `OUTPUT ORDER` | the order, the most important first |
 | `"DE", "AT"`, `not("DE")`, `[1000..5000)`, `]1..5]`, `>= 18`, `date("2027-01-01")`, `-` | the same as a cell |
 | `[1..5], > 9` | an expression that means the same |
 | A name, `Applicant.Age` | an input with this name |
@@ -164,6 +196,9 @@ A rule that is read in part decides wrongly without a word. So nothing is guesse
 | The default result | **In all other cases** |
 | Functions, names in a cell, durations, times, `null`, an exponent, more than six digits after the point | not understood |
 
+- **When no row fits, DMN gives nothing (`null`).** Here a list is empty, and a sum and a count are 0. What a row gives while the rows are only
+  counted has no place here, so it stands in the note of the row, and the page says so.
+- Without the switch `studio.gaps.flw`, only `UNIQUE`, `FIRST` and `ANY` are taken over, and `ANY` becomes the first row that fits.
 - A file that is damaged, has a document type (`DOCTYPE`), or has letters that do not fit to what it says about itself is refused. Nothing
   that a file names is ever loaded.
 - In a cell of another language than FEEL (`expressionLanguage`), only a plain value counts.

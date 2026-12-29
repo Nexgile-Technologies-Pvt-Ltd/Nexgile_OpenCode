@@ -1,0 +1,9 @@
+id: names-no-text
+title: An answer that names no text does not go out by itself
+workflow: question
+input:
+  questionId: q-6
+  question: Are you open on Saturday?
+answers:
+  - { step: ask-official, by: "role:official", value: { answer: "No, we are open from Monday to Friday." }, after: 1h }
+expect: { result: answered-by-official }

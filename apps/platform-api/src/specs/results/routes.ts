@@ -10,7 +10,7 @@
  * They only read. A file is made from the answer of that moment, in the maker's own process, and kept nowhere.
  */
 import { RESULT_FILE_TYPE, RESULT_LIMITS, type ResultsQuery, type SPECS_RESULT_ROUTES } from '@nexgile/platform-client'
-import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { fileTitle } from '@nexgile/spec-model/spec-names'
 import type { Handlers } from '../../http/bind-routes.ts'
 import { pagesOf } from '../../doc-files/pdf-finish.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -52,7 +52,9 @@ export function resultHandlers(deps: AppDeps): Handlers<typeof SPECS_RESULT_ROUT
 
   async function fileOf(of: ResultsOf, query: ResultsQuery & { paper: 'a4' | 'letter' }) {
     const { from, kind } = of.results.period
-    const fileName = `${[slugifySpecName(of.project ?? of.org ?? '') || (of.project === null ? 'projects' : 'project'), 'results', kind, from.slice(0, 7)].join('-')}.pdf`
+    const [year, month] = from.split('-')
+    const time = kind === 'year' ? year! : kind === 'quarter' ? `${year}-Q${Math.ceil(Number(month) / 3)}` : `${year}-${month}`
+    const fileName = `${fileTitle(of.project ?? of.org ?? '') || (of.project === null ? 'projects' : 'project')}-results-${time}.pdf`
     for (let projects = Math.min(of.projects?.length ?? 0, PROJECTS_ON_PAGE); ; projects -= Math.ceil(projects / 6)) {
       const file = resultsFile(of, query.paper, { t: translator(), locale: 'en' }, projects)
       assertNoSecrets([{ path: fileName, content: file.words, documentId: null, specId: null, revision: null }])

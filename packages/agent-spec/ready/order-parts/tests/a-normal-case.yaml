@@ -1,0 +1,10 @@
+id: a-normal-case
+title: A supplier is late, and the part runs out before it comes
+workflow: order-parts
+input:
+  listId: b-1503
+  stock: [{ part: GEAR-7, supplier: Cog Brothers, left: 120, per_day: 10, smallest: 100, price: "4.50", days: 7 }]
+  news: [{ supplier: Cog Brothers, message: Because of a strike at the harbour all our deliveries leave ten days later than planned. }]
+answers:
+  - { step: ask-buyer, by: "role:buyer", value: { decision: elsewhere }, after: 1h }
+expect: { result: elsewhere, output: ["${output.late} == 'GEAR-7'", "contains(${output.why}, 'GEAR-7')"] }

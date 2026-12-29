@@ -5,6 +5,7 @@
 import { createHmac } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SHOP_CERTIFICATE } from '@nexgile/agent-runtime/testing'
+import { packageTest, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { ADDRESSES, BY_SHOP, shopFiles } from './event-address-things.ts'
@@ -26,13 +27,14 @@ let program: Program
 let ada: TestCaller
 let otto: TestCaller
 let key: TestCaller
+let release: string
 beforeAll(async () => {
   t = await createInstallation((text) => `${text.replace('    timeZone: ', '    features: [event_addresses, settings]\n    timeZone: ')}\nclientCertificateHeader: Client-Cert\n`)
   program = await t.start()
   ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })
   key = await addKey(program, 'finance', 'operator')
-  await activate(program, shopFiles(), 'finance', 'shop')
+  release = await activate(program, shopFiles(), 'finance', 'shop')
 })
 afterAll(() => t?.drop())
 
@@ -164,7 +166,7 @@ describe('the page', () => {
       next: null, count: 1, noSecret: 1, mayChange: true, mayAct: true,
       addresses: [{
         id: BY_SHOP, name: NAME, title: 'Returned orders', isOwn: false, isChanged: false, address: expect.stringMatching(/\/api\/v1\/events\/finance\.shop\.returns\.shop$/), package: 'shop', packageTitle: 'Orders', version: '1.0.0', workflow: 'returns',
-        workflowTitle: 'Take back an order', form: 'standard', state: 'no_secret', secret: { madeBy: 'here', all: [], inFile: false }, came: 0, failed: 0, last: null,
+        workflowTitle: 'Take back an order', form: 'standard', state: 'no_secret', lacks: null, secret: { madeBy: 'here', all: [], inFile: false }, came: 0, failed: 0, last: null,
       }],
     })
     expect((await set(OWN, { ...VALUE, title: 'From the shop in Berlin' })).status).toBe(200)
@@ -176,6 +178,26 @@ describe('the page', () => {
     expect((await ask('GET', `/${OWN_ID}`)).body).toMatchObject({ value: { title: 'From the shop in Berlin' }, setting: { value: { event: 'body.type' }, second: 'never', may: 'free' }, input: { properties: { order: {} } }, waits: null, maySeeValues: false })
     const { starts } = (await ask('GET', '/api/v1/areas/finance/starts')).body
     expect(starts.filter(({ kind }: { kind: string }) => kind === 'event')).toMatchObject([{ id: OWN_ID, event: { form: 'hmac', hasSecret: false } }, { id: BY_SHOP, event: { form: null, hasSecret: false } }])
+  })
+
+  test('says before an event comes that a new release asks for a value that nobody takes out of the message', async () => {
+    await setUp()
+    expect(await one()).toMatchObject({ address: { state: 'on', lacks: null } })
+    const more = { ...workflow({ triggers: '- { id: by-hand, kind: manual }\n  - { id: shop, kind: event, title: Returned orders, proof: signature }', more: '    customer: { type: string, maxLength: 80 }\n', needs: 'order, customer' }), ...packageTest('returns', '{ order: "A-1", customer: "C-1" }') }
+    await activate(program, more, 'finance', 'shop')
+    try {
+      expect(await one()).toMatchObject({ address: { state: 'on', lacks: 'customer' } })
+      expect(await send(order())).toMatchObject({ status: 422, body: { error: { fields: [{ field: 'customer' }] } } })
+      expect((await set(NAME, { ...VALUE, input: { ...INPUT, customer: { from: 'body.customer.id' } } })).status).toBe(200)
+      // where it stands is said now. Whether a message has it there, only the message can show
+      expect(await one()).toMatchObject({ address: { lacks: null } })
+      expect((await send(order({ customer: { id: 'C-7' } }))).status).toBe(202)
+      // the message itself is the input: nobody has said what it holds
+      expect((await set(NAME, { ...VALUE, input: undefined })).status).toBe(200)
+      expect(await one()).toMatchObject({ address: { lacks: null } })
+    } finally {
+      await program.runtime.releases.activate({ areaId: 'finance', releaseId: release, actor: { kind: 'person', id: 'test' }, reason: 'The next test' })
+    }
   })
 
   test('offers the workflows, the ways and the limits', async () => {

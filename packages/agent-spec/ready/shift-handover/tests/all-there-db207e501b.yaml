@@ -1,0 +1,33 @@
+id: all-there-db207e501b
+title: "all-there: found [{\"there\":true,\"where\":\"something else\"…"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"all-there\", at \"found\". This list has 21 items. At most 20 are possible. found: 21 items."
+rule: all-there
+made_from:
+  entry: rule:all-there
+  digest: sha256:cc735334b424f24f3d9e55efaba7a6eeec6f0694d4415bcc337ad93b5eea0b0c
+  test: sha256:7af406e2e38707426bf3c3643c9f6c58f8b92a8e85d9cb585a5e5f5af412ae35
+at: 2026-01-15T12:00:00Z
+input:
+  found:
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+    - { there: true, where: something else }
+expect: { state: failed }

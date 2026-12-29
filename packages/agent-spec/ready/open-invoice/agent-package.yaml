@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: open-invoice
+version: "1.0.0"
+title: Remind of an open invoice
+description: An invoice was not paid. The project looks whether it is still open, reads what the customer wrote in the last weeks, and sends one of three reminders, the first two of them friendly. A customer who has complained about the goods gets no reminder but a call, and nobody gets the last one before a person has said yes.
+owner: role:finance-lead

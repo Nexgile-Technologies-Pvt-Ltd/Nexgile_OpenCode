@@ -108,7 +108,8 @@ and the last day, which has to be named here.
 - A project has at most 50 guests and open invitations with a role on it.
 - **The agent** is off for them. An organisation can allow it under **Settings > Guests**; its answers count on the
   organisation's account and budget, and each guest gets a number of answers a month of their own (100, from 1 to 10,000). The
-  agent of a guest reads what the guest reads, and no code. It answers with the organisation's default model: a guest is not
+  agent of a guest reads what the guest reads, and no code. It is told that a guest asks: it sends them to no page that they do
+  not have, and says that the code is for members. It answers with the organisation's default model: a guest is not
   told which AI connections there are, and chooses none.
 
 ## Approving

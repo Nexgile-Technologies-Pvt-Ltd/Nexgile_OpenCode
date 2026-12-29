@@ -86,6 +86,51 @@ test('through a list, an item, a calculation and a file', () => {
   expect(given('${steps.first.output}', [{ id: 'first', title: 'First', kind: 'agent', agent: 'credit-expert', with: { name: '${steps.one.output.name}' } }])).toEqual([])
 })
 
+test('through a ranking, a function, and what the workflow remembers', () => {
+  const each = (items: string) => (inside: object[]) => [{ id: 'loop', title: 'Loop', kind: 'each', items, at_once: 1, max: 5, steps: inside }]
+  const rank = [{ id: 'first', title: 'First', kind: 'rank', items: '${steps.all.output.rows}', by: 'Who waits longest.', max: 5, model: 'main' }]
+  expect(given('${steps.first.output.best.name}', rank)).toEqual([ALL])
+  expect(given('${steps.first.output.best.customerId}', rank)).toEqual([])
+  expect(given('${steps.first.output.entries}', rank)).toEqual([ALL])
+  expect(given('${item.entry.name}', rank, each('${steps.first.output.entries}'))).toEqual([ALL])
+  expect(given('${item.entry.customerId}', rank, each('${steps.first.output.entries}'))).toEqual([])
+  // nobody can see into a function: what goes in may come out
+  const code = (value: string) => [{ id: 'own', title: 'Own', kind: 'code', connection: 'code', function: 'sort', version: '1', with: { value }, output: { type: 'object', properties: {} } }]
+  expect(given('${steps.own.output}', code('${steps.one.output.name}'))).toEqual([ONE])
+  expect(given('${steps.own.output}', code('${steps.one.output.customerId}'))).toEqual([])
+  const remember = (rest: object) => [{ id: 'keep', title: 'Keep', kind: 'remember', name: 'last', ...rest }]
+  expect(given('${kept.last}', remember({ set: '${steps.one.output.name}' }))).toEqual([ONE])
+  expect(given('${steps.keep.output}', remember({ put: '${steps.one.output.name}' }))).toEqual([ONE])
+  expect(given('${kept.last}', remember({ set: '${steps.one.output.customerId}' }))).toEqual([])
+  expect(given('${kept.other}', remember({ set: '${steps.one.output.name}' }))).toEqual([])
+  // a value that is made of itself ends
+  expect(given('${kept.last}', remember({ set: '${kept.last}' }))).toEqual([])
+})
+
+test('from one workflow into another, and back', () => {
+  /** `outer` reads a customer, starts `inner` with `hands`, and gives the agent `value`. `inner` gives its agent `takes`. */
+  const between = ({ hands = {}, takes = 'Nothing', gives, value = 'Nothing' }: { hands?: object; takes?: unknown; gives?: object; value?: unknown }) => {
+    const pkg = structuredClone(fixture('credit-check'))
+    const base = pkg.workflows['check-customer']!
+    const ask = (one: unknown) => ({ id: 'ask', title: 'Ask', kind: 'agent', agent: 'payment-reader', with: { value: one } })
+    const read = { id: 'one', title: 'One', kind: 'read', read: 'get-customer', with: {} }
+    pkg.workflows = {
+      outer: { ...base, id: 'outer', steps: [read, { id: 'start', title: 'Start', kind: 'workflow', workflow: 'inner', with: hands }, ask(value)] as Step[] },
+      inner: { ...base, id: 'inner', steps: [{ ...read, id: 'own' }, ask(takes)] as Step[], ...(gives && { output: gives as never }) },
+    }
+    return of(pkg, 'payment-reader').may.map(({ title, fields }) => `${title}: ${fields.join(', ')}`)
+  }
+  expect(between({ hands: { who: '${steps.one.output.name}' }, takes: '${input.who}' })).toEqual(['Customer: name'])
+  expect(between({ hands: { who: '${steps.one.output}' }, takes: '${input.who.customerId}' })).toEqual([])
+  expect(between({ hands: { who: '${steps.one.output.name}', number: '${steps.one.output.customerId}' }, takes: '${input.number}' })).toEqual([])
+  expect(between({ hands: { who: '${steps.one.output.name}' }, takes: '${input}' })).toEqual(['Customer: name'])
+  expect(between({ gives: { name: '${steps.own.output.name}' }, value: '${steps.start.output.name}' })).toEqual(['Customer: name'])
+  expect(between({ gives: { name: '${steps.own.output.name}', number: '${steps.own.output.customerId}' }, value: '${steps.start.output.number}' })).toEqual([])
+  // there and back again
+  expect(between({ hands: { who: '${steps.one.output.name}' }, gives: { same: '${input.who}' }, value: '${steps.start.output.same}' })).toEqual(['Customer: name'])
+  expect(between({ hands: { who: '${steps.one.output.name}' } })).toEqual([])
+})
+
 test('a question over tables gives only the personal columns that agents may use', () => {
   const pkg = structuredClone(fixture('figures'))
   const [agent] = Object.keys(pkg.agents) as [string]

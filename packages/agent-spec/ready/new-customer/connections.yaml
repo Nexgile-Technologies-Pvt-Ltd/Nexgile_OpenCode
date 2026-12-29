@@ -1,0 +1,1 @@
+connections: { documents: { kind: documents, title: Lists of names, access: itself } }

@@ -313,6 +313,8 @@ export interface PlatformConfig {
   hostedModel: HostedModelConfig | null
   /** Runtimes for trials that Nexgile runs (HST-1, STUDIO_TRIALS_*). Null: there are none, and nothing about them is shown. */
   trials: TrialsConfig | null
+  /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
+  givenCheckers: readonly string[]
   /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
   gitHosts: GitHostsConfig
   /** Single sign-on (PLT-18, docs/cloud/single-sign-on.md): how verified domains are looked up in DNS. */
@@ -473,6 +475,11 @@ export interface EmailConfig {
   dir: string
   /** PLATFORM_EMAIL_MAX_PER_MINUTE: emails this deployment sends a minute at most (default 600). */
   maxPerMinute: number
+  /**
+   * PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: emails one person gets in an hour before the others wait for a digest (20; mandatory ones do not count).
+   * Only a developer's stack has another number: its few test people get the emails of hundreds of tests.
+   */
+  maxPerPersonHour: number
 }
 
 /** Emails that people forward to a project (SRC-13, docs/adr/0029-incoming-mail.md). */
@@ -487,6 +494,8 @@ export interface InboundMailConfig {
 }
 
 /** The sender of development and test. */
+/** What one person gets in an hour, everywhere but on a developer's stack. */
+export const EMAILS_PER_PERSON_HOUR = 20
 export const DEV_EMAIL_FROM = 'Nexgile <no-reply@nexgile.localhost>'
 
 /** Backups of workspace volumes (OPS-06 step 6, docs/cloud/backups.md). */
@@ -1280,6 +1289,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_EMAIL_REPLY_TO',
   'PLATFORM_EMAIL_DIR',
   'PLATFORM_EMAIL_MAX_PER_MINUTE',
+  'PLATFORM_EMAIL_MAX_PER_PERSON_HOUR',
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
@@ -1299,6 +1309,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
+  'STUDIO_GIVEN_CHECKERS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -1593,6 +1604,7 @@ const EnvSchema = z.object({
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
   PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
   PLATFORM_EMAIL_MAX_PER_MINUTE: int(1, 100_000).default(600),
+  PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: int(1, 100_000).default(EMAILS_PER_PERSON_HOUR),
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
@@ -1611,6 +1623,7 @@ const EnvSchema = z.object({
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
+  STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: int(60, 86_400).default(3600),
   OAUTH_REFRESH_IDLE_DAYS: int(1, 365).default(30),
@@ -2304,7 +2317,8 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   if (!MAILBOX.test(from)) problems.push('PLATFORM_EMAIL_FROM: must be an address or Name <address> on one line')
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
-  return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
+  if (strict && e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR !== EMAILS_PER_PERSON_HOUR) problems.push(`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: must be ${EMAILS_PER_PERSON_HOUR} in ${e.NEXGILE_ENV} (another number is for a developer's stack)`)
+  return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE, maxPerPersonHour: e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR }
 }
 
 const MAIL_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
@@ -3072,6 +3086,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const inboundMail = parseInboundMail(e, problems)
   const billing = parseBilling(e, problems, publicOrigin)
   const hostedModel = parseHostedModel(e, problems)
+  const givenCheckers = [...new Set((e.STUDIO_GIVEN_CHECKERS ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean))]
+  if (givenCheckers.some((one) => !/^[^\s@]+@[^\s@]+$/.test(one))) problems.push('STUDIO_GIVEN_CHECKERS: has something that is not an email address')
   // the machines of the trials have settings of their own, which are read as those of the workspaces are
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const gitHosts = parseGitHosts(e, problems)
@@ -3215,6 +3231,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     billing,
     hostedModel,
     trials,
+    givenCheckers,
     gitHosts,
     sso,
     oauth,
@@ -3390,6 +3407,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     email_from: config.email.from,
     email_dir: config.email.provider === 'log' ? config.email.dir : null,
     email_max_per_minute: config.email.maxPerMinute,
+    email_max_per_person_hour: config.email.maxPerPersonHour,
     // Whether the unsubscribe links' signing value was given or made at start; never the value ("key" is masked).
     unsubscribe_signing: config.notifications.unsubscribeKeyGenerated ? 'generated' : 'configured',
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,

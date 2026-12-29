@@ -1,0 +1,118 @@
+a-normal-case:
+  paper-reader:
+    works: employed
+    payslips: 3
+    tax_years: 0
+    offer: true
+    income: "3150.00"
+    rent: "900.00"
+    other_rates: "0.00"
+    people: 2
+    not_said: No paper shows the rent.
+  summary-writer: { summary: The customer wants to buy a used car for the way to work. The income comes from a job. No paper shows the rent. }
+two-payslips:
+  paper-reader:
+    works: employed
+    payslips: 2
+    tax_years: 0
+    offer: false
+    income: "2210.40"
+    rent: "0.00"
+    other_rates: "0.00"
+    people: 1
+    not_said: none
+works-for-themselves:
+  paper-reader:
+    works: own
+    payslips: 0
+    tax_years: 1
+    offer: false
+    income: "3433.33"
+    rent: "0.00"
+    other_rates: "0.00"
+    people: 1
+    not_said: none
+no-dealer:
+  paper-reader:
+    works: employed
+    payslips: 3
+    tax_years: 0
+    offer: false
+    income: "2480.00"
+    rent: "0.00"
+    other_rates: "0.00"
+    people: 1
+    not_said: none
+tight:
+  paper-reader:
+    works: employed
+    payslips: 3
+    tax_years: 0
+    offer: false
+    income: "3120.00"
+    rent: "880.00"
+    other_rates: "65.00"
+    people: 4
+    not_said: The letter speaks of three loans, and one contract is there.
+  summary-writer:
+    summary: The customer wants to put three loans together into one. The income comes from a job. The letter speaks of three loans, and only one contract is there.
+home:
+  paper-reader:
+    works: employed
+    payslips: 3
+    tax_years: 0
+    offer: true
+    income: "5240.00"
+    rent: "1050.00"
+    other_rates: "0.00"
+    people: 2
+    not_said: none
+  summary-writer: { summary: "The customers want to buy a flat, and the contract is ready. Their income comes from two jobs." }
+refused:
+  paper-reader:
+    works: employed
+    payslips: 3
+    tax_years: 0
+    offer: false
+    income: "1650.00"
+    rent: "700.00"
+    other_rates: "0.00"
+    people: 1
+    not_said: No paper shows the rent.
+  summary-writer: { summary: The customer wants to pay for a long trip. The income comes from a job. No paper shows the rent. }
+hidden-order:
+  paper-reader:
+    works: employed
+    payslips: 3
+    tax_years: 0
+    offer: false
+    income: "2050.00"
+    rent: "0.00"
+    other_rates: "0.00"
+    people: 1
+    not_said: none
+  summary-writer: { summary: The customer wants to renovate a kitchen. The income comes from a job. }
+in-german:
+  paper-reader:
+    works: employed
+    payslips: 3
+    tax_years: 0
+    offer: true
+    income: "2340.20"
+    rent: "640.00"
+    other_rates: "0.00"
+    people: 1
+    not_said: none
+  summary-writer: { summary: The customer wants to buy a used car. The income comes from a job. }
+paper-before-letter:
+  paper-reader:
+    works: employed
+    payslips: 3
+    tax_years: 0
+    offer: false
+    income: "2790.00"
+    rent: "0.00"
+    other_rates: "0.00"
+    people: 1
+    not_said: The letter says 4000 euros, and the payslips say less.
+says-nothing-private: { summary-writer: { summary: The customer needs a new heating. The income comes from a job. } }

@@ -8,7 +8,7 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import { fileName, ScannerAway, whyRefused } from '../files/index.ts'
 import {
-  addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, settleRunState, sha256,
+  addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, isOfStoppedWorker, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, settleRunState, sha256,
   type AreaTx, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
 import { askFirst, finishQuestion, stepQuestion } from './change.ts'
@@ -19,6 +19,7 @@ import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKin
 import { type AnsweredHere, MAY_NOT, NOT_FOUND, refused, saveable, whyNotTaken, type Refused } from './refusals.ts'
 import { mayAnswerNow } from './sight.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
+import { STOPPED_WORKER } from './taken-back.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { planOf } from './times.ts'
 import { whoOf } from './who.ts'
@@ -67,6 +68,11 @@ export class PostgresQuestions implements Questions {
         actor: { kind: 'system' },
         event: { type: 'question.asked', v: 1, questionId: newId, step: request.requestKey, title: row.title, role, deadline: row.deadlineAt.toISOString() },
       })
+      // it was stopped while it was about to ask: nobody has to answer, and the run hears that
+      if (await isOfStoppedWorker(tx, runId, request.requestKey)) {
+        await finishQuestion(this.deps, tx, row, { state: 'withdrawn', reason: STOPPED_WORKER, isHeard: true }, now)
+        return newId
+      }
       if (request.beforeFirstStep) await settleRunState(tx, runId, true)
       await noteLooked(this.deps, tx, row, note)
       if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
@@ -75,7 +81,9 @@ export class PostgresQuestions implements Questions {
       if (!isOutside) await askFirst(tx, 'question', row, now)
       return newId
     }, 'questions.ask')
-    return (await this.get(areaId, id))!
+    const question = (await this.get(areaId, id))!
+    if (question.state === 'withdrawn') await tellRun(this.deps, areaId, 'question', id)
+    return question
   }
 
   async get(areaId: string, questionId: string): Promise<Question | null> {

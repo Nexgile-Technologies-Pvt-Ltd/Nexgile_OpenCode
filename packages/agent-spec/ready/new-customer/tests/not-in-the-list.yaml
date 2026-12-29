@@ -1,0 +1,7 @@
+id: not-in-the-list
+title: The second agent alone finds nothing for a name that no list has
+agent: list-checker
+input:
+  name: Harriet Bloomquist
+  born: 1982-04-04
+expect: { output: ["${output.found} == 'none'"] }

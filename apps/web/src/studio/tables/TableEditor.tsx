@@ -4,10 +4,11 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, ClipboardCheck, ClipboardPaste, Columns3Cog, Copy, FileDown, FlaskConical, Redo2, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, ClipboardCheck, ClipboardPaste, Columns3Cog, Copy, FileDown, FlaskConical, Redo2, Rows3, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import { addColumn, changeColumn, clarified, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, writeCondition, writeSheet, type BothChanged, type Cases, type ColumnSaid, type Writing } from '@nexgile/agent-spec/tables'
+import { hasOrder, type Fits } from '@nexgile/agent-spec/schema'
+import { addColumn, changeColumn, changeFits, changeWhole, clarified, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, type BothChanged, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
 import { formatDateTime, formatList } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -20,6 +21,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK, Reading } from '../changes/parts'
 import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { LockedSave, useLockEnd } from '../locks/SaveCopy'
 import { notNow } from '../not-now'
@@ -32,14 +34,19 @@ import { anyWhereEmpty, clear, fillDown, insertRow, newRowOf, otherwiseRowOf, re
 import { BothChangedList, Findings } from './Findings'
 import { Grid, widthsOf, type GridHandle, type GridProps, type RowMarks } from './Grid'
 import { at, within, type Area, type Place } from './keys'
+import { OrderEditor } from './OrderEditor'
 import { RowNameDialog } from './RowNameDialog'
 import { isNew, otherId, pathOfRule, type RuleFile } from './rule-file'
 import { TableStore, type KeptTable } from './table-store'
 import { cellWords, columnWords, numbersOf, rowWords } from './table-words'
 import { TryIt } from './TryIt'
 import { useTableAnswer } from './use-table-answer'
+import { waysFor, wayWords } from './ways'
+import { WaysPanel } from './WaysPanel'
+import { WholeDialog } from './WholeDialog'
 
 const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
+const NONE_DECIDED: ReadonlySet<string> = new Set()
 const NO_MARKS: ReadonlyMap<string, RowMarks> = new Map()
 
 export interface TableEditorProps {
@@ -65,8 +72,10 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const { t } = useTranslation()
   const id = useId()
   const org = useCurrentOrg()
+  const hasAllWays = useGap('flw', org.orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const grid = useRef<GridHandle>(null)
+  const tried = useRef<HTMLElement>(null)
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const first = useRef({ base: { version, ...file }, begun })
   const store = useMemo(() => new TableStore({ client, ...params, keeper: keeper ?? draftKeeper({ userId, ...params }) }, first.current.base), [client, params, userId, keeper])
@@ -212,7 +221,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const firstColumn = useRef<HTMLButtonElement>(null)
   // Somebody who has just made a new table goes on with its first column
   useEffect(() => firstColumn.current?.focus(), [])
-  const [asks, setAsks] = useState<{ column: number | null } | { row: number } | null>(null)
+  const [asks, setAsks] = useState<{ column: number | null } | { row: number } | { whole: true } | null>(null)
   const ask = (about: NonNullable<typeof asks>) => {
     grid.current?.flush()
     setTold(null)
@@ -238,6 +247,16 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
     store.change(removeColumn(all, last, place))
     setTold(t('studio.tables.columns.told.removed', { column: all[place]!.title }))
     go({ row: area.active.row, column: Math.max(0, place - 1) })
+  }
+  /** The focus stays in the list of ways: whoever looks for one goes through them. */
+  const chooseWay = (fits: Fits) => {
+    grid.current?.flush()
+    const { base: of, draft: last } = store.getSnapshot()
+    store.change(changeFits(of.rule, last, fits))
+  }
+  const nameWhole = (said: Pick<Whole, 'name' | 'schema'>) => {
+    setAsks(null)
+    store.change(changeWhole(store.getSnapshot().base.rule, now().draft, said))
   }
   const nameRow = (place: number, name: string) => {
     setAsks(null)
@@ -280,7 +299,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   }, [findings, about])
   const flagged = useMemo(() => new Set(findings ? [...findings.check.overlaps.flatMap(({ rows }) => rows), ...findings.check.never.map(({ row }) => row)] : []), [findings])
   const errors = findings?.mistakes.filter(({ severity }) => severity === 'error').length ?? 0
-  const [decided, setDecided] = useState<string | null>(null)
+  const [decided, setDecided] = useState<ReadonlySet<string>>(NONE_DECIDED)
   const widths = useMemo(() => widthsOf(columns, draft), [columns]) // eslint-disable-line react-hooks/exhaustive-deps -- a column does not become wider while somebody writes into it
 
   const activeColumn = columns[area.active.column]
@@ -338,6 +357,20 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   useLockEnd(refusedBy, project.locks, () => store.seen())
   const isNewTable = isNew(base)
   const next = otherId(rule.id, files)
+  const whole = wholeIn(rule, draft)
+  const hasInputs = columns.some(({ kind }) => kind === 'input')
+  const tryIt = hasInputs && (
+    <section ref={tried} aria-labelledby={`${id}-try`} className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-table-try="">
+      <h3 id={`${id}-try`} tabIndex={-1} className="flex items-center gap-2 border-b border-border pb-2 text-label font-semibold outline-none"><FlaskConical className="size-4 text-accent" aria-hidden="true" />{t('studio.tables.try.title')}</h3>
+      <TryIt client={client} params={params} version={version} rule={rule} draft={draft} onDecided={setDecided} onShow={goToRow} isWide={hasAllWays} />
+    </section>
+  )
+  const goToTry = () => {
+    grid.current?.flush()
+    const first = tried.current?.querySelector<HTMLElement>('input, select')
+    first?.focus({ preventScroll: true })
+    tried.current?.scrollIntoView({ block: 'nearest' })
+  }
   const mapPath = studioProjectPath(org.slug, project.id, 'map', { entry: `rule/${rule.id}` })
   return (
     <div className="flex min-w-0 flex-1 flex-col text-label-sm min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-table-editor={rule.id} data-ready={findings ? '' : undefined} data-table-errors={errors} data-table-checked={about === draft && findings !== null ? '' : undefined}>
@@ -375,70 +408,80 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
         {problem && !problem.silent && <div className={LINE} data-studio-problem={problem.key}><RequestError problem={problem} /></div>}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3 bg-sunken p-3 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto min-[64rem]:flex-row">
-        <section aria-labelledby={`${id}-title`} className="@container flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-raised shadow-lift-1 min-[50rem]:min-h-[26rem] min-[64rem]:min-h-[22rem]">
-          <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:px-4">
-            {back}
-            <h2 id={`${id}-title`} tabIndex={-1} dir="auto" className="min-w-0 text-label-lg font-semibold outline-none wrap-anywhere">{rule.title}</h2>
-            {rule.description && <p dir="auto" className="order-last w-full text-secondary wrap-anywhere">{rule.description}</p>}
-            {isNewTable ? <p className="text-secondary" data-new-table-words="">{t('studio.tables.new.notSaved')}</p> : (
-              <p className="ms-auto flex flex-wrap items-center gap-2">
-                <ShellLink href={mapPath} className={`${LINK} rounded-full bg-accent-tint px-2 py-1`} data-to-map="">{t(`studio.tables.state.${rule.state}`)}</ShellLink>
-                <ShellLink href={studioProjectPath(org.slug, project.id, 'code', { file: pathOfRule(rule.id) })} className={LINK}>{t('studio.tables.toFile')}</ShellLink>
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <section aria-labelledby={`${id}-title`} className="@container flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-raised shadow-lift-1">
+            <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:px-4">
+              {back}
+              <h2 id={`${id}-title`} tabIndex={-1} dir="auto" className="min-w-0 text-label-lg font-semibold outline-none wrap-anywhere">{rule.title}</h2>
+              {rule.description && <p dir="auto" className="order-last w-full text-secondary wrap-anywhere">{rule.description}</p>}
+              {isNewTable ? <p className="text-secondary" data-new-table-words="">{t('studio.tables.new.notSaved')}</p> : (
+                <p className="ms-auto flex flex-wrap items-center gap-2">
+                  <ShellLink href={mapPath} className={`${LINK} rounded-full bg-accent-tint px-2 py-1`} data-to-map="">{t(`studio.tables.state.${rule.state}`)}</ShellLink>
+                  <ShellLink href={studioProjectPath(org.slug, project.id, 'code', { file: pathOfRule(rule.id) })} className={LINK}>{t('studio.tables.toFile')}</ShellLink>
+                </p>
+              )}
+              {columns.length === 0 && mayEdit && (
+                <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-1" data-no-columns="">
+                  <p className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.noColumns')}</p>
+                  <PrimaryButton onClick={() => ask({ column: null })} ref={firstColumn} data-first-column="">{t('studio.tables.columns.add')}</PrimaryButton>
+                </div>
+              )}
+            </header>
+            <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2 sm:px-4" role="group" aria-label={t('studio.tables.tools.label')}>
+              <label className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="text-secondary">{t(hasAllWays ? 'studio.tables.ways.label' : 'studio.tables.fits.label')}</span>
+                <select value={draft.fits} disabled={!mayEdit} onChange={(event) => chooseWay(event.target.value as Fits)} className={`h-8 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 ${FOCUS}`} data-table-fits="">
+                  {waysFor(hasAllWays, draft.fits).map((fits) => <option key={fits} value={fits}>{wayWords(t, fits, hasAllWays)}</option>)}
+                </select>
+              </label>
+              {hasAllWays && hasInputs && <PrimaryButton onClick={goToTry} className="h-8" data-to-try="">{t('studio.tables.try.title')}</PrimaryButton>}
+              {mayEdit && (
+                <>
+                  <span className="flex min-w-0 flex-wrap items-center gap-1">
+                    <Tool icon={Undo2} label={t('studio.tables.tools.undo')} disabled={!table.canUndo} onPress={() => press({ do: 'undo' })} name="undo" />
+                    <Tool icon={Redo2} label={t('studio.tables.tools.redo')} disabled={!table.canRedo} onPress={() => press({ do: 'redo' })} name="redo" />
+                    <Tool icon={BetweenHorizontalStart} label={t('studio.tables.tools.addRow')} onPress={addRow} name="add-row" withWords />
+                    <Tool icon={Trash2} label={t('studio.tables.tools.deleteRows', { count: chosenRows ? chosenRows.to - chosenRows.from + 1 : 1 })} disabled={!chosenRows} onPress={deleteRows} name="delete-rows" withWords />
+                    <Tool icon={ArrowUp} label={t('studio.tables.tools.up')} disabled={!chosenRows || chosenRows.from === 0} onPress={() => press({ do: 'shift', by: -1 })} name="row-up" />
+                    <Tool icon={ArrowDown} label={t('studio.tables.tools.down')} disabled={!chosenRows || chosenRows.to === draft.rows.length - 1} onPress={() => press({ do: 'shift', by: 1 })} name="row-down" />
+                    <Tool icon={Tag} label={t('studio.tables.tools.nameRow')} disabled={!chosenRows} onPress={() => ask({ row: rowsIn(now().draft, area)?.from ?? 0 })} name="name-row" />
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Tool icon={BetweenVerticalStart} label={t('studio.tables.tools.addColumn')} onPress={() => ask({ column: null })} name="add-column" withWords />
+                    <Tool icon={Columns3Cog} label={t('studio.tables.tools.changeColumn')} disabled={!activeColumn} onPress={() => ask({ column: area.active.column })} name="change-column" withWords />
+                  </span>
+                </>
+              )}
+              <span className="ms-auto flex min-w-0 flex-wrap items-center gap-1">
+                <Tool icon={Copy} label={t('studio.tables.tools.copy')} onPress={() => void copyAll()} name="copy-all" withWords />
+                <Tool icon={FileDown} label={t('studio.tables.dmn.save')} onPress={() => void saveDmn()} name="save-dmn" withWords />
+                {mayEdit && <Tool icon={ClipboardPaste} label={t('studio.tables.tools.paste')} onPress={() => void pasteHere()} name="paste" withWords />}
+              </span>
+            </div>
+            {hasOrder(draft.fits) && <OrderEditor columns={columns} draft={draft} mayEdit={mayEdit} onSay={(place, said) => { grid.current?.flush(); store.change(changeColumn(columns, now().draft, place, said)) }} />}
+            {whole && !whole.isPlain && (
+              <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 sm:px-4" data-table-whole={whole.name}>
+                <span dir="auto" className="min-w-0 wrap-anywhere">{t(draft.fits === 'count' ? 'studio.tables.whole.saysCount' : 'studio.tables.whole.saysList', { name: whole.schema.title ?? whole.name })}</span>
+                {mayEdit && <button type="button" onClick={() => ask({ whole: true })} className={`rounded-sm font-medium text-accent underline-offset-2 hover:underline ${FOCUS}`} data-name-whole="">{t('studio.tables.whole.name')}</button>}
               </p>
             )}
-            {columns.length === 0 && mayEdit && (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-1" data-no-columns="">
-                <p className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.noColumns')}</p>
-                <PrimaryButton onClick={() => ask({ column: null })} ref={firstColumn} data-first-column="">{t('studio.tables.columns.add')}</PrimaryButton>
+            <div className="flex min-w-0 flex-auto flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
+              <Grid
+                ref={grid} label={rule.title} describedBy={`${id}-cell`} columns={columns} widths={widths} draft={draft} marks={marks} flagged={flagged} decided={decided} mayEdit={mayEdit}
+                area={area} onArea={setArea} onWrite={onWrite} onTyping={setTyping} onPaste={onPaste} onHead={ask} onCommand={onCommand}
+              />
+              <div className="flex min-h-14 min-w-0 flex-col gap-0.5 bg-navigator px-3 py-1.5 sm:px-4" data-cell-bar="">
+                {/* Whoever may not write in the table cannot open a long cell */}
+                <p className={`min-w-0 ${mayEdit ? 'truncate' : 'line-clamp-4 wrap-anywhere'}`} dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
+                <p id={`${id}-cell`} dir="auto" className={`min-w-0 wrap-anywhere ${activeMistake?.severity === 'error' ? 'text-destructive' : 'text-secondary'}`} data-cell-words="">{activeWords}</p>
               </div>
-            )}
-          </header>
-          <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2 sm:px-4" role="group" aria-label={t('studio.tables.tools.label')}>
-            <label className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="text-secondary">{t('studio.tables.fits.label')}</span>
-              <select value={draft.fits} disabled={!mayEdit} onChange={(event) => store.change({ ...now().draft, fits: event.target.value as 'one' | 'first' })} className={`h-8 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 ${FOCUS}`} data-table-fits="">
-                <option value="one">{t('studio.tables.fits.one')}</option>
-                <option value="first">{t('studio.tables.fits.first')}</option>
-              </select>
-            </label>
-            {mayEdit && (
-              <>
-                <span className="flex min-w-0 flex-wrap items-center gap-1">
-                  <Tool icon={Undo2} label={t('studio.tables.tools.undo')} disabled={!table.canUndo} onPress={() => press({ do: 'undo' })} name="undo" />
-                  <Tool icon={Redo2} label={t('studio.tables.tools.redo')} disabled={!table.canRedo} onPress={() => press({ do: 'redo' })} name="redo" />
-                  <Tool icon={BetweenHorizontalStart} label={t('studio.tables.tools.addRow')} onPress={addRow} name="add-row" withWords />
-                  <Tool icon={Trash2} label={t('studio.tables.tools.deleteRows', { count: chosenRows ? chosenRows.to - chosenRows.from + 1 : 1 })} disabled={!chosenRows} onPress={deleteRows} name="delete-rows" withWords />
-                  <Tool icon={ArrowUp} label={t('studio.tables.tools.up')} disabled={!chosenRows || chosenRows.from === 0} onPress={() => press({ do: 'shift', by: -1 })} name="row-up" />
-                  <Tool icon={ArrowDown} label={t('studio.tables.tools.down')} disabled={!chosenRows || chosenRows.to === draft.rows.length - 1} onPress={() => press({ do: 'shift', by: 1 })} name="row-down" />
-                  <Tool icon={Tag} label={t('studio.tables.tools.nameRow')} disabled={!chosenRows} onPress={() => ask({ row: rowsIn(now().draft, area)?.from ?? 0 })} name="name-row" />
-                </span>
-                <span className="flex items-center gap-1">
-                  <Tool icon={BetweenVerticalStart} label={t('studio.tables.tools.addColumn')} onPress={() => ask({ column: null })} name="add-column" withWords />
-                  <Tool icon={Columns3Cog} label={t('studio.tables.tools.changeColumn')} disabled={!activeColumn} onPress={() => ask({ column: area.active.column })} name="change-column" withWords />
-                </span>
-              </>
-            )}
-            <span className="ms-auto flex min-w-0 flex-wrap items-center gap-1">
-              <Tool icon={Copy} label={t('studio.tables.tools.copy')} onPress={() => void copyAll()} name="copy-all" withWords />
-              <Tool icon={FileDown} label={t('studio.tables.dmn.save')} onPress={() => void saveDmn()} name="save-dmn" withWords />
-              {mayEdit && <Tool icon={ClipboardPaste} label={t('studio.tables.tools.paste')} onPress={() => void pasteHere()} name="paste" withWords />}
-            </span>
-          </div>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
-            <Grid
-              ref={grid} label={rule.title} describedBy={`${id}-cell`} columns={columns} widths={widths} draft={draft} marks={marks} flagged={flagged} decided={decided} mayEdit={mayEdit}
-              area={area} onArea={setArea} onWrite={onWrite} onTyping={setTyping} onPaste={onPaste} onHead={ask} onCommand={onCommand}
-            />
-            <div className="flex min-h-14 min-w-0 flex-col gap-0.5 bg-navigator px-3 py-1.5 sm:px-4" data-cell-bar="">
-              {/* Whoever may not write in the table cannot open a long cell */}
-              <p className={`min-w-0 ${mayEdit ? 'truncate' : 'line-clamp-4 wrap-anywhere'}`} dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
-              <p id={`${id}-cell`} dir="auto" className={`min-w-0 wrap-anywhere ${activeMistake?.severity === 'error' ? 'text-destructive' : 'text-secondary'}`} data-cell-words="">{activeWords}</p>
+              <p className="px-3 py-1.5 text-secondary sm:px-4 pointer-coarse:hidden">{t(mayEdit ? 'studio.tables.grid.keys' : 'studio.tables.grid.keysToRead')}</p>
+              <p className="hidden px-3 py-1.5 text-secondary sm:px-4 pointer-coarse:block">{t(mayEdit ? 'studio.tables.grid.touch' : 'studio.tables.grid.touchToRead')}</p>
             </div>
-            <p className="px-3 py-1.5 text-secondary sm:px-4 pointer-coarse:hidden">{t(mayEdit ? 'studio.tables.grid.keys' : 'studio.tables.grid.keysToRead')}</p>
-            <p className="hidden px-3 py-1.5 text-secondary sm:px-4 pointer-coarse:block">{t(mayEdit ? 'studio.tables.grid.touch' : 'studio.tables.grid.touchToRead')}</p>
-          </div>
-        </section>
-        <aside aria-label={t('studio.tables.beside')} className="flex min-w-0 flex-col gap-3 min-[64rem]:w-[21rem] min-[64rem]:flex-none min-[64rem]:overflow-y-auto">
+          </section>
+          {hasAllWays && tryIt}
+        </div>
+        <aside aria-label={t('studio.tables.beside')} className="flex min-w-0 flex-col gap-3 min-[64rem]:sticky min-[64rem]:top-0 min-[64rem]:max-h-full min-[64rem]:w-[21rem] min-[64rem]:flex-none min-[64rem]:self-start min-[64rem]:overflow-y-auto">
           {table.both.length > 0 && (
             <section className="flex min-w-0 flex-col gap-2" data-both-changed={table.both.length}>
               <h3 ref={decide} tabIndex={-1} className="font-semibold outline-none">{t('studio.tables.both.title', { version: table.brought ?? base.version })}</h3>
@@ -449,12 +492,12 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
             <h3 className="flex items-center gap-2 border-b border-border pb-2 text-label font-semibold"><ClipboardCheck className="size-4 text-accent" aria-hidden="true" />{t('studio.tables.findings.title')}</h3>
             {findings ? <Findings columns={columns} draft={about} findings={findings} mayEdit={mayEdit} onGo={go} onAddRow={addRowFor} onAny={() => store.change(anyWhereEmpty(now()))} onWriting={onWriting} /> : <Reading text={t('studio.code.findings.checking')} />}
           </section>
-          {columns.some(({ kind }) => kind === 'input') && (
-            <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-table-try="">
-              <h3 className="flex items-center gap-2 border-b border-border pb-2 text-label font-semibold"><FlaskConical className="size-4 text-accent" aria-hidden="true" />{t('studio.tables.try.title')}</h3>
-              <TryIt client={client} params={params} version={version} rule={rule} draft={draft} onDecided={setDecided} onShow={goToRow} />
+          {hasAllWays ? (
+            <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1">
+              <h3 className="flex items-center gap-2 border-b border-border pb-2 text-label font-semibold"><Rows3 className="size-4 text-accent" aria-hidden="true" />{t('studio.tables.ways.title')}</h3>
+              <WaysPanel fits={draft.fits} />
             </section>
-          )}
+          ) : tryIt}
         </aside>
       </div>
       {isChanged && mayEdit && (
@@ -474,6 +517,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
         />
       )}
       {asks && 'row' in asks && draft.rows[asks.row] && <RowNameDialog rule={rule.id} files={files} rows={draft.rows} place={asks.row} onSay={(name) => nameRow(asks.row, name)} onClose={() => setAsks(null)} />}
+      {asks && 'whole' in asks && whole && <WholeDialog rule={rule.id} files={files} whole={whole} isCount={draft.fits === 'count'} onSay={nameWhole} onClose={() => setAsks(null)} />}
       {leave && (
         <SettingsDialog
           name="leave-table" title={t('studio.code.leave.title')} busy={table.saving} onClose={() => setLeave(null)} onSubmit={() => void saveAndLeave()}

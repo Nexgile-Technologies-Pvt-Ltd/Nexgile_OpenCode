@@ -32,7 +32,7 @@ export interface Talked<People> {
 }
 
 /** `play`: gives the answers of the people until the run is over, or nobody answers any more. */
-export async function talk<People extends { failures: Failure[]; isWaiting: boolean }>(room: Room, test: PackageTest, play: (runId: string) => Promise<People>): Promise<Talked<People>> {
+export async function talk<People extends { failures: Failure[]; isWaiting: boolean; asked: string[] }>(room: Room, test: PackageTest, play: (runId: string) => Promise<People>): Promise<Talked<People>> {
   const talked: Talked<People> = { runId: null, people: null, failures: [], turns: [] }
   for (const [index, message] of saidInTest(test).entries()) {
     const name = `the message ${index + 1}${message.says === '' ? '' : ` ("${shortened(message.says, SHOWN_MESSAGE)}")`}`
@@ -43,7 +43,7 @@ export async function talk<People extends { failures: Failure[]; isWaiting: bool
     }
     talked.runId = sent.runId
     const people = await play(sent.runId)
-    talked.people = { ...people, failures: [...(talked.people?.failures ?? []), ...people.failures] }
+    talked.people = { ...people, failures: [...(talked.people?.failures ?? []), ...people.failures], asked: [...(talked.people?.asked ?? []), ...people.asked] }
     // nobody goes on talking to somebody who has not answered, and the run says at the end why there is no answer
     if (people.isWaiting) break
     const [read, signed] = [await room.said(), await room.said({ signs: true })]

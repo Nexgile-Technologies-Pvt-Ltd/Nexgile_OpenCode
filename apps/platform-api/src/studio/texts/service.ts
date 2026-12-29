@@ -18,13 +18,13 @@ import { idFrom } from '@nexgile/agent-spec/edit'
 import { PACKAGE_LIMITS, SkillSchema } from '@nexgile/agent-spec/schema'
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
 import { forNobody, type OrgTx } from '@nexgile/db'
-import { STUDIO_SKILL_LIMITS, STUDIO_TEXT_LIMITS as L, type StudioProjectTexts, type StudioSaved, type StudioText, type StudioTextAt, type StudioTextList, type StudioTextNew, type StudioTextSecret, type StudioTextTake } from '@nexgile/platform-client'
+import { STUDIO_SKILL_LIMITS, STUDIO_TEXT_LIMITS as L, type StudioProject, type StudioProjectCreate, type StudioProjectTexts, type StudioSaved, type StudioText, type StudioTextAt, type StudioTextList, type StudioTextNew, type StudioTextSecret, type StudioTextTake } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refuseLocked } from '../locks/check.ts'
 import { packageFile } from '../projects/files.ts'
-import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
+import { createProject, holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { filesOf, readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { requireIn, unitForNew } from '../units/rights.ts'
@@ -147,14 +147,14 @@ export async function textsOfProject(tx: OrgTx, projectId: string): Promise<Stud
   const above = await lineOf(tx, project.unitId)
   const others = await db.notFor(tx, projectId)
   const texts = (await db.listTexts(tx)).flatMap((row) => {
-    const { id, name, title, description, version, note, writtenAt } = db.textJson(row)
+    const { id, name, title, description, version, note, writtenAt, proposed } = db.textJson(row)
     const here = standing.get(id)
     const has = here && (here.same ?? here.taken)
     // one of another unit is not for this project, unless it has it already
     if (!has && ((row.unitId !== null && !above.includes(row.unitId)) || others.has(id))) return []
     // nobody has approved a version of it yet
     if (row.state !== 'open') return []
-    return [{ text: { id, name, title, description, version, note, writtenAt }, has: here && has ? { version: has, changed: here.same === null } : null, isNameTaken: here !== undefined && !has, ...(others.has(id) && { isForOthers: true as const }) }]
+    return [{ text: { id, name, title, description, version, note, writtenAt, ...(proposed && { proposed }) }, has: here && has ? { version: has, changed: here.same === null } : null, isNameTaken: here !== undefined && !has, ...(others.has(id) && { isForOthers: true as const }) }]
   })
   return { texts, version: project.version }
 }
@@ -178,12 +178,14 @@ export async function takeText(env: StudioEnv, tx: OrgTx, by: Writer, projectId:
   if (input.version !== text.version) throw conflict('newer_text', 'Somebody wrote a newer version of this text.', { version: text.version })
 
   const folder = `skills/${text.name}/`
-  const agentPaths = [...new Set(input.agents)].map((id) => `agents/${id}.yaml`)
+  // whoever is named in both reads it always
+  const agents = [...new Set([...input.always, ...input.agents])]
+  const agentPaths = agents.map((id) => `agents/${id}.yaml`)
   const standing = await filesOf(tx, projectId, project.version)
   const mine = standing.filter((file) => file.path.startsWith(folder))
   const now = new Map((await readFiles(tx, projectId, project.version, agentPaths)).map(({ path: at, content }) => [at, content]))
   const missing = agentPaths.findIndex((at) => !now.has(at))
-  if (missing >= 0) throw new ApiError('validation_failed', `This project has no agent "${[...new Set(input.agents)][missing]}".`, { details: { reason: 'no_agent' } })
+  if (missing >= 0) throw new ApiError('validation_failed', `This project has no agent "${agents[missing]}".`, { details: { reason: 'no_agent' } })
   const newest = await folderAt(tx, input.textId, text)
   const { same = null, taken = null } = (await db.standingIn(tx, projectId)).find(({ textId }) => textId === input.textId) ?? {}
 
@@ -221,7 +223,11 @@ export async function takeText(env: StudioEnv, tx: OrgTx, by: Writer, projectId:
     }
   }
 
-  const reads = await packageReading().letRead({ files: agentPaths.map((at): [string, string] => [at, now.get(at)!]), skill: text.name })
+  const of = (ids: readonly string[]) => ids.map((id): [string, string] => [`agents/${id}.yaml`, now.get(`agents/${id}.yaml`)!])
+  const always = agents.slice(0, new Set(input.always).size)
+  const [first, others] = [await packageReading().letRead({ files: of(always), skill: text.name, always: true }), await packageReading().letRead({ files: of(agents.slice(always.length)), skill: text.name })]
+  const reads = { files: [...first.files, ...others.files], broken: [...first.broken, ...others.broken] }
+  refuseFull([first, others])
   if (reads.broken.length > 0) throw conflict('broken_agent', 'Nobody can read what is written in the file of this agent. Repair it first.', { file: reads.broken[0] })
   for (const [at, content] of reads.files) {
     files.push({ path: at, content })
@@ -233,6 +239,55 @@ export async function takeText(env: StudioEnv, tx: OrgTx, by: Writer, projectId:
     base: input.base, message: input.message, files, deleted, ...(isBoth && { before }), ...(input.conflicts === 'keep' && { prefer: 'theirs' as const }),
   }, 'person', writers)
   await db.setUse(tx, projectId, input.textId, text.version, new Date(env.now()))
-  await record(env, tx, by, 'studio.text.taken', input.textId, { projectId, from, number: text.version, version: saved.version.version, agents: reads.files.length })
+  await record(env, tx, by, 'studio.text.taken', input.textId, { projectId, from, number: text.version, version: saved.version.version, agents: reads.files.length, ...(first.files.length > 0 && { always: first.files.length }) })
   return saved
+}
+
+type Coming = z.output<typeof StudioProjectCreate>['texts']
+type NewProject = Parameters<typeof createProject>
+
+/** An agent has room for so many texts that it always reads. One more would be a file that nobody can read. */
+function refuseFull(answers: ReadonlyArray<{ full: readonly string[] }>): void {
+  const file = answers.flatMap(({ full }) => full)[0]
+  if (file !== undefined) throw new ApiError('limit_reached', `An agent always reads at most ${PACKAGE_LIMITS.alwaysRead} texts, and ${file} has so many already.`, { details: { limit: 'studio_always_read', max: PACKAGE_LIMITS.alwaysRead, file } })
+}
+
+/**
+ * A new project that has shared texts from its first version (LIB-3): each comes in as a skill, and all agents of the files read it. An agent whose
+ * file nobody can read stays as it is: whoever repairs it lets it read the text then.
+ */
+export async function createProjectWith(env: StudioEnv, tx: OrgTx, by: Writer, input: NewProject[3], options: NonNullable<NewProject[4]>, coming: Coming): Promise<StudioProject> {
+  if (new Set(coming.map(({ textId }) => textId)).size !== coming.length) throw new ApiError('validation_failed', 'One of the texts stands there twice.', { details: { reason: 'text_twice' } })
+  let files = [...input.files]
+  const taken: Array<Coming[number] & Pick<db.HeldText, 'name' | 'unitId'> & { agents: number }> = []
+  const writers = new Set<string | null>(options.writtenBy ?? [])
+  // in the same order for everybody: two new projects never wait for each other
+  const held = new Map<string, db.HeldText>()
+  for (const id of coming.map(({ textId }) => textId).sort()) {
+    const text = await db.lockText(tx, id, 'use')
+    if (!text) throw noText()
+    held.set(id, text)
+  }
+  for (const one of coming) {
+    const text = held.get(one.textId)!
+    if (text.state !== 'open') throw conflict('not_approved', 'Nobody has approved a version of this skill yet.', { version: text.version })
+    if (text.audience !== 'everybody') throw conflict('not_shared', 'This skill is for other projects only. Whoever answers for it can share it with this one.')
+    if (one.version !== text.version) throw conflict('newer_text', 'Somebody wrote a newer version of this text.', { version: text.version })
+    if (files.some(({ path }) => path.startsWith(`skills/${text.name}/`))) throw conflict('name_taken', `This project has a skill "${text.name}" of its own.`, { name: text.name })
+    const agents = files.filter(({ path }) => /^agents\/[^/]+\.yaml$/.test(path))
+    const read = await packageReading().letRead({ files: agents.map(({ path, content }): [string, string] => [path, content]), skill: text.name, always: one.read === 'always' })
+    refuseFull([read])
+    const reads = new Map(read.files)
+    files = [...files.map((file) => ({ ...file, content: reads.get(file.path) ?? file.content })), ...(await folderAt(tx, one.textId, text)).map(({ path, content }) => ({ path, content }))]
+    for (const writer of await db.writersOf(tx, one.textId, text.version, 0)) if (writer !== by.userId) writers.add(writer)
+    taken.push({ ...one, name: text.name, unitId: text.unitId, agents: reads.size })
+  }
+  const project = await createProject(env, tx, by, { ...input, files }, { ...options, writtenBy: [...writers] })
+  const line = await lineOf(tx, project.unit?.id ?? null)
+  for (const { textId, version, unitId, read, agents } of taken) {
+    if (unitId !== null && !line.includes(unitId)) throw conflict('other_unit', 'This text belongs to another unit than the project. Only projects of its unit and below it can take it.')
+    await db.setUse(tx, project.id, textId, version, new Date(env.now()))
+    await record(env, tx, by, 'studio.text.taken', textId, { projectId: project.id, from: null, number: version, version: 1, agents, ...(read === 'always' && agents > 0 && { always: agents }) })
+  }
+  return project
 }

@@ -6,6 +6,7 @@ import { confluenceToken, DEV_CONFLUENCE, type FakeApps, startFakeApps } from '.
 import type { AskedForStart, JsonObject, ToolOutcome } from '../../../../contracts/index.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
 import { type DeskSystem, deskTests } from './desk-tests.ts'
+import { lineTo } from './line.ts'
 
 const BOTH: Array<{ app: string; service: 'confluence' | 'confluence_data_center'; fields: Record<string, string>; isCloud: boolean }> = [
   { app: 'confluence', service: 'confluence', fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site }, isCloud: true },
@@ -24,6 +25,7 @@ describe.each(BOTH)('the common list: $app', ({ app, service, fields, isCloud })
       return confluenceToken('eddie', isCloud)
     },
     find: (words) => ['find-pages', { words }],
+    oneMore: (title) => ['page', { space: 'OPS', title, person: 'eddie' }],
     named: ({ title }) => String(title),
     make: (title) => ['make-page', { space: 'OPS', title }],
     number: 'page', isUnique: true,
@@ -48,7 +50,7 @@ describe.each(BOTH)('only Confluence: $app', ({ app: id, service, fields, isClou
   let connector: AppConnector
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())
-  const as = (person: string) => createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', fields, made_up: apps.url }, secret: confluenceToken(person, isCloud) }) })
+  const as = (person: string, url = apps.url) => createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', fields, made_up: url }, secret: confluenceToken(person, isCloud) }) })
   beforeEach(() => {
     time = START
     apps.reset()
@@ -138,14 +140,31 @@ describe.each(BOTH)('only Confluence: $app', ({ app: id, service, fields, isClou
       await refused(write('change-page', { page: keys, title: 'x' }), isCloud ? /lies in the trash/ : /.*/, isCloud ? 'bad_input' : 'not_found')
       expect(everything()).toBe(before)
     })
-    test('that somebody changes between our look and our call stays as they have left it', async () => {
+    test('that somebody changes between our look and our call stays as they have left it, and the same change is right after another look', async () => {
       const keys = idOf(KEYS)
-      apps.fault({ fault: 'slow', service, method: 'PUT', ms: 1 })
-      const [ours] = await Promise.all([write('change-page', { page: keys, addText: 'Ours.' }), apps.do(service, 'change', { page: KEYS, text: 'Theirs.', person: 'eddie' })])
-      const { text } = page(KEYS)
-      // whoever was first, nothing of the other one is lost without a word
-      if (ours.kind === 'done') expect(text).toContain('Theirs.')
-      else expect([ours, text]).toMatchObject([{ kind: 'refused', code: 'version_changed' }, 'Theirs.'])
+      const before = page(KEYS).text
+      let isFirst = true
+      const line = lineTo(apps.url, async ({ method }) => {
+        if (method === 'PUT' && isFirst) {
+          isFirst = false
+          await apps.do(service, 'change', { page: KEYS, text: 'Theirs.', person: 'eddie' })
+        }
+        return null
+      })
+      try {
+        connector = as('mia', line.url)
+        for (const input of [{ addText: 'Ours.' }, { text: 'Only ours.' }, { title: 'Our title' }] as JsonObject[]) {
+          isFirst = true
+          expect(await write('change-page', { page: keys, ...input })).toMatchObject({ kind: 'refused', code: 'version_changed' })
+          expect(page(KEYS)).toMatchObject({ title: KEYS, text: 'Theirs.' })
+        }
+        expect(before).not.toBe('Theirs.')
+        // nobody is faster this time
+        await done(write('change-page', { page: keys, addText: 'Ours.' }))
+        expect(page(KEYS).text).toBe('Theirs.\n\nOurs.')
+      } finally {
+        await line.stop()
+      }
     })
     test('whose change got no answer is found by the mark, also after somebody else has changed it, and after another one of ours', async () => {
       const wants = call('change-page', { page: idOf(KEYS), addText: 'Once.' })

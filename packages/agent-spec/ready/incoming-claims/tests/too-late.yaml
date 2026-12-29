@@ -1,0 +1,9 @@
+id: too-late
+title: It happened after the end of the contract, and a person looks at it
+workflow: claim
+input:
+  claimId: s-606
+  today: 2026-11-10
+  report: The storm of 5 November took ten tiles from our roof. Photos and an offer over 1400 euros are attached.
+  contract: { covers: [storm, fire, water], from: 2023-11-01, until: 2026-10-31, paid: true }
+expect: { result: to-a-clerk, output: ["${output.contract} == 'It happened before or after the contract.'"] }

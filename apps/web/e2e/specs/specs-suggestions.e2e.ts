@@ -497,6 +497,36 @@ test('bulk: "Accept all from" one author accepts only theirs; a bulk that cannot
   await expect(decidedItems(panel)).toHaveCount(2, { timeout: 10_000 })
 })
 
+test('Accept all takes the suggestions that were there when it asked: one that comes while the question stands waits for its own answer', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
+  const params = { orgId: team.orgId, documentId }
+  const suggest = (exact: string, text: string) =>
+    clientOf(team, team.people[EDITOR]).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
+  await suggest('15 minutes', '30 minutes')
+  await suggest('password', 'secret')
+
+  await openDocument(page, team, target, 'requirements')
+  const panel = await suggestionsPanel(page)
+  await expect(pendingItems(panel)).toHaveCount(2, { timeout: 15_000 })
+  await panel.locator('[data-suggestions-bulk-accept]').click()
+  const question = panel.locator('[data-suggestions-confirm]')
+  await expect(question).toContainText(en('specs.suggestions.panel.confirmAccept_other', { count: 2 }))
+
+  // a third one arrives: the list shows it, the question keeps its number and its two
+  await suggest('refuse it', 'turn it away')
+  await expect(pendingItems(panel)).toHaveCount(3, { timeout: 15_000 })
+  await expect(question).toContainText(en('specs.suggestions.panel.confirmAccept_other', { count: 2 }))
+  await expectNoSeriousViolations(page)
+  await panel.locator('[data-suggestions-confirm-yes]').click()
+  await expect(panel.locator('[data-suggestions-outcome]')).toHaveText(en('specs.suggestions.panel.acceptedCount_other', { count: 2 }))
+  await expect(pendingItems(panel)).toHaveCount(1, { timeout: 10_000 })
+  await expect(pendingItems(panel).first().locator('[data-suggestion-after]')).toHaveText('turn it away')
+  expect(await pending(team, documentId)).toHaveLength(1)
+  const stored = await untilStored(team, documentId, md => md.includes('30 minutes') && md.includes('secret'), 'both accepted')
+  expect(stored).toBe(REQUIREMENTS.replace('15 minutes', '30 minutes').replace('password', 'secret'))
+})
+
 test('RVW-4: a link to a suggestion that is decided marks it in the Decided list, also an old one; one of another document or a wrong one does nothing', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })

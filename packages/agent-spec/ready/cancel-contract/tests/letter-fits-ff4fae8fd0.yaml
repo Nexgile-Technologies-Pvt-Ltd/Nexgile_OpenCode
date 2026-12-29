@@ -1,0 +1,16 @@
+id: letter-fits-ff4fae8fd0
+title: "letter-fits: letter something else, contract something else, english something else, german something else"
+rule: letter-fits
+made_from:
+  entry: rule:letter-fits
+  digest: sha256:a20eaed87edb29a39c4e38145e58788927b1e46656b7992010ea2e6ac7cc31d4
+  test: sha256:66d808368e619f3ad93477b1c89fc15adc2cf6e6a3a13a43fee22b6858f06657
+at: 2026-01-15T12:00:00Z
+input:
+  letter: something else
+  contract: something else
+  english: something else
+  german: something else
+expect:
+  state: done
+  output: ["${output.fits} == true"]

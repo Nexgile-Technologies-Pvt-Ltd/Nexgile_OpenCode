@@ -1,0 +1,12 @@
+id: wrong-day-in-letter
+title: A letter with another day never goes out
+workflow: cancel
+input:
+  letterId: k-809
+  arrived: 2026-09-01
+  contract: H-4416
+  ends: 2026-12-31
+  notice_months: 3
+  shown: false
+  letter: Hereby I cancel H-4416. No calls please, my decision stands.
+expect: { result: letter-by-hand }

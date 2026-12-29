@@ -97,7 +97,8 @@ request has to name the suggestion.
 
 Filter by state; **Waiting for a decision** marks those that wait for you. Below it are the urgent fixes and the sums of each
 quarter: requests, accepted ones, their effort and cost by currency, and urgent fixes. **Export as CSV**, in the menu of
-the page (**⋯**) with the settings, writes everything as a CSV file, the oldest first, with times in UTC. A state is offered as a filter when some of the requests have it, and not all.
+the page (**⋯**) with the settings, writes everything as a CSV file, the oldest first, with times in UTC. Its columns
+stand apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet), and so do the decimals of effort and cost. A state is offered as a filter when some of the requests have it, and not all.
 
 ## Who may do what
 

@@ -10,6 +10,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Waiting } from '../../ui/Page.tsx'
+import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
 import { type AnswerMessage, type Talk, textOf } from '../talk.ts'
 import { takenAlong } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
@@ -113,6 +114,7 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
           area={place.area.id}
           run={answer.run}
           mark={mark}
+          ofTables={answer.parts.some((part) => part.kind === 'tool' && part.ofTables)}
           isFirst={asksWhy === 'person'}
           onClose={() => {
             why.current?.querySelector('button')?.focus()
@@ -130,22 +132,27 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
 
 type Mark = 'good' | 'bad' | null
 
-/** One line why. The thumb counts already without it. */
-function WhyLine({ area, run, mark, isFirst, onClose }: { area: string; run: string; mark: 'good' | 'bad'; /** The keyboard goes there. */ isFirst: boolean; onClose(): void }) {
+/** One line why, and what was wrong about an answer out of tables. The thumb counts already without it. */
+function WhyLine({ area, run, mark, ofTables, isFirst, onClose }: { area: string; run: string; mark: 'good' | 'bad'; /** It has asked tables of the business map. */ ofTables: boolean; /** The keyboard goes there. */ isFirst: boolean; onClose(): void }) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
   const { data, at, refresh, error: cannotRead } = useAnswer('quality.run', { params: { area, run } })
   const mine = data?.marks.find(({ isMine }) => isMine)
   const [text, setText] = useState<string | null>(null)
+  /** What was chosen here. Undefined: nothing yet, so what was said before holds. */
+  const [chosen, setChosen] = useState<Wrong | null | undefined>(undefined)
   const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
-  const known = mine?.good === (mark === 'good') ? (mine.why ?? '') : ''
+  const before = mine?.good === (mark === 'good') ? mine : undefined
+  const known = before?.why ?? ''
   const written = (text ?? known).trim()
+  const mayName = mark === 'bad' && ofTables
+  const wrong = mayName ? (chosen === undefined ? (before?.wrong ?? null) : chosen) : null
   const done = (): void => {
     voice.say(t('chat.mark.why.said'))
     onClose()
   }
   useEffect(() => {
-    if (state instanceof Lost && isHeard(at, state.since) && known === written) done()
+    if (state instanceof Lost && isHeard(at, state.since) && known === written && (before?.wrong ?? null) === wrong) done()
   }, [at])
   if (cannotRead) return <ErrorWords error={cannotRead} />
   if (!data) return <Waiting />
@@ -154,7 +161,7 @@ function WhyLine({ area, run, mark, isFirst, onClose }: { area: string; run: str
     if (state === 'sends') return
     setState('sends')
     try {
-      await client('quality.mark', { params: { area, run }, body: { good: mark === 'good', ...(written !== '' && { why: written }) } })
+      await client('quality.mark', { params: { area, run }, body: { good: mark === 'good', ...(wrong !== null && { wrong }), ...(written !== '' && { why: written }) } })
       void refresh()
       done()
     } catch (error) {
@@ -164,8 +171,9 @@ function WhyLine({ area, run, mark, isFirst, onClose }: { area: string; run: str
   }
   return (
     <form onSubmit={(event) => void save(event)} className="max-w-xl space-y-2 rounded-lg border border-subtle bg-sunken px-3 py-2">
+      {mayName && <WrongChoice value={wrong} onChange={setChosen} isBusy={state === 'sends'} />}
       <label className="block text-label">
-        <span className="mb-1 block font-medium">{t(mark === 'good' ? 'chat.mark.why.good' : 'chat.mark.why.bad')}</span>
+        <span className="mb-1 block font-medium">{t(mark === 'good' ? 'chat.mark.why.good' : mayName ? 'chat.mark.why.wrong' : 'chat.mark.why.bad')}</span>
         <input autoFocus={isFirst} value={text ?? known} maxLength={LONGEST_WHY} autoComplete="off" onChange={(event) => setText(event.target.value)} className={FIELD} />
       </label>
       <div className="flex flex-wrap items-center gap-2">

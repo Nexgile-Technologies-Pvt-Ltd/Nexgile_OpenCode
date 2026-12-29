@@ -5,7 +5,7 @@ import { bytes, good, text } from '../../check/__tests__/helpers.ts'
 import { checkPackage } from '../../check/index.ts'
 import type { PackageFiles } from '../../files/index.ts'
 import { splitMarkdown } from '../../files/read.ts'
-import { PACKAGE_PARTS, partOfPath } from '../../schema/index.ts'
+import { FITS, PACKAGE_PARTS, partOfPath } from '../../schema/index.ts'
 import { largePackage } from '../../check/__tests__/large.ts'
 import { aboutAt, hintsAt, type Hint } from '../index.ts'
 import { placeAt } from '../place.ts'
@@ -93,6 +93,14 @@ describe('fields', () => {
     expect(found!.hints).toEqual([{ label: 'status', kind: 'field', insert: 'status: ', title: undefined, about: undefined, isRequired: true, goesOn: true }])
     expect(ask(refund, RULE, 'when: { status: paid, amount: { at_most', 'when: { §, amount: { at_most').labels).toEqual(['status'])
     expect(ask(refund, RULE, 'then: { allowed: true, reason: The invoice is paid. }', 'then: { § }').labels).toEqual(['allowed', 'reason'])
+    // of a list, a row gives one item, and rows that are counted give nothing
+    const delays = good('delays')
+    const rule = (name: string) => `ontology/rules/delay-${name}.yaml`
+    expect(ask(delays, rule('reasons'), 'then: { weight: low, reason: It is late. }', 'then: { § }').labels).toEqual(['weight', 'reason'])
+    expect(ask(delays, rule('reasons'), 'order: { weight: [high, middle, low] }', 'order: { § }').labels).toEqual(['weight', 'reason'])
+    expect(ask(delays, rule('points'), 'then: { points: 10 }', 'then: { § }').labels).toEqual(['points'])
+    expect(ask(delays, rule('signs'), 'then: {}', 'then: { § }').labels).toEqual([])
+    expect(ask(delays, rule('points'), 'fits: sum', 'fits: §').labels).toEqual([...FITS])
     expect(ask(refund, 'tests/small-refund.yaml', /input:\n(?: .*\n)+/, 'input:\n  §\n').labels).toEqual(['invoiceId', 'letter'])
     expect(ask(everything, 'workflows/everything.yaml', 'input: { orderId: all }', 'input: { § }').labels).toEqual(['orderId'])
   })
@@ -108,7 +116,7 @@ describe('fields', () => {
 describe('values', () => {
   test('the kinds of a step: the one that its fields speak for is the best', () => {
     const { labels, pick } = ask(refund, REFUND, '    kind: rule\n', '    kind: §\n')
-    expect(labels).toHaveLength(20)
+    expect(labels).toHaveLength(21)
     expect([pick('rule').isBest, pick('read').isBest]).toEqual([true, undefined])
     expect(ask(refund, REFUND, '    kind: rule\n    rule: refund-allowed\n', '    kind: re§\n').replaced).toBe('re')
   })

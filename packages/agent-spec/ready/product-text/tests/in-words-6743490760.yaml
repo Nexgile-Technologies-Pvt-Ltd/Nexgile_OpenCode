@@ -1,0 +1,14 @@
+id: in-words-6743490760
+title: "in-words: not_in_facts [\"something else\"], against_facts [\"; \"]"
+rule: in-words
+made_from:
+  entry: rule:in-words
+  digest: sha256:365984c15f008e0ac33c2d64fe37dadc5fe721d183eb335c868142673670e357
+  test: sha256:c5f1cd4a1d84020820bac92f66913491bdb1c49b73c2c54be1838f3b2f0157f5
+at: 2026-01-15T12:00:00Z
+input:
+  not_in_facts: [something else]
+  against_facts: ["; "]
+expect:
+  state: done
+  output: ["${output.not_in_facts} == 'something else'", "${output.against_facts} == '; '"]

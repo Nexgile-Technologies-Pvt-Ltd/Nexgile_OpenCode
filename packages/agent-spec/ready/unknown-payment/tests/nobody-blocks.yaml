@@ -1,0 +1,12 @@
+id: nobody-blocks
+title: Nobody blocks the card in time
+workflow: unknown-payment
+start: { desk: { incident: [] } }
+input:
+  messageId: m-409
+  today: 2026-11-10
+  message: Ich habe meine Karte verloren, und heute wurden 75,00 Euro an einer Tankstelle bezahlt.
+  payments: [{ id: p-2, day: 2026-11-10, amount: "75.00", shop: Tankstelle Nord, how: shop }]
+answers:
+  - { step: ask-block, answer: none }
+expect: { result: open, actions: [{ action: open-case, times: 1, with: { urgency: "1" } }] }

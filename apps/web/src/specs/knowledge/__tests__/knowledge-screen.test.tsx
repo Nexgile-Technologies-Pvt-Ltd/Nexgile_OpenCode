@@ -176,11 +176,12 @@ describe('what one just added', () => {
   test('of 300 files that go in groups the whole is counted, and never backwards', () => {
     expect(percentOf({ phase: 'sending', percent: 37 } as never)).toBe(37)
     const seen: number[] = []
-    for (let done = 0; done < 300; done += 20) for (const percent of [0, 50, 100]) seen.push(percentOf({ phase: 'sending', percent, group: { done, all: 300 } } as never))
+    for (let before = 0; before < 300; before += 20) for (const percent of [0, 50, 100]) seen.push(percentOf({ phase: 'uploading', percent, group: { before, here: 20, all: 300 } }))
     expect(seen).toEqual([...seen].sort((a, b) => a - b))
     expect([seen[0], seen.at(-1)]).toEqual([0, 100])
-    // the last group is smaller
-    expect(percentOf({ phase: 'sending', percent: 100, group: { done: 40, all: 45 } } as never)).toBe(100)
+    // a recording and then a note: the groups count by their bytes, not by their files
+    expect(percentOf({ phase: 'uploading', percent: 50, group: { before: 0, here: 990, all: 1000 } })).toBe(49)
+    expect(percentOf({ phase: 'uploading', percent: 100, group: { before: 990, here: 10, all: 1000 } })).toBe(100)
   })
 })
 

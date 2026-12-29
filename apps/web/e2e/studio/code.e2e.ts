@@ -122,6 +122,7 @@ const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string
   ['classify', 'sort', 'title: Near', 'title: Close by', 'Close by or Far'],
   ['rank', 'best', 'by: The shortest one', 'by: The longest one', 'The longest one first.'],
   ['improve', 'better', 'good_from: "4.5"', 'good_from: "4.25"', 'good from 4.25'],
+  ['plan', 'shared', 'max: 6', 'max: 7', 'at most 7 in all'],
   ['remember', 'one-more', 'add: 1', 'add: 2', 'Adds 2 to “rounds”'],
   ['workflow', 'more', 'title: More', 'title: More of it', 'More of it'],
   ['end', 'over', 'result: closed', 'result: shut', 'Result: shut'],

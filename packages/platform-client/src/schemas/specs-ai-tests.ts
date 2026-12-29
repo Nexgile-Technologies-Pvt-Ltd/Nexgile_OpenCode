@@ -85,6 +85,7 @@ export const AI_TEST_FILE_FAULTS = [
   'empty',
   'one_column',
   'old_excel',
+  'locked',
   'too_large',
   'too_many_rows',
   'too_many_columns',

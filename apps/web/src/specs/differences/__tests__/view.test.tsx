@@ -6,9 +6,11 @@
 import { describe, expect, test } from 'bun:test'
 import { Difference } from '@nexgile/platform-client'
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { questionAbout } from '../ask-agent'
 import { DifferenceView, resultWords, type DifferenceViewProps } from '../DifferenceView'
+import { formatDate } from '../../../format'
 import { sinceWords, standingWords } from '../say'
 import { SideCards } from '../SideCards'
 import { askedToo, bug, changes, code, design, difference, EDDIE, NOTHING, OLIVIA, plan, requirement, responsible, S1, VICTOR } from './fixtures'
@@ -390,6 +392,41 @@ describe('the sentences above', () => {
     expect(sinceWords(difference({ places: [requirement(), design({ value: '30 days' }), code()] }), t)).toStartWith('The requirement, the design, and the code say different things')
   })
 
+  describe('who changed the code, when a commit came without a pull request', () => {
+    const SHA = 'c'.repeat(40)
+    const LATE = '2026-12-22T09:05:00.000Z'
+    const pushed = (o: { name?: string | null; words?: string | null; url?: string | null; since?: string | null } = {}) =>
+      code({ since: o.since === undefined ? LATE : o.since, by: o.name === null ? null : { userId: null, name: o.name ?? 'Ana Perez' }, code: { ...code().code!, change: { commit: SHA, url: o.url === undefined ? `https://github.test/octo-org/shop/commit/${SHA}` : o.url, words: o.words === undefined ? 'Baskets after two weeks' : o.words } } })
+    const of = (places: Difference['places'], o: Partial<Difference> = {}) => difference({ pullRequest: null, places, ...o })
+
+    test('the sentence says it when the change came after the words of the documents, and only then', () => {
+      expect(sinceWords(of([requirement(), design(), pushed()]), t)).toMatch(/^The code and the requirement say different things since Ana Perez changed the code on .+\.$/)
+      expect(sinceWords(of([requirement(), pushed()], { state: 'gone' }), t)).toMatch(/said different things after Ana Perez changed the code/)
+      // a document has its words since later, or nobody knows since when; nobody knows whose commit it was; two places in the code
+      for (const places of [[requirement({ since: '2026-12-23T09:05:00.000Z' }), pushed()], [requirement(), design({ since: null }), pushed()], [requirement(), pushed({ name: null })], [requirement(), pushed({ since: null })], [requirement(), pushed(), pushed()]]) {
+        expect(sinceWords(of(places), t)).toMatch(/This was found/)
+      }
+    })
+
+    test('a commit after the merge counts more than the pull request, one before it does not', () => {
+      expect(sinceWords(difference({ places: [requirement(), pushed()] }), t)).toContain('since Ana Perez changed the code')
+      expect(sinceWords(difference({ places: [requirement(), pushed({ since: '2026-12-20T16:39:00.000Z' })] }), t)).toContain('since pull request 214 was merged')
+      expect(textOf(view(difference({ places: [requirement(), pushed()] })))).toContain('"Baskets after two weeks"')
+      expect(textOf(view(difference({ places: [requirement(), pushed({ since: '2026-12-20T16:39:00.000Z' })] })))).toContain('Pull request 214')
+    })
+
+    test('the card of the code has the name, the day and the words, with the way to the commit', () => {
+      const html = view(of([requirement(), pushed()]))
+      expect(textOf(html)).toContain(`Changed by Ana Perez, ${formatDate(LATE)}: "Baskets after two weeks"`)
+      expect(html).toContain(`href="https://github.test/octo-org/shop/commit/${SHA}"`)
+      // without words the commit itself, without a name the day, without a page of the host no link
+      expect(textOf(view(of([requirement(), pushed({ words: null })])))).toContain(`: commit ${SHA.slice(0, 7)}`)
+      expect(textOf(view(of([requirement(), pushed({ name: null })])))).toContain(`Changed on ${formatDate(LATE)}: "Baskets`)
+      expect(textOf(view(of([requirement(), pushed({ name: null, since: null })])))).toContain('Changed with "Baskets')
+      expect(view(of([requirement(), pushed({ url: null })]))).not.toContain('/commit/')
+    })
+  })
+
   test('whom it waits for', () => {
     const of = (o: Partial<Difference>) => standingWords(difference(o), t)
     expect([
@@ -417,4 +454,16 @@ test('"Ask about it" tells the agent what each side says and where, and leaves t
     ].join('\n'),
   )
   expect(questionAbout(difference({ places: [requirement({ gone: true }), code({ readable: false, says: null, value: null, code: null })] }), t)).toContain('- Code: I cannot open it')
+})
+
+describe('the AI provider refuses', () => {
+  const shown = (o: Parameters<typeof changes>[0]) => {
+    const d = difference({ state: 'text_wrong', waits: false, decision: { by: OLIVIA, at: AT, reason: null, right: 3 }, may: { ...NOTHING, again: true }, changes: changes(o), updatedAt: minutesAgo(2) })
+    return renderRefused(<DifferenceView client={client} org={org} project={{ id: REFUSED_PROJECT, key: 'SHOP' }} difference={d} onChanged={() => {}} reload={async () => {}} />)
+  }
+  test('where the agent suggested nothing for no reason of its own, an owner reads why', async () => {
+    expect(refusals(await shown({ status: 'failed', problem: 'turn_failed' }))).toBe(1)
+    expect(refusals(await shown({ status: 'failed', problem: 'nothing_written' }))).toBe(0)
+    expect(refusals(await shown({ status: 'written' }))).toBe(0)
+  })
 })

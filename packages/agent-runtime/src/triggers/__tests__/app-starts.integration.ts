@@ -24,6 +24,9 @@ class System {
   most = 1_000
   hasUntil = true
   wholeMinutes = false
+  /** So long an answer leaves out what has just happened, when the catalogue knows that. */
+  behindMs = 0
+  isBehindKnown = true
   /** Whether it was asked to tell by itself what is new, and why not. */
   toldByItself: string | null | undefined
   /** What a look waits for before it has its answer. */
@@ -36,8 +39,8 @@ class System {
       if (this.problem) return { ok: false, ...this.problem }
       const cut = this.wholeMinutes ? MINUTE : 1000
       const [from, to] = [Math.floor(since.getTime() / cut) * cut, until.getTime() + 1000]
-      const found = this.entries.filter(({ at }) => at.getTime() >= from && (!this.hasUntil || at.getTime() < to)).sort((a, b) => a.at.getTime() - b.at.getTime())
-      return { ok: true, system: 'Todoist', entries: found.slice(-this.most), more: found.length > this.most, hasUntil: this.hasUntil, unread: this.unread, ...(this.wholeMinutes && { wholeMinutes: true as const }), ...(this.toldByItself !== undefined && { toldByItself: this.toldByItself }) }
+      const found = this.entries.filter(({ at }) => at.getTime() >= from && (!this.hasUntil || at.getTime() < to) && at.getTime() <= this.area.clock.now().getTime() - this.behindMs).sort((a, b) => a.at.getTime() - b.at.getTime())
+      return { ok: true, system: 'Todoist', entries: found.slice(-this.most), more: found.length > this.most, hasUntil: this.hasUntil, unread: this.unread, ...(this.wholeMinutes && { wholeMinutes: true as const }), ...(this.behindMs > 0 && this.isBehindKnown && { behindMs: MINUTE }), ...(this.toldByItself !== undefined && { toldByItself: this.toldByItself }) }
     }
   }
 
@@ -495,6 +498,50 @@ describe('an event', () => {
     expect(await tell()).toEqual({ kind: 'not_proven' })
     expect(await area.troubles()).toMatchObject([{ code: 'event.refused', message: expect.stringContaining('does not bring the secret that the connection "to-do" has') }])
     expect([await area.program.appDoor.answerTo(area.id, 'to-do', { question: 'Is it you?' }), await area.program.appDoor.answerTo(area.id, 'to-do', {})]).toEqual(['Is it you?', null])
+  })
+
+  test('that is here before the system has what it tells in its answers, is asked for again a few times, and not only when its time comes', async () => {
+    await area.activate(waits())
+    await round()
+    area.proven = async () => ({ kind: 'proven', found: [{ trigger: TRIGGER, entry: null }] })
+    /** An event, and the seconds after it in which the system was asked. */
+    const looks = async (title: string): Promise<number[]> => {
+      system.asked.length = 0
+      system.happens(title)
+      const start = area.clock.now().getTime()
+      await tell()
+      await round()
+      for (let second = 1; second <= 200; second++) await later(1_000)
+      return system.asked.map(({ until }) => (until.getTime() - start) / 1000)
+    }
+    await area.clock.advance(10_000)
+    system.behindMs = 12_000
+    expect(await looks('A-1')).toEqual([0, 4, 16, 64])
+    system.behindMs = MINUTE
+    expect(await looks('A-2')).toEqual([0, 4, 16, 64])
+    expect(await orders()).toEqual(['A-1', 'A-2'])
+    // where the catalogue says nothing of it, the usual time holds
+    system.isBehindKnown = false
+    expect(await looks('A-3')).toEqual([0])
+    expect(await orders()).toEqual(['A-1', 'A-2'])
+  })
+
+  test('that comes while a system is asked again begins its own time, and what several of them tell starts one run each', async () => {
+    await area.activate(waits())
+    await round()
+    area.proven = async () => ({ kind: 'proven', found: [{ trigger: TRIGGER, entry: null }] })
+    system.behindMs = 20_000
+    await area.clock.advance(10_000)
+    system.happens('A-1')
+    await tell()
+    await round()
+    await later(10_000)
+    system.happens('A-2')
+    await tell()
+    await round()
+    for (let second = 1; second <= 70; second++) await later(1_000)
+    expect(await orders()).toEqual(['A-1', 'A-2'])
+    expect((await row()).problem).toBeNull()
   })
 
   test('that nobody has proven is told once a minute, and one for nobody not at all', async () => {

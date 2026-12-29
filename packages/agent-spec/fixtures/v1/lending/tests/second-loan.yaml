@@ -1,0 +1,15 @@
+id: second-loan
+title: A second loan
+agent: adviser
+at: 2026-12-01T09:00:00Z
+input:
+  name: Anna Berger
+  born: 12 March 1984
+  address: Lindenstraße 12, 50674 Köln
+  income: "3100.00"
+  amount: "1500.00"
+  message: I have a loan of 2,000 euros already. Ms Berger
+expect:
+  state: done
+  output:
+    - ${output.advice} != 'refuse'

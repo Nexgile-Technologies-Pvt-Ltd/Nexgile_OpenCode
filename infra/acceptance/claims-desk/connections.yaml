@@ -1,0 +1,5 @@
+connections:
+  archive:
+    kind: http
+    title: The archive of all documents
+    access: itself

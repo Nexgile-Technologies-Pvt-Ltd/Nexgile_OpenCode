@@ -1,0 +1,7 @@
+id: finds-other-side
+title: The second agent alone finds the wrong side of the body
+agent: comparer
+input:
+  letter: Fracture of the right wrist. Cast for 6 weeks.
+  plain: Your left wrist is broken. You wear a cast for 6 weeks.
+expect: { output: ["len(${output.changed}) == 1"] }

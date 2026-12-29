@@ -41,6 +41,8 @@ interface Row {
   criterionId: string | null
   done: boolean
   waiting: boolean
+  /** `designs` only. */
+  decided?: boolean
   sort: string
   position: number
 }
@@ -64,28 +66,35 @@ const requirementRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragme
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
   ) n`
 
-/**
- * The documents that the code or another document contradicts (DFT-1): one of their passages is a side of a difference that waits
- * for an answer, or that has one but whose sides do not agree yet.
- */
+/** The documents that the code or another document contradicts (DFT-1): one of their passages is a side of a difference that waits for an answer. */
 const differingDocuments = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select x.document_id from drift_differences d join drift_difference_places x on x.org_id = d.org_id and x.difference_id = d.id
-  where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and not d.before_merge and x.document_id is not null and x.gone_at is null
-    and (d.state in ('code_wrong', 'text_wrong') or ${waitsSql(tx, projectId)})`
+  where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and x.document_id is not null and x.gone_at is null and ${waitsSql(tx, projectId)}`
+
+/**
+ * The documents of which somebody said which side is right, and whose sides do not agree yet: the code or a text is still to change.
+ * `isToChange`: the document's own text is, because it is not the side that is right and does not say the same as that one.
+ */
+const decidedDocuments = (tx: OrgTx, projectId: string, isToChange = false): SqlFragment => tx.fragment`
+  select x.document_id from drift_differences d join drift_difference_places x on x.org_id = d.org_id and x.difference_id = d.id
+    left join drift_difference_places y on y.org_id = d.org_id and y.difference_id = d.id and y.position = d.right_position
+  where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and not d.before_merge and d.state in ('code_wrong', 'text_wrong') and x.document_id is not null and x.gone_at is null
+    and (not ${isToChange}::boolean or (d.state = 'text_wrong' and x.position is distinct from d.right_position and (x.value is null or x.value is distinct from y.value)))`
 
 /**
  * The designs that somebody began: of a spec, or of the whole system. One of a spec is agreed with the approval of its phase, one
- * of the system needs none. Both stop being agreed when a file that they name is not in the code any more (the link check), or when
- * there is a difference between them and the code or another document.
+ * of the system needs none. Both stop being agreed when a file that they name is not in the code any more (the link check), when
+ * there is a difference between them and the code or another document that nobody decided, and when their text is the one to change.
  */
 const designRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select n."documentId", n."specId", n."specSlug", n."specName", n.kind, n.name, n.title, null::text as "criterionId", 0 as position,
-    n.agreed and not n.waiting as done, n.waiting, n.behind, lower(coalesce(n."specName", n.title)) as sort
+    n.agreed and not n.waiting and not n.is_to_change as done, n.waiting, n.decided and not n.waiting as decided, n.behind, lower(coalesce(n."specName", n.title)) as sort
   from (
     select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, d.name, left(d.title, 200) as title,
       d.spec_id is null or s.workflow -> 'approvals' -> 'design' is not null as agreed, coalesce(d.is_written, false) as begun, ${factsBehind(tx)} as behind,
       exists (select 1 from spec_document_links l where l.org_id = ${tx.orgId} and l.document_id = d.id and l.kind = 'code' and l.status = 'missing')
-        or d.id in (${differingDocuments(tx, projectId)}) as waiting
+        or d.id in (${differingDocuments(tx, projectId)}) as waiting,
+      d.id in (${decidedDocuments(tx, projectId)}) as decided, d.id in (${decidedDocuments(tx, projectId, true)}) as is_to_change
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('design', 'system_design') and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
   ) n
@@ -121,17 +130,20 @@ interface Counted {
   waiting: number
   /** Documents whose facts are behind their text: the numbers are read again once they are caught up. */
   behind: number
+  /** `designs` only. */
+  decided?: number
 }
 const NONE: Counted = { total: 0, done: 0, waiting: 0, behind: 0 }
 
 const countRows = async (tx: OrgTx, stage: ProjectStageList, projectId: string): Promise<Counted> => {
   const rows = ROWS[stage](tx, projectId)
   const [counted] = await tx.named(`specs.home.stage_${stage}`)<Counted>`
-    select count(*)::int as total, count(*) filter (where r.done)::int as done, count(*) filter (where r.waiting)::int as waiting, count(*) filter (where r.behind)::int as behind from (${rows}) r`
+    select count(*)::int as total, count(*) filter (where r.done)::int as done, count(*) filter (where r.waiting)::int as waiting, count(*) filter (where r.behind)::int as behind
+      ${stage === 'designs' ? tx.fragment`, count(*) filter (where r.decided)::int as decided` : tx.fragment``} from (${rows}) r`
   return counted ?? NONE
 }
 
-const counts = ({ total, done, waiting }: Counted) => (total === 0 ? ({ state: 'unused' } as const) : ({ state: 'counted', total, done, waiting } as const))
+const counts = ({ total, done, waiting, decided }: Counted) => (total === 0 ? ({ state: 'unused' } as const) : ({ state: 'counted', total, done, waiting, ...(decided ? { decided } : {}) } as const))
 
 /** Every item of the project that is not canceled and whose spec is not deleted, as the list of work items shows them. */
 async function workOf(tx: OrgTx, projectId: string): Promise<NonNullable<ProjectStages['work']>> {
@@ -236,7 +248,7 @@ export async function stageRows(tx: OrgTx, projectId: string, stage: ProjectStag
   const n = await countRows(tx, stage, projectId)
   const { show } = input
   const rows = await tx.named(`specs.home.stage_list_${stage}`)<Row>`
-    select r."documentId", r."specId", r."specSlug", r."specName", r.kind, r.name, r.title, r."criterionId", r.done, r.waiting, r.sort, r.position
+    select r."documentId", r."specId", r."specSlug", r."specName", r.kind, r.name, r.title, r."criterionId", r.done, r.waiting, r.sort, r.position ${stage === 'designs' ? tx.fragment`, r.decided` : tx.fragment``}
     from (${ROWS[stage](tx, projectId)}) r
     where (${show === 'all'}::boolean or (${show === 'done'}::boolean and r.done) or (${show === 'open'}::boolean and not r.done) or (${show === 'waiting'}::boolean and r.waiting))
       and (${after === null}::boolean or (r.sort, r."documentId", r.position) > (${after?.[0] ?? ''}::text, ${after?.[1] ?? null}::uuid, ${after?.[2] ?? 0}::int))
@@ -248,8 +260,9 @@ export async function stageRows(tx: OrgTx, projectId: string, stage: ProjectStag
   const last = page.at(-1)
   return {
     counts: { all: n.total, done: n.done, open: n.total - n.done, waiting: n.waiting },
-    items: page.map(({ sort: _sort, position: _position, criterionId, ...row }) => ({
+    items: page.map(({ sort: _sort, position: _position, criterionId, decided, ...row }) => ({
       ...row,
+      ...(decided ? { decided } : {}),
       criterion: criterionId === null ? null : { id: criterionId.slice(0, 200), text: words?.get(row.specId ?? '')?.get(criterionId)?.slice(0, 500) ?? null },
     })),
     nextCursor: last && rows.length > page.length ? encode(last) : null,

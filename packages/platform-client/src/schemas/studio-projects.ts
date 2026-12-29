@@ -267,6 +267,10 @@ const Path = z.string().min(1).max(1_000)
 export const StudioFileInput = z.strictObject({ path: Path, content: z.string() })
 export type StudioFileInput = z.infer<typeof StudioFileInput>
 
+/** When the agents of a project read a text: at every call of their model, before their own instructions (LIB-3), or when they need it. */
+export const STUDIO_TEXT_READ = ['always', 'when_needed'] as const
+export type StudioTextRead = (typeof STUDIO_TEXT_READ)[number]
+
 export const StudioProjectCreate = z
   .strictObject({
     title: StudioProjectTitle,
@@ -286,8 +290,15 @@ export const StudioProjectCreate = z
      * projects, or the organisation when there is none. With several, 400 `which_unit` asks for it. A copy belongs where the first one does.
      */
     unitId: Id.nullable().optional(),
+    /**
+     * Shared texts and skills of the organisation that come with it (LIB-3), each in the newest version that projects can take, and read by all of
+     * its first agents. 409 `newer_text` when somebody wrote a newer one meanwhile, `name_taken` when a file of the project has its name, and as in
+     * `studio.texts.take` for one that is not for this project.
+     */
+    texts: z.array(z.strictObject({ textId: Id, version: z.number().int().min(1).max(10_000), read: z.enum(STUDIO_TEXT_READ).default('when_needed') })).max(100).default([]),
   })
   .refine((body) => body.from === undefined || body.files.length === 0, 'give the files or the project to begin with, not both')
+  .refine((body) => body.from === undefined || body.texts.length === 0, { path: ['texts'], message: 'a copy has the texts of the other project already' })
 export type StudioProjectCreate = z.input<typeof StudioProjectCreate>
 
 export const StudioProjectUpdate = z

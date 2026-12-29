@@ -25,6 +25,7 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
+import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useQuietRead } from '../feature-rules/useQuietRead'
@@ -64,7 +65,7 @@ function RuleChange({ change, orgSlug, projectKey }: { change: UrgentFixRuleChan
 }
 
 /** What the agent wrote, or why it wrote nothing yet. */
-export function DraftSection({ fix, orgSlug, projectKey, busy, onDraft }: { fix: UrgentFix; orgSlug: string; projectKey: string; busy: boolean; onDraft(): void }) {
+export function DraftSection({ projectId, fix, orgSlug, projectKey, busy, onDraft }: { projectId: string; fix: UrgentFix; orgSlug: string; projectKey: string; busy: boolean; onDraft(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const part = draftPartOf(fix)
@@ -78,6 +79,7 @@ export function DraftSection({ fix, orgSlug, projectKey, busy, onDraft }: { fix:
       <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t('specs.urgentFixes.report.title')}</h2>
       {sentence && <p className="text-label-sm" role={part === 'writing' ? 'status' : undefined}>{t(sentence)}</p>}
       {reason && <p className="text-label-sm">{t('specs.urgentFixes.draft.failed')} {t(reason.key, reason.values)}</p>}
+      {reason && fix.draft!.reason && <JobTrouble projectId={projectId} errorCode={fix.draft!.reason} at={fix.draft!.at} />}
       {report && (
         <>
           {report.behaviour.length > 0 && (
@@ -247,7 +249,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-urgent-fix={fix.id} data-urgent-version={fix.version}>
           <div className="flex min-w-0 flex-col gap-4 max-lg:order-2">
             {problem && <SpecsProblemNotice problem={problem} />}
-            <DraftSection {...at} fix={fix} busy={busy} onDraft={() => void run(() => client.call('specs.urgentFixes.draft', { params, body: { version: fix.version } }), t(draftSaid(fix)))} />
+            <DraftSection {...at} projectId={project.id} fix={fix} busy={busy} onDraft={() => void run(() => client.call('specs.urgentFixes.draft', { params, body: { version: fix.version } }), t(draftSaid(fix)))} />
             {fix.state !== 'open' && <ClosedSection {...at} fix={fix} now={now} busy={busy} onReopen={() => void run(() => client.call('specs.urgentFixes.reopen', { params, body: { version: fix.version } }), t('specs.urgentFixes.said.reopened'))} />}
             {fix.allowed.includes('close') && (
               <FinishForm {...at} fix={fix} busy={busy} client={client} orgId={org.orgId} projectId={project.id} testsOn={testsOn} onFinish={body => void run(() => close(body), t('specs.urgentFixes.said.done'))} onWithdraw={() => setWithdrawing(true)} />

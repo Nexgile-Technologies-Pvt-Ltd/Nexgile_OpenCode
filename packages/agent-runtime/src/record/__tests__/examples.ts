@@ -35,7 +35,16 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'answers.pinned', v: 1, steps: ['pay>check/2'], reads: ['list-orders'] },
   { type: 'steps.taken', v: 1, run: 'run-1', steps: [{ step: 'list-orders', kind: 'read', result: 'done', observationIds: ['observation-1'] }, { step: 'ask-again', kind: 'ask', result: 'skipped', observationIds: [] }] },
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
+  {
+    type: 'plan.made', v: 1, step: 'offer', version: 2, why: 'Ada Example has asked for one more part.', enough: false, missing: ['Nobody knows the size that Ada Example wants.'],
+    jobs: [{ id: 'prices', title: 'The prices for Ada Example', what: 'Read the price of each part that Ada Example wants.', parts: ['P-1 for Ada Example', 'P-2'], needs: ['sizes'], tools: ['get-part'] }],
+  },
+  { type: 'job.asked', v: 1, step: 'offer/workers/2', plan: 'offer', version: 2, job: 'prices', part: 'P-1 for Ada Example', tools: ['read:get-part'] },
+  { type: 'job.stopped', v: 1, step: 'offer/workers/2', person: 'person-4' },
+  { type: 'plan.told', v: 1, step: 'offer', person: 'person-4', words: 'Ada Example needs P-2 no more.' },
+  { type: 'plan.ended', v: 1, step: 'offer', version: 3, stopped: 'enough', complete: false, missing: ['Nobody knows the size that Ada Example wants.'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
+  { type: 'rule.decided', v: 2, step: 'points', rule: 'delay-points', by: 'table', row: null, rows: ['late', 'very-late'], gives: [{ points: 10, about: 'Ada Example' }, { points: 30, about: 'Ada Example' }], person: null, input: { customer: 'Ada Example', days_late: 12 }, output: { points: 40, about: 'Ada Example' } },
   {
     type: 'answer.scored', v: 1, step: 'better', number: 2, round: 1, answer: { letter: 'Dear Ada Example, …' }, score: '3.8', most: '5', reason: 'The letter to Ada Example names no date.',
     judges: [{ judge: 'good-letter', result: 4, least: 0, most: 5, reason: 'The letter to Ada Example names no date.' }],

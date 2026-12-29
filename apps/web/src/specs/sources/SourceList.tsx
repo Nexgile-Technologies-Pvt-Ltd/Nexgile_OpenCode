@@ -23,12 +23,13 @@ import { TrustBadge } from '../knowledge/FileTrust'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { configTablesPath, knowledgeFileHref, lostProgramPath, openPointPath, projectOfPath, workItemPath } from '../paths'
+import { configTablesPath, differencePath, knowledgeFileHref, lostProgramPath, openPointPath, projectOfPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { CodeLines } from './CodeLines'
 import { ConfigCellView } from './ConfigCellView'
+import { mayBeWrong } from './difference-from-source'
 import { FrameView } from './FrameView'
 import { askedOf, ASSUMPTION_KEYS, assumptionOf, commentName, groupName, HIDDEN_KEYS, SOURCE_KIND_KEYS, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
 import { MeasurementLines } from './MeasurementLines'
@@ -74,6 +75,12 @@ export function observationHref(source: Pick<RequirementSource, 'observation'>, 
   return page && seen?.program && seen.screen ? lostProgramPath(page.orgSlug, page.key, seen.program.id, seen.screen.id) : null
 }
 
+/** QAL-2: the page of a difference; null outside the document's project. */
+export function differenceHref(number: number, pathname: string): string | null {
+  const page = projectOfPath(pathname)
+  return page && differencePath(page.orgSlug, page.key, number)
+}
+
 export interface SourceItemProps {
   orgId: string
   /** The project of the document, whose people see the pictures of frames; null on a document that is only shared. */
@@ -87,6 +94,8 @@ export interface SourceItemProps {
   onOpenComment?: ((commentId: string) => void) | null
   /** RUL-1.2, TRC-2, DSI-5: what changed is still what the place rests on; null when this person may not say so. */
   onStillRight?: ((source: RequirementSource) => void) | null
+  /** QAL-2: lines of code do not do what the place says; null when this person may not say so, and while differences are switched off. */
+  onNoLonger?: ((source: RequirementSource) => void) | null
   /** TRC-3: another source is chosen for the place of one that was withdrawn; null when this person may not. */
   onReplace?: ((source: RequirementSource) => void) | null
   /** TRC-5: asks who keeps the source's file about it; null when this person may not. */
@@ -113,7 +122,7 @@ export interface SourceItemProps {
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, sharedLines = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onNoLonger = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, sharedLines = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -189,7 +198,17 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
         </p>
       )}
       {source.ticket && <TicketFacts ticket={source.ticket} />}
-      {source.code && <CodeLines code={source.code} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {source.code && (
+        <CodeLines
+          code={source.code}
+          words={source.anchorText}
+          difference={source.difference}
+          differenceHref={(number) => differenceHref(number, pathname)}
+          onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null}
+          onNoLonger={onNoLonger && codeOn && mayBeWrong(source) ? () => onNoLonger(source) : null}
+          busy={confirming === source.id}
+        />
+      )}
       {source.code && usesOf?.(source.code)}
       {source.frame && <FrameView orgId={orgId} projectId={projectId} source={source} name={name} frame={source.frame} onStillRight={onStillRight && framesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.configRow && <ConfigCellView name={name} cell={source.configRow} href={configTablesOn ? configTableHref(source, pathname) : null} onStillRight={onStillRight && configTablesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}

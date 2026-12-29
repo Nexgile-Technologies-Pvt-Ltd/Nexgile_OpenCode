@@ -1,0 +1,9 @@
+id: no-such-code
+title: The list does not have the code, and a person pays it all the same
+workflow: check
+input:
+  billId: r-1105
+  bill: "House visit service. 5 November 2026: Z99 once 80.00. Total 80.00 euros."
+answers:
+  - { step: ask-billing, by: "role:billing-team", value: { decision: pay, note: Agreed on the phone. }, after: 2d }
+expect: { result: pay, output: ["contains(${output.wrong}, 'The list has no such code')"] }

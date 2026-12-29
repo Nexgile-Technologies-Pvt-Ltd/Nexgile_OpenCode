@@ -85,7 +85,7 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
   const write = (event: { target: { value: string } }): void => onWrite(event.target.value)
   return (
     <div data-field={place}>
-      <label htmlFor={id} className="mb-1 block text-label font-medium">
+      <label htmlFor={id} className="mb-1 block text-label font-medium wrap-anywhere">
         {label}
       </label>
       {about}

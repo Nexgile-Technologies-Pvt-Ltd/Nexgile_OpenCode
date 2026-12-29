@@ -1,0 +1,6 @@
+id: line-without-code
+title: The first agent alone makes up no code
+agent: bill-reader
+input:
+  bill: "12 November 2026: advice on the phone, 10.00 euros. Total 10.00 euros."
+expect: { output: ["len(where(${output.lines}, 'code', '==', 'none')) == 1"] }

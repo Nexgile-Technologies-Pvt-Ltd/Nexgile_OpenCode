@@ -12,7 +12,7 @@ import type { OrgTx } from '@nexgile/db'
 import { textArray } from '../modules/oauth/clients.ts'
 import { letterWays } from './accents.ts'
 import { SEARCH_CONFIGS, type SearchConfig } from './passage.ts'
-import type { Question } from './words.ts'
+import { hasRuns, readQuestion, usualForms, type Question } from './words.ts'
 
 const isConfig = (value: string): value is SearchConfig => (SEARCH_CONFIGS as readonly string[]).includes(value)
 
@@ -58,6 +58,37 @@ export async function questionQueries(tx: OrgTx, question: Question, options: { 
     where q.query is not null order by c.n`
   if (question.marks.runs.length === 0 && rows.every((r) => r.config === 'simple')) return null
   return rows.length > 0 ? queriesOf(rows) : null
+}
+
+/** The words before the last one, and that one, when it may be the beginning of a word: not in quotes, excluded or an `or`. */
+export function lastWord(text: string): { before: string; begun: string } | null {
+  const m = /^(.*?)([\p{L}\p{M}\p{N}]{2,})$/su.exec(text)
+  if (!m) return null
+  const [, before, begun] = m as unknown as [string, string, string]
+  const isQuoted = before.split('"').length % 2 === 0
+  if (isQuoted || /(?:^|\s)-\S*$/u.test(before) || begun.toLowerCase() === 'or' || hasRuns(begun)) return null
+  // of "basket or cart" either is enough
+  return { before: /(?:^|\s)or\s+$/iu.test(before) ? '' : before.trim(), begun }
+}
+
+/**
+ * The question with its last word as the beginning of one ("clear baskets af" also finds "after"), in the same languages; null
+ * when that word is none (`lastWord`), or one that says nothing by itself ("the") in any of these languages. The passages hold their words as written beside their stems, which is where it is found.
+ */
+export async function begunQueries(tx: OrgTx, text: string): Promise<QuestionQueries | null> {
+  const last = lastWord(usualForms(text))
+  if (!last) return null
+  const before = readQuestion(last.before)
+  // letters and digits only: nothing of it is more than a word to PostgreSQL
+  const beginning = letterWays(last.begun.toLowerCase()).map((way) => `'${way}':*`).join(' | ')
+  const org = await orgSearchConfigs(tx)
+  const configs: SearchConfig[] = ['english', ...org]
+  const rows = await tx.named('search.languages.begun')<{ config: SearchConfig; query: string; isStop: boolean }>`
+    select c.config, numnode(plainto_tsquery(c.config::regconfig, ${last.begun})) = 0 as "isStop", (case when q.query is null then ${beginning}::tsquery else q.query && ${beginning}::tsquery end)::text as query
+    from unnest(${textArray(configs)}::text[]) with ordinality as c(config, n)
+    cross join lateral (select search_query(c.config, (${{ v: org.includes('german') ? before.german : before.groups }}::jsonb) -> 'v', true) as query) q
+    order by c.n`
+  return rows.some((row) => row.isStop) ? null : queriesOf(rows)
 }
 
 export function queriesOf(rows: ReadonlyArray<{ config: SearchConfig; query: string }>): QuestionQueries {

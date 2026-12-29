@@ -150,6 +150,8 @@ export const StudioStoreUse = z.strictObject({
     z.strictObject({ ready: z.string().min(1).max(64) }),
     /** An approved version of an entry. */
     z.strictObject({ entryId: Id, number: Number_ }),
+    /** A version of a project that another organisation gave (LIB-4, `studio-given.ts`). */
+    z.strictObject({ givenId: Id, number: Number_ }),
   ]),
   title: StudioProjectTitle,
   description: StudioProjectDescription.default(''),
@@ -157,6 +159,8 @@ export const StudioStoreUse = z.strictObject({
   unitId: StudioUnitForNew,
 })
 export type StudioStoreUse = z.input<typeof StudioStoreUse>
+
+const Newer = z.strictObject({ number: Number_, at: Timestamp, note: z.string(), comparable: z.boolean() })
 
 /** What a project was made from. */
 export const StudioProjectOrigin = z.strictObject({
@@ -169,7 +173,18 @@ export const StudioProjectOrigin = z.strictObject({
         number: Number_,
         title: z.string(),
         /** Set when there is a newer one that was approved, and the entry is in the store. `comparable`: the first one is still kept. */
-        newer: z.strictObject({ number: Number_, at: Timestamp, note: z.string(), comparable: z.boolean() }).nullable(),
+        newer: Newer.nullable(),
+      }),
+      z.strictObject({
+        givenId: Id,
+        /** The version whose changes the project has. */
+        number: Number_,
+        /** Null when the organisation that gave it is gone. */
+        title: z.string().nullable(),
+        maker: z.string().nullable(),
+        newer: Newer.nullable(),
+        /** Nobody can begin with it any more. The project stays as it is. `at` is null when the organisation that gave it is gone. */
+        ended: z.strictObject({ by: z.enum(['maker', 'nexgile']), at: Timestamp.nullable(), reason: z.string() }).nullable(),
       }),
     ])
     .nullable(),
@@ -179,7 +194,7 @@ export type StudioProjectOrigin = z.infer<typeof StudioProjectOrigin>
 export const StudioStoreTake = z.strictObject({
   /** The newest version of the project that the person saw. */
   base: Number_,
-  /** The version of the entry to take. */
+  /** The version of the entry, or of the project that another organisation gave, to take. */
   number: Number_,
   /** Where both changed the same place: `ask` refuses with every such place (409, `StudioSaveConflict`), `ours` leaves these files as they are here. */
   conflicts: z.enum(['ask', 'ours']).default('ask'),

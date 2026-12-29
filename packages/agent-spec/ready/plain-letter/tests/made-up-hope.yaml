@@ -1,0 +1,10 @@
+id: made-up-hope
+title: The plain text promises something that the letter does not say
+workflow: explain
+input:
+  letterId: p-1003
+  language: en
+  letter: Chronic gastritis type C. Pantoprazole 20 mg before breakfast for 4 weeks. Avoid NSAIDs. Follow-up if complaints persist.
+answers:
+  - { step: ask-doctor, by: "role:doctor", value: { decision: "no" }, after: 3h }
+expect: { result: not-sent, output: ["${output.way} == 'look-closely'"] }

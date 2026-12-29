@@ -1,0 +1,1 @@
+models: { main: { description: Reads the report of a customer and fills in a form. A small and fast model is enough. } }

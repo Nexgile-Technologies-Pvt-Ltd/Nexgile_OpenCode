@@ -1,0 +1,11 @@
+id: child-without-a-time
+title: A small child with a fever, and a person finds a time
+workflow: appointment
+input:
+  messageId: t-903
+  today: 2026-11-09
+  message: My daughter is two and has had a high fever since last night. When can we come?
+  free: [{ day: 2026-11-16, hour: 9, for: treatment, words: "Monday 16 November, 9:00" }]
+answers:
+  - { step: ask-desk, by: "role:practice-team", value: { time: "today at 12:10 between two patients" }, after: 10m }
+expect: { result: offered-by-person }

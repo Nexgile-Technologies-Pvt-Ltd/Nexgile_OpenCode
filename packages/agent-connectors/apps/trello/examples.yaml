@@ -1,5 +1,54 @@
 # Written from the strict made-up Trello (infra/dev/fake-apps/trello.ts): what it answers.
 settings: { api_key: 00000000000000000000000000ade0e7 }
+choices:
+  board:
+    - asks:
+        - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: name } }
+          answer: [ { id: 6b34e4310000ade000000001, name: Website }, { id: 6b34e4310000ade000000006, name: Office move } ]
+      gives: [ { value: Website, title: Website }, { value: Office move, title: Office move } ]
+  list:
+    - within: { board: Website }
+      asks:
+        - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+          answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer: &answer1
+            id: 6b34e4310000ade000000001
+            name: Website
+            lists:
+              - { id: 6b34e4310000ade000000003, name: To do, closed: false, pos: 16384 }
+              - { id: 6b34e4310000ade000000004, name: Doing, closed: false, pos: 32768 }
+              - { id: 6b34e4310000ade000000005, name: Done, closed: false, pos: 49152 }
+            labels:
+              - { id: 6b4213310000ade000000010, idBoard: 6b34e4310000ade000000001, name: urgent, color: red }
+              - { id: 6b4213310000ade000000011, idBoard: 6b34e4310000ade000000001, name: internal, color: sky }
+              - { id: 6b4213310000ade000000012, idBoard: 6b34e4310000ade000000001, name: "customer: Kunde GmbH", color: green }
+              - { id: 6b4213310000ade000000013, idBoard: 6b34e4310000ade000000001, name: "", color: orange }
+            members:
+              - { id: 5f0000000000000000000010, fullName: Olivia Owner, username: oliviaowner }
+              - { id: 5f0000000000000000000011, fullName: Adam Admin, username: adamadmin }
+              - { id: 5f0000000000000000000012, fullName: Eddie Editor, username: eddieeditor }
+              - { id: 5f0000000000000000000013, fullName: Mia Member, username: miamember }
+              - { id: 5f0000000000000000000014, fullName: Victor Viewer, username: victorviewer }
+      gives: [ { value: To do, title: To do }, { value: Doing, title: Doing }, { value: Done, title: Done } ]
+  label:
+    - within: { board: Website }
+      asks:
+        - request: { method: GET, path: /members/me/boards, query: { filter: open, fields: "name,shortLink" } }
+          answer: [ { id: 6b34e4310000ade000000001, name: Website, shortLink: sHrt0002 }, { id: 6b34e4310000ade000000006, name: Office move, shortLink: sHrt0007 } ]
+        - request:
+            method: GET
+            path: /boards/6b34e4310000ade000000001
+            query: { fields: name, lists: all, list_fields: "name,closed,pos", labels: all, labels_limit: "1000", members: all, member_fields: "fullName,username" }
+          answer: *answer1
+      gives:
+        - { value: urgent, title: urgent, about: red }
+        - { value: internal, title: internal, about: sky }
+        - { value: "customer: Kunde GmbH", title: "customer: Kunde GmbH", about: green }
+        - { value: orange, title: orange }
 account: { request: { method: GET, path: /members/me, query: { fields: fullName } }, answer: { id: 5f0000000000000000000012, fullName: Eddie Editor }, name: Eddie Editor, id: 5f0000000000000000000012 }
 fields_of:
   kind: card

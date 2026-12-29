@@ -1,0 +1,20 @@
+id: add-up-9ebe98afa3
+title: "add-up: lines [{\"sum\":\"100.00\",\"fits\":true,\"words\":\"s…, total 50.00, on the first day"
+description: This is the first day on which the rule holds.
+rule: add-up
+made_from:
+  entry: rule:add-up
+  digest: sha256:1c17639a0cb9ae2b978355d8765abb6ef2733c2939a70fd4b46f1f17adba119a
+  test: sha256:fcd8a6952f9815aefaea68fdc8d364488be624903f9e3f94fe40be7b1f6952b1
+at: 2026-01-01T12:00:00Z
+input:
+  lines:
+    - { sum: "100.00", fits: true, words: something else }
+  total: "50.00"
+expect:
+  state: done
+  output:
+    - ${output.right} == 100.00
+    - ${output.open} == 0
+    - ${output.adds_up} == false
+    - ${output.wrong} == ''

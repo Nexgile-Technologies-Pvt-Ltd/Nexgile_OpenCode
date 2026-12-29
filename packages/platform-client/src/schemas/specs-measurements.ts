@@ -18,7 +18,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, TABLE_FILE_CONTENT_TYPES, TABLE_FILE_FAULTS, Timestamp } from './common.ts'
 
 export const MEASUREMENT_LIMITS = {
   /** Rows of one file (400 `too_many_rows`), and its bytes. */
@@ -52,6 +52,7 @@ export type MeasurementColumn = (typeof MEASUREMENT_COLUMNS)[number]
 
 /** What is wrong with a file (400 `validation_failed`, `details.reason`), with the column and the row: never a value of it. */
 export const MEASUREMENT_FAULTS = [
+  ...TABLE_FILE_FAULTS,
   'not_a_table',
   'empty',
   'column_missing',
@@ -270,7 +271,7 @@ export const SPECS_MEASUREMENT_ROUTES = {
     scopes: ['specs:write'],
     scope: 'org',
     maxBodyBytes: MEASUREMENT_LIMITS.bytes,
-    rawBody: { contentTypes: ['text/csv'], timeoutSeconds: 60 },
+    rawBody: { contentTypes: TABLE_FILE_CONTENT_TYPES, timeoutSeconds: 60 },
   }),
   'specs.measurements.delete': defineRoute({
     id: 'specs.measurements.delete',

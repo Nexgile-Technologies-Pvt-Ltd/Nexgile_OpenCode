@@ -1,0 +1,15 @@
+id: usual-price-e5aa1d68b1
+title: "usual-price: kind work, each 160.01, sum 30.00"
+description: "The row \"dear-hour\" decides. each: one step above 160.00."
+rule: usual-price
+made_from:
+  entry: rule:usual-price
+  digest: sha256:9796a073df7397c7db5503fd82769f01629487b46574409f7f3d25bfdc33c707
+  test: sha256:31908586b6b7752e7fc7e0b0164c057ca0995ce3c097483c79a42df6fea1d99f
+at: 2026-01-15T12:00:00Z
+input: { kind: work, each: "160.01", sum: "30.00" }
+expect:
+  state: done
+  output:
+    - ${output.fits} == false
+    - ${output.why} == 'An hour of work costs more than 160 euros.'

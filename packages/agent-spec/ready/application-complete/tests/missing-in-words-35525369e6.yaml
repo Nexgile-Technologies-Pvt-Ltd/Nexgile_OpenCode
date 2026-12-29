@@ -1,0 +1,18 @@
+id: missing-in-words-35525369e6
+title: "missing-in-words: signed true, first true, first_words something else, second true, second_words something else, on the first day"
+description: The row "both" decides. This is the first day on which the rule holds.
+rule: missing-in-words
+made_from:
+  entry: rule:missing-in-words
+  digest: sha256:12d6e6d747c5ec3ab4c8cafdf54c253f1e7b199cbae38552f5e5a1f66ba0fb44
+  test: sha256:ccf755526cd42c8c62fd11221af58516bde65ba2f1217beea6363dbfac2928af
+at: 2026-01-01T12:00:00Z
+input:
+  signed: true
+  first: true
+  first_words: something else
+  second: true
+  second_words: something else
+expect:
+  state: done
+  output: ["${output.words} == 'something else and something else'"]

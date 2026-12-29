@@ -9,7 +9,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import type { ModelsOfArea, Role } from '../draft.ts'
-import { canStart, havePassed, inOrder, lastText, noStart, REFUSED, reportText, type Said, type Used } from '../used-by.ts'
+import { canStart, havePassed, inOrder, lastText, noStart, REFUSED, reportText, type Said, stillAsked, type Used } from '../used-by.ts'
 import { isForPictures, namesIn } from '../words.ts'
 
 const FIRST = 10
@@ -36,9 +36,9 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
   const [shown, setShown] = useState(FIRST)
   const all = inOrder(role.usedBy)
   if (all.length === 0) return null
-  const isAsked = all.some(({ tests }) => tests !== null && tests.again !== null)
+  const open = stillAsked(all)
   // with the easy requests alone nothing stands in the way of the next release: they only wait for their model
-  const areOnlyLevels = all.every(({ tests }) => tests === null || tests.again === null || tests.again.why === 'levels')
+  const areOnlyLevels = open.every(({ tests }) => tests?.again?.why === 'levels')
   const why = noStart(tests)
   return (
     <section aria-labelledby={id} className="border-t border-subtle pt-3">
@@ -53,8 +53,8 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
         ))}
       </ul>
       {all.length > shown && <Button onClick={() => setShown(shown + FIRST)}>{t('models.used.more', { count: all.length - shown })}</Button>}
-      {isAsked && <p className="mt-1 text-label text-secondary">{t(areOnlyLevels ? 'models.used.goesOn.levels' : 'models.used.goesOn')}</p>}
-      {isAsked && mayStart && why !== null && <p className="mt-1 text-label">{t(why)}</p>}
+      {open.length > 0 && <p className="mt-1 text-label text-secondary">{t(areOnlyLevels ? 'models.used.goesOn.levels' : 'models.used.goesOn')}</p>}
+      {open.length > 0 && mayStart && why !== null && <p className="mt-1 text-label">{t(why)}</p>}
     </section>
   )
 }
@@ -86,7 +86,7 @@ function OnePackage({ used, isTested, timeZone, places, children }: { used: Used
         )}
         {/* that they have to run again is over then */}
         {isTested && !(havePassed(used) && tests?.again) && <Line said={reportText(texts, used, timeZone)} />}
-        {tests?.last && <Line said={lastText(texts, tests.last, places.find(({ id }) => id === tests.last!.place)?.name ?? tests.last.place, timeZone)} />}
+        {tests?.last && <Line said={lastText(texts, tests.last, places.find(({ id }) => id === tests.last!.place)?.name ?? tests.last.place, timeZone, tests.again === null)} />}
       </div>
       {children}
     </li>

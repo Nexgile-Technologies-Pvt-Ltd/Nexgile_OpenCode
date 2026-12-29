@@ -1,0 +1,19 @@
+id: names-00b8de5db1
+title: "names: stock [{\"item\":\"something else\",\"left\":1,\"per…"
+rule: names
+made_from:
+  entry: rule:names
+  digest: sha256:61bc25d04d657682aaf136320137beebd4212d46f8ff66c04b0c6b2fb98ae76a
+  test: sha256:e36f3f130d9229c4324dfe3bb31e0ff5b71dd46e6848bfd55a615aad57fd2f60
+at: 2026-01-15T12:00:00Z
+input:
+  stock:
+    - item: something else
+      left: 1
+      per_week: 1
+      pack: 1
+      price: "100.00"
+      days: 1
+expect:
+  state: done
+  output: ["len(${output.items}) == 1"]

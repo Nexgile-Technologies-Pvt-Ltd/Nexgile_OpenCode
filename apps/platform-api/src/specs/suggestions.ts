@@ -1464,6 +1464,8 @@ export interface BulkDecision {
   agentChatId?: string | undefined
   /** OLD-1: only what this run wrote from the code. */
   recovery?: string | undefined
+  /** Only what was suggested by then: the person who decides was asked at this time. */
+  until?: Date | undefined
 }
 
 export interface BulkResult {
@@ -1488,6 +1490,7 @@ async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Pro
       and (${input.source ?? null}::text is null or s.source = ${input.source ?? null}::text)
       and (${input.agentChatId ?? null}::text is null or (s.source = 'agent' and s.source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
       and ${ofRecovery(tx, input.recovery)}
+      and (${input.until ?? null}::timestamptz is null or s.created_at <= ${input.until ?? null}::timestamptz)
     order by s.created_at, s.id
     limit ${SUGGESTION_LIMITS.bulkMax + 1}
     for update of s`
@@ -1816,6 +1819,7 @@ async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, 
           and (${input.authorUserId ?? null}::uuid is null or (author_user_id = ${input.authorUserId ?? null}::uuid and not (source = 'automation' and source_ref @> '{"publishedPage": true}')))
           and (${input.source ?? null}::text is null or source = ${input.source ?? null}::text)
           and (${input.agentChatId ?? null}::text is null or (source = 'agent' and source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
+          and (${input.until ?? null}::timestamptz is null or s.created_at <= ${input.until ?? null}::timestamptz)
         order by s.created_at, s.id limit ${SUGGESTION_LIMITS.bulkMax + 1}`
       const row = about[0] ? await readRow(tx, about[0].id) : null
       if (!row) return

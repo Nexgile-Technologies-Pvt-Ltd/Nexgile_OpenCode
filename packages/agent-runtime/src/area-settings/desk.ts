@@ -119,7 +119,7 @@ export class SettingsDesk {
     const has = !isFiles && (!kind.keyed || Object.hasOwn(now, key!))
     const file = kind.console.how === 'beside' ? undefined : inFile(named, areaId)
     return {
-      name, how: kind.console.how === 'stricter' ? 'stricter' : 'free', isLocked: isFiles || isLocked(areaId, name), second: this.asksTwo(areaId, named) ? 'always' : kind.second, forRuns: kind.forRuns,
+      name, how: limitOf(named, areaId) ? 'stricter' : 'free', isLocked: isFiles || isLocked(areaId, name), second: this.asksTwo(areaId, named) ? 'always' : kind.second, forRuns: kind.forRuns,
       value: has ? kind.write(kind.keyed ? now[key!] : now) : null, file: file ? kind.write(file.value) : null, change,
     }
   }
@@ -386,8 +386,10 @@ const behind = (newest: SettingRow | null): SettingAnswer => refuse('behind', 'S
 /** Where something with the shape of a key or a password stands, or a field whose name says that it holds one. */
 function secretsIn(value: Json, isNoSecret: (path: SettingProblem['path']) => boolean): SettingProblem[] {
   const problems: SettingProblem[] = []
-  const look = (path: Array<string | number>, before: Json, after: Json): void => {
-    if (problems.length >= 20 || before === after || (isNoSecret(path) && typeof before === 'string' && hideSecrets(before) === before)) return
+  const look = (path: Array<string | number>, before: Json, hidden: Json): void => {
+    // the name of the field alone made it a secret. What stands in it is looked at as if the field had another name, and `read` says what belongs there
+    const after = isNoSecret(path) ? hideSecrets(before) : hidden
+    if (problems.length >= 20 || before === after) return
     if (typeof before !== 'object' || before === null || typeof after !== 'object' || after === null) return void problems.push({ path, message: 'looks like a key or a password' })
     for (const [name, inner] of Object.entries(before)) look([...path, Array.isArray(before) ? Number(name) : name], inner, (after as { [name: string]: Json })[name] ?? null)
   }

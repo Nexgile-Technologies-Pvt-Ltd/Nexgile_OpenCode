@@ -194,6 +194,22 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), how long one stays that no run begins with (24 hours), and [how much room](files.md#how-much-room-they-take) all files of the area may take (`spaceGb`, without a limit when nothing is written). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
+### Addresses that somebody types
+
+A person types an address on a page, a package names one, or another program sends one. The Runtime stands in your network, so such an address could lead it to a system that nobody outside may reach. One rule holds for all of them: calls to [your own programs](programs.md#hosts-inside-your-network), [alerts](alerts.md), [websites of a knowledge base](knowledge-bases.md), [pages of the web](web.md), what a page saves as a [connection](connections.md#what-a-page-may-not-do), a model, an MCP server or an agent of another platform, and the sites that a program in a [sealed box](sealed-box.md) may call. What the settings file names itself is not held to it, because whoever writes that file runs the machine.
+
+| Where the address leads | What happens |
+| --- | --- |
+| To the internet | It is called, over `https` |
+| Into your network, to this machine (`localhost`, `127.0.0.1`), or to an address that is given to nobody. Also by name: a name without a dot, and one that ends in `.internal`, `.intranet`, `.local`, `.private`, `.corp`, `.home` or `.lan` | Refused, unless the settings name the host: `network.insideHosts`, `connectionHosts` of the area, or `sitesInside` of the sealed boxes |
+| To the place where a cloud gives a machine its keys (`169.254.169.254` and the like, also by its name), to an address that holds only on one cable, or to many receivers at once | Never called, whatever the settings say |
+
+- **What counts is the number.** The name is looked up when somebody saves the address, and one number that may not be called is enough to refuse it, also when others are fine. Calls to a program, an alert, a website and a page of the web look again before each call, and go to the very number that was looked at. A saved connection is looked at when it is saved: later, its host has to show the certificate for its name.
+- **However the number is written:** `0x7f.1`, `2130706433`, `[::ffff:10.0.0.7]` and `[2002:a00:7::]` are what they stand for.
+- **No answer leads on.** The readers of websites and pages follow an answer to another address, and each new address is held to the same rule. Nothing else follows one.
+- **Through a [proxy](models.md#proxy-and-certificates),** the proxy looks the name up. The Runtime refuses the names of the second and third row, and the numbers that it knows itself. A name that only the proxy knows goes through, so tell the proxy too where the Runtime may go.
+- **`network.only` and the hosts of `otherProxies`** are held against the name that was typed, not against its number.
+
 ### When the settings change while cases are open
 
 The program reads the file at its start. Change it, look at it with `check`, and start each program again. Until then nothing of the change holds, and the log says so within a few seconds (`settings_file_changed`). Cases that wait for a person, a system or a time go on with the new settings. Four lines hold them up, or the start:
@@ -239,6 +255,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release, and which read [websites](knowledge-bases.md#websites-as-a-source) and [document systems](document-systems.md) by themselves |
+| `knowledge_facts` | [Questions over several documents](knowledge-facts.md): the things that the documents of a knowledge base name, how they belong together, each with its words, and questions that are answered over up to six links. Needs `knowledge` |
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
 | `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used. [How the memory of agents grows](memory.md#how-it-grows-and-what-nobody-uses), what nobody uses, [what is kept about whoever signs in](memory.md#what-is-kept-about-me), and what has to stay for a legal case |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
@@ -434,6 +451,7 @@ Everybody with a role of the Runtime in an area reads its runs. Whoever has only
 | `GET /runs/<run>` | One run with its release, its own runs, and the number of its events |
 | `GET /runs/<run>/events` | What happened, in its order. To follow a run, ask with `Accept: text/event-stream` where the area has [`programs`](programs.md#follow-one-run), or ask again with the last number as `after`. When `state` is `done`, `failed` or `canceled` and no event comes, it is over. An event of the type `newer` is one that a newer version of the Runtime wrote, before somebody went back to this one: `wrote` says what it is called there |
 | `GET /runs/<run>/agents` | Who asked whom, also in the runs inside, with how often, how that ended, and what it cost ([teams](teams.md#who-asked-whom)). Each entry names in `askedBy` the one that asked it and stands behind it |
+| `POST /runs/<run>/plan/words`, `POST /runs/<run>/plan/stop-worker` | Of a step that [plans its own work](plans.md#a-person-and-the-plan): a person says something to the planner, or stops one of its workers. For operators |
 | `GET /runs/<run>/check` | Reads the whole record and says the first event that somebody changed, added or took away. It looks at the signed list with the run on it, and at the copy of that list when `record.copies` is set |
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |
 | `GET /runs/<run>/decision` and `…/decision/page` | For a workflow that decides about a person: the decision with its reasons, as data and as a page to print ([The decision record](telemetry.md#the-decision-record)) |

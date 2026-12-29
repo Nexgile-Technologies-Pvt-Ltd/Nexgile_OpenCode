@@ -6,10 +6,7 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { aboutFile, type Approval } from '../words.ts'
-import { FileLink, Shown, WRITTEN } from './GivenFiles.tsx'
-
-/** Loaded when somebody looks at the pages of a file: most decisions are made without. */
-const PAGES = { path: 'inbox/pages-of-file', load: async () => (await withLateTexts(import('./PagesOfFile.tsx'), 'paper')).PagesOfFile }
+import { FileLink, PAGES, Shown, WRITTEN } from './GivenFiles.tsx'
 
 /** What an action would be done with, to be found on the pages of a scan. */
 export type DoneWith = Pick<Approval, 'input' | 'inputFields'>

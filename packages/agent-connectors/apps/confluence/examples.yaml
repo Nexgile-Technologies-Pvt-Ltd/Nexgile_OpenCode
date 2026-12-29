@@ -1,5 +1,15 @@
 # What Confluence gets and what it answers. Pages, people and numbers are made up.
 settings: { cloud: 185fdb9c-80f1-4b64-aa5e-038500696722, site: acme }
+choices:
+  space:
+    - asks:
+        - request: { method: GET, path: /api/v2/spaces, query: { status: current, sort: name, limit: "250" } }
+          answer:
+            results:
+              - { id: "65568", key: SALES, name: Sales, type: global, status: current, currentActiveAlias: SALES, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65600", description: null }
+              - { id: "65888", key: OPS, name: Operations, type: global, status: current, currentActiveAlias: OPS, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "65920", description: null }
+              - { id: "66016", key: ~MIA, name: Mia Member, type: personal, status: current, currentActiveAlias: ~MIA, createdAt: 2027-03-30T11:00:01.000Z, homepageId: "66048", description: null }
+      gives: [ { value: SALES, title: Sales }, { value: OPS, title: Operations } ]
 account:
   request: { method: GET, path: /rest/api/user/current }
   answer: { type: known, accountId: 712020:94cc3837-2c52-4155-aa63-73a2e911983e, accountType: atlassian, email: "", displayName: Mia Member }

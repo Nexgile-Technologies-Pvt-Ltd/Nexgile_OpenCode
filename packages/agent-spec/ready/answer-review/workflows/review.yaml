@@ -1,0 +1,149 @@
+id: review
+title: Answer a review
+time_zone: Europe/Berlin
+case:
+  key: ${input.reviewId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-shop, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    reviewId: { type: string, minLength: 1, maxLength: 80, title: Number of the review }
+    stars: { type: integer, minimum: 1, maximum: 5, title: Stars }
+    review: { type: string, maxLength: 5000, title: What the person wrote }
+    order: { type: string, maxLength: 80, title: Number of the order when we know it }
+  required: [reviewId, stars, review, order]
+steps:
+  - id: read
+    title: What is it about?
+    kind: agent
+    agent: review-reader
+    with: { stars: "${input.stars}", review: "${input.review}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: who
+    title: Does a person look first?
+    kind: rule
+    rule: who-looks
+    with:
+      stars: ${input.stars}
+      hurt: ${steps.read.output.hurt}
+      lawyer: ${steps.read.output.lawyer}
+      about: ${steps.read.output.about}
+      bad: ${steps.read.output.bad}
+  - id: special
+    title: Is it a special one?
+    kind: choose
+    branches:
+      - id: nothing
+        title: No answer
+        when: ${steps.who.output.way} == 'no-answer'
+        steps:
+          - id: no-answer
+            title: No answer is needed
+            kind: end
+            result: no-answer
+            message: The review ${input.reviewId} gets no answer. ${steps.who.output.why}
+      - id: head
+        title: The head of service answers
+        when: ${steps.who.output.way} == 'head'
+        steps:
+          - id: ask-head
+            title: Answer it yourself
+            kind: ask
+            to: role:service-lead
+            question: "${steps.who.output.why} ${input.stars} stars, order ${input.order}. The review: ${input.review} Please speak with the customer, and write here what we answer in public."
+            form:
+              - { id: answer, label: What do we answer in public?, kind: text, required: true, max_length: 1200 }
+            deadline: 2h
+            stand_in: role:shop-lead
+            give_up: 1d
+            on_failure:
+              steps:
+                - id: ask-head-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has looked at the review ${input.reviewId}. ${steps.who.output.why}
+              then: stop
+          - { id: head-answers, title: The head of service answers, kind: end, result: answered, message: "${steps.ask-head.output.answer}" }
+    otherwise: { steps: [] }
+  - id: write
+    title: Draft the answer
+    kind: agent
+    agent: answer-writer
+    with:
+      stars: ${input.stars}
+      review: ${input.review}
+      good: ${steps.read.output.good}
+      bad: ${steps.read.output.bad}
+      language: ${steps.read.output.language}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: public
+    title: May everybody read this answer?
+    kind: rule
+    rule: may-be-public
+    with: { answer: "${steps.write.output.answer}", order: "${input.order}" }
+  - id: at-once
+    title: Can it go out at once?
+    kind: choose
+    branches:
+      - id: thanks
+        title: At once
+        when: ${steps.who.output.way} == 'at-once' and ${steps.public.output.fine}
+        steps:
+          - { id: answered, title: The answer goes out, kind: end, result: answered, message: "${steps.write.output.answer}" }
+    otherwise: { steps: [] }
+  - id: ask-team
+    title: Read the draft
+    kind: ask
+    to: role:service-team
+    question: "May this answer go out in public? ${steps.who.output.why} ${steps.public.output.why} The review with ${input.stars} stars: ${input.review} The answer: ${steps.write.output.answer}"
+    form:
+      - id: decision
+        label: May it go out?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: "Yes" }
+          - { value: own, label: My words instead }
+          - { value: "no", label: No answer }
+      - { id: answer, label: Your words, kind: text, max_length: 1200 }
+    deadline: 8h
+    stand_in: role:service-lead
+    give_up: 2d
+    on_failure:
+      steps:
+        - id: ask-team-open
+          title: Nobody has answered
+          kind: end
+          result: open
+          message: Nobody has read the answer to the review ${input.reviewId}. It did not go out.
+      then: stop
+  - id: said
+    title: What the person said
+    kind: choose
+    branches:
+      - id: said-no
+        title: No answer
+        when: ${steps.ask-team.output.decision} == 'no'
+        steps:
+          - { id: no-answer-said, title: No answer is wanted, kind: end, result: no-answer, message: "The review ${input.reviewId} gets no answer." }
+      - id: own
+        title: Own words
+        when: ${steps.ask-team.output.decision} == 'own' and not is_missing(${steps.ask-team.output.answer})
+        steps:
+          - { id: own-words, title: The words of the person go out, kind: end, result: answered, message: "${steps.ask-team.output.answer}" }
+    otherwise:
+      title: The draft
+      steps:
+        - { id: draft-goes, title: The answer goes out, kind: end, result: answered, message: "${steps.write.output.answer}" }
+output:
+  about: ${steps.read.output.about}
+  way: ${steps.who.output.way}
+  why: ${steps.who.output.why}
+  answer: ${steps.write.output.answer}
+deadline: 5d
+budget:
+  money: { amount: "0.10", currency: EUR }

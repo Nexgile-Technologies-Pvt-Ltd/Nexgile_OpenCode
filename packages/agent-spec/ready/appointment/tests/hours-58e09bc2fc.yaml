@@ -1,0 +1,13 @@
+id: hours-58e09bc2fc
+title: "hours: part_of_day morning, on the first day"
+description: The row "morning" decides. This is the first day on which the rule holds.
+rule: hours
+made_from:
+  entry: rule:hours
+  digest: sha256:fdfee13a29e7e9d1bbbcccb6dd9ce3187ca20b750c3d6f863927386af9998f1b
+  test: sha256:0ee78f7780d2ba4a5a091387889ea99b51bf10ac3ada9c45d88b86db12186a16
+at: 2026-01-01T12:00:00Z
+input: { part_of_day: morning }
+expect:
+  state: done
+  output: ["${output.first_hour} == 0", "${output.last_hour} == 11"]

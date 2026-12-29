@@ -1110,6 +1110,39 @@ describe('protector-key and secrets', () => {
     ])
   })
 
+  test("a project's agent and Studio's assistant get no secret of the organisation: whoever may ask them, a Viewer or a guest too, could have a command print one", async () => {
+    const { owner } = ctx.members.A
+    const secrets = w.app({ config: { runners: cfg.runners }, deps: { runners, authorizer: dbAuthorizer(w.t.db) } })
+    const projectId = Bun.randomUUIDv7()
+    await w.t.admin.begin(async (tx) => {
+      await tx`insert into spec_projects (id, org_id, key, name, visibility) values (${projectId}, ${A()}, ${`AG${++n}`}, 'Agents', 'organisation')`
+      await tx`insert into spec_project_members (org_id, project_id, user_id, role) values (${A()}, ${projectId}, ${owner.userId}, 'owner')`
+    })
+    const share = async (name: string) => {
+      const value = guardedValue()
+      handedOut.add(value)
+      expect((await secrets.call(owner, 'PUT', `/api/v1/orgs/${A()}/secrets/${name}`, { value, kind: 'env', shareWithWorkspaces: true })).status).toBe(201)
+      return value
+    }
+    const name = `RC_SHARED_${++n}`
+    const value = await share(name)
+    const [person, project, studio] = [await running(), await running(), await running()]
+    const given = async (r: typeof person) => (await rc('GET', 'secrets', r.session)).body as { env: Record<string, string>; version: string }
+    for (const r of [person, project, studio]) expect((await given(r)).env[name]).toBe(value)
+    await w.t.admin`update workspaces set kind = 'specs_agent', spec_project_id = ${projectId} where id = ${project.id}`
+    await w.t.admin`update workspaces set kind = 'studio_agent' where id = ${studio.id}`
+    const before = [await given(person), await given(project), await given(studio)]
+    expect(before.map((g): string | null => g.env[name] ?? null)).toEqual([value, null, null])
+    expect(before.slice(1).map((g) => Object.keys(g.env))).toEqual([[], []])
+    // the heartbeat, which tells a running machine to ask again, goes by the same rule: another secret is news for the person's workspace alone
+    w.clock.now += 1000
+    const another = `RC_SHARED_${++n}`
+    await share(another)
+    const beats = await Promise.all([person, project, studio].map(async (r) => (await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.secretsVersion as string))
+    expect(beats.map((v, i) => v === before[i]!.version)).toEqual([false, true, true])
+    for (const shared of [name, another]) expect((await secrets.call(owner, 'DELETE', `/api/v1/orgs/${A()}/secrets/${shared}`)).status).toBe(204)
+  })
+
   test("secrets answers the workspace's secrets and version; a change moves both; secret.delivered once per instance and version", async () => {
     const r = await running()
     const owner = w.app({ config: { runners: cfg.runners }, deps: { runners, authorizer: dbAuthorizer(w.t.db) } })

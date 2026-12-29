@@ -87,6 +87,18 @@ test('a pinned answer of each of them stands there as it is, and nobody is asked
   await expect(tried({ pins: pins({ about: { ...about, class: 'thanks' } }) })).rejects.toThrow(/about/)
 })
 
+test('a try begins again at a step in which an agent answers several times, with another input for it, and what was before is taken over', async () => {
+  const first = await tried()
+  world.heard.length = 0
+  const again = await tried({ from: { order: first.id, step: 'write', input: { letter: 'Four tables, please.' } } })
+  expect(again.result).toMatchObject({ state: 'done', output: { value: { about: 'order', score: '5' } } })
+  expect(again.steps.get('write')).toMatchObject({ state: 'done', input: { value: { letter: 'Four tables, please.' } } })
+  expect(again.steps.get('about')?.state).toBe('taken_over')
+  expect(world.heard.some(({ asked }) => asked.some((text) => text.includes('Four tables, please.')))).toBeTrue()
+  expect(world.heard.some(({ asked }) => asked.some((text) => text.includes('Two chairs, please.')))).toBeFalse()
+  await expect(tried({ from: { order: first.id, step: 'about', input: { letter: 'Other' } } })).rejects.toThrow('The step "about" takes no input of its own.')
+})
+
 test('an answer whose sentences need a source comes with each of them and what says it (SAF-5)', async () => {
   const files = lettersFiles()
   const writer = new TextDecoder().decode(files.get('agents/writer.yaml'))

@@ -79,6 +79,8 @@ export function commentDecorations(doc: ProseMirrorNode, placed: Placement, thre
   for (const [id, r] of placed) {
     const thread = threads.get(id)
     const label = markerLabel(thread, t)
+    // One person may have begun several: the words that it is about tell them apart
+    const words = doc.textBetween(r.from, r.to, ' ').trim().slice(0, 80)
     decos.push(
       Decoration.inline(r.from, r.to, {
         class: id === active ? 'spec-comment-range spec-comment-range-active' : 'spec-comment-range',
@@ -86,7 +88,7 @@ export function commentDecorations(doc: ProseMirrorNode, placed: Placement, thre
       }),
     )
     decos.push(
-      Decoration.widget(r.from, () => markerButton(id, label, id === active, onOpen), {
+      Decoration.widget(r.from, () => markerButton(id, label, words, id === active, onOpen), {
         side: -1,
         key: `comment-marker-${id}-${id === active ? 'a' : 'i'}-${thread?.comments.length ?? 0}`,
         ignoreSelection: true,
@@ -97,12 +99,13 @@ export function commentDecorations(doc: ProseMirrorNode, placed: Placement, thre
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
 }
 
-function markerButton(id: string, label: string, active: boolean, onOpen: (id: string) => void): HTMLElement {
+function markerButton(id: string, label: string, words: string, active: boolean, onOpen: (id: string) => void): HTMLElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'spec-comment-marker'
   button.contentEditable = 'false'
   button.setAttribute('aria-label', label)
+  if (words) button.setAttribute('aria-description', words)
   button.setAttribute('aria-pressed', active ? 'true' : 'false')
   button.title = label
   button.dataset.commentMarker = id

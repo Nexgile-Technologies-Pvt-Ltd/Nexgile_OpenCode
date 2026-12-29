@@ -1,0 +1,124 @@
+id: claim
+title: Sort a claim
+time_zone: Europe/Berlin
+case:
+  key: ${input.claimId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-website, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    claimId: { type: string, minLength: 1, maxLength: 80, title: Number of the claim }
+    today: { type: string, format: date, title: The day on which it came in }
+    report: { type: string, minLength: 1, maxLength: 20000, title: What the customer reports }
+    contract:
+      type: object
+      title: The contract
+      properties:
+        covers: { type: array, title: What it covers, maxItems: 6, items: { type: string, enum: [water, fire, theft, glass, storm, to-others] } }
+        from: { type: string, format: date, title: First day }
+        until: { type: string, format: date, title: Last day }
+        paid: { type: boolean, title: Is it paid? }
+      required: [covers, from, until, paid]
+  required: [claimId, today, report, contract]
+steps:
+  - id: read
+    title: What has happened?
+    kind: agent
+    agent: claim-reader
+    with: { today: "${input.today}", report: "${input.report}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: contract
+    title: Does the contract hold?
+    kind: rule
+    rule: contract-holds
+    with:
+      covers: ${input.contract.covers}
+      from: ${input.contract.from}
+      until: ${input.contract.until}
+      paid: ${input.contract.paid}
+      kind: ${steps.read.output.kind}
+      knows_day: ${steps.read.output.knows_day}
+      day: ${steps.read.output.day}
+  - id: papers
+    title: Which papers are missing?
+    kind: rule
+    rule: what-is-needed
+    with: { kind: "${steps.read.output.kind}", papers: "${steps.read.output.papers}" }
+  - id: way
+    title: Which way does it go?
+    kind: rule
+    rule: which-way
+    with:
+      hurt: ${steps.read.output.hurt}
+      holds: ${steps.contract.output.holds}
+      missing: ${steps.papers.output.missing}
+      amount: ${steps.read.output.amount}
+  - id: answer
+    title: Write to the customer
+    kind: agent
+    agent: answer-writer
+    with:
+      number: ${input.claimId}
+      report: ${input.report}
+      missing: ${steps.papers.output.missing}
+      still_going_on: ${steps.read.output.still_going_on}
+      next: ${steps.way.output.next}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: send
+    title: Where does it go?
+    kind: choose
+    branches:
+      - id: hurt
+        title: Somebody was hurt
+        when: ${steps.way.output.way} == 'call'
+        steps:
+          - id: ask-call
+            title: Call the customer
+            kind: ask
+            to: role:claims-clerk
+            question: "Somebody was hurt. Please call now. Claim ${input.claimId}: ${steps.read.output.summary} ${steps.contract.output.why}"
+            form:
+              - { id: note, label: What did you agree on?, kind: text, required: true, max_length: 1000 }
+            deadline: 1h
+            stand_in: role:claims-lead
+            give_up: 4h
+            on_failure:
+              steps:
+                - id: ask-call-open
+                  title: Nobody has answered
+                  kind: end
+                  result: open
+                  message: Nobody has called about the claim ${input.claimId} yet, and somebody was hurt.
+              then: stop
+          - { id: called, title: A person has called, kind: end, result: called, message: "${steps.ask-call.output.note}" }
+      - id: papers
+        title: Papers are missing
+        when: ${steps.way.output.way} == 'papers'
+        steps:
+          - { id: papers-missing, title: The customer sends them, kind: end, result: papers-missing, message: "${steps.answer.output.answer}" }
+      - id: expert
+        title: It is large
+        when: ${steps.way.output.way} == 'expert'
+        steps:
+          - { id: expert, title: An expert looks at it, kind: end, result: expert, message: "${steps.answer.output.answer}" }
+      - id: fast
+        title: It is small and clear
+        when: ${steps.way.output.way} == 'fast'
+        steps:
+          - { id: fast-way, title: The fast way, kind: end, result: fast-way, message: "${steps.answer.output.answer}" }
+    otherwise:
+      title: A clerk looks at it
+      steps:
+        - { id: to-a-clerk, title: A clerk looks at it, kind: end, result: to-a-clerk, message: "${steps.answer.output.answer}" }
+output:
+  kind: ${steps.read.output.kind}
+  way: ${steps.way.output.way}
+  contract: ${steps.contract.output.why}
+  missing: ${steps.papers.output.missing}
+  answer: ${steps.answer.output.answer}
+deadline: 2d
+budget:
+  money: { amount: "0.20", currency: EUR }

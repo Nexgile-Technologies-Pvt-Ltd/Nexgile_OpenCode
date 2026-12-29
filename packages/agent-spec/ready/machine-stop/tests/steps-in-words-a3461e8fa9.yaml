@@ -1,0 +1,14 @@
+id: steps-in-words-a3461e8fa9
+title: "steps-in-words: steps [\"something else\"], on the first day"
+description: This is the first day on which the rule holds.
+rule: steps-in-words
+made_from:
+  entry: rule:steps-in-words
+  digest: sha256:f6518a269bcaef9f7daa398045cb235b2f7731047c035de8a6f35ebf2d38cd81
+  test: sha256:03255bd598a6cab35cabde3253a1078779887b3eb6ceb86d7881a88a88cf12a1
+at: 2026-01-01T12:00:00Z
+input:
+  steps: [something else]
+expect:
+  state: done
+  output: ["${output.words} == 'something else'", "${output.count} == 1"]

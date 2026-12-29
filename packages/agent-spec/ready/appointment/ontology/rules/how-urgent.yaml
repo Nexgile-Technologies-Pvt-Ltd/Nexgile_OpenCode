@@ -1,0 +1,26 @@
+id: how-urgent
+title: How urgent is it?
+input:
+  type: object
+  properties:
+    wants: { type: string, enum: [appointment, change, other] }
+    emergency: { type: boolean }
+    soon: { type: boolean }
+  required: [wants, emergency, soon]
+output:
+  type: object
+  properties:
+    way: { type: string, enum: [call-now, front-desk, soon, normal] }
+    days: { type: integer, title: Within how many days }
+  required: [way, days]
+table:
+  fits: first
+  rows:
+    - { id: emergency, when: { emergency: true }, then: { way: call-now, days: 0 } }
+    - { id: something-else, when: { wants: [change, other] }, then: { way: front-desk, days: 0 } }
+    - { id: soon, when: { soon: true }, then: { way: soon, days: 1 } }
+  otherwise: { way: normal, days: 42 }
+state: approved
+source: { kind: document, ref: documents/how-we-give-appointments.md, place: Soon, quote: gets a time on the same or the next day }
+owner: role:practice-lead
+valid: { from: 2026-01-01, until: null }

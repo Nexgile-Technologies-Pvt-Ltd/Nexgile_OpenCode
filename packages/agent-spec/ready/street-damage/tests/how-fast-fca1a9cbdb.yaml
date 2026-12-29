@@ -1,0 +1,16 @@
+id: how-fast-fca1a9cbdb
+title: "how-fast: what tree, could_hurt false"
+description: The row "road" decides.
+rule: how-fast
+made_from:
+  entry: rule:how-fast
+  digest: sha256:ffc354c38025db62babab5f4d5b85e691c63a6389b735abcb535c8cd27af87c4
+  test: sha256:f9219430a60d9b58bfdbaab64abf3d59d89bcc69b5b40543fb8e6fc1c5f21a84
+at: 2026-01-15T12:00:00Z
+input: { what: tree, could_hurt: false }
+expect:
+  state: done
+  output:
+    - ${output.urgency} == '2'
+    - ${output.how_fast} == 'within 3 days'
+    - ${output.call} == false

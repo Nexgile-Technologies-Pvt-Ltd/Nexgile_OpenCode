@@ -1,0 +1,13 @@
+id: fee-of-5469a7a545
+title: "fee-of: code C11"
+description: The row "c11" decides.
+rule: fee-of
+made_from:
+  entry: rule:fee-of
+  digest: sha256:648375ff807614322bb4e8b9d6b0ba1f0d6526760c04bdf0c152ecf5fdae64d3
+  test: sha256:40a8f0ac54fec7ae0c03b6647b20bc408aa8f1272d541b080e3991eda9d7bdb3
+at: 2026-01-15T12:00:00Z
+input: { code: C11 }
+expect:
+  state: done
+  output: ["${output.known} == true", "${output.price} == 41.20", "${output.most} == 4"]

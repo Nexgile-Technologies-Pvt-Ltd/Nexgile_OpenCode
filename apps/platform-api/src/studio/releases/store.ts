@@ -45,9 +45,14 @@ export interface ReleaseRow {
   takenBackByName: string | null
   takenBackAt: Date | null
   takenBackWords: string | null
+  /** The release whose files this one signs once more. */
+  againOf: string | null
+  /** The one that signed these files again after this one. */
+  replacedBy: string | null
 }
 
 /** `newest`: the digest of the files of the project's newest version. */
+/** The files of a published release never change, so a request to sign them again is never about old ones. */
 export const releaseJson = (r: ReleaseRow, newest: string): StudioRelease => ({
   id: r.id,
   projectVersion: r.projectVersion,
@@ -56,11 +61,13 @@ export const releaseJson = (r: ReleaseRow, newest: string): StudioRelease => ({
   digest: r.digest,
   forTests: r.forTests,
   state: r.state,
-  isOutdated: isOpen(r) && r.digest !== newest,
+  isOutdated: isOpen(r) && r.againOf === null && r.digest !== newest,
   asked: { by: person(r.askedBy, r.askedByName, r.askedToken), at: r.askedAt.toISOString(), words: r.askedWords },
   reviewed: r.reviewedAt ? { by: person(r.reviewedBy, r.reviewedByName), at: r.reviewedAt.toISOString(), words: r.reviewedWords ?? '' } : null,
   published: r.publishedAt ? { by: person(r.publishedBy, r.publishedByName), at: r.publishedAt.toISOString(), key: r.keyName ?? '', file: { digest: r.fileDigest!, bytes: r.fileBytes! } } : null,
   takenBack: r.takenBackAt ? { by: person(r.takenBackBy, r.takenBackByName), at: r.takenBackAt.toISOString(), words: r.takenBackWords ?? '' } : null,
+  ...(r.againOf !== null && { againOf: r.againOf }),
+  ...(r.state === 'replaced' && r.replacedBy !== null && { replacedBy: r.replacedBy }),
 })
 
 /** It waits for somebody: for the second person, or for the signature. */
@@ -70,8 +77,9 @@ const releasesWith = (tx: OrgTx) => tx.fragment`
   r.id, r.project_version as "projectVersion", r.package, r.version, r.digest, r.for_tests as "forTests", r.state, r.before_id as "beforeId", r.report_id as "reportId",
   r.asked_by as "askedBy", a.display_name as "askedByName", api_token_name(r.org_id, r.asked_token_id) as "askedToken", r.asked_at as "askedAt", r.asked_words as "askedWords",
   r.reviewed_by as "reviewedBy", v.display_name as "reviewedByName", r.reviewed_at as "reviewedAt", r.reviewed_words as "reviewedWords", r.signed_with as "signedWith", k.name as "keyName",
-  r.published_by as "publishedBy", p.display_name as "publishedByName", r.published_at as "publishedAt", r.file_digest as "fileDigest", r.file_bytes as "fileBytes",
-  r.taken_back_by as "takenBackBy", t.display_name as "takenBackByName", r.taken_back_at as "takenBackAt", r.taken_back_words as "takenBackWords"
+  r.published_by as "publishedBy", p.display_name as "publishedByName", coalesce(r.signed_again_at, r.published_at) as "publishedAt", r.file_digest as "fileDigest", r.file_bytes as "fileBytes",
+  r.taken_back_by as "takenBackBy", t.display_name as "takenBackByName", r.taken_back_at as "takenBackAt", r.taken_back_words as "takenBackWords",
+  r.again_of as "againOf", (select n.id from studio_releases n where r.state = 'replaced' and n.org_id = r.org_id and n.again_of = r.id and n.signed_again_at is not null) as "replacedBy"
   from studio_releases r left join studio_signing_keys k on k.org_id = r.org_id and k.id = r.signed_with
     left join users a on a.id = r.asked_by left join users v on v.id = r.reviewed_by left join users p on p.id = r.published_by left join users t on t.id = r.taken_back_by`
 
@@ -87,7 +95,7 @@ export async function findRelease(tx: OrgTx, projectId: string, id: string): Pro
   return row ?? null
 }
 
-/** The requests that wait for somebody: one for the real work and one for tests at most. */
+/** The requests that wait for somebody: one for the real work, one to sign something again and one for tests at most. */
 export function openReleases(tx: OrgTx, projectId: string): Promise<ReleaseRow[]> {
   return tx.named('studio.releases.open')<ReleaseRow>`select ${releasesWith(tx)} where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.state in ('asked', 'approved') order by r.id desc`
 }
@@ -107,9 +115,15 @@ export function publishedOf(tx: OrgTx, projectId: string): Promise<Published[]> 
 
 /** A number that the organisation gave a package, and the project that it was released from. */
 export interface ReleasedNumber {
+  id: string
   version: string
   digest: string
   forTests: boolean
+  isTakenBack: boolean
+  /** The report that it was signed with. Null: it has none, or Studio does not keep it any more. */
+  reportId: string | null
+  /** When it was signed, the last time. */
+  publishedAt: Date
   /** It was released from the project that is asked about. */
   isOurs: boolean
   /** The title of the project. Null: the project is deleted, or `isShut`. */
@@ -121,7 +135,7 @@ export interface ReleasedNumber {
 export async function numbersOf(tx: OrgTx, name: string, projectId: string): Promise<ReleasedNumber[]> {
   // a number is taken in the whole organisation, also by a project that is shut to the person
   const rows = await forNobody(tx, () => tx.named('studio.releases.numbers')<Omit<ReleasedNumber, 'project' | 'isShut'> & { projectId: string | null }>`
-    select r.version, r.digest, r.for_tests as "forTests", coalesce(r.project_id = ${projectId}, false) as "isOurs", p.id as "projectId"
+    select r.id, r.version, r.digest, r.for_tests as "forTests", r.state = 'taken_back' as "isTakenBack", r.report_id as "reportId", coalesce(r.signed_again_at, r.published_at) as "publishedAt", coalesce(r.project_id = ${projectId}, false) as "isOurs", p.id as "projectId"
     from studio_releases r left join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
     where r.org_id = ${tx.orgId} and r.package = ${name} and r.state in ('published', 'taken_back')
     order by r.state = 'published' desc, r.published_at desc, r.id desc`)
@@ -157,12 +171,14 @@ export interface NewRelease {
   tokenId: string | null
   at: Date
   words: string
+  /** The published release whose files are signed once more. */
+  againOf?: string
 }
 
 export async function insertRelease(tx: OrgTx, projectId: string, r: NewRelease): Promise<void> {
   await tx.named('studio.releases.insert')`
-    insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, statement, asked_by, asked_token_id, asked_at, asked_words)
-    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.package}, ${r.version}, ${r.digest}, ${r.forTests}, ${r.statement ? 'approved' : 'asked'}, ${r.beforeId}, ${r.statement}, ${r.userId}, ${r.tokenId}, ${r.at}, ${r.words})`
+    insert into studio_releases (id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, statement, asked_by, asked_token_id, asked_at, asked_words, again_of)
+    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.package}, ${r.version}, ${r.digest}, ${r.forTests}, ${r.statement ? 'approved' : 'asked'}, ${r.beforeId}, ${r.statement}, ${r.userId}, ${r.tokenId}, ${r.at}, ${r.words}, ${r.againOf ?? null})`
 }
 
 export async function setReviewed(tx: OrgTx, id: string, to: { state: 'approved' | 'refused'; userId: string; at: Date; words: string; reportId: string | null; statement: Uint8Array | null }): Promise<void> {
@@ -180,9 +196,18 @@ export async function statementOf(tx: OrgTx, id: string): Promise<Uint8Array | n
   return row?.statement ? new Uint8Array(row.statement) : null
 }
 
+/** Its files are signed again: this signature stays in the list of the project, and no Runtime hears of it any more. False: it is not published. */
+export async function setReplaced(tx: OrgTx, id: string): Promise<boolean> {
+  const rows = await tx.named('studio.releases.replace')<{ id: string }>`update studio_releases set state = 'replaced' where org_id = ${tx.orgId} and id = ${id} and state = 'published' returning id`
+  return rows.length > 0
+}
+
+/** One that signs something again is as old as the first signature: a later version stays the newer one. */
 export async function setPublished(tx: OrgTx, id: string, to: { userId: string; at: Date; keyId: string; statement: Uint8Array; archive: Uint8Array; digest: string; offers: readonly PackageOffer[] }): Promise<void> {
   await tx.named('studio.releases.publish')`
-    update studio_releases set state = 'published', published_by = ${to.userId}, published_at = ${to.at}, signed_with = ${to.keyId}, statement = ${to.statement}, file_digest = ${to.digest}, file_bytes = ${to.archive.length},
+    update studio_releases set state = 'published', published_by = ${to.userId},
+      published_at = coalesce((select f.published_at from studio_releases f where f.org_id = studio_releases.org_id and f.id = studio_releases.again_of), ${to.at}),
+      signed_again_at = case when again_of is not null then ${to.at}::timestamptz end, signed_with = ${to.keyId}, statement = ${to.statement}, file_digest = ${to.digest}, file_bytes = ${to.archive.length},
       offers = nullif(${{ offers: to.offers }}::jsonb->'offers', '[]')
     where org_id = ${tx.orgId} and id = ${id}`
   await tx.named('studio.releases.keep_file')`insert into studio_release_files (org_id, release_id, archive) values (${tx.orgId}, ${id}, ${to.archive})`
@@ -220,10 +245,11 @@ const heardBy = (tx: OrgTx, runtimeId: string) => tx.fragment`
  * first, or a Runtime would go on with it: all of it, or the last `LISTED_TAKEN_BACK`. Then the newest release of each package, so that a
  * package with many releases pushes out no other one. Then what is left: first the releases for the real work, and of those the newest.
  */
-export function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<StudioLinkRelease[]> {
-  return tx.named('studio.releases.for_runtimes')<StudioLinkRelease>`
+export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<StudioLinkRelease[]> {
+  // the time in the statement of a release is that of its approval
+  const rows = await tx.named('studio.releases.for_runtimes')<Omit<StudioLinkRelease, 'signedAt'> & { signedAt: string | null }>`
     with one as (
-      select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes from studio_releases r
+      select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes, signed_again_at is not null as is_again, reviewed_at from studio_releases r
       where ${heardBy(tx, runtimeId)} order by digest, for_tests, id),
     ranked as (
       select *, row_number() over (partition by state order by taken_back_at desc, id desc) as nth,
@@ -231,12 +257,13 @@ export function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<StudioLin
     listed as (
       select * from ranked where state = 'published' or nth <= ${LISTED_TAKEN_BACK}
       order by state = 'taken_back' desc, has_newer, for_tests, published_at desc, id desc limit ${STUDIO_LINK_LIMITS.releases})
-    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state from listed order by id`
+    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state, case when is_again then to_char(reviewed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as "signedAt" from listed order by id`
+  return rows.map(({ signedAt, ...row }) => ({ ...row, ...(signedAt !== null && { signedAt }) }))
 }
 
 /**
  * A release that was signed stays, and one that was taken back stays taken back. So the two numbers say whether the list is another one, with
- * the sum of the ids for a project that comes into the unit while another one leaves it.
+ * the sum of the ids for a project that comes into the unit while another one leaves it, and for files that are signed again.
  */
 export async function markOfList(tx: OrgTx, runtimeId: string): Promise<string> {
   const [row] = await tx.named('studio.releases.mark')<{ all: number; back: number; ids: string }>`

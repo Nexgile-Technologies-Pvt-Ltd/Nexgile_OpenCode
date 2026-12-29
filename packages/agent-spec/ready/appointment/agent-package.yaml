@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: appointment
+version: "1.0.0"
+title: Find an appointment
+description: A patient writes that they need an appointment. An agent reads for what and when they have time, code looks for the free times that fit, and the patient gets up to three of them. Signs of an emergency go to a person at once, and nobody gets advice about their health from a program.
+owner: role:practice-lead

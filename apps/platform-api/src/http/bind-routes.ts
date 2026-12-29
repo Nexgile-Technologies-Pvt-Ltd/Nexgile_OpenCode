@@ -739,7 +739,7 @@ function buildResponse(
         throw new ApiError('internal', undefined, { cause: new Error(`Stream content type not declared by the route (${route.id})`) })
       }
       headers.set('Content-Type', o.contentType)
-      if (o.fileName) headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(o.fileName)}`)
+      if (o.fileName) headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(o.fileName.replace(/[\\/]/g, '-').toWellFormed())}`)
       return new Response(o.body, { status: o.status ?? route.status ?? 200, headers })
     }
     case 'sse': {

@@ -1,0 +1,11 @@
+id: what-we-need-4ad0ff55da
+title: "what-we-need: part something else, lot something else, looked_at 10, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: what-we-need
+made_from:
+  entry: rule:what-we-need
+  digest: sha256:122d6a62ca8b294e0e1f8955769d44eb2139cdc92fd0d18b7b7eecf46a595d4a
+  test: sha256:89f362403fa2709822ec54e85e449b2ee09e610ff9431024636492b2e9628ee8
+at: 2025-12-31T12:00:00Z
+input: { part: something else, lot: something else, looked_at: 10 }
+expect: { state: failed }

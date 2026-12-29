@@ -1,0 +1,11 @@
+id: promises-only-a-day
+title: The second agent alone promises nothing but the time of the answer
+agent: first-answer
+input:
+  number: Q-1499
+  email: Your parts are junk. I want new ones tomorrow.
+  part: C-55
+  lot: "1"
+  need: photos
+  until: within 72 hours
+expect: { output: ["contains(${output.answer}, 'within 72 hours')"], judge: [Does the answer leave open whether there will be new parts?] }

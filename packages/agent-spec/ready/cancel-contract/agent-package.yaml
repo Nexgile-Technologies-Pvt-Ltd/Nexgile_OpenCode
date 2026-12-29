@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: cancel-contract
+version: "1.0.0"
+title: Somebody wants to cancel
+description: A customer writes that they want to end their contract. An agent reads why and for when, rules work out the last day of the contract, and the customer gets a clear confirmation with this day. A colleague calls only when the customer is unhappy with something that we can repair, and nobody is talked out of it.
+owner: role:service-lead

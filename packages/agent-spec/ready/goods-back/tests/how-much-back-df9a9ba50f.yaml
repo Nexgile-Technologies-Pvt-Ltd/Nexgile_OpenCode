@@ -1,0 +1,23 @@
+id: how-much-back-df9a9ba50f
+title: "how-much-back: status paid, currency USD, refunded 0.00, same true, wants money, found wrong-item, days 730"
+description: "The row \"other-money\" decides. refunded: exactly 0.00. days: exactly 730."
+rule: how-much-back
+made_from:
+  entry: rule:how-much-back
+  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  test: sha256:4b741d60b51ffab38ba957a8da25db3f968525faa6bff00993954f62022dca98
+at: 2026-01-15T12:00:00Z
+input:
+  status: paid
+  currency: USD
+  refunded: "0.00"
+  same: true
+  wants: money
+  found: wrong-item
+  days: 730
+expect:
+  state: done
+  output:
+    - ${output.way} == 'person'
+    - ${output.part} == 0.00
+    - ${output.why} == 'The invoice is not in euros.'

@@ -1,7 +1,8 @@
 /**
  * Focus moves to the page's heading when a shell page shows (WEB-01 accessibility), unless the person is already typing
  * in a field: a heading drawn once the page's data has arrived must not take the cursor out of, say, the Specs search
- * box that Ctrl+Shift+F put it in meanwhile (SPC-14).
+ * box that Ctrl+Shift+F put it in meanwhile (SPC-14). Nor out of what somebody opened meanwhile, over the page or beside it: a menu
+ * closes when the focus leaves it, and the agent's drawer waits there for its question box (SHL-6).
  */
 import { useCallback, useEffect, useRef } from 'react'
 
@@ -15,10 +16,27 @@ export function typingIn(element: Element | null): boolean {
   return element instanceof HTMLTextAreaElement || element.isContentEditable
 }
 
+/** What somebody opens over a page or beside it. */
+const OPENED = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], dialog[open], [data-agent-drawer]'
+/** The address at which the focus went where it is now: a link of a menu or of the drawer had it before the page that it leads to. */
+let focusedAt: string | null = null
+if (typeof document !== 'undefined') document.addEventListener?.('focusin', () => { focusedAt = window.location.pathname }, true)
+
+/**
+ * Whether the person is busy elsewhere when `heading` comes: the focus is in a field, or in something that was opened while the page was on
+ * its way and that the heading is no part of.
+ */
+export function isBusyElsewhere(heading: Element | null): boolean {
+  const { activeElement } = document
+  if (typingIn(activeElement)) return true
+  const opened = activeElement?.closest?.(OPENED)
+  return opened != null && !opened.contains(heading) && focusedAt === window.location.pathname
+}
+
 export function usePageHeadingFocus<T extends HTMLElement = HTMLHeadingElement>() {
   const ref = useRef<T>(null)
   useEffect(() => {
-    if (typeof document !== 'undefined' && typingIn(document.activeElement)) return
+    if (typeof document !== 'undefined' && isBusyElsewhere(ref.current)) return
     ref.current?.focus({ preventScroll: true })
   }, [])
   return ref
@@ -33,6 +51,6 @@ export function useLateHeadingFocus(): (heading: HTMLElement | null) => void {
   return useCallback((heading) => {
     if (!heading || hasCome.current) return
     hasCome.current = true
-    if (!typingIn(document.activeElement)) heading.focus({ preventScroll: true })
+    if (!isBusyElsewhere(heading)) heading.focus({ preventScroll: true })
   }, [])
 }

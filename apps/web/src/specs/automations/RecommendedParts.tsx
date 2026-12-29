@@ -343,6 +343,9 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
         {offered && confirming === null && (
           <SecondaryButton
             ref={addRef}
+            id={`${id}-add`}
+            // every card has an Add: its name says of what
+            aria-labelledby={`${id}-add ${id}-name`}
             className="min-h-9 gap-1.5 !px-3 text-label-sm"
             disabled={busy}
             onClick={() => (plan && p.onConfirm ? p.onConfirm(entry.id, chosenRepository) : p.onAdd(entry.id, chosenRepository, false, needsFile ? fileId || null : null))}

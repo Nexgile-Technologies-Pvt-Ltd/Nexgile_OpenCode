@@ -15,6 +15,10 @@ export const FIELDS_LIMITS = {
   /** Choices of one field, as many as a package can hold, and of all fields together. */
   choices: 500,
   allChoices: 20_000,
+  /** Entries of one list of `choices`, the kinds of choices of a system, and those that one can be within. */
+  listed: 2_000,
+  kindsOfChoices: 50,
+  within: 5,
   /** Kinds that a field for the number of another record can name. */
   to: 50,
   /** Characters of a name or a title, of the value of a choice, and of what people wrote about a field. */
@@ -28,12 +32,24 @@ const Id = z.string().max(100).regex(ID_PATTERN)
 const Name = z.string().min(1).max(L.name)
 const Count = z.int().min(0).max(1_000_000_000)
 
-/** `kinds`: which kinds of records there are. `fields`: the fields of one of them. */
-export const FieldsWork = z.discriminatedUnion('do', [z.object({ do: z.literal('kinds') }), z.object({ do: z.literal('fields'), kind: Name })])
+/** Which other choices something is within, by their ids: the project of a state. */
+export const ChoicesWithin = z.record(Id, z.string().min(1).max(L.value)).refine((all) => Object.keys(all).length <= L.within, { message: `At most ${L.within} of them.` })
+/**
+ * `kinds`: which kinds of records there are. `fields`: the fields of one of them. `choices`: what the company has set up there and an input names,
+ * such as the states of a project (CNX-7). `of` is its id in the catalogue. Only a Runtime that says so in `choices` of the system is asked for it.
+ */
+export const FieldsWork = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('kinds') }),
+  z.object({ do: z.literal('fields'), kind: Name }),
+  z.object({ do: z.literal('choices'), of: Id, within: ChoicesWithin }),
+])
 export type FieldsWork = z.infer<typeof FieldsWork>
 
-/** A ready connection of an area whose system says which fields a company has. `app` is the id of the system. */
-export const SystemWithFields = z.object({ connection: Id, app: Id })
+/**
+ * A ready connection of an area whose system says which fields a company has, or what can be chosen there. `app` is the id of the system. `choices`:
+ * what this Runtime can ask it for, by the ids of its catalogue. A program from before CNX-7 does not say it, and knows only fields.
+ */
+export const SystemWithFields = z.object({ connection: Id, app: Id, choices: z.array(Id).max(L.kindsOfChoices).optional().catch(undefined) })
 export type SystemWithFields = z.infer<typeof SystemWithFields>
 
 const Kind = { /** As the system calls it: `Case`. */ kind: Name, title: Name }
@@ -78,3 +94,15 @@ export const CompanyFields = z.object({
   more: Count,
 })
 export type CompanyFields = z.infer<typeof CompanyFields>
+
+/** What `choices` brings: names of what a company has set up, such as its projects or the states of one. Never a record, and nobody's name. */
+export const CompanyChoices = z.object({
+  system: Name,
+  /** The id of the choice, and what it was asked within. */
+  of: Id,
+  within: ChoicesWithin,
+  /** `value`: what a package writes. `about` tells two apart that have the same title. */
+  choices: z.array(z.object({ value: z.string().min(1).max(L.value), title: Name, about: z.string().max(L.about).optional() })).max(L.listed),
+  more: Count,
+})
+export type CompanyChoices = z.infer<typeof CompanyChoices>

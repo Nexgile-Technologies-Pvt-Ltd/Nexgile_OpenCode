@@ -1,0 +1,11 @@
+id: all-there-849fe24342
+title: "all-there: found missing"
+description: "The rule gives an error, and the run stops. The input does not fit the rule \"all-there\", at \"found\". The field \"found\" is missing. found: missing."
+rule: all-there
+made_from:
+  entry: rule:all-there
+  digest: sha256:cc735334b424f24f3d9e55efaba7a6eeec6f0694d4415bcc337ad93b5eea0b0c
+  test: sha256:e75e0162e01741922e61392b0e8c71c272a45d34148c0676fdd5268571e72b98
+at: 2026-01-15T12:00:00Z
+input: {}
+expect: { state: failed }

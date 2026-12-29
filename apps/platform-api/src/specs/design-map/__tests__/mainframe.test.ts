@@ -56,9 +56,47 @@ describe('a system on a mainframe', () => {
     expect(part('NIGHT')).toMatchObject({ line: 'Runs POLNEW, CLAIMS', seenIn: ['acme/policies//jcl/NIGHT.jcl'] })
     expect(part('NIGHT').code.map((c) => c.path)).toEqual(['jcl/NIGHT.jcl', 'cobol/POLNEW.cbl', 'cobol/CLAIMS.cbl', 'cobol/LOGIT.cbl', 'asm/CHKPOINT.asm'])
     expect(part('MONTH')).toMatchObject({ line: 'Runs COMMISS' })
-    expect(part('YEAREND')).toMatchObject({ line: 'No job in the repository runs it' })
+    expect(part('YEAREND')).toMatchObject({ line: 'Nothing in the repository starts it' })
     expect(part('OFFICE').line).toBe('Screens at a terminal')
     expect(part('DATES')).toMatchObject({ line: '2 parts call it', code: [{ repository: 'acme/policies', path: 'cobol/DATES.cbl' }] })
+  })
+  test('what the head of a job or a program says stands before that, so a name of eight letters is no riddle', () => {
+    const head = (path: string, words: string) => ({ [path]: POLICIES[path]!.replace('       PROCEDURE', `      * FUNCTION: ${words}\n       PROCEDURE`) })
+    const said = find({
+      ...POLICIES,
+      'jcl/NIGHT.jcl': `//* NIGHT - CLOSES THE DAY\n${POLICIES['jcl/NIGHT.jcl']}`,
+      'jcl/TIDY.jcl': job('TIDY', '//A EXEC PGM=IDCAMS', '//B EXEC PGM=SORT'),
+      'jcl/EMPTY.jcl': job('EMPTY'),
+      ...head('cobol/COMMISS.cbl', 'PAYS THE AGENTS'),
+      ...head('cobol/YEAREND.cbl', 'CLOSES THE YEAR.'),
+      ...head('cobol/OFFICE.cbl', 'CHANGES A POLICY AT A TERMINAL'),
+      ...head('cobol/DATES.cbl', 'WORKS OUT THE DAYS BETWEEN TWO DATES'),
+    })
+    expect(Object.fromEntries(said.map((p) => [p.name, p.line]))).toEqual({
+      OFFICE: 'Changes a policy at a terminal. Screens at a terminal',
+      EMPTY: null,
+      MONTH: 'Runs COMMISS (pays the agents)',
+      NIGHT: 'Closes the day. Runs POLNEW, CLAIMS',
+      TIDY: 'Runs IDCAMS, SORT, which are not in the repository',
+      YEAREND: 'Closes the year. Nothing in the repository starts it',
+      'ACME.POLICY': 'A file that more than one part reads or writes',
+      Db2: 'Database on the mainframe',
+      'File transfer': 'Files go to others or come from them',
+      DATES: 'Works out the days between two dates. 2 parts call it',
+    })
+  })
+  test('of two jobs in one file, each has the words above its own card', () => {
+    const [a, b] = [job('JOBA', '//S EXEC PGM=X'), job('JOBB', '//S EXEC PGM=X')]
+    expect(find({ 'jcl/ALL.jcl': `//* STARTS THE DAY FOR EVERYBODY\n${a}//* CLOSES THE DAY FOR EVERYBODY\n${b}` }).map((p) => [p.name, p.line])).toEqual([
+      ['JOBA', 'Starts the day for everybody. Runs X, which is not in the repository'],
+      ['JOBB', 'Closes the day for everybody. Runs X, which is not in the repository'],
+    ])
+  })
+  test('a job of many programs names what each is for while there is room', () => {
+    const programs = Array.from({ length: 7 }, (_, i) => `P${i}`)
+    const found = find({ 'jcl/BIG.jcl': job('BIG', ...programs.map((p) => `//${p} EXEC PGM=${p}`)), ...Object.fromEntries(programs.map((p) => [`cobol/${p}.cbl`, cobol(p, 'CONTINUE').replace('       PROCEDURE', '      * FUNCTION: READS THE CLAIMS OF THE DAY AND WRITES THEM\n       PROCEDURE')])) })
+    expect(found[0]!.line).toBe('Runs P0 (reads the claims of the day and writes them), P1 (reads the claims of the day and writes them), P2, P3, P4 and 2 more')
+    expect(found[0]!.line!.length).toBeLessThanOrEqual(160)
   })
   test('the same files in another order give the same parts', () => {
     expect(find(Object.fromEntries(Object.entries(POLICIES).reverse()))).toEqual(parts)
@@ -105,7 +143,7 @@ describe('other shapes of it', () => {
     expect(found.map((p) => `${p.kind} ${p.name}: ${p.line}`)).toEqual([
       'application Sales screens: 40 programs with screens at a terminal',
       'job Batch jobs: 30 jobs',
-      'job Batch programs: 16 programs that no job in the repository runs',
+      'job Batch programs: 16 programs that nothing in the repository starts',
       'job Claims batch jobs: 60 jobs',
       'piece DATES: 2 parts call it',
     ])

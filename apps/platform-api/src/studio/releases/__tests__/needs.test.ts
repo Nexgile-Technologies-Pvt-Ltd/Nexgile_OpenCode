@@ -5,12 +5,12 @@ import { compareNumbers, missingFor, needsFor, type ReleaseFacts } from '../need
 const digest = 'a'.repeat(64)
 const finding = (file: string) => ({ code: 'WRITE_NOT_APPROVED', severity: 'error' as const, file, path: ['state'], message: 'This action is a draft.', fix: 'Let its owner approve it.' })
 const READY: ReleaseFacts = {
-  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, known: { wrong: [], unchecked: 0, total: 1, at: '2026-12-28T07:00:00.000Z' }, reasons: [], numbers: [], owners: { nobody: [], total: 2 }, connections: { refused: [], total: 1 }, approverOf: null, isOfSome: false, isPersonal: false, others: 1, isApproved: false, hasKey: true,
+  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, known: { wrong: [], unchecked: 0, total: 1, at: '2026-12-28T07:00:00.000Z' }, reasons: [], numbers: [], again: null, canSignAgain: null, owners: { nobody: [], total: 2 }, connections: { refused: [], total: 1 }, approverOf: null, isOfSome: false, isPersonal: false, others: 1, isApproved: false, hasKey: true,
 }
 const needs = (change: Partial<ReleaseFacts> = {}, forTests = false) => needsFor({ ...READY, ...change }, forTests)
 const missing = (change: Partial<ReleaseFacts>, forTests = false) => needs(change, forTests).filter(({ ok }) => !ok).map((need) => (StudioReleaseNeed.parse(need), expect(need.message).toMatch(/\.$/), need.code))
 type Number = Partial<ReleaseFacts['numbers'][number]> & { version: string }
-const HERE = { digest: 'b'.repeat(64), forTests: false, isOurs: true, project: 'Refund a customer', isShut: false }
+const HERE = { id: 'first', isTakenBack: false, reportId: 'before', publishedAt: new Date(0), digest: 'b'.repeat(64), forTests: false, isOurs: true, project: 'Refund a customer', isShut: false }
 const numberNeed = (version: string, numbers: Number[] = [], forTests = false) => {
   const need = needs({ package: { name: 'refund', version }, numbers: numbers.map((one) => ({ ...HERE, ...one })) }, forTests).find(({ code }) => code === 'number')
   if (need?.code !== 'number') throw new Error('no need')
@@ -20,6 +20,27 @@ const number = (...asked: Parameters<typeof numberNeed>) => {
   const { problem, lowerThan } = numberNeed(...asked)
   return [problem, lowerThan]
 }
+
+describe('the same files once more', () => {
+  const taken = { ...HERE, version: '1.4.0', digest }
+  test('newer tests lead to the release that can be signed again, and without them the number is taken as ever', () => {
+    const need = (change: Partial<ReleaseFacts>) => needs({ numbers: [taken], ...change }).find(({ code }) => code === 'number')
+    expect(need({})).toMatchObject({ ok: false, problem: 'taken', same: true, message: 'refund 1.4.0 is released already.' })
+    expect(need({})).not.toHaveProperty('again')
+    const again = need({ canSignAgain: 'first' })
+    expect(StudioReleaseNeed.safeParse({ ...again, again: '01a2273d-97a2-7000-9e62-918f72541c97' }).success).toBe(true)
+    expect(again).toMatchObject({ ok: false, problem: 'taken', again: 'first', message: expect.stringContaining('signed again') })
+    expect(again).not.toHaveProperty('same')
+    expect(need({ numbers: [{ ...taken, digest: 'b'.repeat(64) }] })).not.toHaveProperty('same')
+  })
+
+  test('the request for it keeps the number, whatever was released after it, and needs everything else', () => {
+    const later = { ...HERE, id: 'later', version: '2.0.0' }
+    expect(missing({ again: 'first', numbers: [later, taken] })).toEqual([])
+    expect(needs({ again: 'first', numbers: [later, taken] }).find(({ code }) => code === 'number')).toMatchObject({ ok: true, lowerThan: null })
+    expect(missing({ again: 'first', numbers: [taken], errors: 1, reasons: null, others: 0, hasKey: false })).toEqual(['check', 'tests', 'second_person', 'key'])
+  })
+})
 
 describe('what a release needs', () => {
   test('nothing is missing, and nothing is said', () => {

@@ -43,7 +43,7 @@
  * - LIV-6: the first answer of a chat that goes on from another one writes the summary of that one, on the project's quick model
  *   (`prepareSummary`); the answers after it get the summary before the conversation, in a session of their own.
  */
-import { asReader, forModel, isDbUnavailable, throughOutage, withoutFiles, withoutPrivateArea, withPrivateArea, type ModelReader, type OrgTx } from '@nexgile/db'
+import { asPlatform, asReader, forModel, isDbUnavailable, throughOutage, withoutFiles, withoutPrivateArea, withPrivateArea, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type AgentChatTask, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -67,6 +67,7 @@ import {
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
   agentChatLanguageLines,
+  agentChatGuestLines,
   agentChatPartLines,
   agentChatStandardLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -736,7 +737,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const standardLines = writes ? agentChatStandardLines(standard) : []
       const about = context?.kind === 'document' && context.document.markdown ? writingLanguageOf({ kind: context.document.kind, markdown: context.document.markdown }, [], language) : null
       const index = foldersOn && mayRead ? await agentIndex(tx, project.id, areas === true) : null
-      const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : []
+      const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : guest ? agentChatGuestLines() : []
       const paid = all.reduce((sum, m) => sum + (m.role === 'agent' && m.id !== answer.id ? (m.costUsd ?? 0) : 0), 0)
       const costLines = paid > 0 && agentChatAsksCost(question.text) ? [agentChatCostLine(paid)] : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
@@ -1452,17 +1453,17 @@ function whenDbAnswers<T>(env: AgentChatEnv, write: () => Promise<T>): Promise<T
 
 /**
  * Why a runner went away in the middle of an answer. Workspaces that stop because a month's limit of the plan is passed
- * (PLT-11) do not come back in a few minutes, so the answer says which limit it was.
+ * (PLT-11) do not come back in a few minutes, so the answer says which limit it was. Read by the platform: a guest sees no workspace.
  */
 async function goneCode(env: AgentChatEnv, orgId: string, workspaceId: string): Promise<'runner_time_limit' | 'plan_limit' | 'runner_unavailable'> {
-  const rows = await env.db.withOrg(
+  const rows = await asPlatform(() => env.db.withOrg(
     orgId,
     (tx) => tx.named('specs.agent_chat.runner_gone')<{ time: boolean }>`
       select exists (select 1 from quota_notices q where q.org_id = w.org_id and q.limit_key = 'runner.seconds.monthly' and q.threshold = 100
           and q.grace_notice_at > now() - interval '31 days') as time
       from workspaces w where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.desired_state = 'stopped' and w.desired_reason = 'quota'`,
     { name: 'specs.agent_chat.runner_gone' },
-  )
+  ))
   return rows[0] === undefined ? 'runner_unavailable' : rows[0].time ? 'runner_time_limit' : 'plan_limit'
 }
 

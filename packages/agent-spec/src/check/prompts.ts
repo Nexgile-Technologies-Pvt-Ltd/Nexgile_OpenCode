@@ -37,7 +37,7 @@ export function checkPrompts(known: Known, add: Add): void {
       if (missing.length > 0) {
         add({
           code: 'PROMPT_DOES_NOT_FIT', file, path: [...path, ...(Object.keys(given).length > 0 ? ['with'] : [])],
-          message: `The prompt "${id}" needs a value for ${listed(missing.map((name) => `"${name}"`), 5)}, and there is none.`,
+          message: `The prompt "${id}" needs a value for ${listed(missing, 5)}, and there is none.`,
           fix: `Write ${HERE}: with: { ${missing[0]!}: "\${input.${missing[0]!}}" }.`,
         })
       }
@@ -49,7 +49,7 @@ export function checkPrompts(known: Known, add: Add): void {
           add({
             code: 'PROMPT_DOES_NOT_FIT', file, path: at,
             message: `The prompt "${id}" has no value "${name}".`,
-            fix: `${names.length === 0 ? `Take "${name}" out` : `Write one of ${listed(names.map((one) => `"${one}"`), 5).replace(' and ', ' or ')}`} ${HERE}, or add "${name}" to "input" of ${filePath('reads', id)}.`,
+            fix: `${names.length === 0 ? `Take "${name}" out` : `Write one of ${listed(names, 5).replace(' and ', ' or ')}`} ${HERE}, or add "${name}" to "input" of ${filePath('reads', id)}.`,
           })
         } else if (!takesAnyText(shape, name)) {
           add({

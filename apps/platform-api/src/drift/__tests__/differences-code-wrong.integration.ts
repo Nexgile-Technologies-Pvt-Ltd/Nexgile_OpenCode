@@ -8,9 +8,10 @@ import { TestCase, WorkItemDetail } from '@nexgile/platform-client'
 import { guestInvitationRows, guestRows } from '../../../test/helpers/guests.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { putMember } from '../../specs/store.ts'
+import { makeSuggestion } from '../../specs/suggestions.ts'
 import { settlePullRequest } from '../differences/index.ts'
 import { A, actor, app, audited, basket, byAutomation, byPullRequest, code, CODE, commit, decide, deps, env, failure, git, log, nextTest, one, org, P, path, pr, push, record, reopen, scene, sctx, steps, told, w, withBasket, write, DESIGN, REQUIREMENTS, type Diff, type Scene } from './differences-world.ts'
-import { agent, follows, later, notified, startWorkWorld, stopWorkWorld } from './differences-work-world.ts'
+import { agent, follows, jobsEnv, later, notified, startWorkWorld, stopWorkWorld, stored, suggestions, textOf } from './differences-work-world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -383,6 +384,59 @@ describe('the coding agent', () => {
     // nothing runs in the cloud here: the page offers no start
     const res = await (await appWithout('specs.run_in_cloud')).call(P.owner, 'GET', path(await withBasket(), '/1'))
     expect(res.body.plan.start).toBe('off')
+  })
+})
+
+describe('what agents suggested against the answer', () => {
+  const RUN = '01a2c08c-ba9d-707a-85b9-f7cb751637d8'
+  const suggest = async (documentId: string, exact: string, text: string, o: { prefix?: string; source?: 'agent' | 'person' } = {}) => {
+    const source = o.source ?? 'agent'
+    const by = { userId: P.editor.userId, source, ...(source === 'agent' ? { sourceRef: `agent-job:${RUN}`, sourceDetails: { agentRunId: RUN } } : {}) }
+    return (await makeSuggestion(jobsEnv.suggestions, by, A, documentId, { kind: 'replace', anchor: { quote: { exact, ...(o.prefix ? { prefix: o.prefix } : {}) } }, text })).row.id
+  }
+  /** Four of agents and one of a person, all on what the code says; and one that says nothing of the days. */
+  const suggested = async (s: Scene) => ({
+    rule: await suggest(s.requirements, '90', '60', { prefix: 'keep a saved basket for ' }),
+    other: await suggest(s.requirements, '90', '60', { prefix: 'delete a saved basket ' }),
+    words: await suggest(s.requirements, 'keep the basket', 'keep it'),
+    design: await suggest(s.design, '90 days', '60 days'),
+    person: await suggest(s.design, 'nobody opened for', 'nobody opened in 60 days, not', { source: 'person' }),
+  })
+  const statuses = async (s: Scene, ids: Record<string, string>) => {
+    const all = new Map((await suggestions(s)).map((x) => [x.id, x.status]))
+    return Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, all.get(id)]))
+  }
+
+  test('what writes the value of the code into the words that are right is withdrawn; everything else waits as before', async () => {
+    const s = await withBasket({ live: true })
+    const ids = await suggested(s)
+    await codeWrong(s)
+    expect(await statuses(s, ids)).toEqual({ rule: 'pending', other: 'pending', words: 'pending', design: 'pending', person: 'pending' })
+    await follows()
+    expect(await statuses(s, ids)).toEqual({ rule: 'withdrawn', other: 'pending', words: 'pending', design: 'withdrawn', person: 'pending' })
+    await stored()
+    expect(await textOf(s.requirements)).toContain('2.2 The shop SHALL keep a saved basket for 90 days.')
+    expect(log.lines.filter((l) => l.includes('drift.differences.withdrawn') && l.includes('"contrary":true')).map((l) => JSON.parse(l).withdrawn).at(-1)).toBe(2)
+  })
+
+  test('answered with several others: the same', async () => {
+    const s = await withBasket({ live: true })
+    const ids = await suggested(s)
+    const { version } = await one(s)
+    const res = await app.call(P.owner, 'POST', path(s, '/decide-together'), { answer: 'code_wrong', differences: [{ number: 1, version }] })
+    expect(failure(res)).toEqual([200])
+    await follows()
+    expect(await statuses(s, ids)).toMatchObject({ rule: 'withdrawn', other: 'pending', design: 'withdrawn' })
+  })
+
+  test('the documents are wrong, or it is no difference: nothing of it is withdrawn', async () => {
+    for (const body of [{ answer: 'text_wrong' }, { answer: 'not_a_difference', reason: 'Both are meant.' }]) {
+      const s = await withBasket({ live: true })
+      const ids = await suggested(s)
+      expect(failure(await decide(s, P.owner, body))).toEqual([200])
+      await follows()
+      expect(await statuses(s, ids)).toEqual({ rule: 'pending', other: 'pending', words: 'pending', design: 'pending', person: 'pending' })
+    }
   })
 })
 

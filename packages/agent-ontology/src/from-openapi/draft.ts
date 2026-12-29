@@ -14,6 +14,7 @@ import type { EntryKind } from '../kinds.ts'
 import { field, fieldsOf, listOf, partOf, readApiFile, textOf, type ApiFile, type FileForm, type FileRefusal } from './file.ts'
 import { cleanProse, type TakenOut } from './requests.ts'
 import { answerOf, Calls, operationsOf, ownNameOf, partsOf, routeOf, type ApiOperation, type Operation, type ReadyCall } from './operations.ts'
+import { isFile } from './files.ts'
 import { linksBetween, type NameReason, type ThingLink, type UnclearField } from './links.ts'
 import { pointOfCall, pointsOfNotes } from './points.ts'
 import { findsBy, recordsOf, schemaName, thingInName, thingOf, type ApiRecord, type Records } from './records.ts'
@@ -41,6 +42,8 @@ export interface FromOpenApi {
   owner?: string
   valid?: Validity
   approval?: Pick<NeededApproval, 'by' | 'deadline' | 'stand_in'>
+  /** Calls can take files and give them. Without it, an operation with a file is left out. */
+  files?: boolean
 }
 
 export type LeftOutCode = 'deprecated' | 'sign_in' | 'body_not_json' | 'answer_not_json' | 'soap_form' | 'bad_path' | 'other_method' | 'missing_part' | 'not_in_the_file'
@@ -103,8 +106,8 @@ export type OpenApiRefusal = { ok: false; code: FileRefusal | 'choose_first' | '
 const shown = ({ place, method, path, title, group, becomes, deprecated }: ApiOperation): Operation => ({ place, method, path, title, group, becomes, deprecated })
 
 /** The list from which a person chooses. */
-export function operationsIn(text: string): { ok: true; operations: Operation[] } | OpenApiRefusal {
-  const read = readApiFile(text)
+export function operationsIn(text: string, { files = false }: Pick<FromOpenApi, 'files'> = {}): { ok: true; operations: Operation[] } | OpenApiRefusal {
+  const read = readApiFile(text, files)
   return read.ok ? { ok: true, operations: operationsOf(read.file).operations.map(shown) } : read
 }
 
@@ -114,13 +117,13 @@ function isOnlyForPrograms(flows: unknown): boolean {
 }
 
 /** The same list with what to look at, and what the file says about the service. It takes longer, because each call is made once. */
-export function serviceIn(text: string): { ok: true; service: ServiceInFile; operations: OperationToChoose[]; missing: { path: string; text: string }[] } | OpenApiRefusal {
-  const read = readApiFile(text)
+export function serviceIn(text: string, { files = false }: Pick<FromOpenApi, 'files'> = {}): { ok: true; service: ServiceInFile; operations: OperationToChoose[]; missing: { path: string; text: string }[] } | OpenApiRefusal {
+  const read = readApiFile(text, files)
   if (!read.ok) return read
   const { file } = read
   const { operations, missing } = operationsOf(file)
   if (operations.length === 0 && missing.length === 0) return NOTHING_THERE
-  const drafts = new Drafts(file, operations, { text: '', ref: '', connection: '', readAt: '' })
+  const drafts = new Drafts(file, operations, { text: '', ref: '', connection: '', readAt: '', files })
   const signIn = Object.values(fieldsOf(field(field(file.root, 'components'), 'securitySchemes')) ?? {}).flatMap((value) => {
     const part = partOf(file.root, value)
     if (!part.ok) return []
@@ -138,7 +141,7 @@ const addressesOf = ({ root }: ApiFile): string[] => listOf(field(root, 'servers
 
 /** Drafts for the operations of an OpenAPI file, a Postman collection or cURL commands. The same file and the same choice give the same result. */
 export async function draftFromOpenApi(input: FromOpenApi): Promise<OpenApiDrafts | OpenApiRefusal> {
-  const read = readApiFile(input.text)
+  const read = readApiFile(input.text, input.files)
   if (!read.ok) return read
   const { operations, missing } = operationsOf(read.file)
   const possible = operations.filter(({ becomes, deprecated }) => becomes !== null && !deprecated)
@@ -196,7 +199,7 @@ class Drafts {
   private readonly signInRoutes: ReadonlySet<string>
 
   constructor(private readonly file: ApiFile, private readonly operations: readonly ApiOperation[], private readonly input: FromOpenApi) {
-    this.calls = new Calls(file.root, file.form === 'postman' || file.form === 'curl', file.soap?.types)
+    this.calls = new Calls(file.root, file.form === 'postman' || file.form === 'curl', file.soap?.types, input.files)
     this.records = recordsOf(this.calls.shapes, operations)
     for (const operation of operations) {
       if (!operation.deprecated) {
@@ -621,7 +624,7 @@ class Drafts {
       const [own] = same
       const [from, to] = [action.input.properties[own]!, read.ready.input.properties[name]!]
       const certain = action.input.required?.includes(own) === true
-      if (from.type === 'object' || from.type === 'array' || !certain || whyNotInto(typeOfData(from), to) !== null) { if (needed) return null; continue }
+      if (from.type === 'object' || from.type === 'array' || isFile(from) || !certain || whyNotInto(typeOfData(from), to) !== null) { if (needed) return null; continue }
       filled[name] = `\${input.${own}}`
     }
     return { with: Object.keys(filled).length > 0 ? { with: filled } : {}, names: Object.keys(filled) }
@@ -648,7 +651,7 @@ class Drafts {
     const sent = Object.entries(from).filter(([own, one]) => one.in === 'body' && !(operation.soap && asked.includes(own)))
     const same = sent.flatMap(([own, { name }]) => {
       const [a, b] = [input.properties[own], Object.hasOwn(output.properties, name) ? output.properties[name] : undefined]
-      if (!a || !b || a.type !== b.type || a.type === 'object' || a.type === 'array') return []
+      if (!a || !b || a.type !== b.type || a.type === 'object' || a.type === 'array' || isFile(a) || isFile(b)) return []
       const equal = `\${output.${name}} == \${input.${own}}`
       const shows = sure(name, equal)
       const text = input.required?.includes(own) && a.nullable !== true ? shows : `(is_missing(\${input.${own}}) or ${shows})`

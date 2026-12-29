@@ -14,10 +14,11 @@
  *   whether the page stays mounted (`/account/<tab>` to another tab) or mounts again (from `/account`: the shell keys
  *   its boundary on the route pattern); a page opened any other way puts it on its heading.
  */
-import { lazy, Suspense, useEffect, useRef, type ComponentType, type KeyboardEvent, type LazyExoticComponent } from 'react'
+import { Suspense, useEffect, useRef, type ComponentType, type KeyboardEvent, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ROUTES } from '@nexgile/platform-client'
 import { Bell, ChevronDown, GitBranch, KeyRound, Plug, ShieldCheck, UserRound, UserRoundCheck, type LucideIcon } from 'lucide-react'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -74,7 +75,7 @@ const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 function tabComponent(tab: AccountTab): LazyExoticComponent<ComponentType> {
   let component = loaded.get(tab.id)
   if (!component) {
-    component = lazy(tab.load)
+    component = lazyCode(tab.load)
     loaded.set(tab.id, component)
   }
   return component

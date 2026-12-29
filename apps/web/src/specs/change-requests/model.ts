@@ -29,6 +29,7 @@ import { codeOf, detailNumber, detailsOf, detailString, invalidFields, reasonOf 
 import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { documentFileName, type DocumentName } from '../phase'
 import { placeName } from '../sources/model'
+import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -298,6 +299,7 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   not_draft: 'specs.changes.errors.notDraft',
   not_sent: 'specs.changes.errors.notSent',
   already_decided: 'specs.changes.errors.alreadyDecided',
+  already_given: 'specs.changes.errors.alreadyGiven',
   not_accepted: 'specs.changes.errors.notAccepted',
 }
 
@@ -323,7 +325,7 @@ export function changeProblem(error: unknown): ChangeProblem {
     const step = detailString(error, 'step')
     return { key: step ? 'specs.changes.errors.tooFewInStep' : 'specs.changes.errors.tooFew', values: { count: detailNumber(error, 'required') ?? 1, ...(step ? { step } : {}) } }
   }
-  if (code === 'limit_reached') return { key: 'specs.changes.errors.limit', values: { max: detailNumber(error, 'max') ?? L.perProject } }
+  if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.changes.errors.limit', values: { max: detailNumber(error, 'max') ?? L.perProject } }
   if (code === 'feature_disabled') return { key: 'specs.changes.errors.off' }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)

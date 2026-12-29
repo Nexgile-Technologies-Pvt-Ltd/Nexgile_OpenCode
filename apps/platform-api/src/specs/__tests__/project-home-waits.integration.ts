@@ -246,6 +246,15 @@ describe('the list', () => {
     expect(places).toEqual(places.toSorted((a, b) => a - b))
   })
 
+  test('a blocked item of somebody who may not change work items, after another role for example: they read why, and no button promises more', async () => {
+    const p = await newProject()
+    const said = async (who: Person) => {
+      const id = await aBlockedItem(w.t.admin, { ...forMia(p), person: who.userId })
+      return (await allOf(who, p)).flatMap((i) => (i.id === `blocked_item:${id}` ? [`${i.weight} ${i.action}`] : []))
+    }
+    expect([await said(P.mia), await said(P.commenter), await said(P.viewer)]).toEqual([['stops_others unblock'], ['stops_others read'], ['stops_others read']])
+  })
+
   test('what an agent wrote in the name of the person waits for them too, and their own words do not', async () => {
     const p = await newProject()
     const o = forMia(p)

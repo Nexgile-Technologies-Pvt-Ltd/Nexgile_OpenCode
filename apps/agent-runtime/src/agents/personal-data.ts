@@ -1,14 +1,15 @@
 /**
  * Which personal data an agent may read, as its package says it (FIN-3, docs/agents/console.md#which-agents-read-personal-data). A business
  * object marks a field with `personal: true`, and a read or an action names the object whose fields it gives. They reach an agent in two
- * ways: it uses the read itself, or a step of a workflow did and hands the answer on, also through a list or a calculation.
+ * ways: it uses the read itself, or a step of a workflow did and hands the answer on, also through a list, a calculation, a workflow that another
+ * one starts, or what a workflow remembers.
  *
  * What stands in a free text, such as a letter, or in what another agent answers, no package can say. The pages say so beside the list, and
  * the content rules of the area look at each such text.
  */
 import { partsOfResult } from '@nexgile/agent-spec/data-step'
 import { checkExpression, checkValue, type Json, type Reference } from '@nexgile/agent-spec/expr'
-import { type Agent, type AgentPackage, agentOfStep, type DataSchema, type DataStep, listsInside, promptReadsOf, type Step, toolOf } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentOfStep, type DataSchema, type DataStep, listsInside, ownWorkflowOf, promptReadsOf, type Step, toolOf } from '@nexgile/agent-spec/schema'
 
 /** The personal fields of one business object. */
 export interface PersonalData {
@@ -76,12 +77,19 @@ function givenBy(pkg: AgentPackage, tool: Tool, path: readonly string[]): Hit[] 
 
 const referencesIn = (value: unknown): Reference[] => (value === undefined ? [] : checkValue(value as Json, { steps: {} }).references.map(({ reference }) => reference))
 
-/** Follows the values of one workflow back to the reads and actions that gave them. */
+/** The references in the part of these fields that stands at `path`: `{ customer: "${steps.one.output}" }` at `customer.name`. */
+function referencesAt(fields: Readonly<Record<string, unknown>> | undefined, [field, ...rest]: readonly string[]): Reference[] {
+  if (field === undefined) return referencesIn(fields)
+  return referencesIn(own(fields ?? {}, field)).map((one) => withRest(one, rest))
+}
+
+/** Follows the values of one workflow back to the reads and actions that gave them, also through the workflows that start it or that it starts. */
 class Flow {
   /** Each step, with the `each` in which it stands. */
   private readonly steps = new Map<string, { step: Step; each: string | null }>()
 
-  constructor(private readonly pkg: AgentPackage, workflow: AgentPackage['workflows'][string]) {
+  /** `all`: the flows of all workflows of the package by their ids, this one among them. */
+  constructor(private readonly pkg: AgentPackage, private readonly workflow: AgentPackage['workflows'][string], private readonly all: ReadonlyMap<string, Flow>) {
     const walk = (list: readonly Step[], each: string | null): void => {
       for (const step of list) {
         this.steps.set(step.id, { step, each })
@@ -102,16 +110,24 @@ class Flow {
   }
 
   private behindOne(reference: Reference, each: string | null, seen: ReadonlySet<string>): Hit[] {
+    const key = `${this.workflow.id} ${JSON.stringify(reference)}`
+    if (seen.has(key)) return []
+    const known = new Set([...seen, key])
     if (reference.root === 'item') {
       const list = each === null ? undefined : this.steps.get(each)
       // an item is a part of the list that the step goes through
-      return list?.step.kind === 'each' ? this.behind(referencesIn(list.step.items).map((one) => withRest(one, reference.path)), list.each, seen) : []
+      return list?.step.kind === 'each' ? this.behind(referencesIn(list.step.items).map((one) => withRest(one, reference.path)), list.each, known) : []
     }
+    if (reference.root === 'input') {
+      // what the steps hand on that start this workflow
+      return [...this.all.values()].flatMap((flow) =>
+        [...flow.steps.values()].flatMap(({ step, each: around }) => (ownWorkflowOf(step) === this.workflow.id && 'with' in step ? flow.behind(referencesAt(step.with, reference.path), around, known) : [])))
+    }
+    if (reference.root === 'kept') return this.keptAs(reference.name, known)
     if (reference.root !== 'steps') return []
-    const [found, key] = [this.steps.get(reference.step), `${reference.step} ${reference.path.join('.')}`]
-    if (!found || seen.has(key)) return []
+    const found = this.steps.get(reference.step)
+    if (!found) return []
     const { step, each: around } = found
-    const known = new Set([...seen, key])
     if (step.kind === 'read' || step.kind === 'action') {
       const tool = step.kind === 'read' ? own(this.pkg.reads, step.read) : own(this.pkg.actions, step.action)
       // a part that nobody finds is as good as the whole answer: rather one line too many than one too few
@@ -122,9 +138,25 @@ class Flow {
       return Object.entries(step.results).flatMap(([one, result]) => (name === undefined || one === name ? this.behind(partsOf(one, result, rest), around, known) : []))
     }
     if (step.kind === 'each' || step.kind === 'repeat') return this.behind(referencesIn(step.output), step.kind === 'each' ? step.id : around, known)
-    if (step.kind === 'script') return this.behind(referencesIn(step.with), around, known)
+    if (step.kind === 'rank') {
+      // the entries as they came: `best.name`, and `entries.0.entry.name` with their places beside them
+      const inside = reference.path[0] === 'best' ? reference.path.slice(1) : reference.path.slice(1).filter((part) => !/^\d+$/.test(part) && part !== 'entry')
+      return this.behind(referencesIn(step.items).map((one) => withRest(one, inside)), around, known)
+    }
+    if (step.kind === 'workflow') {
+      // of a workflow of another package, only that package knows what it reads
+      const started = this.all.get(ownWorkflowOf(step) ?? '')
+      return started ? started.behind(referencesAt(started.workflow.output, reference.path), null, known) : []
+    }
+    if (step.kind === 'remember') return this.keptAs(step.name, known)
+    if (step.kind === 'script' || step.kind === 'code') return this.behind(referencesIn(step.with), around, known)
     if (step.kind === 'write-file') return this.behind(referencesIn([step.with ?? {}, step.rows ?? null]), around, known)
     return []
+  }
+
+  /** What the steps of this workflow remember under a name, in whichever run it was. */
+  private keptAs(name: string, seen: ReadonlySet<string>): Hit[] {
+    return [...this.steps.values()].flatMap(({ step, each }) => (step.kind === 'remember' && step.name === name ? this.behind(referencesIn([step.set ?? null, step.add ?? null, step.put ?? null]), each, seen) : []))
   }
 }
 
@@ -147,7 +179,9 @@ function readingOf(pkg: AgentPackage, agent: Agent): PersonalReading {
     const tool = kind === 'read' ? own(pkg.reads, id) : kind === 'action' ? own(pkg.actions, id) : undefined
     return tool ? [{ kind, tool }] : []
   })
-  const hits = [...tools.flatMap(({ tool }) => givenBy(pkg, tool, []) ?? []), ...Object.values(pkg.workflows).flatMap((workflow) => new Flow(pkg, workflow).givenTo(agent.id))]
+  const flows = new Map<string, Flow>()
+  for (const [id, workflow] of Object.entries(pkg.workflows)) flows.set(id, new Flow(pkg, workflow, flows))
+  const hits = [...tools.flatMap(({ tool }) => givenBy(pkg, tool, []) ?? []), ...[...flows.values()].flatMap((flow) => flow.givenTo(agent.id))]
   const byObject = Map.groupBy(hits.filter(({ fields }) => fields.length > 0), ({ object }) => object)
   return {
     may: [...byObject].map(([id, all]) => {

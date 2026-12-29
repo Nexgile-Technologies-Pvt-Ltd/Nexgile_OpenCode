@@ -1,0 +1,18 @@
+id: papers-needed-963f12a20e
+title: "papers-needed: kind person, papers [\"identity\"], knows_until true, identity_until 2025-12-16, today 2054-01-22"
+description: The row "too-old" decides.
+rule: papers-needed
+made_from:
+  entry: rule:papers-needed
+  digest: sha256:c1d7f7f93a13fa1232fab249b20378f4688d09c30b2be63614fb7faaaed2a5ee
+  test: sha256:40129f32d43de0dc20845f0f1ea0c12e2cb7e233c2947a7606216faf49994c36
+at: 2026-01-15T12:00:00Z
+input:
+  kind: person
+  papers: [identity]
+  knows_until: true
+  identity_until: 2025-12-16
+  today: 2054-01-22
+expect:
+  state: done
+  output: ["${output.missing} == 'a passport or an identity card that is still valid'"]

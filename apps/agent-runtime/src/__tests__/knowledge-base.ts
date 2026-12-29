@@ -1,5 +1,7 @@
 /** Knowledge bases in the area `finance`, for tests of the routes. Its administrators own one, and its approvers search in it. */
 import { type Asker, BaseKeeper, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
+import { fillFacts } from '@nexgile/agent-runtime/knowledge-facts'
+import { getBase, getBaseDocument } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 
@@ -80,5 +82,35 @@ export async function newSource(program: Program, { stays = false }: { stays?: b
 export function sameSource(program: Program): Promise<MadeBase & { source: string }> {
   const made = withSource.get(program) ?? newSource(program, { stays: true })
   withSource.set(program, made)
+  return made
+}
+
+export const FACT_KINDS = { kinds: [{ id: 'part', title: 'Part', about: '' }, { id: 'unit', title: 'Unit', about: '' }], links: [{ id: 'built_into', title: 'is built into', back: 'contains', from: 'part', to: 'unit', one: null, about: '' }] }
+export interface FactBase extends MadeBase {
+  document: string
+  part: string
+  unit: string
+  fact: string
+}
+const withFacts = new WeakMap<Program, Promise<FactBase>>()
+/** One with an approved fact: the part P-20 is built into the unit U-1. `hasReading`: a model was asked to read, and this area has none, so that waits. */
+export async function newFactBase(program: Program, { hasReading = false, stays = false }: { hasReading?: boolean; stays?: boolean } = {}): Promise<FactBase> {
+  const base = await newBase(program, { isEmpty: true, stays })
+  const words = 'Part P-20 is built into unit U-1.'
+  await base.put({ key: 'parts', text: words })
+  const { store, clock, facts } = program.runtime
+  await store.inArea('finance', (tx) => fillFacts(tx, base.id, FACT_KINDS, [{ document: 'parts', from: { kind: 'part', name: 'P-20' }, link: 'built_into', to: { kind: 'unit', name: 'U-1' }, words }], OWNER.id, clock.now()))
+  if (hasReading) await facts.begin('finance', OWNER, base.id, { sources: null, names: null, again: true }, 1)
+  const { things } = await facts.things('finance', OWNER, base.id, { find: 'P-20' })
+  const { facts: [fact] } = await facts.around('finance', OWNER, base.id, things[0]!.id)
+  const document = await store.inArea('finance', async (tx) => {
+    const { shelf, inUse } = (await getBase(tx, base.id))!
+    return (await getBaseDocument(tx, shelf, { name: 'parts', edition: inUse, reader: null }))!.id
+  })
+  return { ...base, document, part: fact!.from.id, unit: fact!.to.id, fact: fact!.id }
+}
+export function sameFactBase(program: Program): Promise<FactBase> {
+  const made = withFacts.get(program) ?? newFactBase(program, { stays: true })
+  withFacts.set(program, made)
   return made
 }

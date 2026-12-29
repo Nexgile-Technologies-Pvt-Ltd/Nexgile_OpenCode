@@ -2,15 +2,16 @@
  * The form **Mark as do not touch** of a page (MAP-5): once in the frame of a project, for whoever may add an entry to the open points.
  * It opens when something on the page asks for it (`marking.ts`), and is loaded then.
  */
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows, seesLess } from '../permissions'
 import { askToMark, offerMarking, useToMark } from './marking'
 
-const MarkDialog = lazy(() => import('./MarkDialog').then((m) => ({ default: m.MarkDialog })))
+const MarkDialog = lazyPart(() => import('./MarkDialog').then((m) => ({ default: m.MarkDialog })))
 
 export function MarkHost({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const points = useFlag('specs.open_points', org.orgId)

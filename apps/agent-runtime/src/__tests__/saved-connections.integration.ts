@@ -137,7 +137,7 @@ describe('a connection from a page', () => {
 
   test('an address inside, a name of the file, a kind of the file: refused, with the field', async () => {
     const other = (url: string) => ({ kind: 'mcp', settings: { url, sign_in: 'none' } })
-    for (const url of ['https://169.254.169.254/mcp', 'https://localhost/mcp', `http://127.0.0.2:4160/mcp`]) expect([url, await save('inside', other(url))]).toEqual([url, { status: 400, reason: 'not_usable', fields: [{ field: 'value.settings.url', message: expect.stringMatching(/leads into the network|not encrypted/) }] }])
+    for (const url of ['https://169.254.169.254/mcp', 'https://localhost/mcp', `http://127.0.0.2:4160/mcp`]) expect([url, await save('inside', other(url))]).toEqual([url, { status: 400, reason: 'not_usable', fields: [{ field: 'value.settings.url', message: expect.stringMatching(/leads into the network|never calls|not encrypted/) }] }])
     expect(await save('inside', { kind: 'http', settings: { url: 'https://api.example.com', sign_in: 'none' } })).toMatchObject({ status: 400, fields: [{ field: 'value.kind' }] })
     expect(await save('inside', { ...at('ledger'), secret: 'sk-ant-api03-made-up-0000000000000000000000000000000000000000' })).toMatchObject({ status: 400, reason: 'not_usable' })
     expect(await save('Inside', at('ledger'))).toMatchObject({ status: 404 })

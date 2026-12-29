@@ -24,6 +24,7 @@ import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
 import { createProjectDoc, deleteProjectDoc } from '../project-docs.ts'
 import { indexDocument } from '../search/indexer.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+import { sameTable } from '../../../test/helpers/spreadsheet-tables.ts'
 
 setDefaultTimeout(60_000)
 
@@ -312,6 +313,7 @@ describe('who sees the names', () => {
     expect((await file(P.editor, { names: 'yes' })).status).toBe(400)
     const logged = ((await w.t.admin`select details from audit_events where action = 'specs.places.exported' and details ->> 'project_id' = ${s.projectId} order by occurred_at, id`) as Array<{ details: any }>).map((r) => r.details.names)
     expect(logged).toEqual([false, true, false])
+    expect(sameTable((await file(P.viewer, { names: 'true', separator: 'semicolon' })).text, named.text)[0]).toEqual(['Feature', "'=cmd() (Secret wave)", 'Café Müller (Secret wave)'])
   })
 
   test('a person who loses their role loses the names', async () => {

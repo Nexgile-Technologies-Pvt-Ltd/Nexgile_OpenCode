@@ -40,10 +40,13 @@ export type DocFeature =
   | 'cloud-help'
   // Nexgile Specs' screens (OPS-09)
   | 'specs-getting-started'
+  | 'specs-places'
   | 'specs-editing'
   | 'specs-approvals'
   | 'specs-work-items'
   | 'specs-agents'
+  | 'specs-knowledge'
+  | 'specs-sharing'
   | 'specs-mcp'
 
 export interface DocInfo {
@@ -204,31 +207,49 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     path: '/specs-getting-started',
     title: 'Getting started with Specs',
     summary:
-      'Create a project, add its people and a repository, then create a spec and write its first requirements document.',
+      'Create a project, add its people and a repository, then create a specification and write its first requirements.',
+  },
+  'specs-places': {
+    path: '/specs-places',
+    title: 'Where everything is in Specs',
+    summary:
+      'Every page of a project\'s menu, every tool and every tab of its settings: what it is for, who has it and its address.',
   },
   'specs-editing': {
     path: '/specs-editing',
     title: 'Editing specs',
     summary:
-      'Write a spec\'s documents together, suggest changes for others to accept, comment, and go back to an earlier version.',
+      'Write documents together, suggest changes for others to accept, comment, go back to an earlier version, and print or download.',
   },
   'specs-approvals': {
     path: '/specs-approvals',
     title: 'Approvals in Specs',
     summary:
-      'Each phase of a spec is approved before the next one starts. The approval settings say who may approve and how many approvals a phase needs.',
+      'Each step of a specification is approved before the next one starts. The approval settings say who may approve and how many approvals a step needs.',
   },
   'specs-work-items': {
     path: '/specs-work-items',
     title: 'Work items in Specs',
     summary:
-      'A spec\'s tasks become work items to plan on the table, board and roadmap. Pull requests that name an item move it, and Run in cloud hands it to an agent.',
+      'The tasks of a specification become work items to plan on the board, in the list and on the roadmap. Pull requests that name an item move it, and an agent can build it.',
   },
   'specs-agents': {
     path: '/specs-agents',
     title: 'The agent in Specs',
     summary:
-      'The agent drafts, refines and analyzes documents and checks work items against the code. Everything it writes waits for a person to accept it.',
+      'The agent answers questions, writes and checks documents, and compares them with the code. What it writes waits for a person to accept it.',
+  },
+  'specs-knowledge': {
+    path: '/specs-knowledge',
+    title: 'Knowledge, feedback and tests in Specs',
+    summary:
+      'Keep handbooks, meetings and other sources where the agent finds them, collect what users say, and keep test cases, test runs and bugs.',
+  },
+  'specs-sharing': {
+    path: '/specs-sharing',
+    title: 'Guests, sharing and files',
+    summary:
+      'Show a document or a design to somebody outside of the project, publish it for everybody, or hand over a file.',
   },
   'specs-mcp': {
     path: '/specs-mcp',

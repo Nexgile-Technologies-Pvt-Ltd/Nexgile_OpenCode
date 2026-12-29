@@ -5,8 +5,8 @@
  * The job `drift.differences.tell` runs a little after a check found some (`TELL_AFTER_MS`), so that all differences of one merge are
  * one message with their number, and at once when somebody asks a person or gives them one. It takes who was not told yet
  * (`told_at`) of the differences that wait: who looks after one or was asked, and who was asked too. Whoever had their message of the day
- * already hears of the others on the next working morning (remind.ts); in their list these are at once. The day is that of the project's
- * time zone. A person is told about a difference once, and again only when its days begin again (who.ts, `beginDays`).
+ * already hears of the others on the next working morning (remind.ts); until then the message in the app says how many there are, without a
+ * second email, and the list has them. The day is that of the project's time zone. A person is told about a difference once, and again only when its days begin again (who.ts, `beginDays`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { dateInTimeZone, DRIFT_SETTING_DEFAULTS } from '@nexgile/platform-client'
@@ -56,33 +56,40 @@ export async function tellPeople(tx: OrgTx, env: Pick<DifferencesEnv, 'notifier'
   // an answer that is on its way comes first
   await tx.named('drift.differences.tell_rows')`
     select d.id from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and d.state in ('open', 'asked') and not d.before_merge order by d.id for update`
-  const waiting = await tx.named('drift.differences.untold')<{ number: number; person: string; isNew: boolean; id: string }>`
-    with w as materialized (select d.id, d.number, d.told_at, ${firstSql(tx)} as first from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and ${waitsSql(tx, project.id)})
-    select w.id, w.number, w.first::text as person, w.told_at is null as "isNew" from w where w.first is not null
+  const waiting = await tx.named('drift.differences.untold')<{ number: number; person: string; isNew: boolean; id: string; from: Date | null }>`
+    with w as materialized (select d.id, d.number, d.told_at, d.waits_since, ${firstSql(tx)} as first from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and ${waitsSql(tx, project.id)})
+    select w.id, w.number, w.first::text as person, w.told_at is null as "isNew", w.waits_since as "from" from w where w.first is not null
     union all
-    select w.id, w.number, a.user_id::text, a.told_at is null from w join drift_difference_asks a on a.org_id = ${tx.orgId} and a.difference_id = w.id and a.user_id is distinct from w.first
+    select w.id, w.number, a.user_id::text, a.told_at is null, a.asked_at from w join drift_difference_asks a on a.org_id = ${tx.orgId} and a.difference_id = w.id and a.user_id is distinct from w.first
     order by 3, 2`
   // over all projects: also when the days of two of them are not the same, a person has one message of the day
   const key = `drift-differences:${tx.orgId}:${dateInTimeZone(now.getTime(), project.timeZone)}`
   let told = 0
   for (const [person, own] of Map.groupBy(waiting, (r) => r.person)) {
     if (!own.some((r) => r.isNew)) continue
-    const [had] = await tx.named('drift.differences.told_today')<{ id: string }>`
-      select id from notifications where org_id = ${tx.orgId} and user_id = ${person} and dedupe_key = ${key}
-      union all select id from email_outbox where org_id = ${tx.orgId} and user_id = ${person} and dedupe_key = ${key} limit 1`
-    if (had) continue
+    const [today] = await tx.named('drift.differences.told_today')<{ inApp: Date | null; byEmail: boolean }>`
+      select (select created_at from notifications where org_id = ${tx.orgId} and user_id = ${person} and dedupe_key = ${key}) as "inApp",
+        exists (select 1 from email_outbox where org_id = ${tx.orgId} and user_id = ${person} and dedupe_key = ${key}) as "byEmail"`
+    const { inApp, byEmail } = today!
+    const isRenewed = inApp !== null || byEmail
+    // what came after today's message: the one in the app says it now, and nothing else does before the next working morning
+    if (isRenewed && !own.some((r) => r.isNew && inApp !== null && r.from !== null && r.from > inApp)) continue
     const others = await elsewhere(tx, person, project.id)
     const ids = uuidArray([...own.map((r) => r.id), ...others])
-    await tx.named('drift.differences.told')`
-      update drift_differences d set told_at = ${now} where d.org_id = ${tx.orgId} and d.id = any(${ids}::uuid[]) and d.told_at is null and ${firstSql(tx)} = ${person}::uuid`
-    await tx.named('drift.differences.told_too')`
-      update drift_difference_asks set told_at = ${now} where org_id = ${tx.orgId} and difference_id = any(${ids}::uuid[]) and told_at is null and user_id = ${person}`
+    // whoever gets emails is told of these in tomorrow's
+    if (!isRenewed || !byEmail) {
+      await tx.named('drift.differences.told')`
+        update drift_differences d set told_at = ${now} where d.org_id = ${tx.orgId} and d.id = any(${ids}::uuid[]) and d.told_at is null and ${firstSql(tx)} = ${person}::uuid`
+      await tx.named('drift.differences.told_too')`
+        update drift_difference_asks set told_at = ${now} where org_id = ${tx.orgId} and difference_id = any(${ids}::uuid[]) and told_at is null and user_id = ${person}`
+    }
     await env.notifier.notify(tx, {
       type: 'specs.drift.differences_waiting',
       orgId: tx.orgId,
       recipients: [person],
       payload: { projectId: project.id, projectKey: project.key, differences: own.length, number: own.length === 1 ? own[0]!.number : null, ...(others.length > 0 ? { elsewhere: others.length } : {}) },
       dedupeKey: key,
+      ...(isRenewed ? { renews: true } : {}),
     })
     told++
   }
