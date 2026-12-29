@@ -11,7 +11,7 @@
     "./*": "./src/*/index.ts"
   },
   "scripts": {
-    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/ security/"
   },

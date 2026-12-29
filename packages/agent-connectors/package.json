@@ -13,7 +13,7 @@
     "./*": "./src/*/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/ scripts/",
     "catalogue": "bun scripts/catalogue.ts"

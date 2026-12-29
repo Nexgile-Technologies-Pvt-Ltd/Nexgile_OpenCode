@@ -9,7 +9,7 @@
   "scripts": {
     "start": "bun run src/main.ts run",
     "openapi": "bun run scripts/openapi.ts && bun run --cwd ../agent-console api && bun ../../scripts/agent-clients.ts",
-    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/ security/ scripts/"
   },
