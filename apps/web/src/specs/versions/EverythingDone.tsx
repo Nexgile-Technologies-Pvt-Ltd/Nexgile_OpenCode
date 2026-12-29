@@ -82,7 +82,7 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at }
                       {sentence}
                       {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
                     </span>
-                    {place && <ShellLink href={place.href} className="inline-flex min-h-6 min-w-0 items-center text-accent underline-offset-2 wrap-anywhere hover:underline" data-history-place="">{place.label}</ShellLink>}
+                    {place && <ShellLink href={place.href} dir="auto" className="inline-flex min-h-6 min-w-0 items-center text-accent underline-offset-2 wrap-anywhere hover:underline" data-history-place="">{place.label}</ShellLink>}
                   </div>
                   <time dateTime={entry.at} className="shrink-0 text-muted-foreground tabular-nums">{time(entry.at)}</time>
                 </li>
