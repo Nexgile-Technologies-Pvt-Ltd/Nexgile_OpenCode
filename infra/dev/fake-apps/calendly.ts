@@ -49,9 +49,9 @@ export function createCalendly({ now, limits, at }: Around): AppService {
     book(kinds[1]!, midnight + 2 * DAY + 10 * HOUR, ['otto', 'una'], { type: 'physical', location: 'Hafenstraße 4, Köln' })
     book(kinds[4]!, midnight + 3 * DAY + 9 * HOUR, ['kim2'], { type: 'custom', location: null })
   }
-  function book(kind: Kind, starts: number, guests: readonly string[], place: Record<string, unknown>): Meeting {
+  function book(kind: Kind, starts: number, guests: readonly string[], place: Record<string, unknown>, answer = 'An offer & two questions'): Meeting {
     const id = idOf('M', `calendly/${++count}`, 15)
-    const meeting: Meeting = { id, kind, starts, place, madeAt: now().getTime(), canceled: null, guests: guests.map(customerOf).map(({ name, email }, index) => ({ id: idOf('G', `${id}/${email}`, 15), name, email, answers: index > 0 ? [] : [{ question: 'What is it about?', answer: 'An offer & two questions', position: 0 }] })) }
+    const meeting: Meeting = { id, kind, starts, place, madeAt: now().getTime(), canceled: null, guests: guests.map(customerOf).map(({ name, email }, index) => ({ id: idOf('G', `${id}/${email}`, 15), name, email, answers: index > 0 ? [] : [{ question: 'What is it about?', answer, position: 0 }] })) }
     meetings.push(meeting)
     return meeting
   }
@@ -238,13 +238,13 @@ export function createCalendly({ now, limits, at }: Around): AppService {
     },
     commands: {
       book: {
-        takes: '{ link, guest, starts? } a guest books one date with a link that was made: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z" }',
+        takes: '{ link, guest, starts?, answer? } a guest books one date with a link that was made, and says what it is about: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z", "answer": "An offer" }',
         run(input: Input) {
-          onlyFields(input, 'link', 'guest', 'starts')
+          onlyFields(input, 'link', 'guest', 'starts', 'answer')
           const link = links.find(({ id }) => `${SITE}/s/${id}` === input.link)
           if (!link) throw new BadCommand('this link is not there, or somebody has used it: it is good for one date')
           links = links.filter(one => one !== link)
-          return { uri: `${API}/scheduled_events/${book(link.kind, Date.parse(textIn(input, 'starts', new Date(now().getTime() + DAY).toISOString())), [textIn(input, 'guest')], { type: 'custom', location: null }).id}` }
+          return { uri: `${API}/scheduled_events/${book(link.kind, Date.parse(textIn(input, 'starts', new Date(now().getTime() + DAY).toISOString())), [textIn(input, 'guest')], { type: 'custom', location: null }, textIn(input, 'answer', 'An offer & two questions')).id}` }
         },
       },
       ...signIn.commands,

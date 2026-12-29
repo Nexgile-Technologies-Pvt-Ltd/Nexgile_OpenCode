@@ -9,7 +9,6 @@ import { DEV_ENTRA, type FakeApps, startFakeApps } from '../../../../infra/dev/f
 import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_DYNAMICS } from '../../../../infra/dev/fake-apps/dynamics.ts'
 import { DEV_SALESFORCE } from '../../../../infra/dev/fake-apps/salesforce.ts'
-import { cable } from './cable.ts'
 import { CUSTOMER_FILES, SYSTEM_NAMES, type SystemName } from './customer-files.ts'
 import { FallingPrograms, type SlowLine, slowLine } from './falling-programs.ts'
 
@@ -74,26 +73,10 @@ test(`two programs are killed ${KILLS} times while they open tickets in six syst
 
 test('the database is away for 30 seconds while tickets are opened: each one and its note are there once afterwards', async () => {
   const orders = SYSTEM_NAMES.filter((name) => name !== 'intercom').flatMap((name) => ['a', 'b'].map((at) => ({ name, title: `away ${name} ${at}`, customer: customerOf[name](0) })))
-  const { env } = programs.t
-  const way = await cable(env.DB_URL!)
-  await programs.stopAll()
-  const cut = await programs.start({ DB_URL: way.through(env.DB_URL!), DB_OWNER_URL: way.through(env.DB_OWNER_URL!) })
-  try {
-    const taken = orders.map(({ name, title, customer }) => programs.order(name, { title, customer }))
-    // something is on its way to a system in this moment
-    for (const last = Date.now() + 20_000; !line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
-    way.cut()
-    await Bun.sleep(30_000)
-    way.mend()
-    await Promise.all(taken)
-    const states = await programs.whenOver(orders.map(({ title }) => title))
-    expect(orders.map(({ name, title }) => ({ title, state: states[title], ...thereAre(name, title) }))).toEqual(orders.map(({ title }) => ({ title, state: 'done', tickets: 1, notes: 1 })))
-    expect(cut.child.exitCode).toBeNull()
-  } finally {
-    await programs.end(cut, 'SIGTERM')
-    way.close()
-    await programs.start()
-  }
+  const cut = await programs.withoutDatabase(30_000, () => orders.map(({ name, title, customer }) => programs.order(name, { title, customer })))
+  const states = await programs.whenOver(orders.map(({ title }) => title))
+  expect(orders.map(({ name, title }) => ({ title, state: states[title], ...thereAre(name, title) }))).toEqual(orders.map(({ title }) => ({ title, state: 'done', tickets: 1, notes: 1 })))
+  expect(cut.child.exitCode).toBeNull()
 })
 
 test('no key is in the log of a program or in a table afterwards', async () => {

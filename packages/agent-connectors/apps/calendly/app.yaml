@@ -120,6 +120,8 @@ actions:
     changes: true
     undo: null
     repeat: key
+    # no request of Calendly lists the links that were made
+    unseen: true
     right: scheduling_links:write
     input: { type: object, properties: { type: *type }, required: [type] }
     output: { type: object, properties: { link: { type: string, title: Link, format: uri } }, required: [link] }

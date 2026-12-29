@@ -293,7 +293,7 @@ finish-task:
 | `look` | The system takes a mark of ours, and we can look for it | The request sends `${run.attempt}`, and `look` says how it is found again. When the answer also has entries of others, `mark` names the place in an entry where our mark stands. A system that takes the number of a new record from us gets `${run.uuid}`, and `look` asks for the record with this number. When one request cannot say whether it was done, such as for an answer in a conversation, `look` names a function in `code`, which only reads and gives what it found as a list |
 | `never` | Nobody can tell | After a lost answer a person looks. It is never sent again by itself |
 
-Beside `never` stands `unseen: true` when no read of this system shows afterwards what was done, as for a message of a Telegram bot. Then the yes of the system is the whole proof. The `check` of a package is not asked, because whatever it reads proves nothing. After a lost answer a person says in the inbox what is there.
+`unseen: true` stands beside `never` or `key` when no read of this system shows afterwards what was done, as for a message of a Telegram bot. Then the yes of the system is the whole proof. The `check` of a package is not asked, because whatever it reads proves nothing. When every answer is lost, a person says in the inbox what is there.
 
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
 

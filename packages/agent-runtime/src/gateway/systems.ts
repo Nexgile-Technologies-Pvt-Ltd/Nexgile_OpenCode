@@ -221,7 +221,7 @@ export class Systems {
   async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json }> {
     const { check } = tool
     const unclear = (code: string, message: string): { evidence: CheckEvidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
-    if (await this.leavesNoTrace(asking, tool)) return unclear('no_trace', 'This system shows nobody afterwards what was done there. A person has to look.')
+    if (await this.leavesNoTrace(asking, tool)) return { evidence: { saw: 'unclear', code: 'no_trace', message: 'This system shows no program afterwards what was done there. A person has to look.', forGood: true }, shown: null }
     const filled = check.with ? evaluateValue(check.with, { input, run }) : null
     if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
     // without "with", the fields of the same name are taken

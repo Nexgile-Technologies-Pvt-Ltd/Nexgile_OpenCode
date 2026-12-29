@@ -1044,7 +1044,7 @@ It follows these documents, read on 2026-12-29: [developer.calendly.com/openapi/
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/calendly/book` | `{ link, guest, starts? }` a guest books one date with a link that was made: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z" } |
+| `POST /_dev/calendly/book` | `{ link, guest, starts?, answer? }` a guest books one date with a link that was made, and says what it is about: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z", "answer": "An offer" } |
 | `POST /_dev/calendly/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/calendly/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/calendly/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |

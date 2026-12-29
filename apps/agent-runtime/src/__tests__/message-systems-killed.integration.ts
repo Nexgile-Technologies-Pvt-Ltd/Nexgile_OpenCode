@@ -90,6 +90,15 @@ test(`two programs are killed ${KILLS} times while they write to people in three
   expect(line.cut.before + line.cut.after).toBeGreaterThan(KILLS / 10)
 })
 
+test('the database is away for 30 seconds while messages are sent: each is there once, or a person is asked', async () => {
+  const orders = WORKFLOWS.filter((workflow) => workflow !== 'cancel').flatMap((workflow) => ['a', 'b', 'c'].map((at) => ({ workflow, title: `away ${workflow} ${at}` })))
+  const program = await programs.withoutDatabase(30_000, () => orders.map(({ workflow, title }) => programs.order(workflow, { title })))
+  const states = await programs.whenOver(orders.map(({ title }) => title))
+  // the answer of Telegram is kept until the database can be reached, so nobody has to look
+  expect(orders.map(({ workflow, title }) => [title, states[title], times(workflow, title)])).toEqual(orders.map(({ title }) => [title, 'done', 1]))
+  expect(program.child.exitCode).toBeNull()
+})
+
 test('no key is in the log of a program or in a table afterwards', async () => {
   expect(await programs.keysSeen()).toEqual([])
   await programs.stopAll()

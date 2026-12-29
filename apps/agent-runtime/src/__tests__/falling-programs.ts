@@ -3,6 +3,7 @@
  * system has done its work and the answer is still on its way. A test says what they do, and looks at the systems afterwards.
  */
 import type { Program } from '../program.ts'
+import { cable } from './cable.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { activate } from './orders.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
@@ -57,6 +58,7 @@ export interface Unknown {
 
 export class FallingPrograms {
   readonly running = new Set<OwnProcess>()
+  private readonly ways: Array<Awaited<ReturnType<typeof cable>>> = []
   private constructor(readonly t: TestInstallation, private readonly text: string, private readonly line: SlowLine, private readonly keys: readonly string[]) {}
   private otto!: TestCaller
 
@@ -95,6 +97,7 @@ export class FallingPrograms {
   }
   async drop(): Promise<void> {
     killAll()
+    for (const way of this.ways) way.close()
     await this.t.drop()
   }
 
@@ -131,6 +134,22 @@ export class FallingPrograms {
     working = false
     await Promise.all(loops)
     return falls
+  }
+
+  /** One program does the work, and its database goes away for so long while something is on its way to a system. The program, which goes on with it afterwards. */
+  async withoutDatabase(ms: number, work: () => Array<Promise<unknown>>): Promise<OwnProcess> {
+    const { DB_URL, DB_OWNER_URL } = this.t.env as Record<string, string>
+    await this.stopAll()
+    const way = await cable(DB_URL!)
+    this.ways.push(way)
+    const program = await this.start({ DB_URL: way.through(DB_URL!), DB_OWNER_URL: way.through(DB_OWNER_URL!) })
+    const asked = work()
+    for (const last = Date.now() + 20_000; !this.line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
+    way.cut()
+    await Bun.sleep(ms)
+    way.mend()
+    await Promise.all(asked)
+    return program
   }
 
   /** `done`, or what is wrong, of the run with each title: after all of them are over, or 90 seconds later. */

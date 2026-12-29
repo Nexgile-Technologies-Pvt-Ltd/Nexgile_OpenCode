@@ -28,7 +28,7 @@ Each action of a package names a read that shows whether it has happened (`check
 check: { read: messages-of-channel, expect: 'contains(join(pick(${output}, "text"), " | "), ${input.text})' }
 ```
 
-For Telegram no read shows it, so the Runtime does not ask this check: the yes of Telegram counts, and a lost answer goes to a person. When the person says that nothing is there, the action can be asked for again. Nothing sends it by itself. The package names a read all the same, which its own [tests](tests.md) ask:
+For a message in Telegram and a link of Calendly no read shows it, so the Runtime does not ask this check: the yes of the system counts, and a lost answer goes to a person. (A link is asked for twice more before that, which does no harm.) When the person says that nothing is there, the action can be asked for again. Nothing sends it by itself. The package names a read all the same, which its own [tests](tests.md) ask:
 
 ```yaml
 check: { read: look-at-chat, expect: "${output.chat} == ${input.chat}" }

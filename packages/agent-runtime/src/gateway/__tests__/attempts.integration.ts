@@ -542,6 +542,8 @@ describe('no clear answer', () => {
         const result = await act(request)
         if (result.kind !== 'unknown') throw new Error(JSON.stringify(result))
         expect(await endsOf(request)).toMatchObject([{ type: 'action.unknown', problem: { message: expect.stringContaining('A person has to look') } }])
+        // and nobody waits for a late answer that no look could show
+        expect((await w.people.sql`select looks from action_attempts where id = ${result.attemptId}`)[0].looks).toBe(0)
         const writes = w.finance.writes.length
         expect(await act({ ...request, requestKey: 'work/again' })).toEqual(result)
         await w.ledger.answer('finance', result.attemptId, { person: 'p-ivan', where: 'the chat', words: 'I have looked.', saw })
