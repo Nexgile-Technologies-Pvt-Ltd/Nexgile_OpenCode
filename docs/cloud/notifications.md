@@ -174,7 +174,8 @@ and its payload. Rows are protected by row-level security twice over: the organi
 only lets a person see their own rows.
 
 **What a person cannot open any more is not listed or counted.** That is what belongs to an organisation they left, to a
-project of Studio that is shut to them, and to a private project of Specs on which they have no role and no part. The
+project of Studio that is shut to them, and to a private project of Specs on which they have no role and no part. A
+document of such a project that is shared with them they can open, so its notices stay as long as it is shared. The
 emails are checked in the same way before each is sent. Nothing is deleted: somebody who comes back finds them again. A
 type without a `resource` is also for people without a role on the project (a question set, a deputy), so it stays.
 

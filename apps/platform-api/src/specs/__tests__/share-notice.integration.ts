@@ -33,7 +33,7 @@ async function aSpec(member?: Person) {
     const project = await createProject(tx, ctx, actor, { name: `Shop ${n}`, key: `SN${n}`, visibility: 'private' })
     const { spec, documents } = await createSpec(tx, ctx, actor, project.id, { name: 'Keep the basket', type: 'feature' })
     if (member) await putMember(tx, ctx, actor, project.id, member.userId, 'viewer')
-    return { projectId: project.id, key: project.key, slug: spec.slug, documentId: documents.find((d) => d.kind === 'requirements')!.id }
+    return { projectId: project.id, key: project.key, slug: spec.slug, documentId: documents.find((d) => d.kind === 'requirements')!.id, designId: documents.find((d) => d.kind === 'design')!.id }
   }, { userId: actor.userId })
 }
 const put = (by: Person, documentId: string, who: Person, role: SpecsShareRole, org = A) => w.call(by, 'PUT', `/api/v1/orgs/${org}/documents/${documentId}/shares/${who.userId}`, { role })
@@ -50,18 +50,31 @@ test('somebody outside the project hears once who shared what and what they can 
   const payload = { projectKey: s.key, specSlug: s.slug, documentKind: 'requirements', documentId: s.documentId, title: 'Keep the basket: Requirements', role: 'commenter', actorName: 'Olivia Owner' }
   expect(await told(s.documentId)).toEqual([{ to: editor.userId, payload }])
   expect(await emails(s.documentId)).toEqual([editor.userId])
-  const list = await w.call(editor, 'GET', `/api/v1/me/notifications?orgId=${A}`)
-  expect((list.body.items as Array<{ type: string; payload: unknown }>).find((one) => one.type === 'specs.document.shared')?.payload).toEqual(payload)
+  const inInbox = async () => {
+    const { items } = (await w.call(editor, 'GET', `/api/v1/me/notifications?orgId=${A}`)).body as { items: Array<{ type: string; payload: { documentId?: string; role?: string } }> }
+    expect((await w.call(editor, 'GET', `/api/v1/me/notifications/unread-count?orgId=${A}`)).body).toEqual({ count: items.length })
+    return items.filter((one) => one.payload.documentId === s.documentId || one.payload.documentId === s.designId)
+  }
+  expect((await inInbox()).map((one) => [one.type, one.payload])).toEqual([['specs.document.shared', payload]])
+  // what is about this document is there, and what is about another one of the same project is not
+  for (const documentId of [s.documentId, s.designId]) {
+    await w.t.admin`insert into notifications (id, org_id, user_id, type, payload, resource_type, resource_id, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${editor.userId}, 'specs.comment.mentioned', ${{ projectKey: s.key, specSlug: s.slug, documentKind: 'requirements', documentId }}::jsonb, 'spec_document', ${documentId}, ${new Date(w.clock.now + 500)})`
+  }
+  expect((await inInbox()).map((one) => [one.type, one.payload.documentId])).toEqual([['specs.comment.mentioned', s.documentId], ['specs.document.shared', s.documentId]])
 
   // the same again, another access, and none: nothing new
   for (const role of ['commenter', 'viewer'] as const) expect((await put(owner, s.documentId, editor, role)).status).toBe(200)
   expect((await remove(owner, s.documentId, editor)).status).toBe(204)
   expect(await told(s.documentId)).toHaveLength(1)
+  // they cannot open it any more, so nothing in the inbox leads there
+  expect(await inInbox()).toEqual([])
 
   // shared again: again
   w.clock.now += 1_000
   expect((await put(owner, s.documentId, editor, 'viewer')).status).toBe(200)
   expect((await told(s.documentId)).map((one) => one.payload.role)).toEqual(['commenter', 'viewer'])
+  expect((await inInbox()).map((one) => one.type)).toEqual(['specs.document.shared', 'specs.comment.mentioned', 'specs.document.shared'])
 })
 
 test('a Viewer of the project, who may open it anyhow, hears of it with the way to the page itself', async () => {

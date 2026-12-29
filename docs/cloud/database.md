@@ -2084,6 +2084,8 @@ The base tables:
 - `0551_owner_check_lock.sql` (QAL) lets the check that a project has an Owner lock
   the project's row `for no key update`, no longer `for update`: whoever takes an Owner off a project and whoever writes into it at that moment
   do not wait for each other. Expand only: the body of one function.
+- `0552_documents_shared_with.sql` (QAL-1, [notifications.md](notifications.md#the-in-app-api)) adds the function `spec_documents_shared_with`: the
+  documents that are shared with a person, so that their inbox has the notices about them, also when the project is shut to them. Expand only: a new function.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -293,8 +293,8 @@ describe('the eight kinds', () => {
     // while nobody knows whether a page has a difference, none is called ready
     await w.t.admin`revoke select on drift_differences from nexgile_app`
     try {
-      // nor whether a source that changed waits still, or somebody answered a difference about it (QAL-2)
-      expect(await onHome()).toEqual([[], ['difference', 'page_alert']])
+      // nor whether a source that changed waits still, or somebody answered a difference about it, or decided that the code is wrong (QAL-2)
+      expect(await onHome()).toEqual([[], ['difference', 'wrong_code', 'page_alert']])
     } finally {
       await w.t.admin`grant select on drift_differences to nexgile_app`
     }

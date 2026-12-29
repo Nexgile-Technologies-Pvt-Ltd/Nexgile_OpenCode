@@ -408,6 +408,10 @@ describe('what is in the files', () => {
 
     // the rule gets the words of the expert: they are not against it any more
     await write(s.feature, featureOf().replace(nearly!, 'It is a little different.'))
+    // that the expert has confirmed them is written behind the change (`followCorrections`)
+    const isConfirmed = async () => (await rulesOf(s)).some((r) => r.text === 'It is a little different.' && r.certainty?.state === 'confirmed')
+    for (let tries = 0; tries < 400 && !(await isConfirmed()); tries++) await Bun.sleep(25)
+    expect(await isConfirmed()).toBe(true)
     const last = await publish()
     expect([...last.said.keys()].toSorted()).toEqual([RULES.unproven, handbook!, wrong!].toSorted())
     expect(last.rules.map((r) => r.text)).toContain('It is a little different.')
