@@ -11,7 +11,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { signInPath } from '../support/people.ts'
+import { signInEnds, signInPath } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { connectModel } from './support/connect-model.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -62,8 +62,7 @@ test('what somebody typed is there after the next sign-in: put back into its fie
     await saved
   }
   await comment(page).fill(WORDS)
-  await endSignIn(page)
-  await send(page).click()
+  await signInEnds(page, send(page))
 
   await atSignIn(page, item)
   await expect(page.getByText(en('web.signIn.endedKept'))).toBeVisible()
@@ -108,9 +107,7 @@ test('the agent has its question again by itself; a short word and a search do n
   await page.locator('[data-agent-drawer-toggle]').click()
   await question(page).fill('Which work waits for the bank, and since when?')
   await comment(page).fill('ok')
-  await endSignIn(page)
-  // the agent beside the page may ask for something by itself before this press, and the page goes to the sign-in without it
-  await send(page).click({ timeout: 3_000 }).catch(() => undefined)
+  await signInEnds(page, send(page))
   await atSignIn(page, item)
   await expect(page.getByText(en('web.signIn.endedKept'))).toBeVisible()
   await page.goto(signInPath(EDDIE, item))
@@ -139,8 +136,7 @@ test('what was typed in a dialog stands in its fields when the dialog is open ag
   await assumed.fill('Thirty days, as the contract says.')
   await note.fill('The help page and the contract differ since the summer.')
   // The form asks for nothing yet: another tab of the person hears first that the sign-in is over
-  await endSignIn(page)
-  await other.locator('[data-project-menu] a').first().click()
+  await signInEnds(other, other.locator('[data-project-menu] a').first())
   await atSignIn(page, path)
   await page.goto(signInPath(EDDIE, path))
   // The card says where the words belong; it has no button for them, as the dialog covers it
