@@ -136,6 +136,7 @@ Whoever runs the Runtime gives the machine three things. The container image has
 3. A clock that is at most five minutes away from the one of the domain.
 
 - The domain has to know the database as `MSSQLSvc/<host>:<port>`, with the `host` of the settings. An administrator of the domain writes this name with `setspn`. If it is another one, write that into `service_name`.
+- A SQL Server whose "Extended Protection" is set to *Required* refuses this sign-in: the Runtime does not send what it asks for. *Off* and *Allowed* work.
 - The older way of Windows accounts (NTLM) cannot be used: it needs the password of the account, and Microsoft [prefers Kerberos](https://learn.microsoft.com/windows-server/security/kerberos/ntlm-overview) too.
 
 **The rows of one person** work in the same way with every one of these: the account of the connection asks, and the database gets the person of the run beside it ([Reads in the name of a person](#reads-in-the-name-of-a-person)). The account is one for all people, so a person needs no user of their own in the database.
