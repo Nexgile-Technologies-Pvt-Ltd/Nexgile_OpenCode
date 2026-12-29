@@ -272,7 +272,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const [quoteForms, setQuoteForms] = useState(0)
   const bodyRef = useRef<HTMLParagraphElement>(null)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
-  const { picked, clear: clearPicked } = useBodySelection(bodyRef, load.status === 'ready' ? load.item.body : '')
+  const { picked, isTranslated, clear: clearPicked } = useBodySelection(bodyRef, load.status === 'ready' ? load.item.body : '')
 
   const read = useCallback(async () => {
     try {
@@ -430,7 +430,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}
-        quoteForm={canQuote ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
+        quoteForm={canQuote ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} isTranslated={isTranslated} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}
         quoteBusy={quoteBusy}
         onRemoveQuote={(quoteId) => void unquote(quoteId)}

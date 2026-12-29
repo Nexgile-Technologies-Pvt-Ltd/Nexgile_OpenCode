@@ -19134,6 +19134,7 @@
   "specs.feedback.quotes.submit": "Quote in theme",
   "specs.feedback.quotes.theme": "Theme",
   "specs.feedback.quotes.themeQuotes": "Quotes",
+  "specs.feedback.quotes.translated": "Your browser translated the text above. To quote from it, show the original first, or type the words here as they were written.",
   "specs.feedback.quotes.words": "Words to quote",
   "specs.feedback.source.alarm": "Alarm from production",
   "specs.feedback.source.api": "API",
