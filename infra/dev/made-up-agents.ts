@@ -74,6 +74,8 @@ function invoiceOf({ said, before }: Talk): string | undefined {
 
 /** The Runtime puts it before the first message that the agent hears word for word. */
 const OLDER = /^(?:<(data-[0-9a-f]+) source="(?:summary of the earlier messages|from messages that are left out)[^"]*">\n[\s\S]*?\n<\/\1>\s+)*(?:\[(?:This conversation is long|Messages? \d|The messages \d)[^\]]*\]\s+)+/
+/** What the Runtime writes behind each message: who has written it, when the agent may know that, and when it was sent. */
+const WHO_AND_WHEN = /\n+(?:<(data-[0-9a-f]+) source="the person who has written this[^"]*">\n(.*)\n<\/\1>\s*)?\[Sent on [^\]]*\]\s*$/
 const FIRST = /\b(first|erste[nrms]?)\b/i
 const DECIDED = /\bwhat (?:did|have) we (?:decide|agree|do)|\bwhat became of|\bwas (?:haben|hatten) wir\b.*\b(?:entschieden|beschlossen|vereinbart|gemacht)|\bwas wurde aus/i
 
@@ -238,8 +240,7 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const texts = (role: string, from: readonly Message[]) => from.filter((message) => message.role === role).map(messageText).filter((text) => text !== '')
     const said = texts('user', messages)
     const [older = ''] = OLDER.exec(said[0] ?? '') ?? []
-    // the Runtime writes behind each message when it was sent
-    const turn = playHelpDesk({ older, said: said.map((text, index) => (index === 0 ? text.slice(older.length) : text).replace(/\n+\[Sent on [^\]]*\]\s*$/, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
+    const turn = playHelpDesk({ older, said: said.map((text, index) => (index === 0 ? text.slice(older.length) : text).replace(WHO_AND_WHEN, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
     // somebody reads along
     return { ...turn, ...(turn.content !== undefined && { everyMs: 40 }) }
   }
@@ -247,8 +248,10 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   if (guides && ticket && open && order) {
     const place = messages.findLastIndex(({ role }) => role === 'user')
     const texts = (role: string, from: readonly Message[]) => from.filter((message) => message.role === role).map(messageText).filter((text) => text !== '')
-    const said = texts('user', messages).map((text) => text.replace(/\n+\[Sent on [^\]]*\]\s*$/, ''))
-    const turn = playHelpDeskOfStore({ said, before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { guides, ticket, open, order }, (content) => dataIn([{ role: 'tool', content }]))
+    const written = texts('user', messages)
+    const said = written.map((text) => text.replace(WHO_AND_WHEN, ''))
+    const who = WHO_AND_WHEN.exec(written.at(-1) ?? '')?.[2]
+    const turn = playHelpDeskOfStore({ said, name: who && (JSON.parse(who) as { name?: string }).name, before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { guides, ticket, open, order }, (content) => dataIn([{ role: 'tool', content }]))
     return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
   }
   const [ask, move] = [tool('ask-freight'), tool('move-delivery')]

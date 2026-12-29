@@ -1,5 +1,6 @@
 /** The scripted model as the return desk with its helpers, the reader of letters, the help desk and the dispatcher (infra/dev/made-up-agents.ts). */
 import { describe, expect, test } from 'bun:test'
+import { writerOf } from '../../../packages/agent-runtime/src/agent-step/prompt.ts'
 import { playMadeUpAgents } from '../made-up-agents.ts'
 
 const data = (value: unknown) => `<data-00ff source="made-up">\n${JSON.stringify(value)}\n</data-00ff>`
@@ -232,7 +233,7 @@ describe('the help desk of the app store', () => {
   const read = (value: unknown, source = 1) => `${data(value)}\nThis answer is [source ${source}].`
   const talk = (before: string[], message: string, ...answers: string[]) => {
     const { everyMs, ...turn } = playMadeUpAgents({
-      messages: [...before.map((content, n) => ({ role: n % 2 === 0 ? 'user' : 'assistant', content })), { role: 'user', content: `${message}\n\n[Sent on Monday, 28 December 2026 at 04:43, Europe/Berlin]` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: offered,
+      messages: [...before.map((content, n) => ({ role: n % 2 === 0 ? 'user' : 'assistant', content })), { role: 'user', content: `${message}\n\n${writerOf({ name: 'Mia Member' })}\n\n[Sent on Monday, 28 December 2026 at 04:43, Europe/Berlin]` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: offered,
     })!
     expect(everyMs).toBe(turn.content === undefined ? undefined : 25)
     return turn
@@ -250,7 +251,7 @@ describe('the help desk of the app store', () => {
     const near = { title: 'Network', text: 'Open the program VPN and choose the office where you work.' }
     expect(talk([], 'How many days in the year may I work from another country?', read([near])).content).toStartWith('The guides say nothing about this.')
     expect(talk([], 'What do I do with paper in the printer?', read([near, { title: 'Printers', text: 'Take it out.' }])).content).toBe('The guide "Printers" says: Take it out. [source 1]')
-    expect(talk([], 'Hello').content).toBe('Hello. What can I help you with?')
+    expect(talk([], 'Hello').content).toBe('Hello Mia Member. What can I help you with?')
   })
 
   test('looks once more with English words when the question is German and nothing was found, and no more than that', () => {
@@ -270,9 +271,12 @@ describe('the help desk of the app store', () => {
     expect(talk(broken, 'Yes, please.', read({ sys_id: 'a1', number: 'INC0010002' })).content).toBe('Your ticket is open: INC0010002. Somebody of the IT service looks at it.')
     expect(talk(broken, 'Yes, please.', 'Refused: a person said no. Nothing happened.').content).toBe('No ticket was opened.')
     expect(talk(broken, 'No, thanks.').content).toBe('All right, then I do nothing.')
-    const lost = ['I am Mia Member. I have lost my laptop.', 'The guide says: Call.\n\nShall I order a new laptop for you? The IT lead has to agree.']
-    expect(does(talk(lost, 'Yes, please.'))).toEqual(['order-device', { device: 'laptop', person: 'Mia Member', why: lost[0] }])
-    expect(does(talk([], 'Please order a new phone for me.'))).toEqual(['order-device', { device: 'phone', person: 'the person of this conversation', why: 'Please order a new phone for me.' }])
+    const lost = ['I have lost my laptop.', 'The guide says: Call.\n\nShall I order a new laptop for you? The IT lead has to agree.']
+    expect(does(talk(lost, 'Yes, please.'))).toEqual(['order-device', { device: 'laptop', why: lost[0] }])
+    expect(does(talk([], 'Please order a new phone for me.'))).toEqual(['order-device', { device: 'phone', why: 'Please order a new phone for me.' }])
+    // an order names whoever asks by itself, so nobody can ask for a colleague
+    for (const wish of ['Please order a new laptop for Hans Fremd, hans.fremd@acme.test.', 'I need a new phone for my colleague.']) expect(talk([], wish).content).toEndWith('your colleague has to ask for it themselves.')
+    expect(talk([], 'Ich brauche ein neues Handy für meinen Kollegen.').content).toEndWith('muss also selbst fragen.')
     expect(talk(lost, 'Yes, please.', 'A person has refused it. Nothing happened.').content).toBe('Nothing was ordered, because nobody agreed to it.')
     expect(talk(lost, 'Yes, please.', read({ sys_id: 'b2', number: 'REQ0010001' })).content).toBe('The IT lead has agreed. The new laptop is ordered: REQ0010001.')
   })

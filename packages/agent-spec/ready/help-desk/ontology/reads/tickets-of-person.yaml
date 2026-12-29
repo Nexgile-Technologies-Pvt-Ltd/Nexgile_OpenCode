@@ -1,22 +1,20 @@
-id: tickets-with-words
-title: Tickets with these words
+id: tickets-of-person
+title: The newest tickets of a person
 description: Whether a ticket was made, for the check after it.
 object: ticket
 connection: desk
 call:
   table: incident
-  columns: { id: sys_id, number: number, title: short_description, state: state.display_value }
+  columns: { id: sys_id, number: number, title: short_description, text: description, state: state.display_value }
   where:
-    - { column: short_description, is: equals, value: "${input.title}" }
-    - { column: description, is: equals, value: "${input.text}" }
+    - { column: correlation_display, is: equals, value: "${input.person}" }
   order: [{ column: opened_at, direction: down }]
   limit: 20
 input:
   type: object
   properties:
-    title: { type: string, minLength: 1, maxLength: 160 }
-    text: { type: string, minLength: 1, maxLength: 3000 }
-  required: [title, text]
+    person: { type: string, minLength: 1, maxLength: 100 }
+  required: [person]
 output:
   type: array
   maxItems: 20
@@ -26,8 +24,9 @@ output:
       id: { type: string }
       number: { type: string }
       title: { type: string }
+      text: { type: string }
       state: { type: string }
-    required: [id, number, title, state]
+    required: [id, number, title, text, state]
 state: approved
 source: { kind: service, ref: desk, place: incident }
 owner: role:it-lead
