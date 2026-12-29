@@ -562,7 +562,8 @@ describe('starting a session', () => {
       play = { end: { kind: 'done', costUsd: 0.4 } }
       const began = good(await start(at), 201)
       expect(began.session!.maxCostUsd).toBe(2.5)
-      expect(await today()).toEqual({ spentUsd: spentUsd + 2.5, heldUsd: 2.5 })
+      // in cents: 0.47 + 2.5 is not quite 2.97 for a program
+      expect(await today()).toEqual({ spentUsd: Math.round((spentUsd + 2.5) * 100) / 100, heldUsd: 2.5 })
       // all of the day is held now: another project's session is told to come back
       const other = await aProject('Orders')
       const second = await start({ projectId: other.id, programId: (await aProgram(other.id, { testAddress: ADDRESS })).id })

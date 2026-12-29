@@ -419,18 +419,25 @@ describe('a wireframe and its versions', () => {
     expect((await htmlOf(reader, v3.structuredContent.wireframe.attachment.id)).body.wireframe.earlier.map((e: { version: number }) => e.version)).toEqual([2, 1])
   })
 
-  test('two changes at once (two tabs of the chat): one is version 2, the other is refused and leaves no file', async () => {
+  test('two changes at once (two tabs of the chat): one is version 2, the other is refused with version_conflict and leaves no file', async () => {
     const doc = await freshDocument('Parallel')
     const turn = await turnOf(f.people.editor)
     const v1 = await withTurn(turn, (c) => call(c, firstArgs(doc)))
     await accept(v1.structuredContent.suggestion.id)
     const id = v1.structuredContent.wireframe.attachment.id as string
     const before = await stored(doc)
-    const [a, b] = await Promise.all([withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Save') }))), withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Keep') })))])
+    // both have read version 1 before one of them writes: they wait for the document. One that comes later finds version 2 waiting for the person, as above
+    let changes!: Promise<[ToolResult, ToolResult]>
+    await w.t.admin.begin(async (tx) => {
+      await tx`select 1 from spec_documents where id = ${doc} for update`
+      changes = Promise.all([withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Save') }))), withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Keep') })))])
+      const waiting = async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%for update of d%'`) as [{ n: number }])[0].n
+      for (let i = 0; i < 400 && (await waiting()) < 2; i++) await Bun.sleep(25)
+      expect(await waiting()).toBe(2)
+    })
+    const [a, b] = await changes
     const [won, refused] = codeOf(a) === null ? [a, b] : [b, a]
-    expect(codeOf(won)).toBeNull()
-    // the other one met it in the middle, or came when it was through already and waits for the person
-    expect(['version_conflict', 'needs_person']).toContain(codeOf(refused) as string)
+    expect([codeOf(won), codeOf(refused)]).toEqual([null, 'version_conflict'])
     expect(won.structuredContent.wireframe.version).toBe(2)
     // one new version, its file and its suggestion; nothing of the refused one
     expect(await stored(doc)).toEqual({ attachments: before.attachments + 1, objects: before.objects + 1, suggestions: before.suggestions + 1 })
