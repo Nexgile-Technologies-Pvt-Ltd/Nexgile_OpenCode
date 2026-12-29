@@ -3,10 +3,11 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { RoundReportSchema, TalkReportSchema } from '@nexgile/agent-spec/simulate'
+import { type PlannedTalk, RoundReportSchema, TalkReportSchema, talksOf } from '@nexgile/agent-spec/simulate'
 import type { JsonObject } from '../../contracts/index.ts'
 import { compare, sum } from '../../models/decimal.ts'
 import { asksForSources, verdictsFor } from '../../testing/index.ts'
+import { expectedCost } from '../cost.ts'
 import { NoRound } from '../round.ts'
 import { type Agent, heardBy, type JudgedBy, type PlayedBy, round, type TalkBench, type TalkWorld } from './talk-bench.ts'
 
@@ -198,6 +199,25 @@ describe('what goes wrong', () => {
     expect(always.talks[0]).toMatchObject({ end: 'agent_ended', turns: 3 })
     const over = await round(world({ agent: () => ({ refused: { code: 'ended', ended: true, message: 'Over.' } }) }), ONE)
     expect(over.talks[0]).toMatchObject({ end: 'agent_ended', turns: 1 })
+  })
+})
+
+describe('what a round is going to cost', () => {
+  const planned = (its: AgentPackage): PlannedTalk[] => (talksOf(ONE, its) as { talks: PlannedTalk[] }).talks
+  const costs = async (role: string, its: AgentPackage = pkg): Promise<number> => {
+    const free = { ...PRICES, input: '0', output: '0' }
+    return ((await expectedCost(its, planned(its), 8, 'simulated-user', async (asked) => ({ prices: asked === role ? PRICES : free, thinks: false }))) as { usd: number }).usd
+  }
+  test('a judge reads its own instructions, how to count, the conversation and what the agent was told: none of it is forgotten', async () => {
+    const longer = { ...pkg, agents: Object.fromEntries(Object.values(pkg.agents).map((one) => [one.id, { ...one, instructions: `${one.instructions}${'x'.repeat(40_000)}` }])) } as AgentPackage
+    // three questions about a conversation of three messages: more than 1,800 tokens, and not the 700 that the words of the conversation have
+    expect(await costs('judge')).toBeGreaterThan(1_800 / 1_000_000)
+    // 10,000 tokens more in the instructions of the agent: one of the three judges reads them, and the agent itself with every call
+    expect((await costs('judge', longer)) - (await costs('judge'))).toBeCloseTo(0.01, 5)
+    expect((await costs('main', longer)) - (await costs('main'))).toBeCloseTo(6 * 0.01, 5)
+  })
+  test('a model without a price: nobody guesses', async () => {
+    expect(await expectedCost(pkg, planned(pkg), 8, 'simulated-user', async (role) => (role === 'judge' ? null : { prices: PRICES, thinks: false }))).toEqual({ noPriceOf: ['judge'] })
   })
 })
 

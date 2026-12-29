@@ -172,7 +172,8 @@ What the [content checks](content-checks.md) of the area hide from models is hid
 ## What it costs, and what is never exceeded
 
 Before the first message the round says about how much it is going to cost. It is worked out from the lengths of the
-instructions and the prices of the models. Studio shows it beside what the round has cost in the end. A project that has
+instructions and the prices of the models. In two rounds of 20 conversations with real models it said 0.096 US dollars, and they cost 0.086 and
+0.099. Studio shows it beside what the round has cost in the end. A project that has
 had a round goes by that one instead: what a conversation has cost, times the conversations of the new round.
 
 The limit is another thing: **it is never exceeded.** Before each call of a model the round holds back the most that this call can cost. A call
