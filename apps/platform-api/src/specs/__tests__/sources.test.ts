@@ -537,6 +537,7 @@ describe('the specs module sources', () => {
         'guest.documents.sendBack specs.document.read spec_document_shared',
         'guest.documents.startSigning specs.document.read spec_document_shared',
         'guest.documents.withdrawApproval specs.document.read spec_document_shared',
+        'guest.evidence.check org.read -',
         'guest.questionSets.answer org.read -',
         'guest.questionSets.get org.read -',
         'guest.questionSets.list org.read -',

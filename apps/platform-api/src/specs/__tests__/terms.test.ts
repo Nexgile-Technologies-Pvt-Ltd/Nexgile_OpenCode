@@ -9,6 +9,6 @@ test('the languages and the limits of a term are the same in the client and the 
   expect(SPEC_TERM_LIMITS).toMatchObject(limits)
 })
 
-test('a term needs only its word', () => {
-  expect(CreateSpecTermBody.parse({ term: ' customer ' })).toEqual({ term: 'customer', meaning: '', allowed: [], avoid: [], exceptions: [], codeName: null, language: 'en', state: 'agreed', ownerUserId: null })
+test('a term needs only its word: without a language it gets that of the project', () => {
+  expect(CreateSpecTermBody.parse({ term: ' customer ' })).toEqual({ term: 'customer', meaning: '', allowed: [], avoid: [], exceptions: [], codeName: null, state: 'agreed', ownerUserId: null })
 })
