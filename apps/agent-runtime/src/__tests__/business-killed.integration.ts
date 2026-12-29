@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
-import { BUSINESS_FILES, BUSINESS_NAMES, businessSystems, countIn, orderOf } from './business-files.ts'
+import { BUSINESS_FILES, BUSINESS_NAMES, businessSystems, ordersFor, wrongOf } from './business-files.ts'
 import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
 setDefaultTimeout(300_000)
@@ -31,23 +31,19 @@ afterAll(async () => {
   await apps?.stop()
 })
 
-const ordersOf = (word: string, count: number, first = 0) => BUSINESS_NAMES.flatMap((name) => Array.from({ length: count }, (_, at) => ({ name, ...orderOf(`${name} ${word} ${at}`, first + at) })))
-const once = (orders: Array<{ name: string; title: string }>) => orders.map(({ title }) => ({ title, state: 'done', times: 1 }))
-const found = (orders: Array<{ name: string; title: string }>, states: Record<string, string>) => orders.map(({ name, title }) => ({ title, state: states[title], times: countIn(apps, name, title) }))
-
 test(`two programs are killed ${KILLS} times while they work in ${BUSINESS_NAMES.length} systems: each thing is there once, and each run is done`, async () => {
-  const orders = ordersOf('k', ORDERS)
-  const falls = await programs.fallWhile(KILLS, () => Promise.all(orders.map(async ({ name, title, day }) => (await Bun.sleep(Math.random() * KILLS * 600), programs.order(name, { title, day })))))
-  const states = await programs.whenOver(orders.map(({ title }) => title))
+  const orders = await ordersFor(apps, 'k', ORDERS)
+  const falls = await programs.fallWhile(KILLS, () => Promise.all(orders.map(async ({ name, input }) => (await Bun.sleep(Math.random() * KILLS * 600), programs.order(name, input)))))
+  const states = await programs.whenOver(orders.map(({ input }) => input.title))
   expect(await programs.unknown()).toEqual([])
-  expect(found(orders, states)).toEqual(once(orders))
+  expect(wrongOf(apps, orders, states)).toEqual([])
   console.log(`${falls} falls, ${orders.length} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)
   expect(falls).toBeGreaterThanOrEqual(KILLS)
 })
 
 test('the database is away for 30 seconds while they work: each thing is there once afterwards', async () => {
-  const orders = ordersOf('a', 2, ORDERS)
-  const { child } = await programs.withoutDatabase(30_000, () => orders.map(({ name, title, day }) => programs.order(name, { title, day })))
-  expect(found(orders, await programs.whenOver(orders.map(({ title }) => title)))).toEqual(once(orders))
+  const orders = await ordersFor(apps, 'a', 2, ORDERS)
+  const { child } = await programs.withoutDatabase(30_000, () => orders.map(({ name, input }) => programs.order(name, input)))
+  expect(wrongOf(apps, orders, await programs.whenOver(orders.map(({ input }) => input.title)))).toEqual([])
   expect(child.exitCode).toBeNull()
 })

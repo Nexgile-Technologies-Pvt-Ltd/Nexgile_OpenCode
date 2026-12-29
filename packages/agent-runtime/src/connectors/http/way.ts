@@ -15,7 +15,7 @@ import { problemIn } from '../settings.ts'
 import type { Uses } from '../test-over-http.ts'
 import { failureIn, type Means } from './answer.ts'
 import { FileBody } from './file-body.ts'
-import { Gate, MOST_WAIT_MS } from './gate.ts'
+import { Gate, MOST_WAIT_MS, type Place } from './gate.ts'
 import type { HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, type HttpSettings } from './settings.ts'
 import { digestOf } from './tokens.ts'
@@ -114,6 +114,8 @@ interface Under {
   tell(what: 'sent' | 'refused'): void
   /** How long it may stand in the line of the system from now on. */
   mayWait(): number
+  /** One for all requests of the call. */
+  place: Place
   takesRedirects: boolean
   takesStatus: readonly number[]
   means: Means | undefined
@@ -151,6 +153,7 @@ export class HttpWay<S extends WaySettings> {
     let isCalled = false
     /** Whether something is on its way whose end nobody has seen. */
     let hasLeft = false
+    const place: Place = {}
     /** Whether a write has asked the system something that changes nothing. */
     let wasAsked = false
     const tell = (what: 'sent' | 'refused') => {
@@ -177,7 +180,7 @@ export class HttpWay<S extends WaySettings> {
           const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
           const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, mayWait: () => deadline.mayWaitMs, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
+            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
             return this.sent(request, signIn, gate, settings, under, take)
           }
           return {
@@ -245,7 +248,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -261,7 +264,7 @@ export class HttpWay<S extends WaySettings> {
       const certificate = access?.certificate
       const line = trusting(this.fetch, settings)
       const fetch = certificate ? showing(line, certificate) : line
-      const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal, mayWait())
+      const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal, mayWait(), place)
       try {
         // made before anything is told: a request that cannot be signed has not left
         if (request.body instanceof FileBody && (access?.readsBody || request.body.size === null)) await request.body.measure(signal)

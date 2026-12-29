@@ -28,6 +28,35 @@ describe('the gate of a system', () => {
     expect(inside).toEqual([0, 1, 2, 3, 4])
   })
 
+  /** Several pieces of work at once, each with so many calls one after the other. The names of the calls, in the order in which they had their turn. */
+  async function turnsOf(calls: readonly number[]): Promise<string[]> {
+    const gate = new Gate('the system')
+    const turns: string[] = []
+    const busy = await gate.enter({ atOnce: 1, perSecond: null }, never)
+    const all = calls.map(async (count, work) => {
+      const place = {}
+      for (let call = 1; call <= count; call++) {
+        const leave = await gate.enter({ atOnce: 1, perSecond: null }, never, Infinity, place)
+        turns.push(`${'abc'[work]}${call}`)
+        // the next call of this work stands in the line before this one has left
+        setTimeout(leave, 1)
+      }
+    })
+    busy()
+    await Promise.all(all)
+    return turns
+  }
+
+  test('what is begun gets done: its next calls go before the work that nobody has begun yet', async () => {
+    expect(await turnsOf([3, 2, 1])).toEqual(['a1', 'a2', 'a3', 'b1', 'b2', 'c1'])
+  })
+
+  test('work with very many calls lets others go first after a while', async () => {
+    const turns = await turnsOf([25, 2])
+    expect(turns.slice(0, 20)).toEqual(Array.from({ length: 20 }, (_, at) => `a${at + 1}`))
+    expect(turns.slice(20)).toEqual(['b1', 'b2', 'a21', 'a22', 'a23', 'a24', 'a25'])
+  })
+
   test('lets only so many begin within a second', async () => {
     const gate = new Gate('the system')
     const began = performance.now()

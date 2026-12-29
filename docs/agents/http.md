@@ -52,6 +52,7 @@ Beside each of them, `client_certificate: true` shows [a certificate on the line
 - `test_path` is a path behind `url` that only the account of the connection can read, and that changes nothing: [the test](connections.md#the-test) asks for it with GET, once without the sign-in and once with it. When both get the same answer, the path says nothing about the secret, and the test tells you. Without `test_path` it takes `openapi`, when that is a path, and else the address itself.
 - The limits hold for each process of the Runtime. With two of them, a system gets up to twice as much.
 - A call above a limit waits in line, for at most half of its time: 15 seconds for a read, 30 for a write. After that it is not sent, and the message says `was not called: 10 calls to it were open`. So a slow system is asked only for what somebody still waits for. If you see that message, the system is too slow or `at_once` is too low.
+- Whoever comes first goes first. Work that needs several calls, such as a refund that first reads what is left, keeps its place: when its first call has had its turn, the next 19 go before the work that nobody has begun yet. So a crowd gets done one after the other, and not begun all at once and finished never.
 - Calls in the name of a person use this person's own access and never the account of the connection. A connection has one or the other: without `person` in `sign_in`, such a call does not leave.
 
 ## What a package writes
