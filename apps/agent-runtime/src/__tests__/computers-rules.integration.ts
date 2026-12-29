@@ -328,6 +328,31 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect((await runs.ended(other)).state).toBe('done')
     }, 120_000)
 
+    test('the clock of its work stands still until a browser is there', async () => {
+      const { open } = desk.computers
+      let [asked, isFree] = [0, false]
+      // as the service answers when each of its boxes is at work
+      desk.computers.open = async (...call) => (asked++, isFree ? open(...call) : { kind: 'refused', code: 'busy', message: 'All boxes are at work, and none became free in time.' })
+      try {
+        const run = await begin([])
+        await until('it was asked for twice', async () => asked >= 2)
+        expect(await runs.computer(run)).toMatchObject({ state: 'waits', activeMs: 0, acts: 0, times: 0 })
+        isFree = true
+        expect((await runs.ended(run)).state).toBe('done')
+        const { activeMs, times } = await runs.computer(run)
+        expect(times).toBe(1)
+        const { events } = await runs.get(`${run}/events?limit=500`)
+        const at = (type: string): number => Date.parse(events.find(({ event }: { event: { type: string } }) => event.type === type).at)
+        const [began, opened, over] = [at('step.started'), at('computer.opened'), at('computer.ended')]
+        // the pause before it asked again counts for nothing
+        expect(opened - began).toBeGreaterThan(1_000)
+        expect(activeMs).toBeGreaterThan(0)
+        expect(activeMs).toBeLessThanOrEqual(over - opened + 100)
+      } finally {
+        desk.computers.open = open
+      }
+    }, 120_000)
+
     test('an area without the switch activates no such release, says what is missing, and answers as if there were no computers', async () => {
       const releaseId = await installedRelease(program, { files: portalFilesWith(), models: { main: 'made-up' } }, 'sales')
       const refused = await program.runtime.releases.activate({ areaId: 'sales', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })

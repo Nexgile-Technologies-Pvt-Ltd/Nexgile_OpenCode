@@ -44,7 +44,7 @@ export interface ComputerRow {
   endedAt: Date | null
 }
 export type ComputerQuestion = 'sign_in' | 'code'
-/** `asks`: a person has to answer or to do something. `taken`: a person works on it. `waits`: nobody works on it for another reason, as when its run is stopped. */
+/** `asks`: a person has to answer or to do something. `taken`: a person works on it. `waits`: nobody works on it for another reason, as when none is free yet or its run is stopped. */
 export type ComputerState = 'works' | 'asks' | 'taken' | 'waits' | 'over'
 export const stateOfComputer = ({ endedAt, takenBy, approvalId, questionId, workingSince }: Pick<ComputerRow, 'endedAt' | 'takenBy' | 'approvalId' | 'questionId' | 'workingSince'>): ComputerState =>
   endedAt !== null ? 'over' : takenBy !== null ? 'taken' : approvalId !== null || questionId !== null ? 'asks' : workingSince === null ? 'waits' : 'works'
@@ -57,13 +57,13 @@ const columns = (tx: AreaTx) => partOf(tx)`
   run_id as "runId", step, case_id as "caseId", title, sites::text as sites, most_ms::text as "mostMs", most_usd::text as "mostUsd", work::text as work, for_person as "forPerson", times, rules, acts, done, taken_by as "takenBy", taken_at as "takenAt", hand_at as "handAt",
   approval_id as "approvalId", question_id as "questionId", question_for as "questionFor", active_ms::text as "activeMs", working_since as "workingSince", saved, seen, started_at as "startedAt", ended_at as "endedAt"`
 
-/** The step begins, or a person lets it go again: then nobody is asked for anything any more, and what a site remembers of the visitor stays. */
+/** The step begins, or a person lets it go again: then nobody is asked for anything any more, and what a site remembers of the visitor stays. Its clock begins with the browser. */
 export async function beginComputer(tx: AreaTx, { runId, step, caseId, title, sites, mostMs, mostUsd, work, forPerson, startedAt }: Pick<ComputerRow, 'runId' | 'step' | 'caseId' | 'title' | 'sites' | 'mostMs' | 'mostUsd' | 'work' | 'forPerson' | 'startedAt'>): Promise<void> {
   await sqlOf(tx)`
     insert into computers (area_id, run_id, step, case_id, title, sites, most_ms, most_usd, work, for_person, started_at, working_since)
-    values (${tx.area}, ${runId}, ${step}, ${caseId}, ${title}, ${JSON.stringify(sites)}::text::jsonb, ${mostMs}, ${mostUsd}::numeric, ${JSON.stringify(work)}::text::jsonb, ${forPerson}, ${startedAt}, ${startedAt})
+    values (${tx.area}, ${runId}, ${step}, ${caseId}, ${title}, ${JSON.stringify(sites)}::text::jsonb, ${mostMs}, ${mostUsd}::numeric, ${JSON.stringify(work)}::text::jsonb, ${forPerson}, ${startedAt}, null)
     on conflict (area_id, run_id, step) do update set title = excluded.title, sites = excluded.sites, most_ms = excluded.most_ms, most_usd = excluded.most_usd, work = excluded.work, for_person = excluded.for_person, taken_by = null, taken_at = null, hand_at = null,
-      approval_id = null, question_id = null, question_for = null, active_ms = 0, working_since = excluded.working_since, ended_at = null`
+      approval_id = null, question_id = null, question_for = null, active_ms = 0, working_since = null, ended_at = null`
 }
 
 export async function getComputer(tx: AreaTx, runId: string, step: string, { hold = false }: { /** Nobody else changes it until the transaction ends. */ hold?: boolean } = {}): Promise<ComputerRow | null> {

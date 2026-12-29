@@ -602,12 +602,20 @@ export class StoredComputers {
     const id = idOf(at, digest)
     if (row.rules !== null && row.rules !== digest) await computers.close(idOf(at, row.rules))
     const opened = await computers.open({ id, of: { areaId: at.areaId, connection: work.browser.connection }, ...rules, saved: opened_(at, 'saved', caseKey, row.saved) }, signal)
-    if (opened.kind === 'refused') return opened.code === 'busy' ? { is: 'later', why: 'busy', message: opened.message } : opened.code === 'no_box' ? { is: 'later', why: 'away', message: opened.message } : { is: 'failed', code: 'no_computer', message: opened.message }
+    if (opened.kind === 'refused') {
+      const why = opened.code === 'busy' ? 'busy' : opened.code === 'no_box' ? 'away' : null
+      if (why === null) return { is: 'failed', code: 'no_computer', message: opened.message }
+      // nobody works on it meanwhile, and the clock stands still
+      await this.change(at, async (_tx, held) => waits(held, clock.now()))
+      return { is: 'later', why, message: opened.message }
+    }
     const isBegunAnew = opened.isNew && row.times > 0
     const isNew = opened.isNew || row.times === 0
     const now = await this.change(at, async (tx, held) => {
       if (held.endedAt !== null) return
       if (isNew) {
+        // the time until a browser was there is no work
+        waits(held, new Date(clock.now().getTime() - opened.startMs))
         Object.assign(held, { times: held.times + 1, rules: digest })
         await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', v: 1, step: at.step, times: held.times, sites, never, forms, ms: opened.startMs })
       }

@@ -4770,6 +4770,7 @@
   "computers.type.nowhere": "Press on a field of the page first.",
   "computers.type.send": "Type it",
   "computers.type.where": "It goes into the field {{field}}, in place of what stands there.",
+  "computers.waits.more": "The agent goes on as soon as its computer is there.",
   "computers.with": "Filled in: {{value}}",
   "connect.add": "Add a connection",
   "connect.add.a2a.more": "An agent that somebody else runs. Yours can give it tasks.",

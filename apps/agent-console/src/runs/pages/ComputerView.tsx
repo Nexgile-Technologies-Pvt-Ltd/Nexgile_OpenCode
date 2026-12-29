@@ -136,6 +136,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
           </p>
         )}
       </Screen>
+      {state === 'waits' && isGoing && <p className="mt-3 text-label text-secondary break-words">{t('computers.waits.more')}</p>}
       <Asks computer={computer} seen={seen} area={area} isAtQuestion={question !== undefined} />
       {isGoing && state !== 'over' && <Ways computer={computer} area={area.id} run={run} isMine={isMine} isHeld={isHeld} stop={stop} at={at} refresh={() => (void ask(), refresh())} onGiven={() => setOwn(null)} />}
       {files.length > 0 && (

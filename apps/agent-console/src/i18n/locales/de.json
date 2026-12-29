@@ -4770,6 +4770,7 @@
   "computers.type.nowhere": "Drücken Sie zuerst auf ein Feld der Seite.",
   "computers.type.send": "Eintippen",
   "computers.type.where": "Es kommt in das Feld {{field}}, an die Stelle dessen, was dort steht.",
+  "computers.waits.more": "Der Agent arbeitet weiter, sobald sein Computer da ist.",
   "computers.with": "Eingetragen: {{value}}",
   "connect.add": "Verbindung hinzufügen",
   "connect.add.a2a.more": "Ein Agent, den jemand anderes betreibt. Ihre können ihm Aufgaben geben.",
