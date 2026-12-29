@@ -14,7 +14,7 @@
 import type { Page } from '@playwright/test'
 import type { CloudRun, CloudRunFilmNote, CloudRunTry } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { answerCloudRuns, answerFilms, filmNote, readyRun, secondOnScreen, triedLine, triedOut, withTry, type RunPlace } from './support/cloud-run-answers.ts'
+import { answerCloudRuns, answerFilms, FILM_ID, filmNote, readyRun, secondOnScreen, triedLine, triedOut, withTry, type RunPlace } from './support/cloud-run-answers.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
@@ -213,7 +213,13 @@ test('while it comes, after its days and without room; slow, lost and run out', 
   expect(films.videoLinks).toBe(1)
   delete films.instead
 
+  // Firefox keeps the page before for "Back", goes on with what its player had of the same address, and asks for nothing: a film of its own each time
+  const anotherFilm = (n: number) => {
+    answers.runs = [filmed(filmNote({ id: FILM_ID.replace(/.$/, String(n)) }))]
+  }
+
   // The link ran out while somebody watched: another one is asked for, and it goes on at the same place
+  anotherFilm(2)
   await openShown(page, team, `${address}?round=1&at=38`, film(page))
   await expect.poll(() => secondOnScreen(page)).toBe(38)
   const links = films.videoLinks
@@ -231,6 +237,7 @@ test('while it comes, after its days and without room; slow, lost and run out', 
     await route.abort()
     return true
   }
+  anotherFilm(3)
   await openShown(page, team, address, film(page))
   await playButton(page).click()
   await expect(page.locator('[data-run-film-lost]')).toContainText('The video could not be loaded.')
