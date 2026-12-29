@@ -49,7 +49,8 @@ are read are listed in [the code index](../cloud/code-index.md#what-is-indexed).
   wrote down; it is no part of the number on the card once rules were checked.
 - **Questions one after the other.** Where the agents do not agree whether a piece of code is about the business, a person sees the code and what
   each agent said, and answers with one press. The next piece follows. "Later" puts it at the end.
-- **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that.
+- **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that,
+  and "0 of 121 rules accepted" where the agents that [read the rules beside their code](recovery-runs.md) counted those that wait.
   **Read and accept** opens the first one; the bar above its text leads on to the next.
 - **What was sorted**, filtered by what it is. Everybody who may edit can say otherwise at any time.
 

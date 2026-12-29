@@ -99,6 +99,13 @@ describe('the cards', () => {
     expect(card(step('write', 'needs_you', { rules: 3, toReview: 2, toAccept: 1 }, 'documents_to_review'))).toBe('3 rules in plain words, 2 documents to review')
     // created, and no rule counts yet: it does not look as if nothing had begun
     expect(card(step('write', 'needs_you', { rules: 0, toAccept: 1 }, 'texts_to_accept'))).toBe('0 rules in plain words, 1 document to accept')
+    expect(card(step('write', 'needs_you', { rules: 1, toAccept: 2 }, 'texts_to_accept'))).toBe('1 rule in plain words, 2 documents to accept')
+  })
+  test('say how many of the rules somebody accepted, where the documents that wait are known to hold some', () => {
+    expect(card(step('write', 'needs_you', { rules: 0, toReview: 28, rulesWaiting: 121 }, 'documents_to_review'))).toBe('0 of 121 rules accepted, 28 documents to review')
+    expect(card(step('write', 'needs_you', { rules: 1_100, toAccept: 1, rulesWaiting: 300 }, 'texts_to_accept'))).toBe('1,100 of 1,400 rules accepted, 1 document to accept')
+    // the agents still work in the area whose documents they are, so nobody has to do anything yet
+    expect(card(step('write', 'going', { rules: 0, rulesWaiting: 12 }))).toBe('0 of 12 rules accepted')
   })
   test('of a step that did not answer say so', () => {
     expect(card(step('check', 'unavailable', null))).toBe('– cannot be read right now')

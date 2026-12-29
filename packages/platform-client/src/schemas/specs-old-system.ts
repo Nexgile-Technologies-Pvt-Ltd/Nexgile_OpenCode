@@ -156,6 +156,8 @@ export const OldSystemWrite = step('write', {
   /** Documents that somebody created and whose text, as the agent wrote it, still waits to be accepted: its rules do not count yet. And the first one. */
   toAccept: Count,
   firstToAccept: z.strictObject({ kind: z.enum(['feature', 'system_design']), name: z.string().max(200) }).nullable(),
+  /** The rules of all those documents that nobody accepted yet, none of them in `rules`. 0 as well where nobody counts them: the check of rules (OLD-3) is switched off. */
+  rulesWaiting: Count,
 })
 export const OldSystemCheck = step('check', {
   /** OLD-3: its rules with lines of code, by what came of reading them beside these; null while that is off. */

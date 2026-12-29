@@ -111,8 +111,8 @@ export interface WriteFacts {
   rules: number
   features: number
   run: { id: string; state: RecoveryRunState; pause: RecoveryPause | null; areas: { all: number; done: number; failed: number }; toReview: number; startedBy: OldSystemNumbers<'write'>['toReviewBy'] } | null
-  /** Of the run's created documents, those whose text nobody accepted yet. */
-  toAccept: Pick<OldSystemNumbers<'write'>, 'toAccept' | 'firstToAccept'>
+  /** Of the run's created documents, those whose text nobody accepted yet, and the rules that nobody accepted. */
+  toAccept: Pick<OldSystemNumbers<'write'>, 'toAccept' | 'firstToAccept' | 'rulesWaiting'>
 }
 
 export function writeStep({ isOn, rules, features, run, toAccept }: WriteFacts): OldSystemStepOf<'write'> {

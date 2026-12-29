@@ -226,6 +226,21 @@ export async function textsToAccept(tx: OrgTx, runId: string | null): Promise<Pi
   return { toAccept: row?.documents ?? 0, firstToAccept: row ? { kind: row.kind, name: row.name } : null }
 }
 
+/**
+ * The rules in documents of a run that nobody created yet, or whose text still waits to be accepted: they are not among the rules of the
+ * features. A run has them counted when its rules are checked beside their code (OLD-3); without that nobody knows them.
+ */
+export async function rulesWaiting(tx: OrgTx, runId: string | null): Promise<number> {
+  const [row] = await tx.named('specs.old_system.rules_waiting')<{ rules: number }>`
+    select coalesce(sum(greatest(0, n.proposed - n.accepted)), 0)::int as rules
+    from recovery_documents d left join spec_documents own on own.org_id = d.org_id and own.id = d.document_id and own.deleted_at is null and own.retired_at is null
+      cross join lateral (
+        select (select count(*) from rule_verdicts v where v.recovery_document_id = d.id) as proposed,
+          (select count(*) from feature_rules r where r.org_id = d.org_id and r.document_id = own.id and r.gone_at is null) as accepted) n
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId}::uuid and (d.document_id is null or (own.id is not null and ${NOT_ACCEPTED(tx)}))`
+  return row!.rules
+}
+
 /** Whether somebody still has to accept text in a document of a recovery run of the project. */
 export async function hasTextToAccept(tx: OrgTx, projectId: string): Promise<boolean> {
   const rows = await tx.named('specs.old_system.has_to_accept')`
