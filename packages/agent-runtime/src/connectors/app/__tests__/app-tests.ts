@@ -610,11 +610,16 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       /** What came of it when the request `at` goes wrong like this: once, or always. */
       const wrongAt = async (at: number, reply: Reply, isOnce = false): Promise<ToolOutcome> => {
         const good = playing(action, example)
-        let wrong = 0
-        const { connector } = connect((seen, count) => (count === at + 1 || (count > at + 1 && !isOnce && requestIs(seen, all[at]!)) ? (wrong++, reply) : good(seen, count - (isOnce && goesAgain(all[at]!) ? wrong : 0))))
+        // a function can ask two things at once, and then the second can be here first: it is known by what it asks for, and not by when it comes
+        const before = all.slice(0, at).filter(({ request }) => requestIs(request, all[at]!)).length
+        let [same, wrong] = [0, 0]
+        const { connector } = connect((seen, count) => {
+          const isIt = requestIs(seen, all[at]!) ? ++same > before : count === at + 1 && !all.some((one) => requestIs(seen, one))
+          return isIt && !(isOnce && wrong > 0) ? (wrong++, reply) : good(seen, count - (isOnce && goesAgain(all[at]!) ? wrong : 0))
+        })
         return askOf(connector, id, call())
       }
-      const requestIs = ({ method, path }: Seen, { request }: ExchangeExample): boolean => method === request.method && path.endsWith(request.path)
+      const requestIs = ({ method, path }: Pick<Seen, 'method' | 'path'>, { request }: ExchangeExample): boolean => method === request.method && path.endsWith(request.path)
 
       test.concurrent('when a later part goes wrong, nobody says that nothing happened', async () => {
         for (const [at, one] of all.entries()) {
