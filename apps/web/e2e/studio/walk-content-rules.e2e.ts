@@ -122,6 +122,8 @@ test('one rule from Studio to a case and a conversation in two Runtimes, and wha
     })
 
     const victor = await consoleOf(browser, kiel, AUDITOR)
+    /** The case in Kiel whose letter names what the rule finds. */
+    let withProject = ''
     await test.step('It holds in a case of each Runtime', async () => {
       for (const place of both) {
         await place.tell('heard')
@@ -132,6 +134,7 @@ test('one rule from Studio to a case and a conversation in two Runtimes, and wha
         const whole = JSON.stringify(await place.tell('ask', { method: 'GET', path: `/runs/${runId}/events?limit=500` }))
         expect(whole).not.toContain(PROJECT)
         if (place === kiel) {
+          withProject = runId
           await victor.goto(`${kiel.address}/areas/kiel/runs/${runId}`)
           await expect(main(victor)).toContainText('It is about')
           await expect(main(victor)).not.toContainText(PROJECT)
@@ -293,7 +296,8 @@ test('one rule from Studio to a case and a conversation in two Runtimes, and wha
         await expect(main(console).getByRole('combobox', { name: 'In its record' })).toHaveValue('texts')
         await expectNoSeriousViolations(console)
         await shot(console, '9-the-cases')
-        await main(console).getByRole('link', { name: /^letter-/ }).first().click()
+        // the two newer ones are there because a check of the company did not answer
+        await main(console).locator(`a[href*="${withProject}"]`).first().click()
         await expect(main(console)).toContainText('Customers that nobody names')
         await expect(main(console)).not.toContainText(PROJECT)
       })
