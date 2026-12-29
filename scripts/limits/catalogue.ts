@@ -1197,6 +1197,7 @@ function notificationArea(c: PlatformConfig): LimitArea {
     intro: 'PLT-12.',
     limits: [
       { what: 'Emails sent', key: 'environment', limit: withVariable(num(c.email.maxPerMinute), 'PLATFORM_EMAIL_MAX_PER_MINUTE'), window: '1 min', over: 'the rest wait for the next minute', owner: 'PLT-12', variables: ['PLATFORM_EMAIL_MAX_PER_MINUTE'] },
+      { what: 'Emails to one person, without the mandatory ones', key: 'person', limit: withVariable(num(c.email.maxPerPersonHour), 'PLATFORM_EMAIL_MAX_PER_PERSON_HOUR'), window: '1 h', over: 'the rest wait for a digest', owner: 'PLT-12', variables: ['PLATFORM_EMAIL_MAX_PER_PERSON_HOUR'] },
       { what: 'Open notification streams', key: 'person', limit: num(STREAMS_PER_USER), window: 'at once', over: '429 `rate_limited`', owner: 'PLT-12' },
       { what: 'Open notification streams', key: 'platform-api instance', limit: withVariable(num(c.notifications.sseMax), 'PLATFORM_SSE_MAX'), window: 'at once', over: '503 `unavailable`', owner: 'PLT-12', variables: ['PLATFORM_SSE_MAX'] },
     ],

@@ -37,13 +37,15 @@ import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
 import { INVITATION_EMAILS_PER_DAY, invitationEmailsSent, isInvitationEmail } from './invitation-limit.ts'
 import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, type EmailProvider } from './provider.ts'
 import { suppressionOf, suppressIn } from './suppressions.ts'
+import { EMAILS_PER_PERSON_HOUR } from '../../config.ts'
 import { TemplateLinkError } from './templates/html.ts'
 import { renderDigest, renderEmail, type DigestItem } from './templates/index.ts'
 import { signUnsubscribeToken, type UnsubscribeScope } from '../unsubscribe-token.ts'
 import { emailTranslator, type EmailDetail, type RenderContext, type RenderedEmail } from './templates/layout.ts'
 
 export const EMAIL_LIMITS = {
-  perRecipientPerHour: 20,
+  /** Another number only on a developer's stack: `PLATFORM_EMAIL_MAX_PER_PERSON_HOUR`. */
+  perRecipientPerHour: EMAILS_PER_PERSON_HOUR,
   perOrgPerHour: 1000,
   invitationsPerAddressPerDay: INVITATION_EMAILS_PER_DAY,
   /** FDB-3's messages to people outside who wrote feedback. */

@@ -473,6 +473,11 @@ export interface EmailConfig {
   dir: string
   /** PLATFORM_EMAIL_MAX_PER_MINUTE: emails this deployment sends a minute at most (default 600). */
   maxPerMinute: number
+  /**
+   * PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: emails one person gets in an hour before the others wait for a digest (20; mandatory ones do not count).
+   * Only a developer's stack has another number: its few test people get the emails of hundreds of tests.
+   */
+  maxPerPersonHour: number
 }
 
 /** Emails that people forward to a project (SRC-13, docs/adr/0029-incoming-mail.md). */
@@ -487,6 +492,8 @@ export interface InboundMailConfig {
 }
 
 /** The sender of development and test. */
+/** What one person gets in an hour, everywhere but on a developer's stack. */
+export const EMAILS_PER_PERSON_HOUR = 20
 export const DEV_EMAIL_FROM = 'Nexgile <no-reply@nexgile.localhost>'
 
 /** Backups of workspace volumes (OPS-06 step 6, docs/cloud/backups.md). */
@@ -1280,6 +1287,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_EMAIL_REPLY_TO',
   'PLATFORM_EMAIL_DIR',
   'PLATFORM_EMAIL_MAX_PER_MINUTE',
+  'PLATFORM_EMAIL_MAX_PER_PERSON_HOUR',
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
@@ -1593,6 +1601,7 @@ const EnvSchema = z.object({
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
   PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
   PLATFORM_EMAIL_MAX_PER_MINUTE: int(1, 100_000).default(600),
+  PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: int(1, 100_000).default(EMAILS_PER_PERSON_HOUR),
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
@@ -2304,7 +2313,8 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   if (!MAILBOX.test(from)) problems.push('PLATFORM_EMAIL_FROM: must be an address or Name <address> on one line')
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
-  return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
+  if (strict && e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR !== EMAILS_PER_PERSON_HOUR) problems.push(`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: must be ${EMAILS_PER_PERSON_HOUR} in ${e.NEXGILE_ENV} (another number is for a developer's stack)`)
+  return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE, maxPerPersonHour: e.PLATFORM_EMAIL_MAX_PER_PERSON_HOUR }
 }
 
 const MAIL_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
@@ -3390,6 +3400,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     email_from: config.email.from,
     email_dir: config.email.provider === 'log' ? config.email.dir : null,
     email_max_per_minute: config.email.maxPerMinute,
+    email_max_per_person_hour: config.email.maxPerPersonHour,
     // Whether the unsubscribe links' signing value was given or made at start; never the value ("key" is masked).
     unsubscribe_signing: config.notifications.unsubscribeKeyGenerated ? 'generated' : 'configured',
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,

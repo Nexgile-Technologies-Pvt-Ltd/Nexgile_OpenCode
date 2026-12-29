@@ -260,7 +260,7 @@ The other rows end `sent` with `sent_with` set to the row that carried them.
 | Limit | What happens over it |
 |---|---|
 | 3 invitation emails to one address a day, members', guests' and handed-over steps of a setup together | The fourth ends `cancelled` (`daily_invitation_limit`). Whoever invites is told that no email goes out and sends the link themselves. |
-| 20 emails to one person an hour (mandatory types excepted) | The email joins the person's next digest, sent when the hour of the first of the 20 ends. |
+| 20 emails to one person an hour (mandatory types excepted) | The email joins the person's next digest, sent when the hour of the first of the 20 ends. The local stack lets through 10,000 (`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR`), since its browser tests share a few test people. |
 | 1,000 emails from one organisation an hour | The email waits until the hour of the first of the 1,000 ends. |
 | `PLATFORM_EMAIL_MAX_PER_MINUTE` (default 600) for the deployment | The rest wait for the next minute. |
 

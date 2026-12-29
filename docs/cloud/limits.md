@@ -2389,6 +2389,7 @@ PLT-12.
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
 | Emails sent | environment | 600 (`PLATFORM_EMAIL_MAX_PER_MINUTE`) | 1 min | the rest wait for the next minute | PLT-12 |
+| Emails to one person, without the mandatory ones | person | 20 (`PLATFORM_EMAIL_MAX_PER_PERSON_HOUR`) | 1 h | the rest wait for a digest | PLT-12 |
 | Open notification streams | person | 5 | at once | 429 `rate_limited` | PLT-12 |
 | Open notification streams | platform-api instance | 10,000 (`PLATFORM_SSE_MAX`) | at once | 503 `unavailable` | PLT-12 |
 

@@ -1211,6 +1211,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
       maxPerMinute: config.email.maxPerMinute,
+      limits: { perRecipientPerHour: config.email.maxPerPersonHour },
       unsubscribeKey: config.notifications.unsubscribeKey,
       tellsPeople: (orgId) => deps.flags.isEnabled(TOLD_FLAG, { orgId }),
     })

@@ -379,6 +379,7 @@ host service and to `docker compose`. Rules:
 | `HND_CLOUD_RUN_DEFAULT_BUDGET_USD`, `HND_CLOUD_RUN_MAX_BUDGET_USD`, `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`, `HND_CLOUD_RUNS_ACTIVE_PER_ORG`, `HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` | `5`, `50`, `20`, `20` and `200`: platform-api's own defaults, so changing one in `infra/.env.local` tries another budget or limit of Run in cloud ([platform-api.md](platform-api.md)) | HND-02 |
 | `PLATFORM_MASTER_KEY` | generated | PLT-09 |
 | `PLATFORM_EMAIL_PROVIDER`, `PLATFORM_SMTP_URL` | `smtp`, `smtp://127.0.0.1:1025` (Mailpit) | PLT-12 |
+| `PLATFORM_EMAIL_MAX_PER_PERSON_HOUR` | `10000` (20 everywhere else: the browser tests share a few test people) | PLT-12 |
 | `PLATFORM_UNSUBSCRIBE_KEY` | generated | PLT-12 |
 | `PLATFORM_INBOUND_MAIL_DOMAIN`, `PLATFORM_INBOUND_MAIL_SECRET` | `mail.nexgile.test`; generated | SRC-13: a project's address for forwarded emails. No mail server runs here: a test hands an email to `POST /api/v1/webhooks/mail` itself, as `apps/web/e2e/specs/specs-knowledge-mail.e2e.ts` does |
 | `PLATFORM_BILLING_PROVIDER` | `fake` (PLT-16's fake provider; its pages are platform-api routes, [billing.md](billing.md)) | PLT-16, WEB-18 |
