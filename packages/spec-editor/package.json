@@ -16,21 +16,21 @@
   },
   "dependencies": {
     "@nexgile/spec-model": "workspace:*",
-    "@tiptap/core": "3.30.5",
-    "@tiptap/extension-code": "3.30.5",
-    "@tiptap/extension-image": "3.30.5",
-    "@tiptap/extension-link": "3.30.5",
-    "@tiptap/pm": "3.30.5",
-    "@tiptap/starter-kit": "3.30.5",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-code": "3.35.3",
+    "@tiptap/extension-image": "3.35.3",
+    "@tiptap/extension-link": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
     "@tiptap/y-tiptap": "3.3.3",
-    "lib0": "0.2.120",
+    "lib0": "0.2.121",
     "y-indexeddb": "9.0.12",
     "y-protocols": "1.0.7",
-    "yaml": "^2.8.2",
+    "yaml": "^2.9.1",
     "yjs": "13.6.33"
   },
   "devDependencies": {
-    "@mixmark-io/domino": "2.2.0",
-    "fake-indexeddb": "6.2.8"
+    "@mixmark-io/domino": "2.3.0",
+    "fake-indexeddb": "6.2.9"
   }
 }

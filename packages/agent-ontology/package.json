@@ -18,6 +18,6 @@
   },
   "dependencies": {
     "@nexgile/agent-spec": "workspace:*",
-    "yaml": "^2.8.2"
+    "yaml": "^2.9.1"
   }
 }
