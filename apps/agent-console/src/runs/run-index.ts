@@ -38,6 +38,8 @@ export interface RunIndex {
   wasUnknown(requestKey: string): boolean
   /** The step that an event belongs to, or null for one of the run itself. */
   stepOf(event: RunEventView['event']): string | null
+  /** The title of a job in the plan of a step. Undefined: this person may not read it. */
+  titleOfJob(planKey: string, job: string): string | undefined
   /** Whether a request has its answer. */
   isAnswered(id: string): boolean
   /** The chat programs in which people said yes or no to this approval, each once. */
@@ -88,6 +90,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const answered = new Set<string>()
   const unknown = new Set<string>()
   const openLoops: StepState[] = []
+  /** By the step that plans and the id of the job. */
+  const jobs = new Map<string, string>()
   /** For each role, the model that answers in the place of the first one. */
   const inPlace = new Map<string, string>()
   const otherModel = new Set<RunEvent>()
@@ -128,6 +132,13 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     switch (event.type) {
       case 'helper.asked':
         begin(event.step, 'helper', view)
+        break
+      case 'plan.made':
+        // without the right to it, the list is empty
+        for (const { id, title } of event.jobs) jobs.set(`${event.step} ${id}`, title)
+        break
+      case 'job.asked':
+        begin(event.step, 'worker', view)
         break
       case 'step.started': {
         const step = begin(event.step, event.kind, view)
@@ -220,6 +231,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     action: (requestKey) => actions.get(requestKey),
     wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
+    titleOfJob: (planKey, job) => jobs.get(`${planKey} ${job}`),
     channelsOf: (approvalId) => [...(channels.get(approvalId) ?? [])],
     isOtherModel: (event) => otherModel.has(event),
     repeats,

@@ -4,7 +4,8 @@ One agent can ask others. The one that asks is the **supervisor**, and those tha
 is written and which rules hold for it.
 
 Take a team when the reading can be split, such as payments, orders and letters of one customer. For most work one agent is better: a team
-costs more, and each handover can lose something. [Five templates](templates.md) show shapes that work, and before a release the test report
+costs more, and each handover can lose something. When nobody knows before the case is there into how many parts the work falls, take a step
+that [plans its work and shares it out](plans.md): its workers are copies of one agent, and a program keeps its limits. [Five templates](templates.md) show shapes that work, and before a release the test report
 compares a team [with one agent alone](test-report.md#a-team-beside-one-agent).
 
 ## How a team is written

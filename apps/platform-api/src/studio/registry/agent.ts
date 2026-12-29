@@ -18,7 +18,7 @@ function asksFor(value: unknown, agent: string): boolean {
   if (Array.isArray(value)) return value.some((one) => asksFor(one, agent))
   if (value === null || typeof value !== 'object') return false
   const step = value as Record<string, unknown>
-  return ((step.kind === 'agent' || step.kind === 'improve') && step.agent === agent) || Object.values(step).some((one) => asksFor(one, agent))
+  return ((step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan') && step.agent === agent) || Object.values(step).some((one) => asksFor(one, agent))
 }
 
 async function workflowsWith(tx: OrgTx, projectId: string, version: number, agent: string): Promise<StudioAgentPage['usedBy']> {
