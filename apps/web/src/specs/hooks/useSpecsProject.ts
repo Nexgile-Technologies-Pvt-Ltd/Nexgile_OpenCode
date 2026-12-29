@@ -24,6 +24,8 @@ import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { sessionStore } from '../../shell/session'
 import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
+import { specsProblem } from '../specs-errors'
+import { useComesBack } from './use-comes-back'
 
 export type SpecsClient = Pick<PlatformClient, 'call'>
 
@@ -105,8 +107,19 @@ export type ProjectState =
   | { status: 'error'; error: unknown }
 
 /**
- * Reads a project by key; `reload()` reads it again (after a 403, or after its settings changed). `checkAccess()` reads it
- * too, and changes the page only when the person may not open the project any more: any other failure passes.
+ * What a page shows after a reading of its project that failed; `now` itself when it stays as it is. A page that is open stays
+ * while the server cannot be asked: with it would go what the person typed offline and the server did not take, and the only
+ * offer to copy it (`UnsentChangesBanner`).
+ */
+export function afterFailedReading(now: ProjectState, error: unknown, isAgain: boolean): ProjectState {
+  if (isAgain && now.status === 'ready' && specsProblem(error).retryable === true) return now
+  return (error as { status?: unknown } | null)?.status === 404 ? { status: 'notFound' } : { status: 'error', error }
+}
+
+/**
+ * Reads a project by key; `reload()` reads it again (after a 403, or after its settings changed), and once more until the server
+ * answers. `checkAccess()` reads it too, and changes the page only when the person may not open the project any more: any other
+ * failure passes.
  */
 export function useSpecsProject(orgId: string, key: string, client: SpecsClient = platform): { state: ProjectState; reload(): Promise<void>; checkAccess(): Promise<void>; replace(project: SpecProjectDetail): void } {
   const id = `${orgId}:${key}`
@@ -115,6 +128,8 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
     const project = lookAhead(client, 'project', id)
     return { id, value: project ? { status: 'ready', project } : { status: 'loading' } }
   })
+  /** What the page shows may not hold any more: the last reading of it failed. */
+  const [isOld, setIsOld] = useState(false)
   const sequence = useRef(0)
 
   const load = useCallback(async (quiet: boolean) => {
@@ -123,11 +138,17 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
     if (!quiet && !lookAhead(client, 'project', id)) setState({ id, value: { status: 'loading' } })
     try {
       const project = quiet ? await read() : await aheadOr(client, 'project', id, read)
-      if (mine === sequence.current) setState(now => (now.id === id && now.value.status === 'ready' && now.value.project === project ? now : { id, value: { status: 'ready', project } }))
+      if (mine !== sequence.current) return
+      setState(now => (now.id === id && now.value.status === 'ready' && now.value.project === project ? now : { id, value: { status: 'ready', project } }))
+      setIsOld(false)
     } catch (error) {
       if (mine !== sequence.current) return
-      const status = (error as { status?: unknown } | null)?.status
-      setState({ id, value: status === 404 ? { status: 'notFound' } : { status: 'error', error } })
+      setState(now => {
+        const shown: ProjectState = now.id === id ? now.value : { status: 'loading' }
+        const value = afterFailedReading(shown, error, quiet)
+        return value === shown ? now : { id, value }
+      })
+      setIsOld(true)
     }
   }, [client, id, key, orgId])
 
@@ -144,6 +165,8 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
   useEffect(() => {
     void load(false)
   }, [load])
+  // a page that shows the failure asks again itself
+  useComesBack(isOld && state.id === id && state.value.status === 'ready' ? { key: 'specs.project.errors.unavailable' } : null, () => load(true))
 
   return {
     // A state of another project (the key changed) is never shown: loading until this one answers
