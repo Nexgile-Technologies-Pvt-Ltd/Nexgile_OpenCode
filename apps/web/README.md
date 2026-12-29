@@ -565,6 +565,9 @@ The policy (`src/browser-support/policy.ts`, `SUPPORTED_BROWSERS`) and what happ
   text with a letter, a string written as a child, and literals in `aria-label`, `title`, `placeholder`, `alt` and
   `label`; its allow list holds only non-words, each with its reason. `<html lang>` follows `i18n.resolvedLanguage`
   (`src/html-lang.ts`). The fallback notice above is the one exception.
+- **An effect does not give back what scrolling answers.** `eslint-rules/no-scroll-as-effect-end.cjs` (here and in the
+  Runtime Console) flags `useEffect(() => box.current?.scrollIntoView())`: today's browsers answer a promise, and React
+  would call it as the end of the effect, which stops the page. Braces around it are enough.
 - **Budgets and the accessibility suite.** `quality/budgets.json` holds the web's bundle and runtime budgets;
   `docs/quality.md` ("Web app") lists the screens `e2e/accessibility.e2e.ts` scans, the keyboard journey, and how to
   raise a budget.

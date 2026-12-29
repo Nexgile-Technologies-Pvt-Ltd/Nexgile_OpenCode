@@ -265,6 +265,14 @@ test('nobody approves a key or an order that hides itself without having seen it
     // the line leads to its place
     await theirs.locator('[data-notice="secret"] a').first().click()
     await expect(theirs.locator('[data-skill-open="notes.md"] [data-skill-line="1"]')).toBeVisible()
+    // and so does each other one, from file to file and back: a browser answers scrolling with a promise, which once stopped the page here
+    const places = await theirs.locator('[data-notice] a').all()
+    expect(places.length).toBeGreaterThan(1)
+    for (const place of [...places, ...places]) {
+      const [, file, line] = /^(.+), line (\d+)$/.exec(await place.innerText())!
+      await place.click()
+      await expect(theirs.locator(`[data-skill-open="${file}"] [data-skill-line="${line}"]`)).toBeVisible()
+    }
     for (let at = 0; at < count; at++) {
       await expect(button).toBeDisabled()
       await marks.nth(at).check()

@@ -52,7 +52,8 @@ const PRE = `max-h-[32rem] min-h-48 min-w-0 overflow-auto rounded-lg border bord
 /** A text, with the line that a notice speaks of. */
 function Words({ children, label, line }: { children: string; label: string; line: number | null }) {
   const mark = useRef<HTMLElement>(null)
-  useEffect(() => mark.current?.scrollIntoView({ block: 'nearest' }), [line, children])
+  // In braces: a browser of today answers scrolling with a promise, and React takes what an effect gives back for its end
+  useEffect(() => { mark.current?.scrollIntoView({ block: 'nearest' }) }, [line, children])
   const lines = line === null ? [] : children.split('\n')
   const isThere = line !== null && line <= lines.length
   return (
