@@ -57,8 +57,6 @@ beforeAll(async () => {
     await w.t.admin`update users set display_name = ${name} where id = ${P[who].userId}`
   }
   await w.t.admin`update users set display_name = 'Olivia Owner' where id = ${P.owner.userId}`
-  // where the pages have their cards, and a one-page summary its bar
-  await flag('specs.new_screens', true)
   P.guest = await w.signIn(uniqueEmail('gail', 'partner.test'))
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1000, maxSpecsPerProject: 1000, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
 }, 120_000)

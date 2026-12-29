@@ -306,19 +306,19 @@ describe('the item page', () => {
     expect(canceled).not.toContain(unlink('ABC-1 in Jira'))
   })
 
-  test('comments are Markdown drawn as text, with an agent badge', () => {
+  test("comments are Markdown drawn as text, and the agent's say whose agent wrote them", () => {
     const comment: WorkItemComment = { id: '00000000-0000-4000-8000-00000000c0c0', authorUserId: ME, authorName: 'Dana Owner', source: 'agent', sourceRef: null, body: '**Done** <img src=x onerror=alert(1)>', createdAt: '2026-12-01T11:00:00.000Z' }
     const html = page({ comments: [comment] })
     expect(html).toContain('<strong>Done</strong>')
     expect(html).not.toContain('<img')
-    expect(textOf(html)).toContain(en('specs.workItems.source.agent'))
+    expect(textOf(html)).toContain("Dana Owner's agent")
   })
 
-  test("AUTO-1: what an automation's agent wrote names the automation; what has no name says Automation", () => {
+  test("AUTO-1: what an automation's agent wrote names the automation, and as whom it ran; what has no name says An automation", () => {
     const comment = (id: string, sourceRef: string | null): WorkItemComment => ({ id, authorUserId: ME, authorName: 'Dana Owner', source: 'automation', sourceRef, body: 'Three open points', createdAt: '2026-12-01T11:00:00.000Z' })
     const text = textOf(page({ comments: [comment('00000000-0000-4000-8000-00000000c0c1', 'Open points'), comment('00000000-0000-4000-8000-00000000c0c2', null)] }))
-    expect(text).toContain('Dana Owner Automation “Open points” ')
-    expect(text).toMatch(/Dana Owner Automation (?!“)/)
+    expect(text).toContain('Automation "Open points" (runs as Dana Owner) ')
+    expect(text).toContain('An automation (runs as Dana Owner) ')
   })
 
   test('HND-01: a change and a comment through an MCP client name it ("via Claude Code"); without a name they say MCP', () => {

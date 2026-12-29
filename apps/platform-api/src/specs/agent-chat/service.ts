@@ -87,7 +87,6 @@ import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
 import { withRestricted } from '../restricted/carry.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
-import { NEW_SCREENS_FLAG } from '../home-stages.ts'
 import { SUMMARIES_FLAG } from '../summaries/service.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
 import { refuseNotNow } from '../scope/not-now.ts'
@@ -238,7 +237,7 @@ export interface AgentChatEnv {
       | 'specs.agent_workflows'
       | 'specs.agent_chat_models'
       | 'specs.model_words'
-      | 'specs.one_page_summaries' | 'specs.new_screens'
+      | 'specs.one_page_summaries'
       | 'specs.knowledge_folders'
       | 'specs.agent_chat_queue'
       | 'specs.knowledge_documents'
@@ -1358,7 +1357,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
     foldersEnabled: (ctx) => env.flagEnabled(FOLDERS_FLAG, ctx),
-    summariesEnabled: (ctx) => env.flagEnabled(SUMMARIES_FLAG, ctx) && env.flagEnabled(NEW_SCREENS_FLAG, ctx),
+    summariesEnabled: (ctx) => env.flagEnabled(SUMMARIES_FLAG, ctx),
     templateOn: (ctx, template) => env.flagEnabled(STARTER_FLAGS[template], ctx),
     ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }

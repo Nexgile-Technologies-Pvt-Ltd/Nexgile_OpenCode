@@ -34,14 +34,14 @@
  * PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps   specs.projects.areaStep   specs.document.edit (session)
  * dismisses an area's step for the project, or takes that back; 404 when the area is gone or has another answer now.
  *
- * `stages` (SHL-2, while `specs.new_screens` is on) are the five numbers of the home: how much is written, agreed, done,
+ * `stages` (SHL-2) are the five numbers of the home: how much is written, agreed, done,
  * tested and said ({@link ProjectStages}), counted over what the person may see.
  *
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/stages/:stage   specs.projects.stage   specs.project.view (session)
  * is the list behind the numbers of the requirements, the designs and the tests; the work items and the feedback have lists of
  * their own. It reads the same rows as the number, so a number and its list never differ.
  *
- * `waits` (SHL-3, while `specs.new_screens` is on) is everything that waits for the person as one list, the heaviest first: its
+ * `waits` (SHL-3) is everything that waits for the person as one list, the heaviest first: its
  * first five entries and how many there are ({@link ProjectWaits}). The server puts them in order, so that every client and the
  * agent have the same one.
  *
@@ -52,7 +52,7 @@
  * PUT /api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id/put-off   specs.projects.putOff   specs.project.view (session)
  * is "Not today"; 404 for what does not wait for the person.
  *
- * `agentsAtWork` (SHL-4, while `specs.new_screens` is on) is what agents do in the project now: `specs-agents-at-work.ts`, with its
+ * `agentsAtWork` (SHL-4) is what agents do in the project now: `specs-agents-at-work.ts`, with its
  * route `specs.projects.agentsAtWork`.
  *
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/opened   specs.projects.opened   specs.project.view (session)
@@ -611,11 +611,11 @@ export const ProjectHome = z.strictObject({
   rules: z.strictObject({ features: z.number().int().min(0), counts: RuleCertaintyCounts }).nullable(),
   /** TRC-7: how many of the project's requirements have a source; null while there is none, or it is switched off. */
   sources: SourceCounts.nullable(),
-  /** SHL-2: the five numbers; only while `specs.new_screens` is on, so that a page loaded before them reads the answer. */
+  /** SHL-2: the five numbers. Optional: a server that is older than the page does not send them. */
   stages: ProjectStages.optional(),
-  /** SHL-3: what waits for the person, as one list; only while `specs.new_screens` is on, as `stages`. */
+  /** SHL-3: what waits for the person, as one list. */
   waits: ProjectWaits.optional(),
-  /** SHL-4: what agents do in the project now, its first entries; only while `specs.new_screens` is on, and not for who has a part of it. */
+  /** SHL-4: what agents do in the project now, its first entries; not for who has a part of it. */
   agentsAtWork: AgentsAtWork.optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>

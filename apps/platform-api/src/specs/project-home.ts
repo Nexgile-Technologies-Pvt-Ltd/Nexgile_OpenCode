@@ -49,11 +49,11 @@
  *   them were read in the code, concluded or confirmed; null while nobody said any of this.
  * - `sources` (TRC-7, while `specs.source_coverage` is on): how many requirements the project's specs have, and how many
  *   of them have a source (source-coverage.ts); null while there is no requirement.
- * - `agentsAtWork` (SHL-4, while `specs.new_screens` is on): what agents do in the project now (agents-at-work/), as `waits` in a
+ * - `agentsAtWork` (SHL-4): what agents do in the project now (agents-at-work/), as `waits` in a
  *   transaction of its own; nobody with a part of the project, and no guest, has it.
- * - `stages` (SHL-2, while `specs.new_screens` is on): the five numbers of the home, each counted over what the person may see
+ * - `stages` (SHL-2): the five numbers of the home, each counted over what the person may see
  *   (home-stages.ts), after the rest and in a transaction of their own, so that nothing else waits for them or fails with them.
- * - `waits` (SHL-3, while `specs.new_screens` is on): the things of `needsAttention` and the differences that wait for the person as one
+ * - `waits` (SHL-3): the things of `needsAttention` and the differences that wait for the person as one
  *   list, the heaviest first (home-waits/). It names a kind that cannot be read, so that list of `needsAttention` is then empty and
  *   the home is there; without `waits` the home fails, since an empty list would say that nothing waits.
  *
@@ -101,7 +101,7 @@ import {
 import { firstStepsHandlers } from './first-steps.ts'
 import { agentsAtWorkHandlers, homeAgentsAtWork, workReader } from './agents-at-work/handlers.ts'
 import { homeStageHandlers, projectStages, stageReader } from './home-stages.ts'
-import { homeWaits, waitHandlers, waitsOn } from './home-waits/handlers.ts'
+import { homeWaits, waitHandlers } from './home-waits/handlers.ts'
 import { waitReader } from './home-waits/read.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
@@ -303,10 +303,9 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
           if (!role) throw new ApiError('not_found')
           return { project, role, allowed: new Set(allowed), areas, guest }
         }, { userId, name: 'specs.projects.home.person' })
-        const isNew = waitsOn(deps, orgId, userId)
         const read = async (tx: OrgTx) => {
           // `waits` names a list that cannot be read, so with it the home is there without that list
-          const list = isNew ? <T>(read: () => Promise<HomeList<T>>) => orEmpty(ctx.log, tx, read) : <T>(read: () => Promise<HomeList<T>>) => read()
+          const list = <T>(read: () => Promise<HomeList<T>>) => orEmpty(ctx.log, tx, read)
           return {
             needsAttention: {
               approvals: await list(() => approvalsFor(tx, project, userId, role, deputiesNow(deps, orgId))),
@@ -331,16 +330,16 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
         }
         const env = { db: deps.db, now: deps.now, logger: ctx.log }
         const stagesOf = stageReader(deps, orgId, userId, { areas, guest })
-        const waitsOf = isNew ? waitReader(deps, orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }, query.tz) : null
-        const workOf = isNew ? workReader(deps, orgId, { userId, role, allowed, areas, guest }) : null
+        const waitsOf = waitReader(deps, orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }, query.tz)
+        const workOf = workReader(deps, orgId, { userId, role, allowed, areas, guest })
         // Side by side: the lists alone take about as long as the rest, and nothing of the page is there before all of it is
         const [home, stages, waits, agentsAtWork] = await Promise.all([
           deps.db.withOrg(orgId, read, { userId, name: 'specs.projects.home.read' }).then(async (home) => ({ ...home, prompts: await home.prompts() })),
-          stagesOf && projectStages(env, orgId, project.id, stagesOf),
-          waitsOf && homeWaits(env, orgId, project, waitsOf),
+          projectStages(env, orgId, project.id, stagesOf),
+          homeWaits(env, orgId, project, waitsOf),
           workOf && homeAgentsAtWork(env, orgId, project.id, workOf),
         ])
-        return { ...home, ...(stages ? { stages } : {}), ...(waits ? { waits } : {}), ...(agentsAtWork ? { agentsAtWork } : {}) }
+        return { ...home, stages, waits, ...(agentsAtWork ? { agentsAtWork } : {}) }
       },
     },
     ...homeStageHandlers(deps),

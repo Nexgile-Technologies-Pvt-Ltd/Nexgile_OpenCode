@@ -43,7 +43,6 @@ beforeAll(async () => {
   viewer = c.members.A.viewer
   outsider = c.members.B.owner
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
-  await flag('specs.new_screens', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -132,16 +131,6 @@ describe('what is counted', () => {
     const p = await newProject()
     expect(await stagesOf(owner, p)).toEqual({ requirements: { state: 'unused' }, designs: { state: 'unused' }, work: { state: 'unused' }, tests: { state: 'unused' }, feedback: { state: 'unused' } })
     await expectSame(owner, p)
-  })
-
-  test('the numbers are there only while the new screens are on', async () => {
-    const p = await newProject()
-    await flag('specs.new_screens', false)
-    try {
-      expect(ProjectHome.parse(await ok(w.call(owner, 'GET', at(p, '/home')))).stages).toBeUndefined()
-    } finally {
-      await flag('specs.new_screens', true)
-    }
   })
 
   test('requirements: starter text and a title alone are not written, a text of its own is; an open comment that says what is wrong is a flag; deleted and retired ones are gone', async () => {

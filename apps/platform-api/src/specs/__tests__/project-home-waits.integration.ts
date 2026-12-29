@@ -48,7 +48,6 @@ beforeAll(async () => {
     await addMember(w, A, P[who], 'editor')
   }
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
-  await flag('specs.new_screens', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -588,15 +587,16 @@ describe('the list', () => {
 })
 
 describe('who gets what', () => {
-  test('while the new screens are off the home has no list, and is as it was', async () => {
+  test('an organisation that was given the screens of before gets the list, the numbers and the agents too: the home of today draws nothing without them', async () => {
     const p = await newProject()
     await oneOfEach(w.t.admin, forMia(p))
     await flag('specs.new_screens', false)
-    const before = await homeOf(P.mia, p)
-    await flag('specs.new_screens', true)
-    const { waits, stages, agentsAtWork, ...after } = await homeOf(P.mia, p)
-    expect([before.waits, waits?.total, stages === undefined, before.agentsAtWork, agentsAtWork === undefined]).toEqual([undefined, ALL, false, undefined, false])
-    expect(after).toEqual(before)
+    try {
+      const home = await homeOf(P.mia, p)
+      expect([home.waits?.total, home.stages !== undefined, home.agentsAtWork !== undefined]).toEqual([ALL, true, true])
+    } finally {
+      await flag('specs.new_screens', true)
+    }
   })
 
   test('a guest of the project whom a difference waits for: that it is in the code, and not what the code says', async () => {

@@ -848,7 +848,7 @@ export interface AgentChatPromptInput {
   testDataAvailable?: boolean;
   /** KNW-5: the turn may make clickable designs and slides (`propose_drawing`: `specs.drawings` on). Only with `writesAvailable`. */
   drawingsAvailable?: boolean;
-  /** PGE-7: the turn may write one-page summaries (`propose_summary`: `specs.one_page_summaries` on, and the new screens). Only with `writesAvailable`. */
+  /** PGE-7: the turn may write one-page summaries (`propose_summary`: `specs.one_page_summaries` on). Only with `writesAvailable`. */
   summariesAvailable?: boolean;
   /**
    * DFT-2: the turn may report what the code and the documents, or two documents, say differently (`report_difference`:

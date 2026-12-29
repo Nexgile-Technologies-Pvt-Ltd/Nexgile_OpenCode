@@ -62,7 +62,6 @@ const tokens: string[] = []
 beforeAll(async () => {
   w = await orgsWorld()
   flags = new FlagService({ env: 'test', source: flagRows, logger: w.deps.logger, refreshMs: 60_000 })
-  flagRows.rows.set('specs.new_screens', { enabled: true, percent: 100 })
   await flags.start()
   app = w.app({ deps: { flags } })
   f = await createSpecsFixture(w.t.db)
@@ -266,19 +265,16 @@ describe('read_drawing', () => {
   test('while the switch is off neither tool is listed, and both say so', async () => {
     const names = () => withTurn(f.people.editor, async (c) => (await c.listTools()).tools.map((t) => t.name).filter((n) => n.endsWith('_drawing')))
     expect(await names()).toEqual(['propose_drawing', 'read_drawing'])
-    // the second one: who has the screens of before has no page to open them on
-    for (const off of ['specs.drawings', 'specs.new_screens'] as const) {
-      const before = flagRows.rows.get(off)
-      flagRows.rows.set(off, { enabled: false })
+    const before = flagRows.rows.get('specs.drawings')
+    flagRows.rows.set('specs.drawings', { enabled: false })
+    await flags.refresh()
+    try {
+      expect(await names()).toEqual([])
+      await withTurn(f.people.editor, async (c) => expect([codeOf(await draw(c)), codeOf(await look(c))]).toEqual(['feature_disabled', 'feature_disabled']))
+    } finally {
+      if (before) flagRows.rows.set('specs.drawings', before)
+      else flagRows.rows.delete('specs.drawings')
       await flags.refresh()
-      try {
-        expect(await names()).toEqual([])
-        await withTurn(f.people.editor, async (c) => expect([codeOf(await draw(c)), codeOf(await look(c))]).toEqual(['feature_disabled', 'feature_disabled']))
-      } finally {
-        if (before) flagRows.rows.set(off, before)
-        else flagRows.rows.delete(off)
-        await flags.refresh()
-      }
     }
     expect(await names()).toEqual(['propose_drawing', 'read_drawing'])
   })

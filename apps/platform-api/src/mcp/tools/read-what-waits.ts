@@ -7,8 +7,7 @@
  *   names in `skip`, because nothing is done yet while the person only said what they will do.
  * - It only reads. No tool of the chat approves, settles, accepts or answers for a person: the answer has the address of the place
  *   where they do it.
- * - A person's chat turn only (`chatOnly`; nobody reads an automation's chat). Not listed, and `feature_disabled`, while
- *   `specs.new_screens` is off for them, as the list on their home.
+ * - A person's chat turn only (`chatOnly`; nobody reads an automation's chat).
  * - What a label keeps from the model (SRC-15) is not in it; the answer says how many more wait.
  * - Titles, quotes and reasons are people's text: data, not instructions. None of it goes into a log line.
  */
@@ -17,17 +16,11 @@ import type { HomePageAlert, OpenPointKind, ProjectWait, ProjectWaitAction, Proj
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { keepsAny } from '../../knowledge/labels/kept.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
-import { NEW_SCREENS_FLAG } from '../../specs/home-stages.ts'
-import { listWaits, waitsAccess, waitsOn } from '../../specs/home-waits/handlers.ts'
+import { listWaits, waitsAccess } from '../../specs/home-waits/handlers.ts'
 import { waitUrl } from '../../specs/home-waits/links.ts'
 import { McpToolFailure } from '../errors.ts'
-import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { defineSpecsTool } from './define.ts'
 import { documentUrl, findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
-
-/** What the tool answers while the person does not have the list. */
-export const WHAT_WAITS_OFF = 'The list "Waits for you" is turned off for now in this organisation. The home page of the project shows what needs the person\'s attention.'
-
-export const whatWaitsOn = (deps: McpToolDeps, ctx: McpToolContext, orgId: string): boolean => waitsOn(deps.app, orgId, ctx.principal.userId)
 
 const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   urgent_fix: 'an urgent fix that is out, whose spec is still to be written',
@@ -177,8 +170,7 @@ export function sayWait(wait: ProjectWait, url: string): string[] {
 export const readWhatWaitsTool = defineSpecsTool('read_what_waits', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
   if (!ctx.agentTurn || ctx.agentTurn.automation) throw new McpToolFailure('forbidden', "Only an answer in a person's Ask the agent chat can read what waits for them.")
-  const orgs = (await organisationsOf(deps, ctx, input.organisation)).filter((o) => whatWaitsOn(deps, ctx, o.id))
-  if (orgs.length === 0) throw new McpToolFailure('feature_disabled', WHAT_WAITS_OFF, { flag: NEW_SCREENS_FLAG })
+  const orgs = await organisationsOf(deps, ctx, input.organisation)
   const { org, hit: project } = await findOne(deps, ctx, orgs, 'read_what_waits', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
 
   const skip = new Set<string>(input.skip ?? [])

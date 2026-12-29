@@ -56,7 +56,6 @@ beforeAll(async () => {
   }
   sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
   await ensureInternalAgentClient(w.t.db)
-  await flag('specs.new_screens', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -307,7 +306,7 @@ describe('whose it is', () => {
 })
 
 describe('the switches', () => {
-  test('without the new screens it is not listed, and a call says that the list is turned off; without question cards it asks in the answer', async () => {
+  test('without question cards it asks in the answer', async () => {
     const p = await newProject()
     await oneOfEach(w.t.admin, forMia(p.id))
     await flag('specs.agent_questions', false)
@@ -317,16 +316,6 @@ describe('the switches', () => {
       expect(text).not.toContain('ask_questions')
     } finally {
       await flag('specs.agent_questions', true)
-    }
-    await flag('specs.new_screens', false)
-    try {
-      await inTurn(P.mia, p.id, async ({ read, listed }) => {
-        expect(await listed()).not.toContain('read_what_waits')
-        const said = await read({ project: p.key })
-        expect([codeOf(said), JSON.stringify(said).includes('basket')]).toEqual(['feature_disabled', false])
-      })
-    } finally {
-      await flag('specs.new_screens', true)
     }
   })
 })

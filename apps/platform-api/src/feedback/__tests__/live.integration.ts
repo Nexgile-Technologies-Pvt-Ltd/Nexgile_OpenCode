@@ -80,12 +80,12 @@ beforeAll(async () => {
   queue = createJobQueue(w.t.db)
 }, 120_000)
 
-/** The agent stays out of it, and everybody has the new screens. */
+/** The agent stays out of it. */
 const isOn = (key: string): boolean => flags[key] ?? key !== 'specs.feedback_agent'
 
 beforeEach(async () => {
   await sameSessions()
-  const isEnabled = (key: string, ctx?: unknown): boolean => (key in flags || key === 'specs.new_screens' ? isOn(key) : w.deps.flags.isEnabled(key as never, ctx as never))
+  const isEnabled = (key: string, ctx?: unknown): boolean => (key in flags ? isOn(key) : w.deps.flags.isEnabled(key as never, ctx as never))
   // the same key as the sender's: each app of the tests makes its own
   api = w.app({ config: { notifications: w.config.notifications }, deps: { flags: Object.assign(Object.create(w.deps.flags), { isEnabled }) } })
   apps.push(api)
@@ -1062,15 +1062,6 @@ describe('a theme that comes back', () => {
     await after()
     expect((await shown(t.id)).live).toMatchObject({ now: null, back: { item: { id: older.id } } })
     expect(await notices('specs.theme_live.back')).toEqual([])
-  })
-
-  test('who has the screens of before is not sent to a message that is not there; the theme is live all the same', async () => {
-    flags['specs.new_screens'] = false
-    const { p, t } = await finished({ reports: [{ email: somebody(), agreed: true }] })
-    await release(p, '1.0')
-    await after()
-    expect((await shown(t.id)).live.now).toMatchObject({ version: '1.0' })
-    expect((await noticesOf('specs.theme_live.ready')).filter((n) => n.payload.projectId === p.id)).toEqual([])
   })
 })
 

@@ -22,7 +22,6 @@ import { allowedSpecsActions, findLiveProject } from './authz.ts'
 import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './document-facts.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 
-export const NEW_SCREENS_FLAG = 'specs.new_screens' satisfies FlagKey
 const TESTS_FLAG = 'specs.tests' satisfies FlagKey
 
 const DAY_MS = 86_400_000
@@ -301,8 +300,7 @@ export function homeStageHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HOM
   }
 }
 
-/** What the home's handler asks: null while the new screens are off. */
-export function stageReader(deps: AppDeps, orgId: string, userId: string, of: { areas?: boolean | undefined; guest?: boolean | undefined }): StageReader | null {
-  if (!deps.flags.isEnabled(NEW_SCREENS_FLAG, { orgId, userId })) return null
+/** What the home's handler asks. */
+export function stageReader(deps: AppDeps, orgId: string, userId: string, of: { areas?: boolean | undefined; guest?: boolean | undefined }): StageReader {
   return { userId, tests: deps.flags.isEnabled(TESTS_FLAG, { orgId, userId }), feedback: !of.areas && !of.guest }
 }

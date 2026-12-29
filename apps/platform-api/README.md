@@ -1865,7 +1865,7 @@ none has the reason or who is touched. Kill switch `specs.feature_retirement`.
 ### The one-page summary (PGE-7)
 
 `src/specs/summaries/`, migration `0509_document_summaries.sql`, guide [docs/specs/one-page-summary.md](../../docs/specs/one-page-summary.md), kill
-switch `specs.one_page_summaries` (with the new screens). The page is a product document; `document_summaries` holds what it is about, what it
+switch `specs.one_page_summaries`. The page is a product document; `document_summaries` holds what it is about, what it
 rests on and who said that it is right.
 
 | Method and path | Route id | Action |
@@ -6435,7 +6435,7 @@ the web app draws it in the frame of the frames origin only.
 - `service.ts` checks a page (`pageOf`: UTF-8 of at most 2 MB, something of HTML, no credential, at most 20 slides) and changes a
   drawing under its lock. `store.ts` reads: a version of the agent that nobody kept is there for `made_by` alone, in every list and number.
 - `routes.ts` has the 13 routes `specs.drawings.*`; `mcp/tools/drawings.ts` has `propose_drawing` and `read_drawing` for the agent of a
-  chat, for who has the new screens. What it proposes is a draft: a person keeps it, and only then activity, audit and the live event follow.
+  chat. What it proposes is a draft: a person keeps it, and only then activity, audit and the live event follow.
 - `sweep.ts` deletes drafts after 7 days, each hour. The kill switch `specs.drawings` stops everything but reading and deleting.
 - A guest reads the kept versions of a document they were given (policy `guest_read`), and no comments.
 - Tests: `src/specs/drawings/__tests__/drawings.integration.ts`, `test/mcp-drawings.integration.ts`, and the skill's

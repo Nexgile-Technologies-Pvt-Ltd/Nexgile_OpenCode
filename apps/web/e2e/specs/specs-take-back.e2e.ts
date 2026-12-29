@@ -11,7 +11,7 @@
  */
 import type { Page } from '@playwright/test'
 import { holds, steady } from '../support/waits.ts'
-import { clientOf, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorMarkdown, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -24,7 +24,6 @@ const markdown = (page: Page) => editorMarkdown(page, 'requirements')
 const focusIsIn = (page: Page, selector: string) => expect.poll(() => page.evaluate((s) => Boolean(document.activeElement?.closest(s)), selector)).toBe(true)
 
 async function begin(team: SpecsTeam, roles: Record<string, 'editor'> = {}): Promise<{ target: EditorSpec; documentId: string; suggest(exact: string, text: string): Promise<unknown> }> {
-  await setNewScreens(team, true)
   const target = await editorSpec(team, roles)
   const documentId = target.documents.requirements!
   await seedDocument(team, documentId, TEXT)
@@ -189,7 +188,6 @@ The last paragraph.
 for (const [kind, atLeast] of [['requirements', 9], ['design', 7]] as const) test(`everything that "/" makes in ${kind} goes back with Ctrl+Z to the text of before, and comes again`, async ({ browser, specsTeam }) => {
   test.setTimeout(280_000)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const target = await editorSpec(team, {})
   await seedDocument(team, target.documents[kind]!, kind === 'design' ? LONG.replace('Requirements', 'Design') : LONG)
   const page = team.owner.page

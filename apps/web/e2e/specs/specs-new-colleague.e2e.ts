@@ -14,7 +14,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocuments } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -59,7 +59,6 @@ async function anOldShop(team: SpecsTeam) {
 
 test('the page of a link opens by itself once they have a role, the list has the project, and the notice leads there', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { specs, url } = await anOldShop(team)
   const link = specsPaths.spec(team.orgSlug, 'SHOP', specs[0]!.slug, 'requirements')
   const [mia, vic] = [team.people[MIA]!, team.people[VIEWER]!]
@@ -95,7 +94,6 @@ test('the page of a link opens by itself once they have a role, the list has the
 test('where to begin: each line leads to what it says, what was opened leaves the list, and after three things it is gone', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
-  await setNewScreens(team, true)
   const { project, params, client, url } = await anOldShop(team)
   await addProjectMember(team, project.id, MIA, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -144,7 +142,6 @@ test('where to begin: each line leads to what it says, what was opened leaves th
 
 test('Get started is not in the menu of whoever came when work was finished already, and Help opens it; whoever was there before has it', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, url } = await anOldShop(team)
   await addProjectMember(team, project.id, MIA, 'editor')
   const [mia, eddie] = [team.people[MIA]!.page, team.people[EDITOR]!.page]
@@ -189,7 +186,6 @@ test('the agent gets the question and sends nothing; from 320 to 1440 pixels, li
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
-  await setNewScreens(team, true)
   const { project, params, client, url } = await anOldShop(team)
   const long = 'Rechnungszustellungsbestätigungsschreiben'
   const problem = await client.call('specs.projectDocs.create', { params, body: { kind: 'product', name: 'problem', title: `${long}${long} أهلا بالعالم` } })

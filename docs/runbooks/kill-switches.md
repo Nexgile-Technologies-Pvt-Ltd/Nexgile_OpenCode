@@ -2863,10 +2863,9 @@ The words Recommended, Strong and Quick in place of the names of models (CWK-7,
 
 ### specs.new_screens
 
-Not a kill switch: it was the rollout of the new screens of Specs (UIK-1, plan #1848). The web app draws them for everyone and no
-longer asks for it, so there is nothing to take away or to bring back with it. The server still counts what the home of a project shows
-(its five numbers, what waits for the person, what the agents do) only while it is on: leave it on. It goes, with this section, once no
-open page of an older web app asks for it (SHL-6, #1883).
+Not a kill switch: it was the rollout of the new screens of Specs (UIK-1, plan #1848). Web app and server no longer go by it: everyone
+has these screens, an organisation with a rule from before too, so there is nothing to take away or to bring back with it. Only the
+answer of `/api/v1/me` still names it, for tabs that were opened before. It goes, with this section, once there are none (SHL-6, #1883).
 
 ### studio.enabled
 

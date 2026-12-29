@@ -41,7 +41,7 @@ export const TOLD_FLAG = 'specs.feedback_told'
 export const TELL_JOB = 'feedback.tell_by_itself'
 
 export interface LiveEnv extends TellEnv {
-  flagEnabled: (key: typeof TOLD_FLAG | 'specs.new_screens', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: typeof TOLD_FLAG, ctx: { orgId: string; userId?: string }) => boolean
 }
 
 const IN_TX = createJobQueue(
@@ -252,8 +252,7 @@ async function announce(tx: OrgTx, env: LiveEnv, theme: ThemeRow, life: LifeRow,
       await IN_TX.enqueue({ kind: TELL_JOB, payload: { themeId: theme.id, liveId: life.id }, runAt: at, maxAttempts: 5 }, tx)
     }
   }
-  // the message is on the new screens only: who has the others would look for it in vain
-  const recipients = (await whoLooksAfter(tx, theme)).filter((userId) => env.flagEnabled('specs.new_screens', { orgId: tx.orgId, userId }))
+  const recipients = await whoLooksAfter(tx, theme)
   if (recipients.length === 0) return
   await env.notifier.notify(tx, {
     type: 'specs.theme_live.ready',
