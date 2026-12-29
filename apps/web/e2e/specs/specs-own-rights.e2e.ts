@@ -1,0 +1,129 @@
+/**
+ * QAL (#1865): what somebody may do in a project changes while a page of it is open.
+ *
+ * - An Editor becomes a Viewer: within seconds the buttons go whose press would be refused, also on the pages whose own answer says
+ *   what the reader may do, and the page says why. Made an Editor again, they are back. Nobody reloads.
+ * - In the middle of writing the page stays as it is, says that nothing can be saved, and follows when the person says so: a comment on a
+ *   work item and one on a test case.
+ * - The project is archived while it is open: the page says what happened, and opens again by itself once it is restored.
+ * - The note fits 320 pixels, axe finds nothing serious, and it is worked with the keyboard.
+ */
+import { randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const EDDIE = 'editor@acme.test'
+const note = (page: Page) => page.locator('[data-rights-note]')
+const nowRole = (role: 'viewer' | 'editor') => en('specs.project.rights.role', { role: en(`specs.members.role.${role}`) })
+
+async function shop(team: SpecsTeam) {
+  const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
+  await addProjectMember(team, project.id, EDDIE, 'editor')
+  const client = clientOf(team)
+  const params = { orgId: team.orgId, projectId: project.id }
+  const item = await client.call('specs.workItems.create', { params, body: { title: 'Keep the basket' } })
+  const { testCase } = await client.call('specs.testCases.create', { params, body: { title: 'The basket is kept', status: 'active', steps: [{ action: 'Sign in on the phone', expected: 'The basket is there' }] } }, { idempotencyKey: randomUUID() })
+  return {
+    client, params, item, testCase, base: specsPaths.project(team.orgSlug, 'SHOP'),
+    become: (role: 'viewer' | 'editor') => client.call('specs.members.put', { params: { ...params, userId: userIdOf(team, EDDIE) }, body: { role } }),
+  }
+}
+
+test('an Editor becomes a Viewer and an Editor again while pages are open: the buttons go and come, and the page says why', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { base, become } = await shop(team)
+  const { page } = team.people[EDDIE]!
+  const places = [
+    { path: '/items', button: () => page.locator('#main').getByRole('button', { name: en('specs.workItems.new.title') }) },
+    // these two say themselves what the reader may do
+    { path: '/tests', button: () => page.locator('[data-new-case-open]') },
+    { path: '/automations', button: () => page.locator('#main').getByRole('link', { name: en('specs.automations.new') }) },
+  ]
+  for (const [n, { path, button }] of places.entries()) {
+    await openShown(page, team, base + path, button().first())
+    await become('viewer')
+    await expect(note(page)).toContainText(nowRole('viewer'))
+    await expect(note(page)).toHaveAttribute('data-rights-note', 'less')
+    await expect(button()).toHaveCount(0)
+    if (n === 0) {
+      await expectNoSeriousViolations(page)
+      await page.setViewportSize({ width: 320, height: 640 })
+      await expect(note(page)).toBeInViewport({ ratio: 1 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+      await page.setViewportSize({ width: 1280, height: 900 })
+      const close = note(page).getByRole('button', { name: en('specs.project.rights.close') })
+      await close.focus()
+      await page.keyboard.press('Enter')
+      await expect(note(page)).toHaveCount(0)
+    }
+    await become('editor')
+    await expect(note(page)).toContainText(nowRole('editor'))
+    await expect(note(page)).toHaveAttribute('data-rights-note', 'more')
+    await expect(button().first()).toBeVisible()
+  }
+})
+
+test('the role goes in the middle of a comment: the words stay to be copied until the person lets the page follow', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { base, become, item, testCase } = await shop(team)
+  const person = team.people[EDDIE]!
+  const { page } = person
+  // the press below is refused
+  person.consoleGuard.allow(/status of 403/)
+  for (const at of [
+    { path: `/items/${item.key}`, box: page.getByRole('textbox', { name: en('specs.workItems.page.addComment') }), post: page.getByRole('button', { name: en('specs.workItems.page.postComment'), exact: true }) },
+    { path: `/tests/cases/${testCase.number}`, box: page.getByRole('textbox', { name: en('specs.tests.page.addComment') }), post: page.locator('[data-case-comment-post]') },
+  ]) {
+    await openShown(page, team, base + at.path, at.box)
+    await at.box.fill('The basket was empty on my phone, twice.')
+    await become('viewer')
+    await expect(note(page)).toHaveAttribute('data-rights-note', 'waiting')
+    await expect(note(page)).toContainText(en('specs.project.rights.waiting'))
+    await expect(at.box).toHaveValue('The basket was empty on my phone, twice.')
+    // a press is refused and takes nothing away
+    await at.post.click()
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ }).first()).toBeVisible()
+    await expect(at.box).toHaveValue('The basket was empty on my phone, twice.')
+    await expect(note(page)).toBeVisible()
+    await note(page).getByRole('button', { name: en('specs.project.rights.update') }).click()
+    await expect(note(page)).toHaveCount(0)
+    await expect(at.box).toHaveCount(0)
+    await become('editor')
+    await expect(at.box).toBeVisible()
+  }
+  // the right that comes back before the person did anything leaves the page as it was
+  const box = page.getByRole('textbox', { name: en('specs.tests.page.addComment') })
+  await box.fill('Once more')
+  await become('viewer')
+  await expect(note(page)).toHaveAttribute('data-rights-note', 'waiting')
+  await become('editor')
+  await expect(note(page)).toHaveCount(0)
+  await expect(box).toHaveValue('Once more')
+})
+
+test('a project that is archived while its page is open says so there, and the page opens again once it is restored', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { base, client, params, item } = await shop(team)
+  const person = team.people[EDDIE]!
+  const { page } = person
+  person.consoleGuard.allow(/status of 404/)
+  const row = page.locator('#main').getByText(item.title).first()
+  await openShown(page, team, `${base}/items`, row)
+  await client.call('specs.projects.delete', { params })
+  await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(en('web.shell.notFound.wasOpen'))).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await client.call('specs.projects.restore', { params })
+  // it asks twice a minute, and at once when the network is back
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(row).toBeVisible()
+  // opened by a link while it is archived, it is the page of before, which tells nothing
+  await client.call('specs.projects.delete', { params })
+  await openShown(page, team, `${base}/items`, page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') }))
+  await expect(page.getByText(en('web.shell.notFound.description'))).toBeVisible()
+})

@@ -40,6 +40,18 @@ Commenter or Viewer. They see nothing of the rest, and what they may do there is
 
 Creating a project is an organisation action: organisation owners, admins and editors may; the view-only role may not.
 
+### When your role changes while a page is open
+
+An open page follows by itself within a few seconds: buttons that you cannot use any more go, new ones come, and a note says
+which role you have now. Nobody has to reload. The same happens when the project's system is
+[switched off](close-old-system.md#close-it) or opened again.
+
+If you can do less than before and a field of the page still holds words that you have written, the page stays as it is. The note says that
+nothing can be saved here any more: copy the words if you need them, then select **Update the page**. In a document the text
+itself becomes read-only, and offers what was not saved for copying.
+
+A change of your role in the **organisation** shows when you come back to the tab.
+
 ## The matrix
 
 | Action | Owner | Admin | Editor | Commenter | Viewer | What it allows |

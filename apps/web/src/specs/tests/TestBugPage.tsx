@@ -56,6 +56,7 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_AREA as AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
+import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
@@ -296,7 +297,7 @@ export function TestBugView(props: TestBugViewProps) {
   const uid = useId()
   const id = (name: string) => `${uid}-${name}`
   const bug = answer.bug
-  const rights = testsRights(answer.allowed)
+  const rights = testsRights(useHeldRights(answer.allowed))
   const edit = rights.write
   const locale = i18n.language || 'en'
   const names = useMemo(() => new Map(people.map((p) => [p.userId, p.displayName])), [people])

@@ -53,6 +53,7 @@ import { placeOfSelection, SelectionBar } from './SelectionBar'
 import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { useTellsRights } from '../hooks/use-own-rights'
 import { DocumentBars } from './DocumentBars'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace, usePlaceAsked } from './follow-place'
@@ -198,6 +199,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
   const isNew = useNewScreens()
+  useTellsRights()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'

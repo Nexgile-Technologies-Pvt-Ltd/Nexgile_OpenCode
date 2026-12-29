@@ -47,6 +47,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath, testRunPath, testRunsPath } from '../paths'
@@ -418,7 +419,7 @@ export function TestRunView(props: TestRunViewProps) {
   const newScreens = useNewScreens()
   const { answer, list, filters, people, selected, collapsed } = props
   const run = answer.run
-  const rights = testsRights(answer.allowed)
+  const rights = testsRights(useHeldRights(answer.allowed))
   const locale = i18n.language || 'en'
   const tick = list.mayManage && run.status !== 'completed'
   const groups = useMemo(() => groupExecutions(list.items, filters.group, list.groups), [list.items, filters.group, list.groups])

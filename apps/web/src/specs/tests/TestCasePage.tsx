@@ -59,6 +59,7 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
@@ -361,7 +362,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
   const id = (name: string) => `${uid}-${name}`
-  const rights: TestsRights = testsRights(props.allowed)
+  const rights: TestsRights = testsRights(useHeldRights(props.allowed))
   const edit = rights.write
   const locale = i18n.language || 'en'
   const drafted = draftedFromChat(tc, props.me ?? null, askPath(orgSlug, projectKey))
