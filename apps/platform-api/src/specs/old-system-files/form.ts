@@ -55,8 +55,8 @@ const Rule = z.strictObject({
       z.strictObject({
         why: z
           .enum(CODE_TODAY_WHYS)
-          .describe('code_is_wrong: a person decided it, and the code was not changed since. undecided: nobody said yet which is right. new_words: an agent read the rule beside its code and wrote it again, and nobody accepted that yet. changed: its lines were changed, and nobody compared them with the rule since.'),
-        does: z.string().nullable().describe('What the code does today; of new_words the new words. Null: it is not written down in a few words.'),
+          .describe('code_is_wrong: a person decided it, and the code was not changed since. undecided: nobody said yet which is right. new_words: the check of the rule beside its code came to other words, and nobody accepted them yet. changed: its lines were changed, and nobody compared them with the rule since.'),
+        does: z.string().nullable().describe('What the code does today. Null: it is not written down in a few words. Always null of new_words: words that nobody accepted are not in the file.'),
         right: z.string().nullable().describe('What is right, of a rule that says what the code does and that a person called wrong. Null: the rule says what is right, or nobody decided it.'),
         projectDifferences: z.array(z.int().min(1)).describe('The numbers of the differences between documents and code in the project, on its page Code and documents. They are not `differences[].number`.'),
         openPoint: z.int().min(1).nullable().describe('The number of the open point where it was decided.'),

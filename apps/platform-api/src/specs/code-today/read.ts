@@ -6,7 +6,7 @@
  * - somebody decided that the code is wrong, about a difference or at an open point about the rule, and it was not changed since. The page has
  *   the words that are right, or still what the code does; then the right ones are named;
  * - a difference that nobody has decided yet;
- * - an agent read the rule beside its code and wrote it again, and its words wait to be accepted (rule-verdicts/marks.ts);
+ * - the check of the rule beside its code came to other words, which an agent wrote or a person chose, and they wait to be accepted (rule-verdicts/marks.ts);
  * - the lines that the place names were changed, and nobody has compared the two since.
  *
  * What the code comes to is told only of a repository that the reader may open. Nothing here is guessed: without a value the place says that the

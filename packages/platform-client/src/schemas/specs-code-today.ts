@@ -15,7 +15,7 @@ const L = CODE_TODAY_LIMITS
 
 export const CodeToday = z.strictObject({
   why: z.enum(CODE_TODAY_WHYS),
-  /** What the code does: "more than 45 days late"; the new words of `new_words`. Null: nobody wrote it down, or the reader may not open the code. */
+  /** What the code does: "more than 45 days late"; the new words of `new_words`. Null: nobody wrote it down, the reader may not open the code, or it is for a file (`forFile`). */
   does: z.string().max(L.textChars).nullable(),
   /** The words that are right, when the page still says what the code does. */
   right: z.string().max(L.textChars).nullable(),
@@ -31,6 +31,9 @@ export type CodeToday = z.infer<typeof CodeToday>
 
 /** Whether the page says something else than the code does, or nobody can say that it does not. Not so of words that are what the code does and that a person called wrong. */
 export const isOtherToday = (c: Pick<CodeToday, 'why' | 'right'>): boolean => !(c.why === 'code_is_wrong' && c.right !== null)
+
+/** As a file says it that is given away: words that nobody accepted stay in the project. */
+export const forFile = (c: CodeToday): CodeToday => (c.why === 'new_words' ? { ...c, does: null } : c)
 
 /** A list as a sentence has it: "PA-1, PA-3 and BUG-1". */
 const LIST = new Intl.ListFormat('en', { type: 'conjunction' })
@@ -52,7 +55,7 @@ export function codeTodayWords(c: CodeToday, t: Translate, day: (iso: string) =>
     case 'undecided':
       return [other, t('specs.codeToday.undecided', { where: whereOf(c, t) })].join(' ')
     case 'new_words':
-      return t('specs.codeToday.newWords', { words: c.does ?? '' })
+      return c.does === null ? t('specs.codeToday.newWordsWait') : t('specs.codeToday.newWords', { words: c.does })
     case 'changed':
       return c.at === null ? t('specs.codeToday.changed') : t('specs.codeToday.changedOn', { day: day(c.at) })
   }

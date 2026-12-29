@@ -328,8 +328,8 @@ describe('what was decided where the code says something else (QAL-2)', () => {
       expect(list).not.toContain('1.2')
     })
     test('words that an agent wrote again wait: that is missing as well', () => {
-      const words = of([], { today: [{ ...wrong, why: 'new_words', does: 'A contract lapses after 45 days.', differences: [], openPoint: null, at: null, work: [] }] })
-      const said = 'An agent read this beside the code and wrote it again, because the code does not do exactly this today. Nobody has accepted the new words yet: “A contract lapses after 45 days.”'
+      const words = of([], { today: [{ ...wrong, why: 'new_words', does: null, differences: [], openPoint: null, at: null, work: [] }] })
+      const said = 'This was read beside the code again, and the code does not do exactly this today. New words wait in the project, and nobody has accepted them yet.'
       expect([short(words).includes(said), lacks(words).includes(said)]).toEqual([true, true])
     })
     test('who changed the lines, when and with which words, as far as anybody knows', () => {

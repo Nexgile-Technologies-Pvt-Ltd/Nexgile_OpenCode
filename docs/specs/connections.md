@@ -80,8 +80,8 @@ connected to any of it; when some of its requirements have a test and others do 
   say the same, the decision stays, with the day since when.
 - **Where the code does something else today**, the first page says what it does, what was decided about it and with which bug or card it is to be
   changed: "The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 4 of “Code and
-  documents”)." Of several requirements it names each. It says so too when nobody has decided yet, when an agent wrote the rule again and nobody
-  accepted the new words, and when the lines were changed and nobody compared the two since.
+  documents”)." Of several requirements it names each. It says so too when nobody has decided yet, when the check of a rule beside its code found new words that
+  nobody accepted, and when the lines were changed and nobody compared the two since.
 - **An [open point](open-points.md) that is a source** says how it ended, or that it is not decided yet. One that waits beside a decision about the
   same text is another question, and the file says that.
 - **Of a meeting** it has the quoted words, and what somebody else said right after them ("Agreed."), unless the project keeps no names.

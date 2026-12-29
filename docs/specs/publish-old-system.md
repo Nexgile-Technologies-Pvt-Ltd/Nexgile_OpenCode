@@ -48,7 +48,7 @@ the words of the rule, and at the beginning how many rules have it. It says what
 - A person decided that the code is wrong, about [a difference between code and documents](drift-checks.md) or at an open point. The file names what the code
   does today, and the cards and bugs that will change it. When the rule still says what the code does, the file says what is right instead.
 - The code says something else, and nobody has decided yet which of the two is right.
-- An agent read the rule beside its code and wrote it again, and nobody has accepted the new words yet. The new words stand there.
+- The check of the rule beside its code found other words, and nobody has accepted them yet. The file says that, and not the new words: words that nobody accepted are no rule.
 - The lines of code were changed, and nobody has compared them with the rule since.
 
 Where the organisation [lets people read code only in repositories that they can open](../cloud/code-index.md#who-sees-code), the files say that the code does something else and

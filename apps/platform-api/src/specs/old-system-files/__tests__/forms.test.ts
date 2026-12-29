@@ -89,7 +89,7 @@ describe('a rule', () => {
       { ...none, why: 'code_is_wrong', does: '=45 days (from <b>day 46</b>)', projectDifferences: [3, 5], openPoint: 13, work: [{ key: 'POL-2', title: 'The code says 45' }, { key: 'BUG-1', title: 'It should be 60' }] },
       { ...none, why: 'code_is_wrong', right: 'After 60 days.', openPoint: 14 },
       { ...none, why: 'undecided', projectDifferences: [7] },
-      { ...none, why: 'new_words', does: 'After 45 days, not 60.', at: null },
+      { ...none, why: 'new_words', at: null },
       { ...none, why: 'changed' },
       { ...none, why: 'changed', at: null },
     ]
@@ -98,7 +98,7 @@ describe('a rule', () => {
       'The code does something else today: “=45 days (from <b>day 46</b>)”. A person decided that the code is wrong (differences 3 and 5 of “Code and documents”, OP-13). It is to be changed with POL-2 and BUG-1.',
       'This is what the code does today, and a person decided that it is wrong (OP-14). Right is: “After 60 days.”',
       'The code does something else today. Nobody has decided yet which of the two is right (difference 7 of “Code and documents”).',
-      'An agent read this beside the code and wrote it again, because the code does not do exactly this today. Nobody has accepted the new words yet: “After 45 days, not 60.”',
+      'This was read beside the code again, and the code does not do exactly this today. New words wait in the project, and nobody has accepted them yet.',
       'Its lines of code were changed on 2026-12-04 09:30 UTC, and nobody has compared them with this text since.',
       'Its lines of code were changed, and nobody has compared them with this text since.',
     ]

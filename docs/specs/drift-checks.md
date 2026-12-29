@@ -690,7 +690,7 @@ end. This holds for [Word files and PDFs](word-and-pdf.md) (a choice of the dial
 |---|---|
 | Somebody decided that the code is wrong, about a difference or at an open point, and the code was not changed yet | What the code does as far as it is known, that a person decided that it is wrong, and the cards and bugs that will change it. A place that still says what the code does has what is right instead |
 | A difference that nobody has decided yet | What the code does, and that nobody has decided which of the two is right |
-| An agent read a rule beside its code and wrote it again, and nobody has accepted the new words | The new words |
+| The [check of a rule](rule-verdicts.md) beside its code found other words, and nobody has accepted them | That new words wait in the project. The words themselves are in no file, because nobody accepted them; the pages of the project have them |
 | The lines that a source of the place names were changed, and no check has compared the two since | On which day |
 
 A difference that a pull request would bring, one that was decided as none, and one where the text is what is wrong are in no file. What the code comes to stands there

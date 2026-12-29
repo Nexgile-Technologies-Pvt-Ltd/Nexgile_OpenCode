@@ -490,7 +490,8 @@ describe('what is in the files', () => {
       age: [{ ...none, why: 'code_is_wrong', does: 'at most 70 years', projectDifferences: [2], at: iso, work: [{ key: expect.stringMatching(/-700$/) as unknown as string, title: 'Too old customers are taken' }] }],
       cancel: [{ ...none, why: 'code_is_wrong', does: null, right: '3 years', projectDifferences: [3], at: iso }],
       approval: [{ ...none, why: 'undecided', does: 'more than 20,000 euros', projectDifferences: [10] }],
-      log: [{ ...none, why: 'new_words', does: 'The log file of the night run is kept for ten days.' }],
+      // words that nobody accepted stay in the project
+      log: [{ ...none, why: 'new_words', does: null }],
       commission: [{ ...none, why: 'changed', does: null, at: iso }],
     })
     // the rule whose own words are what the code does agrees with it, although somebody decided that both are wrong
@@ -502,12 +503,13 @@ describe('what is in the files', () => {
       'The code does something else today: “8.00 euros”. Nobody has decided yet which of the two is right (difference 1 of “Code and documents”).',
       `The code does something else today: “at most 70 years”. A person decided that the code is wrong (difference 2 of “Code and documents”). It is to be changed with ${key}.`,
       'This is what the code does today, and a person decided that it is wrong (difference 3 of “Code and documents”). Right is: “3 years”',
-      'The log file of the night run is kept for ten days.',
+      'This was read beside the code again, and the code does not do exactly this today. New words wait in the project, and nobody has accepted them yet.',
     ]
     const book = readExcel(await bytes(p.id, 'excel'))
     const inPages = Object.values(unzipSync(await bytes(p.id, 'pages'))).map((b) => html(strFromU8(b))).join(' ')
     const inPdf = (await pdfFile(await bytes(p.id, 'pdf'))).text.replace(/\s+/g, ' ')
     for (const words of said) for (const file of [cells(book.get('Rules')!), inPages, inPdf]) expect(file).toContain(file === inPdf ? plainText(words) : words)
+    for (const file of [cells(book.get('Rules')!), inPages, inPdf]) expect(file).not.toContain('The log file of the night run is kept for ten days.')
     for (const file of [cells(book.get('Overview')!), inPages, inPdf]) expect(file).toContain('6 rules. The file says so beside each')
     // what is known of the code is a new state of a rule, once
     expect((await changed(s, p.id)).rules.map((r) => [r.change, r.ref])).toEqual(names.filter((n) => ['age', 'commission', 'cancel', 'log', 'fee', 'approval'].includes(n)).map((name) => ['state', refOf(name)]) as never)
@@ -519,7 +521,7 @@ describe('what is in the files', () => {
     try {
       w.clock.now += 60_000
       const closed = new Map((await dataOf((await published(s, { forms: ['json'] })).id)).rules.map((r) => [r.id, r.codeToday]))
-      expect((['fee', 'age', 'cancel', 'log'] as const).map((name) => closed.get(id(name))!.map((c) => [c.why, c.does, c.right]))).toEqual([[['undecided', null, null]], [['code_is_wrong', null, null]], [['code_is_wrong', null, '3 years']], [['new_words', 'The log file of the night run is kept for ten days.', null]]])
+      expect((['fee', 'age', 'cancel', 'log'] as const).map((name) => closed.get(id(name))!.map((c) => [c.why, c.does, c.right]))).toEqual([[['undecided', null, null]], [['code_is_wrong', null, null]], [['code_is_wrong', null, '3 years']], [['new_words', null, null]]])
     } finally {
       await w.t.admin`delete from org_git_settings where org_id = ${A}`
     }

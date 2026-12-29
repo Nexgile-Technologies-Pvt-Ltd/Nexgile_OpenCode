@@ -7,7 +7,7 @@
  * What the person may not open is left out and counted: the words of a handbook file, never the difference itself.
  */
 import { wholeProject, type OrgTx } from '@nexgile/db'
-import { OLD_SYSTEM_FILE_LIMITS as L, REQUIREMENT_SOURCE_KINDS, testCaseKey, type OldSystemFileRules, type OldSystemHolds, type RequirementSourceKind, type CodeToday } from '@nexgile/platform-client'
+import { forFile, OLD_SYSTEM_FILE_LIMITS as L, REQUIREMENT_SOURCE_KINDS, testCaseKey, type OldSystemFileRules, type OldSystemHolds, type RequirementSourceKind, type CodeToday } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
@@ -298,7 +298,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       // the file says no more than what stands: words that an agent wrote are no rule before somebody accepts them
       checked: checkedToday(checked, known),
       ...(checked === 'to_accept' && { newWords: true as const }),
-      codeToday: known.map(({ differences: projectDifferences, ...c }) => ({ ...c, projectDifferences })),
+      codeToday: known.map(forFile).map(({ differences: projectDifferences, ...c }) => ({ ...c, projectDifferences })),
       otherwise: (otherwise.get(rule.id) ?? []).map(({ at: said, right, codeWrong }) => ({ by: null, at: said.toISOString(), right, codeWrong })),
       code: codeOf(rule.evidence),
       codeRead: rule.earlier && { text: rule.earlier.text, code: codeOf(rule.earlier.evidence) },

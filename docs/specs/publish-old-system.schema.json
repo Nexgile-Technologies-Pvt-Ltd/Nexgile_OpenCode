@@ -384,10 +384,10 @@
                     "new_words",
                     "changed"
                   ],
-                  "description": "code_is_wrong: a person decided it, and the code was not changed since. undecided: nobody said yet which is right. new_words: an agent read the rule beside its code and wrote it again, and nobody accepted that yet. changed: its lines were changed, and nobody compared them with the rule since."
+                  "description": "code_is_wrong: a person decided it, and the code was not changed since. undecided: nobody said yet which is right. new_words: the check of the rule beside its code came to other words, and nobody accepted them yet. changed: its lines were changed, and nobody compared them with the rule since."
                 },
                 "does": {
-                  "description": "What the code does today; of new_words the new words. Null: it is not written down in a few words.",
+                  "description": "What the code does today. Null: it is not written down in a few words. Always null of new_words: words that nobody accepted are not in the file.",
                   "type": [
                     "string",
                     "null"

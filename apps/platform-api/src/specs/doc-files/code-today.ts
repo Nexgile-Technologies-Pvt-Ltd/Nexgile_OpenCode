@@ -4,7 +4,7 @@
  * what the product does. The remarks are read for the people of the project only, with what they may see of the code.
  */
 import type { OrgTx } from '@nexgile/db'
-import { codeTodayWords, type CodeToday } from '@nexgile/platform-client'
+import { codeTodayWords, forFile, type CodeToday } from '@nexgile/platform-client'
 import { acceptedTree, documentTree, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { kindOfAnchorId, sourceAnchorsOf, writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import type { DocFileAppendix, DocFileDocument, DocFileRemark } from '../../doc-files/content.ts'
@@ -27,7 +27,8 @@ export interface OtherToday {
 export async function todayOf(tx: OrgTx, userId: string, projectId: string, documentIds: readonly string[], who: { readable: ReadonlySet<string> | null; decisions: boolean }, at: Date): Promise<Map<string, CodeToday[]>> {
   const { isForParts, isGuest } = await actionsOf(tx, { userId, source: 'person' }, projectId)
   await syncProjectRules(tx, projectId, at)
-  return codeToday(tx, projectId, documentIds, { readable: isForParts || isGuest ? new Set() : who.readable, decisions: who.decisions })
+  const today = await codeToday(tx, projectId, documentIds, { readable: isForParts || isGuest ? new Set() : who.readable, decisions: who.decisions })
+  return new Map([...today].map(([place, known]) => [place, known.map(forFile)]))
 }
 
 /** Those of one document that are in its text, in the order of the text; without the rules that are not for the variant. */
