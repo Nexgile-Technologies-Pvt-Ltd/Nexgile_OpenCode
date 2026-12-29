@@ -5,12 +5,15 @@
 import { ObjectDataSchema } from '@nexgile/agent-spec/schema'
 import { isNoDeeperThan, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { listWaitingFor, type OfferedFunction } from '@nexgile/agent-runtime/store'
-import { type GivesBack, type SaidEnd, type WorkerExchange, type WorkerKey, WorkerRefused } from '@nexgile/agent-runtime/workers'
+import { type GivesBack, type NoFile, type NotAtWork, type SaidEnd, type WorkerExchange, type WorkerKey, WorkerRefused } from '@nexgile/agent-runtime/workers'
+import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { z } from 'zod'
 import { type Caller, type KeyCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Name, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { savedAs } from '../inbox/given-file.ts'
+import { streamOf } from './files.ts'
 
 const MOST_FUNCTIONS = 200
 const LONGEST_WAIT_S = 25
@@ -107,6 +110,18 @@ function refused(error: unknown): never {
   throw new HttpError(error.code === 'key_ended' ? 'not_signed_in' : 'forbidden', error.message)
 }
 
+const WHY_NOT: Record<NotAtWork, string> = {
+  canceled: 'Nobody waits for this call any more.',
+  too_late: 'The time of this call was over, or another worker has it.',
+  unknown: 'There is no such call for this key.',
+  not_begun: 'Say first that the function begins: calls/<ticket>/alive.',
+}
+/** 409 is about this one file or call, and never about the key: a worker that hears 403 ends. */
+function noFile(no: NoFile): never {
+  if (!('message' in no)) throw new HttpError('conflict', WHY_NOT[no.why], { reason: no.why })
+  throw new HttpError(no.why === 'not_there' ? 'not_found' : 'conflict', no.message, { reason: no.why })
+}
+
 /** Waits for a call for these functions, and gives it as the protocol names its parts. */
 export async function nextCall(workers: Pick<WorkerExchange, 'next'>, key: WorkerKey, { worker, connection, functions, waitSeconds }: z.output<typeof Ask>, signal: AbortSignal): Promise<{ call: z.input<typeof Call> | null }> {
   // taken out of the request, which stays in memory while the worker waits: `next` keeps them once for all workers that offer the same
@@ -167,6 +182,53 @@ export const workerRoutes = [
     handle: async ({ runtime, caller, params, body }) => {
       const why = await runtime.workers.result(keyOf(caller), params.ticket, endOf(body))
       return why === null ? { taken: true } : { taken: false, why }
+    },
+  }),
+  route({
+    id: 'worker.file',
+    method: 'GET',
+    path: '/api/v1/worker/calls/:ticket/files/:file',
+    who: { kind: 'worker' },
+    summary: 'The bytes of a file whose number stands in the input of the call, for the worker that has begun with it. What the rules of the area hide or ask about does not go out in a file.',
+    params: TicketPath.extend({ file: z.string().min(1).max(200) }),
+    answer: { own: 'The bytes of the file, with its type, its name in `Content-Disposition` and its SHA-256 in `Repr-Digest`' },
+    errors: ['conflict'],
+    async handle({ runtime, request, caller, params }) {
+      const given = await runtime.workerFiles.give(keyOf(caller), params.ticket, params.file, request.signal)
+      if (!('file' in given)) return noFile(given)
+      const { name, mediaType, digest, read } = given.file
+      const body = await streamOf(read(request.signal))
+      if (body === null) {
+        runtime.log.error('given_file_lost', { area: keyOf(caller).area, file: params.file })
+        throw new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
+      }
+      return new Response(body, { headers: { ...savedAs(name), 'content-type': mediaType, 'repr-digest': `sha-256=:${Buffer.from(digest, 'hex').toString('base64')}:` } })
+    },
+  }),
+  route({
+    id: 'worker.hand_over',
+    method: 'POST',
+    path: '/api/v1/worker/calls/:ticket/files',
+    who: { kind: 'worker' },
+    summary: 'Takes a file that the function has made. The answer has the text that stands for it in the output of the result. One that no result names is deleted after a while.',
+    params: TicketPath,
+    query: z.object({ name: z.string().min(1).max(1000), /** What it is. The Runtime looks for itself. */ type: z.string().max(200).optional() }),
+    pieces: { type: 'application/octet-stream', max: MOST_OF_A_FILE },
+    answer: z.object({ file: z.string(), size: z.int(), /** SHA-256 of what has arrived, in hexadecimal. */ sha256: z.string() }),
+    status: 201,
+    errors: ['conflict'],
+    async handle({ runtime, pieces, caller, params, query }) {
+      const [hash, seen] = [new Bun.CryptoHasher('sha256'), { size: 0 }]
+      async function* counted(): AsyncGenerator<Uint8Array> {
+        for await (const piece of pieces) {
+          hash.update(piece)
+          seen.size += piece.length
+          yield piece
+        }
+      }
+      const taken = await runtime.workerFiles.take(keyOf(caller), params.ticket, { name: query.name, mediaType: query.type ?? null }, counted())
+      if (!('file' in taken)) return noFile(taken)
+      return { file: taken.file, size: seen.size, sha256: hash.digest('hex') }
     },
   }),
   route({

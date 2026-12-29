@@ -246,7 +246,7 @@ async function fullRun(): Promise<RunScope> {
     await addQuestionFile(tx, { id: `file-${runId}`, questionId: `question-${runId}`, personId: 'sam', field: 'photo', name: `${ADA}.jpg`, type: 'image/jpeg', digest: sha256(file), size: file.length, addedAt: at })
     await endQuestion(tx, { id: `question-${runId}`, runId, about: null }, { state: 'answered', answer: letter, reason: null, at })
     await addNotices(tx, { about: 'approval', id: `approval-${runId}` }, 'asked', ['sam'], at)
-    const asked = { id: `call-${runId}`, runId, question: 'tax', step: 'tax', connection: 'prices', name: 'computeTax', version: '1', kind: 'read', input: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' }, outputSchema: null, endsWithRun: true, at } as const
+    const asked = { id: `call-${runId}`, runId, question: 'tax', step: 'tax', connection: 'prices', name: 'computeTax', version: '1', kind: 'read', input: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' }, outputSchema: null, endsWithRun: true, files: null, at } as const
     await askWorkers(tx, asked, { repeatKey: ADA, timeoutMs: 1_000, beginBy: null })
     // both cases write into one memory, each an entry of its own
     const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)

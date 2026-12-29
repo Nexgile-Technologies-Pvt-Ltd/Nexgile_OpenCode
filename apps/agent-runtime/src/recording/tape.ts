@@ -5,11 +5,11 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { asAsked, innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
-import { AT_WORK, type JsonObject, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
+import { AT_WORK, type CameAlong, type JsonObject, type ModelClient, type ModelRequest, type ToolConnector, type ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
-import type { Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
+import type { FunctionResult, Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
 import type { KeptRefusal, KeptValues } from '@nexgile/agent-runtime/kept-values'
 import { inputDigest } from '@nexgile/agent-runtime/ledger'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
@@ -31,7 +31,7 @@ export interface CallPlace {
 export interface TapeOptions {
   store: Store
   /** For those with which a run begins. */
-  files: Pick<Files, 'whole'>
+  files: Pick<Files, 'whole' | 'whenLookedAt'>
   log: Log
   /** Where the lines go. */
   path: string
@@ -40,6 +40,8 @@ export interface TapeOptions {
 }
 
 const TAPE = 'tape.jsonl'
+/** So long somebody may look into a file that a worker has just handed over. */
+const LOOK_MS = 30_000
 /** No answer of a system: nothing was sent, it is not done yet, or nobody waited for it, and whoever goes on with the run asks once more. */
 const ASKED_AGAIN: ReadonlySet<string> = new Set(['canceled', NO_WORKER, HELD_BACK, AT_WORK])
 export const tapeIn = (folder: string): string => join(folder, TAPE)
@@ -80,8 +82,10 @@ interface FileOfInput {
 const withNamed = (input: JsonObject, files: readonly FileOfInput[]): RecordedRun['input'] => withNamesOfFiles(input, new Map(files.map(({ name, file }) => [file.id, name])))
 
 /** The files that came with an answer, as they stand in a line of the tape, and back. */
-const withText = (answer: ToolOutcome): unknown => (answer.kind === 'done' && answer.files ? { ...answer, files: answer.files.map((file) => ('taken' in file ? file : { ...file, bytes: Buffer.from(file.bytes).toString('base64') })) } : answer)
-const withBytes = (answer: ToolOutcome): ToolOutcome => (answer.kind === 'done' && answer.files ? { ...answer, files: answer.files.map((file) => ('taken' in file ? file : { ...file, bytes: new Uint8Array(Buffer.from(String(file.bytes), 'base64')) })) } : answer)
+type Answer = Pick<ToolOutcome | FunctionResult, 'kind'> & { files?: CameAlong[] }
+const eachFile = <T extends Answer>(answer: T, of: (file: CameAlong) => object): T => (answer.files ? { ...answer, files: answer.files.map(of) } : answer)
+const withText = (answer: Answer): unknown => eachFile(answer, (file) => ('taken' in file ? file : { ...file, bytes: Buffer.from(file.bytes).toString('base64') }))
+const withBytes = <T extends Answer>(answer: T): T => eachFile(answer, (file) => ('taken' in file ? file : { ...file, bytes: new Uint8Array(Buffer.from(String(file.bytes), 'base64')) }))
 
 interface PlaceOfRun {
   root: string
@@ -225,13 +229,29 @@ export class Tape {
     }
   }
 
+  /** What a worker handed over lies here as a file already, and the replay has another store: its bytes go into the recording. */
+  private async withWhole<T extends Answer>(areaId: string, answer: T): Promise<T> {
+    const taken = (answer.files ?? []).flatMap((file) => ('taken' in file ? [file.taken] : []))
+    if (taken.length === 0) return answer
+    const { store, files } = this.options
+    const rows = await store.inArea(areaId, (tx) => getFiles(tx, taken), 'recording.files')
+    const whole = new Map<string, CameAlong>()
+    for (const [id, row] of rows) {
+      const looked = await files.whenLookedAt(areaId, row, LOOK_MS)
+      // one that was refused is refused in the replay too, because it is not there
+      const bytes = looked.state === 'ready' ? await files.whole(areaId, looked) : null
+      if (bytes) whole.set(id, { name: looked.name, mediaType: looked.type, bytes })
+    }
+    return eachFile(answer, (file) => ('taken' in file ? (whole.get(file.taken) ?? file) : file))
+  }
+
   readonly aroundCalls: AroundCalls = async (kind, { areaId, connection, operation, input }, send) => {
     const { player } = this
     const place = await this.place(areaId)
     if (!place) return player ? { kind: 'not_sent', code: 'no_replay', message: misfit('This is no call of a run.') } : send()
     const asked = asAsked({ connection, operation, input }, place.own)
     if (player) return withBytes(player.askSystem(place, kind, asked, JSON.stringify(input)))
-    const answer = await send()
+    const answer = await this.withWhole(areaId, await send())
     if (answer.kind === 'done' || !ASKED_AGAIN.has(answer.code)) this.keep(place, { kind, asked, answer: withText(answer) })
     return answer
   }
@@ -243,10 +263,10 @@ export class Tape {
         const place = await this.place(call.scope.areaId)
         if (!place) return functions.call(call, signal)
         const asked = asAsked({ connection: call.connection, operation: { function: call.function, version: call.version }, input: call.input }, place.own)
-        if (player) return player.askFunction(place, asked, JSON.stringify(call.input))
-        const answer = await functions.call(call, signal)
+        if (player) return withBytes(player.askFunction(place, asked, JSON.stringify(call.input)))
+        const answer = await this.withWhole(call.scope.areaId, await functions.call(call, signal))
         // the run waits, and asks once more
-        if (answer.kind === 'done' || answer.kind === 'failed') this.keep(place, { kind: 'function', asked, answer })
+        if (answer.kind === 'done' || answer.kind === 'failed') this.keep(place, { kind: 'function', asked, answer: withText(answer) })
         return answer
       },
     }

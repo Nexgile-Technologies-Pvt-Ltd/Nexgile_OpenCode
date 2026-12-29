@@ -16966,6 +16966,32 @@ export interface ApiRoutes {
       why?: "canceled" | "too_late" | "unknown"
     }
   }
+  /** The bytes of a file whose number stands in the input of the call, for the worker that has begun with it. What the rules of the area hide or ask about does not go out in a file. */
+  'worker.file': {
+    params: {
+      ticket: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** Takes a file that the function has made. The answer has the text that stands for it in the output of the result. One that no result names is deleted after a while. */
+  'worker.hand_over': {
+    params: {
+      ticket: string
+    }
+    query: {
+      name: string
+      type?: string
+    }
+    body: Blob
+    answer: {
+      file: string
+      size: number
+      sha256: string
+    }
+  }
   /** The action workers of the area that are there, what they offer, and what waits for a worker. */
   'workers.list': {
     params: {
@@ -17391,6 +17417,8 @@ telemetry.hide_content DELETE ~/telemetry/content administrator
 worker.next POST /api/v1/worker/next -
 worker.alive POST /api/v1/worker/calls/{ticket}/alive -
 worker.result POST /api/v1/worker/calls/{ticket}/result -
+worker.file GET /api/v1/worker/calls/{ticket}/files/{file} -
+worker.hand_over POST /api/v1/worker/calls/{ticket}/files - application/octet-stream
 workers.list GET ~/workers operator,administrator,auditor,builder
 door.mcp POST /api/v1/door/mcp -
 `)

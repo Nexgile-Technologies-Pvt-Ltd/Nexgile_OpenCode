@@ -300,7 +300,7 @@ export class ProgramBench implements Bench {
         const active = await runtime.releases.activate({ areaId, releaseId: installed.release.id, actor, reason: 'A test' })
         if (active.kind === 'refused') throw new CannotTest('not_active', `The package cannot be active: ${active.message}`)
         const { store, clock } = runtime
-        const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
+        const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, files: runtime.workerFiles, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
         const talk = test.talk ? talkOf(pkg, test) : null
         return new ProgramRoom({
           areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, recorded, writes, workers, files, talk,

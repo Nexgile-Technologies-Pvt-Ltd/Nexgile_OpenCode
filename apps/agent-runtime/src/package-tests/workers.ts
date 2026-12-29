@@ -9,7 +9,7 @@ import { timingSafeEqual } from 'node:crypto'
 import type { AreaTx, OfferedFunction, OpenCall } from '@nexgile/agent-runtime/store'
 import { addAccessKey, sha256 } from '@nexgile/agent-runtime/store'
 import { CannotTest } from '@nexgile/agent-runtime/evals'
-import { callIdOf, type GivenCall, type GivesBack, misfit, type NeededFunction, type Offer, offers, type SaidEnd, type WorkerExchange, type WorkerKey, WorkerRefused, type WorkerTimes } from '@nexgile/agent-runtime/workers'
+import { callIdOf, type GivenCall, type GivesBack, misfit, type NeededFunction, type Offer, offers, type SaidEnd, type WorkerExchange, type WorkerFiles, type WorkerKey, WorkerRefused, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { KEY_START, type KeyCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { requestHandler } from '../http/handler.ts'
@@ -111,7 +111,7 @@ export class TestWorkers {
     // the routes of a worker, as every Runtime has them, and nothing else. One worker comes for all areas, so its key names none
     const routes = workerRoutes.filter(({ who }) => who.kind === 'worker').map((route): Route => (route.id === 'worker.next' ? { ...route, handle: ({ body, request }) => nextCall(this, IN_NO_AREA, body as Parameters<typeof nextCall>[2], request.signal) } : route))
     // they ask it for nothing beside this
-    const runtime = { settings: { address: { ...address, path: '' } }, stopping: false, version: VERSION, log, workers: this } as unknown as Runtime
+    const runtime = { settings: { address: { ...address, path: '' } }, stopping: false, version: VERSION, log, workers: this, workerFiles: this } as unknown as Runtime
     const answer = requestHandler(runtime, new RouteTable(routes), async (request) => callerWith(key, request))
     try {
       this.server = Bun.serve({ hostname: listen.host, port: listen.port, reusePort: false, development: false, idleTimeout: 60, fetch: answer })
@@ -172,6 +172,23 @@ export class TestWorkers {
     const why = await given.room.exchange.result(given.key, ticket, said)
     given.worker.calls.delete(ticket)
     return why
+  }
+
+  /** The files of a call are those of the area that has the call. */
+  async give(_: WorkerKey, ticket: string, id: string, signal: AbortSignal): ReturnType<WorkerFiles['give']> {
+    const given = this.heardOf(ticket)
+    return given ? given.room.files.give(given.key, ticket, id, signal) : { why: 'unknown' }
+  }
+
+  async take(_: WorkerKey, ticket: string, about: Parameters<WorkerFiles['take']>[2], bytes: AsyncIterable<Uint8Array>): ReturnType<WorkerFiles['take']> {
+    const given = this.heardOf(ticket)
+    return given ? given.room.files.take(given.key, ticket, about, bytes) : { why: 'unknown' }
+  }
+
+  private heardOf(ticket: string): Given | undefined {
+    const given = this.given.get(ticket)
+    if (given) given.worker.heardAt = performance.now()
+    return given
   }
 
   // --- Who is here ------------------------------------------------------------------------------------------------------------
@@ -319,6 +336,8 @@ export class TestWorkers {
 export interface RoomWorkersParts {
   areaId: string
   exchange: WorkerExchange
+  /** Of the calls of this area. */
+  files: Pick<WorkerFiles, 'give' | 'take'>
   /** The functions that the package of the room names. */
   needs: readonly NeededFunction[]
   now(): Date
@@ -350,6 +369,9 @@ export class RoomWorkers {
 
   get exchange(): WorkerExchange {
     return this.parts.exchange
+  }
+  get files(): RoomWorkersParts['files'] {
+    return this.parts.files
   }
 
   /** Asks anew for work: at another time, or for a worker that offers something else. */

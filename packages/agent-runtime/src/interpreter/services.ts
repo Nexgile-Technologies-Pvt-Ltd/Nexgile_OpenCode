@@ -10,8 +10,9 @@ import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
+import type { CameAlongFiles } from '../gateway/parts.ts'
 import type {
-  ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
+  ActionGateway, Approvals, CameAlong, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ChatTurns } from './chat-turn.ts'
@@ -170,7 +171,8 @@ export interface FunctionCall {
 }
 
 export type FunctionResult =
-  | { kind: 'done'; output: Json }
+  /** `files`: those that the function has made. In the output stands `placeOfFile(n)` for each, until the step has kept it. */
+  | { kind: 'done'; output: Json; files?: CameAlong[] }
   | { kind: 'failed'; code: string; message: string; /** Another attempt may go better. */ again: boolean }
   /** The run hears `workerSignal(waitId)`, and then asks the same again. */
   | { kind: 'waiting'; waitId: string }
@@ -318,6 +320,8 @@ export interface InterpreterServices {
   questions: Questions
   approvals: Pick<Approvals, 'withdraw'>
   content: ContentChecks
+  /** Keeps the files that a function of the customer has made. Left out: nobody keeps them. */
+  cameAlong?: CameAlongFiles
   /** Whom to ask and what to say when a text can hurt people. Left out: the words and the role that hold until an area names others. */
   harm?: HarmDesk
   stops: Stops

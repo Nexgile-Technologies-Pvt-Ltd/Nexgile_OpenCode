@@ -3,6 +3,7 @@
  * against a program that plays the Runtime, or against the real one (apps/agent-runtime/src/__tests__/workers.shared.integration.ts). The worker offers the functions of `probe.ts` for the connection `probe`.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -97,7 +98,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
         const { path, body } = played.requests[0]!
         expect(path).toBe('/api/v1/worker/next')
         expect(body).toMatchObject({ connection: 'probe', waitSeconds: 25 })
-        expect(body.functions.map((fn: any) => `${fn.name} ${fn.version} ${fn.kind}`).sort()).toEqual(['about 1 read', 'add 1 read', 'add 2 read', 'blocks 1 read', 'careless 1 read', 'deaf 1 action', 'echo 1 read', 'fails 1 read', 'large 1 read', 'refuses 1 action', 'waits 1 read', 'wrong 1 read'])
+        expect(body.functions.map((fn: any) => `${fn.name} ${fn.version} ${fn.kind}`).sort()).toEqual(['about 1 read', 'add 1 read', 'add 2 read', 'blocks 1 read', 'careless 1 read', 'copies 1 read', 'deaf 1 action', 'echo 1 read', 'fails 1 read', 'large 1 read', 'refuses 1 action', 'waits 1 read', 'wrong 1 read'])
       })
 
       test('runs the version that the call names', async () => {
@@ -181,6 +182,26 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
         expect(worker.output()).not.toContain(played.key)
       })
 
+      test('opens a file of its input, and gives one back: no byte and no letter of its name is lost', async () => {
+        const { ask, played } = await same()
+        const bytes = new Uint8Array(3_000_000).map((_, at) => (at * 7) % 251)
+        bytes.set(Buffer.from('%PDF-1.7\n'))
+        const file = { name: 'Vertrag „5“ (漢字) 100% it\'s; a=b.pdf', type: 'application/pdf', bytes }
+        const call = await ask({ function: 'copies', input: { letter: played.putFile(file) } })
+        const { copy, ...about } = call.output as { copy: string }
+        expect([call.state, about]).toEqual(['done', { name: file.name, type: file.type, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }])
+        const back = await played.handedOver(copy)
+        expect([back.name, back.type, Buffer.from(back.bytes).equals(bytes)]).toEqual([`Copy of ${file.name}`, file.type, true])
+      }, 20 * SECOND)
+
+      test('a file that its call does not have, and a name that nobody can give, are errors of the function', async () => {
+        const { ask, played } = await same()
+        const [letter, other] = ['a', 'b'].map((name) => played.putFile({ name: `${name}.txt`, type: 'text/plain', bytes: Buffer.from(name) }))
+        expect(await ask({ function: 'copies', input: { letter: letter!, also: other! } })).toMatchObject({ state: 'done' })
+        for (const also of [`file-${crypto.randomUUID()}`, 'letter', '../result']) expect((await ask({ function: 'copies', input: { letter: letter!, also: `${also}` } })).error).toMatchObject({ code: 'file_not_there', again: false })
+        expect((await ask({ function: 'copies', input: { letter: letter!, as: ' ' } })).error).toMatchObject({ code: 'failed', message: expect.stringContaining('name of a file') })
+      })
+
       test('a function whose time is over is told so, also when it does not listen, and the worker goes on', async () => {
         const { ask, noted } = await same()
         const began = performance.now()
@@ -225,6 +246,15 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
         await until(() => played.requests.filter(({ path }) => path.endsWith('/result')).length === 2)
         expect(noted()).toEqual(['deaf began', 'deaf ended'])
       })
+
+      alone('a file that is cut on its way is asked for again, and one whose answer was lost is given again', async ({ played, ask }) => {
+        const bytes = new Uint8Array(200_000).fill(65)
+        const call = await ask({ function: 'copies', input: { letter: played.putFile({ name: 'letter.txt', type: 'text/plain', bytes }) } })
+        expect(call).toMatchObject({ state: 'done', begun: 1, output: { size: bytes.length } })
+        expect((await played.handedOver((call.output as { copy: string }).copy)).bytes.length).toBe(bytes.length)
+        const ofFiles = played.requests.filter(({ path }) => /\/files(\/|\?|$)/.test(path))
+        expect(ofFiles).toHaveLength(4)
+      }, { mode: 'cutFiles' })
 
       for (const mode of ['busy', 'full', 'closed', 'page', 'moved'] as const) {
         alone(`goes on when the Runtime is there again (${mode}), and keeps the result until then`, async ({ played, worker, noted, ask }) => {

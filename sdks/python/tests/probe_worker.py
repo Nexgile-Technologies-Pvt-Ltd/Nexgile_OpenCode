@@ -125,6 +125,27 @@ def large(input: Input, call: Call) -> Input:
     return {"text": "x" * input["bytes"]}
 
 
+# opens the file that it gets, or the one that `also` says, and gives it back under another name
+@offered(
+    "copies",
+    {"letter": data.file(), "also": data.text(optional=True), "as": data.text(optional=True)},
+    {"copy": data.file(), "name": data.text(), "type": data.text(), "size": data.integer(), "sha256": data.text()},
+)
+def copies(input: Input, call: Call) -> Any:
+    also: str = input.get("also") or input["letter"]
+
+    async def later() -> Input:
+        file = await call.files.read_async(also)
+        copy = await call.files.give_async(input.get("as", f"Copy of {file.name}"), file.data, type=file.type)
+        return {"copy": copy, "name": file.name, "type": file.type, "size": file.size, "sha256": file.sha256}
+
+    if IS_ASYNC:
+        return later()
+    file = call.files.read(also)
+    copy = call.files.give(input.get("as", f"Copy of {file.name}"), file.data, type=file.type)
+    return {"copy": copy, "name": file.name, "type": file.type, "size": file.size, "sha256": file.sha256}
+
+
 # ends when it is told to
 @offered("waits", SECONDS, {})
 def waits(input: Input, call: Call) -> Any:

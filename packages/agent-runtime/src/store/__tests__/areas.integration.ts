@@ -251,7 +251,7 @@ const READS: store.HeldReading = { source: WEBSITE, number: 2, holder: 'their pr
 const PAGE_TEXT: NonNullable<store.SavedPage['text']> = { title: 'Home', canonical: null, digest: 'd', mark: 'm', etag: null, modified: null, changedOn: null, file: null, marks: [], about: {} }
 const FOUND: Omit<store.MeasuredRow, 'question'> = { way: 0, place: 1, wrongPlace: null, why: null, lacks: 'meaning: away', ms: 5, found: [{ d: RULE, n: 1, s: 0.9, is: 'right' }] }
 const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, fields: {}, file: FILE[name] })
-const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
+const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, files: null, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
 const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent: 'refund-agent', title: null, beginKey: 'begun', keepMs: 1000, at }
@@ -1667,6 +1667,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   returnCall: { call: (tx) => store.returnCall(tx, TICKET, WORKER_KEY, 10), answer: 'unknown' },
   inviteRun: { call: (tx) => store.inviteRun(tx, 'wanted-call', at), answer: false },
   holdCall: { call: (tx) => store.holdCall(tx, TICKET, WORKER_KEY, at), answer: 'unknown' },
+  aboutCall: { call: (tx) => store.aboutCall(tx, 'open-call'), answer: null },
   hearOfCall: { call: (tx) => store.hearOfCall(tx, 'given-call', at), answer: undefined },
   endCall: { call: (tx) => store.endCall(tx, TICKET, WORKER_KEY, { at, error: NOBODY }), answer: 'unknown' },
   tellWorkers: { call: (tx) => store.tellWorkers(tx, {}), answer: undefined },

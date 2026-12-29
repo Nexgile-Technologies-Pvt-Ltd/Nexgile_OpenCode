@@ -43,8 +43,8 @@ import { placeInLoops, type WorkflowRun } from './workflow-run.ts'
 const ATTEMPT_MS = 600_000
 /** Our own time limit comes first; the one of the engine is for a call that does not listen. */
 const GRACE_MS = 30_000
-/** Of a call of a function, before the run waits for its end in the engine: `Functions.call` waits for a shorter time. */
-const ROUND_MS = 90_000
+/** Of a call of a function, before the run waits for its end in the engine: `Functions.call` waits for a shorter time. With it, that somebody looks into the files that the function made. */
+const ROUND_MS = 90_000 + 5 * 60_000
 /** How often people may be asked for one action, for example when the data changed after each approval, or when the access of a person ends again each time. */
 const MOST_APPROVALS = 5
 /** How deep a run may stand, the first one counted: a workflow that starts itself comes to an end. */
@@ -233,7 +233,7 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
           failed++
           throw new StepProblem(result.code, await wordsOfFunction(run, result.message, signal), result.again)
         case 'done': {
-          const output = fitData(step.output, result.output)
+          const output = fitData(step.output, await run.keptFiles(work, connection, result, signal))
           if (!output.ok) throw new StepProblem('output', `The function "${step.function}" gave something else than the step says${placeOf(output.problems[0]!)}`)
           return run.writeDone(work, await run.looked(work, 'from_outside', output.value, signal), rests)
         }

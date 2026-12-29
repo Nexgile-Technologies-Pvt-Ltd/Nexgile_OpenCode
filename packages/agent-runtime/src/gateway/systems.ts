@@ -8,8 +8,8 @@ import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedData
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
-import { fieldOf, filePlaces } from '../files/index.ts'
-import { withNumbers } from '../files/in-answer.ts'
+import { filePlaces } from '../files/index.ts'
+import { keptInAnswer } from '../files/in-answer.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
 import { baseOfAccount } from '../connectors/knowledge/account.ts'
@@ -408,23 +408,14 @@ export class Systems {
    * The files of an answer become files of the run, and their numbers take their places. What the package does not name is not kept. No output: the
    * answer cannot be without a file that nobody gets.
    */
-  private async withFiles({ scope, requestKey, signal }: Asking, tool: PreparedRead | PreparedAction, { output, files = [], notes }: Pick<Extract<ToolOutcome, { kind: 'done' }>, 'output' | 'files' | 'notes'>, call: ToolCall): Promise<{ output: Json | undefined; notes: string[] }> {
+  private async withFiles({ scope, requestKey, signal }: Asking, tool: PreparedRead | PreparedAction, { output, files, notes }: Pick<Extract<ToolOutcome, { kind: 'done' }>, 'output' | 'files' | 'notes'>, call: ToolCall): Promise<{ output: Json | undefined; notes: string[] }> {
     if (!tool.output) return { output, notes }
     const { id, connection: { kind, name: connection } } = tool
     const schema = kind === 'a2a' ? withFilesOfAgent(tool.output) : tool.output
-    const places = new Map(filePlaces(schema, output).toReversed().map((place) => [place.id, place]))
-    const wanted = files.flatMap((file, at) => {
-      const place = places.get(placeOfFile(at))
-      return place ? [{ ...file, place: placeOfFile(at), field: `${id}.${fieldOf(place)}`, types: place.types, maxBytes: place.maxBytes }] : []
-    })
-    const { cameAlong } = this.parts
-    const nobody = wanted.map(() => ({ why: 'Nothing here keeps files.' }))
     // the same read finds the same file under the same number, so whoever looks again whether something has changed sees that nothing has
     const from = call.attemptId ?? (kind === 'a2a' ? [call.from?.requestKey ?? '', call.from?.retries ?? 0] : [id, call.forPerson, call.input])
     const key = JSON.stringify([call.connection, from, call.answers?.length ?? 0])
-    const kept = cameAlong ? await untilItAnswers({ clock: this.parts.clock, signal }, () => cameAlong.keep(scope, { key, requestKey, connection }, wanted, signal)) : nobody
-    const numbers = new Map(wanted.map(({ place }, at) => [place, 'id' in kept[at]! ? kept[at].id : null]))
-    return { output: withNumbers(schema, output, numbers), notes: [...notes, ...new Set(kept.flatMap((one) => ('why' in one ? [`A file was left out. ${one.why}`] : [])))] }
+    return keptInAnswer(this.parts, { scope, tool: id, schema, from: { key, requestKey, connection }, signal }, { output, files, notes })
   }
 
   /** A try is no work of the area, and what never left has used nothing. */
@@ -449,7 +440,7 @@ export class Systems {
   async opens(asking: Asking, tool: PreparedRead | PreparedAction, input: JsonObject): Promise<FilesOfTool> {
     if (filePlaces(tool.input, input).length === 0) return { opened: [], named: [] }
     const found = await this.connectorFor(asking, tool)
-    return 'code' in found ? { opened: [], named: [] } : filesOf(found.connector, tool, input)
+    return 'code' in found ? { opened: [], named: [] } : filesOf(found.connector, tool, asking.scope.areaId, input)
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */
@@ -480,7 +471,7 @@ export class Systems {
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
     const input = sent.value as JsonObject
-    const { opened, named } = hasInput ? filesOf(connector, tool, input) : { opened: [], named: [] }
+    const { opened, named } = hasInput ? filesOf(connector, tool, scope.areaId, input) : { opened: [], named: [] }
     const ids = [...opened, ...named]
     const those = ids.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, ids)) ?? new Map<string, SentFile>())
     if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
@@ -546,12 +537,12 @@ export interface FilesOfTool {
 }
 
 /** Only what the package calls a file is one. In a text, a number is a text. */
-function filesOf(connector: ToolConnector, { kind, operation, input: schema }: Pick<PreparedRead | PreparedAction, 'kind' | 'operation' | 'input'>, input: JsonObject): FilesOfTool {
+function filesOf(connector: ToolConnector, { kind, operation, input: schema }: Pick<PreparedRead | PreparedAction, 'kind' | 'operation' | 'input'>, areaId: string, input: JsonObject): FilesOfTool {
   const known = new Set(filePlaces(schema, input).map(({ id }) => id))
   if (known.size === 0) return { opened: [], named: [] }
   const way = kind === 'read' ? 'read' : 'write'
   const of = (ids: string[] = []) => [...new Set(ids)].filter((id) => known.has(id))
-  const opened = of(connector.opens?.({ operation, input }, way))
+  const opened = of(connector.opens?.({ areaId, operation, input }, way))
   return { opened, named: of(connector.tellsOf?.({ operation, input }, way)).filter((id) => !opened.includes(id)) }
 }
 const neverRead = (): never => {

@@ -41,7 +41,7 @@ import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@n
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
-import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
+import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
@@ -176,6 +176,8 @@ export interface Runtime {
   readonly workflows: Workflows
   /** Where runs and action workers meet: the programs of the customer that run own functions. */
   readonly workers: WorkerExchange
+  /** The files of the calls that workers have. */
+  readonly workerFiles: Pick<WorkerFiles, 'give' | 'take'>
   /** Follows the tasks that agents of other platforms have taken. */
   readonly tasks: TaskFollower
   /** Where agents of other kits come in: each of their calls goes through the gateway. */

@@ -919,6 +919,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // a worker whose ticket nobody knows hears so in the answer: it goes on with its work
   'worker.alive': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/alive', body: {} }) },
   'worker.result': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/result', body: { output: { tax: '1.00' } } }) },
+  // the call is not there, so nobody gets a file of it, and nobody keeps one for it
+  'worker.file': { who: 'worker', status: 409, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/files/file-1' }) },
+  'worker.hand_over': { who: 'worker', status: 409, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/files?name=letter.txt', body: new Uint8Array([1]) }) },
   // the list of its tools; an agent whose package the area does not have gets the tools of the door alone
   'door.mcp': { who: 'outside_agent', status: 200, request: async () => ({ path: '/api/v1/door/mcp', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { accept: 'application/json, text/event-stream' } }) },
   'workers.list': { who: ['operator', 'administrator', 'auditor', 'builder'], status: 200, request: at('/api/v1/areas/finance/workers') },

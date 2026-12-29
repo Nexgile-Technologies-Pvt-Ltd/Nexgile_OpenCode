@@ -51,8 +51,38 @@ It runs in Node.js 22 and later and in Bun.
 | `log` | `log.info('Asked the tariff', { tariff: 7 })` writes one line of JSON with the run and the step in it. The secrets of the call are taken out. `console.log` does neither |
 | `secrets` | The secrets that the settings of the area give to this function, by name |
 | `key` | The key against repeats. It is the same when the same call comes a second time. An action hands it to the system that it changes, or looks first whether something with this key is there |
+| `files` | The files that stand in the input, and a place for those that the function makes: [Files](#files) |
 | `attempt`, `run`, `step` | Where the call comes from, and whether a worker before had it |
 | `system` | Null, but for a [test of a package](tests.md#your-own-functions): there it is the address of the business system that was made for this test. The function works in it and nowhere else: `const ledger = system ?? 'https://ledger.example.com'` |
+
+## Files
+
+When the area has [files](files.md), a function can get some and give some back: it stamps a letter, reads a drawing with your own library, makes a PDF. In the package and in the function, each is a field of the `format: file`, in the short form `'file'`:
+
+```ts
+const stamp = defineFunction({
+  name: 'stamp',
+  version: '1',
+  kind: 'read',
+  input: { letter: 'file' },
+  output: { stamped: 'file' },
+  run: async ({ letter }, { files }) => {
+    const { name, bytes } = await files.read(letter)
+    return { stamped: await files.give({ name, bytes: stampOn(bytes) }) }
+  },
+})
+```
+
+- **In the input and in the output stands a text** for each file, and never its bytes. `files.read(text)` brings `name`, `type`, `size`, `sha256` and `bytes`; the kit has compared the bytes with the SHA-256 before the function sees them. `files.give({ name, bytes, type? })` sends one to the Runtime and gives the text for the output. A file that was in the input can go into the output as it is.
+- **Only the files of this call.** For another number the function hears `file_not_there`, whatever the case has.
+- **The rules of the area hold as for every other system:** what a file says [leaves with it](files.md#files-that-go-to-a-system-and-that-come-from-one). For a read or an action of the business map they are asked before the function begins, and a person decides where they want one. In a step `code` they are asked when the function reads the file. Where they refuse something in it, or a person would have to decide, `read` fails with `file_held`: write an action with an approval for such a file.
+- **What the function gives is looked into** as every file that comes in: its kind by its content, viruses, `types` and `max_bytes` of the field in the package. One that cannot be taken ends the step with `file_not_kept`.
+- **A file has 50 MB at most,** and is in the memory of the worker as a whole. Give `atOnce` with that in mind.
+- **The record** has `file.sent` when the file leaves for the function, and `file.came` for each one that it gives.
+- **When it goes wrong,** the function gets a `FunctionFailure` with one of these codes, and need not catch it: `file_not_there`, `file_lost`, `file_held`, `file_not_taken`, `too_large`, and `no_files` when the Runtime is older than files for workers.
+- **A file that is in no output** is deleted after a day, or after the [`keepUnusedHours`](files.md#look-for-viruses) of the area. So nothing is left when a function fails halfway.
+
+The worker needs no other key and no other address for it. A Runtime from before does not know the two requests, so update it before the worker uses files. A worker from before goes on as it did.
 
 ## When it does not work
 
@@ -84,7 +114,7 @@ Two groups of functions that must not see each other's secrets belong into two w
    { "name": "prices", "role": "worker", "worker": { "connection": "prices", "functions": ["computeTax"] }, "endsAt": "2027-06-30T00:00:00Z" }
    ```
 
-3. The worker starts with this key. A key of the role `worker` can ask for work and give results, and nothing else: it reads no run and starts none. It ends after a year at the latest.
+3. The worker starts with this key. A key of the role `worker` can ask for work, get and give the [files](#files) of a call that its worker has begun, and give results, and nothing else: it reads no run and starts none. It ends after a year at the latest.
 
 Several workers can have the same key. When you take it back, all of them end, and what they had begun counts as lost: a read goes to another worker, and an action is looked at by its check or by a person.
 
@@ -229,6 +259,19 @@ Everything above holds for it too. This is different:
 - **An amount is a `Decimal`** in the input, so `input["amount"] * rate` is a sum and not a longer text. In the output, a `Decimal`, a whole number and a text are amounts, and a `float` is refused. A `Decimal` with more than 6 digits after the point has to be rounded first: `.quantize(Decimal("0.01"))`. Days and moments are texts in the input; in the output, `date` and `datetime` are taken too, and a moment needs its time zone.
 - **`None` for a field that may be missing** is the same as leaving it out, and a function without a `return` gives an empty output.
 - **The names are those of Python**: `at_once`, `blocked_seconds`, and `FunctionFailure("…", code="no_such_country", again=False, nothing_happened=True)`.
+
+### Files in Python
+
+`call.files` has the [files](#files) of a call. `data.file()` is the field for one:
+
+```python
+@function("stamp", "1", kind="read", input={"letter": data.file()}, output={"stamped": data.file()})
+def stamp(input: dict[str, Any], call: Call) -> dict[str, Any]:
+    letter = call.files.read(input["letter"])
+    return {"stamped": call.files.give(letter.name, stamp_on(letter.data))}
+```
+
+`read` gives `name`, `type`, `size`, `sha256` and `data`. In an `async` function take `await call.files.read_async(…)` and `await call.files.give_async(…)`. In a test of your own, `Call(key="test").files` keeps them in memory: give one, call the function, and read what it gave.
 
 ### Normal and `async` functions
 

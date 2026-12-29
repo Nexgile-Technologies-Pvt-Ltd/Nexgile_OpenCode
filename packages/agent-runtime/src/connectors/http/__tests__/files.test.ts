@@ -121,7 +121,7 @@ describe('a file that goes out', () => {
 })
 
 describe('which files a call has', () => {
-  const files = (operation: JsonObject, input: JsonObject, way: 'read' | 'write' = 'write') => [connector.opens!({ operation, input }, way), connector.tellsOf!({ operation, input }, way)]
+  const files = (operation: JsonObject, input: JsonObject, way: 'read' | 'write' = 'write') => [connector.opens!({ areaId: 'finance', operation, input }, way), connector.tellsOf!({ operation, input }, way)]
   test('those whose bytes leave, and those of which only a name or a number does', () => {
     expect(files(FORM, { letter: ID, folder: 'a' })).toEqual([[ID], []])
     expect(files(RAW, { letter: ID, folder: 'a' })).toEqual([[ID], []])

@@ -391,7 +391,7 @@ export interface ToolConnector {
    * - Restart: call again.
    * - Cancel: does not concern it.
    */
-  opens?(call: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[]
+  opens?(call: Pick<ToolCall, 'areaId' | 'operation' | 'input'>, way: 'read' | 'write'): string[]
 
   /**
    * The files of which a call says only what they are called, of which kind and how large they are, and what their digest is. They are handed over in

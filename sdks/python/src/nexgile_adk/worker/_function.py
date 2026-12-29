@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import re
 import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -13,36 +12,11 @@ from typing import Any, Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, shape_of
+from nexgile_adk.worker._failure import CallOver, FunctionFailure
+from nexgile_adk.worker._files import Files
 from nexgile_adk.worker._log import Logger
 
 __all__ = ["Call", "CallOver", "FunctionFailure", "Run", "WorkerFunction", "function"]
-
-
-class CallOver(BaseException):
-    """The time of a call is over, its run was ended, or the worker stops: nobody waits for the result any longer.
-
-    Like ``asyncio.CancelledError`` it is no ``Exception``, so that ``except Exception`` in a loop does not swallow it.
-    """
-
-
-class FunctionFailure(Exception):
-    """A failure with more to say than a plain exception.
-
-    ::
-
-        raise FunctionFailure("There is no such account.", code="no_such_account", again=False, nothing_happened=True)
-
-    ``code``: a short word for programs. ``again=False``: the same call will never go well, so nobody has to try again.
-    ``nothing_happened=True``: only for an action, when it is certain that nothing was changed. Without it, the Runtime has to find out.
-    """
-
-    def __init__(self, message: str, *, code: str = "failed", again: bool = True, nothing_happened: bool = False) -> None:
-        super().__init__(message)
-        if not isinstance(code, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,59}", code):
-            raise ValueError(f'The code of a failure is a short word of small letters, digits and "_", not {str(code)[:80]!r}.')
-        self.code = code
-        self.again = again
-        self.nothing_happened = nothing_happened
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +41,8 @@ class Call:
     """Is set when the time is over, the run was ended, or the worker stops. An ``async`` function is cancelled as well."""
     ends_at: float = field(default=float("inf"), repr=False)
     """When the time of the call is over, on the clock of ``time.monotonic()``."""
+    files: Files = field(default_factory=Files, repr=False)
+    """The files whose numbers stand in the input, and those that the function makes: ``call.files.read(input["contract"]).data``."""
 
     @property
     def seconds_left(self) -> float:

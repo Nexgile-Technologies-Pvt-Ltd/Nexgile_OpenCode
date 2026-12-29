@@ -168,7 +168,12 @@ export async function fileAnswer(runtime: Runtime, area: string, { kind, file }:
 export async function contentOf(runtime: Runtime, area: string, file: FileRow): Promise<ReadableStream<Uint8Array> | null> {
   // before somebody has looked into it, it goes to nobody, also not back
   if (file.state !== 'ready') throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
-  const parts = runtime.files.read(area, file)
+  return streamOf(runtime.files.read(area, file))
+}
+
+/** As `contentOf`, of one that is read already in this way. */
+export async function streamOf(bytes: AsyncIterable<Uint8Array>): Promise<ReadableStream<Uint8Array> | null> {
+  const parts = bytes[Symbol.asyncIterator]()
   let next: IteratorResult<Uint8Array>
   try {
     next = await parts.next()
@@ -182,6 +187,6 @@ export async function contentOf(runtime: Runtime, area: string, file: FileRow): 
       controller.enqueue(next.value)
       next = await parts.next()
     },
-    cancel: async () => void (await parts.return(undefined)),
+    cancel: async () => void (await parts.return?.(undefined)),
   }, { highWaterMark: 0 })
 }
