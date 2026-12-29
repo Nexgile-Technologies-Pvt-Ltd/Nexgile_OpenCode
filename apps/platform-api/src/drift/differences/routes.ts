@@ -106,7 +106,10 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
 
     'specs.differences.counts': {
       ...read,
-      handle: (ctx, { params }) => asCaller(ctx, params, 'specs.differences.counts', (tx, reader) => countDifferences(tx, params.projectId, reader.me)),
+      handle: (ctx, { params }) => asCaller(ctx, params, 'specs.differences.counts', async (tx, reader) => {
+        const { codeWrong: _, textWrong: __, ...counts } = await countDifferences(tx, params.projectId, reader.me)
+        return counts
+      }),
     },
 
     'specs.differences.overview': {

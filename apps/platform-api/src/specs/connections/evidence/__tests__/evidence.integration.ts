@@ -11,9 +11,11 @@ import { testFixtures } from '../../../../../test/helpers/github-world.ts'
 import { authHeaders } from '../../../../../test/helpers/sign-in.ts'
 import { BASE } from '../../../../../test/helpers/two-orgs.ts'
 import { pdfFile, plainText, type PdfFile } from '../../../../doc-files/__tests__/pdf-files.ts'
+import { writeDecided } from '../../../../drift/__tests__/decided.ts'
 import { connectRepository, DEFAULT_SPECS_LIMITS } from '../../../store.ts'
 import { ApiError } from '../../../../http/errors.ts'
 import { translator } from '../../../doc-files/words.ts'
+import { syncFeatureRules } from '../../../feature-rules.ts'
 import { readEvidence } from '../facts.ts'
 import { connectionsWorld, requirements, type ConnectionsWorld, type Project, type Spec } from '../../__tests__/world.ts'
 
@@ -427,10 +429,13 @@ describe('odd cases', () => {
     const rule = await x.rule(p, feature.id, 'REQ-CHK-001', 'The system shall take returns for 14 days.')
     await x.rule(p, feature.id, 'REQ-CHK-002', 'The system shall ask why.', 1)
     await x.evidence(p, feature.id, 'REQ-CHK-001', { path: 'src/cart.ts', from: 10, to: 20, state: 'checked' })
-    await x.w.t.admin`update feature_rules set text_key = ${'c'.repeat(64)}, confirmed_key = ${'c'.repeat(64)}, confirmed_text = text, confirmed_at = ${new Date(x.w.clock.now)}, confirmed_by = ${P.owner.userId} where id = ${rule}`
+    // the rules are read up to the text in the background, which gives them the keys of their words
+    await x.w.t.db.withOrg(x.A, (tx) => syncFeatureRules(tx, feature.id, new Date(x.w.clock.now)), { userId: P.owner.userId })
+    await x.w.t.admin`update feature_rules set confirmed_key = text_key, confirmed_text = text, confirmed_at = ${new Date(x.w.clock.now)}, confirmed_by = ${P.owner.userId} where id = ${rule}`
     const { file } = await made(P.viewer, p, { of: `feature:${feature.id}` })
     const [first, second] = [file.part('Requirement REQ-CHK-001: The system shall take returns for 14 days.'), file.part('Requirement REQ-CHK-002: The system shall ask why.')]
     expect(first).toContain(tight(`Who agreed ${await nameOf(P.owner)}, on ${dayOf(x.w.clock.now)}`))
+    expect(first).not.toContain(tight('The text was changed after'))
     expect(first).toContain(tight(`src/cart.ts: lines 10 to 20, commit ${'a'.repeat(12)}`))
     expect(second).toContain(tight('Who agreed Nobody yet'))
     // a rule is what is there already: that no work is planned for it is no gap
@@ -497,6 +502,75 @@ describe('odd cases', () => {
     expect(other).toContain(tight('Who agreed Nobody yet'))
     expect(other).not.toContain(tight('When the code was read'))
     expect((await get(P.viewer, p, { of, code: 'everything' })).status).toBe(400)
+  })
+  test('a design that names the rule by its number, alone or in a range, is its design (QAL-2); one that names another rule is not', async () => {
+    const p = await x.project()
+    const feature = await x.document(p, { kind: 'feature', name: 'reminders', title: 'Reminders' })
+    const rules = ['REQ-DUE-002', 'REQ-DUE-0021', 'REQ-DUE-007', 'REQ-DUE-012', 'REQ-FEE-003']
+    const saysOf = (id: string) => `The system shall do thing ${rules.indexOf(id) + 1}.`
+    await x.write(feature.id, `# Reminders\n\n## Requirements\n\n${rules.map((id) => `- ${id}: ${saysOf(id)}\n`).join('')}`)
+    for (const [n, id] of rules.entries()) await x.rule(p, feature.id, id, saysOf(id), n)
+    const design = await x.document(p, { kind: 'system_design', name: 'reminders-inside', title: 'Reminders inside', scope: 'feature', featureId: feature.id })
+    await x.write(design.id, '# Reminders inside\n\n## Overview\n\nThe letters (REQ-DUE-002) are written at night. The fees are REQ-DUE-005 to REQ-DUE-009.\n')
+    const designRow = async (id: string) => (await made(P.viewer, p, { of: `requirement:${feature.id}/${id}` })).file.part(`Requirement ${id}: ${saysOf(id)}`)
+    for (const id of ['REQ-DUE-002', 'REQ-DUE-007']) {
+      const part = await designRow(id)
+      expect([id, part.includes(tight('Design Reminders inside, revision')), part.includes(tight('No design names it'))]).toEqual([id, true, false])
+    }
+    for (const id of ['REQ-DUE-0021', 'REQ-DUE-012', 'REQ-FEE-003']) expect([id, (await designRow(id)).includes(tight('No design names it by its number. The design of the feature is Reminders inside, revision'))]).toEqual([id, true])
+  })
+  test('what people decided where the code says something else (QAL-2): who, when, why and the bug; who agreed in the meeting; lines that a push changed; tests that are drafts', async () => {
+    const SAYS = 'A contract is lapsed when it is more than 60 days late.'
+    const p = await x.project()
+    await connected(p)
+    const feature = await x.document(p, { kind: 'feature', name: 'lapse', title: 'Lapse' })
+    await x.write(feature.id, `# Lapse\n\n## Requirements\n\n- REQ-PRL-005: ${SAYS}\n- REQ-PRL-006: A letter is sent.\n`)
+    const rule = await x.rule(p, feature.id, 'REQ-PRL-005', SAYS)
+    await x.rule(p, feature.id, 'REQ-PRL-006', 'A letter is sent.', 1)
+    const now = x.w.clock.now
+    const [bug, point] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const { admin } = x.w.t
+    await admin`insert into test_bugs (id, org_id, project_id, number, title, description, status) values (${bug}, ${x.A}, ${p.id}, 7, 'It lapses too early', 'It should be 60.', 'unresolved')`
+    await admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source, verdict, rule_id, rule_ref, rule_text, rule_key, evidence_keys, decision, reason, bug_id, decided_by, decided_at)
+      values (${point}, ${x.A}, ${p.id}, 4, 'behaviour', 'decided', 'When does a contract lapse?', 'person', 'fix', ${rule}, 'REQ-PRL-005', 'It lapses after 45 days.', ${'d'.repeat(64)}, '{}', ${SAYS}, 'The law says so.', ${bug}, ${P.owner.userId}, ${new Date(now)})`
+    const difference = await writeDecided(admin, { orgId: x.A, projectId: p.id, userId: P.editor.userId, texts: [{ documentId: feature.id, anchor: 'REQ-PRL-005', says: SAYS, value: '60 days' }], code: { repositoryId: repository, path: 'src/lapse.cbl', line: 75, says: 'More than 45 days late', value: '45 days' } })
+    await x.evidence(p, feature.id, 'REQ-PRL-005', { path: 'src/lapse.cbl', from: 75, to: 75, state: 'changed' })
+    const meeting = await x.meeting(p.id, 'lapse.vtt', [
+      { start: 42, end: 50, speaker: 'Olivia', text: 'Sixty days it is, for every contract.' },
+      { start: 59, end: 62, speaker: 'Mia', text: 'Agreed. I will tell the call centre.' },
+      { start: 66, end: 70, speaker: 'Olivia', text: 'Thank you.' },
+    ])
+    await x.source(feature.id, 'REQ-PRL-005', { kind: 'knowledge', fileId: meeting, quote: 'Sixty days it is, for every contract.' })
+
+    const of = `requirement:${feature.id}/REQ-PRL-005`
+    const name = `Requirement REQ-PRL-005: ${SAYS}`
+    const [olivia, eddie] = [await nameOf(P.owner), await nameOf(P.editor)]
+    const { file } = await made(P.viewer, p, { of })
+    const part = file.part(name)
+    expect(part).toContain(tight(`What was decided OP-4 When does a contract lapse? Decided by ${olivia} on ${dayOf(now)}: the code is wrong, and is to be changed. Why: The law says so. BUG-7 It lapses too early: Unresolved`))
+    expect(part).toContain(tight(`Which value is right? Decided by ${eddie} on ${dayOf(Date.now())}: the code is wrong, and is to be changed. src/lapse.cbl:75, commit ${'a'.repeat(12)}: 45 days`))
+    expect(part).toContain(tight(`Who agreed ${olivia} decided on ${dayOf(now)} that this text is right ${eddie} decided on ${dayOf(Date.now())} that this text is right`))
+    expect(part).not.toContain(tight('Nobody agreed to it yet.'))
+    expect(part).toContain(tight('The code still does something else than this text says, until BUG-7 is done.'))
+    expect(part).toContain(tight('Olivia, 0:42 into the recording: “Sixty days it is, for every contract.” Right after it Mia, 0:59 into the recording: “Agreed. I will tell the call centre.”'))
+    expect(part).toContain(tight(`The lines were changed since. Now: src/lapse.cbl:75: the code as it was at commit ${'b'.repeat(12)}`))
+    expect(file.says('It was decided that this text is right and the code is wrong. The code was not changed yet.')).toBe(true)
+    // the other rule of the page has nothing of it
+    const other = (await made(P.viewer, p, { of: `requirement:${feature.id}/REQ-PRL-006` })).file.part('Requirement REQ-PRL-006: A letter is sent.')
+    expect(other).not.toContain(tight('What was decided'))
+    // a project that keeps no names: nobody is said to have answered
+    await admin`update spec_projects set speaker_names = false where id = ${p.id}`
+    expect((await made(P.viewer, p, { of })).file.part(name)).not.toContain(tight('Right after it'))
+    // put right since: what was decided stays, and that they say the same
+    await admin`update drift_differences set state = 'gone', ended_why = 'agree', ended_at = now(), told_at = now() where id = ${difference}`
+    await admin`update test_bugs set status = 'resolved', resolved_at = now() where id = ${bug}`
+    const after = (await made(P.viewer, p, { of })).file
+    expect(after.part(name)).toContain(tight(`They say the same since ${dayOf(Date.now())}.`))
+    expect(after.part(name)).not.toContain(tight('The code still does something else'))
+    expect(after.says('The code was not changed yet.')).toBe(false)
+    // while it waits, that is what is missing
+    await admin`update drift_differences set state = 'open', ended_why = null, ended_at = null, decided_by = null, decided_at = null, right_position = null where id = ${difference}`
+    expect((await made(P.viewer, p, { of })).file.part(name)).toContain(tight('“src/lapse.cbl:75” says something else, and nobody has decided yet which of the two is right.'))
   })
   test('a page without a requirement is one part of its own', async () => {
     const p = await x.project()

@@ -315,6 +315,7 @@ async function suggestRules(env: SecondLookEnv, asked: LookAsked, places: readon
         rules: new Map([...known].map(([line, rule]) => [line, { ...rule, pieces: [] }])),
         findings: findings.map((f) => f.finding),
         commits: new Map([[repository.fullName, found.report.commit ?? '']]),
+        isChosen: true,
       })
       error = written.error
       written.findings.forEach((f, i) => f.suggestionId !== null && made.set(findings[i]!.n, f.suggestionId))

@@ -286,6 +286,8 @@ describe('one answer for several designs', () => {
     const out = await together(s, 'text_wrong', all.items.map(({ number, version }) => ({ number, version })))
     expect([out.done.sort((a, b) => a - b), out.left, (await jobs(s)).map((j) => [j.id, j.status])]).toEqual([range(1, 13), [], [[out.jobId!, 'queued']]])
     const writing = await overview(s)
+    // nothing waits for a decision, and still the sides say different things
+    expect(writing.toPutRight).toEqual({ code: 0, documents: 13 })
     expect([writing.items, writing.counts, writing.atWork]).toEqual([[], { mine: 0, waiting: 0, decided: 13, gone: 0 }, [{ jobId: out.jobId!, by: { userId: P.owner.userId, name: expect.any(String) }, at: expect.any(String), status: 'writing', differences: 13, suggestions: 0, documents: 0, first: null, others: [], moreOthers: 0 }]])
     expect((await audited(s)).filter((x) => x.action === 'decided').map((x) => [x.actor, x.details.answer])).toEqual(range(1, 13).map(() => [P.owner.userId, 'text_wrong']))
 
@@ -320,7 +322,7 @@ describe('one answer for several designs', () => {
     await stored()
     await follows()
     const end = await overview(s)
-    expect([end.items, end.atWork, end.counts]).toEqual([[], [], { mine: 0, waiting: 0, decided: 0, gone: 13 }])
+    expect([end.items, end.atWork, end.counts, end.toPutRight]).toEqual([[], [], { mine: 0, waiting: 0, decided: 0, gone: 13 }, { code: 0, documents: 0 }])
     expect((await Promise.all(s.designs.map(textOf))).every((text, i) => text.includes(`for ${29 + i} days`))).toBe(true)
   })
 

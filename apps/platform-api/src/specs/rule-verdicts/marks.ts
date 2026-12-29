@@ -107,7 +107,8 @@ function standOf({ rule, hasCode, last }: Marked): CodeCheckStand | null {
   const row = last?.isSame ? last.row : null
   // somebody turned the new words down: that was a decision
   if (row?.state === 'agrees') return row.wordingKey === rule.textKey || row.suggested ? 'agrees' : 'decided'
-  if (row?.state === 'decided') return 'decided'
+  // a person decided that the code is wrong about it
+  if (row?.state === 'decided' || (row?.state === 'skipped' && row.reason === 'code_is_wrong')) return 'decided'
   if (row?.state === 'person') return row.hasPoint && row.point === null ? 'decided' : 'waits'
   return row?.state === 'skipped' && (row.reason === 'hidden' || row.reason === 'no_access') ? 'hidden' : 'not_checked'
 }

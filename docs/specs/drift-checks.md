@@ -13,7 +13,9 @@ number is the same in all of these places.
 
 - **On top** stands how many places say different things, when a check looked last, and at which commit: "15 places say different
   things. Last checked today at 14:20 on a1b2c3d." The commit is a link to the Git host for who may see the code. With nothing in the
-  list it says "Code and documents say the same", and when nobody compared them yet, that no check has looked.
+  list it says "Code and documents say the same", and when nobody compared them yet, that no check has looked. As long as answers wait for
+  their change it says that instead: "Nothing waits for a decision. 3 are decided, and the changes are still to come.", with how many of them the
+  code and how many the documents still have to follow, and the way to them.
 - **While a repository cannot be read** the list names it above everything else, with the reason and since when: the GitHub App was taken away from it or
   uninstalled, its connection was removed, the App is suspended on GitHub, or the Git host refuses the access token. Owners and Admins of the organisation
   have the link to the Git settings, everybody else reads who can repair it. The differences stay in the list, can be answered, and go on with the next
@@ -483,6 +485,10 @@ heading, and code by its repository, commit, file and lines, each with what it s
 when it says so and who wrote it. Passwords and keys in an extract are hidden before it is stored. Without a design, or with
 several criteria for one constant, the places are simply fewer or more.
 
+**When two sides say the same** is told by what their values mean, not by their letters: "more than 60 days late", "after 60 days" and "from the
+61st day" are one value, "at least 60 days" and "more than 60 days" are two, and `90 days`, `ninety days` and `2160 hours` are one. What stands in
+brackets behind a value explains it and does not count. When a text gets other words, its value follows them.
+
 **One, however often it is found.** When the check of a pull request, an automation and a person find the same difference, there is
 one record with three findings. It is recognised by its sides, not by its wording or its line numbers: code that moved to other lines or
 into a renamed file is the same place.
@@ -576,6 +582,11 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   left as they are. A passage of the difference that it leaves alone is listed with its reason.
 - **Tests** get no suggestions, because a test is not a document. The page shows the old and the new words of each, and **Change this test**
   takes them over. A test that somebody changed meanwhile is left alone.
+- **The code is wrong, so what it says goes into no document.** Until the code is changed, an agent that reads it beside a rule finds the
+  wrong value again. What agents had suggested before the answer and what would write that value into the words that are right is
+  withdrawn, so that nobody accepts it together with the others. Afterwards neither
+  [a look at changed code](feature-rechecks.md) nor [the second look at the rules](rule-verdicts.md) suggests it: both list what
+  they read, and name the decision. What people suggested stays, and so does every suggestion that leaves the value alone.
 - **Who agreed is asked again.** When a suggestion is accepted in a document that was approved, the people who approved it are asked to
   look at it again, once nothing of this answer waits there any more.
 - **A guest, or somebody with a role on a part of the project**, may give this answer too. The agent does not start for them: the answer

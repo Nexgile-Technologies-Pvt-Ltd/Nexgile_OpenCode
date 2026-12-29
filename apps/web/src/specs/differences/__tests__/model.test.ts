@@ -55,6 +55,18 @@ describe('three sides', () => {
     expect(answersOf({ places, may: ALL }).map((a) => [a.right, a.wrong.map((p) => p.kind)])).toEqual([[1, ['code']], [3, ['requirement']]])
   })
 
+  test('two ways to say one limit are one side: more than 60 days late, and from the 61st day; the code alone differs', () => {
+    const places = [
+      requirement({ says: 'A contract is lapsed when it is more than 60 days late.', value: 'More than 60 days late' }),
+      requirement({ position: 2, says: 'A contract exactly 60 days late is not lapsed; lapse starts on the 61st day late.', value: 'Lapse starts on the 61st day late' }),
+      design({ position: 3, says: 'It lapses more than 60 days late.', value: 'More than 60 days late' }),
+      code({ position: 4, says: 'IF WS-DAYS-LATE > 45 AND POL-REMINDERS >= 2', value: 'More than 45 days late (lapse starts on the 46th day late)' }),
+    ]
+    expect(positions(groupsOf(places))).toEqual([[1, 2, 3], [4]])
+    expect([alone(places), chips(places)]).toEqual([[false, false, false, true], [[], ['follows'], ['follows'], ['fromAll']]])
+    expect(answersOf({ places, may: ALL }).map((a) => [a.answer, a.right, a.wrong.map((p) => p.position)])).toEqual([['code_wrong', 1, [4]], ['text_wrong', 4, [1, 2, 3]]])
+  })
+
   test('two documents whose values nobody can compare are one side against the code', () => {
     const places = [requirement({ value: null, says: 'Old baskets go.' }), design({ value: null, says: 'The job removes what is old.' }), code()]
     expect(positions(groupsOf(places))).toEqual([[1, 2], [3]])

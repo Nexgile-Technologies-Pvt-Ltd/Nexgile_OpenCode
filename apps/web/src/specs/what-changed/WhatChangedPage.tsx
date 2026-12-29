@@ -27,7 +27,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { differencesPath, featurePath, featuresPath } from '../paths'
+import { differencePath, differencesPath, featurePath, featuresPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { CLOSED, codeWords, GROUP_WORDS, groupsOf, isAtWork, isQuiet, recheckProblem, saidByPerson, type Words } from './model'
 import { RecheckRow, type RowActions } from './RecheckRow'
@@ -79,7 +79,7 @@ export function WhatChangedView({ projectId, data, place, busy, onLook, onStart,
       </section>
       {groupsOf(recheck.items).map(({ group, items }) => (
         <Features key={group} title={t(GROUP_WORDS[group].title)} count={formatNumber(items.length, { locale })} help={GROUP_WORDS[group].help && t(GROUP_WORDS[group].help)} closed={CLOSED.has(group)} name={group}>
-          {items.map((item) => <RecheckRow key={item.feature.id} item={item} href={featurePath(place.orgSlug, place.projectKey, item.feature.name)} busy={busy} {...row} />)}
+          {items.map((item) => <RecheckRow key={item.feature.id} item={item} href={featurePath(place.orgSlug, place.projectKey, item.feature.name)} differenceHref={(number) => differencePath(place.orgSlug, place.projectKey, number)} busy={busy} {...row} />)}
         </Features>
       ))}
     </div>

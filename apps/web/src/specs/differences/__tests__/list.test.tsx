@@ -4,10 +4,11 @@
  * strings. Pressing, the keys and the focus run in the browser (`e2e/specs/specs-differences-list.e2e.ts`).
  */
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
-import { DifferenceLine, DifferenceOverviewQuery, DifferencesAtWork, type DifferenceChecks, type DifferenceChecksCost } from '@nexgile/platform-client'
-import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
+import { DifferenceLine, DifferenceOverviewQuery, DifferencesAtWork, type DifferenceChecks, type DifferenceChecksCost, type DifferenceOverview } from '@nexgile/platform-client'
+import { en, ORG_ID, project, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { ChecksOffer, monthOf } from '../ChecksOffer'
+import { NothingWaits } from '../DifferencesPage'
 import { ChoiceBar, chosenWords, itemsWords, type ChoiceBarProps } from '../ChoiceBar'
 import { JobCards } from '../JobCards'
 import { LineCards, type LineCardsProps } from '../LineCards'
@@ -410,5 +411,31 @@ describe('the offer', () => {
     expect(monthOf(cost(null, 2.8), both)).toBeNull()
     expect(monthOf(cost(null, 2.8), { pullRequests: false, merges: true })).toBe(2.8)
     expect(monthOf(cost(0, 0), both)).toBe(0)
+  })
+})
+
+describe('nothing waits for a decision', () => {
+  const overview = (o: Partial<DifferenceOverview>): DifferenceOverview => ({
+    items: [], nextCursor: null, counts: { mine: 0, waiting: 0, decided: 0, gone: 0 }, toPutRight: { code: 0, documents: 0 }, atWork: [], may: MAY, costPerDesignUsd: 0.02,
+    checked: { at: '2026-12-21T08:46:00.000Z', commit: null, commitUrl: null, repository: null, pullRequest: null }, unread: [], ...o,
+  })
+  const org = { orgId: ORG_ID, slug: 'acme' } as never
+  const checks = { state: 'ready', checks: null, problem: null, reload: () => {}, put: () => {} } as const
+  const draw = (o: Partial<DifferenceOverview>) => render(<NothingWaits overview={overview(o)} checks={checks} org={org} project={project()} client={{} as SpecsClient} isPart={false} />)
+
+  test('both say the same only when nothing that was decided is still to come', () => {
+    expect(textOf(draw({}))).toStartWith('Code and documents say the same. Checked today')
+    expect(textOf(draw({ toPutRight: undefined }))).toStartWith('Code and documents say the same.')
+    const html = draw({ toPutRight: { code: 2, documents: 1 } })
+    expect(textOf(html)).toStartWith('Nothing waits for a decision. 3 are decided, and the changes are still to come. In 2 the code has to change. In 1 the documents have to change. Last checked today')
+    expect(textOf(html)).not.toContain('say the same')
+    expect(html).toContain('?show=decided"')
+    expect(textOf(draw({ toPutRight: { code: 1, documents: 0 } }))).toStartWith('Nothing waits for a decision. 1 is decided, and the change is still to come. In 1 the code has to change. Last checked')
+  })
+
+  test('decided before any check looked: nothing says that no check did, and with a repository that cannot be read nobody can say', () => {
+    expect(textOf(draw({ checked: null, toPutRight: { code: 1, documents: 0 } }))).toBe('Nothing waits for a decision. 1 is decided, and the change is still to come. In 1 the code has to change. Show it')
+    const unread = [{ repository: 'octo-org/shop', provider: 'github', why: 'no_access', since: NOW }] as unknown as DifferenceOverview['unread']
+    expect(textOf(draw({ unread, toPutRight: { code: 1, documents: 0 } }))).toStartWith('Nobody can say now whether code and documents say the same.')
   })
 })

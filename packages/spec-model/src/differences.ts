@@ -79,26 +79,81 @@ const DURATIONS = new Map<string, number>(
   ),
 );
 export const isTimeUnit = (word: string): boolean => DURATIONS.has(word.toLowerCase());
-/** The one number of a value with its unit; null for a value of words, or of several numbers. */
-function numberOfValue(value: string): (NumberAt & { text: string; unit: string }) | null {
-  const text = inDigits(value);
+/** Which numbers a value means: `>` more than 60 days, `>=` at least 60 days, `after` 60 days (nobody can tell whether the 60th day counts); null: the number alone. */
+type Bound = '>' | '>=' | '<' | '<=' | 'after' | null;
+
+const NTH = /^(?:st|nd|rd|th)(?![\p{L}\p{N}])/iu;
+/** Words before a number, the longer ones first: "not more than" is no "more than". */
+const BEFORE: ReadonlyArray<readonly [RegExp, Bound]> = [
+  [/(?:\b(?:no|not) (?:less|fewer|earlier|sooner) than|\bat least|\bnot before|\bminimum(?: of)?|>=|\u2265)\s*$/i, '>='],
+  [/(?:\b(?:no|not) (?:more|longer|later|older|greater) than|\bat most|\bup to|\bwithin|\buntil|\bby(?: the)?|\bmaximum(?: of)?|<=|\u2264)\s*$/i, '<='],
+  [/(?:\b(?:more|longer|later|older|greater|higher) than|\bover|\babove|\bbeyond|\bexceed(?:s|ed|ing)?|(?<![-=])>)\s*$/i, '>'],
+  [/(?:\b(?:less|fewer|earlier|shorter|younger|lower) than|\bunder|\bbelow|\bbefore(?: the)?|<)\s*$/i, '<'],
+  [/\bafter\s*$/i, 'after'],
+];
+const BEHIND: ReadonlyArray<readonly [RegExp, Bound]> = [
+  [/^[\s-]*(?:\p{L}+\s+)?(?:or|and) (?:more|longer|later|older|above|over)\b/iu, '>='],
+  [/^[\s-]*(?:\p{L}+\s+)?(?:or|and) (?:less|fewer|earlier|younger|below|under)\b/iu, '<='],
+];
+
+interface Amount extends NumberAt {
+  /** In small letters; "" when it has none. */
+  unit: string;
+  bound: Bound;
+  /** `61st day`: the day itself, and those after it. */
+  isNth: boolean;
+}
+
+/** What a number means where it stands. `text`: in digits. */
+function amountAt(text: string, n: NumberAt): Amount {
+  const [before, behind] = [text.slice(0, n.at), text.slice(n.at + n.length)];
+  const nth = NTH.exec(behind)?.[0] ?? '';
+  const unit = /^[\s-]*(%|[\p{L}]+)/u.exec(behind.slice(nth.length))?.[1] ?? /([€$£¥])\s*$/u.exec(before)?.[1] ?? '';
+  return { ...n, unit: unit.toLowerCase(), isNth: nth !== '', bound: BEFORE.find(([words]) => words.test(before))?.[1] ?? BEHIND.find(([words]) => words.test(behind.slice(nth.length)))?.[1] ?? null };
+}
+
+/** The one number of a value with its unit; null for a value of words, or of several numbers. What stands in brackets explains it: "more than 45 days (from the 46th day)". */
+function numberOfValue(value: string): (Amount & { text: string }) | null {
+  const whole = inDigits(value);
+  const short = whole.replace(/\([^()]*\)/g, (remark) => ' '.repeat(remark.length));
+  const text = numbersAt(short).length > 0 ? short : whole;
   const all = numbersAt(text);
-  if (all.length !== 1) return null;
-  const n = all[0]!;
-  const unit = /^[\s-]*(%|[\p{L}]+)/u.exec(text.slice(n.at + n.length))?.[1] ?? /([€$£¥])\s*$/u.exec(text.slice(0, n.at))?.[1] ?? '';
-  return { ...n, text, unit: unit.toLowerCase() };
+  return all.length === 1 ? { ...amountAt(text, all[0]!), text } : null;
 }
 
 const plainWords = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/["'`“”‘’]/g, '').replace(/\s+/g, ' ').trim();
+const singular = (unit: string): string => unit.toLowerCase().replace(/(?<=.{2})s$/, '');
 
-/** Whether two sides come to the same: `90 days`, `90` and `2160 hours` do; `90 days` and `90 hours` do not. */
+/** What is counted one by one: the 61st day comes after 60 days. */
+const COUNTED = new Set(['day', 'week', 'month', 'year']);
+/** The last number that a value does not mean yet, for one that begins somewhere: 60 for "more than 60 days", "the 61st day" and "at least 61 days". */
+function beginsAfter({ is, unit, bound, isNth }: Amount): number | null {
+  const n = Number(is);
+  if (isNth) return COUNTED.has(singular(unit)) && bound !== '<' && bound !== '<=' ? n - 1 : null;
+  if (bound === '>' || bound === 'after') return n;
+  // parts of a day count as well when the unit is a smaller one, or nobody can tell
+  return bound === '>=' && Number.isInteger(n) && singular(unit) === 'day' ? n - 1 : null;
+}
+
+const isOneUnit = (a: string, b: string): boolean => singular(a) === singular(b);
+/** The same end with and without its last number: "more than 60" and "at least 60", "less than 60" and "at most 60". */
+const isOneApart = (a: Bound, b: Bound): boolean => a !== null && b !== null && a !== b && a !== 'after' && b !== 'after' && a[0] === b[0];
+
+/**
+ * Whether two sides come to the same: `90 days`, `90` and `2160 hours` do; `90 days` and `90 hours` do not. Where both say which
+ * numbers they mean, that counts: "more than 60 days" is "from the 61st day", and neither "at least 60 days" nor "the 60th day".
+ */
 export function sameValue(a: string, b: string): boolean {
   const [x, y] = [numberOfValue(a), numberOfValue(b)];
   if (!x || !y) return !x && !y && plainWords(a) !== '' && plainWords(a) === plainWords(b);
   const [dx, dy] = [DURATIONS.get(x.unit), DURATIONS.get(y.unit)];
-  if (dx !== undefined && dy !== undefined) return Math.abs(Number(x.is) * dx - Number(y.is) * dy) < 1e-6;
-  const singular = (unit: string) => unit.replace(/(?<=.{2})s$/, '');
-  return x.is === y.is && (x.unit === '' || y.unit === '' || singular(x.unit) === singular(y.unit));
+  const isOne = (p: number | string, q: number | string): boolean =>
+    dx !== undefined && dy !== undefined ? Math.abs(Number(p) * dx - Number(q) * dy) < 1e-6 : p === q && (x.unit === '' || y.unit === '' || isOneUnit(x.unit, y.unit));
+  const [from, to] = [beginsAfter(x), beginsAfter(y)];
+  if (from !== null && to !== null && isOne(from, to)) return true;
+  // the 61st day comes one day before "more than 61 days"
+  const isBeside = from !== null && to !== null && x.isNth !== y.isNth;
+  return isOne(x.is, y.is) && !isBeside && !isOneApart(x.bound, y.bound);
 }
 
 /** The numbers up to 99 as English says them: `ninety`, `forty-five`. */
@@ -130,7 +185,6 @@ export function holdsValue(text: string, value: string): boolean {
   const n = numberOfValue(value);
   if (!n) return wordsOf(value).length > 0 && ` ${wordsOf(text).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `);
   const digits = inDigits(text);
-  const singular = (unit: string) => unit.toLowerCase().replace(/(?<=.{2})s$/, '');
   return numbersAt(digits).some((at) => {
     if (at.is !== n.is) return false;
     const after = digits.slice(at.at + at.length, at.at + at.length + 60).match(/^[\s-]*%|^[^\n.;:|]*/)?.[0] ?? '';
@@ -154,6 +208,36 @@ function less(all: readonly string[], without: readonly string[]): string[] {
   });
 }
 
+const textOf = (text: string, side: DifferenceSide): string => (side === 'code' ? withoutComments(text) : inDigits(text));
+const numbersIn = (text: string, side: DifferenceSide): Amount[] => {
+  const digits = textOf(text, side);
+  return numbersAt(digits).map((n) => amountAt(digits, n));
+};
+/** A sentence without its numbers: "exactly 60 days late" and "exactly 45 days late" are one. */
+function betweenNumbers(text: string, side: DifferenceSide): string {
+  const digits = textOf(text, side);
+  let out = '';
+  let from = 0;
+  for (const n of numbersAt(digits)) {
+    out += `${digits.slice(from, n.at)}#`;
+    from = n.at + n.length + (NTH.exec(digits.slice(n.at + n.length))?.[0].length ?? 0);
+  }
+  return (out + digits.slice(from)).replace(/\s+/g, ' ').trim();
+}
+
+const nthEnd = (n: number): string => (n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'));
+const BOUND_WORDS: Readonly<Record<NonNullable<Bound>, string>> = { '>': 'more than', '>=': 'at least', '<': 'less than', '<=': 'at most', after: 'after' };
+
+/** The value with the number that took the place of its own. Its words stay as long as they are true of the new one: "the 61st day" becomes "more than 45 days" when the text says that now. */
+function valueWith(value: Amount & { text: string }, now: Amount): string | null {
+  const [head, rest] = [value.text.slice(0, value.at), value.text.slice(value.at + value.length)];
+  const nth = NTH.exec(rest)?.[0].length ?? 0;
+  if (value.isNth === now.isNth) return `${head}${now.is}${value.isNth ? `${nthEnd(Number(now.is))}${rest.slice(nth)}` : rest}`.replace(/\s+/g, ' ').trim();
+  const unit = now.unit || value.unit;
+  if (now.isNth) return `${now.is}${nthEnd(Number(now.is))} ${singular(unit)}`.trim();
+  return now.bound === null ? null : `${BOUND_WORDS[now.bound]} ${now.is} ${unit}`.trim();
+}
+
 /**
  * What a side comes to after its text changed from `before` to `after`: the same value, the one that took its place, or
  * null when that cannot be told (it was taken out, several came, or the text never said it in these words).
@@ -162,11 +246,17 @@ export function followValue(before: string, after: string, value: string, side: 
   if (side === 'code' ? codeSigns(before) === codeSigns(after) : wordsOf(before).join(' ') === wordsOf(after).join(' ')) return value;
   const n = numberOfValue(value);
   if (n) {
-    const [was, is] = [numbersOf(before, side), numbersOf(after, side)];
-    if (!was.includes(n.is)) return null;
-    if (!less(was, is).includes(n.is)) return value;
-    const came = less(is, was);
-    return came.length === 1 ? `${n.text.slice(0, n.at)}${came[0]!}${n.text.slice(n.at + n.length)}` : null;
+    const [was, is] = [numbersIn(before, side), numbersIn(after, side)];
+    const numbers = (all: readonly Amount[]) => all.map((x) => x.is);
+    if (!numbers(was).includes(n.is)) return null;
+    if (!less(numbers(was), numbers(is)).includes(n.is)) return value;
+    const came = less(numbers(is), numbers(was));
+    // the same sentence with other numbers in it: each took the place of the one that stood there
+    const own = was.filter((x) => x.is === n.is);
+    if (own.length === 1 && was.length === is.length && betweenNumbers(before, side) === betweenNumbers(after, side)) return valueWith(n, is[was.indexOf(own[0]!)]!);
+    const there = is.filter((x) => x.is === came[0]);
+    const now = new Set(came).size === 1 ? (there.find((x) => x.isNth === n.isNth) ?? there.find((x) => x.isNth || x.bound !== null)) : undefined;
+    return now ? valueWith(n, now) : null;
   }
   const want = plainWords(value);
   if (side !== 'code') return ` ${wordsOf(after).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `) ? value : null;

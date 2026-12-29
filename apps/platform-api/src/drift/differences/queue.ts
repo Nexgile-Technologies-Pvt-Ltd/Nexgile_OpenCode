@@ -33,8 +33,11 @@ export async function askToTell(tx: OrgTx, projectId: string, of: string, now: n
   await IN_TX.enqueue({ kind: DIFFERENCES_TELL_JOB, payload: { projectId }, runAt: new Date(now + (isAtOnce ? 0 : TELL_AFTER_MS)), dedupeKey: `drift-differences-tell:${projectId}:${of}`.slice(0, 300) }, tx)
 }
 
-/** Queues the job that takes back what an agent job of a difference suggested and nobody decided, after the answer it followed from no longer counts. */
-export async function askToWithdraw(tx: OrgTx, payload: { differenceId: string; jobId: string }): Promise<void> {
+/**
+ * Queues the job that takes back what an agent job of a difference suggested and nobody decided, after the answer it followed from no longer counts.
+ * Without `jobId`: what any agent suggested that says the opposite of an answer which was given now (right-words.ts).
+ */
+export async function askToWithdraw(tx: OrgTx, payload: { differenceId: string; jobId?: string }): Promise<void> {
   await IN_TX.enqueue({ kind: DIFFERENCES_WITHDRAW_JOB, payload, maxAttempts: MARKS_ATTEMPTS }, tx)
 }
 

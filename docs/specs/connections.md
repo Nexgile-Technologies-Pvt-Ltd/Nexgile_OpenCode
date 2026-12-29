@@ -45,7 +45,8 @@ The criterion stays marked in the text while its map is open. The numbers are dr
 
 A wish of a customer for the whole page is not the source of one criterion, and work on its design counts as work on it. A work item that rests
 on a feature counts as work on the rules that its title, its purpose or its **Done when** names by their number (`REQ-DUE-002`), not on
-those under **Not part of this**. A part that could not be read, or
+those under **Not part of this**. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
+("REQ-DUE-005 to REQ-DUE-009"). A part that could not be read, or
 that you cannot see, is never called missing.
 
 A press on a box opens the thing in the sheet: what it is, its words, its steps, how it is connected and in which places. **Open its
@@ -72,6 +73,13 @@ connected to any of it; when some of its requirements have a test and others do 
 - **For a rule that an old handbook was compared with** ([old-specs.md](old-specs.md#where-code-and-handbook-differ)) it has the words of the handbook
   with their file and place, whether they say the same, and, where they do not, what a person decided: which of the two is right, who said so, when, and
   why. A difference that nobody decided yet stands among what is missing. A handbook that the person may not open is written without its name.
+- **For a rule where the code, or another page, says something else** ([drift-checks.md](drift-checks.md)) it has what was decided about it, there or
+  at an [open point](open-points.md): which side is right, who said so, when and why, what the other side says with its lines and commit, and the
+  bug with its state. Whoever decided that this text is right agreed to it. As long as the code was not changed, the first page
+  says so as well, and it stands among what is missing. Once the two say the same, the decision stays, with the day since when.
+- **Of a meeting** it has the quoted words, and what somebody else said right after them ("Agreed."), unless the project keeps no names.
+- **A test that nobody took over yet** is called a draft.
+- **When a push changed the lines of the code** it has both places: what was read, and what stands there now, each with its commit.
 - **When the text was changed since its code was read** it says both: what the text said then, with the place of those lines, and which rules
   and designs still say the old value. The questions about it that nobody decided yet are named too.
 - **At its end** stand who made it, when, and from which versions of which texts, and a **number** that is also in the head of each page.

@@ -370,11 +370,12 @@ export async function waitingOf(tx: OrgTx, projectId: string, ids: readonly stri
 }
 
 /** How many differences wait, were decided and are gone, and how many wait in each document. */
-export async function countDifferences(tx: OrgTx, projectId: string, me: readonly string[]): Promise<{ mine: number; waiting: number; decided: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }> {
-  const [row] = await tx.named('drift.differences.counts')<{ mine: number; waiting: number; decided: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }>`
+export async function countDifferences(tx: OrgTx, projectId: string, me: readonly string[]): Promise<{ mine: number; waiting: number; decided: number; codeWrong: number; textWrong: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }> {
+  const [row] = await tx.named('drift.differences.counts')<{ mine: number; waiting: number; decided: number; codeWrong: number; textWrong: number; gone: number; documents: Array<{ documentId: string; waiting: number }> }>`
     with n as materialized (
       select d.id, d.state, ${waitsForSql(tx, me)} as mine, ${waitsSql(tx, projectId)} as waits from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and not d.before_merge)
     select (count(*) filter (where n.waits and n.mine))::int as mine, (count(*) filter (where n.waits))::int as waiting, (count(*) filter (where n.state in ('code_wrong', 'text_wrong', 'not_a_difference')))::int as decided,
+      (count(*) filter (where n.state = 'code_wrong'))::int as "codeWrong", (count(*) filter (where n.state = 'text_wrong'))::int as "textWrong",
       (count(*) filter (where n.state = 'gone'))::int as gone,
       (select coalesce(jsonb_agg(jsonb_build_object('documentId', b.document_id, 'waiting', b.waiting) order by b.waiting desc, b.document_id), '[]')
        from (select x.document_id, count(distinct x.difference_id)::int as waiting from n w join drift_difference_places x on x.org_id = ${tx.orgId} and x.difference_id = w.id

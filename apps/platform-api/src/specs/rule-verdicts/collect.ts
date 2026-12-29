@@ -93,8 +93,8 @@ export async function rulesToCheck(tx: OrgTx, projectId: string, at: Date): Prom
     if (out.length >= RULES_PER_RUN) break
     const lines = decidingLines(r.evidence)
     const last = lines.length > 0 ? lastVerdict(byKey.get(r.textKey) ?? [], { textKey: r.textKey, key: codeKey(lines) }) : null
-    // of one whose words changed meanwhile nothing was said that counts
-    if (last?.isSame && !isUnfinished(last.row) && last.row.state !== 'skipped') continue
+    // of one whose words changed meanwhile nothing was said that counts; where the code was decided to be wrong, it was read
+    if (last?.isSame && !isUnfinished(last.row) && (last.row.state !== 'skipped' || last.row.reason === 'code_is_wrong')) continue
     const rule = newVerdict({ recoveryDocumentId: null, documentId: r.documentId, ruleId: r.id, position: r.position, anchor: r.anchor, under: underOf(r.title, r.heading), text: r.text }, r.evidence)
     out.push(rule)
     if (last?.isSame && isUnfinished(last.row)) goesOn.set(rule.id, last.row)

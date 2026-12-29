@@ -521,6 +521,11 @@ export const DifferenceOverview = z.strictObject({
   /** With words that are searched for (`q`): how many have them, on all pages. */
   matching: Count.optional(),
   counts: DifferenceCounts.pick({ mine: true, waiting: true, decided: true, gone: true }),
+  /**
+   * Of those that are decided: how many still say different things, because the code or a document has to change. While there are any, an empty
+   * list does not mean that code and documents say the same. Absent from an older server.
+   */
+  toPutRight: z.strictObject({ code: Count, documents: Count }).optional(),
   /** When a check looked at the code last, and at which commit; without the commit for a reader who may not see the code. Null: none did. */
   checked: z.strictObject({ at: Timestamp, commit: Commit.nullable(), commitUrl: Url, repository: z.string().max(512).nullable(), pullRequest: z.number().int().min(1).nullable() }).nullable(),
   /**

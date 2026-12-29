@@ -12,6 +12,7 @@
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import { writeDecided } from '../../../drift/__tests__/decided.ts'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -536,6 +537,33 @@ describe('the rules of a project', () => {
     expect(sources.filter((x) => x.anchor === f.ref(2)).map((x) => [x.code!.path, x.code!.lineFrom, x.code!.state])).toEqual([[PROGRAM, lineOf(PROGRAM, 'MOVE 5.00'), 'checked']])
     expect(requests).toHaveLength(3)
     expect(failed).toEqual([])
+  })
+
+  test('QAL-2: a rule that people decided to be right although the code says otherwise keeps its words, and says why', async () => {
+    const s = await scene()
+    const f = await feature(s, [AGE, [FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    await writeDecided(w.t.admin, { orgId: A, projectId: s.projectId, userId: P.owner.userId, texts: [{ documentId: f.id, anchor: f.ref(2), says: FEE_WRONG, value: '4.00 euros' }], code: { repositoryId: git[POLICY]!, path: PROGRAM, line: lineOf(PROGRAM, 'MOVE 5.00'), says: 'MOVE 5.00 TO FEE', value: '5.00 euros' } })
+    const run = await checked(s)
+    expect(run).toMatchObject({ state: 'done', rules: { all: 2, open: 0, agree: 1, person: 0, skipped: 1 } })
+    const fee = (await verdicts(s, run.id)).find((v) => v.ref === f.ref(2))!
+    // what was read stays to be seen; the rule has its own words
+    expect(fee).toMatchObject({ state: 'skipped', reason: 'code_is_wrong', text: FEE_WRONG, suggested: false })
+    expect(fee.versions.map((v) => v.text)).toEqual([FEE_WRONG, FEE_RIGHT])
+    expect([await suggestionsIn(f.id), (await markdownOf(f.id)).includes(FEE_WRONG)]).toEqual([[], true])
+    expect(await numbers(s, f.id)).toMatchObject({ withCode: 2, agree: 1, decided: 1, left: 0, toAccept: 0 })
+    // nobody reads it again for nothing, until its code is another
+    expect(answered(await createCheck(s))).toEqual([409, 'conflict', 'recovery_no_rules'])
+    expect(failed).toEqual([])
+    // a person who chooses the other words gets them: they decide, here as well
+    const run2 = await scene()
+    const g = await feature(run2, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    await writeDecided(w.t.admin, { orgId: A, projectId: run2.projectId, userId: P.owner.userId, texts: [{ documentId: g.id, anchor: g.ref(1), says: FEE_WRONG, value: '4.00 euros' }], code: { repositoryId: git[POLICY]!, path: PROGRAM, line: 1, says: 'MOVE 5.00 TO FEE', value: '5.00 euros' } })
+    const id = await started(run2)
+    await settleLater()
+    await w.t.admin`update rule_verdicts set state = 'person', reason = 'rounds' where run_id = ${id}`
+    const [mine] = await verdicts(run2, id)
+    expect(answered(await decide(run2, id, mine!.id, 1))).toEqual([200, null, null])
+    expect((await suggestionsIn(g.id)).map((x) => x.status)).toEqual(['pending'])
   })
 
   test('what an agent is shown: the code with its numbers and what its names mean, never who wrote the rule, how often it was read, or a credential', async () => {

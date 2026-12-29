@@ -120,6 +120,12 @@ describe('one feature', () => {
     // settled: nothing is left to say
     expect(html).not.toContain('data-recheck-settle="')
   })
+  test('a rule that people decided to be right has no suggestion, and leads to that decision', () => {
+    const html = view({ recheck: recheck({ state: 'done', endedAt: T0, items: [changed({ state: 'done', findings: [finding({ suggestion: null, decided: 3 })] })] }) })
+    expect(textOf(html)).toContain(`${en('specs.whatChanged.suggestion.decided')} Open difference 3`)
+    expect(textOf(html)).not.toContain(en('specs.whatChanged.suggestion.none'))
+    expect(html).toMatch(/data-recheck-suggestion="decided">[^<]*<a[^>]*href="[^"]*\/differences\/3"/)
+  })
   test('what the people who were asked have answered; nobody is asked any more once it is decided', () => {
     const person = (n: number, name: string, said?: RecheckFinding['asked'][number]['said']) => ({ id: id(n), name, ...(said ? { said } : {}) })
     const words = (over: Partial<RecheckFinding>) => textOf(view({ recheck: recheck({ state: 'done', endedAt: T0, items: [changed({ state: 'done', findings: [finding(over)] })] }) }))

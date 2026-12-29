@@ -55,6 +55,31 @@ describe('values', () => {
   test('are not the same by another number, another unit or other words', () => {
     for (const [a, b] of [['90 days', '60 days'], ['90 days', '90 hours'], ['90 days', 'for ever'], ['archived', 'deleted'], ['', ''], ['5 %', '5 days']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, false]);
   });
+  test('that begin somewhere are the same by the first one they mean', () => {
+    const same = [['more than 21 days late', '22nd day late'], ['More than 60 days late', 'Lapse starts on the 61st day late'], ['after 21 days', '22nd day'], ['> 60', '61st day'], ['at least 61 days', 'more than 60 days'], ['60 days or more', 'at least 60 days'],
+      ['15th day', 'more than 2 weeks'], ['13th month', 'more than 12 months'], ['more than 45 days late', 'More than 45 days late (lapse starts on the 46th day late)'], ['by the 22nd day', 'within 22 days'], ['not more than 5', 'at most 5'],
+      // the number alone says neither
+      ['more than 90 days', '90 days'], ['after 90 days', 'at least 90 days'], ['at least 24 hours', '1 day'], ['3rd reminder', '3 reminders'], ['2027-01-01', '2027-01-01']] as const
+    for (const [a, b] of same) expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, true, true])
+    const other = [['more than 22 days', '22nd day'], ['21 days', '22nd day'], ['more than 60 days', 'at least 60 days'], ['60 days or more', 'more than 60 days'], ['less than 30 EUR', 'at most 30 EUR'], ['more than 24 hours', 'at least 1 day'],
+      ['at least 24 hours', 'more than 23 hours'], ['more than 50 EUR', '51st day'], ['12:30', '12:31'], ['more than 21 days late', '15th day late']] as const
+    for (const [a, b] of other) expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, false, false])
+    // a value with several numbers is one of words still
+    expect(sameValue('14 and 28 days', '14 days')).toBe(false)
+  })
+  test('that begin somewhere follow the words of now', () => {
+    const lapse = (days: string, first: string) => `A contract exactly ${days} days late is not lapsed; lapse starts on the ${first} day late.`
+    // the same sentence with other numbers: each took the place of the one before
+    expect(followValue(lapse('60', '61st'), lapse('45', '46th'), 'Lapse starts on the 61st day late', 'requirement')).toBe('Lapse starts on the 46th day late')
+    expect(followValue(lapse('60', '61st'), lapse('45', '46th'), 'exactly 60 days', 'requirement')).toBe('exactly 45 days')
+    expect(followValue(lapse('10', '11th'), lapse('111', '112th'), '11th day', 'requirement')).toBe('112th day')
+    // "21nd day late" is no day, and "more than 22 days" would be one day off
+    expect(followValue('No reminder at 14 days; the first one on the 15th day late.', 'No reminder at 21 days; the first one when it is more than 21 days late.', '15th day late', 'requirement')).toBe('more than 21 days')
+    expect(followValue('The first one when it is more than 14 days late.', 'The first one on the 22nd day late.', 'more than 14 days late', 'requirement')).toBe('22nd day')
+    expect(followValue('The first one on the 15th day late.', 'The first one 21 days late.', '15th day late', 'requirement')).toBeNull()
+    // what stood in brackets said the old one
+    expect(followValue('IF DAYS-LATE > 60', 'IF DAYS-LATE > 45', 'More than 60 days late (from the 61st day)', 'code')).toBe('More than 45 days late')
+  })
   test('follow their text', () => {
     expect(followValue(KEEP, 'const KEEP_DAYS = 90', '60 days', 'code')).toBe('90 days');
     expect(followValue(KEEP, '  const   KEEP_DAYS = 60;'.replace(';', ''), '60 days', 'code')).toBe('60 days');
