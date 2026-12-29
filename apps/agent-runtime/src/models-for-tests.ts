@@ -1,5 +1,6 @@
 /**
- * The models of an area as they are now, for the tests of a draft that somebody starts in Studio (MDL-1, #2029). The tests run in a program of their own
+ * The models of an area as they are now, for the tests of a draft that somebody starts in Studio (MDL-1, #2029), and for those that somebody of an area
+ * with real work wants again with its own models (CNX-2, #2010). The tests run in a program of their own
  * with the settings file and an empty database, so what administrators have changed on a page comes to it from here: the roles, the connections that they
  * use, and the keys of these. The keys go through the pipe between the two programs, and into no file and no variable.
  */
@@ -8,6 +9,7 @@ import { areaConnection, connectionsIn, everyModel, modelChoice, type ModelSetti
 import type { ModelKeys } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { hasFeature } from './features.ts'
 import { type Settings, SettingsError } from './settings.ts'
 
 const Sent = z.strictObject({
@@ -16,11 +18,13 @@ const Sent = z.strictObject({
   connections: z.record(z.string(), areaConnection),
   /** By the connection, and then by the part. */
   keys: z.record(z.string(), z.record(z.string(), z.string())),
+  /** The area has the part `models`: its models have values of their own, and the report says them. */
+  hasPart: z.boolean(),
 })
 export type ModelsForTests = z.output<typeof Sent>
 
 /** One line. */
-export async function modelsForTests({ settings, areaSettings, keys }: { settings: Pick<Settings, 'models'>; areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>; keys: Pick<ModelKeys, 'partsOf'> }, area: string): Promise<string> {
+export async function modelsForTests({ settings, areaSettings, keys }: { settings: Pick<Settings, 'models' | 'areas'>; areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>; keys: Pick<ModelKeys, 'partsOf'> }, area: string): Promise<string> {
   await areaSettings.look()
   const [roles, connections] = [areaSettings.of(area, 'models'), areaSettings.of(area, 'modelConnections')]
   const used = [...new Set(Object.values(roles).flatMap(everyModel).map(({ connection }) => connection))].filter((name) => Object.hasOwn(connections, name) && !Object.hasOwn(settings.models.connections, name))
@@ -28,6 +32,7 @@ export async function modelsForTests({ settings, areaSettings, keys }: { setting
   return JSON.stringify({
     roles,
     connections: Object.fromEntries(used.map((name): [string, JsonObject] => [name, writtenOf(connections[name]!)])),
+    hasPart: hasFeature(settings, area, 'models'),
     keys: Object.fromEntries(await Promise.all(withKey.map(async (name) => [name, await keys.partsOf(area, name)] as const))),
   })
 }
@@ -35,10 +40,11 @@ export async function modelsForTests({ settings, areaSettings, keys }: { setting
 export const readModelsForTests = (line: string): ModelsForTests => Sent.parse(JSON.parse(line))
 
 /** The settings with these models in the place of those that the file gives the area. */
-export function withModels(settings: Settings, area: string, { roles, connections }: ModelsForTests): Settings {
+export function withModels(settings: Settings, area: string, { roles, connections, hasPart }: ModelsForTests): Settings {
   const { models } = settings
+  const areas = settings.areas.map((one) => (one.id === area ? { ...one, features: [...one.features.filter((name) => name !== 'models'), ...(hasPart ? (['models'] as const) : [])] } : one))
   const own: ModelSettings['connections'] = Object.fromEntries(Object.entries(connections).map(([name, one]) => [name, ofArea(one, area, name)]))
-  return { ...settings, models: { ...models, areas: { ...models.areas, [area]: roles }, areaConnections: { ...models.areaConnections, [area]: { ...models.areaConnections?.[area], ...own } } } }
+  return { ...settings, areas, models: { ...models, areas: { ...models.areas, [area]: roles }, areaConnections: { ...models.areaConnections, [area]: { ...models.areaConnections?.[area], ...own } } } }
 }
 
 /** Without Studio nobody gives a key: tests have a database of their own, and an administrator gives a key to a Runtime with real work. */

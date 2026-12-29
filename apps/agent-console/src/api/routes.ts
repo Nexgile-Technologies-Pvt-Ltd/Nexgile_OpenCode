@@ -9699,6 +9699,42 @@ export interface ApiRoutes {
         agents: number
         agentIds: Array<string>
         packages: Array<string>
+        usedBy: Array<{
+          package: string
+          title: string
+          version: string
+          agents: Array<{
+            id: string
+            title: string
+          }>
+          moreAgents: boolean
+          tests: {
+            at: string | null
+            again: {
+              why: "no_report" | "other_model" | "other_values" | "other"
+              was: string | null
+              message: string | null
+            } | null
+            last: {
+              id: string
+              state: "waiting" | "running" | "passed" | "failed" | "not_run"
+              by: {
+                id: string
+                name: string | null
+              }
+              at: string
+              endedAt: string | null
+              place: string
+              version: string | null
+              sameFiles: boolean | null
+              asNow: boolean | null
+              tests: number | null
+              right: number | null
+              why: string | null
+              message: string | null
+            } | null
+          } | null
+        }>
         labels: Array<string>
         thinking: "off" | "low" | "medium" | "high"
         temperature: number | null
@@ -9978,6 +10014,13 @@ export interface ApiRoutes {
           } | null
         } | null
       }>
+      tests: {
+        studio: "on" | "none" | "not_taken" | "not_connected"
+        places: Array<{
+          id: string
+          name: string
+        }>
+      }
     }
   }
   /** Tests a model with three small questions, with the connection, the key and the values of the body: whether it answers, calls a tool, answers in a shape, sends its words while it writes them, and reads a picture. Nothing of a case is in it. A good test holds for a day, also for a model that is saved after it. An administrator can test any model of the connections, an operator those of the settings. */
@@ -10033,6 +10076,27 @@ export interface ApiRoutes {
           at: string
         }>
       } | null
+    }
+  }
+  /** Starts the tests of a package again, with the models that this area has now: Studio orders them for the newest version of its project, they run in the area for tests `place` of this Runtime, and the report goes to Studio. Nothing here changes by itself: a release with the new report does. */
+  'models.run_tests': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      package: string
+      place: string
+    }
+    answer: {
+      id: string
+      state: "waiting" | "running" | "passed" | "failed" | "not_run"
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      place: string
     }
   }
   /** Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it. */
@@ -16503,6 +16567,7 @@ settings.approve POST ~/settings/proposals/{proposal}/approve administrator
 settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
 models.list GET ~/models builder,operator,auditor,administrator
 models.test POST ~/models/test operator,administrator
+models.run_tests POST ~/models/release-tests operator,administrator
 models.test_search POST ~/models/roles/{role}/test operator,administrator
 models.connection GET ~/models/connections/{connection} administrator
 models.save_connection PUT ~/models/connections/{connection} administrator

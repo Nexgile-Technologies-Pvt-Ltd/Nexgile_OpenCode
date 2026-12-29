@@ -52,6 +52,11 @@ export async function areaOfRun(tx: AdminTx, runId: string): Promise<string | nu
   return one(await sqlOf(tx)<{ area: string }>`select area_id as area from runs where id = ${runId}`)?.area ?? null
 }
 
+/** The area whose models they are to run with. Null: nobody here has asked for this order. */
+export async function areaOfAskedTests(tx: AdminTx, id: string): Promise<string | null> {
+  return one(await sqlOf(tx)<{ area: string }>`select area_id as area from asked_tests where id = ${id}`)?.area ?? null
+}
+
 export interface PersonRow {
   id: string
   /** The sign-in service, and the person's id there. */

@@ -255,6 +255,9 @@ const MODEL_AREAS: Record<string, { is?: string; roles: string }> = {
   // a model without tools for agents that have some (#2010): in `chime` two people have to agree
   whistle: { roles: `{ ${MAIN_LIST} }` },
   chime: { is: '    twoPeople: [models.main]\n', roles: `{ ${MAIN_LIST} }` },
+  // whose tests have to run again (#2010)
+  trivet: { roles: `{ ${MAIN_LIST} }` },
+  billet: { roles: `{ ${MAIN_LIST} }` },
   bellows: { roles: `{ ${MAIN_LIST} }` },
   tongs: { roles: `{ ${MAIN_LIST} }` },
   tinder: { roles: '{ main: { connection: azure, model: house-large } }' },

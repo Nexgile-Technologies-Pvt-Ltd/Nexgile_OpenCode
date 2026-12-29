@@ -2032,6 +2032,8 @@ The base tables:
 - `0524_studio_all_runtimes.sql` (OBS-5, [../agents/all-runtimes.md](../agents/all-runtimes.md)) adds `studio_runtime_areas` on the tenant convention:
   what waits for people in an area of a connected Runtime, and what is left of its budget. `studio_runtime_numbers` gets what judges said of a day
   and which numbers the Runtime keeps back, `studio_runtimes` which it keeps back now. Expand only.
+- `0526_studio_orders_by_runtime.sql` (CNX-2, [../agents/models.md](../agents/models.md#whose-tests-have-to-run-again)) adds `by_runtime` to
+  `studio_runtime_orders`: somebody at a Runtime asked for these tests, so nobody of the organisation started them. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

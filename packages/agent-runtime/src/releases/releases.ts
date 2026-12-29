@@ -19,7 +19,7 @@ import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
   listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
-import { type LevelsAnswer, type LevelsHere, type ModelHere, readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
+import { type LevelsAnswer, type LevelsHere, type ModelHere, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
@@ -29,7 +29,7 @@ import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
-import { isTestedRole, levelsOf, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
+import { isTestedRole, levelsOf, passedWith, type TestsForModels, testsForModels, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, BaseNeed, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
 /** Packages that a process keeps ready. */
@@ -54,6 +54,7 @@ export class StoredReleases implements Releases {
   private readonly kept = new Map<string, Promise<AgentPackage>>()
   /** By area, digest, archive and model: whether the tests passed with this model as the reserve. */
   private readonly keptReserves = new Map<string, Promise<boolean>>()
+  private readonly keptForModels = new Map<string, Promise<TestsForModels | null>>()
   private readonly keptLevels = new Map<string, Promise<LevelsAnswer>>()
   /** To know a key again, whatever became of it: a release that was right when it was installed stays readable. */
   private readonly everyKey: TrustedKey[]
@@ -337,6 +338,22 @@ export class StoredReleases implements Releases {
     if (this.options.isForTests(areaId)) return null
     const opened = await this.opened(areaId, digest)
     return opened && testsOf({ report: opened.report, package: opened.model, digest, models: this.options.models(areaId), now: this.options.clock.now(), isStepBack })
+  }
+
+  /** What its tests say about the models that the area has now. Null: an area for tests needs none, or there is no such release. Kept for a day: a page asks for it again and again. */
+  async testsForModels(areaId: string, digest: string): Promise<TestsForModels | null> {
+    if (this.options.isForTests(areaId)) return null
+    const release = await this.options.store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.find')
+    const [models, now] = [this.options.models(areaId), this.options.clock.now()]
+    return keep(this.keptForModels, JSON.stringify([areaId, digest, release?.archive.digest ?? null, models, now.toISOString().slice(0, 10)]), async () => {
+      const opened = await this.opened(areaId, digest)
+      return opened && testsForModels({ report: opened.report, package: opened.model, digest, models, now })
+    })
+  }
+
+  /** The roles whose models are other ones now than those with which these tests ran, or have other values. */
+  otherModels(areaId: string, pkg: AgentPackage, tested: ReportPart['models']): OtherModel[] {
+    return otherModels(tested, pkg, this.options.models(areaId))
   }
 
   /** The report as somebody can read it, also in an area for tests. Null: there is none, or nobody can read it. */

@@ -11,6 +11,8 @@
  *   try, another list of releases, other rules of the units, or a new version of the organisation's content rules. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes. Those of
  *   each agent too, and the list of an area's agents takes the place of the one before (agents.ts).
+ * - **The tests of a package again** (`tests`, CNX-2): somebody at the Runtime wants them, because the models of an area there are other ones now. It is
+ *   the same order as that of a person on the page of the releases.
  * - **A test out of a real case** (`cases`, QUA-3) becomes a proposal for the project of its package, where a person takes it over
  *   (../case-tests). The same one can come again.
  *
@@ -22,7 +24,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -92,6 +94,8 @@ export interface StudioLinkDeps {
   contentRules?: ContentRulesForRuntimes
   /** Whether the organisation takes tests out of real cases (`studio.gaps.qua`). Left out: none does. */
   takesCases?(orgId: string): boolean
+  /** Orders the tests that somebody at a Runtime wants again (`studio.gaps.cnx`). Left out, or null: this organisation does not let one do so. */
+  testsWanted?(orgId: string): ((tx: OrgTx, runtimeId: string, wanted: StudioLinkTestsWanted) => Promise<StudioLinkTestsTaken>) | null
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
   keepers: OrderKeepers
   metrics?: { asked(result: 'news' | 'nothing'): void; refused(reason: string): void; answered(kind: string, result: string): void }
@@ -470,6 +474,26 @@ export class StudioLinkService {
     )
     logger.info('A Runtime sent a test out of a real case', { event: 'studio.link.case', org_id: me.orgId, runtime_id: me.runtimeId, result: problem ?? 'kept' })
     return { problem }
+  }
+
+  /** The tests of a package, because the models of an area there are other ones now. */
+  async tests(me: SignedIn, wanted: StudioLinkTestsWanted): Promise<StudioLinkTestsTaken> {
+    const { db, logger, places, testsWanted } = this.deps
+    const order = testsWanted?.(me.orgId)
+    if (!order) throw new ApiError('feature_disabled', 'Studio starts no tests for a Runtime for now.', { details: { flag: 'studio.gaps.cnx' } })
+    // the locked cases of the project are read in the transaction that writes the order
+    const taken = await places.hold({ orgId: me.orgId, userId: null }, () =>
+      db.withOrg(
+        me.orgId,
+        async (tx) => {
+          await this.requireKey(tx, me)
+          return order(tx, me.runtimeId, wanted)
+        },
+        { name: 'studio.link.tests' },
+      ),
+    )
+    logger.info('A Runtime wants the tests of a package again', { event: 'studio.link.tests', org_id: me.orgId, runtime_id: me.runtimeId, result: taken.problem ?? 'ordered' })
+    return taken
   }
 
   // ── orders and releases ────────────────────────────────────────────────────
