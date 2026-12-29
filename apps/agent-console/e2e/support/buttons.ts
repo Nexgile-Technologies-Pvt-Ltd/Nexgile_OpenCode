@@ -6,6 +6,7 @@ import { expect, type BrowserContext, type Locator, type Page } from '@playwrigh
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
+import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
 import { type GivenIndex, INDEX_AREA, testedWell, typeIndex } from './indexes.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
@@ -254,10 +255,34 @@ async function withSite(bench: Bench, context: BrowserContext, { path, first }: 
 const toAsk = (key: string): GivenText => ({ key, title: `Rule for ${key}`, text: `# ${key}\n\nWhoever waits longer than ten days for an order of the kind ${key} gets a fifth of the price back, and the whole price after thirty days.` })
 /** And one with a question that a model has written, before a person has looked at it. */
 async function withDraft(bench: Bench, context: BrowserContext) {
-  await bench.tell('holdMeaning', { writesMs: 0 })
+  await bench.tell('holdMeaning', { isHeld: false, writesMs: 0 })
   const opened = await ofBase(bench, context, '/test/questions?state=draft', { area: 'papyrus', changes: [[toAsk('late')]] }, (send, id) => send('POST', `knowledge-bases/${id}/questions/drafting`, { count: 1 }))
   await read(main(opened.page).locator('[data-question]'))
   return opened
+}
+
+/** The facts of a plant (KBS-9), with the kinds of things already. `isWaiting`: nobody has approved one yet. */
+async function ofFacts(bench: Bench, context: BrowserContext, path: string, { facts = [], isWaiting = false, writesMs = 0, more = 0 }: { facts?: typeof PLANT_FACTS; isWaiting?: boolean; writesMs?: number; /** Documents without a fact. */ more?: number } = {}, first?: (send: Send, id: string) => Promise<unknown>) {
+  await bench.tell('holdMeaning', { isHeld: false, writesMs })
+  const opened = await ofBase(bench, context, `/facts${path}`, { area: FACT_AREA, title: 'The plant', changes: [[...PLANT, ...Array.from({ length: more }, (_, i) => toAsk(`more-${i}`))]] }, async (send, id) => {
+    await bench.tell('facts', { area: FACT_AREA, base: id, ...KINDS, facts, isWaiting })
+    await first?.(send, id)
+  })
+  return { ...opened, facts: (more = ''): Promise<any> => opened.its(`/facts${more}`) }
+}
+/** The order 4711, about which there is one fact. */
+async function ofThing(bench: Bench, context: BrowserContext) {
+  const opened = await ofFacts(bench, context, '', { facts: PLANT_FACTS })
+  const { things } = await opened.facts('/things?search=4711')
+  await opened.page.goto(`${opened.page.url()}?thing=${things[0].id}`)
+  await read(opened.button('Not true')())
+  return opened
+}
+/** A model reads documents for facts, for no more than this amount. `isLong`: longer than a test takes. */
+async function factsBeingRead(bench: Bench, context: BrowserContext, mostUsd: number, isLong = false) {
+  const opened = await ofFacts(bench, context, '', isLong ? { writesMs: 4_000, more: 40 } : {}, (send, id) => send('POST', `knowledge-bases/${id}/facts/readings`, { mostUsd }))
+  const reading = main(opened.page).locator('[data-reading]')
+  return { ...opened, reading, state: async (): Promise<string> => (await opened.facts()).readings[0].state }
 }
 
 /** An approval that waits for a role of its own, open on the page. */
@@ -3477,7 +3502,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'knowledge_bases.draft_questions',
     hears: /^The model begins to write\./,
     async open(bench, context) {
-      await bench.tell('holdMeaning', { writesMs: 1_000 })
+      await bench.tell('holdMeaning', { isHeld: false, writesMs: 1_000 })
       const { page, confirm, its } = await ofBase(bench, context, '/test/questions', { area: 'papyrus', changes: [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(toAsk)] })
       return { page, ...(await confirm('Let a model write drafts', 'Write drafts')), shows: () => expect(main(page)).toContainText(/A model writes questions: \d of 20/), count: async () => ((await its('/questions')).drafting === null ? 0 : 1) }
     },
@@ -3486,7 +3511,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'knowledge_bases.stop_drafting',
     hears: /^Somebody stopped it\./,
     async open(bench, context) {
-      await bench.tell('holdMeaning', { writesMs: 5_000 })
+      await bench.tell('holdMeaning', { isHeld: false, writesMs: 5_000 })
       const { page, button, its } = await ofBase(bench, context, '/test/questions', { area: 'papyrus', changes: [['a', 'b', 'c', 'd', 'e', 'f'].map(toAsk)] }, (send, id) => send('POST', `knowledge-bases/${id}/questions/drafting`, { count: 6 }))
       return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await its('/questions')).drafting.endedAt === null ? 0 : 1) }
     },
@@ -3533,7 +3558,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'knowledge_bases.stop_measuring',
     hears: /^Stopped\. What was measured stays\./,
     async open(bench, context) {
-      await bench.tell('holdMeaning', { writesMs: 3_000 })
+      await bench.tell('holdMeaning', { isHeld: false, writesMs: 3_000 })
       // each question waits for a draft of its answer
       const { page, button, its } = await withQuestion(bench, context, '/test', async (send, id) => {
         const { seen } = await (await context.request.get(`${bench.address}/api/v1/areas/papyrus/knowledge-bases/${id}/settings`)).json()
@@ -3542,6 +3567,112 @@ export const BUTTONS: Record<string, PressedButton> = {
         await send('POST', `knowledge-bases/${id}/measurements`, {})
       }, 'papyrus')
       return { page, button: button('Stop'), shows: isGone(button('Stop')), count: async () => ((await its('/measured')).newest.state === 'open' ? 0 : 1) }
+    },
+  },
+  'the kinds of things of which facts are': {
+    route: 'knowledge_facts.set_kinds',
+    hears: /^Saved$/,
+    async open(bench, context) {
+      const { page, button, facts } = await ofFacts(bench, context, '/kinds')
+      const written = (): Locator => main(page).getByLabel('Name', { exact: true }).first()
+      await written().fill('Machine')
+      return { page, button: button('Save'), written, words: 'Machine', shows: () => expect(main(page).getByText('Saved', { exact: true })).toBeVisible(), count: async () => (await facts()).kindsVersion }
+    },
+  },
+  'documents that a model reads for facts': {
+    route: 'knowledge_facts.read',
+    hears: /^The model begins to read\.$/,
+    async open(bench, context) {
+      const { page, confirm, facts } = await ofFacts(bench, context, '')
+      const form = await confirm('Let a model read them', 'Begin')
+      const written = (): Locator => dialog(page).getByLabel('The most that it may cost, in US dollars')
+      await written().fill('2.50')
+      return { page, ...form, written, words: '2.50', shows: () => expect(main(page).locator('[data-reading]')).toContainText('of USD 2.50'), count: async () => (await facts()).readings.length }
+    },
+  },
+  'a reading for facts that waits': {
+    route: 'knowledge_facts.change_reading',
+    hears: /^It waits now\.$/,
+    async open(bench, context) {
+      const { page, button, reading, state } = await factsBeingRead(bench, context, 5, true)
+      return { page, button: button('Pause'), shows: () => expect(reading).toHaveAttribute('data-state', 'paused'), count: async () => ((await state()) === 'open' ? 0 : 1) }
+    },
+  },
+  'a reading for facts that is ended': {
+    route: 'knowledge_facts.change_reading',
+    hears: /^Ended\. What was found stays\.$/,
+    async open(bench, context) {
+      const { page, button, reading, state } = await factsBeingRead(bench, context, 5, true)
+      return { page, button: button('End it'), shows: () => expect(reading).toHaveAttribute('data-state', 'stopped'), count: async () => ((await state()) === 'stopped' ? 1 : 0) }
+    },
+  },
+  'a reading for facts that goes on with more money': {
+    route: 'knowledge_facts.change_reading',
+    hears: /^It goes on\.$/,
+    async open(bench, context) {
+      const { page, button, reading, state } = await factsBeingRead(bench, context, 0.0001, true)
+      const written = (): Locator => reading.getByLabel('The new amount, in US dollars')
+      await written().fill('3')
+      return { page, button: button('Go on'), written, words: '3', shows: () => expect(reading).toHaveAttribute('data-state', 'open'), count: async () => ((await state()) === 'paused' ? 0 : 1) }
+    },
+  },
+  'facts that a person approves': {
+    route: 'knowledge_facts.decide',
+    hears: /^3 facts approved\.$/,
+    async open(bench, context) {
+      const { page, button, facts } = await ofFacts(bench, context, '/kinds', { facts: PLANT_FACTS, isWaiting: true })
+      await page.goto(page.url().replace('kinds', 'waiting'))
+      await main(page).getByRole('link', { name: 'Parts list' }).click()
+      await read(button('Approve 3')())
+      return { page, button: button('Approve 3'), shows: () => expect(main(page)).toContainText('3 facts approved.'), count: async () => (await facts()).counts.approved / 3 }
+    },
+  },
+  'an approval of facts that is taken back': {
+    route: 'knowledge_facts.decide',
+    hears: /^Undone$/,
+    async open(bench, context) {
+      const { page, button, facts } = await ofFacts(bench, context, '/kinds', { facts: PLANT_FACTS, isWaiting: true })
+      await page.goto(page.url().replace('kinds', 'waiting'))
+      await main(page).getByRole('link', { name: 'Parts list' }).click()
+      await button('Approve 3')().click()
+      await read(button('Undo')())
+      return { page, button: button('Undo'), shows: () => expect(main(page).locator('[data-fact]')).toHaveCount(3), count: async () => 1 - (await facts()).counts.approved / 3 }
+    },
+  },
+  // nothing else says anything about this order, so the thing is gone with it
+  'the last fact about a thing, which is not true': {
+    route: 'knowledge_facts.decide',
+    hears: /^Taken out of the answers$/,
+    async open(bench, context) {
+      const { page, button, facts } = await ofThing(bench, context)
+      return { page, button: button('Not true'), shows: () => expect(button('Undo')()).toBeVisible(), count: async () => PLANT_FACTS.length - (await facts()).counts.approved }
+    },
+  },
+  'the last fact about a thing, which is true after all': {
+    route: 'knowledge_facts.decide',
+    hears: /^Undone$/,
+    async open(bench, context) {
+      const { page, button, facts } = await ofThing(bench, context)
+      await button('Not true')().click()
+      await read(button('Undo')())
+      return { page, button: button('Undo'), shows: () => expect(button('Not true')()).toBeVisible(), count: async () => (await facts()).counts.approved - PLANT_FACTS.length + 1 }
+    },
+  },
+  'two names that mean the same': {
+    route: 'knowledge_facts.decide_pair',
+    hears: /are the same now\.$/,
+    async open(bench, context) {
+      const { page, button, facts } = await ofFacts(bench, context, '', { facts: PLANT_FACTS })
+      return { page, button: button('The same'), shows: isGone(button('The same')), count: async () => 1 - (await facts()).counts.pairs }
+    },
+  },
+  'two names that mean two things, in the list of all': {
+    route: 'knowledge_facts.decide_pair',
+    hears: /are two things\.$/,
+    async open(bench, context) {
+      const { page, facts } = await ofFacts(bench, context, '/names', { facts: PLANT_FACTS })
+      const one = (): Locator => main(page).getByRole('listitem').getByRole('button', { name: 'Two things' })
+      return { page, button: one, shows: isGone(one), count: async () => 1 - (await facts()).counts.pairs }
     },
   },
   'files that are deleted for ever': {

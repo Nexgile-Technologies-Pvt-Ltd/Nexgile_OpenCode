@@ -190,7 +190,7 @@ describe('what the Runtime answered last', () => {
     await second
     open[0]!.answer('old')
     await first
-    expect(answers.get(key)).toEqual({ data: 'new', at: 77, error: null, isLoading: false, isLost: false })
+    expect(answers.get(key)).toEqual({ data: 'new', at: 77, heardAt: 77, error: null, isLoading: false, isLost: false })
   })
   test('a page that nobody signs in to hears that its session is over, and keeps what it had; every other page stays behind the question to sign in', async () => {
     const isOver = new ApiError(401, 'not_signed_in', 'Ask for a code first.', [], 'r-1')
@@ -201,7 +201,7 @@ describe('what the Runtime answered last', () => {
         act()
         await question
       }
-      expect(answers.get(key)).toEqual({ data: 'page', at: 77, error: saysItIsOver ? isOver : null, isLoading: false, isLost: false })
+      expect(answers.get(key)).toEqual({ data: 'page', at: 77, heardAt: 77, error: saysItIsOver ? isOver : null, isLoading: false, isLost: false })
     }
   })
   test('an answer is fresh for a moment, but not when something was changed since', async () => {
@@ -252,10 +252,10 @@ describe('what the Runtime answered last', () => {
       return answers.get(key)
     }
     await ask((one) => one.answer('known'))
-    expect(await ask((one) => one.fail(new Unreachable(false)))).toEqual({ data: 'known', at: 77, error: null, isLoading: false, isLost: true })
+    expect(await ask((one) => one.fail(new Unreachable(false)))).toEqual({ data: 'known', at: 77, heardAt: 77, error: null, isLoading: false, isLost: true })
     expect(await ask((one) => one.fail(new ApiError(401, 'not_signed_in', '', [], null)))).toMatchObject({ data: 'known', error: null })
     const forbidden = new ApiError(403, 'forbidden', '', [], null)
-    expect(await ask((one) => one.fail(forbidden))).toEqual({ data: undefined, at: null, error: forbidden, isLoading: false, isLost: false })
+    expect(await ask((one) => one.fail(forbidden))).toEqual({ data: undefined, at: null, heardAt: 77, error: forbidden, isLoading: false, isLost: false })
     expect(await ask((one) => one.answer('again'))).toMatchObject({ data: 'again', error: null })
   })
   test('an answer that does not come is lost until one comes, also while the page asks again', async () => {

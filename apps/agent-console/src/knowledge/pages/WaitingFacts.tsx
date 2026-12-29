@@ -101,7 +101,8 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
   const decide = (which: string[], was: Said, is: Said, isUndo = false): void => {
     let changed = which.length
     void act.run(async () => ({ changed } = await client('knowledge_facts.decide', { params, body: { facts: which, was, is } })), {
-      isDone: ({ facts: now }) => !now.some((fact) => which.includes(fact.id)),
+      // they leave the list that is shown, or come back into it
+      isDone: ({ facts: now }) => now.some((fact) => which.includes(fact.id)) === (is === state),
       get said() {
         return isUndo || is === 'draft' ? t('bases.facts.undone') : t(`bases.facts.decided.${is}`, { count: changed })
       },
@@ -131,7 +132,8 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
           </Button>
         ))}
       </div>
-      {last && last.is !== 'draft' && (
+      {/* a list that never had them cannot say whether they were taken back */}
+      {last && last.is !== 'draft' && (state === last.was || state === last.is) && (
         <div className="mb-3">
           <Notice kind="good">
             <div className="flex flex-wrap items-center justify-between gap-3">
