@@ -17,12 +17,13 @@
  *   in the section (the heading's link opens the document at it) and in the item's agent brief; the table's "Linked
  *   to" filter (the spec) and "Linked" filter (knowledge files) list that item only, from the address too; a Viewer
  *   reads the Context without Add or Unlink; Unlink removes a link and the history names it; axe on both pages.
+ * - QAL-2: a new item is for a feature that the product has and for one of its rules.
  */
 import type { Page } from '@playwright/test'
 import { fullWorkItems, type WorkItem, type WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { addToItem, inItemMenu, itemBox, itemHistory } from './support/item-screen.ts'
 import { showTab } from './support/side-panel.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
@@ -503,4 +504,54 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
   await docRow.locator('[data-context-href]').click()
   await expect(editor).toHaveURL(/\/s\/[^/]+\/requirements#requirement-1-pay-by-card$/)
   await expect(editorContent(editor).getByRole('heading', { name: 'Requirement 1: Pay by card' })).toBeInViewport()
+})
+
+test('QAL-2: a new item is for a feature that the product has and for one of its rules, chosen by keyboard: its page says the words of the rule and has the feature beside it', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Contracts', key: 'CON', visibility: 'internal' })
+  const client = clientOf(team)
+  const at = { orgId: team.orgId, projectId: project.id }
+  const feature = async (name: string, title: string, rules: string[]) => {
+    const made = await client.call('specs.projectDocs.create', { params: at, body: { kind: 'feature', name, title } })
+    if (rules.length > 0) await seedDocument(team, made.id, [`# ${title}`, '', '## Requirements', '', ...rules.map((r) => `- ${r}`), ''].join('\n'))
+    return made
+  }
+  const reminders = await feature('reminders', 'Reminders', ['REQ-PRL-001 The system shall send the first reminder after 21 days.'])
+  const lapse = await feature('lapse', 'Lapse', ['REQ-PRL-001 The system shall end a contract after 90 days.', 'REQ-PRL-002 The system shall name the last day in the letter.'])
+  await feature('returns', 'Returns', [])
+
+  const page = team.people[EDITOR]!.page
+  await openShown(page, team, itemsPath(team, 'CON'), page.locator('main [data-new-item-open]').first())
+  await page.locator('main [data-new-item-open]').first().focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-new-item-title]')).toBeFocused()
+  await page.keyboard.type('Letters name the day')
+  const choice = page.locator('[data-new-item-feature]')
+  const rules = page.locator('[data-new-item-rule]')
+  await expect(choice.locator('option')).toHaveCount(4)
+  await expect(rules).toHaveCount(0)
+  // a feature without numbered rules is chosen as a whole
+  await choice.selectOption({ label: 'Returns' })
+  await expect(page.locator('[data-settings-dialog="new-work-item"]')).toContainText(en('specs.workItems.new.productHint'))
+  await expect(page.getByText(en('specs.rules.loading'))).toHaveCount(0)
+  await expect(rules).toHaveCount(0)
+  // the rules are those of the feature that is chosen now
+  await choice.selectOption(reminders.id)
+  await expect(rules.locator('option')).toHaveText([en('specs.workItems.new.wholeFeature'), 'REQ-PRL-001 The system shall send the first reminder after 21 days.'])
+  await rules.selectOption('REQ-PRL-001')
+  await choice.selectOption(lapse.id)
+  await expect(rules.locator('option')).toHaveCount(3)
+  await expect(rules).toHaveValue('')
+  await rules.selectOption('REQ-PRL-001')
+  await expectNoSeriousViolations(page, { include: '[data-settings-dialog="new-work-item"]' })
+  await page.locator('[data-new-item-create]').press('Enter')
+
+  await expect(page).toHaveURL(/\/items\/CON-1$/)
+  await expect(workItem(page)).toContainText('The system shall end a contract after 90 days.')
+  await expect(workItem(page)).not.toContainText('first reminder')
+  await expect(page.locator('[data-context-link]')).toContainText('Lapse')
+  const made = await itemOf(team, 'CON-1')
+  expect({ specId: made.specId, requirementIds: made.requirementIds, title: made.title }).toEqual({ specId: null, requirementIds: ['REQ-PRL-001'], title: 'Letters name the day' })
+  expect((await client.call('specs.workItems.context', { params: { orgId: team.orgId, key: 'CON-1' } })).links.map((l) => l.kind)).toEqual(['document'])
 })

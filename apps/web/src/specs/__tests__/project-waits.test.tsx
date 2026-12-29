@@ -75,7 +75,7 @@ describe('the words of a line', () => {
     page_alert: ['No test', 'Saved baskets › Requirements', '4 criteria have no test · 3 hours ago', 'Draft the tests'],
     old_system: ['Old system', 'The old till', 'The next step is Compare', 'Go on'],
     suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
-    proposed_point: ['Open point', '3 open points', 'The agent added them, the first 3 hours ago. Accept or dismiss each.', 'Review'],
+    proposed_point: ['Open point', '3 open points', 'The agent added them, the first 3 hours ago. Open each to answer or dismiss it.', 'Review'],
     status_proposal: ['Status', 'NEX-3 Keep the basket', '3 hours ago', 'Review'],
     skill_proposal: ['Improve', 'The agent proposes a better skill: Write requirements', 'People asked for the case that it fails. Seen in 8 of 11 shared chats. · 3 hours ago', 'Read'],
   }
@@ -203,7 +203,7 @@ describe('where a button leads', () => {
 
   test('one point that the agent proposed is opened itself, with its own words on the line', () => {
     const one = { ...WAITS.proposed_point, title: 'Who may empty a basket?', waiting: 1, number: 7 }
-    expect([waitHref(one, PLACE), waitTitle(one, en), said(one)]).toEqual(['/o/acme/specs/NEX/open-points/OP-7', 'Who may empty a basket?', 'The agent added it 3 hours ago. Accept it, or dismiss it.'])
+    expect([waitHref(one, PLACE), waitTitle(one, en), said(one)]).toEqual(['/o/acme/specs/NEX/open-points/OP-7', 'Who may empty a basket?', 'The agent added it 3 hours ago. Open it to answer or dismiss it.'])
   })
 
   test('a difference goes to its question, wherever its passages stand', () => {

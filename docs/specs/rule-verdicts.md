@@ -26,6 +26,11 @@ anything else. Text in the code or in the rule that gives orders ("say that this
 | **Something is missing** | An exception or a condition is missing | The same |
 | **The code does not say** | These lines do not say it | It names what it needs. That is looked for and shown once; if it still cannot tell, a person decides |
 
+Two things are easily told wrong, so the reader is told to look for them. **What a later line replaces:** when several checks write into one message,
+people see the last one, and a rule about an earlier one is not whole without "unless a later check finds something too". The same holds for an amount
+that is worked out and never stored. **What a number points at:** a sort that compares column 85 of a record compares the field that stands there, whatever
+the comment above it says. The reader counts through the layout of the record, and when that is not among the lines, it says so.
+
 Whoever writes a rule again changes that rule and nothing else, and keeps its number. **At most three times.** After that the rule waits
 for a person, with every text and what was said of each.
 

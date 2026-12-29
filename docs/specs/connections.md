@@ -46,7 +46,7 @@ The criterion stays marked in the text while its map is open. The numbers are dr
 
 A wish of a customer for the whole page is not the source of one criterion, and work on its design counts as work on it. A work item that rests
 on a feature counts as work on the rules that its title, its purpose or its **Done when** names by their number (`REQ-DUE-002`), not on
-those under **Not part of this**. One without a spec counts as work on the rules whose IDs are among its requirements. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
+those under **Not part of this**. One without a spec counts as work on the rules whose IDs are among its requirements; where two features have the ID, the one in the item's Context. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
 ("REQ-DUE-005 to REQ-DUE-009"). A part that could not be read, or
 that you cannot see, is never called missing.
 

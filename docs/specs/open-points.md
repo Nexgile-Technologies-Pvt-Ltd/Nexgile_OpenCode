@@ -298,7 +298,9 @@ when they ask the same question: capitals, spaces and the mark at the end do not
 One sentence of an old handbook can speak against three rules and two designs. Those are five points, because each is about another place, but
 who says that the sentence is out of date has answered all of them. So the page of a point has the section **Other points about the same
 sentence**: each with its rule or the words of the document, its state, and what was decided there: the sentence is out of date, the sentence
-is right, or something else holds, with the reason, the name and the day. The list of the open points says "Same sentence as OP-13, OP-30".
+is right, or something else holds, with the reason, the name and the day. In the list of the open points, those that wait stand below
+the first of them ("5 more about the same sentence. One answer can settle them all."), and a point whose sentence somebody has decided about
+already names that decision. A search shows each point that has the words. (By the API: `alike`, and `alikeDecided` for those that are decided.)
 
 - **One decision for several.** The dialogs of a decision list the others that wait, below the reason, with what becomes of each. They are
   chosen at first; take out what is another question. Then the same press decides them:

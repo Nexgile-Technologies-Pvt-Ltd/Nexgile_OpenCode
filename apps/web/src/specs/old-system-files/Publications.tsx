@@ -45,7 +45,8 @@ export function ChangedRules({ found }: { found: OldSystemChangedRules }) {
   )
 }
 
-function Changes({ client, at, changes }: { client: SpecsClient; at: ProjectParams & { systemId: string; publicationId: string }; changes: OldSystemFileChanges }) {
+/** `before`: the number of the publication it is compared with; null when that one is not in the list any more. */
+function Changes({ client, at, changes, before }: { client: SpecsClient; at: ProjectParams & { systemId: string; publicationId: string }; changes: OldSystemFileChanges; before: number | null }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -65,13 +66,14 @@ function Changes({ client, at, changes }: { client: SpecsClient; at: ProjectPara
       isMine = false
     }
   }, [client, orgId, projectId, systemId, publicationId, open, found, asked])
-  const date = formatDate(changes.since)
+  // two of one day have the same date: the number says which one is meant
+  const than = { date: formatDate(changes.since), ...(before !== null && { number: formatNumber(before) }) }
   const words = changesWords(changes, t)
-  if (words.length === 0) return <p data-publish-since="0">{t('specs.oldSystemFiles.changes.none', { date })}</p>
+  if (words.length === 0) return <p data-publish-since="0">{t(before === null ? 'specs.oldSystemFiles.changes.none' : 'specs.oldSystemFiles.changes.noneNumber', than)}</p>
   return (
     <div className="flex min-w-0 flex-col gap-2" data-publish-since={changesIn(changes)}>
       <p className="wrap-anywhere">
-        {t('specs.oldSystemFiles.changes.since', { date, changes: formatList(words, { locale: i18n.language || 'en' }) })}{' '}
+        {t(before === null ? 'specs.oldSystemFiles.changes.since' : 'specs.oldSystemFiles.changes.sinceNumber', { ...than, changes: formatList(words, { locale: i18n.language || 'en' }) })}{' '}
         <button type="button" className={SPECS_LINK_ACTION} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} data-publish-show="">{t(open ? 'specs.oldSystemFiles.changes.hide' : 'specs.oldSystemFiles.changes.show')}</button>
       </p>
       <div id={id} hidden={!open} className="min-w-0">
@@ -81,7 +83,7 @@ function Changes({ client, at, changes }: { client: SpecsClient; at: ProjectPara
   )
 }
 
-export function PublicationItem({ client, params, systemId, one, userId, featureHref }: Omit<PublicationsProps, 'publications'> & { one: OldSystemPublication }) {
+export function PublicationItem({ client, params, systemId, one, before = null, userId, featureHref }: Omit<PublicationsProps, 'publications'> & { one: OldSystemPublication; before?: number | null }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const n = (count: number) => ({ count, number: formatNumber(count) })
@@ -116,7 +118,7 @@ export function PublicationItem({ client, params, systemId, one, userId, feature
           {holds.hidden > 0 && <p className="text-foreground/70 wrap-anywhere" data-publish-left-out={holds.hidden}>{t('specs.oldSystemFiles.list.hidden', n(holds.hidden))}</p>}
         </>
       )}
-      {one.changes && <Changes client={client} at={{ ...params, systemId, publicationId: one.id }} changes={one.changes} />}
+      {one.changes && <Changes client={client} at={{ ...params, systemId, publicationId: one.id }} changes={one.changes} before={before} />}
       {one.state === 'ready' && (
         one.files.length === 0 ? (
           <p className="text-foreground/70" data-publish-gone="">{t('specs.oldSystemFiles.list.gone', { count: OLD_SYSTEM_FILE_LIMITS.keptDays })}</p>
@@ -160,7 +162,7 @@ export function Publications({ publications, ...rest }: PublicationsProps) {
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3 border-t border-border pt-4" data-publications={publications.length}>
       <h3 id={id} className="text-label-lg font-semibold">{t('specs.oldSystemFiles.list.title')}</h3>
       <p role="status" className="sr-only" data-publish-said="">{said}</p>
-      {publications.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.oldSystemFiles.list.none')}</p> : <ul role="list" className={SPECS_LIST}>{publications.map((one) => <PublicationItem key={one.id} one={one} {...rest} />)}</ul>}
+      {publications.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.oldSystemFiles.list.none')}</p> : <ul role="list" className={SPECS_LIST}>{publications.map((one) => <PublicationItem key={one.id} one={one} before={publications.find((p) => p.createdAt === one.changes?.since)?.number ?? null} {...rest} />)}</ul>}
     </section>
   )
 }

@@ -143,6 +143,16 @@ test('nothing published yet says so', () => {
   expect(textOf(render(<Publications {...{ client, params }} systemId={SYSTEM} publications={[]} userId={null} featureHref={String} />))).toBe('Published Nothing was published yet.')
 })
 
+test('QAL-2: what is different names the publication it is compared with, for two of one day have the same date; one that is not in the list any more has its date', () => {
+  const none = { new: 0, words: 0, state: 0, gone: 0 }
+  const five = publication({ id: uid(505), number: 5, createdAt: AT, changes: null })
+  const list = (publications: OldSystemPublication[]) => textOf(render(<Publications {...{ client, params }} systemId={SYSTEM} publications={publications} userId={null} featureHref={String} />))
+  const six = (since: string, changes = { ...none, state: 2 }) => publication({ id: uid(506), number: 6, createdAt: new Date(Date.parse(AT) + 60_000).toISOString(), changes: { since, ...changes } })
+  expect(list([six(AT), five])).toContain(`Since number 5 of ${day}: 2 with another state.`)
+  expect(list([six(AT, none), five])).toContain(`Nothing is different since number 5 of ${day}.`)
+  expect(list([six(AT)])).toContain(`Since ${day}: 2 with another state.`)
+})
+
 test('the rules that are different say how, and how many more there are', () => {
   const rule = (change: 'new' | 'words' | 'state' | 'gone', n: number, text: string | null = 'A policy ends.') => ({ change, id: uid(n), ref: n === 2 ? null : `REQ-POL-${n}`, area: 'Claims', text })
   const html = render(<ChangedRules found={{ changes: { since: AT, new: 2, words: 1, state: 1, gone: 1 }, rules: [rule('new', 1), rule('words', 2), rule('state', 3), rule('gone', 4, null)] }} />)

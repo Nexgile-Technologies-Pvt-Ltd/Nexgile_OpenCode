@@ -186,6 +186,7 @@ test('OLD-7: a choice, four files with the same rules, the message, what is diff
   await publish(editor).click()
   await expect(one(editor, 2)).toBeVisible({ timeout: 90_000 })
   const since = one(editor, 2).locator('[data-publish-since]')
+  await expect(since).toContainText('Since number 1 of ')
   await expect(since).toContainText(w('changes.new', { number: 1 }))
   await expect(since).toContainText(w('changes.words', { number: 1 }))
   await expect(since).toContainText(w('changes.state', { number: 1 }))

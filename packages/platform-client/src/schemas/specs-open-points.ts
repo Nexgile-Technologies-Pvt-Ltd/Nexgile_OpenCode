@@ -426,6 +426,8 @@ export const OpenPoint = z.strictObject({
   sides: z.array(OpenPointSide).max(L.sidesMax),
   /** In a list: the numbers of other points about the same sentence of a source; absent without any. */
   alike: z.array(z.number().int().min(1)).max(ALIKE_POINTS_MAX).optional(),
+  /** QAL-2, in a list: those of `alike` that somebody has decided; absent without any. */
+  alikeDecided: z.array(z.number().int().min(1)).max(ALIKE_POINTS_MAX).optional(),
   links: z.array(OpenPointLink).max(L.links),
   source: z.enum(SUGGESTION_SOURCES),
   createdBy: Id.nullable(),

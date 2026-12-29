@@ -68,6 +68,8 @@ export function buildSecondLookPrompt(input: SecondLookInput): string {
     '   - With the values as the code has them: "over 500 €", not "over a limit".',
     '   - Each rule once. Leave out what every program does.',
     '3. Name the lines that decide each rule: the condition, the limit or the calculation, never the comment above it. A comment can say what the code does not do.',
+    '   Follow what a line sets to where it is shown, stored or sent: a message, a state or an amount can be set again or emptied further down. Of several checks that write into one message, people read the one that was written last, and what is worked out and never stored or shown says so in its rule.',
+    '   A position in a record that a sort or a program names by its number is counted through the layout of the record, field by field from 1: a comment can name the wrong field.',
     '   A rule that stands in no line, because it follows from several places or from something that is missing, has no lines: say in one sentence what you concluded it from. Conclude only what you could not read.',
     `4. Write the rules in ${language}.`,
     '',

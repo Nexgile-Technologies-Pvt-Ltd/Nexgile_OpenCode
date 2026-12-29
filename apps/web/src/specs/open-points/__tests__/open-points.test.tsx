@@ -12,7 +12,7 @@ import { FIND_CONTRADICTIONS } from '../agent'
 import { linkBody } from '../LinkDialog'
 import { checkPoint, countOf, dueFault, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
 import { HISTORY_SHOWN, PointView, type PointViewProps } from '../OpenPointPage'
-import { PointFiltersBar, PointsSection, type PointsList } from '../OpenPointsPage'
+import { PointFiltersBar, PointsSection, togetherOf, type PointsList } from '../OpenPointsPage'
 import { PointsOfDocumentView } from '../PointsOfDocument'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -229,6 +229,34 @@ describe('the list', () => {
     expect(markup).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-12"')
     const text = textOf(markup)
     for (const words of ['OP-12', 'Refunds are paid within 14 days.', 'Refunds are paid within 30 days.', 'Owner: Eddie Editor', 'Overdue since', 'and 1 more']) expect(text).toContain(words)
+  })
+
+  test('QAL-2: points that wait about the same sentence stand below the first of them; one that was decided is named; a search shows each', () => {
+    const of = (number: number, more: Partial<OpenPoint> = {}) => point({ id: id(700 + number), number, key: `OP-${number}`, title: `Point ${number}`, ...more })
+    const five = [
+      of(31, { state: 'proposed', alike: [14, 13, 7], alikeDecided: [14] }), of(20), of(13, { state: 'open', alike: [31, 7] }), of(14, { state: 'decided', alike: [31] }),
+      // it shares a sentence with 13 only, so an answer to 31 would not be one to it
+      of(9, { alike: [13] }),
+    ]
+    expect(togetherOf(five).map(({ first, others }) => [first.number, others.map((o) => o.number)])).toEqual([[31, [13]], [20, []], [14, []], [9, []]])
+    // a decided point takes nobody below it, nor does one go below it
+    expect(togetherOf([of(1, { state: 'decided', alike: [2] }), of(2, { alike: [1] })]).map((g) => g.first.number)).toEqual([1, 2])
+
+    const markup = section(ready(five))
+    expect(markup).toContain('data-points-list="5"')
+    expect([...markup.matchAll(/data-point-row="([^"]+)"/g)].map((m) => m[1])).toEqual(['OP-31', 'OP-20', 'OP-14', 'OP-9'])
+    expect([...markup.matchAll(/data-point-below="([^"]+)"/g)].map((m) => m[1])).toEqual(['OP-13'])
+    expect(markup).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-13"')
+    const row = textOf(markup.split('data-point-row="OP-20"')[0]!)
+    for (const words of ['1 more about the same sentence. One answer can settle both.', 'Point 13', 'Somebody has decided about the same sentence already: OP-14', 'Same sentence as OP-7']) expect(row).toContain(words)
+    expect(row).not.toContain('Same sentence as OP-14')
+    // of a decided point it is no news that another was decided
+    expect(markup.split('data-point-row="OP-14"')[1]!).not.toContain('data-point-answered-before')
+
+    const found = section(ready(five), { ...NO_FILTERS, q: 'point' })
+    expect([...found.matchAll(/data-point-row="/g)]).toHaveLength(5)
+    expect(found).not.toContain('data-points-below')
+    expect(textOf(found)).toContain('Same sentence as OP-13, OP-7')
   })
 
   test('nothing yet, nothing that matches, more to come, a failure', () => {

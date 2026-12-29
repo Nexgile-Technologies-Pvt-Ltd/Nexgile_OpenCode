@@ -81,8 +81,8 @@ In Excel a text never becomes a formula: one that begins with a sign such as `=`
 
 ## What is new since the last time
 
-The list under the form shows what was published: when, by whom, and which rules. When the same choice was published before, it also says what is different: "Since 12
-December: 14 new and 3 with other words." **Show them** lists those rules.
+The list under the form shows what was published: when, by whom, and which rules. When the same choice was published before, it also says what is different: "Since
+number 4 of 12 December: 14 new and 3 with other words." **Show them** lists those rules.
 
 - **New**: the rule was not in the files before.
 - **Other words**: its text has changed.

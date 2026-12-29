@@ -628,6 +628,44 @@ describe('the brief', () => {
     expect(await texts({ requirementIds: ['AC-CHK-001.1', 'REQ-CHK-001', 'REQ-CHK-002'] })).toEqual({ 'AC-CHK-001.1': 'THE SYSTEM SHALL take returns for 14 days', 'REQ-CHK-001': 'Returns', 'REQ-CHK-002': null })
   })
 
+  test('QAL-2: a new item can be about a feature of the product: it is in its Context from the start, and its rules go before those of others; or no item is made', async () => {
+    const p = await aProject()
+    const feature = async (title: string, rules: Record<string, string>, project = p.id) => {
+      const made = await api(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/documents`, { kind: 'feature', name: title.toLowerCase(), title })
+      expect(made.status).toBe(201)
+      for (const [i, [ref, text]] of Object.entries(rules).entries())
+        await w.t.admin`insert into feature_rules (id, org_id, project_id, document_id, ref, section, text, position) values (${Bun.randomUUIDv7()}, ${A}, ${project}, ${made.body.id}, ${ref}, 'requirements', ${text}, ${i})`
+      return made.body.id as string
+    }
+    const reminders = await feature('Reminders', { 'REQ-PRL-004': 'The first reminder goes out after 21 days.', 'REQ-PRL-005': 'Reminders go by post.' })
+    const lapse = await feature('Lapse', { 'REQ-PRL-004': 'A contract ends after 90 days.', 'REQ-PRL-006': 'The letter names the day.' })
+    const elsewhere = await feature('Elsewhere', {}, (await aProject()).id)
+    const texts = (body: { criteria: Array<{ id: string; text: string | null }> }) => Object.fromEntries(body.criteria.map((c) => [c.id, c.text]))
+
+    const made = await create(P.editor, p.id, { title: 'Say the day', contextDocumentId: lapse, requirementIds: ['REQ-PRL-004', 'REQ-PRL-005', 'REQ-PRL-007'] })
+    expect(made.status).toBe(201)
+    expect(texts(made.body)).toEqual({ 'REQ-PRL-004': 'A contract ends after 90 days.', 'REQ-PRL-005': 'Reminders go by post.', 'REQ-PRL-007': null })
+    expect(made.body.specId).toBeNull()
+    const read = await api(P.viewer, 'GET', item(made.body.key))
+    expect(texts(read.body)).toEqual(texts(made.body))
+    expect(read.body.version).toBe(made.body.version)
+    const context = await w.t.admin`select l.kind, l.document_id::text as id, l.created_by::text as by from work_item_context_links l join work_items i on i.id = l.item_id where i.id = ${made.body.id}`
+    expect(context.map((l) => ({ ...l }))).toEqual([{ kind: 'document', id: lapse, by: P.editor.userId }])
+    // both of them in the Context: which one is meant is not known
+    expect((await api(P.editor, 'POST', `${item(made.body.key)}/context`, { kind: 'document', targetId: reminders })).status).toBe(201)
+    expect(texts((await api(P.viewer, 'GET', item(made.body.key))).body)).toEqual({ 'REQ-PRL-004': null, 'REQ-PRL-005': 'Reminders go by post.', 'REQ-PRL-007': null })
+
+    // a document that is none of the project, or none at all: no item, and no number is used up
+    const count = async () => (await w.t.admin`select count(*)::int as n from work_items where project_id = ${p.id}`)[0]!.n
+    const before = await count()
+    expect((await create(P.editor, p.id, { title: 'Wrong', contextDocumentId: elsewhere })).status).toBe(400)
+    expect((await create(P.editor, p.id, { title: 'Wrong', contextDocumentId: Bun.randomUUIDv7() })).status).toBe(404)
+    expect((await create(P.viewer, p.id, { title: 'Not allowed', contextDocumentId: lapse })).status).toBe(403)
+    expect(await count()).toBe(before)
+    const next = await create(P.editor, p.id, { title: 'Next' })
+    expect(next.body.number ?? Number(next.body.key.split('-').at(-1))).toBe(Number(made.body.key.split('-').at(-1)) + 1)
+  })
+
   test('a criterion linked on several items of the spec names the others; sub-items, canceled items and other specs do not count', async () => {
     const p = await aProject()
     const other = await aProject()

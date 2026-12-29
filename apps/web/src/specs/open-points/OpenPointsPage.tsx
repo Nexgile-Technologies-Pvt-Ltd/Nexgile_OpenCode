@@ -31,6 +31,7 @@ import { FoundCount, FoundElsewhere, LineSearch, SEARCH_CHARS, useHasSearch } fr
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { SPECS_LINK_WRAP } from '../components/specs-styles'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
@@ -39,6 +40,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { oldSpecsPath, openPointPath } from '../paths'
 import { seesLess } from '../permissions'
 import { AddPointDialog } from './AddPointDialog'
+import { waits } from './AlikePoints'
 import { AddOddityDialog } from './OddityDialogs'
 import { askAboutPoints, FIND_CONTRADICTIONS, FIND_ODDITIES, usePointsAgent } from './agent'
 import { countOf, hasPointFilters, hasVerdict, isOverdue, kindsOf, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, stateKey, pointRights, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters, type PointView } from './model'
@@ -48,19 +50,59 @@ import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideC
 
 export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown; /** What was asked for, to tell an answer to other filters. */ asked?: PointFilters } & OpenPointList)
 
-export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now: number }) {
+/**
+ * The points of a list as they are read (QAL-2): those that wait and ask about the same sentence of a source stand below the first of them,
+ * because whoever answers that one can answer them with it.
+ */
+export function togetherOf(points: readonly OpenPoint[]): Array<{ first: OpenPoint; others: OpenPoint[] }> {
+  const groups: Array<{ first: OpenPoint; others: OpenPoint[] }> = []
+  for (const point of points) {
+    const group = waits(point) ? groups.find((g) => waits(g.first) && g.first.alike?.includes(point.number)) : undefined
+    if (group) group.others.push(point)
+    else groups.push({ first: point, others: [] })
+  }
+  return groups
+}
+
+const pointName = (point: OpenPoint) => (
+  <>
+    <span className="font-mono text-label-sm">{point.key}</span>
+    <span className="min-w-0 font-semibold wrap-anywhere" {...nameProps(point.title, 300)} />
+  </>
+)
+
+/** The others about the sentence of the point above, closed at first. */
+function PointsBelow({ points, at }: { points: readonly OpenPoint[]; at: Place }) {
+  const { t } = useTranslation()
+  return (
+    <details className="min-w-0 text-label-sm" data-points-below={points.length}>
+      <summary className="w-fit max-w-full cursor-pointer rounded font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.openPoints.alike.below', { count: points.length })}</summary>
+      <ul className="mt-2 flex min-w-0 flex-col gap-2.5 border-s-2 border-border ps-3">
+        {points.map((point) => (
+          <li key={point.id} className="flex min-w-0 flex-col gap-0.5" data-point-below={point.key}>
+            <ShellLink href={openPointPath(at.orgSlug, at.projectKey, point.number)} className="inline-flex w-fit min-w-0 max-w-full flex-wrap items-baseline gap-x-2 underline-offset-2 hover:underline">{pointName(point)}</ShellLink>
+            {point.rule && <RuleWords rule={{ ref: point.rule.ref, text: point.rule.now ?? point.rule.text }} short />}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+export function PointRow({ point, at, now, below = [] }: { point: OpenPoint; at: Place; now: number; below?: readonly OpenPoint[] }) {
   const { t } = useTranslation()
   const words = useLinkWords()
   // a document that a place in it names already is not said twice
   const links = point.links.filter((l) => l.kind !== 'document' || !point.links.some((other) => other.kind === 'place' && other.document?.id === l.document?.id))
   const about = links.slice(0, 3).map((l) => words(l, at).name)
   const other = todayBeside(point).find(isOtherToday)
+  const decided = waits(point) ? (point.alikeDecided ?? []) : []
+  const alike = (point.alike ?? []).filter((n) => !decided.includes(n) && !below.some((b) => b.number === n))
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 sm:px-5" data-point-row={point.key} data-point-state={point.state} data-point-overdue={isOverdue(point, now) || undefined}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
         <ShellLink href={openPointPath(at.orgSlug, at.projectKey, point.number)} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 text-label underline-offset-2 hover:underline" data-point-link="">
-          <span className="font-mono text-label-sm">{point.key}</span>
-          <span className="min-w-0 font-semibold wrap-anywhere" {...nameProps(point.title, 300)} />
+          {pointName(point)}
         </ShellLink>
         <PointKindBadge point={point} />
         <PointStateBadge state={point.state} label={stateKey(point)} />
@@ -87,8 +129,15 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
         <span data-point-owner="">{point.ownerId ? t('specs.openPoints.list.owner', { name: point.ownerName ?? t('specs.members.unnamed') }) : t('specs.openPoints.list.noOwner')}</span>
         {untilKey(point, now) ? <UntilText point={point} now={now} /> : <DueText point={point} now={now} />}
         {about.length > 0 && <span className="min-w-0 wrap-anywhere" data-point-about="">{t('specs.openPoints.list.about', { names: about.join(', ') })}{links.length > about.length && ` ${t('specs.openPoints.list.aboutMore', { count: links.length - about.length })}`}</span>}
-        {point.alike && <span className="min-w-0 wrap-anywhere" data-point-same-sentence={point.alike.length}>{t('specs.openPoints.alike.row', { keys: point.alike.map(openPointKey).join(', ') })}</span>}
+        {alike.length > 0 && <span className="min-w-0 wrap-anywhere" data-point-same-sentence={alike.length}>{t('specs.openPoints.alike.row', { keys: alike.map(openPointKey).join(', ') })}</span>}
       </p>
+      {decided.length > 0 && (
+        <p className="min-w-0 text-label-sm wrap-anywhere" data-point-answered-before={decided.length}>
+          {t('specs.openPoints.alike.known')}{' '}
+          {decided.map((n, i) => <span key={n}>{i > 0 && ', '}<ShellLink href={openPointPath(at.orgSlug, at.projectKey, n)} className={SPECS_LINK_WRAP}>{openPointKey(n)}</ShellLink></span>)}
+        </p>
+      )}
+      {below.length > 0 && <PointsBelow points={below} at={at} />}
     </li>
   )
 }
@@ -232,7 +281,8 @@ export function PointsSection({ list, filters, at, now, mayAdd, view = null, onM
   return (
     <>
       <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-label={t(words.title)} data-points-list={list.items.length}>
-        {list.items.map((p) => <PointRow key={p.id} point={p} at={at} now={now} />)}
+        {/* whoever looks for words sees each point that has them */}
+        {(filters.q === '' ? togetherOf(list.items) : list.items.map((first) => ({ first, others: [] }))).map(({ first, others }) => <PointRow key={first.id} point={first} at={at} now={now} below={others} />)}
       </ul>
       {list.moreError != null && <SpecsProblemNotice problem={pointProblem(list.moreError)} />}
       {list.nextCursor && <SecondaryButton className="self-center" onClick={onMore} disabled={list.loadingMore} aria-disabled={list.loadingMore} data-points-more="">{t(list.loadingMore ? 'specs.openPoints.loading' : 'specs.openPoints.list.more')}</SecondaryButton>}

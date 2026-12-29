@@ -393,6 +393,30 @@ describe('the other links', () => {
     expect(await lines(p, names.wish, 1, names)).toEqual([])
   })
 
+  test('QAL-2: a feature in the Context of an item without a spec says of which rule a number is that two features have', async () => {
+    const p = await x.project()
+    const due = await x.document(p, { kind: 'feature', name: 'due', title: 'Reminders' })
+    const lapse = await x.document(p, { kind: 'feature', name: 'lapse', title: 'Lapse' })
+    for (const [doc, only] of [[due, 'REQ-DUE-003'], [lapse, 'REQ-DUE-004']] as const) {
+      for (const [i, ref] of ['REQ-DUE-002', only].entries()) await x.rule(p, doc.id, ref, `The system shall do ${ref}, ${i}.`, i)
+      await x.write(doc.id, `# Rules\n\n## Requirements\n\n- REQ-DUE-002: The system shall do it.\n- ${only}: The system shall say it.\n`)
+    }
+    const numbers = ['REQ-DUE-002', 'REQ-DUE-003']
+    const about = await x.ok(P.editor, 'POST', `/spec-projects/${p.id}/work-items`, { title: 'About lapse', contextDocumentId: lapse.id, requirementIds: numbers })
+    const bare = await x.item(p, 'Numbers only', { requirementIds: numbers })
+    const names = {
+      dueTwo: `requirement:${due.id}/REQ-DUE-002`, dueThree: `requirement:${due.id}/REQ-DUE-003`, lapseTwo: `requirement:${lapse.id}/REQ-DUE-002`,
+      about: `work_item:${about.id}`, bare: `work_item:${bare.id}`, lapse: `feature:${lapse.id}`,
+    }
+    const built = async (of: string) => (await lines(p, of, 1, names)).filter((line) => line.includes('built_by'))
+    expect(await built(names.lapseTwo)).toEqual(['lapseTwo built_by about', 'lapseTwo built_by bare'])
+    expect(await built(names.dueTwo)).toEqual(['dueTwo built_by bare'])
+    // a number that only the other feature has
+    expect(await built(names.dueThree)).toEqual(['dueThree built_by about', 'dueThree built_by bare'])
+    expect(await built(names.about)).toEqual(['dueThree built_by about', 'lapseTwo built_by about'])
+    expect(await built(names.bare)).toEqual(['dueThree built_by bare', 'dueTwo built_by bare', 'lapseTwo built_by bare'])
+  })
+
   test('each kind of source of one criterion', async () => {
     const s = await aShop()
     const said = await x.ok(P.editor, 'POST', `/documents/${s.returns.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'Fourteen days, please.' })

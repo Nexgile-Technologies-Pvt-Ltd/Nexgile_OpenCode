@@ -19,6 +19,9 @@ describe('the prompt', () => {
     const prompt = buildSecondLookPrompt(input());
     for (const part of ['Title: Checkout', 'Part of: Shop', '- Catalogue', '- src/checkout.ts', '- src/checkout/', '- specs/', '- docs/billing-design.md', 'Write the rules in English.', '`feature-rules`']) expect(prompt).toContain(part);
     expect(prompt).toContain('Do not open them, and leave them out of every search');
+    // QAL-2: what is easily told wrong: a message that is replaced, and a position that a comment calls by the wrong name
+    expect(prompt).toContain('people read the one that was written last');
+    expect(prompt).toContain('counted through the layout of the record, field by field from 1');
   });
 
   test('without a place, the agent looks for the feature by its name; without documents, no folder is closed', () => {

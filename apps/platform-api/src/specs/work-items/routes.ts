@@ -180,8 +180,12 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         // SCP-11: nobody makes an item of requirements that are "not now"
         if (body.specId && scopeOn(deps.flags, params.orgId, actorOf(ctx).userId)) await refuseNotNow(tx, body.specId, body.requirementIds ?? [])
-        const row = await createWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, body)
-        return detailJson(tx, row, assumed(ctx, params.orgId))
+        const { contextDocumentId, ...item } = body
+        const row = await createWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, item)
+        if (!contextDocumentId) return detailJson(tx, row, assumed(ctx, params.orgId))
+        // one or both: an item that did not get what it is about is not made
+        await addContext(tx, workItemsContext(deps, ctx), knowledgeContext(ctx), actorOf(ctx), row.id, { kind: 'document', targetId: contextDocumentId }, { knowledgeEnabled: false })
+        return detailJson(tx, (await readItem(tx, row.id)) ?? row, assumed(ctx, params.orgId))
       },
     },
 

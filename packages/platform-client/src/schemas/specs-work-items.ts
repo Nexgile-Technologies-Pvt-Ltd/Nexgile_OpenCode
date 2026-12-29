@@ -1096,6 +1096,8 @@ export const CreateWorkItemBody = z.strictObject({
   requirementIds: fields.requirementIds.optional(),
   blockedReason: fields.blockedReason.optional(),
   model: fields.model.optional(),
+  /** QAL-2: a document of the project that it is about, such as a feature of the product: it is in the item's Context from the start. */
+  contextDocumentId: Id.optional(),
 })
 export type CreateWorkItemBody = z.infer<typeof CreateWorkItemBody>
 
