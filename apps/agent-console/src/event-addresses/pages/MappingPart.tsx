@@ -74,6 +74,8 @@ export function MappingPart({ input, draft, event, isShape, wrong, wrongText, se
   )
 }
 
+const EXAMPLE = 'body.id'
+
 interface OneValueProps {
   name: string
   input: ObjectData
@@ -129,7 +131,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
               maxLength={500}
               autoComplete="off"
               spellCheck={false}
-              placeholder="body.id"
+              placeholder={EXAMPLE}
               aria-label={t('addresses.map.place', { title: visible(title) })}
               aria-invalid={error !== null}
               aria-describedby={said}

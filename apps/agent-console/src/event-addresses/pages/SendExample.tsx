@@ -7,7 +7,7 @@ import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import type { Address } from '../form.ts'
+import { type AddressValue, BY_HAND, type OneAddress } from '../form.ts'
 import { messageIn } from '../places.ts'
 import { nameOf } from '../words.ts'
 
@@ -15,16 +15,23 @@ export type Sent = Answer<'event_addresses.send_example'>
 
 interface SendExampleProps {
   area: string
-  address: Address
-  /** What stands in the dialog first. */
-  example: { event: string; body: unknown }
+  one: OneAddress
   /** The changes in the form are not kept yet: it goes to what holds now. */
   isChanged: boolean
   refresh(): void
   onSent(sent: Sent): void
 }
 
-export function SendExample({ area, address, example, isChanged, refresh, onSent }: SendExampleProps) {
+/** Where the name of the event stands in the body itself, nobody writes it a second time. */
+const asksForEvent = ({ address: { form }, value }: OneAddress): boolean => {
+  const event = (value as unknown as AddressValue | null)?.event
+  return event === undefined ? !BY_HAND.includes(form) : event.startsWith('headers.')
+}
+/** `customer.*` takes every event that begins so. */
+const firstEvent = ({ value }: OneAddress): string => (value as unknown as AddressValue | null)?.take?.[0]?.replace(/\*$/, 'example') ?? 'example'
+
+export function SendExample({ area, one, isChanged, refresh, onSent }: SendExampleProps) {
+  const { address } = one
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -37,7 +44,7 @@ export function SendExample({ area, address, example, isChanged, refresh, onSent
   const sent = useRef<Sent | null>(null)
   const why = address.state === 'no_secret' ? 'addresses.example.noSecret' : address.state === 'gone' ? 'addresses.example.gone' : null
   const isReady = (): boolean => {
-    const place = event.trim() === '' ? 'event' : messageIn(body) === null ? 'body' : null
+    const place = asksForEvent(one) && event.trim() === '' ? 'event' : messageIn(body) === null ? 'body' : null
     setWrong(place)
     if (place) box.current?.querySelector<HTMLElement>(`[data-field="${place}"] :is(input, textarea)`)?.focus()
     return place === null
@@ -55,12 +62,12 @@ export function SendExample({ area, address, example, isChanged, refresh, onSent
         isReady={isReady}
         onOpen={() => {
           names.current = namesOfRequests()
-          setEvent(example.event)
-          setBody(JSON.stringify(example.body, null, 2))
+          setEvent(firstEvent(one))
+          setBody(JSON.stringify(one.example, null, 2))
           setWrong(null)
         }}
         send={async () => {
-          const message = { event: event.trim(), body }
+          const message = { event: event.trim() || 'example', body }
           sent.current = await client('event_addresses.send_example', { params: { area, address: address.id }, body: message }, { idempotencyKey: names.current(message) })
         }}
         failed={({ error }) =>
@@ -77,9 +84,11 @@ export function SendExample({ area, address, example, isChanged, refresh, onSent
         <div ref={box} className="space-y-4">
           <p className="text-label font-medium">{t('addresses.example.more')}</p>
           {isChanged && <Notice>{t('addresses.example.changed')}</Notice>}
-          <Field field="event" label={t('addresses.example.event')} hint={t('addresses.example.event.hint')} error={wrong === 'event' ? t('starts.field.missing') : null}>
-            {(shared) => <input {...shared} type="text" maxLength={200} autoComplete="off" spellCheck={false} value={event} onChange={({ target }) => setEvent(target.value)} />}
-          </Field>
+          {asksForEvent(one) && (
+            <Field field="event" label={t('addresses.example.event')} hint={t('addresses.example.event.hint')} error={wrong === 'event' ? t('starts.field.missing') : null}>
+              {(shared) => <input {...shared} type="text" maxLength={200} autoComplete="off" spellCheck={false} value={event} onChange={({ target }) => setEvent(target.value)} />}
+            </Field>
+          )}
           <Field field="body" label={t('addresses.example.body')} error={wrong === 'body' ? t('addresses.example.notJson') : null}>
             {(shared) => <textarea {...shared} rows={10} spellCheck={false} value={body} onChange={({ target }) => setBody(target.value)} className={`${shared.className} py-1 font-mono text-mono-ui`} />}
           </Field>

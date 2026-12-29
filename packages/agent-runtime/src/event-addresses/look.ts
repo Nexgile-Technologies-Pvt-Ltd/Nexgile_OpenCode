@@ -94,8 +94,19 @@ export function madeUpMessage(pkg: AgentPackage, key: string, address: EventAddr
     if (!('from' in given) || !given.from.startsWith('body') || !Object.hasOwn(shape.properties, name)) continue
     put(body, given.from, valueFor(shape.properties[name]!))
   }
+  const { event, id, take } = address
+  if (event !== undefined && fitsAnyWord(address, shape.properties, event)) put(body, event, take?.[0]?.replace(/\*$/, 'example') ?? 'example')
+  // each example is an event of its own: one that was here before starts nothing
+  if (id !== undefined && fitsAnyWord(address, shape.properties, id)) put(body, id, `example-${crypto.randomUUID().slice(0, 8)}`)
   return body
 }
+/** Nothing of the run comes from this place, or only a value that takes every text. */
+const fitsAnyWord = ({ input = {} }: EventAddress, fields: Readonly<Record<string, DataSchema>>, place: string): boolean =>
+  Object.entries(input).every(([name, given]) => {
+    if (!('from' in given) || given.from !== place) return true
+    const field = fields[name]
+    return field?.type === 'string' && !field.enum && field.format === undefined && (field.maxLength ?? 100) >= 16
+  })
 
 function put(body: JsonObject, from: string, value: Json): void {
   const place = readPlace(from)

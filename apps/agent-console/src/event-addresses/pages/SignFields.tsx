@@ -23,6 +23,11 @@ interface SignFieldsProps extends PartProps {
 /** With a line of its own where the text has to be the same as in the other system. */
 export const PLACES = 'address-places'
 
+// names that are the same in every language
+const HASHES = { sha256: 'SHA-256', sha512: 'SHA-512', sha1: 'SHA-1' }
+const BASE64 = 'Base64'
+const BEGINS = '-----BEGIN CERTIFICATE-----'
+
 export function SignFields({ draft, choices, takesKey, places, wrongOf, set }: SignFieldsProps) {
   const { t } = useTexts()
   const { form } = draft
@@ -34,7 +39,7 @@ export function SignFields({ draft, choices, takesKey, places, wrongOf, set }: S
   const certificates = (at: string): ReactNode => (
     <>
       <Field field={`${at}certificates`} label={t('addresses.form.certificates')} hint={t('addresses.form.certificates.hint')} error={wrongOf(`${at}certificates`)}>
-        {(shared) => <textarea {...shared} rows={4} spellCheck={false} placeholder="-----BEGIN CERTIFICATE-----" value={draft.certificates} onChange={(event) => set(`${at}certificates`, { certificates: event.target.value })} className={`${shared.className} py-1 font-mono text-mono-ui`} />}
+        {(shared) => <textarea {...shared} rows={4} spellCheck={false} placeholder={BEGINS} value={draft.certificates} onChange={(event) => set(`${at}certificates`, { certificates: event.target.value })} className={`${shared.className} py-1 font-mono text-mono-ui`} />}
       </Field>
       <Field field={`${at}names`} label={t('addresses.form.names')} hint={t('addresses.form.names.hint')} error={wrongOf(`${at}names`)}>
         {(shared) => <input {...shared} type="text" autoComplete="off" spellCheck={false} value={draft.names} onChange={(event) => set(`${at}names`, { names: event.target.value })} />}
@@ -97,9 +102,11 @@ export function SignFields({ draft, choices, takesKey, places, wrongOf, set }: S
             <Field field="sign.hash" label={t('addresses.form.hash')} error={wrongOf('sign.hash')}>
               {(shared) => (
                 <select {...shared} value={draft.hash} onChange={(event) => set('sign.hash', { hash: event.target.value as AddressDraft['hash'] })}>
-                  <option value="sha256">SHA-256</option>
-                  <option value="sha512">SHA-512</option>
-                  <option value="sha1">SHA-1</option>
+                  {Object.entries(HASHES).map(([hash, name]) => (
+                    <option key={hash} value={hash}>
+                      {name}
+                    </option>
+                  ))}
                 </select>
               )}
             </Field>
@@ -107,7 +114,7 @@ export function SignFields({ draft, choices, takesKey, places, wrongOf, set }: S
               {(shared) => (
                 <select {...shared} value={draft.encoding} onChange={(event) => set('sign.encoding', { encoding: event.target.value as AddressDraft['encoding'] })}>
                   <option value="hex">{t('addresses.form.encoding.hex')}</option>
-                  <option value="base64">Base64</option>
+                  <option value="base64">{BASE64}</option>
                 </select>
               )}
             </Field>
