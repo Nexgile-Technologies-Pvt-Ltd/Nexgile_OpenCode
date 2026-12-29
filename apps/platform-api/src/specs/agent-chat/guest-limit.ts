@@ -4,6 +4,7 @@
  * Beside the limits that hold for everybody (limits.ts). For a member nothing here applies.
  */
 import type { OrgTx } from '@nexgile/db'
+import type { AgentChatMessage } from '@nexgile/platform-client'
 
 export interface GuestAgentUse {
   /** Answers a month; 0: guests do not ask the agent here. */
@@ -21,3 +22,9 @@ export async function guestAgentUse(tx: OrgTx, userId: string, nowMs: number): P
   const [row] = await tx.named('specs.agent_chat.guest_use')<{ allowed: number; used: number }>`select allowed, used from guest_agent_use(${userId}, ${month(0)})`
   return row ? { ...row, resetsAt: month(1) } : null
 }
+
+/** A helper as a guest is told it (`answerForGuest`). */
+export const helperForGuest = <H extends { costUsd: number }>(helper: H): H => ({ ...helper, costUsd: 0 })
+
+/** An answer as a guest is told it: what it cost is between the organisation and whoever it pays. */
+export const answerForGuest = (m: AgentChatMessage): AgentChatMessage => ({ ...m, costUsd: null, ...(m.helpers ? { helpers: m.helpers.map(helperForGuest) } : {}) })

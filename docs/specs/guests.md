@@ -117,7 +117,7 @@ and the last day, which has to be named here.
   organisation's account and budget, and each guest gets a number of answers a month of their own (100, from 1 to 10,000). The
   agent of a guest reads what the guest reads, and no code. It is told that a guest asks: it sends them to no page that they do
   not have, and says that the code is for members. It answers with the organisation's default model: a guest is not
-  told which AI connections there are, and chooses none.
+  told which AI connections there are nor what an answer cost, and chooses none.
 
 ## Approving
 

@@ -29,7 +29,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { sqlState, type OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatProposal, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatMessage, type AgentChatProposal, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
 import { getDocPageUrl } from '@nexgile/shared/docs/doc-links'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { guestRows } from '../../../../test/helpers/guests.ts'
@@ -2610,7 +2610,11 @@ describe('limits', () => {
       const first = await sent(guest, chat, 'One')
       await finishTurn(env, { orgId: A, messageId: first.messageId, status: 'done', text: 'ok' })
       const second = await sent(guest, chat, 'Two')
-      await finishTurn(env, { orgId: A, messageId: second.messageId, status: 'done', text: 'ok' })
+      await finishTurn(env, { orgId: A, messageId: second.messageId, status: 'done', text: 'ok', usage: { costUsd: 0.03 } })
+      // QAL: what it cost is not said to a guest, neither with the chat nor on its stream; it counts for the organisation
+      const read = await api.call(guest, 'GET', chatPath(chat))
+      expect(read.body.messages.filter((m: AgentChatMessage) => m.role === 'agent').map((m: AgentChatMessage) => [m.status, m.costUsd])).toEqual([['done', null], ['done', null]])
+      expect(((await w.t.admin`select cost_usd::float8 as usd from spec_agent_chat_messages where id = ${second.messageId}`) as Array<{ usd: number }>)[0]).toEqual({ usd: 0.03 })
       // the chat deleted: its answers were asked for all the same
       expect((await api.call(guest, 'DELETE', chatPath(chat))).status).toBe(204)
       const over = await send(guest, await newChat(guest), 'Three')
