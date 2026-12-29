@@ -2764,7 +2764,9 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'knowledge_bases.stop_rebuild',
     hears: /^The new length is given up\./,
     async open(bench, context) {
-      const id = await madeBase(bench, { area: 'papyrus', changes: [[rule('late')]] })
+      // long enough that the new parts are others: the meaning of one that stays as it was is known already, and then nothing is left to give up
+      const text = Array.from({ length: 40 }, (_, i) => `Rule ${i + 1}: an order that comes late is refunded with ${i + 1} percent.`).join('\n\n')
+      const id = await madeBase(bench, { area: 'papyrus', changes: [[{ ...rule('late'), text }]] })
       const { page, get } = await at(bench, context, 'papyrus', `knowledge-bases/${id}/how`, ['administrator'], {
         async first(send) {
           await bench.tell('holdMeaning', { isHeld: true })
