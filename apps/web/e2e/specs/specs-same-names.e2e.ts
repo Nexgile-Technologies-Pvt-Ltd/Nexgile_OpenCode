@@ -3,10 +3,12 @@
  * projects Storefront. Whoever chooses one sees which is which, in the tree as narrow as it is, behind an `@`, in a list and at 320 pixels; an address
  * stands nowhere; and what is chosen is what was meant.
  */
+import { randomUUID } from 'node:crypto'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { openThemeMore } from './support/feedback-page.ts'
+import { systemSql } from './support/shared-chats.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, test } from './support/specs-fixtures.ts'
 import { newAddress } from './support/specs-guests.ts'
 
@@ -83,6 +85,25 @@ test('two people, two features and two projects of one name: each list says whic
     await expect(feature.locator('option', { hasText: 'Basket' })).toHaveText(['Basket (basket)', 'Basket (basket-2)'])
     await feature.selectOption({ label: 'Basket (basket-2)' })
     await expect.poll(async () => (await client.call('specs.themes.get', { params: { orgId: team.orgId, themeId: theme.id } })).theme.feature?.name).toBe('basket-2')
+  })
+
+  await test.step("the agent's card for new work: which of the two takes it, before and after Create", async () => {
+    const [chatId, anna] = [randomUUID(), { id: team.people[first]!.userId, name: 'Anna Berg' }]
+    const proposals = [{ id: 'p1', kind: 'work_items', summary: 'Two pieces', specId: null, items: [{ title: 'Keep the basket', assignee: anna }, { title: 'Empty the basket' }], applied: null }]
+    await systemSql([
+      `insert into spec_agent_chats (id, org_id, project_id, user_id, title) values ('${chatId}', '${team.orgId}', '${project.id}', '${team.owner.userId}', 'Basket')`,
+      `insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, seq, proposals, finished_at) values ('${randomUUID()}', '${team.orgId}', '${chatId}', 'agent', 'Two things.', 'done', 1, '${JSON.stringify(proposals)}'::jsonb, now())`,
+    ])
+    const card = page.locator('[data-chat-proposal="p1"]')
+    await openShown(page, team, `${base}/ask?chat=${chatId}`, card)
+    const takes = card.locator(`[data-proposal-assignee="${anna.id}"]`)
+    const told = new RegExp(`^\\s*\\(for Anna Berg \\(${en('specs.members.role.editor')}, since [^@]+\\)\\)$`)
+    await expect(takes).toHaveText(told)
+    await card.locator('[data-proposal-apply]').click()
+    await expect(card.locator('[data-proposal-apply]')).toHaveCount(0)
+    await expect(takes).toHaveText(told)
+    const { items } = await client.call('specs.workItems.list', { params, query: { limit: 50 } })
+    expect(items.map((i) => [i.title, i.assigneeId]).sort()).toEqual([['Empty the basket', null], ['Keep the basket', anna.id]])
   })
 
   await test.step('a project to start in: each by its key', async () => {

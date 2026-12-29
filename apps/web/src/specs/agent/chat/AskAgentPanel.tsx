@@ -89,6 +89,7 @@ import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { ConnectionTrouble } from './ConnectionTrouble'
 import { askAgain } from './ask-again'
+import { useAssigneesApart } from './assignees-apart'
 import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
@@ -1703,6 +1704,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const [sharing, setSharing] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ at: number | null } | null>(null)
   const people = usePeople(pick, picking !== null)
+  const messages = useAssigneesApart(pick, state.messages)
+  const shown = useMemo(() => (messages === state.messages ? state : { ...state, messages }), [state, messages])
   const question = useRef<HTMLTextAreaElement | null>(null)
   const boxRef = useCallback(
     (node: HTMLTextAreaElement | null) => {
@@ -1920,7 +1923,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         />
       )}
       <AskAgentView
-        state={state}
+        state={shown}
         part={part}
         place={place}
         locale={i18n.language}

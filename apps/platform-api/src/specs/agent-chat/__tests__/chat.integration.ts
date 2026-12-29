@@ -51,7 +51,7 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem, updateWorkItem } from '../../work-items/service.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
-import { addTurnProposal, findProposalTarget, type NewAgentChatProposal, type NewDocumentProposal } from '../proposals.ts'
+import { addTurnProposal, assigneeNamed, findProposalTarget, type NewAgentChatProposal, type NewDocumentProposal } from '../proposals.ts'
 import { messageJson } from '../store.ts'
 import { agentChatsPersonalPart, deleteAgentChatsOf, purgeAgentChats } from '../privacy.ts'
 import { checkedProposals, finishTurn, type AgentChatEnv, type AgentChatTurnStart } from '../service.ts'
@@ -1660,6 +1660,29 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const again = await phasesNamed(build)
     expect(again).toHaveLength(1)
     expect(again[0]!.id).not.toBe(phase!.id)
+  })
+
+  test('QAL: an assignee whose name two people have is neither of them: only an address, or the one of them who may take work items, says who is meant', async () => {
+    const people = [P.editor, P.features, P.viewer]
+    const before = (await w.t.admin`select id::text as id, display_name as name, primary_email as email from users where id = any(${`{${people.map((p) => p.userId).join(',')}}`}::uuid[])`) as Array<{ id: string; name: string | null; email: string }>
+    const name = `Anna Berg ${Date.now().toString(36)}`
+    const called = (person: { userId: string }, displayName: string | null) => w.t.admin`update users set display_name = ${displayName} where id = ${person.userId}`
+    const named = async (who: string) => {
+      const found = await w.t.db.withOrg(A, (tx) => assigneeNamed(tx, projectId, who, P.owner.userId), { userId: P.owner.userId })
+      return typeof found === 'string' ? found : found.id
+    }
+    try {
+      // a Viewer of that name cannot be meant
+      await called(P.viewer, name)
+      expect(await named(name)).toBe('none')
+      await called(P.editor, name.toUpperCase())
+      expect(await named(name)).toBe(P.editor.userId)
+      await called(P.features, name)
+      expect([await named(name), await named('anna berg')]).toEqual(['ambiguous', 'ambiguous'])
+      expect(await named(before.find((p) => p.id === P.features.userId)!.email)).toBe(P.features.userId)
+    } finally {
+      for (const p of before) await called({ userId: p.id }, p.name)
+    }
   })
 
   test('BRN-1.3: the answer\'s features created before their parent move under it, in the answer\'s order, when it is created; not one moved or deleted since, one of another answer, or one too deep', async () => {
