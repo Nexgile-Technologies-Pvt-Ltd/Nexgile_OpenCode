@@ -337,13 +337,15 @@ export function faultsOfError(error: unknown): CaseFault[] {
     // a bug's assignee (TST-5), and a work item to link that the project does not have
     const bugAssignee = rule === 'not_a_writer' && /^body\.(fileBug\.)?assigneeId$/.test(field)
     const bugItem = rule === 'not_in_project' && field === 'body.workItem'
+    // the run or the result that the bug is about, deleted while its page was open
+    const gone = rule !== 'not_in_project' ? undefined : /^body\.(fileBug\.)?runId$/.test(field) ? 'specs.tests.bugs.errors.runGone' : /^body\.(fileBug\.)?executionId$/.test(field) ? 'specs.tests.errors.executionGone' : undefined
     const key = runPerson
       ? 'specs.tests.errors.testerNotAWriter'
       : bugAssignee
         ? 'specs.tests.bugs.errors.assigneeNotAWriter'
         : bugItem
           ? 'specs.tests.bugs.errors.workItemNotInProject'
-          : ((RULE_KEYS as Record<string, string>)[rule] ?? OTHER_RULE_KEYS[rule] ?? 'specs.tests.errors.invalid')
+          : (gone ?? (RULE_KEYS as Record<string, string>)[rule] ?? OTHER_RULE_KEYS[rule] ?? 'specs.tests.errors.invalid')
     const max = (p as { max?: unknown }).max
     out.push({ field: field.replace(/^body\./, ''), key, ...(typeof max === 'number' ? { values: { max } } : {}) })
   }
