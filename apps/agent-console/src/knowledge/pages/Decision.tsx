@@ -7,6 +7,7 @@ import { FIELD } from '../../ui/field.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { basePath } from '../address.ts'
+import { versionsOf } from '../versions.ts'
 import { makerName, whatChanged } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { Refused } from './Refused.tsx'
@@ -23,7 +24,7 @@ export function Decision({ area, base, known }: Pick<OfBase, 'area' | 'base' | '
   const { t, language } = texts
   const { client } = useConsole()
   const { latest, inUse, may, owner, timeZone } = base
-  const versions = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: 50 } })
+  const versions = useAnswer('knowledge_bases.versions', versionsOf(area.id, base.id))
   const waiting = versions.data?.versions.filter(({ state }) => state === 'waits') ?? []
   const params = { area: area.id, base: base.id }
   const refresh = (): void => void Promise.all([known.refresh(), versions.refresh()])

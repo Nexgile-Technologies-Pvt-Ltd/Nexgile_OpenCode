@@ -13,12 +13,11 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
 import { basePath, documentPath, numberIn } from '../address.ts'
+import { ON_A_PAGE, versionsOf } from '../versions.ts'
 import { makerName, type Version, VERSION_TONES, whatChanged } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { Approve } from './Decision.tsx'
 import { Refused } from './Refused.tsx'
-
-const ON_A_PAGE = 50
 
 export function Versions(of: OfBase) {
   const { address } = useConsole()
@@ -35,12 +34,12 @@ function VersionList(of: OfBase) {
   const { t, language } = texts
   const { address } = useConsole()
   const after = numberIn(address.query(), 'after')
-  const known = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE + 1, ...(after !== null && { after }) } })
+  const known = useAnswer('knowledge_bases.versions', versionsOf(area.id, base.id, after))
   // one more than the page has: whether there are older ones
   const versions = known.data?.versions.slice(0, ON_A_PAGE) ?? []
   const hasOlder = (known.data?.versions.length ?? 0) > ON_A_PAGE
   // on the first page of the list it is the same answer
-  const newest = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE + 1 } })
+  const newest = useAnswer('knowledge_bases.versions', versionsOf(area.id, base.id))
   const { may, timeZone, latest } = base
   const id = useId()
   const refresh = (): void => void Promise.all([known.refresh(), newest.refresh(), ofBase.refresh()])
