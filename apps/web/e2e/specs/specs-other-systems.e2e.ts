@@ -230,7 +230,9 @@ test.describe('with runner containers', () => {
       const calls = (...tools: Array<[string, Record<string, unknown>]>) => ({ toolCalls: tools.map(([tool, args]) => ({ name: offeredToolName(body, new RegExp(`__${tool}$`)) ?? tool, arguments: args })) })
       if (!isAgreed) return stepOf(body) === 4 ? calls(['propose_document', { type: 'spec', specType: 'feature', title: 'Payment approvals', markdown: '', summary: 'Who approves a payment', change: { why: 'No page says it yet.' } }]) : { content: 'I would make this page.' }
       if (stepOf(body) === 0) return { ...calls(['list_spec_documents', {}]), holdUntil: isMade.promise }
-      if (stepOf(body) === 1) return calls(['read_skill', { project: projectKey(), skill: 'requirements-writing-rules' }], ['suggest_spec_change', { document: written, kind: 'insert', at: 'end', text: DRAFTED, note: 'As the library says.' }])
+      // one after the other: calls of one step run beside each other, and who writes has to have read the rules
+      if (stepOf(body) === 1) return calls(['read_skill', { project: projectKey(), skill: 'requirements-writing-rules' }])
+      if (stepOf(body) === 2) return calls(['suggest_spec_change', { document: written, kind: 'insert', at: 'end', text: DRAFTED, note: 'As the library says.' }])
       return { content: 'The first draft is on the page.' }
     }
     const projectKey = () => /\/specs\/([^/]+)\//.exec(page.url())![1]!

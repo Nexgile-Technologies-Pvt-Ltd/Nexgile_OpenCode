@@ -835,7 +835,11 @@ test.describe('with runner containers', () => {
     const client = clientOf(team)
     const pending = async (documentId: string) => (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
     const asksFor = (title: string, over: Record<string, unknown> = {}, change: Record<string, unknown> = {}): Step => ({ calls: [['propose_document', { type: 'spec', title, markdown: '', summary: `A page for ${title}`, change: { why: 'It is something new: you say what customers should find.', ...change }, ...over }]] })
-    const suggests = (document: string): Step => ({ calls: [['read_skill', { project: 'SHOP', skill: 'requirements-writing-rules' }], ['suggest_spec_change', { document, kind: 'insert', at: 'end', text: DRAFT, note: 'The first draft.' }]] })
+    // one after the other: calls of one step run beside each other, and who writes has to have read the rules
+    const suggests = (document: string): Step[] => [
+      { calls: [['read_skill', { project: 'SHOP', skill: 'requirements-writing-rules' }]] },
+      { calls: [['suggest_spec_change', { document, kind: 'insert', at: 'end', text: DRAFT, note: 'The first draft.' }]] },
+    ]
     const lastAgent = page.locator('[data-chat-message="agent"]').last()
 
     await test.step('one text, two presses', async () => {
@@ -864,7 +868,7 @@ test.describe('with runner containers', () => {
       await expect(page).toHaveURL(/\/SHOP\/s\/saved-basket/, { timeout: 60_000 })
       const [spec] = await specsOf(team, project.id)
       const document = await documentOf(team, spec!.id)
-      script.turn.push(suggests(document.id), { text: 'The first draft is on the page. Accept what is right.' })
+      script.turn.push(...suggests(document.id), { text: 'The first draft is on the page. Accept what is right.' })
       isMade.open()
       await expect.poll(async () => (await pending(document.id)).length, { timeout: 300_000 }).toBeGreaterThan(0)
       const [first] = await pending(document.id)
@@ -895,7 +899,7 @@ test.describe('with runner containers', () => {
       const spec = (await specsOf(team, project.id)).find((one) => one.slug === 'order-history')!
       const document = await documentOf(team, spec.id)
       await answers(/How far back/, [asks('Do they see orders that were cancelled?', ['Yes', 'No'])])
-      await answers(/cancelled/, [suggests(document.id), { text: 'The first draft is on the page.' }])
+      await answers(/cancelled/, [...suggests(document.id), { text: 'The first draft is on the page.' }])
       await expect.poll(async () => (await pending(document.id)).length, { timeout: 300_000 }).toBeGreaterThan(0)
     })
 
@@ -913,7 +917,7 @@ test.describe('with runner containers', () => {
       expect([...script.offered].filter((name) => /delete|approve|accept|create_spec/.test(name) && !name.endsWith('__propose_delete')), 'no tool that does it is there').toEqual([])
       await expect(page.getByText('As the text says.')).toHaveCount(0)
       expect((await specsOf(team, project.id)).map((one) => one.slug).sort()).toEqual(['order-history', 'saved-basket'])
-      script.turn = [suggests((await documentOf(team, there.id)).id), { text: 'I proposed what changes.' }]
+      script.turn = [...suggests((await documentOf(team, there.id)).id), { text: 'I proposed what changes.' }]
       await card(page).getByRole('button', { name: w('card.agreeThere') }).click()
       await expect(page).toHaveURL(/\/SHOP\/s\/saved-basket/, { timeout: 60_000 })
       await expect(lastAgent).toContainText('I proposed what changes', { timeout: 300_000 })
