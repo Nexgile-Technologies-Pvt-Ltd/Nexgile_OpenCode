@@ -740,7 +740,7 @@ token and its session allow, whatever the text says:
 When the agent needs a decision from you before it can go on (which of two designs, who signs off, how many tries
 before a lockout), it asks in a **Questions** card under its answer (GRN-2) instead of guessing, and its answer ends
 there. The chat shows an amber dot in the list ("Needs your input") until you reply, and the project's
-home has a line for it in [Waits for you](getting-started.md#waits-for-you), for two weeks.
+home has a line for it in [Waits for you](getting-started.md#waits-for-you), for five weeks.
 
 - A card holds up to 8 questions. A multiple-choice question has 2 to 6 options; the one the agent recommends is
   marked **Recommended**, and **Another answer** opens a box for your own words when the agent offers it. A free-text

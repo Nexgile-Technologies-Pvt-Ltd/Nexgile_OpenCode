@@ -4,7 +4,8 @@
  *
  * - `specs.work_item.assigned` to the new assignee, unless they assigned themselves (or an agent acting for them did);
  * - `specs.work_item.unassigned` to the previous assignee when someone else takes the item over (assigns it to
- *   themselves, or an agent acting for them sends `takeOver: true`);
+ *   themselves, or an agent acting for them sends `takeOver: true`), gives it to a third person or takes it off them:
+ *   somebody who comes back after two weeks learns why it is not on their list any more;
  * - `specs.work_item.blocked` to the assignee and the item's creator when an agent or another person sets Blocked, with
  *   the reason (an agent's setter is not left out: the person it acts for learns that it is blocked).
  *
@@ -48,8 +49,9 @@ export async function notifyItemChange(tx: OrgTx, notifier: SpecsNotifier | unde
   if (to && to !== from && to !== actor.userId) {
     await notifier.notify(tx, { type: 'specs.work_item.assigned', orgId: tx.orgId, recipients: [to], payload: { ...base, actorName: await actorName() }, actorId: actor.userId, dedupeKey: dedupe('assigned') })
   }
-  if (from && to !== from && to === actor.userId && from !== actor.userId) {
-    await notifier.notify(tx, { type: 'specs.work_item.unassigned', orgId: tx.orgId, recipients: [from], payload: { ...base, actorName: await actorName() }, actorId: actor.userId, dedupeKey: dedupe('unassigned') })
+  if (from && to !== from && from !== actor.userId) {
+    const now = to === actor.userId ? {} : to ? { to: 'somebody' as const, toName: await displayName(tx, to) } : { to: 'nobody' as const }
+    await notifier.notify(tx, { type: 'specs.work_item.unassigned', orgId: tx.orgId, recipients: [from], payload: { ...base, actorName: await actorName(), ...now }, actorId: actor.userId, dedupeKey: dedupe('unassigned') })
   }
   if (after.status === 'blocked' && before !== null && before.status !== 'blocked' && after.blockedReason) {
     const recipients = [...new Set([after.assigneeId, after.createdBy].filter((id): id is string => !!id))]

@@ -208,7 +208,7 @@ const decide = (who: Person | null, r: ChangeRequestDetail['request'], decision:
 const accepted = async (spec: Spec, over: Record<string, unknown> = {}) => ok(decide(P.owner, await send((await create(spec.projectId, full(spec, over))).request), 'accepted'))
 const list = async (projectId: string, query = '', who = P.viewer) => ChangeRequestList.parse((await w.call(who, 'GET', `${all(projectId)}${query}`)).body)
 const refusal = (res: { status: number; body: any }) => [res.status, res.body.error?.code, res.body.error?.details?.reason ?? res.body.error?.details?.missing ?? null]
-const notices = async (r: ChangeRequestDetail['request'], type: 'waiting' | 'decided') =>
+const notices = async (r: ChangeRequestDetail['request'], type: 'waiting' | 'decided' | 'done_for_you') =>
   ((await w.t.admin`select user_id as "to", payload from notifications where type = ${`specs.change_request.${type}`} and payload ->> 'requestId' = ${r.id} order by created_at, id`) as Array<{ to: string; payload: Record<string, unknown> }>).map((n) => ({ to: n.to, ...n.payload }))
 const verbs = async (r: ChangeRequestDetail['request']) => ((await w.t.admin`select verb, data from spec_activity where object_id = ${r.id} order by id`) as Array<{ verb: string; data: Record<string, unknown> }>).map((a) => [a.verb.replace('specs.change_request.', ''), a.data])
 
@@ -714,8 +714,11 @@ describe('somebody stands in for one who decides', () => {
     expect(one.steps.map((s) => s.state)).toEqual(['done', 'open'])
     for (const who of [P.sam, P.lena]) expect([who === P.sam, ...refusal(await decide(who, sent, 'refused'))]).toEqual([who === P.sam, 409, 'conflict', 'already_given'])
     expect((await decide(P.lena, sent, 'refused')).body.error.message).toBe('Your deputy has given their decision on this request for you.')
+    // Lena is away: she is told what was decided in her name, although it is not decided yet
+    expect(await notices(sent, 'done_for_you')).toMatchObject([{ to: P.lena.userId, actorName: await nameOf(P.sam), decision: 'accepted' }])
     const done = await ok(decide(P.admin, sent, 'accepted'))
     expect([done.state, 'standingInFor' in done.verdicts[1]!]).toEqual(['decided', false])
+    expect(await notices(sent, 'done_for_you')).toHaveLength(1)
     expect((await verbs(sent)).slice(-2)).toEqual([
       ['approval_given', { project_id: sent.projectId, request: sent.key, decision: 'accepted', outside: false, forUserId: P.lena.userId }],
       ['decided', { project_id: sent.projectId, request: sent.key, decision: 'accepted', outside: false }],
@@ -738,7 +741,10 @@ describe('somebody stands in for one who decides', () => {
     await ok(decide(P.sam, second, 'accepted'))
     expect([refusal(await decide(P.lena, second, 'accepted'))[2], (await get(second, P.lena)).allowed.includes('decide')]).toEqual(['already_given', false])
     expect((await ok(decide(P.admin, second, 'accepted'))).state).toBe('decided')
-    const refused = await ok(decide(P.sam, await sentWith(steps), 'refused', 'Not now'))
+    const third = await sentWith(steps)
+    const refused = await ok(decide(P.sam, third, 'refused', 'Not now'))
+    expect(await notices(third, 'done_for_you')).toMatchObject([{ to: P.lena.userId, decision: 'refused' }])
+    expect(await notices(first, 'done_for_you')).toEqual([])
     expect([refused.state, refused.decision, refused.verdicts[0]!.standingInFor!.userId]).toEqual(['decided', 'refused', P.lena.userId])
   })
 

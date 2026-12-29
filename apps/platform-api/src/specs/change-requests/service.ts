@@ -48,7 +48,7 @@ import { deputiesAt, deputiesToTell } from '../deputies/store.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { effectSignature, workOutEffect, type EffectEnv } from './effect.ts'
 import { finishInTx, type GateEnv } from './gate.ts'
-import { notifyDecided, notifyTurn, type Asked } from './notify.ts'
+import { notifyDecided, notifyDoneFor, notifyTurn, type Asked } from './notify.ts'
 import { canReadTheChange, outsideDeciders } from './outside.ts'
 import {
   CHANGE_REQUESTS_FLAG,
@@ -482,6 +482,7 @@ export async function decideLocked(tx: OrgTx, env: ChangeRequestsEnv, actor: Spe
     values (${verdict.id}, ${tx.orgId}, ${r.projectId}, ${r.id}, ${step.id}, ${step.name}, ${body.decision}, ${verdict.reason}, ${actor.userId}, ${verdict.guestDomain}, ${verdict.signedName}, ${forUserId}, ${verdict.asDeputy}, ${actor.source}, ${at})`
   const all = [...verdicts, verdict]
   const how = { decision: body.decision, outside: who.role === 'guest', ...(forUserId ? { forUserId } : {}) }
+  await notifyDoneFor(tx, env, actor.userId, r, body.decision, forUserId, verdict.id)
   if (body.decision === 'accepted' && !progressOf(rule, all).complete) {
     await record(tx, env, actor, r, { verb: 'specs.change_request.approval_given', data: how })
     const before = new Set(progressOf(rule, verdicts).steps.filter((s) => s.state === 'open').map((s) => s.step.id))
@@ -492,7 +493,7 @@ export async function decideLocked(tx: OrgTx, env: ChangeRequestsEnv, actor: Spe
     update change_requests set state = 'decided', decision = ${body.decision}, decided_at = ${at}, version = version + 1, updated_at = ${at} where org_id = ${tx.orgId} and id = ${r.id}`
   await record(tx, env, actor, r, { verb: 'specs.change_request.decided', data: how })
   const decided = (await readRequest(tx, r.projectId, r.number))!
-  await notifyDecided(tx, env, actor.userId, decided, body.decision, who.signer?.name)
+  await notifyDecided(tx, env, actor.userId, decided, body.decision, { signedName: who.signer?.name, forUserId })
   return decided
 }
 

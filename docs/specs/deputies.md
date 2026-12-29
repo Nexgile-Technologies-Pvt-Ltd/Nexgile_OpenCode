@@ -46,6 +46,9 @@ stands in for somebody is looked up at the moment they press Approve.
 | [Differences between code and documents](drift-checks.md#who-is-asked) | the person's differences are also on the deputy's list, and the deputy is the first one who is asked too when nobody answers |
 | The project's home page | what waits for the person's approval is also on the deputy's list, with whose it is |
 
+- **You hear of it.** For each approval that your deputy gives for you, each text they send back or reopen for you, and each
+  change request they decide for you, you get a notice in your inbox and by email ("Dana approved “Requirements” for you").
+  So nobody comes back and finds their name under something they never heard of.
 - **One vote.** What the deputy approves for a person takes the turn of both. When the person comes back and presses
   Approve in the same step, they read that Dana has approved for them; withdrawing that approval lets them give their own.
 - **The own right comes first.** A deputy who may approve in a step themselves approves for themselves there, once. The
@@ -86,7 +89,8 @@ ending a deputy, takes a person who is signed in: no program with an API token a
   `standingInFor`, and it is there only when there is something to say.
 - **Routes** (`SPECS_DEPUTY_ROUTES`, signed-in people only) are in the
   [README of platform-api](../../apps/platform-api/README.md). Audit: `member.deputy_set`, `member.deputy_changed`,
-  `member.deputy_ended`. Notification: `specs.deputy.changed`.
+  `member.deputy_ended`. Notifications: `specs.deputy.changed`, and
+  `specs.phase.done_for_you` and `specs.change_request.done_for_you` to the person whom the deputy stood in for.
 - **The kill switch** `specs.deputies` ([../runbooks/kill-switches.md](../runbooks/kill-switches.md)) closes the routes and
   makes every deputy count for nothing until it is on again; approvals that were given stay.
 - **Tests**: `src/specs/deputies/__tests__/` (days in several time zones with a clock of its own, one vote, roles, chains,

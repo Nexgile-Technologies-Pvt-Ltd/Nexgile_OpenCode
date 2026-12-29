@@ -3260,6 +3260,7 @@ changed by `approvePhase` and `reopenPhase`, so it stays valid for `workflow.jso
   `specs.phase.step_reminder`, `specs.phase.sent_back` to the spec's creator, the approvers and the people who asked for
   review, `specs.phase.approval_outdated` (these four with the step's name); `specs.review.requested` to the people asked, `specs.phase.approved` to the
   spec's creator and the people who asked for review, `specs.phase.reopened` to the approvers of the phases reopened.
+  What a deputy does for somebody (SGN-8) goes to that person as `specs.phase.done_for_you` (`act`), in place of the notice about the same act.
 - **Activity and audit.** `specs.phase.approval_added|approved|approval_withdrawn|reopened|sent_back|review_requested` and
   `specs.approval_policy.changed` with ids, phases and counts, never a note or a reason; the project event stream
   carries them as `approval.changed`. SPC-10 subscribes to `specs.phase.approved`.

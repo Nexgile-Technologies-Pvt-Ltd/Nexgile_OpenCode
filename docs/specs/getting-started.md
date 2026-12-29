@@ -312,7 +312,7 @@ The order is always the same, for everybody and for the agent:
    [decided that it is wrong](drift-checks.md#what-follows-from-an-answer), as long as nobody has begun its bug, and a comment in which the
    agent says what is wrong with a text. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
    the project, and for the person who decided.
-4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for two
+4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for five
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It

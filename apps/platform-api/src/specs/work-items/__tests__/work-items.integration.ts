@@ -737,6 +737,34 @@ describe('notifications', () => {
     expect((await notes(p.key, P.owner.userId, 'specs.work_item.blocked')).map((n) => n.payload.reason)).toEqual(['Waiting for the sandbox account', 'Waiting again'])
     expect(await notes(p.key, P.editor.userId, 'specs.work_item.blocked')).toHaveLength(0)
   })
+
+  test('they are told who has it now, or that nobody has it; not of what they did themselves', async () => {
+    const p = await aProject()
+    const third = P.commenter
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, third.userId, 'editor'), { userId: P.owner.userId })
+    const gone = async (who: Person) => (await notes(p.key, who.userId, 'specs.work_item.unassigned')).map((n) => [n.payload.itemKey, n.payload.actorName, n.payload.to, n.payload.toName])
+    const nameOf = async (who: Person) => ((await w.t.admin`select display_name as name from users where id = ${who.userId}`) as Array<{ name: string }>)[0]!.name
+    const give = async (who: Person, key: string, assigneeId: string | null) => {
+      w.clock.now += 600_000
+      const { version } = (await api(who, 'GET', item(key))).body
+      expect((await api(who, 'PATCH', item(key), { version, assigneeId })).status).toBe(200)
+    }
+    const { key } = (await create(P.owner, p.id, { title: 'Mine for now', assigneeId: P.editor.userId })).body
+    await give(P.owner, key, third.userId)
+    expect(await gone(P.editor)).toEqual([[key, await nameOf(P.owner), 'somebody', await nameOf(third)]])
+    expect(await notes(p.key, third.userId, 'specs.work_item.assigned')).toHaveLength(1)
+    await give(P.owner, key, null)
+    expect(await gone(third)).toEqual([[key, await nameOf(P.owner), 'nobody', undefined]])
+    // taken over: whoever did it has it
+    await give(P.owner, key, P.editor.userId)
+    await give(third, key, third.userId)
+    expect((await gone(P.editor)).at(-1)).toEqual([key, await nameOf(third), undefined, undefined])
+    // off one's own list, and a change of something else
+    await give(third, key, null)
+    await give(third, key, third.userId)
+    expect((await api(P.owner, 'PATCH', item(key), { version: (await api(P.owner, 'GET', item(key))).body.version, title: 'Another title' })).status).toBe(200)
+    expect([(await gone(P.editor)).length, (await gone(third)).length, (await gone(P.owner)).length]).toEqual([2, 1, 0])
+  })
 })
 
 describe('specs_work_items', () => {

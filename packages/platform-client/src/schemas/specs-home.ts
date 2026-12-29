@@ -103,8 +103,8 @@ export const PROJECT_HOME_LIMITS = {
   /** SHL-3: the entries of "Waits for you" on the home, and of a page of the whole list. */
   waits: 5,
   waitRows: 100,
-  /** The days for which a question of the agent in a chat of the person's own waits there. */
-  chatQuestionDays: 14,
+  /** The days for which a question of the agent in a chat of the person's own waits there: longer than a holiday. */
+  chatQuestionDays: 35,
   /** SHL-4: the documents, and the work items, that one question about the last opened ones may name. */
   opened: 10,
 } as const

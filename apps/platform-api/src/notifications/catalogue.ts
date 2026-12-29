@@ -91,6 +91,8 @@ export const SpecsDocumentPayload = z.strictObject({
 const StandsInFor = { standsInFor: Display.nullable().optional() }
 /** An approval step of a phase (SGN-1): the phase's document, the step's name, and who acted (null: nobody in particular). */
 export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60), ...StandsInFor })
+/** What a deputy did for the recipient in a phase (SGN-8): the phase's document, the step (empty: a phase without steps), and who. */
+export const DoneForYouPayload = SpecsDocumentPayload.extend({ act: z.enum(['approved', 'sent_back', 'reopened']), actorName: Display.nullable(), stepName: z.string().max(60) })
 /** A deputy (SGN-8): what became of it, who the recipient is in it, everybody's name, and its first and last day. */
 export const DeputyPayload = z.strictObject({
   kind: z.enum(['set', 'changed', 'ended']),
@@ -827,6 +829,15 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
     guests: (p: { documentId: string }) => p.documentId,
   },
+  // SGN-8: a deputy approved in the recipient's name while they were away, sent the text back or reopened it, so that
+  // somebody who comes back does not find their name under something they never heard of.
+  'specs.phase.done_for_you': {
+    category: 'specs',
+    owner: 'SGN-8',
+    payload: DoneForYouPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+  },
   'specs.phase.approval_outdated': {
     category: 'specs',
     owner: 'SGN-1',
@@ -1166,6 +1177,14 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // the recipient's deputy decided in their name (SGN-8), also where others still have to decide after it
+  'specs.change_request.done_for_you': {
+    category: 'specs',
+    owner: 'SGN-8',
+    payload: ChangeRequestDecidedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SPC-10: work items. The payload names the item (`projectKey`, `itemKey`: SPC-16 builds the link
   // `/o/:orgSlug/specs/:projectKey/items/:itemKey`) and who acted; `blocked` also carries the reason, which the person
   // (or agent) who set Blocked wrote for the team, and the only text a work item notification carries. `assigned`: the
@@ -1183,7 +1202,8 @@ export const NOTIFICATION_TYPES = {
   'specs.work_item.unassigned': {
     category: 'specs',
     owner: 'SPC-10',
-    payload: SpecsWorkItemPayload,
+    // `to`: it was given to somebody else (`toName`), or taken off everybody; absent: whoever did it has it now
+    payload: SpecsWorkItemPayload.extend({ to: z.enum(['somebody', 'nobody']).optional(), toName: Display.nullable().optional() }),
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),

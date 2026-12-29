@@ -63,7 +63,7 @@ should change** in words before it can be sent to them.
 
 A decision needs a reason. **Accept** counts until every step has its approvals; **Refuse** and **Postpone** by anyone whose
 turn it is end it at once. The people whose turn it is are told, and so are the writer and the sender once it is decided
-(notifications **Change request to decide** and **Change request decided**).
+(notifications **Change request to decide** and **Change request decided**). Whom a deputy decided for is told that too.
 
 A [deputy](deputies.md) decides for somebody who is away, in the steps in which that person may: they are told too, the page
 says for whom they decide and until when, and the decision names both ("Dana for Kim"). It is one vote: the person has none

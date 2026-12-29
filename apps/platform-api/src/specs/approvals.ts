@@ -113,6 +113,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { requireFieldsUnchanged } from '../http/unchanged.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import type { NotificationPayload } from '../notifications/catalogue.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
@@ -1083,6 +1084,7 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
           meta: actor.meta,
         })
         const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId, versions, at)
+        await tellDoneFor(env, tx, 'approved', spec, phase, doc.id, actor, forUserId, step?.name, approvalId)
         if (before && !done.approved) await tellOpenedSteps(env, tx, spec, phase, doc.id, actor, before.progress, now, approvalId)
         const [row] = await tx.named('specs.approvals.read')<ApprovalRow>`
           select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id where a.id = ${approvalId} and a.org_id = ${tx.orgId}`
@@ -1344,8 +1346,9 @@ async function reopenInTx(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor,
     meta: actor.meta,
   })
   if (doc) {
-    const approvers = [...new Set(open.flatMap(peopleOfApproval))]
+    const approvers = [...new Set(open.flatMap(peopleOfApproval))].filter((id) => id !== input.forUserId)
     await notifyPhase(env, tx, 'specs.phase.reopened', spec, phase, doc.id, actor, approvers, `phase.reopened:${reopenId}`)
+    await tellDoneFor(env, tx, 'reopened', spec, phase, doc.id, actor, input.forUserId, null, reopenId)
   }
   env.metrics.reopens.inc({ cause: input.cause })
   const nameOf = async (id: string) => (await tx.named('specs.approvals.user_name')<{ displayName: string | null }>`select left(display_name, 200) as "displayName" from users where id = ${id}`)[0]?.displayName ?? null
@@ -1630,8 +1633,9 @@ export async function sendBackPhaseOf(env: ApprovalsEnv, comments: CommentsEnv, 
         })
         const requesters = await tx.named('specs.approvals.open_requesters')<{ requestedBy: string | null }>`
           select requested_by::text as "requestedBy" from spec_review_requests where org_id = ${tx.orgId} and spec_id = ${specId} and phase = ${phase} and closed_at is null`
-        const recipients = [spec.createdBy, ...now.rows.flatMap(peopleOfApproval), ...requesters.map((r) => r.requestedBy)].filter((x): x is string => !!x)
+        const recipients = [spec.createdBy, ...now.rows.flatMap(peopleOfApproval), ...requesters.map((r) => r.requestedBy)].filter((x): x is string => !!x && x !== forUserId)
         await notifyPhase(env, tx, 'specs.phase.sent_back', spec, phase, doc.id, actor, recipients, `phase.sent_back:${id}`, { stepName: step.name ?? '' })
+        await tellDoneFor(env, tx, 'sent_back', spec, phase, doc.id, actor, forUserId, step.name, id)
         env.metrics.reopens.inc({ cause: 'sent_back' })
         const [sendBack] = await readSendBacks(tx, specId, id)
         return { sendBack: sendBack!, withdrawn: withdrawn.length, workflow: spec.workflow as SpecPhaseSendBackResult['workflow'] }
@@ -1864,7 +1868,15 @@ function parseUuidArray(text: string | string[]): string[] {
 }
 
 type PhaseNotice = 'specs.review.requested' | 'specs.phase.approved' | 'specs.phase.reopened'
+type DeputyAct = NotificationPayload<'specs.phase.done_for_you'>['act']
 type StepNotice = 'specs.phase.step_opened' | 'specs.phase.sent_back' | 'specs.phase.approval_outdated' | 'specs.phase.step_reminder'
+
+/** What each notice about a phase says; null when the project is gone. */
+async function phasePayload(tx: OrgTx, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: Pick<SpecsActor, 'userId'> | null) {
+  const [project] = await tx.named('specs.approvals.project_key')<{ key: string }>`select key from spec_projects where id = ${spec.projectId} and org_id = ${tx.orgId}`
+  const [who] = actor ? await tx.named('specs.approvals.user_name')<{ displayName: string | null }>`select display_name as "displayName" from users where id = ${actor.userId}` : []
+  return project ? { projectKey: project.key, specSlug: spec.slug, documentKind: phase, documentId, actorName: who?.displayName ? who.displayName.slice(0, 200) : null } : null
+}
 
 function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, recipients: readonly string[], dedupeKey: string, step?: undefined, also?: AlsoDeputies): Promise<void>
 function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: StepNotice, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: Pick<SpecsActor, 'userId'> | null, recipients: readonly string[], dedupeKey: string, step: { stepName: string }, also?: AlsoDeputies): Promise<void>
@@ -1877,10 +1889,8 @@ async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice | Ste
   if (!notifier) return
   const ids = [...new Set(recipients)].filter((id) => id !== actor?.userId)
   if (recipients.length === 0) return
-  const [project] = await tx.named('specs.approvals.project_key')<{ key: string }>`select key from spec_projects where id = ${spec.projectId} and org_id = ${tx.orgId}`
-  const [who] = actor ? await tx.named('specs.approvals.user_name')<{ displayName: string | null }>`select display_name as "displayName" from users where id = ${actor.userId}` : []
-  if (!project) return
-  const payload = { projectKey: project.key, specSlug: spec.slug, documentKind: phase, documentId, actorName: who?.displayName ? who.displayName.slice(0, 200) : null }
+  const payload = await phasePayload(tx, spec, phase, documentId, actor)
+  if (!payload) return
   const tell = async (userIds: string[], why: { standsInFor?: string | null } = {}) => {
     const common = { orgId: tx.orgId, recipients: userIds, ...(actor ? { actorId: actor.userId } : {}), dedupeKey }
     if (step) await notifier.notify(tx, { ...common, type: type as StepNotice, payload: { ...payload, stepName: step.stepName, ...why } })
@@ -1895,6 +1905,13 @@ async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice | Ste
   }
   const deputies = await deputiesToTell(tx, recipients, spec.projectId, deputiesAt(env, tx.orgId), { except: [actor?.userId, ...(also.done ?? [])], mayAct })
   for (const d of deputies) await tell([d.userId], { standsInFor: d.forName })
+}
+
+/** Tells whoever was stood in for what was done in their name (SGN-8): an approval says it, and they are not there to read it. */
+async function tellDoneFor(env: ApprovalsEnv, tx: OrgTx, act: DeputyAct, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, forUserId: string | null, stepName: string | null | undefined, id: string): Promise<void> {
+  if (!env.notifier || !forUserId || forUserId === actor.userId) return
+  const payload = await phasePayload(tx, spec, phase, documentId, actor)
+  if (payload) await env.notifier.notify(tx, { orgId: tx.orgId, recipients: [forUserId], actorId: actor.userId, dedupeKey: `phase.done_for:${id}`, type: 'specs.phase.done_for_you', payload: { ...payload, act, stepName: stepName ?? '' } })
 }
 
 /** Whose deputies hear of a request: `people` with their roles, the steps it is about, and who gave their approval. */
