@@ -38,8 +38,9 @@ function platform() {
     const route = new URL(url).pathname.replace('/internal/v1/runner/run-films', '')
     const name = `${init.method} ${route.replace(/[0-9a-f-]{36}/, ':id') || '/'}`
     calls.push(name)
-    await Bun.sleep(0)
+    // decided when the call is made: one that is on its way when the platform comes back was lost all the same
     const failed = fails?.(name, calls.filter(c => c === name).length)
+    await Bun.sleep(0)
     if (failed === 'no answer') throw new TypeError('fetch failed')
     if (failed) return failed
     const headers = new Headers(init.headers)
@@ -240,7 +241,7 @@ describe('more than one', () => {
       return undefined
     })
     films.send(first)
-    await Bun.sleep(20)
+    while (later) await Bun.sleep(1)
     await films.idle()
     expect(at.calls.filter(c => c === 'POST /:id/complete').length).toBe(1)
     expect([at.only().begin.time, at.only().arrived]).toEqual([2, true])
@@ -250,7 +251,7 @@ describe('more than one', () => {
     const films = sender({ sleep: undefined, backoffMs: 60_000 })
     at.fail(() => 'no answer')
     films.send(tried())
-    await Bun.sleep(20)
+    while (said().length === 0) await Bun.sleep(1)
     films.stop()
     await films.idle()
     expect(said()).toEqual(['waits network 1'])
