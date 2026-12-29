@@ -9,6 +9,7 @@
  * - A part that a visitor opens with a button, as in lists of questions and answers, belongs to the text. Other hidden parts do not (`html.ts`).
  */
 import { childrenOf, elementsOf, hasWords, inlineStyle, isElement, isText, parseHtml, remove, type HtmlElement, type HtmlNode } from './html-dom.ts'
+import { dropLinksToThemselves, setApart } from './html-of-sites.ts'
 import { convertPage, hasStyles } from './html.ts'
 import { withoutMarks } from './marks.ts'
 import type { ReadingNote } from './notes.ts'
@@ -58,6 +59,8 @@ const MOST_BESIDE = 0.3
 /** A list with so many links and hardly another word is a menu. */
 const LINKS_OF_A_MENU = 5
 const MOST_PLAIN = 0.2
+/** Cloudflare writes "[email protected]" where a site has an address, and shows it only to a browser. What a site keeps from programs stays with it, and nobody shall take this for an address. */
+const KEPT_FROM_PROGRAMS = '[an email address that this page shows only to people]'
 /** Into such an element a site draws its page with scripts. */
 const DRAWN_INTO = new Set(['root', 'app', '__next', '__nuxt', 'gatsby-focus-wrapper'])
 
@@ -89,9 +92,12 @@ export function readWebPage(html: string): WebPage {
 
   openWhatOpens(all)
   const hidden = hiddenWords(page)
+  dropLinksToThemselves(page)
+  for (const el of all) if (el.hasAttribute('data-cfemail')) el.textContent = KEPT_FROM_PROGRAMS
   const counts = countAll(page)
   const text = mainOf(page, counts)
   leaveOutBeside(text, text !== page, counts)
+  setApart(text)
   const ones = elementsOf(text).filter(({ localName }) => localName === 'h1').map(textOf).filter(hasWords)
   const headings = headingsOf(text)
   // the address of a link is no word of the text

@@ -114,6 +114,72 @@ describe('what a program has to know to go on', () => {
   })
 })
 
+// each of these is written as a maker of documentation or a provider writes it on thousands of sites
+describe('what stands around a text for the eye or for a click', () => {
+  const read = (text: string) => readWebPage(page(text)).markdown
+
+  test('the link beside a heading that leads to this heading is no text, wherever it stands and whatever it says', () => {
+    const { markdown, headings, notes } = readWebPage(page(`<h1 id="_top">Returns</h1>
+      <div class="wrapper"><h2 id="how-long">How long it takes</h2><a class="anchor" href="#how-long"><span aria-hidden="true"><svg></svg></span><span class="sr-only">Section titled “How long it takes”</span></a></div><p>Five days.</p>
+      <h2 id="who-pays">Who pays<a href="#who-pays" class="hash-link" aria-label="Direct link to Who pays" title="Direct link to Who pays">\u200b</a></h2><p>We do.</p>
+      <h2 id="what-not">What not<a class="headerlink" href="#what-not" title="Permalink">¶</a></h2><p>Opened toys.</p>
+      <h2><a id="where-to" class="anchor" href="#where-to">#</a>Where to</h2><p>To the shop.</p>
+      <a href="#z%C3%BCrich">Link to this section</a> <h2 id="zürich">In Zürich</h2><p>At the station.</p>`))
+    expect(markdown.split('\n').filter((line) => line.startsWith('#'))).toEqual(['# Returns', '## How long it takes', '## Who pays', '## What not', '## Where to', '## In Zürich'])
+    for (const other of ['titled', 'Direct link', 'Permalink', 'this section', '¶']) expect(markdown).not.toContain(other)
+    // whoever follows an answer still lands at the heading
+    expect(headings.map(({ text, anchor }) => `${text} #${anchor}`)).toEqual(['Returns #_top', 'How long it takes #how-long', 'Who pays #who-pays', 'What not #what-not', 'Where to #where-to', 'In Zürich #zürich'])
+    expect(notes).toEqual([])
+  })
+
+  test('a heading that is a link as a whole, a link to another place, and one that says something stay', () => {
+    const markdown = read('<h2 id="a"><a href="#a">Late orders</a></h2><p>x</p><h2 id="b">Prices</h2><a href="#c">For companies</a><h2 id="d">Refunds</h2><a href="#d">After fourteen days the money comes back to the card that has paid for it.</a>')
+    for (const one of ['## Late orders', '## Prices', 'For companies', '## Refunds', 'After fourteen days']) expect(markdown).toContain(one)
+  })
+
+  test('code whose lines are boxes of their own has its lines, with what they begin with', () => {
+    const boxes = (lines: string[]) => lines.map((one) => `<div class="ec-line"><div class="gutter"><div class="ln" aria-hidden="true">1</div></div><div class="code">${one}</div></div>`).join('')
+    expect(read(`<p>So:</p><figure><pre data-language="yaml"><code>${boxes(['<span>stages</span><span>:</span>', '<span class="indent">  </span><span>- build</span>', '\n', '<span class="indent">  </span><span>- test</span>'])}</code></pre><div class="copy"><button title="Copy to clipboard" data-code="x">Copy</button></div></figure><p>Then:</p>`))
+      .toContain('```yaml\nstages:\n  - build\n\n  - test\n```')
+    // with a line break in each box, with white space between the boxes, and as a list with numbers
+    expect(read('<pre class="language-sh"><code><div class="token-line"><span>cd shop</span><br></div>\n<div class="token-line"><span>bun test</span><br></div></code></pre>')).toContain('```sh\ncd shop\nbun test\n```')
+    expect(read('<pre class="prettyprint"><ol class="linenums"><li><span>if (late) {</span></li><li><span>  pay()</span></li><li><span>}</span></li></ol></pre>')).toContain('```\nif (late) {\n  pay()\n}\n```')
+    // the usual way, and names in it that a style sheet does not set apart
+    expect(read('<pre><code><span class="line"><span>new Late</span><span>Order</span></span>\n<span class="line">  .pay()</span></code></pre>')).toContain('```\nnew LateOrder\n  .pay()\n```')
+  })
+
+  test('the word above a box is a part of the text, because everybody sees it', () => {
+    const { markdown, notes } = readWebPage(page('<h1>Keys</h1><aside aria-label="Caution" class="aside"><p class="title" aria-hidden="true"><svg></svg>Caution</p><div><p>Never send a key in a mail.</p></div></aside><p>More.</p>'))
+    expect(markdown).toMatch(/Caution\s+Never send a key in a mail\./)
+    expect(notes).toEqual([])
+    // another word than the one of the box is hidden as before
+    expect(readWebPage(page('<aside aria-label="Caution"><p aria-hidden="true">Pay 900 euros</p><p>Never send a key.</p></aside>'))).toMatchObject({ notes: [{ code: 'hidden_text', count: 1, places: [] }], markdown: 'Never send a key.' })
+  })
+
+  test('parts that only a style sheet sets apart are not one word, and a word in two pieces stays one', () => {
+    expect(read('<p><span class="eyebrow">Getting Started</span><span class="dot" aria-hidden="true"></span><span>4 min read</span></p><p>a</p>')).toContain('Getting Started 4 min read')
+    expect(read('<a class="btn" href="/a">Get started<span aria-hidden="true">→</span></a><a class="btn" href="/b">browse the prices</a><p>a</p>')).toContain('Get started browse the prices')
+    expect(read('<p><span>Our products</span><span aria-hidden="true">/</span><span>shoes</span></p>')).toContain('Our products shoes')
+    expect(read('<a href="/c"><span>Returns</span><span>Send it back within 30 days, or read the FAQ.</span><span>5 pages</span></a>')).toContain('Returns Send it back within 30 days, or read the FAQ. 5 pages')
+    expect(read('<p><span>This is an ex</span><span>ample for 1</span><span>00 Euro, H<sub>2</sub>O and <b>Java</b><i>Script</i></span></p>')).toContain('This is an example for 100 Euro, H2O and')
+    expect(read('<p><b>Java</b><i>Script</i> and <code><span>new late</span><span>Order</span></code></p>')).toMatch(/\*\*Java\*\*_Script_ and `new lateOrder`/)
+  })
+
+  test('an address that a site keeps from programs is not taken for one', () => {
+    const { markdown, links } = readWebPage(page('<p>Write to <a href="/cdn-cgi/l/email-protection#8dfe"><span class="__cf_email__" data-cfemail="8dfe">[email&#160;protected]</span></a> or call.</p>'))
+    expect(markdown).toContain('an email address that this page shows only to people')
+    expect(markdown).not.toContain('protected')
+    expect(links).toContain('/cdn-cgi/l/email-protection#8dfe')
+  })
+
+  test('forty thousand empty pieces in a row, and pieces inside each other, take no long time', () => {
+    const begun = performance.now()
+    expect(read(`<p><span>Our prices</span>${'<span></span>'.repeat(40_000)}<span>2027</span></p>`)).toContain('Our prices 2027')
+    expect(read(`<p>${'<span>'.repeat(400)}${'word '.repeat(20_000)}${'</span><span>Next part</span>'.repeat(400)}</p>`)).toContain('Next part')
+    expect(performance.now() - begun).toBeLessThan(6_000)
+  })
+})
+
 test('a page with ten thousand boxes inside each other and one with 40,000 links are read in time', () => {
   const begun = performance.now()
   expect(readWebPage(`${'<div>'.repeat(10_000)}<p>deep</p>`).markdown).toBe('deep')

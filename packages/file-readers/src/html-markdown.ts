@@ -158,7 +158,7 @@ function service(): TurndownService {
 /** The language a code block names: `class="language-sql"`, or the settings of Confluence's code block. */
 function codeLanguage(node: TurndownNode): string {
   const named = [node, node.querySelector('code')].map((n) => /(?:^|\s)lang(?:uage)?-([\w#+.-]+)/.exec(n?.getAttribute('class') ?? '')?.[1])
-  return named.find((n) => n !== undefined) ?? /(?:^|;)\s*brush:\s*([\w#+.-]+)/.exec(node.getAttribute('data-syntaxhighlighter-params') ?? '')?.[1] ?? ''
+  return named.find((n) => n !== undefined) ?? /^[\w#+.-]+$/.exec(node.getAttribute('data-language') ?? '')?.[0] ?? /(?:^|;)\s*brush:\s*([\w#+.-]+)/.exec(node.getAttribute('data-syntaxhighlighter-params') ?? '')?.[1] ?? ''
 }
 
 /** Preformatted text as a code block, and as plain lines in a table's cell. */
