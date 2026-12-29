@@ -18,6 +18,7 @@ import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { mayConnect } from '../agent/missing-ai'
 import type { RowAction, RowWords } from '../components/ListRow'
 import { PageBar } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -248,7 +249,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
               entries: [
                 { id: 'runs', label: t('specs.automations.home.allRuns'), icon: List, href: automationRunsPath(org.slug, project.key) },
                 { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
-                { id: 'pause', label: t('specs.automations.home.pauseAll'), icon: Pause, href: orgAutomationsSettingsPath(org.slug) },
+                mayConnect(org) && { id: 'pause', label: t('specs.automations.home.pauseAll'), icon: Pause, href: orgAutomationsSettingsPath(org.slug) },
               ],
             },
           ]}

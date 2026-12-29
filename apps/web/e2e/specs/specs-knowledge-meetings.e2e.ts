@@ -517,8 +517,8 @@ test('on a phone, in the dark, at 200 % and with the keyboard alone', async ({ b
 
 test('typed notes, a picture and any other file: offered where it may be a meeting, and in the menu of every file', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
-  const team = await specsTeam(browser, [])
-  const shop = await meetingShop(team)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const shop = await meetingShop(team, { [VIEWER]: 'viewer' })
   const client = clientOf(team)
   const { page } = team.owner
   page.setDefaultTimeout(20_000)
@@ -533,6 +533,12 @@ test('typed notes, a picture and any other file: offered where it may be a meeti
     await barAction(page, words('find'))
     await expect(panelOf(page).locator('[data-meeting-none="ready"]')).toHaveText(words('intro'))
     await expect(panelOf(page).locator('[data-meeting-find-decisions]')).toBeVisible()
+    // who may not have it read is not offered that, only to see what was found
+    const viewer = team.people[VIEWER]!.page
+    await openShown(viewer, team, shop.filePath(file), fileOf(viewer))
+    await barAction(viewer, words('show'))
+    await expect(panelOf(viewer).locator('[data-meeting-none="role"]')).toHaveText(words('not.role'))
+    await expect(panelOf(viewer).getByRole('button')).toHaveCount(0)
   })
 
   await test.step('notes: a quiet button, and the words that decided something lead to their card', async () => {

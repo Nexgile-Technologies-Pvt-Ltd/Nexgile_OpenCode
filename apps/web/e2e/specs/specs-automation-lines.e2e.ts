@@ -477,6 +477,14 @@ test('LRN-1: the other automations of a team are rows with their numbers: run no
   const vic = team.people[VIC]!.page
   await openShown(vic, team, pageOf(team, 'OTH'), vic.locator('[data-automation-others] [data-row]'))
   await expect(vic.locator('[data-automation-others] [data-row]')).toContainText('2 runs · $0.98 of $1')
+  // only an owner or admin can pause all automations: nobody else is offered it
+  for (const [who, times] of [[page, 1], [vic, 0]] as const) {
+    if (who === page) await openShown(page, team, pageOf(team, 'OTH'), page.locator('[data-automation-others] [data-row]'))
+    await who.locator('[data-page-bar-menu]').click()
+    await expect(who.getByRole('menuitem', { name: en('specs.automations.home.allRuns'), exact: true })).toBeVisible()
+    await expect(who.getByRole('menuitem', { name: en('specs.automations.home.pauseAll'), exact: true })).toHaveCount(times)
+    await who.keyboard.press('Escape')
+  }
   await expectNoSeriousViolations(vic)
 })
 
