@@ -22,6 +22,7 @@ import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { runsOf } from '../runs/may-see.ts'
 import { WORDS, wordsFor } from '../runs/others-data.ts'
+import { wordsAbout } from '../runs/words-about.ts'
 import { caseTestsAre } from '../case-tests-part.ts'
 import { caseTestsOf, OfCaseTest } from '../runs/case-tests-of.ts'
 import { ChangedBy, personOf } from './people.ts'
@@ -404,7 +405,7 @@ export const qualityRoutes = [
     errors: ['conflict'],
     async handle({ runtime, area, caller, params: { run: runId }, body: { good, wrong, why } }) {
       if (!(await runtime.store.inArea(area, (tx) => isThere(tx, runId, caller, area), 'quality.mark'))) throw noSuchRun()
-      if (!(await markRun(runtime.quality.words, area, { runId, personId: personOf(caller).id, mark: { isGood: good, wrong, why } }))) throw new HttpError('conflict', 'This run goes on, or it is a test. Say what you think of it when it is over.', { reason: 'not_over' })
+      if (!(await markRun(runtime.quality.words, area, { runId, personId: personOf(caller).id, mark: { isGood: good, wrong, why: why && (await wordsAbout(runtime, area, runId, why, 'why')) } }))) throw new HttpError('conflict', 'This run goes on, or it is a test. Say what you think of it when it is over.', { reason: 'not_over' })
     },
   }),
   route({

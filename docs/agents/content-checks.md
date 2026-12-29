@@ -183,7 +183,12 @@ same for ever. So write a number of the business into it, such as the invoice, a
 
 ## What a workflow does with it
 
-The steps of a workflow hold the signs, and so do the record, the rows of the steps and what the engine keeps. What *decides* in a
+The steps of a workflow hold the signs, and so do the record, the rows of the steps and what the engine keeps of them. One thing the engine
+keeps as it came: the answer of a model, until the run is forgotten. The model has read the signs, so it can only hold a value that the model wrote by
+itself. It is looked at before it goes on, and no page and no export shows it. `apps/agent-runtime/src/__tests__/every-place.integration.ts` sends a
+word of its own through each place where a text comes in or goes out, and looks for it in every table.
+
+What *decides* in a
 workflow knows the true value, for the length of one durable step (`packages/agent-runtime/src/interpreter/hidden.ts`):
 
 | In the workflow | What happens |

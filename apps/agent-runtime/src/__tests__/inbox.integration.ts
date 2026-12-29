@@ -647,6 +647,15 @@ describe('a result that nobody knows', () => {
     expect(events.map(({ event, actor }) => [event.type, 'id' in actor ? actor.id : null])).toEqual([['action.unknown', null], ['action.looked_for', olga.id], ['action.done', otto.id]])
   })
 
+  test('what somebody copies from the business system beside it is looked at, and hidden where the area hides it', async () => {
+    const olga = await person('Olga', 'operator')
+    const run = await openRun(program)
+    const id = await unknownResult(program, { run })
+    const { body } = await post(olga, `/unknown-results/${id}/answer`, { saw: 'cannot_tell', where: 'the page of the card 4006 7346 9252 3202', words: 'Paid with 4006 7346 9252 3202.' })
+    expect(body.result.looks).toEqual([{ person: 'Olga', at: expect.any(String), where: expect.stringMatching(/^the page of the card \[card 1 \w+\]$/), words: expect.stringMatching(/^Paid with \[card 1 \w+\]\.$/) }])
+    expect(JSON.stringify(await program.runtime.record.read({ areaId: 'finance', runId: run, after: 1, limit: 10 }))).not.toContain('4006')
+  })
+
   test('the list calls each action as the release of its own run does', async () => {
     const olga = await person('Olga', 'operator')
     const [older, newer] = [await installedRelease(program), await installedRelease(program, { change: { 'ontology/actions/book-refund.yaml': ['title: Book a refund', 'title: Pay the customer back'] } })]

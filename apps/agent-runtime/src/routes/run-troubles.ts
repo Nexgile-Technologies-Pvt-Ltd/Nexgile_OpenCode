@@ -6,6 +6,7 @@ import { Id, reason, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { letGoOn, type Going } from '../runs/go-on.ts'
 import { failedTogether, letAllGoOn, MOST_TOGETHER } from '../runs/go-on-together.ts'
+import { wordsAbout } from '../runs/words-about.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
 import type { Runtime } from '../runtime.ts'
 import { personOf } from './people.ts'
@@ -85,7 +86,7 @@ export const runTroubleRoutes = [
     errors: ['conflict'],
     answer: null,
     async handle({ runtime, area, params, body: { step, reason }, caller }) {
-      const going = await letGoOn(runtime, area, { runId: params.run, step, by: personOf(caller).id, reason })
+      const going = await letGoOn(runtime, area, { runId: params.run, step, by: personOf(caller).id, reason: await wordsAbout(runtime, area, params.run, reason) })
       if (going.kind === 'goes_on') return
       if (going.kind === 'no_such_run') throw new HttpError('not_found', 'There is no such run in this area.')
       if (going.kind === 'run_inside') throw new HttpError('conflict', `The step waits for the run ${going.inside.id}, which is not done (${going.inside.state}). That one comes first.`, { reason: 'run_inside' })
@@ -161,7 +162,9 @@ export const runTroubleRoutes = [
     }),
     async handle({ runtime, area, body: { runs, reason }, caller }) {
       const { id: by } = personOf(caller)
-      const goings = await letAllGoOn(runtime, area, { runs, by, reason })
+      // the sign of something hidden belongs to a case, so each run gets the reason in its own words
+      const reasons = new Map(await Promise.all(runs.map(async (id) => [id, await wordsAbout(runtime, area, id, reason)] as const)))
+      const goings = await letAllGoOn(runtime, area, { runs: reasons, by })
       return { results: runs.map((id) => ({ id, outcome: goings.get(id)?.kind ?? ('not_tried' as const), after: insideOf(goings.get(id)) })) }
     },
   }),

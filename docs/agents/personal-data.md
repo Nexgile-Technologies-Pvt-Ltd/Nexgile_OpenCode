@@ -117,7 +117,8 @@ numbers of the USA, email addresses and phone numbers. A key or a token is never
 it with a sign, so think twice before you take a kind out.
 
 **What a person writes beside a yes or a no**, and what they ask back, is looked at before it is kept, by the rules of the area for `input`. When something is
-refused there, the person hears it beside the field and can write it in another way.
+refused there, the person hears it beside the field and can write it in another way. The same holds for what they write about one run: why its step may run
+again or why it is repeated, what they saw in a business system when nobody knew whether an action had happened, and why a run was not good.
 
 When the key of a case is deleted, its signs mean nothing any more, here as everywhere.
 
@@ -165,7 +166,7 @@ person that their name is never read.
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
 - A number of a country that the table does not name, and one without its word.
-- The reason that a colleague writes for a stop, a release or a setting, and their note beside a page: it is kept as written, because a stop has to work also while
+- The reason that a colleague writes for a stop, a release, a setting or a change of what is remembered, and their note beside a page: it is kept as written, because a stop has to work also while
   nothing can be looked at. A model that hears of a stop gets the reason through the checks like every text, but everybody who may see the stop reads it, so write
   "this customer", not a name.
 - Everything that an area has put on `let_through`, which is each of these kinds until somebody changes it.

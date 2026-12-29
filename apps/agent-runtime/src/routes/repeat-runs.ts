@@ -10,6 +10,7 @@ import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
 import { BudgetStop, Id, reason, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { packageOf } from '../runs/packages.ts'
+import { wordsAbout } from '../runs/words-about.ts'
 import { personOf } from './people.ts'
 import { RunPath } from './runs.ts'
 import { idempotencyKey } from './starts.ts'
@@ -128,7 +129,7 @@ export const repeatRunRoutes = [
     }),
     async handle({ runtime, request, area, params, body: { input, ...body }, caller }) {
       const by = personOf(caller).id
-      const result = await runtime.repeats.start({ areaId: area, runId: params.run, by, idempotencyKey: idempotencyKey(request), ...body, ...(input && { input: input as JsonObject }) })
+      const result = await runtime.repeats.start({ areaId: area, runId: params.run, by, idempotencyKey: idempotencyKey(request), ...body, reason: await wordsAbout(runtime, area, params.run, body.reason), ...(input && { input: input as JsonObject }) })
       if (result.kind === 'refused') throw refusedRepeat(result)
       const { kind: _, ...started } = result
       if (started.isNew) runtime.log.info('run_repeated', { run: params.run, as: started.runId, by })
