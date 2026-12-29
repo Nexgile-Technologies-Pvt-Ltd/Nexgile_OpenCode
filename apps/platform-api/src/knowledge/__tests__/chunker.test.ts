@@ -246,4 +246,29 @@ describe('a long text put together again', () => {
     expect(old).toHaveLength(pieces.length)
     expect(joinLongParagraphs(old.join('\n\n'), '\n').replace(/\n */g, '\n')).toBe(list.replace(/\n */g, '\n'))
   })
+
+  const cells = (n: number, words: string) => `| R-${n} | ${words} | yes |`
+  const long = Array.from({ length: 24 }, (_, i) => `The system shall do thing ${i + 1} for every order, and it says so.`).join(' ')
+  const filler = 'A paragraph of the text around it.'
+  test.each([
+    ['one long row between others', [3], long],
+    ['the first row is the long one', [1], long],
+    ['the last row is the long one', [12], long],
+    ['two long rows, one after the other', [5, 6], long],
+    ['a row that is cut five times', [4], Array(4).fill(long).join(' ')],
+    ['a row that has only no room beside the heading row', [4], long.slice(0, 1320)],
+    ['a row without a space', [4], '注文を保存する'.repeat(400)],
+  ] as const)('a table keeps its rows whole where one is longer than a piece: %s', (_, at, words) => {
+    const table = ['| No. | Demand | Must |', '| --- | --- | --- |', ...Array.from({ length: 12 }, (_unused, i) => cells(i + 1, (at as readonly number[]).includes(i + 1) ? words : `The system shall do part ${i + 1}.`))].join('\n')
+    const text = `${filler}\n\n${table}\n\n${filler}`
+    const pieces = splitSection(text, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(pieces.length).toBeGreaterThan(1)
+    for (const between of [undefined, '\n']) expect(joinLongParagraphs(joinPieces(pieces), between)).toBe(text)
+  })
+
+  test('two tables stay two, also with the same heading row', () => {
+    const table = ['| No. | Demand |', '| --- | --- |', ...Array.from({ length: 30 }, (_, i) => `| ${i + 1} | The system shall do part ${i + 1} of it. |`)].join('\n')
+    const text = `${table}\n\n${table}`
+    expect(joinLongParagraphs(joinPieces(splitSection(text, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)))).toBe(text)
+  })
 })

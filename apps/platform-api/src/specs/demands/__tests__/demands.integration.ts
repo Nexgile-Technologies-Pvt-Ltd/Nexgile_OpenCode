@@ -236,6 +236,17 @@ describe('making a list and reading its source', () => {
     expect((await read(at, [sections[0]!.id])).status).toBeLessThan(300)
   })
 
+  test('a demand of a table that is longer than the index holds in one piece is one demand, with its number', async () => {
+    const projectId = await aProject()
+    const long = Array.from({ length: 24 }, (_, i) => `The system shall do thing ${i + 1} for every order, and it says so.`).join(' ')
+    const rows = Array.from({ length: 12 }, (_, i) => `| R-${i + 1} | ${i === 7 ? long : `The contractor shall deliver part ${i + 1}.`} | yes |`)
+    const at = await aList(projectId, [await aFile(projectId, ['# Demands', '', '| No. | Demand | Must |', '| --- | --- | --- |', ...rows].join('\n'))])
+    const [section] = await sectionsOf(at)
+    const detail = DemandSectionDetail.parse((await w.call(P.viewer, 'GET', `${at.path}/sections/${section!.id}`)).body)
+    expect(detail.missed.map((m) => m.number)).toEqual(rows.map((_, i) => `R-${i + 1}`))
+    expect(detail.missed[7]!.text).toContain('thing 24 for every order')
+  })
+
   test('files that are not theirs, have no text, or hold too much are refused before anything is stored', async () => {
     const [projectId, other] = [await aProject(), await aProject()]
     const problem = async (fileIds: string[]) => {
