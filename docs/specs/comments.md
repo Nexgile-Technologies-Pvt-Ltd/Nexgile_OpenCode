@@ -350,7 +350,8 @@ members only.
 - A comment with personal data, such as an email address or an IBAN, says so under the box before it is posted. By the
   organisation's rules it may be posted as it is, gets the values hidden, or is refused
   ([personal-data.md](personal-data.md)).
-- Your draft is kept in the tab until it is posted, so a failed post (shown with **Retry**) loses nothing.
+- Your draft is kept in the tab until it is posted, so a failed post (shown with **Retry**) loses nothing. A tab that you duplicated has the
+  same draft; once you post it in one of them, the other empties its box, as long as the same words stand in it.
 
 ## Privacy
 

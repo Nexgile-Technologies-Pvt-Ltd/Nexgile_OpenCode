@@ -8935,6 +8935,8 @@
   "specs.agent.chat.summary.title": "Summary of the chat before this one",
   "specs.agent.chat.summary.tooLong": "This is too long: {{count}} of {{max}} characters.",
   "specs.agent.chat.summary.tryAgain": "Try again",
+  "specs.agent.chat.summary.unused": "Your changes to the summary were not saved. Copy them if you still need them:",
+  "specs.agent.chat.summary.unusedClose": "Close",
   "specs.agent.chat.summary.writing": "The agent writes the summary…",
   "specs.agent.chat.summary.written": "The summary is written. You can correct it before your first question.",
   "specs.agent.chat.tab": "Ask the agent",

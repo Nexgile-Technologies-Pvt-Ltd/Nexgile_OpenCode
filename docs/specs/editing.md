@@ -148,7 +148,7 @@ Above the text stands one bar, the same on every document (`editor/DocumentPageB
 - The avatars above the document show who has it open (a person with two tabs counts once; past eight, the rest are
   counted). Each other person's cursor shows in the text with their name, in a colour chosen so the name stays
   readable. Cursors are redrawn at most every 50 ms, however often they move, and your own cursor is sent at most
-  every 50 ms (the text itself is sent at once).
+  every 50 ms (the text itself is sent at once). When you have the document open twice, the cursor of the other place says "You, elsewhere".
 - Screen readers hear "<name> is editing <section>" when someone moves to another section, at most once every 10
   seconds.
 

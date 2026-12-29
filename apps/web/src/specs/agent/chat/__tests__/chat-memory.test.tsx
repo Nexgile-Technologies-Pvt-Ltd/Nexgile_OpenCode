@@ -224,6 +224,11 @@ describe('the summary with which a chat begins', () => {
     const asked = editing('Guests cannot pay.', [...summaryOf(), said(1, 'person', 'And guests?'), said(2, 'agent', 'Yes.')])
     expect(has(asked, 'data-summary-form') || has(asked, 'data-chat-correcting')).toBe(false)
     expect(send(asked)).not.toMatch(/ disabled=""/)
+    // what was typed here stands there to copy, and nothing does where nothing was changed
+    expect(textOf(asked.split('data-summary-unused=""')[1]!)).toMatch(/Your changes to the summary were not saved.*Guests cannot pay\./s)
+    const same = '## What was decided\n\n- Guests can pay.'
+    for (const draft of [same, `${same}\n`, ' ']) expect(has(editing(draft, [...summaryOf(), said(1, 'person', 'And guests?')]), 'data-summary-unused')).toBe(false)
+    expect(has(markup, 'data-summary-unused')).toBe(false)
   })
   test('failed or stopped: the chat starts empty and says why; Try again until the first question', () => {
     const failed = shown(summaryOf({ status: 'failed', errorCode: 'turn_failed', text: 'half a summ' }))
@@ -444,7 +449,27 @@ describe('the store', () => {
     expect(s.store.snapshot().messages).toHaveLength(3)
     s.store.stop()
   })
-  test('what stands in the form is kept while another chat is open, belongs to its chat, and goes when it is kept, left or closed', async () => {
+  test('the first question is asked in another tab while the summary is corrected here: it says so, and the words stay to copy until they are put away', async () => {
+    let asked: AgentChatMessage[] = []
+    const s = setup({ get: () => ({ chat: chat({ id: NEW }), messages: [...summaryOf(), ...asked] }) })
+    const [drafts, problem] = [() => s.store.snapshot().summaryDrafts ?? {}, () => s.store.snapshot().problem?.key ?? null]
+    await s.store.open(NEW)
+    s.store.setSummaryDraft('Guests cannot pay.')
+    await s.store.open(NEW)
+    expect([drafts(), problem()]).toEqual([{ [NEW]: 'Guests cannot pay.' }, null])
+    asked = [said(1, 'person', 'And guests?', { chatId: NEW })]
+    await s.store.open(NEW)
+    expect([drafts(), problem()]).toEqual([{ [NEW]: 'Guests cannot pay.' }, 'specs.agent.chat.errors.summaryClosed'])
+    s.store.setSummaryDraft(null)
+    await s.store.open(NEW)
+    expect([drafts(), problem()]).toEqual([{}, null])
+    // Edit was open and nothing was changed: nothing to say
+    s.store.setSummaryDraft('## What was decided\n\n- Guests can pay.')
+    await s.store.open(NEW)
+    expect([drafts(), problem()]).toEqual([{}, null])
+    s.store.stop()
+  })
+  test('what stands in the form is kept while another chat is open, belongs to its chat, and goes when it is kept or left', async () => {
     let answer: Error | (() => Promise<unknown>) | null = null
     const kept = { message: { ...summaryOf()[1]!, text: 'Guests cannot pay.', editedAt: AT } }
     const s = setup({ ...chats, correctSummary: () => (typeof answer === 'function' ? answer() : (answer ?? kept)) })
@@ -475,12 +500,12 @@ describe('the store', () => {
     store(kept)
     await saving
     expect(drafts()).toEqual({ [OLD]: 'of the other one' })
-    // closed by a question in another tab
+    // closed by a question in another tab: the words stay to copy
     await s.store.open(NEW)
     s.store.setSummaryDraft('too late')
     answer = refusal('summary_closed', 409)
     await s.store.correctSummary('too late')
-    expect(drafts()).toEqual({ [OLD]: 'of the other one' })
+    expect(drafts()).toEqual({ [OLD]: 'of the other one', [NEW]: 'too late' })
     s.store.stop()
   })
   test('nothing goes into a summary that is being written: a question waits for it', async () => {

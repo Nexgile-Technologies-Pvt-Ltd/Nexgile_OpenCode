@@ -55,6 +55,9 @@ says how many of the spec's work items are done and opens them.
 - **Assumptions** ([open-points.md](open-points.md#assumptions)) that concern the spec are counted and named in the
   dialog in the same way. They block nothing, because a team may go on with an assumption, unless the spec's policy
   says so.
+- A dialog that stayed open while the step went on without it (you approved in another tab or on your phone, or a colleague was faster) says
+  **Nothing left to do here**, instead of a button that would be refused. It holds for approving, sending back, reopening and asking for a
+  review, and a reason that you typed there stands below to copy.
 - Once a phase is approved and nothing is written in the next one, the page says so at the top, with a button that goes there (**Next: Tasks**,
   **Go to Tasks**), for everybody who may write it.
 - **Withdraw** takes back your approval while the phase still waits for more.

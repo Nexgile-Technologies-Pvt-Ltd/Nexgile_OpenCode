@@ -83,6 +83,7 @@ import { knowledgeContentTypeOf } from '../../knowledge/model'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
+import { shownSummary, unusedCorrection } from './chat-memory'
 import { helperKey, isHelperOver, withHelper, type HelperNote } from './helpers'
 import { browserTimeZone, chatFileName } from './history'
 import { keepWords, takeWords } from './kept-words'
@@ -1189,6 +1190,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       const ended = Object.entries(state.steps ?? {}).map(([id, steps]) => [id, detail.messages.some((m) => m.id === id && m.status !== 'streaming') ? asWritten(steps) : steps] as const)
       set({ messages: detail.messages, steps: Object.fromEntries(ended), opening: false, current: detail.chat, planFirst: planFirstOf(chatId, detail.messages) })
       touchChat(detail.chat)
+      saySummaryIsClosed(chatId)
       // AGT-5: opened on screen: its answers are read
       if (detail.chat.unread && viewing()) void markRead(chatId)
       connect(chatId)
@@ -1231,6 +1233,15 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   const draftsWith = (chatId: string, text: string | null): Readonly<Record<string, string>> => {
     const { [chatId]: _before, ...others } = state.summaryDrafts ?? {}
     return text === null ? others : { ...others, [chatId]: text }
+  }
+
+  /** LIV-6: the first question was asked in another tab while its summary was being corrected here: it says so, and the words stay to copy. */
+  const saySummaryIsClosed = (chatId: string) => {
+    const summary = shownSummary(state.messages)
+    const draft = state.summaryDrafts?.[chatId] ?? null
+    if (draft === null || !summary || summary.isOpen) return
+    if (unusedCorrection(summary, draft) === null) set({ summaryDrafts: draftsWith(chatId, null) })
+    else set({ problem: { key: 'specs.agent.chat.errors.summaryClosed' } })
   }
 
   /** LIV-6: see `ChatStore.readMemory`. */
@@ -1684,7 +1695,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         const problem = problemOf(error, openProblem)
         // asked, or gone on again, meanwhile in another tab: the chat as it is now, with why
         if ((codeOf(error) === 'summary_closed' || codeOf(error) === 'turn_in_progress' || codeOf(error) === 'not_found') && state.chatId === chatId) {
-          set({ summaryDrafts: draftsWith(chatId, null) })
+          // the words stay to copy where the first question was asked meanwhile
+          if (codeOf(error) !== 'summary_closed') set({ summaryDrafts: draftsWith(chatId, null) })
           await open(chatId)
           if (!stopped && state.chatId === chatId) set({ problem })
           return { ok: false, problem: null }

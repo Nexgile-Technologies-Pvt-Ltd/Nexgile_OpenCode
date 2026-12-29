@@ -131,6 +131,10 @@ The list of your chats (AGT-5) is the same in the drawer and on the **Agent** pa
   - **Download as Markdown** saves `<the chat's name>.md`: the project, when the chat started, every question and
     answer in order with its time (in your time zone), the items, files and skill it carried, what the answer
     proposed, and each citation as a link to the web app. A chat that goes on from another one begins with its summary.
+- **Several tabs, or a phone and a computer.** What you ask, queue, remove, cancel, rename or delete in one tab shows in your other tabs at
+  once. What you did on another device shows when you come back to the page; a question that you send before that is refused once, because the
+  agent is still answering, and the page then shows that answer with **Cancel** and keeps your words. A chat that you delete in one tab
+  leaves the others with "You deleted this chat in another tab.", and what stands in the box there stays.
 - **Show more** reads the next 30 chats.
 - **Tabs (drawer only):** each chat you open in the drawer becomes a tab above the list, with its mark, kept in this
   browser for you and the project (at most 8; the oldest goes). **×** closes the tab only, never the chat; closing the

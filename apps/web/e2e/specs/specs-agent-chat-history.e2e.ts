@@ -833,9 +833,15 @@ test.describe('LIV-6: how much of a chat the agent still knows, and going on in 
     await expect(summary(page)).toContainText('It is kept for sixty days')
     await expect(summary(page).locator('[data-citation="doc"]')).toHaveCount(1)
 
-    // a second tab still shows Edit when the first question is asked: it is told, and shows the chat as it is
+    // Edit is open in a second tab and on the phone when the first question is asked: the tab hears of it, the phone when it saves; both
+    // show the chat as it is, and what was typed there to copy
     const late = await team.people[ANA]!.context.newPage()
-    await openShown(late, team, askPage(w, next), summary(late))
+    const phone = await (await browser.newContext({ storageState: await page.context().storageState() })).newPage()
+    for (const [other, words] of [[late, 'Too late'], [phone, 'Too late on the phone']] as const) {
+      await openShown(other, team, askPage(w, next), summary(other))
+      await summary(other).locator('[data-summary-edit]').click()
+      await summary(other).locator('[data-summary-text]').fill(words)
+    }
     await box(page).fill('And for guests?')
     await chatPage(page).locator('[data-chat-send]').click()
     await expect(chatPage(page).locator('[data-chat-message="person"]')).toHaveCount(1)
@@ -843,12 +849,18 @@ test.describe('LIV-6: how much of a chat the agent still knows, and going on in 
     await expect(summary(page)).toContainText('sixty days')
     team.people[ANA]!.consoleGuard.allow(/\/summary$/)
     team.people[ANA]!.consoleGuard.allow('409')
-    await summary(late).locator('[data-summary-edit]').click()
-    await summary(late).locator('[data-summary-text]').fill('Too late')
-    await summary(late).locator('[data-summary-save]').click()
-    await expect(chatPage(late).locator('[data-chat-problem="specs.agent.chat.errors.summaryClosed"]')).toBeVisible()
-    await expect(summary(late).locator('[data-summary-text]')).toHaveCount(0)
-    await expect(summary(late)).toContainText('sixty days')
+    // the phone has not looked again since: it is refused once
+    await summary(phone).locator('[data-summary-save]').click()
+    for (const [other, words] of [[late, 'Too late'], [phone, 'Too late on the phone']] as const) {
+      await expect(chatPage(other).locator('[data-chat-problem="specs.agent.chat.errors.summaryClosed"]')).toBeVisible()
+      await expect(summary(other).locator('[data-summary-text]')).toHaveCount(0)
+      await expect(summary(other)).toContainText('sixty days')
+      await expect(summary(other).locator('[data-summary-unused]')).toContainText(words)
+      await expectNoSeriousViolations(other)
+      await summary(other).locator('[data-summary-unused-close]').click()
+      await expect(summary(other).locator('[data-summary-unused]')).toHaveCount(0)
+    }
+    await phone.context().close()
     await late.close()
     await finishAnswer(next, 'Guests keep it for one day.')
     await expect(chatPage(page).locator('[data-chat-message="agent"]').last()).toContainText('Guests keep it for one day.', { timeout: 15_000 })

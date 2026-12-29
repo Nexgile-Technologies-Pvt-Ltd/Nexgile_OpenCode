@@ -83,6 +83,16 @@ export function summaryToCorrect(text: string, citations: readonly AgentChatCita
   return { text: shown, links }
 }
 
+/**
+ * What somebody changed in a summary whose chat was asked its first question elsewhere meanwhile, so that it stays as it is: their words, to
+ * copy. Null while it can still be corrected, and when nothing was changed.
+ */
+export function unusedCorrection(summary: ShownSummary | null, draft: string | null): string | null {
+  if (draft === null || !summary || summary.isOpen) return null
+  const { text, citations } = summary.answer
+  return draft.trim() === '' || draft.trim() === summaryToCorrect(text, citations).text.trim() ? null : draft
+}
+
 /** The corrected text as the platform keeps it: a name that was left as it is becomes the link again. */
 export function correctedSummary(shown: string, links: SummaryText['links']): string {
   return links.reduceRight((text, { marker, name }) => text.split(name).join(marker), shown)

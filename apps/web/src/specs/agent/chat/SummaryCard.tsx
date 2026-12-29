@@ -13,7 +13,7 @@ import { AnswerMarkdown, type AnswerMarkdownProps } from './AnswerMarkdown'
 import { AnswerCost } from './AnswerProgress'
 import { AnswerWaiting } from './AnswerWaiting'
 import { ChatLinkButton, type ChatMemoryPart } from './ChatMemory'
-import { correctedSummary, summaryToCorrect, type ShownSummary, type SummaryText } from './chat-memory'
+import { correctedSummary, summaryToCorrect, unusedCorrection, type ShownSummary, type SummaryText } from './chat-memory'
 import { answerProblemKey } from './model'
 import { PRESSED } from './TodoCard'
 
@@ -85,6 +85,18 @@ function Correct({ box, from, text, busy, locale, onText, onSave, onSaved, onCan
   )
 }
 
+/** What was typed into a summary that can no longer be changed, to copy. */
+function Unused({ text, onClose }: { text: string; onClose(): void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-1.5 border-t border-border pt-2 text-label-sm" data-summary-unused="">
+      <p>{t('specs.agent.chat.summary.unused')}</p>
+      <p dir="auto" className="w-full min-w-0 rounded-md border border-border bg-background p-2 whitespace-pre-wrap wrap-anywhere select-text">{text}</p>
+      <SecondaryButton className="min-h-8 px-2.5 text-label-sm" onClick={onClose} data-summary-unused-close="">{t('specs.agent.chat.summary.unusedClose')}</SecondaryButton>
+    </div>
+  )
+}
+
 function From({ chat, isRead, onOpen }: { chat: AgentChatLink | null; isRead: boolean; onOpen(chatId: string): void }) {
   const { t } = useTranslation()
   if (!isRead) return null
@@ -101,11 +113,13 @@ export function SummaryCard({ summary, part, busy, place, locale, isCorrecting, 
   const id = useId()
   const edit = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const card = useRef<HTMLLIElement>(null)
   const { answer, state, isOpen } = summary
   const before = part.memory?.continuedFrom ?? null
   const text = visibleAnswerText(answer.text, state === 'writing')
   const reason = state === 'failed' ? answerProblemKey(answer) : null
   const correct = summaryToCorrect(answer.text, answer.citations)
+  const unused = unusedCorrection(summary, part.draft)
   // the form takes the focus from Edit and gives it back; one that is still open when the panel comes back takes none
   const focusSoon = (to: RefObject<HTMLElement>) => void requestAnimationFrame(() => to.current?.focus({ preventScroll: true }))
   const open = () => {
@@ -116,8 +130,12 @@ export function SummaryCard({ summary, part, busy, place, locale, isCorrecting, 
     part.onDraft(null)
     focusSoon(edit)
   }
+  const closeUnused = () => {
+    part.onDraft(null)
+    focusSoon(card)
+  }
   return (
-    <li className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-2.5 py-2" aria-labelledby={`${id}-title`} aria-busy={state === 'writing' || undefined} data-chat-message="summary" data-chat-summary={state}>
+    <li ref={card} tabIndex={-1} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-2.5 py-2 outline-none" aria-labelledby={`${id}-title`} aria-busy={state === 'writing' || undefined} data-chat-message="summary" data-chat-summary={state}>
       <p id={`${id}-title`} className="text-label font-semibold">{t('specs.agent.chat.summary.title')}</p>
       <From chat={before} isRead={part.memory != null} onOpen={onOpen} />
       {isCorrecting ? (
@@ -151,6 +169,7 @@ export function SummaryCard({ summary, part, busy, place, locale, isCorrecting, 
               <p className="min-w-0 flex-1 basis-48 text-label-sm text-foreground/70">{t('specs.agent.chat.summary.correct')}</p>
             </div>
           )}
+          {unused !== null && <Unused text={unused} onClose={closeUnused} />}
           <AnswerCost message={answer} locale={locale} />
         </>
       )}
