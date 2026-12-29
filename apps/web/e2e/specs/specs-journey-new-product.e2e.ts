@@ -287,7 +287,11 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await rosa.locator('[data-share-one-page]').getByRole('button').click()
       await expect(rosa.locator('[data-chat-message="person"]').filter({ visible: true }).last()).toContainText('one-page summary', { timeout: 20_000 })
       const card = rosa.locator('[data-chat-proposal]').filter({ visible: true }).last()
-      await card.locator('[data-proposal-apply]').click({ timeout: 90_000 })
+      await expect(card.locator('[data-proposal-apply]')).toBeVisible({ timeout: 90_000 })
+      // she reads it before she says yes: what else waits on the page is one line meanwhile
+      await expect(rosa.locator('[data-document-alerts-folded]')).toBeVisible()
+      await expect(rosa.locator('[data-document-alert]')).toHaveCount(0)
+      await card.locator('[data-proposal-apply]').click()
       await expect(card.locator('[data-proposal-created]')).toBeVisible({ timeout: 30_000 })
       const address = (await card.locator('[data-proposal-created]').getAttribute('href'))!
       const { page: herDesk } = team.people[MARA]!

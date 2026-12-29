@@ -326,7 +326,7 @@ describe('send, fix, release, message, new report, back again', () => {
     expect(first.live).toMatchObject({ now: { since: new Date(releasedAt).toISOString(), source: 'release', version: '4.12', by: null }, back: null, told: null, tell: { emails: 4, members: 0, more: 0, silent: 2, tickets: [], goesOutAt: null } })
     const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(releasedAt)
     const [orgRow] = await w.t.admin<{ name: string }[]>`select name from organizations where id = ${A}`
-    expect(first.live.tell!.draft).toEqual({ subject: 'Fixed: “The basket is empty”', words: `You told us about this: “The basket is empty”.\n\nIt is fixed since ${day}, with version 4.12. Thank you for telling us.\n\n${orgRow!.name}` })
+    expect(first.live.tell!.draft).toEqual({ subject: 'Fixed: “The basket is empty”', words: `You told us about this: The basket is empty.\n\nIt is fixed since ${day}, with version 4.12. Thank you for telling us.\n\n${orgRow!.name}` })
     // the person who looks after the theme hears that a message waits, once, and nobody else
     expect((await noticesOf('specs.theme_live.ready')).filter((n) => n.payload.projectId === p.id)).toEqual([{ userId: P.second.userId, payload: { projectId: p.id, projectKey: p.key, themeKey: t.key, people: 4, byItself: false } }])
     expect(await mail()).toEqual([])

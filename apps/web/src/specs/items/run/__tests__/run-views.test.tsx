@@ -292,7 +292,14 @@ describe('the page of a run', () => {
     expect(viewer).not.toContain('data-run-ask-change')
     expect(viewer).not.toContain('data-run-stop')
     expect(viewer).not.toContain('$')
-    expect(text(viewer)).toContain('What is left: somebody who may merge reads the pull request, and merges it if it is right.')
+    expect(text(viewer)).toContain('What is left: whoever looks after the code reads the pull request, and merges it if it is right. That puts the change into the code.')
+  })
+  test('what is left stands above the steps, with the link to copy for whoever merges (QAL-1)', () => {
+    const html = page(finishedRun())
+    expect(html.indexOf('data-run-left=""')).toBeGreaterThan(html.indexOf('data-run-pr='))
+    expect(html.indexOf('data-run-left=""')).toBeLessThan(html.indexOf('data-run-did'))
+    expect(html).toMatch(/data-run-merge="".*Copy the link for them.*data-run-did/s)
+    expect(page(finishedRun({ prUrl: 'https://git.acme.test/changes/7' }))).not.toContain('Copy the link for them')
   })
   test('what is left says where: on the Git host, and in the thread for who may open it', () => {
     const where = (html: string) => [...html.matchAll(/<a href="([^"]*)"[^>]*data-run-merge-(?:host|thread)="[^>]*>([^<]*)</g)].map((m) => m[2])

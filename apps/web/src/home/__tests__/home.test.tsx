@@ -210,6 +210,8 @@ describe('the setup list', () => {
     const said = (part: Parameters<typeof setup>[0], step: string) => { const one = steps(part).find(({ id: name }) => name === step)!; return [say(one.state), i18n.t(one.action)] }
     expect(said({}, 'ai')).toEqual(['No agent can answer without one.', 'Connect'])
     expect(said({ aiModel: 'starter' }, 'ai')).toEqual(['The starter model is on, with a daily limit.', 'Use your own'])
+    // whether it answers is not known here: a key can be saved that could not be tried (QAL-1)
+    expect(said({ aiModel: 'own' }, 'ai')).toEqual(['Your own connection is in use.', 'Change'])
     // the button that says Connect leads to the form, not to a page of settings that has it somewhere
     expect((['none', 'starter', 'own'] as const).map((aiModel) => steps({ aiModel })[0]!.part)).toEqual(['#connect', '#connect', undefined])
     expect(said({ people: { members: 4, invited: 1 } }, 'people')).toEqual(['One invitation is on its way.', 'Invite'])

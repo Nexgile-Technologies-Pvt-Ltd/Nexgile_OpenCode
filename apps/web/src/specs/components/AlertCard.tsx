@@ -28,9 +28,11 @@ export interface AlertCardProps {
   problem?: string
   /** The card came by itself while the page was open: it is read out, once and politely. */
   appeared?: boolean
+  /** Another card comes first: the button of this one is not filled. */
+  isSecond?: boolean
 }
 
-export function AlertCard({ kind, title, text, main, quiet, problem, appeared = false }: AlertCardProps) {
+export function AlertCard({ kind, title, text, main, quiet, problem, appeared = false, isSecond = false }: AlertCardProps) {
   const { t } = useTranslation()
   const titleId = useId()
   const presses = usePiecePresses()
@@ -48,7 +50,7 @@ export function AlertCard({ kind, title, text, main, quiet, problem, appeared = 
         <p><PieceText limit={SENTENCE_LIMIT}>{text}</PieceText></p>
       </div>
       <div className="flex min-w-0 flex-wrap gap-2">
-        <PieceButton action={main} presses={presses} main />
+        <PieceButton action={main} presses={presses} main isPlain={isSecond} />
         {quiet && ('choices' in quiet ? <PieceChoice {...quiet} presses={presses} /> : <PieceButton action={quiet} presses={presses} />)}
       </div>
       {problem && <p role="alert" className="text-label-sm text-destructive wrap-anywhere" data-alert-problem="">{problem}</p>}

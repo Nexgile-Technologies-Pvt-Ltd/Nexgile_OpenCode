@@ -4,8 +4,8 @@
  * the page's `dark` class.
  *
  * A notice comes at the lower right. Where the box in which the person writes to an agent stands there, or the foot of the map with **Download**,
- * it comes at the upper right: over the box it hid the words and **Send**, a press on Send opened what the notice is about, and it stayed as
- * long as the pointer was there.
+ * it comes at the top, in the middle: over the box it hid the words and **Send**, a press on Send opened what the notice is about, and it
+ * stayed as long as the pointer was there. At the upper right it hid the cards over the chat, which say what comes next (QAL-1).
  */
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -61,7 +61,7 @@ export default function ShellToaster() {
   return (
     <Toaster
       theme={dark ? 'dark' : 'light'}
-      position={isAboveBox ? 'top-right' : 'bottom-right'}
+      position={isAboveBox ? 'top-center' : 'bottom-right'}
       {...(isAboveBox ? { offset: BELOW_TABS, mobileOffset: BELOW_TABS } : {})}
       closeButton
       icons={{ error: <CircleAlert aria-hidden="true" /> }}

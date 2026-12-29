@@ -174,10 +174,10 @@ describe('what was put aside', () => {
 
 describe('the cards', () => {
   const card = (n: number, weight: number, over: Partial<DocumentAlert> = {}): DocumentAlert => ({ id: `card-${n}`, weight, kind: 'warning', title: `Card ${n}`, text: 'Something.', main: { label: 'Decide', onPress: () => undefined }, ...over })
-  const drawn = (alerts: DocumentAlert[], isWorking = false, hasLittleRoom = false, tab: SideTab = 'agent') => {
+  const drawn = (alerts: DocumentAlert[], isReading = false, hasLittleRoom = false, tab: SideTab = 'agent') => {
     const list = new PageList<DocumentAlert>()
     list.give('test', alerts)
-    return render(<DocumentAlertsView list={list} tab={tab} isWorking={isWorking} hasLittleRoom={hasLittleRoom} />)
+    return render(<DocumentAlertsView list={list} tab={tab} isReading={isReading} hasLittleRoom={hasLittleRoom} />)
   }
   const ids = (html: string) => [...html.matchAll(/data-document-alert="([^"]+)"/g)].map((m) => m[1])
 
@@ -209,6 +209,14 @@ describe('the cards', () => {
     // nothing to fold: no line
     expect(drawn([card(3, STOPS_THE_PERSON)], true)).not.toContain('data-document-alerts-folded')
     expect(textOf(drawn([], true))).toBe('')
+  })
+
+  test('only the button of the first card is filled: one next step on the page, whatever the others ask (QAL-1)', () => {
+    const looks = (html: string) => [...html.matchAll(/<button[^>]*data-piece-action="main"[^>]*>/g)].map(([button]) => button.includes('bg-accent'))
+    expect(looks(drawn([card(1, 62), card(2, 61)]))).toEqual([true, false])
+    const quiet = { label: 'Not now', onPress: () => undefined }
+    expect(looks(drawn([card(1, 61, { quiet }), card(2, 62, { quiet })]))).toEqual([true, false])
+    expect(looks(drawn([card(1, 61)]))).toEqual([true])
   })
 
   test('a line for what went wrong is no card: it is not counted, and it says nothing of "no problems"', () => {

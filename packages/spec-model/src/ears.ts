@@ -483,20 +483,23 @@ function formOf(language: SpecLanguage): string {
   return language === 'en' ? 'WHEN <trigger> THEN THE system SHALL <response>' : EARS_LANGUAGES[language].patterns.event.template;
 }
 
+/** Without the name of the form: whoever writes for the first time does not know "EARS", and the example says how it goes (QAL-1). */
+const NOT_A_RULE = 'is not written as a rule that can be tested; use';
+
 /** What is wrong with a German or French criterion, as the end of a sentence about it. */
 function translatedProblem(problem: EarsProblem | null, language: SpecLanguage): string {
   const { shall, shallNot } = EARS_LANGUAGES[language].keywords;
   switch (problem?.kind) {
     case 'no_shall':
-      return problem.word ? `uses "${problem.word}" instead of ${shall[0]}; rewrite it in EARS form` : `is not in EARS form; use`;
+      return problem.word ? `uses "${problem.word}" instead of ${shall[0]}; rewrite it` : NOT_A_RULE;
     case 'negation':
       return `says "${problem.word}", which does not say what the system has to do; write ${shall[0]} or ${shallNot}`;
     case 'two_shalls':
       return `states ${problem.count} responses; split it so each criterion states one`;
     case 'order':
-      return `is not in EARS form: ${problem.detail}; use`;
+      return `is not written as a rule that can be tested: ${problem.detail}; use`;
     default:
-      return 'is not in EARS form; use';
+      return NOT_A_RULE;
   }
 }
 
@@ -531,8 +534,8 @@ export function lintEarsRequirements(parsed: ParsedRequirementsMd): EarsLintIssu
         const problem =
           language === 'en'
             ? modal
-              ? `uses "${modal[1]}" instead of SHALL; rewrite it in EARS form`
-              : 'is not in EARS form; use'
+              ? `uses "${modal[1]}" instead of SHALL; rewrite it`
+              : NOT_A_RULE
             : translatedProblem(readTranslatedEars(c.text, language).problem, language);
         issues.push({
           criterionId: c.id,

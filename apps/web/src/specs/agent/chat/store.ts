@@ -84,6 +84,7 @@ import { browserTimeZone, chatFileName } from './history'
 import { keepWords, takeWords } from './kept-words'
 import { asWritten, NO_STEPS, withStep, withStepsRead, type AnswerSteps } from './progress'
 import { aboutChat, applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
+import { mayApply } from './proposals'
 import type { CardAnswers } from './questions'
 import { addReference, ATTACHMENT_MAX_MB, attachmentNameOf, fileRefusal, fileRefusalKey, referenceRefusalKey, type DraftReference, type FileRefusal, type ReferenceRefusal } from './references'
 import type { ChatSkill } from './skill-menu'
@@ -1683,6 +1684,13 @@ export function messagesInPanel(orgId: string, projectId: string, chatId: string
 export function isAgentAnswering(orgId: string, projectId: string): boolean {
   const store = stores.get(`${orgId}:${projectId}:`)
   return store !== undefined && streamingAnswer(store.snapshot().messages) !== null
+}
+
+/** QAL-1: the last answer of the project's open chat proposes something that waits for the person's yes. Makes no store. */
+export function isProposalWaiting(orgId: string, projectId: string): boolean {
+  const shown = stores.get(`${orgId}:${projectId}:`)?.snapshot()
+  const last = shown?.messages.at(-1)
+  return shown !== undefined && last?.role === 'agent' && last.status === 'done' && last.proposals.some((one) => !one.applied && mayApply(one, shown.testsWrite))
 }
 
 /**

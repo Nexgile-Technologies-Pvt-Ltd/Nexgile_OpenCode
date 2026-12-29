@@ -82,10 +82,12 @@ export function liveDraft(m: LiveMessageAbout): LiveDraft {
   if (title === null) return plainLiveDraft(m);
   // in quotes: a theme is mostly named after what was wrong, and "Fixed: the basket is empty" reads as if it still was
   const draft = (begins: string, words: string): LiveDraft => ({ subject: `${begins}: “${cut(title, LIVE_MESSAGE_LIMITS.subjectChars - begins.length - 4)}”`, words });
-  if (m.kind === 'bug') return draft('Fixed', `You told us about this: “${title}”.\n\n${thanks('It is fixed', m)}`);
-  if (m.kind === 'wish') return draft('It is there', `You asked us for this: “${title}”.\n\n${thanks('It is there', m)}`);
+  // in the message it is what the team calls it, and without quotes: nobody of those who read it wrote these words (QAL-1)
+  const sentence = /[.!?…]$/.test(title) ? title : `${title}.`;
+  if (m.kind === 'bug') return draft('Fixed', `You told us about this: ${sentence}\n\n${thanks('It is fixed', m)}`);
+  if (m.kind === 'wish') return draft('It is there', `You asked us for this: ${sentence}\n\n${thanks('It is there', m)}`);
   // a theme has the name of what people miss or suffer from: "Done: people are signed out" would say the opposite
-  return draft('Solved', `You wrote to us about this: “${title}”.\n\n${thanks('It is solved', m)}`);
+  return draft('Solved', `You wrote to us about this: ${sentence}\n\n${thanks('It is solved', m)}`);
 }
 
 /** What goes out by itself: nothing in it was read by a person first. */

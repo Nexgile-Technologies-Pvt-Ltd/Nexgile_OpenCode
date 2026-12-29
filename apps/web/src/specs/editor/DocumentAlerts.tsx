@@ -6,12 +6,13 @@
  * A component of the page gives its cards with `useDocumentAlerts(…)`. The heaviest two are drawn, the others open with one press.
  * Over the chat with the agent on a phone it is one: two of them would leave the chat a line or two (SHL-6).
  * While the agent works the person reads what it does: one line stands for all cards, but not for one that stops the person (PGE-6).
+ * The same while its last answer proposes something and waits for a yes: whoever says it reads the proposal first (QAL-1).
  */
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { isFocusLost, standInFor } from '@nexgile/ui/focus-soon'
-import { useAgentWorks } from '../agent/chat/AgentWorks'
+import { useAgentWorks, useProposalWaits } from '../agent/chat/AgentWorks'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { AlertCard, type AlertCardProps } from '../components/AlertCard'
 import type { PieceAction } from '../components/piece-actions'
@@ -48,24 +49,26 @@ interface Over {
 }
 
 export function DocumentAlerts(over: Over) {
-  const isWorking = useAgentWorks(useAgentDrawer().project)
-  return <DocumentAlertsView {...over} isWorking={isWorking} />
+  const { project } = useAgentDrawer()
+  const [isWorking, waits] = [useAgentWorks(project), useProposalWaits(project)]
+  return <DocumentAlertsView {...over} isReading={isWorking || (waits && over.tab === 'agent')} />
 }
 
-export function DocumentAlertsView({ list, tab, isWorking, hasLittleRoom = false }: Over & { isWorking: boolean }) {
+/** `isReading`: the person reads what the agent does or proposes, and needs the room. */
+export function DocumentAlertsView({ list, tab, isReading, hasLittleRoom = false }: Over & { isReading: boolean }) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = useState(false)
-  /** Opened while the agent works: the next answer folds them again. */
+  /** Opened meanwhile: the next answer folds them again. */
   const [isUnfolded, setUnfolded] = useState(false)
   useEffect(() => {
-    if (!isWorking) setUnfolded(false)
-  }, [isWorking])
+    if (!isReading) setUnfolded(false)
+  }, [isReading])
   const everywhere = [...usePageList(list)].sort((a, b) => b.weight - a.weight)
   const given = everywhere.filter((alert) => alert.offeredOn !== tab)
   const all = given.filter((alert) => !alert.isLine)
   const section = useKeptFocus(given.map(({ id }) => id).join(' '))
-  const stays = isWorking ? all.filter(({ weight }) => weight >= STOPS_THE_PERSON) : []
-  const isFolded = isWorking && !isUnfolded && all.length > stays.length
+  const stays = isReading ? all.filter(({ weight }) => weight >= STOPS_THE_PERSON) : []
+  const isFolded = isReading && !isUnfolded && all.length > stays.length
   const most = hasLittleRoom ? 1 : ALERTS_SHOWN
   const shown = isFolded ? stays : all.slice(0, isOpen ? undefined : most)
   const more = all.length - most
@@ -76,9 +79,9 @@ export function DocumentAlertsView({ list, tab, isWorking, hasLittleRoom = false
       <p role="status" className="sr-only" data-aside="" data-alerts-said="">{said}</p>
       {given.length > 0 && (
         <section ref={section} aria-label={t('specs.frame.alerts')} className="frame-alerts" data-document-alerts={all.length}>
-          {shown.map((alert) => (
+          {shown.map((alert, n) => (
             <div key={alert.id} data-document-alert={alert.id}>
-              <DocumentAlertCard list={list} alert={alert} />
+              <DocumentAlertCard list={list} alert={alert} isSecond={n > 0} />
             </div>
           ))}
           {isFolded && (
@@ -104,7 +107,7 @@ export function DocumentAlertsView({ list, tab, isWorking, hasLittleRoom = false
   )
 }
 
-function DocumentAlertCard({ list, alert }: { list: PageList<DocumentAlert>; alert: DocumentAlert }) {
+function DocumentAlertCard({ list, alert, isSecond }: { list: PageList<DocumentAlert>; alert: DocumentAlert; isSecond: boolean }) {
   const { id, weight: _weight, offeredOn: _offeredOn, isLine: _isLine, main, quiet, ...card } = alert
   // what a press does is what the component drew last
   const now = (action: PieceAction, find: (alert: DocumentAlert) => PieceAction | undefined): PieceAction =>
@@ -112,6 +115,7 @@ function DocumentAlertCard({ list, alert }: { list: PageList<DocumentAlert>; ale
   return (
     <AlertCard
       {...card}
+      isSecond={isSecond}
       main={now(main, (last) => last.main)}
       quiet={quiet && ('choices' in quiet
         ? { ...quiet, choices: quiet.choices.map((choice) => ({ ...now(choice, ({ quiet: last }) => (last && 'choices' in last ? last.choices.find((one) => one.id === choice.id) : undefined)), id: choice.id, ...(choice.hint ? { hint: choice.hint } : {}) })) }

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Shield } from 'lucide-react'
 import { cloudRunAiWait, isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { CopyLinkButton } from '../../../cloud/agents/CopyLinkButton'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDate } from '../../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
@@ -166,10 +167,12 @@ function WhereToMerge({ orgSlug, run }: { orgSlug: string; run: CloudRun }) {
   const look = 'inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11'
   if (!host && !thread) return null
   return (
-    <p className="flex flex-wrap gap-x-4 gap-y-1" data-run-merge="">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-run-merge="">
       {host && <a href={run.prUrl!} target="_blank" rel="noopener noreferrer" className={look} data-run-merge-host={host}>{t('specs.cloudRun.page.mergeOnHost', { host })}</a>}
       {thread && <ShellLink href={thread} className={look} data-run-merge-thread="">{t('specs.cloudRun.page.mergeInThread')}</ShellLink>}
-    </p>
+      {/* the one who merges is often somebody else */}
+      {host && <CopyLinkButton label={t('specs.cloudRun.page.copyForMerge')} url={() => run.prUrl!} failedKey="web.settings.members.copyFailed" />}
+    </div>
   )
 }
 
@@ -203,6 +206,13 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
           {item && mayTryAgain(run, item, itemRights(project.allowed).edit) && <ShellLink href={runInCloudHref(org.slug, project.key, itemKey)} className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-try-again="">{t('specs.cloudRun.page.tryAgain')}</ShellLink>}
         </div>
       </div>
+      {/* above the steps: at their end it was out of sight, and whoever does not work with code took the pull request for their own part (QAL-1) */}
+      {stage === 'ready' && (
+        <div className="flex min-w-0 flex-col gap-1 text-label-sm">
+          <p className="font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>
+          <WhereToMerge orgSlug={org.slug} run={run} />
+        </div>
+      )}
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(chip.key)}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
       <div className="run-columns">
         <section aria-labelledby="run-did" className="run-card" data-run-did="">
@@ -217,12 +227,6 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
           <RunAiTrouble client={client} orgId={org.orgId} orgSlug={org.slug} run={run} />
           {replaced.length > 0 && <p className="text-label-sm" title={replaced.join('\n')} data-run-replaced="">{t('specs.cloudRun.models.notOffered')}</p>}
           <Rounds run={run} now={now} path={path} triedRound={shownTry(run, place.round)?.tried.round ?? null} />
-          {stage === 'ready' && (
-            <div className="flex min-w-0 flex-col gap-1 text-label-sm">
-              <p className="font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>
-              <WhereToMerge orgSlug={org.slug} run={run} />
-            </div>
-          )}
           {stage === 'merged' && <p className="text-label-sm font-medium" data-run-in-code="">{t('specs.cloudRun.page.mergedNow')}</p>}
           {next}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>

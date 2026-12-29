@@ -807,9 +807,17 @@ test('QAL-1: with open flags the bar leads through them in place of the approval
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Approve Requirements' })).toBeVisible()
   await page.keyboard.press('Escape')
-  // "Not now" is an answer
+  // an open point opens in a new tab from the window of the approval: whoever goes on there finds it too (QAL-1)
+  const other = await page.context().newPage()
+  await other.setViewportSize({ width: 1280, height: 800 })
+  await other.goto(page.url())
+  const inOther = other.locator('[data-document-alert="approve-requirements"]')
+  await expect(inOther).toContainText('Requirements: all changes are decided', { timeout: 30_000 })
+  // "Not now" is an answer, in every tab
   await card.getByRole('button', { name: 'Not now' }).click()
   await expect(card).toHaveCount(0)
+  await expect(inOther).toHaveCount(0)
+  await other.close()
   await page.reload()
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(card).toHaveCount(0)
