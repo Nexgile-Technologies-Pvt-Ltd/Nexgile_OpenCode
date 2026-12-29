@@ -201,7 +201,7 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await page.locator('[data-chat-list] [data-chat-item]').first().click()
     await expect(answer(page).locator('[data-answer-code-line="failed"]')).toHaveCount(1)
     await page.setViewportSize({ width: 320, height: 700 })
-    await codeLine(page).click()
+    // the list was open before the page was loaded again, and is so now without a press
     await expect(stateOf(page, names[11]!)).toBeVisible()
     expect(await sideways(page)).toBeLessThanOrEqual(0)
     await expectNoSeriousViolations(page)
