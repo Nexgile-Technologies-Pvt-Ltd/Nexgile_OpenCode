@@ -1,4 +1,4 @@
-/** What the steps with a score of a workflow came to in its newest try (FLW-6), for the picture of the workflow. */
+/** What the steps with a score (FLW-6) and those that plan their own work (FLW-7) came to in the newest try of a workflow, for its picture. */
 import type { Step } from '@nexgile/agent-spec/schema'
 import type { TryStep } from '@nexgile/agent-spec/studio-link'
 import type { Picture, PictureStep } from '@nexgile/agent-picture'
@@ -11,13 +11,13 @@ export interface LastScores extends Pick<LastTry, 'tryId' | 'startedAt'> {
 }
 
 /** Nothing is read for a workflow without such a step. */
-export const givesScores = ({ steps }: Pick<Picture, 'steps'>): boolean => steps.some(({ known }) => known === 'classify' || known === 'rank' || known === 'improve')
+export const givesScores = ({ steps }: Pick<Picture, 'steps'>): boolean => steps.some(({ known }) => known === 'classify' || known === 'rank' || known === 'improve' || known === 'plan')
 
 export function lastScoresOf({ tryId, startedAt, steps }: LastTry): LastScores {
   const found = new Map<string, TryStep>()
   for (const step of steps) {
     const id = firstRoundOf(step.key)
-    if (id !== undefined && step.state !== 'skipped' && hasScores(step)) found.set(id, step)
+    if (id !== undefined && step.state !== 'skipped' && (hasScores(step) || step.plan)) found.set(id, step)
   }
   return { tryId, startedAt, steps: found }
 }

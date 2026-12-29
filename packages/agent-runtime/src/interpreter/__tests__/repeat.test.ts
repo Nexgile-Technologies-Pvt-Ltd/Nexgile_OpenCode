@@ -70,7 +70,10 @@ describe('1,000 made-up workflows, repeated from the steps that ended', () => {
         const again = await workflows.play(await workflows.repeat(RUN, [from], { runId }), reactOf(made))
         const about = { seed, key, from }
         const over = takenIn(workflows, runId)
-        const done = workflows.record.of(runId, 'step.finished').map(({ step }) => step)
+        const ended = workflows.record.of(runId, 'step.finished').map(({ step }) => step)
+        // the workers of a plan belong to its step: they work again when it is done again, and not when its result was taken over
+        const [done, workers] = [ended.filter((one) => !one.includes('/workers/')), ended.filter((one) => one.includes('/workers/'))]
+        expect({ ...about, workers: workers.filter((one) => !done.includes(one.split('/workers/')[0]!)) }).toEqual({ ...about, workers: [] })
         taken += over.size
         const seen = without(steps, insideOf(made, over))
         expect({ ...about, result: again.result, steps: workflows.journal.stepsOf(runId) }).toEqual({ ...about, result: run.result, steps: seen })

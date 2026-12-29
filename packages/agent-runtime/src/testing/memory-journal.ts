@@ -72,6 +72,11 @@ export class MemoryJournal implements Journal {
     if (row?.state === 'running') Object.assign(row, { state: 'waiting', ...(until && { until }) })
   }
 
+  async stepWorks(scope: RunScope, step: StepName): Promise<void> {
+    const row = this.steps.get(rowOf(scope, step))
+    if (row?.state === 'waiting') Object.assign(row, { state: 'running', until: undefined })
+  }
+
   async stepEnds(scope: RunScope, { result, output, problem, observationIds, ...step }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {
     const name = rowOf(scope, step)
     const before = this.steps.get(name)

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
-import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 
@@ -213,6 +213,23 @@ const KINDS: Record<string, Kind> = {
         { number: 1, round: 1, score: '40', reason: 'As the made-up judge sees it.' }, { number: 2, round: 1, score: '40', reason: 'As the made-up judge sees it.' },
         { number: 3, round: 2, score: '90', reason: 'As the made-up judge sees it.' },
       ],
+    },
+    fails: { options: () => ({ models: new ScriptedModel(() => ({ fails: 'not_set_up' })) }), code: 'not_set_up' },
+  },
+  plan: {
+    steps: '- { id: it, title: Both letters, kind: plan, agent: letter-reader, goal: Say what both letters want., with: { invoiceId: R-1, letter: Please. }, tools: [read:get-invoice], at_once: 2, max: 4, rounds: 2, budget: { money: { amount: "5.00", currency: EUR } } }',
+    options: () => ({
+      gateway: gateway(),
+      models: new ScriptedModel(async (request) => (await planReply(request, {
+        plan: () => ({ why: 'There are two.', jobs: [{ id: 'letters', title: 'Letters', what: 'Read it.', parts: ['A', 'B'], tools: ['get-invoice'] }] }),
+        look: ({ came }) => (came.length > 1 ? { why: 'All is there.', enough: true, jobs: [] } : { why: 'It has to be put in order.', enough: false, jobs: [{ id: 'order', title: 'Order', what: 'Put it in order.', needs: ['letters'], tools: [] }] }),
+        job: ({ share, place }) => (share !== '' && place === 0 ? { calls: [{ name: 'get-invoice', input: { invoiceId: share } }] } : { result: `${share}.` }),
+        whole: ({ results }) => ({ amount: `${results.length}.00`, reason: results.map(({ part = 'order', result }) => `${part}: ${result}`).join(' ') === 'A: A. B: B. order: .' ? 'late' : 'other' }),
+      }))!),
+    }),
+    output: {
+      result: { amount: '3.00', reason: 'late' }, complete: true, missing: [], stopped: 'enough', rounds: 2,
+      jobs: [{ id: 'letters', title: 'Letters', state: 'done', workers: 2 }, { id: 'order', title: 'Order', state: 'done', workers: 1 }],
     },
     fails: { options: () => ({ models: new ScriptedModel(() => ({ fails: 'not_set_up' })) }), code: 'not_set_up' },
   },

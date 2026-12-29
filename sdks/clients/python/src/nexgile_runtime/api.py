@@ -868,9 +868,32 @@ class RunInfoRepeatedBy(TypedDict):
     by: str | None
 
 
+class RunInfoNamesStepsPlanMoney(TypedDict):
+    """Of `runs.get`."""
+
+    amount: str
+    currency: str
+
+
+class _RunInfoNamesStepsPlan(TypedDict, total=False):
+    tokens: int
+    timeoutMs: int
+
+
+class RunInfoNamesStepsPlan(_RunInfoNamesStepsPlan):
+    """Of `runs.get`."""
+
+    goal: str
+    max: int
+    atOnce: int
+    rounds: int
+    money: RunInfoNamesStepsPlanMoney
+
+
 class _RunInfoNamesSteps(TypedDict, total=False):
     branch: str
     classes: dict[str, str]
+    plan: RunInfoNamesStepsPlan
 
 
 class RunInfoNamesSteps(_RunInfoNamesSteps):

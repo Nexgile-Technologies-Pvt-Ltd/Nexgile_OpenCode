@@ -17,6 +17,7 @@ import type {
 } from '../contracts/index.ts'
 import type { OtherUse } from '../store/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
+import type { PlanTalk } from '../plans/talk.ts'
 import type { ChatTurns } from './chat-turn.ts'
 
 export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
@@ -332,6 +333,8 @@ export interface Journal {
   stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void>
   /** The step waits for a person, an event, a time or another run. `until`: that time, for a page. */
   stepWaits(scope: RunScope, step: StepName, until?: Date): Promise<void>
+  /** The step works again after it has waited for a person in its middle. */
+  stepWorks(scope: RunScope, step: StepName): Promise<void>
   /** Gives what is kept: when the step was done before a stop and once more after it, the first end counts. */
   stepEnds(scope: RunScope, ending: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>>
   /** The run has these from the one that it repeats (`from`): their rows, all with their end, and one event for all of them. */
@@ -389,6 +392,8 @@ export interface InterpreterServices {
   repeats?: RepeatSupport
   /** Left out: nobody can try a draft here. */
   tries?: TrySupport
+  /** Left out: nobody says anything to an agent that plans its work here, or stops one of its workers. */
+  plans?: PlanTalk
   /** Left out: nobody can talk with an agent here. */
   chats?: ChatTurns
   engine: Pick<DurableEngine, 'signal'>
