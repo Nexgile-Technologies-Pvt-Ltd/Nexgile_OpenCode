@@ -23,7 +23,7 @@ import { CERTAINTY_WORDS, countsWords } from '../certainty'
 import { CountsLine } from '../CountsBar'
 import { confirmPresses, confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
 import { aboutWords } from '../../open-points/AddPointDialog'
-import type { RuleDecisions } from '../RuleDecision'
+import { aboutOf, type RuleDecisions } from '../RuleDecision'
 import { lastRules, rulesChanged } from '../rule-list'
 import { numberedKey, numberProblem, NumberRulesView, rulesWithoutId } from '../NumberRules'
 import { filterRules, markWords, placeRules, ruleLabel } from '../model'
@@ -655,6 +655,8 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
     expect(at([today('undecided')])).toContain('data-rule-ask')
     // what was decided, the check beside the code and the changed lines have lines of their own in the tab
     for (const why of ['code_is_wrong', 'new_words', 'changed'] as const) expect(at([today(why)])).not.toContain('data-code-today')
+    // the window is told what the list knows
+    expect(aboutOf({ ...value.items[1]!, codeToday: [today('undecided')] })).toMatchObject({ id: value.items[1]!.id, text: value.items[1]!.text, codeToday: [today('undecided')] })
     const about = (o: Parameters<typeof aboutWords>[0]) => Object.values(aboutWords(o)).map((key) => en(key))
     expect(about({})).toEqual([expect.stringContaining('The document says what the product does today.'), 'What the product does today'])
     for (const why of ['undecided', 'new_words', 'changed'] as const) expect(about({ codeToday: [today(why)] })).toEqual([expect.stringContaining('The code may do something else today than this rule says.'), 'What the rule says'])

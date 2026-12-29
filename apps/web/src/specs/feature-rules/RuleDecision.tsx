@@ -102,6 +102,8 @@ export interface RuleDecisions {
 const mayAsk = (rule: FeatureRuleView): boolean => rule.inText && !rule.codeWrong && (!rule.decision || (rule.decision.verdict === 'keep' && rule.decision.changed))
 /** Whether all its lines of code were named for words that it no longer has. */
 const isAheadOfCode = ({ certainty }: Pick<FeatureRuleView, 'certainty'>): boolean => !!certainty && certainty.evidence.pieces > 0 && certainty.evidence.earlierWording === certainty.evidence.pieces
+/** What the window of **It looks wrong** is told of the rule. */
+export const aboutOf = (rule: Pick<FeatureRuleView, 'id' | 'ref' | 'text' | 'certainty' | 'codeToday'>): AboutRule => ({ id: rule.id, ref: rule.ref, text: rule.text, isAhead: isAheadOfCode(rule), codeToday: rule.codeToday })
 export const hasDecisionAction = (rule: FeatureRuleView, decisions: RuleDecisions | null): boolean => decisions !== null && ((decisions.suggest !== null && rule.decision?.stage === 'wording') || (decisions.ask !== null && mayAsk(rule)))
 
 /** The button of one rule, for the row of its actions; null when there is nothing to do. */
@@ -112,7 +114,7 @@ export function RuleDecisionAction({ rule, decisions }: { rule: FeatureRuleView;
     return <SecondaryButton className="h-8 px-3 text-label-sm" onClick={() => decisions.suggest!(rule)} disabled={decisions.busy !== null} aria-label={t('specs.rules.decision.suggestLabel', values)} data-rule-suggest-wording="">{t('specs.openPoints.fix.suggest')}</SecondaryButton>
   if (!decisions.ask || !mayAsk(rule)) return null
   return (
-    <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => decisions.ask!({ id: rule.id, ref: rule.ref, text: rule.text, isAhead: isAheadOfCode(rule), codeToday: rule.codeToday })} aria-label={t('specs.rules.decision.askLabel', values)} data-rule-ask="">
+    <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => decisions.ask!(aboutOf(rule))} aria-label={t('specs.rules.decision.askLabel', values)} data-rule-ask="">
       {t('specs.rules.decision.ask')}
     </button>
   )
