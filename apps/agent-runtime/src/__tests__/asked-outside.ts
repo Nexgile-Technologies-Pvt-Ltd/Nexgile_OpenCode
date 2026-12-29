@@ -43,11 +43,11 @@ export async function inviteOutside(program: Program, about: InboxKind = 'questi
 }
 
 /** The page is open in a browser, without an email with a code. */
-export async function openedBy(program: Program, { id, link }: Invited): Promise<TestCaller> {
+export async function openedBy(program: Program, { id, link }: Invited, area = 'finance'): Promise<TestCaller> {
   const { store, clock, outside, settings } = program.runtime
   const at = clock.now()
-  await store.inArea('finance', (tx) => noteOutsideCode(tx, id, { hash: sha256(`${link.secret}:123456`), at, codes: 1, since: at }), 'test')
-  const opened = await outside.desk.open({ areaId: 'finance', id, ...link, code: '123456' })
+  await store.inArea(area, (tx) => noteOutsideCode(tx, id, { hash: sha256(`${link.secret}:123456`), at, codes: 1, since: at }), 'test')
+  const opened = await outside.desk.open({ areaId: area, id, ...link, code: '123456' })
   if (opened.kind !== 'opened') throw new Error(`The page did not open: ${opened.kind}`)
   return { id, headers: { cookie: `${cookieName(settings.address)}-outside=${opened.session}`, origin: settings.address.origin } }
 }
