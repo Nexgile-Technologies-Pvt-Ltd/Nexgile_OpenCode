@@ -67,6 +67,14 @@ describe('the sheet and its rows', () => {
     expect(read(excelFile({ sheets: sheets.slice(0, 2) }))).toEqual([['Name', 'Remark'], ['a', 'x']])
     expect(read(excelFile({ sheets }), { columns: [['x', 'y'], ['remark']] })).toEqual([['Name', 'Remark'], ['a', 'x']])
   })
+  test('a hidden sheet is not read, whatever it holds: the person who sends the file does not see it', () => {
+    const hidden: SheetParts = { name: 'Data', state: 'hidden', rows: [['Name', 'Value'], ...Array.from({ length: 500 }, (_, i): Value[] => [i, i])] }
+    const shown: SheetParts = { name: 'Results', rows: [['Name', 'Value'], ['a', 1]] }
+    // its size does not count either
+    expect(read(excelFile({ sheets: [hidden, shown] }), { partBytes: 5_000 })).toEqual([['Name', 'Value'], ['a', '1']])
+    expect(read(excelFile({ sheets: [{ ...shown, rows: [['Name', 'Remark'], ['a', 'x']] }, hidden] }))).toEqual([['Name', 'Remark'], ['a', 'x']])
+    expect(fault(() => read(excelFile({ sheets: [{ name: 'Empty', rows: [] }, { ...hidden, state: 'veryHidden' }] })))).toBe('empty')
+  })
   test('no more rows are read than are needed to say that there are too many', () => {
     const rows = read(bookOf([['Name', 'Value'], ...Array.from({ length: 50 }, (_, i): Value[] => [`n${i}`, i])]), { rows: 10 })
     expect(rows).toHaveLength(12)

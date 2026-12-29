@@ -68,8 +68,8 @@ function rowsOf(bytes: Uint8Array, sheet: number, onRow: (row: SheetRow) => void
 function workbookText(bytes: Uint8Array, { columns, decimal = 'point', rows, partBytes }: TableAsText): string {
   const { sheets, stringsPath } = openWorkbook(bytes)
   if (sheets.length === 0) throw new TableFileFault('unreadable')
-  for (const path of [...sheets.map((s) => s.path), ...(stringsPath ? [stringsPath] : [])]) if ((partSize(bytes, path) ?? 0) > partBytes) throw new TableFileFault('too_large')
   const shown = sheets.filter(({ hidden }) => !hidden)
+  for (const path of [...shown.map((s) => s.path), ...(stringsPath ? [stringsPath] : [])]) if ((partSize(bytes, path) ?? 0) > partBytes) throw new TableFileFault('too_large')
   let filled: number | null = null
   let found: { sheet: number; heading: number; width: number } | null = null
   for (let sheet = 1; sheet <= shown.length && !found; sheet++) {
