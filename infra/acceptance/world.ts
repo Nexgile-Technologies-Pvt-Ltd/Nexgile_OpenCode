@@ -8,7 +8,7 @@
  *   bun infra/acceptance/world.ts --studio <address>    company A. The Runtime reaches Studio over a line that the test can cut
  *   bun infra/acceptance/world.ts --handbook            company C, whose agent decides from the pages of its SharePoint
  *   bun infra/acceptance/world.ts --claims              company D, whose work begins with photos and archives and ends with a letter
- *   bun infra/acceptance/world.ts --invoices            company E, which pays what was ordered and has come. It needs LibreOffice
+ *   bun infra/acceptance/world.ts --invoices            company E, which pays what was ordered and has come. LibreOffice prints its letters, where it is installed
  *
  * It prints one line, `{"address":…,"control":…}`, and ends when its input ends.
  *
@@ -35,6 +35,7 @@ import { installDevices, openHandbook, playAdviser } from './handbook.ts'
 import { pressIn, shownIn } from '../../apps/agent-runtime/src/__tests__/cards-there.ts'
 import { INVOICES_SECRETS, openInvoiceDesk, playInvoiceReader } from './invoices.ts'
 import { startLine } from './line.ts'
+import { plainOffice, plainPages } from './plain-pages.ts'
 
 const REPOSITORY = resolve(import.meta.dir, '../..')
 const IMAGE = process.env.NEXGILE_ACCEPTANCE_IMAGE || null
@@ -151,7 +152,11 @@ if (handbook) {
   finance.pageOwners = ['it-lead', 'finance-lead']
   Object.assign(finance.roles, { builder: { people: ['admin@acme.test'] }, employee: { people: ['member@acme.test', 'editor@acme.test'] }, 'it-lead': { people: ['editor@acme.test'] }, 'finance-lead': { people: ['owner@acme.test'] } })
 }
-if (HAS_CLAIMS) Object.assign(finance, claimsArea(business.url))
+if (HAS_CLAIMS) {
+  Object.assign(finance, claimsArea(business.url))
+  // the Runtime of company D draws a letter by itself, with the LibreOffice of its machine
+  if (!Bun.which('soffice')) settings.office = await startOffice()
+}
 const invoices = HAS_INVOICES ? await openInvoiceDesk(warehouse.url) : null
 if (invoices) {
   after.push(() => invoices.close())
@@ -184,13 +189,19 @@ const inContainer = (name: string): string[] => [
 const program = (name: string, command: string[]): string[] => [...(IMAGE ? inContainer(name) : ['bun', '--no-env-file', join(REPOSITORY, 'apps/agent-runtime/src/main.ts')]), ...command, '--settings', settingsFile]
 const env = { PATH: process.env.PATH!, HOME: process.env.HOME, ...secrets }
 
-/** The service that prints a letter as a PDF, a program of its own with LibreOffice (docs/agents/files.md). It ends with this one. */
+/** The service that prints a letter as a PDF, a program of its own with LibreOffice (docs/agents/files.md). It ends with this one. Without LibreOffice the letters have plain pages. */
 async function startOffice(): Promise<object> {
-  if (!Bun.which('soffice')) throw new Error('Company E needs LibreOffice, which prints its letters as PDFs')
   const probe = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
   const port = probe.port!
   await probe.stop(true)
-  writeFileSync(join(folder, 'office-key'), crypto.randomUUID() + crypto.randomUUID(), { mode: 0o600 })
+  const key = crypto.randomUUID() + crypto.randomUUID()
+  writeFileSync(join(folder, 'office-key'), key, { mode: 0o600 })
+  const service = { address: `http://127.0.0.1:${port}`, requireTls: false, key: { file: './office-key' } }
+  if (!Bun.which('soffice')) {
+    const office = plainOffice(port, key)
+    after.push(() => office.stop())
+    return service
+  }
   writeFileSync(join(folder, 'office.yaml'), Bun.YAML.stringify({ listen: `127.0.0.1:${port}`, key: { file: './office-key' }, endsWithInput: true }))
   const out = openSync(join(folder, 'office.log'), 'a')
   const child = Bun.spawn(['bun', '--no-env-file', join(REPOSITORY, 'apps/agent-runtime/src/main.ts'), 'office', 'serve', '--settings', join(folder, 'office.yaml')], { stdin: 'pipe', stdout: out, stderr: out, env: { PATH: process.env.PATH!, HOME: process.env.HOME } })
@@ -198,7 +209,7 @@ async function startOffice(): Promise<object> {
     child.kill('SIGTERM')
     await child.exited
   })
-  return { address: `http://127.0.0.1:${port}`, requireTls: false, key: { file: './office-key' } }
+  return service
 }
 
 async function start(): Promise<void> {
@@ -255,6 +266,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown> | unknown> = {
   },
   /** `{ files }`, each by its name and in Base64: somebody packs them into an archive. */
   zip: ({ files }) => ({ base64: Buffer.from(zipSync(Object.fromEntries(Object.entries(files as Record<string, string>).map(([name, base64]) => [name, new Uint8Array(Buffer.from(base64, 'base64'))])))).toString('base64') }),
+  /** `{ text }`: a PDF with these lines, for a browser that cannot print one. */
+  pdf: ({ text }) => ({ base64: Buffer.from(plainPages(text as string)).toString('base64') }),
   /** `{ days }`: so many days go by while the Runtime stands still. Then it begins again. */
   async daysGoBy({ days }) {
     await stop()

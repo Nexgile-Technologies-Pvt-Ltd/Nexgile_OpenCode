@@ -12,7 +12,7 @@ Many finished parts are not yet a product. So five made-up companies go the whol
 
 ## Run it
 
-**The companies B, C, D and E** need Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`. Company C also needs `openssl`, for the certificate of its proxy.
+**The companies B, C, D and E** need Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`. Company C also needs `openssl`, for the certificate of its proxy. Company E prints its letters with LibreOffice. Where it is not installed, the letters have the same words on plain pages.
 
 ```sh
 bun run --cwd apps/agent-console build
@@ -68,8 +68,8 @@ On 25 December 2026, and company C on 26 December, on one Linux machine with 4 p
 | Company B, slow network, two people at once | 3 of 3 (3.1 minutes) | | |
 | Company C | 2 of 2 (0.9 minutes) | 1 of 1 (1.1 minutes) | 1 of 1 (1.1 minutes) |
 | Company C, slow network | 1 of 1 (2.7 minutes) | | |
-| Company D, on 29 December from the sources | 1 of 1 (1.8 minutes) | | |
-| Company E, on 29 December from the sources, four ways without Studio | 4 of 4 (7.8 minutes) | | |
+| Company D, on 29 December from the sources | 1 of 1 (1.8 minutes) | 1 of 1 (2.2 minutes) | 1 of 1 (2.2 minutes) |
+| Company E, on 29 December from the sources, four ways without Studio | 4 of 4 (7.8 minutes) | 4 of 4 (7.7 minutes) | 4 of 4 (7.6 minutes) |
 | Company E, on 29 December from the sources, through Studio | 1 of 1 (3.9 minutes) | | |
 
 The image was built from b17e59b7a, and for company C from d86a2bb13. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder; company C had two steps fewer then. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
@@ -267,7 +267,7 @@ For each invoice the test knows before it begins what has to happen, and which s
 | 2 | With another price than in the order, and for ten pieces when eight have come | The supplier gets a letter with the right sum, and it is booked after they agree |
 | 2 | A scan that nobody can read, and a sum that is wrong | A person looks at the paper |
 
-All 30 that need nobody went through without a person, and each sum in the finance system is right to the cent. At the end the test compares the whole list of bookings with the list of what is owed.
+All 30 that need nobody went through without a person in Chromium. Firefox draws the letters of a photo in another way, and there Mia was asked about one word. Each sum in the finance system is right to the cent. At the end the test compares the whole list of bookings with the list of what is owed.
 
 ### One invoice, by the pages, an email and Slack
 

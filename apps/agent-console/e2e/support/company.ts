@@ -162,7 +162,7 @@ export const test = base.extend<{ studio: string | null; handbook: boolean; clai
   handbook: [false, { option: true }],
   /** Whether the company has a claims desk, whose work begins with files. */
   claims: [false, { option: true }],
-  /** Whether the company has an invoice desk, with a finance system, a Slack and mail. It needs LibreOffice. */
+  /** Whether the company has an invoice desk, with a finance system, a Slack and mail. */
   invoices: [false, { option: true }],
   company: [
     async ({ studio, handbook, claims, invoices }, use) => {

@@ -58,30 +58,44 @@ test('company E: 50 invoices, each right to the cent, none twice, and every doub
   await step('Mia, accounts', `hands over ${first.length} invoices`, async () => { for (const one of first) await send(one) })
 
   const alone = CASES.filter(({ becomes }) => becomes === 'booked')
-  const { asked } = await step('The invoice desk', 'books what is right, and gives the others to people', async () => {
-    const at = await standing(first)
-    const done = alone.filter(({ mark }) => at.get(mark)!.state === 'done')
-    // a word of a photo that is not sure is no mistake: somebody is asked, and nothing is in the books
-    const asked = alone.filter((one) => !done.includes(one))
-    for (const { mark } of asked) expect(at.get(mark), mark).toMatchObject({ state: 'waiting', waitsFor: [WITH.read] })
-    expect(done.length, `asked for: ${asked.map(({ mark, title }) => `${mark} ${title}`).join(', ')}`).toBeGreaterThanOrEqual(27)
-    // each of them once, with the right sum, and nothing else
-    expect(await inTheBooks()).toEqual(done.map(wantedOf))
-    for (const one of first.filter(({ becomes }) => becomes !== 'booked')) {
+  const pictures = first.filter(({ paper }) => paper === 'scan' || paper === 'photo')
+  /** What the doubtful ones wait for, and with which words. */
+  async function areInDoubt(cases: readonly InvoiceCase[], at: ReadonlyMap<string, Stand>): Promise<void> {
+    for (const one of cases) {
       const seen = at.get(one.mark)!
       expect(seen, `${one.mark} ${one.title}`).toMatchObject({ state: 'waiting', waitsFor: [WITH[one.becomes as Exclude<Outcome, 'booked'>]] })
       if (one.becomes === 'approval') continue
-      const { text } = await mia.call('GET', `${FINANCE}/questions/${seen.waitsFor[0]!.id}`)
-      expect(text, `${one.mark} ${one.title}`).toMatch(ASKS[one.becomes as 'read' | 'supplier' | 'person'])
+      expect(await questionOf(seen), `${one.mark} ${one.title}`).toMatch(ASKS[one.becomes as 'read' | 'supplier' | 'person'])
     }
-    return { asked }
+  }
+  const questionOf = async ({ waitsFor: [wait] }: Stand): Promise<string> => (wait?.about === 'question' ? (await mia.call('GET', `${FINANCE}/questions/${wait.id}`)).text : '')
+  const unsure = await step('The invoice desk', 'books what is right, and gives the others to people', async () => {
+    const at = await standing(first)
+    // each browser draws letters in its own way. A word of a picture that is not sure is no mistake: somebody is asked, and nothing is in the books
+    const unsure: InvoiceCase[] = []
+    for (const one of pictures) if (ASKS.read.test(await questionOf(at.get(one.mark)!))) unsure.push(one)
+    const done = alone.filter((one) => !unsure.includes(one))
+    for (const { mark } of done) expect(at.get(mark), mark).toMatchObject({ state: 'done' })
+    expect(done.length, `asked for: ${unsure.map(({ mark, title }) => `${mark} ${title}`).join(', ')}`).toBeGreaterThanOrEqual(27)
+    // each of them once, with the right sum, and nothing else
+    expect(await inTheBooks()).toEqual(done.map(wantedOf))
+    await areInDoubt(first.filter((one) => one.becomes !== 'booked' && !unsure.includes(one)), at)
+    test.info().annotations.push({ type: 'without a person', description: `${done.length} of ${alone.length}` })
+    return unsure
   })
-  test.info().annotations.push({ type: 'without a person', description: `${alone.length - asked.length} of ${alone.length}` })
 
-  await step('Mia, accounts', 'says of the words that nobody was sure of that they stand there', async () => {
-    for (const { mark } of asked) await answer(mark, { answer: 'right' })
-    const at = await standing(asked)
-    for (const { mark } of asked) expect(at.get(mark), mark).toMatchObject({ state: 'done' })
+  await step('Mia, accounts', 'looks at the words that nobody was sure of', async () => {
+    for (const { mark } of unsure) await answer(mark, { answer: 'right' })
+    const at = await standing(unsure)
+    // a letter of an account that was read wrongly makes it another account. On the paper she sees that it is the one of the supplier
+    const again = unsure.filter((one) => one.becomes === 'booked' && at.get(one.mark)!.state === 'waiting')
+    for (const one of again) {
+      expect(await questionOf(at.get(one.mark)!), one.mark).toContain('The money shall go to an account that we do not know.')
+      await answer(one.mark, { answer: 'book' })
+    }
+    for (const [mark, stand] of await standing(again)) at.set(mark, stand)
+    for (const { mark, becomes } of unsure) if (becomes === 'booked') expect(at.get(mark), mark).toMatchObject({ state: 'done' })
+    await areInDoubt(unsure.filter(({ becomes }) => becomes !== 'booked'), at)
     expect(await inTheBooks()).toEqual(alone.map(wantedOf))
   })
 
