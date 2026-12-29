@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import { referencesFor, type FormField, type Reference } from '@nexgile/agent-spec/forms'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { groupsOfReference, isOn, type GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { partOfPath } from '@nexgile/agent-spec/schema'
 import { CONTROL } from './inputs'
 
@@ -20,6 +21,8 @@ export interface ValueChoiceProps {
   label: string
   /** The titles of the steps, by their ids. */
   titles: ReadonlyMap<string, string>
+  /** The new parts that are switched on: a value that came with another one is not offered. */
+  groupsOn: GroupsOn
   onChoose(text: string): void
 }
 
@@ -57,11 +60,11 @@ export function withValue({ value, takes }: Pick<FormField, 'value' | 'takes'>, 
   return isReplaced ? chosen : `${text} ${chosen}`
 }
 
-export function ValueChoice({ files, systems, file, field, label, titles, onChoose }: ValueChoiceProps) {
+export function ValueChoice({ files, systems, file, field, label, titles, groupsOn, onChoose }: ValueChoiceProps) {
   const { t } = useTranslation()
   const place = field.path.join('.')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
-  const references = useMemo(() => referencesFor(files, file, field.path, systems), [files, file, place, systems])
+  const references = useMemo(() => referencesFor(files, file, field.path, systems).filter(({ name, text }) => text === field.value || isOn(groupsOfReference(name), groupsOn)), [files, file, place, systems, field.value, groupsOn])
   if (references.length === 0) return null
   const isWorkflow = partOfPath(file)?.part === 'workflows'
   const groups = new Map<string, { text: string; words: string }[]>()

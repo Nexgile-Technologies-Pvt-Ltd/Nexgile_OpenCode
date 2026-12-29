@@ -8,6 +8,7 @@
  * - A deleted chat is gone for the person at once, and for good a day later: what its answers cost counts until then.
  * - Nothing here logs or audits a text: ids, counts, the status and the cost.
  */
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { sqlState, type Db, type OrgTx } from '@nexgile/db'
 import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentReadiness, type StudioAnswerError, type StudioChatSend, type StudioChatSent } from '@nexgile/platform-client'
 import { renderAgentChatAnswers } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -54,16 +55,8 @@ export interface AssistantEnv extends StudioEnv {
   logger: Logger
   config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs' | 'chatTurnsPerPersonPerDay' | 'orgDailyCostUsd'>
   usage?: UsageRecorder
-  /** Whether the assistant may propose ready connections (`studio.gaps.cnx`). */
-  hasSystems: (orgId: string, userId: string) => boolean
-  /** Whether it may write steps with code of their own (`studio.gaps.sbx`). */
-  hasScripts: (orgId: string, userId: string) => boolean
-  /** Whether it may write the steps with a score (`studio.gaps.flw`). */
-  hasScores: (orgId: string, userId: string) => boolean
-  /** Whether it may write steps and agents that write files (`studio.gaps.fil`). */
-  hasFiles: (orgId: string, userId: string) => boolean
-  /** Whether it may write the sources of an answer and rules for texts (`studio.gaps.saf`). */
-  hasSources: (orgId: string, userId: string) => boolean
+  /** The new parts that are switched on for the person (`studio.gaps.<group>`): the assistant writes nothing of the others. */
+  groupsOn: (orgId: string, userId: string) => GroupsOn
   /** Hands a stored answer to the runner, after the commit. */
   startTurn: (turn: AssistantTurn) => void
   /** Tells the runner to stop an answer that has ended. Never throws. */

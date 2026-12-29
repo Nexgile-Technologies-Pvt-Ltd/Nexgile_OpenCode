@@ -349,7 +349,7 @@ function Ready({ id, client }: { id: ReadyId; client: StudioClient }) {
   const more = useFlagOffByDefault('studio.gaps.lib', org.orgId)
   const read = useCallback(async () => ({ opened: await openFiles(await filesOfReady(id)), change: await whatToChange(id) }), [id])
   const { value, error, again } = useRead(read)
-  const one = useMemo(() => readyOnShelf(null, true).find(({ key }) => key === id)!, [id])
+  const one = useMemo(() => readyOnShelf(null, 'all').find(({ key }) => key === id)!, [id])
   const hrefOf = useCallback((place: Place) => studioReadyPath(org.slug, id, place), [org.slug, id])
   // Those for one industry stand behind the switch (LIB-4)
   if (one.industry && more === 'off') return <NotFoundPage />

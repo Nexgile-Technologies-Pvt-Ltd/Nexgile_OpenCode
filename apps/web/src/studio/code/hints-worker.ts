@@ -4,6 +4,7 @@
  */
 import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import { aboutAt, hintsAt, type About, type Hints } from '@nexgile/agent-spec/hints'
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { answerQuestions } from './files-worker'
 
 /** `text` is the open file as it stands in the editor. The files may be a moment older. */
@@ -14,7 +15,9 @@ export interface HintsQuestion {
   offset: number
   /** The ready connections, for whoever may use them. */
   systems?: KnownSystems
+  /** The groups of new parts that are switched on for the organisation. */
+  on: GroupsOn
 }
 export type HintsAnswer = { hints: Hints | null } | { word: About | null }
 
-answerQuestions<HintsQuestion, HintsAnswer>((files, { about, path, text, offset, systems }) => (about === 'write' ? { hints: hintsAt(files, path, text, offset, systems) } : { word: aboutAt(files, path, text, offset, systems) }))
+answerQuestions<HintsQuestion, HintsAnswer>((files, { about, path, text, offset, systems, on }) => (about === 'write' ? { hints: hintsAt(files, path, text, offset, { systems, on }) } : { word: aboutAt(files, path, text, offset, systems) }))

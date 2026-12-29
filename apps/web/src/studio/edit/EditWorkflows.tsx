@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, Workflow, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { groupsOfStep, isOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, STEP_KINDS, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -33,7 +34,6 @@ import { FOCUS, SaidHere } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import { LINE } from '../code/notes'
-import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
@@ -79,9 +79,6 @@ const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewCon
 
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
-/** The kinds of steps behind a switch of their own. A project that has one shows it in any case. */
-const kindsOffered = (has: Partial<Record<StepKind, boolean>>) => STEP_KINDS.filter((kind) => has[kind] ?? true)
-
 type Panel = { kind: 'parts' } | { kind: 'step'; at: string }
 interface Question {
   kind: 'remove'
@@ -100,9 +97,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
   // a talk is tried in the part of the page Try that has a switch of its own
   const hasChat = useGap('cht', org.orgId)
   const choice = useId()
-  const [offersData, offersRemember, offersComputer] = [useGap('flw', org.orgId), useGap('mem', org.orgId), useGap('sbx', org.orgId)]
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
-  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, hasScripts: offersScripts, hasFiles } = editing
+  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, groupsOn } = editing
+  const [offersData, offersScripts, hasFiles, hasConnections] = (['flw', 'sbx', 'fil', 'cnx'] as const).map((group) => groupsOn.has(group))
   // a test holds only made-up files
   const desk = useMemo(() => (hasFiles ? deskOf(null, model) : null), [hasFiles, model])
 
@@ -276,7 +273,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const ownFields = useMemo(() => (thing && (thing.part === 'reads' || thing.part === 'actions') ? ownIn(files, valueOfThing(files, thing), editing.systems) : null), [files, thing, editing.systems])
   const [owning, setOwning] = useState<{ thing: Thing; problem: string | null } | null>(null)
   // The assistant proposed it, or the page for services led here
-  const wantedReady = editing.hasConnections && !isLocked ? query.get('ready') : null
+  const wantedReady = hasConnections && !isLocked ? query.get('ready') : null
   useEffect(() => {
     if (wantedReady === null) return
     const first = whatOfName(wantedReady)
@@ -415,9 +412,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
   }
   const onNew: OnNew = (part, use, forWhat) => setMaking({ part, use, forWhat, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} hasOthers={editing.hasOthers} kinds={kindsOffered({ data: offersData, classify: offersData, rank: offersData, improve: offersData, plan: offersData, computer: offersComputer, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} hasOthers={offersData} kinds={STEP_KINDS.filter((kind) => isOn(groupsOfStep(kind), groupsOn))} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
-      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
+      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (
         <FileDeskContext.Provider value={desk}>
           <ThingPanel
@@ -523,14 +520,14 @@ export default function EditWorkflows({ project, version, files: saved, findings
           if (run(question.commands, t('studio.edit.did.removed', { title: question.title }))) question.after()
         }} />
       )}
-      {making && (making.part === 'connections' && editing.hasConnections
+      {making && (making.part === 'connections' && hasConnections
         ? <Suspense><NewConnection files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title, value) => make('connections', id, title, value)} /></Suspense>
         : making.part === 'templates'
           ? <Suspense><NewTemplateDialog files={files} systems={editing.systems} forWhat={making.forWhat ?? null} problem={making.problem} onMake={makeTemplate} onClose={() => setMaking(null)} /></Suspense>
         : (
             <NewThingDialog
               part={making.part} files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title) => make(making.part, id, title)}
-              instead={editing.hasConnections && (making.part === 'reads' || making.part === 'actions') && (
+              instead={hasConnections && (making.part === 'reads' || making.part === 'actions') && (
                 <button type="button" onClick={() => { setTaking({ wanted: making.part as Wanted, use: making.use, problem: null }); setMaking(null) }} className={`${PANEL_BUTTON} self-start`} data-ready-instead="">{t('studio.ready.instead')}</button>
               )}
             />

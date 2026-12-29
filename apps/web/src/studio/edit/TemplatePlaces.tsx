@@ -9,6 +9,7 @@ import { Check, ChevronRight, PenLine } from 'lucide-react'
 import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import { formAt } from '@nexgile/agent-spec/forms'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, partOfPath, type StepPath } from '@nexgile/agent-spec/schema'
 import { kindOfTemplate, placesAt, proposalsFor, type Needed } from '@nexgile/agent-spec/template-places'
 import { formatList } from '../../format'
@@ -22,6 +23,8 @@ export interface TemplatePlacesProps {
   /** Of the step or the entry of an agent that has the template or the text. */
   path: StepPath
   systems?: KnownSystems
+  /** The new parts that are switched on: they say which values are offered. */
+  groupsOn: GroupsOn
   titles: ReadonlyMap<string, string>
   disabled: boolean
   /** Values for `with`, by their names, as one change. */
@@ -43,7 +46,7 @@ export function howUsed(t: TFunction, { is, inside }: Needed): string | null {
 /** Nobody fills it, or what fills it has not all that the template takes of it. */
 const isOpenPlace = ({ state, lacks }: Needed): boolean => state === 'missing' || lacks.length > 0
 
-export function TemplatePlaces({ files, file, path, systems, titles, disabled, onFill, onReplace }: TemplatePlacesProps) {
+export function TemplatePlaces({ files, file, path, systems, groupsOn, titles, disabled, onFill, onReplace }: TemplatePlacesProps) {
   const { t } = useTranslation()
   const id = useId()
   const place = path.join('.')
@@ -93,7 +96,7 @@ export function TemplatePlaces({ files, file, path, systems, titles, disabled, o
                     </span>
                   </div>
                   {one.lacks.length > 0 && <p className="text-destructive wrap-anywhere">{t(one.is === 'part' ? 'studio.edit.places.entryLacks' : 'studio.edit.places.lacks', { names: formatList(one.lacks) })}</p>}
-                  {field && <ValueChoice files={files} systems={systems} file={file} field={field} label={one.name} titles={titles} onChoose={(text) => onFill({ [one.name]: text })} />}
+                  {field && <ValueChoice groupsOn={groupsOn} files={files} systems={systems} file={file} field={field} label={one.name} titles={titles} onChoose={(text) => onFill({ [one.name]: text })} />}
                 </li>
               )
             })}

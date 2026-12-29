@@ -27,6 +27,8 @@ test.afterEach(async ({ page, org }) => {
   await leaveStudio(page, org)
 })
 
+/** Without those that begin with another new part, whose switch is off here. */
+const SHOWN = READY.filter(({ needs }) => needs === undefined)
 const INDUSTRY_READY = READY.filter(({ industry }) => industry !== undefined)
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
@@ -67,7 +69,7 @@ test('whoever presses a project right after typing stays there, also when its pa
 test('"claims" is typed, a project is looked at, used, and its limit changed', async ({ page, org }) => {
   test.slow()
   await openStore(page, org)
-  await expect(cards(page)).toHaveCount(READY.length)
+  await expect(cards(page)).toHaveCount(SHOWN.length)
   await shot(page, 'store')
   await expectAccessible(page)
 
@@ -134,7 +136,7 @@ test('industry, area, who made it and the words go together, stand in the addres
     for (const { id, title } of INDUSTRY_READY.filter((one) => one.industry === industry)) await expect(card(page, id).locator('h3')).toHaveText(title)
   }
   await expect(page).toHaveURL(/\?industry=public-office$/)
-  await expect(page.locator('[data-found]')).toHaveText(`4 of ${READY.length} projects`)
+  await expect(page.locator('[data-found]')).toHaveText(`4 of ${SHOWN.length} projects`)
   await page.reload()
   await expect(cards(page)).toHaveCount(4)
   await page.locator('[data-store-alone]').check()
@@ -144,7 +146,7 @@ test('industry, area, who made it and the words go together, stand in the addres
   await expect(page.locator('[data-found-none]')).toContainText(en('studio.store.shelf.nonePutIn'))
   await expectNoSeriousViolations(page)
   await page.locator('[data-found-none]').getByRole('button', { name: en('studio.store.find.clear') }).click()
-  await expect(cards(page)).toHaveCount(READY.length)
+  await expect(cards(page)).toHaveCount(SHOWN.length)
   await expect(page).toHaveURL(new RegExp(`${storePath(org)}$`))
 
   // No project has all of these words: the nearest ones, and that is said
@@ -187,7 +189,7 @@ test('a viewer looks and uses nothing', async ({ org, addMember, browser }) => {
     const theirs = await context.newPage()
     await signInAs(theirs, 'viewer@acme.test')
     await openStore(theirs, org)
-    await expect(cards(theirs)).toHaveCount(READY.length)
+    await expect(cards(theirs)).toHaveCount(SHOWN.length)
     await expect(theirs.locator('[data-store-use]')).toHaveCount(0)
     await card(theirs, 'new-customer').locator('[data-store-look-inside]').click()
     await expect(theirs.getByRole('heading', { level: 1, name: 'Welcome a new customer' })).toBeVisible()
@@ -205,7 +207,7 @@ test('the store answers late, or not: the ready projects are there, and "Retry" 
   await page.goto(storePath(org))
   const problem = page.locator('[data-studio-problem]')
   await expect(problem).toBeVisible()
-  await expect(cards(page)).toHaveCount(READY.length)
+  await expect(cards(page)).toHaveCount(SHOWN.length)
   await expectNoSeriousViolations(page)
   isBroken = false
   await problem.getByRole('button', { name: en('common.retry') }).click()
@@ -218,7 +220,7 @@ test('while the switch is off the store is as it was, and an address of a projec
   await page.goto(storePath(org))
   await expect(page.locator('[data-studio-store][data-ready]')).toBeVisible()
   await expect(page.locator('[data-studio-store="all"]')).toHaveCount(0)
-  await expect(page.locator('[data-store-shelf="ready"] [data-store-card]')).toHaveCount(READY.length - INDUSTRY_READY.length)
+  await expect(page.locator('[data-store-shelf="ready"] [data-store-card]')).toHaveCount(SHOWN.length - INDUSTRY_READY.length)
   await page.goto(storePath(org, '/ready/incoming-claims'))
   await expect(page.getByRole('heading', { name: en('web.shell.notFound.title') })).toBeVisible()
   const made = platformClient(page.request).call('studio.store.use', { params: { orgId: org.id }, body: { from: { ready: 'incoming-claims' }, title: 'Claims' } })

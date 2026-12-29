@@ -25,7 +25,7 @@ const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/
 const formOf = (files: PackageFiles, more: Partial<Editing> = {}, file = READER) => {
   const { model } = readPackage(files).package
   const findings = checkPackage(files).findings
-  const editing = { files, model, findings, isLocked: false, others: { ask: () => {} }, hasScripts: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model, findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(['sbx']), run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 
@@ -57,9 +57,9 @@ describe('the row', () => {
   })
 
   test('is offered only where the group is on, and what the package has shows in any case', () => {
-    expect(formOf(refund, { hasScripts: false })).not.toContain('data-calculate')
-    expect(formOf(refund, { hasScripts: false })).not.toContain('data-more-field="calculate"')
-    expect(formOf(withCalculate({ seconds: 60 }), { hasScripts: false })).toContain('data-calculate="on"')
+    expect(formOf(refund, { groupsOn: new Set() })).not.toContain('data-calculate')
+    expect(formOf(refund, { groupsOn: new Set() })).not.toContain('data-more-field="calculate"')
+    expect(formOf(withCalculate({ seconds: 60 }), { groupsOn: new Set() })).toContain('data-calculate="on"')
   })
 
   test('says what the check says about it, and is shut off while nothing can be changed', () => {

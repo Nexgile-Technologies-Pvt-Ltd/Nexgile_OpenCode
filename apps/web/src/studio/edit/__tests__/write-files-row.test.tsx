@@ -24,7 +24,7 @@ const withFiles = (value: Json): PackageFiles => {
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/g, ' ')
 const formOf = (files: PackageFiles, more: Partial<Editing> = {}, file = READER) => {
   const { model } = readPackage(files).package
-  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasFiles: true, hasScripts: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(['fil', 'sbx']), run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 
@@ -52,9 +52,9 @@ describe('the row', () => {
   })
 
   test('is offered only where the group is on, and what the package has shows in any case', () => {
-    expect(formOf(refund, { hasFiles: false })).not.toContain('data-writes')
-    expect(formOf(refund, { hasFiles: false })).not.toContain('data-more-field="write_files"')
-    expect(formOf(withFiles({ kinds: ['pdf'] }), { hasFiles: false })).toContain('data-writes="on"')
+    expect(formOf(refund, { groupsOn: new Set(['sbx']) })).not.toContain('data-writes')
+    expect(formOf(refund, { groupsOn: new Set(['sbx']) })).not.toContain('data-more-field="write_files"')
+    expect(formOf(withFiles({ kinds: ['pdf'] }), { groupsOn: new Set(['sbx']) })).toContain('data-writes="on"')
     expect(formOf(refund, {}, 'workflows/refund.yaml')).not.toContain('data-writes')
   })
 

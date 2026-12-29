@@ -9,12 +9,14 @@
  * the same schemas and the same list of places as the check, so what is offered is what the check takes.
  */
 import type { KnownSystems } from '../apps/index.ts'
-import { partOfPath, PACKAGE_PARTS, type ProblemPath } from '../schema/index.ts'
+import { partOfPath, PACKAGE_PARTS, type ProblemPath, type StepKind } from '../schema/index.ts'
 import { splitMarkdown, type PackageFiles } from '../files/read.ts'
 import { isKeptWord } from '../expr/index.ts'
+import { waysOf, type Way } from '../forms/ways.ts'
 import { NUMBER_HELP, ROW_HELP } from '../meanings/index.ts'
+import { groupsOfField, groupsOfFunction, groupsOfKindsField, groupsOfReference, groupsOfStep, groupsOfWay, groupsOfWord, isOn, waysGroup, type GroupsOn } from '../new-parts/index.ts'
 import { at, Here, listAt, textAt, withText } from './here.ts'
-import { isFields, schemasAt, type JsonSchema } from './json-schema.ts'
+import { formsAt, isFields, schemasAt, type JsonSchema } from './json-schema.ts'
 import { columnsAt, fieldNamesAt, namesAt, namesInPolicy, type Name } from './names.ts'
 import { placeAt, type Place } from './place.ts'
 import { around, fits, FUNCTIONS, type Referred } from './references.ts'
@@ -200,7 +202,65 @@ function inText(here: Here, place: Place, writer: Writer, text: string, offset: 
   return { from: offset - word.length, to: offset, hints: [...found.references.map((one) => referenceHint(one, `\${${one.name}}`, false)), ...functions, ...words] }
 }
 
-function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined, text: string, offset: number, systems?: KnownSystems): Hints | null {
+/** What is offered to an organisation that has these groups of new parts (docs/agents/new-parts.md). */
+class Offers {
+  private readonly here: Here
+  private readonly on: GroupsOn
+
+  constructor(here: Here, on: GroupsOn) {
+    this.here = here
+    this.on = on
+  }
+
+  /** The forms of a place without those that are not switched on. The one that stands there already stays. */
+  schemas(schemas: readonly JsonSchema[], path: ProblemPath): readonly JsonSchema[] {
+    const ways = this.waysAt(path)
+    const left = schemas.filter((schema) => {
+      const kind = schema.properties?.kind?.const
+      const way = wayWith(ways, schema)
+      return (kind === undefined || this.word([...path, 'kind'], kind)) && (way === undefined || this.way(ways, path, way))
+    })
+    return left.length > 0 ? left : schemas
+  }
+
+  fields(hints: readonly Hint[], schemas: readonly JsonSchema[], path: ProblemPath): Hint[] {
+    const { part } = this.here
+    const ways = this.waysAt(path)
+    return hints.filter(({ label }) => {
+      if (part === 'connections' && path.length === 2 && !isOn(groupsOfKindsField(label), this.on)) return false
+      const forms = schemas.filter(({ properties = {} }) => Object.hasOwn(properties, label))
+      return forms.length === 0 || forms.some((form) => isOn(groupsOfField(part, [...path, label], wayWith(ways, form)), this.on))
+    })
+  }
+
+  values(hints: readonly Hint[], path: ProblemPath): Hint[] {
+    const ways = this.waysAt(path)
+    return hints.filter(({ label, kind }) => {
+      if (kind === 'reference') return isOn(groupsOfReference(label), this.on)
+      if (kind === 'function') return isOn(groupsOfFunction(label), this.on)
+      return kind !== 'value' || (this.word(path, label) && this.way(ways, path, label))
+    })
+  }
+
+  private waysAt(path: ProblemPath): Way[] {
+    return waysOf(formsAt(this.here.part, this.here.file, path))
+  }
+
+  private way(ways: readonly Way[], path: ProblemPath, id: string): boolean {
+    return isOn(groupsOfWay(this.here.part, waysGroup(ways.map((one) => one.id), path), id), this.on)
+  }
+
+  private word(path: ProblemPath, word: unknown): boolean {
+    if (path.at(-1) !== 'kind') return isOn(groupsOfWord(this.here.part, path, word), this.on)
+    const around = path.slice(0, -1)
+    if (around.at(-2) === 'steps' && typeof around.at(-1) === 'number') return isOn(groupsOfStep(word as StepKind), this.on)
+    return isOn(groupsOfWord(this.here.part, path, word), this.on) && this.way(this.waysAt(around), around, String(word))
+  }
+}
+/** Which form a schema is. What a place says about itself makes a copy of it, with the same fields. */
+const wayWith = (ways: readonly Way[], { properties }: JsonSchema): string | undefined => (properties ? ways.find(({ schema }) => schema.properties === properties)?.id : undefined)
+
+function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined, text: string, offset: number, { systems, on }: HintsFor): Hints | null {
   // A name that is just begun, in the line above another field: only its colon makes it one
   const line = text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset)
   const rest = /^[^\n]*/.exec(text.slice(offset))![0]
@@ -213,44 +273,58 @@ function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined,
   const schemas = schemasAt(part, place.file, path)
   const groups = schemas.filter(({ type, properties, additionalProperties }) => type === 'object' && (properties || additionalProperties))
   const simple = schemas.filter(({ type }) => type !== 'object' && type !== 'array')
+  const offers = on && new Offers(here, on)
+  const fields = (of: readonly JsonSchema[], where: ProblemPath, by = writer) => {
+    if (!offers) return fieldHints(here, of, where, by)
+    const left = offers.schemas(of, where)
+    return offers.fields(fieldHints(here, left, where, by), left, where)
+  }
   // Where the format wants a value or a list, the word is one of them, although a colon behind it would make it a field
   // The answer of a system can be anything for the format, and the read says which fields it has
   const isAnything = schemas.every(({ type }) => type === undefined) && fieldNamesAt(here, path) !== null
-  if (place.is === 'field' && (groups.length > 0 || schemas.length === 0 || isAnything)) return { from, to, hints: fieldHints(here, groups, path, place.hasColon && isBegun ? new Writer(text, { ...place, hasColon: false }, from) : writer) }
+  if (place.is === 'field' && (groups.length > 0 || schemas.length === 0 || isAnything)) return { from, to, hints: fields(groups, path, place.hasColon && isBegun ? new Writer(text, { ...place, hasColon: false }, from) : writer) }
 
   // What is being typed counts as a text for the list of places, although it says nothing yet
   const typed = new Here(files, part, id, withText(place.file, path), systems)
   const inside = inText(typed, place, writer, text, offset)
-  if (inside !== undefined) return inside
+  if (inside !== undefined) return offers && inside ? { ...inside, hints: offers.values(inside.hints, path) } : inside
   if (place.isLong) return null
-  const hints = valueHints(typed, simple, path, writer)
+  const values = (of: readonly JsonSchema[], where: ProblemPath) => {
+    const found = valueHints(typed, of, where, writer)
+    return offers ? offers.values(found, where) : found
+  }
+  const hints = values(simple, path)
   // A group or a list, and nothing of it is there yet
   if (!place.inFlow && !writer.inQuotes) {
-    if (groups.length > 0) hints.push(...fieldHints(here, groups, path, writer).map((hint) => ({ ...hint, insert: writer.inside(hint.insert ?? hint.label, false) })))
+    if (groups.length > 0) hints.push(...fields(groups, path).map((hint) => ({ ...hint, insert: writer.inside(hint.insert ?? hint.label, false) })))
     if (schemas.some(({ type }) => type === 'array')) {
       const item = [...path, 0]
       const items = schemasAt(part, place.file, item)
-      const inItem = [...valueHints(typed, items.filter(({ type }) => type !== 'object' && type !== 'array'), item, writer), ...fieldHints(here, items.filter(({ type }) => type === 'object'), item, writer)]
+      const inItem = [...values(items.filter(({ type }) => type !== 'object' && type !== 'array'), item), ...fields(items.filter(({ type }) => type === 'object'), item)]
       hints.push(...inItem.map((hint) => ({ ...hint, insert: writer.inside(hint.insert ?? hint.label, true) })))
     }
   }
   return { from, to, hints }
 }
 
-/**
- * What can be written at this place. Null when nothing is known about it: in a comment, in a sentence, in a file of another kind. `systems`: the
- * ready connections, for whoever may use them.
- */
-export function hintsAt(files: PackageFiles, path: string, text: string, offset: number, systems?: KnownSystems): Hints | null {
+export interface HintsFor {
+  /** The ready connections, for whoever may use them. */
+  systems?: KnownSystems
+  /** The groups of new parts that are switched on: what belongs to another one is not offered. Without it, everything is. */
+  on?: GroupsOn
+}
+
+/** What can be written at this place. Null when nothing is known about it: in a comment, in a sentence, in a file of another kind. */
+export function hintsAt(files: PackageFiles, path: string, text: string, offset: number, who: HintsFor = {}): Hints | null {
   const { part, id } = partOfPath(path) ?? {}
   if (part === undefined) return null
   const none = (found: Hints | null) => (found && found.hints.length > 0 ? found : null)
   switch (PACKAGE_PARTS[part].format) {
-    case 'yaml': return none(inYaml(files, part, id, text, offset, systems))
+    case 'yaml': return none(inYaml(files, part, id, text, offset, who))
     case 'markdown': {
       const head = splitMarkdown(text)
       if (!head || offset < head.headStart || offset > head.headStart + head.head.length) return null
-      const found = none(inYaml(files, part, id, head.head, offset - head.headStart, systems))
+      const found = none(inYaml(files, part, id, head.head, offset - head.headStart, who))
       return found && { ...found, from: found.from + head.headStart, to: found.to + head.headStart }
     }
     // a file of a skill can be anything, and its words are its own

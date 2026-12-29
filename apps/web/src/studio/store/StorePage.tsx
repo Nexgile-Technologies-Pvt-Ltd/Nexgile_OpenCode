@@ -21,7 +21,7 @@ import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
-import { useGap } from '../gaps'
+import { useGroupsOn } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { FIELD } from '../ontology/parts'
@@ -179,8 +179,9 @@ function OpenStore({ client }: { client: StudioClient }) {
   const { value: summaries } = useRead(summariesOfReady)
   const { value: words } = useRead(searchWords)
   // One list with the projects for each industry too (LIB-4)
-  const isAll = useGap('lib', org.orgId)
-  const ready = useMemo(() => readyOnShelf(summaries, isAll), [summaries, isAll])
+  const groupsOn = useGroupsOn(org.orgId)
+  const isAll = groupsOn.has('lib')
+  const ready = useMemo(() => readyOnShelf(summaries, groupsOn), [summaries, groupsOn])
   const off = useWhileOn(own.error, org.orgId)
   if (off) return off
   const view: StoreViewProps = {

@@ -26,7 +26,7 @@ test.beforeEach(async ({ page, org }) => {
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 /** Those for every company. The ones for one industry stand behind a switch: ./store-all.e2e.ts. */
-const READY = ALL_READY.filter(({ industry }) => industry === undefined)
+const READY = ALL_READY.filter(({ industry, needs }) => industry === undefined && needs === undefined)
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 const storePath = (org: StudioOrg, rest = '') => `/o/${org.slug}/studio/store${rest}`

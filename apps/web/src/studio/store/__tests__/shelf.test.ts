@@ -1,6 +1,7 @@
 /** What the page of the app store shows, and to whom (#1775). */
 import { describe, expect, test } from 'bun:test'
 import { INDUSTRIES, INDUSTRY_READY_IDS, READY, searchWords, summariesOfReady } from '@nexgile/agent-spec/app-store'
+import type { NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import type { StudioGivenProject, StudioStoreEntry, StudioStoreVersion } from '@nexgile/platform-client'
 import { matchStudioRoute, studioGivingPath } from '../../paths'
 import { findBest, findIn, givenOnShelf, isWanted, NOTHING_WANTED, ownShelves, pathOf, readyOnShelf, versionOnShelf, wantedOf, wantedPath, type OnShelf, type Wanted } from '../shelf'
@@ -33,7 +34,7 @@ describe('the shelves', () => {
     const one = entry({ newest: version(1, 'approved'), open: version(2, 'waiting') })
     expect(pathOf('acme', versionOnShelf(one, one.newest!))).toBe(`/o/acme/studio/store/${ID}`)
     expect(pathOf('acme', versionOnShelf(one, one.open!))).toBe(`/o/acme/studio/store/${ID}?version=2`)
-    for (const ready of readyOnShelf(null, true)) {
+    for (const ready of readyOnShelf(null, 'all')) {
       const path = pathOf('acme', ready)
       expect(matchStudioRoute(path.slice('/o/acme/studio/'.length))).toEqual({ page: 'ready', readyId: ready.key })
     }
@@ -42,9 +43,9 @@ describe('the shelves', () => {
 
 describe('the search', () => {
   test('finds by title, description, area and system, and with the filters', async () => {
-    const shelf = readyOnShelf(await summariesOfReady(), false)
+    const shelf = readyOnShelf(await summariesOfReady(), new Set())
     const found = (wanted: object) => findIn(shelf, { search: '', area: null, alone: false, ...wanted }, area).map(({ key }) => key)
-    expect(found({})).toHaveLength(15)
+    expect(found({})).toHaveLength(14)
     expect(found({ search: 'law' })).toEqual(['contract-check', 'data-request'])
     expect(found({ search: 'service DESK' })).toContain('it-tickets')
     expect(found({ area: 'finance' })).toEqual(['fixed-flow', 'side-by-side', 'maker-reviewer', 'expenses'])
@@ -52,7 +53,7 @@ describe('the search', () => {
     expect(found({ search: 'nothing like it' })).toEqual([])
   })
   test('nothing works alone while nobody knows what it needs', () => {
-    expect(findIn(readyOnShelf(null, true), { search: '', area: null, alone: true }, area)).toEqual([])
+    expect(findIn(readyOnShelf(null, 'all'), { search: '', area: null, alone: true }, area)).toEqual([])
   })
   test('stands in the address and comes back from it; what is none is left out', () => {
     const wanted: Wanted = { search: 'größe & more', area: 'it', industry: 'public-office', alone: true, whose: 'own' }
@@ -71,7 +72,7 @@ describe('every project in one list', () => {
   const ours = versionOnShelf(entry({ newest: version(1, 'approved') }), version(1, 'approved', { title: 'Claims of our drivers', description: 'Reads what a driver says after an accident.' }))
   const find = async (wanted: Partial<Wanted>, more: OnShelf[] = [ours]) => {
     const [summaries, words] = await Promise.all([summariesOfReady(), searchWords()])
-    const { list, isNear } = findBest([...more, ...readyOnShelf(summaries, true)], { ...NOTHING_WANTED, ...wanted }, ({ key }) => (words as Record<string, string>)[key] ?? '')
+    const { list, isNear } = findBest([...more, ...readyOnShelf(summaries, 'all')], { ...NOTHING_WANTED, ...wanted }, ({ key }) => (words as Record<string, string>)[key] ?? '')
     return { keys: list.map(({ key }) => key), isNear }
   }
   test('without a word everything is there, the projects of the organisation first', async () => {
@@ -79,9 +80,12 @@ describe('every project in one list', () => {
     expect(keys).toEqual([ID, ...READY.map(({ id }) => id)])
   })
   test('without the switch nothing for one industry is there', () => {
-    const without = readyOnShelf(null, false).map(({ key }) => key)
-    expect(without).toHaveLength(READY.length - INDUSTRY_READY_IDS.length)
-    for (const id of INDUSTRY_READY_IDS) expect(without).not.toContain(id)
+    const without = readyOnShelf(null, new Set()).map(({ key }) => key)
+    expect(without).toEqual(READY.filter(({ id }) => !(INDUSTRY_READY_IDS as readonly string[]).includes(id) && id !== 'help-desk').map(({ id }) => id))
+  })
+  test('one that begins with new parts is there where all of them are switched on', () => {
+    const has = (...on: NewPartsGroup[]) => readyOnShelf(null, new Set(on)).some(({ key }) => key === 'help-desk')
+    expect([has(), has('cht'), has('kbs', 'lib'), has('cht', 'kbs')]).toEqual([false, false, false, true])
   })
   test('each industry has its four, and none of another', async () => {
     const seen = new Set<string>()

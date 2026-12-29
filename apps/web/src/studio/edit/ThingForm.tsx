@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { formAt, type FormField } from '@nexgile/agent-spec/forms'
 import type { Command, StepAt } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { fieldOfKind, isOfOtherKind } from '@nexgile/agent-spec/new-parts'
 import { filePath, partOfPath, type Json, type PackageTest, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { isError, pictureOf } from '@nexgile/agent-picture'
 import { titlesOf } from '../canvas/facts'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
-import { fieldOfKind, isOfAlways, isOfBases, isOfContentRules, isOfFiles, isOfOtherKind } from '../form/labels'
 import { ChooseFrom } from '../ready/ChooseFrom'
 import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
@@ -71,7 +71,7 @@ const isStarting = ({ value }: FormField): boolean => kindIn(value) === 'agent'
 
 export function ThingForm({ editing, file, path, step, stepDepth = path.length, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden, asksWay }: ThingFormProps) {
   const { t } = useTranslation()
-  const { files, findings, checkedFiles, run, isLocked, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, hasScripts, hasContentRules, hasAlways, systems, company } = editing
+  const { files, findings, checkedFiles, run, isLocked, groupsOn, systems, company } = editing
   const { part } = partOfPath(file)!
   // Its helpers may come from other projects
   const { ask } = editing.others
@@ -89,7 +89,6 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const isJustGiven = (at: StepPath) => checkedFiles !== undefined && checkedFiles !== files && valueIn(checkedFiles, file, at) === undefined && valueIn(files, file, at) !== undefined
   const titles = useMemo(() => (part === 'workflows' ? titlesOf(pictureOf(file, lookAt(files, file)?.value)) : undefined), [part, files, file])
   const kind = part === 'connections' && field?.input.kind === 'group' ? field.input.fields.find((one) => one.path.at(-1) === 'kind')?.value : undefined
-  const call = part === 'reads' ? (lookAt(files, file)?.value as { call?: unknown } | undefined)?.call : undefined
   if (!field) return <p className="text-label-sm text-secondary" data-not-readable="">{t('studio.canvas.notReadable', { file })}</p>
   // A step is found again when somebody else puts another one before it
   const commandFor = (at: StepPath, value: Json | undefined): Command => ({ do: 'setField', file, ...(step === undefined ? { path: at } : { step, path: at.slice(stepDepth) }), ...(value !== undefined && { value }) })
@@ -109,7 +108,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const ofAgent = typeof starts?.agent === 'string' ? (lookAt(files, filePath('agents', starts.agent))?.value as { sources?: Json } | null | undefined)?.sources : undefined
   const sources = (agent ?? starts)?.sources
   // The two lists of its texts are one row, unless somebody has written something else there by hand
-  const texts = agent && (hasAlways || agent.always_read !== undefined) ? textsKnown(agent) : null
+  const texts = agent && (groupsOn.has('lib') || agent.always_read !== undefined) ? textsKnown(agent) : null
   const web = agent ? webToolsOf(files, partOfPath(file)!.id!) : null
   /** Places in the list of the tools for which a switch stands. */
   const switched = new Set(web ? [...web.search.has, ...web.browse.has].map(({ index }) => index) : [])
@@ -138,7 +137,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const sourcesAt = [...path, 'sources']
   // Nothing else beside the switch says that it has nothing to do here
   const sourcesHint = findings.find((one) => one.code === 'NO_SENTENCES_TO_HOLD' && one.file === file && one.path.join('.') === sourcesAt.join('.'))?.message ?? null
-  const sourcesRow = () => (hasContentRules || sources !== undefined || ofAgent !== undefined) && (
+  const sourcesRow = () => (groupsOn.has('saf') || sources !== undefined || ofAgent !== undefined) && (
     <SourcesRow value={sources} ofAgent={ofAgent} disabled={isLocked} problem={problems.get(sourcesAt.join('.')) ?? null} hint={sourcesHint} onSet={(value) => void onSet(sourcesAt, value, t('studio.edit.sources'))}>
       <ThingForm editing={editing} file={file} path={sourcesAt} step={step} stepDepth={stepDepth} title={t('studio.edit.sources')} isHidden={isSwitch} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={ENOUGH} />
     </SourcesRow>
@@ -153,7 +152,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const alike = test?.expect?.alike as Json | undefined
   // Every mistake in it shows beside the switch: its own fields are open only when somebody opens them
   const aboutGroups = findings.filter((one) => one.file === file && one.path[0] === 'expect' && one.path[1] === 'alike' && !ABOUT_RIGHTS.has(one.code))
-  const groupsRow = () => (hasContentRules || alike !== undefined) && (
+  const groupsRow = () => (groupsOn.has('saf') || alike !== undefined) && (
     <GroupsRow
       value={alike} tests={editing.model.tests} test={test!} disabled={isLocked} problem={aboutGroups.find(isError)?.message ?? null} hint={aboutGroups[0]?.message ?? null}
       onSet={(value, below = []) => void onSet([...ALIKE, ...below], value, t('studio.edit.groups'))}
@@ -170,7 +169,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     if (test) return place === 'expect' && groupsRow()
     if (!agent) return null
     if (place === 'skills') return knowsTexts && sourcesRow()
-    return place === 'tools' && <>{webRows()}{(hasScripts || calculates !== undefined) && calculateRow()}{(hasFiles || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
+    return place === 'tools' && <>{webRows()}{(groupsOn.has('sbx') || calculates !== undefined) && calculateRow()}{(groupsOn.has('fil') || writes !== undefined) && writesRow()}{textsRow()}{!knowsTexts && sourcesRow()}</>
   }
   /** What writes a file has a template or a text with places, and below it stands what they need. */
   const writesFile = (at: StepPath, one: FormField) => one.value !== undefined && ((part === 'workflows' && field.input.kind === 'group' && at.length === path.length + 1 && isWriting(field) && (at.at(-1) === 'template' || at.at(-1) === 'content')) || (part === 'agents' && at.length === 4 && at[0] === 'write_files' && at.at(-1) === 'template'))
@@ -179,7 +178,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     return (
       <Suspense fallback={null}>
         <TemplatePlaces
-          files={files} file={file} path={holder} systems={systems} titles={titles ?? NO_TITLES} disabled={isLocked}
+          files={files} file={file} path={holder} systems={systems} groupsOn={groupsOn} titles={titles ?? NO_TITLES} disabled={isLocked}
           onFill={(values) => void run(Object.entries(values).map(([name, value]) => commandFor([...holder, 'with', name], value)), t('studio.edit.did.changed', { field: Object.keys(values).join(', '), title }))}
           onReplace={(name, words) => void run({ do: 'setField', file: filePath('templates', name), path: [], value: words }, t('studio.edit.did.replaced', { title: name }))}
         />
@@ -195,10 +194,9 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     onNew(made, use, made === 'templates' ? { file, path: at.slice(0, -1), title: ownTitle(), set: (name, value) => commandFor([...at.slice(0, -1), name], value) } : undefined)
   return (
     <FieldForm
-      field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} hasFiles={hasFiles} hasQuestions={hasQuestions} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNewFor} asksWay={asksWay}
-      // What the package has shows in any case: it holds, whatever is offered here
-      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || hasOwnRow(at) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (!hasBases && isOfBases(part, at, call)) || (!hasContentRules && isOfContentRules(part, at)) || (!hasAlways && isOfAlways(part, at)) || (!hasFiles && isOfFiles(part, at)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
-      below={(at, one) => (writesFile(at, one) ? placesBelow(at) : rowsBelow(at) || (one.value !== undefined && hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />))}
+      field={field} title={title} files={files} file={file} part={part} titles={titles} groupsOn={groupsOn} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNewFor} asksWay={asksWay}
+      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || hasOwnRow(at) || (one.value === undefined && kind !== undefined && isOfOtherKind(at.at(-1), kind))}
+      below={(at, one) => (writesFile(at, one) ? placesBelow(at) : rowsBelow(at) || (one.value !== undefined && groupsOn.has('flw') && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />))}
       offers={systems && ((one, label, set) => <ChooseFrom company={company} files={files} file={file} path={one.path} systems={systems} value={one.value as Json | undefined} label={label} onSet={set} />)}
       problemAt={(at) => (at.length > path.length && !isJustGiven(at) ? (problems.get(at.join('.')) ?? null) : null)}
     />

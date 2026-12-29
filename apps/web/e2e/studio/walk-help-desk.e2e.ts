@@ -15,7 +15,7 @@ import { expect, signInAs, test as webTest } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { stack } from '../support/stack.ts'
 import { projectPath } from './support/projects.ts'
-import { leaveStudio, openStudio, studioPaths } from './support/studio.ts'
+import { leaveStudio, openStudio, setGaps, studioPaths } from './support/studio.ts'
 
 const test = mergeTests(webTest, companyTest)
 test.use({ studio: stack.api, actionTimeout: 20_000, navigationTimeout: 30_000, helpDesk: true })
@@ -25,6 +25,8 @@ test('company F in Studio: from an empty organisation to a help desk that people
   test.setTimeout(14 * 60_000)
   const { world } = company
   await openStudio(olivia.request, org)
+  // what the ready project begins with
+  for (const group of ['cht', 'kbs'] as const) await setGaps(olivia.request, org, group, true)
   await addMember(org, 'admin@acme.test', 'admin')
   const atStudio = async (email: string, path: string): Promise<Page> => {
     const page = await (await browser.newContext()).newPage()

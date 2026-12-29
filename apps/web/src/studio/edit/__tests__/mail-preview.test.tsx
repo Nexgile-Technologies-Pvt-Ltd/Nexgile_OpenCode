@@ -30,7 +30,7 @@ const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&quot;/g
 
 const previewOf = (files: PackageFiles, file: string, path: StepPath) => textOf(renderToStaticMarkup(<I18nextProvider i18n={i18n}><MailPreview model={readPackage(files).package.model} file={file} path={path} /></I18nextProvider>))
 const formOf = (files: PackageFiles, file: string, path: StepPath, hasMails: boolean) => {
-  const editing = { files, model: readPackage(files).package.model, findings: [], isLocked: false, others: { ask: () => {} }, hasMails, run: () => null } as unknown as Editing
+  const editing = { files, model: readPackage(files).package.model, findings: [], isLocked: false, others: { ask: () => {} }, groupsOn: new Set(hasMails ? ['flw'] : []), run: () => null } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={path} title="a form" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 

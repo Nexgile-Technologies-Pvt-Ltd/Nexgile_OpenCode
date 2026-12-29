@@ -49,7 +49,8 @@ export interface ResultsFormProps {
 
 export function ResultsForm({ editing, context, step, at, file, tries, onOpen, onNew }: ResultsFormProps) {
   const { t } = useTranslation()
-  const { files, model, run, isLocked, hasFiles } = editing
+  const { files, model, run, isLocked, groupsOn } = editing
+  const hasFiles = groupsOn.has('fil')
   const id = useId()
   const section = useRef<HTMLElement>(null)
   const title = step.title || t('studio.canvas.noTitle')

@@ -36,7 +36,7 @@ const at = (files: PackageFiles, id: string) => {
   const step = picture.steps.find((one) => one.id === id)!
   return { findings, step, context: contextOf(i18n.t, readPackage(files).package.model, picture, files) }
 }
-const pageOf = (files: PackageFiles, findings: Editing['findings'] = []) => ({ files, findings, isLocked: false, others: { ask: () => {} }, run: () => null }) as unknown as Editing
+const pageOf = (files: PackageFiles, findings: Editing['findings'] = []) => ({ files, findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(), run: () => null }) as unknown as Editing
 function questionsOf(files: PackageFiles, id: string) {
   const { findings, step, context } = at(files, id)
   const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><FourQuestions editing={pageOf(files, findings)} context={context} step={step} at={step.id} path={FLOW} onOpenThing={() => {}} onNewThing={() => {}} /></I18nextProvider>)

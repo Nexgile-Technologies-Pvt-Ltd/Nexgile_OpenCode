@@ -15,7 +15,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { bar, codePath, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
 import { example, makeProject } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio, setGaps } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -50,7 +50,14 @@ test('a new file of each kind lands in its folder, names what the package has, a
   // The kind of the open file is the first choice, and what a package has once is offered only when it is missing
   await newButton(page).click()
   await expect(page.locator('[data-new-kind]')).toHaveValue('workflows')
-  const kinds = await page.locator('[data-new-kind] option').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
+  const offered = () => page.locator('[data-new-kind] option').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
+  // Kinds that came with a group of new parts are not offered while its switch is off
+  expect((await offered()).sort()).toEqual(['actions', 'agents', 'documents', 'facts', 'links', 'objects', 'policies', 'reads', 'rules', 'skills', 'tests', 'workflows'])
+  for (const group of ['dat', 'lib', 'qua'] as const) await setGaps(page.request, org, group, true)
+  await page.reload()
+  await expect(text(page, REFUND)).toBeVisible()
+  await newButton(page).click()
+  const kinds = await offered()
   expect(kinds.sort()).toEqual(['actions', 'agents', 'documents', 'examples', 'facts', 'judges', 'links', 'numbers', 'objects', 'personas', 'policies', 'reads', 'rules', 'skillFiles', 'skills', 'tables', 'tests', 'wishes', 'workflows'])
   await page.keyboard.press('Escape')
 

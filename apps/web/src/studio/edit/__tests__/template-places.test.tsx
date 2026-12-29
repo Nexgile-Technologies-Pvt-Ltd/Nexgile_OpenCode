@@ -28,7 +28,7 @@ const word = (markdown: string): Command => {
   return { do: 'setField', file: 'templates/claim.docx', path: [], value: wordsOf(written.bytes) }
 }
 const htmlOf = (files: PackageFiles, { path = LETTER, disabled = false }: { path?: StepPath; disabled?: boolean } = {}) =>
-  renderToStaticMarkup(<I18nextProvider i18n={i18n}><TemplatePlaces files={files} file={FLOW} path={path} titles={titles} disabled={disabled} onFill={() => {}} onReplace={() => {}} /></I18nextProvider>)
+  renderToStaticMarkup(<I18nextProvider i18n={i18n}><TemplatePlaces files={files} file={FLOW} path={path} groupsOn={new Set()} titles={titles} disabled={disabled} onFill={() => {}} onReplace={() => {}} /></I18nextProvider>)
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 describe('the places below a template', () => {

@@ -30,7 +30,8 @@ There are two kinds:
 | Law | Check a contract against your rules | Quotes what a contract says about five points and holds each against your rules. A lawyer reads only what does not fit | |
 | Law | Somebody asks for their data | Finds out what a person wants, checks the address they write from, and lists what has to be done until when | |
 
-Five of them are also the [templates](templates.md), which show how agents can work together.
+Five of them are also the [templates](templates.md), which show how agents can work together. The help desk stands behind the [switches](new-parts.md) `studio.gaps.cht` and
+`studio.gaps.kbs`, because it begins with a conversation and a knowledge base.
 
 ### For one industry
 

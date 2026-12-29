@@ -50,8 +50,10 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   lists: { about: 'filter, order, cut and add up a list with one expression, and what a condition in a decision table can say', page: 'expressions', headings: ['Lists', 'Decision tables'] },
 }
 
-/** The parts and what each is about. Those of steps with code, of steps on a computer, of steps that write files, of other projects and of groups of people only where Studio offers them. */
-export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || part !== 'computers') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups')).map((part) => `${part}: ${PARTS[part].about}`)
+const OF_TABLES: ReadonlySet<StudioFormatPart> = new Set(['questions', 'numbers', 'examples'])
+const OF_JUDGES: ReadonlySet<StudioFormatPart> = new Set(['judges', 'talks'])
+/** The parts and what each is about. What came with a new part of Studio, such as steps with code or judges, only where Studio offers it. */
+export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false, hasTables = false, hasJudges = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean; hasTables?: boolean; hasJudges?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || part !== 'computers') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups') && (hasTables || !OF_TABLES.has(part)) && (hasJudges || !OF_JUDGES.has(part))).map((part) => `${part}: ${PARTS[part].about}`)
 
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')
@@ -64,12 +66,14 @@ const OF_OTHERS = /^\| `(?:(?:team\.helpers\[\]\.)?(?:package|release|expects(?:
 const OF_GROUPS = /^\| `expect\.alike\..*\n/gm
 const APART = Object.values(PARTS).flatMap(({ kinds = [] }) => kinds)
 
+/** A sentence that only leads to another page, which a model cannot open. */
+const TO_ANOTHER_PAGE = /(^|[.:)][ \n])[^.|`]*\b[\w-]+\.md\.(?=\s|$)/gm
 /** The sections of a page by their headings, each without the sections below it. Lines in an example never are headings. */
 function sectionsOf(page: string): Map<string, string> {
   const text = readFileSync(new URL(`../../../../../docs/agents/${page}.md`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
   const sections = new Map<string, string>()
   let [heading, lines, inExample] = ['', [] as string[], false]
-  const close = () => sections.set(heading, lines.join('\n').replace(/\n{3,}/g, '\n\n').trim())
+  const close = () => sections.set(heading, lines.join('\n').replace(TO_ANOTHER_PAGE, '$1').replace(/\n{3,}/g, '\n\n').trim())
   for (const line of text.split('\n')) {
     if (line.startsWith('```')) inExample = !inExample
     const next = inExample ? null : /^#{1,3} (.+)$/.exec(line)

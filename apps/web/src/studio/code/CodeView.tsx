@@ -22,7 +22,7 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK } from '../changes/parts'
 import { NoText } from '../files/NoText'
-import { useGap } from '../gaps'
+import { useGap, useGroupsOn } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
 import { useKeptBar } from '../kept-bar'
@@ -57,8 +57,7 @@ type Words = Pick<Found, 'at' | 'length'>
 export default function CodeView({ project, version, files, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const hasScripts = useGap('sbx', org.orgId)
-  const hasFiles = useGap('fil', org.orgId)
+  const groupsOn = useGroupsOn(org.orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const id = useId()
   const first = useRef({ version, files })
@@ -190,7 +189,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     return read === undefined ? null : { text: read, found: checked.findings.filter(({ file }) => file === path) }
   }, [checked, path])
 
-  const hints = useHints(code.files, path ?? '', useSystems(code.files, useGap('cnx', org.orgId)))
+  const hints = useHints(code.files, path ?? '', groupsOn, useSystems(code.files, useGap('cnx', org.orgId)))
 
   const lineOfAddress = Number(query.get('line'))
   useEffect(() => {
@@ -423,7 +422,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
           }
         />
       )}
-      {asks === 'new' && <NewFileDialog files={code.files} like={path} hasScripts={hasScripts} hasFiles={hasFiles} onClose={() => setAsks(null)} onMake={makeFile} />}
+      {asks === 'new' && <NewFileDialog files={code.files} like={path} groupsOn={groupsOn} onClose={() => setAsks(null)} onMake={makeFile} />}
       {asks === 'drop' && path !== null && <DropFileDialog path={path} onClose={() => setAsks(null)} onDrop={dropFile} />}
       {secrets && !leave && (
         <SecretsDialog

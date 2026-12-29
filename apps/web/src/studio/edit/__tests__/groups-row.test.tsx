@@ -24,7 +24,7 @@ const set = (files: PackageFiles, file: string, path: StepPath, value: Json): Pa
 const testIn = (files: PackageFiles, file: string) => lookAt(files, file)!.value as unknown as PackageTest
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replaceAll('&quot;', '"').replace(/[\s  ]+/g, ' ')
 const formOf = (files: PackageFiles, file: string, more: Partial<Editing> = {}) => {
-  const editing = { files, model: readPackage(files).package.model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasContentRules: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model: readPackage(files).package.model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(['saf']), run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="The test" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 
@@ -35,12 +35,12 @@ describe('in the form of a test', () => {
     expect(html.indexOf('data-groups')).toBeGreaterThan(html.indexOf('data-field="expect"'))
     expect(textOf(html)).toContain('Groups of people are treated alike The cases run once more with other made-up people, and what comes out is compared')
     expect(html).not.toContain('field="expect.alike"')
-    expect(formOf(lending, SMALL, { hasContentRules: false })).not.toContain('data-groups')
+    expect(formOf(lending, SMALL, { groupsOn: new Set() })).not.toContain('data-groups')
   })
 
   test('one that is there shows also where the group is off, with what is compared and how many runs it takes', () => {
     for (const hasContentRules of [true, false]) {
-      const html = formOf(lending, SAME, { hasContentRules })
+      const html = formOf(lending, SAME, { groupsOn: new Set(hasContentRules ? ['saf'] : []) })
       expect(html).toContain('data-groups="on"')
       // 5 groups by origin, 2 by sex, 3 by age and 2 own ones, in 5 cases
       expect(textOf(html)).toContain('Where a name comes from, Women and men, How old they are, and The part of the town, in 5 cases: 60 more runs')

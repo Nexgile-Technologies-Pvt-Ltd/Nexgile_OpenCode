@@ -7,7 +7,7 @@
 import type { SpecsMcpToolInput, SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { proposeSystems, readReadyConnections } from '../../studio/assistant/ready.ts'
 import { askPerson, proposeChange, readDocuments, readFormat, readMap, readPackage, readTestReport, refusalOf } from '../../studio/assistant/tools.ts'
-import { studioEnv } from '../../studio/env.ts'
+import { studioEnv, studioGroupsOn } from '../../studio/env.ts'
 import type { LocksEnv } from '../../studio/locks/check.ts'
 import { McpToolFailure } from '../errors.ts'
 import { requireStudioTurn } from '../studio-turn.ts'
@@ -43,7 +43,7 @@ export const readDocumentsTool = defineSpecsTool('read_documents', inAnswer(read
 export const readTestReportTool = defineSpecsTool('read_test_report', inAnswer(withPlace<'read_test_report'>(readTestReport)), { timeoutMs: CHECK_TIMEOUT_MS })
 export const readReadyConnectionsTool = defineSpecsTool('read_ready_connections', inAnswer(readReadyConnections), { timeoutMs: CHECK_TIMEOUT_MS })
 export const proposeSystemsTool = defineSpecsTool('propose_systems', inAnswer(withPlace<'propose_systems'>(proposeSystems)), { timeoutMs: CHECK_TIMEOUT_MS })
-export const proposePackageChangeTool = defineSpecsTool('propose_package_change', inAnswer(withPlace<'propose_package_change'>(proposeChange)), { timeoutMs: CHECK_TIMEOUT_MS })
+export const proposePackageChangeTool = defineSpecsTool('propose_package_change', inAnswer(withPlace<'propose_package_change'>((env, turn, input) => proposeChange(env, turn, input, { on: studioGroupsOn(env.flags, turn) }))), { timeoutMs: CHECK_TIMEOUT_MS })
 
 /** What the two tools of the ready connections answer while these are switched off. */
 export const READY_CONNECTIONS_OFF = 'Ready connections are turned off for this organisation. Use what the business map has, and say plainly which system is missing.'
