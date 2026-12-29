@@ -22,6 +22,7 @@ const open = {} as Open
 const everybodys = lookingAt(() => t, open)
 let head: KnowledgeTreePage
 let below: KnowledgeTreePage
+let inside: string
 
 const ok = async (who: Who, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) => {
   const res = await t.call(who, method, path, body)
@@ -52,7 +53,7 @@ beforeAll(async () => {
   below = await t.page(`${SECRET} prices`, { fileId: head.file.id }, { markdown: `# ${SECRET}\n\nThe parcels of ${SECRET} cost less. See [Talk](/documents/${open.note.documentId}) and ${open.item}.\n` })
   await t.page(`${SECRET} more`, { fileId: below.file.id }, { markdown: `As in [the prices](/documents/${below.documentId}), parcels and ${SECRET}.` })
   await t.upload(pia, shop, `${SECRET} offer.md`, `# Offer\n\n${SECRET} for all parcels.\n`, below.folderId!)
-  await t.folder(`${SECRET} folder`, below.folderId)
+  inside = await t.folder(`${SECRET} folder`, below.folderId)
   await ok('pia', 'PATCH', t.org(`/knowledge/${head.file.id}`), { name: `${SECRET} contract` })
   const threads = t.org(`/documents/${below.documentId}/comment-threads`)
   await ok('pia', 'POST', threads, { anchor: { type: 'document' }, body: `Is ${SECRET} too early?` })
@@ -98,4 +99,46 @@ test('every route that is asked with the id of the page, its document or its fol
   // and it is all there for her
   const own = (await hers.lookEverywhere(['pia'])).pia
   expect([...own].filter(([id, text]) => id.endsWith(' of the note') && text.startsWith('200')).length).toBeGreaterThan(15)
+})
+
+test('a folder that she deletes there, empty or with a page in it, is nobody else\'s news, and one that everybody could see is', async () => {
+  const history = async (who: Who) => (await ok(who, 'GET', t.of(t.project.id, '/activity?limit=50'))).items as { verb: string; objectType: string; objectId: string; about?: { name: string } }[]
+  const deleted = async (id: string, who: Who) => {
+    const res = await t.remove({ folderId: id }, { who })
+    if (res.status !== 201) throw new Error(JSON.stringify(res))
+    return res.body.deletion.id
+  }
+  const empty = await deleted(inside, 'pia')
+  const full = await t.folder(`${SECRET} box`, below.folderId)
+  await t.page(`${SECRET} in the box`, { folderId: full })
+  const withPage = await deleted(full, 'pia')
+  const seen = await deleted(await t.folder('Old transport', null, t.project.id, 'lead'), 'lead')
+  await t.runJobs()
+  const names = (items: Awaited<ReturnType<typeof history>>, ids: string[]) => ids.map((id) => items.find((one) => one.objectType === 'knowledge_deletion' && one.objectId === id)?.about?.name ?? null)
+  expect(names(await history('pia'), [empty, withPage, seen])).toEqual([`${SECRET} folder`, `${SECRET} box`, 'Old transport'])
+  const after = await everybodys.lookEverywhere(LOOKING)
+  for (const who of LOOKING) {
+    expect({ who, names: names(await history(who), [empty, withPage, seen]) }).toEqual({ who, names: [null, null, 'Old transport'] })
+    expect({ who, told: saying(after[who]) }).toEqual({ who, told: [] })
+  }
+
+  // a page that is closed goes with the folder around it, and so does what was below it: all that was in there is nobody else's any more
+  const around = await t.folder('Old contracts')
+  const closed = await t.page('Terms', { folderId: around }, { markdown: '' })
+  const list = crypto.randomUUID()
+  await t.w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${list}, ${t.A}, ${t.project.id}, 'Terms', 'contract', true, ${`{${closed.file.id}}`}::uuid[])`
+  await t.w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${t.A}, ${list}, ${t.P.pia.userId})`
+  await t.page(`${SECRET} terms`, { fileId: closed.file.id }, { markdown: `${SECRET} for parcels` })
+  const together = await deleted(around, 'pia')
+  await t.runJobs()
+  expect(names(await history('pia'), [together])).toEqual(['Old contracts'])
+  const later = await everybodys.lookEverywhere(LOOKING)
+  for (const who of LOOKING) {
+    expect({ who, names: names(await history(who), [together]) }).toEqual({ who, names: [null] })
+    expect({ who, told: saying(later[who]) }).toEqual({ who, told: [] })
+  }
+  // and it is hers again, below the page, as it was
+  expect((await t.bringBack(together)).status).toBe(200)
+  expect(await t.names(null, 'pia')).toContain('Old contracts (1)')
+  expect(await t.names(null, 'lead')).toContain('Old contracts')
 })

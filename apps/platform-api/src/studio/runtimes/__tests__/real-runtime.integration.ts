@@ -247,12 +247,13 @@ const page = async (rest = '', who: Person = c.members.A.viewer) => {
   expect([rest, status]).toEqual([rest, 200])
   return body
 }
-/** A person may read 600 pages in a minute. */
+/** A person may read 600 pages in a minute, and the minute of Studio stands still here: whoever waits long asks less often. */
 async function untilShown(what: string, holds: () => Promise<boolean>, withinMs = 40_000): Promise<void> {
-  const end = performance.now() + withinMs
+  const began = performance.now()
   while (!(await holds())) {
-    if (performance.now() > end) throw new Error(`Studio does not show it: ${what}`)
-    await Bun.sleep(250)
+    const waited = performance.now() - began
+    if (waited > withinMs) throw new Error(`Studio does not show it: ${what}`)
+    await Bun.sleep(waited < 10_000 ? 250 : 1_000)
   }
 }
 const admin = (method: string, rest: string, body?: unknown) => w.call(c.members.A.admin, method, `/api/v1/orgs/${c.orgA.id}/studio/runtimes${rest}`, body)
@@ -579,7 +580,9 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   // ── one that is only for tests: the area for tests takes it, and the one for real work does not
   const draft = await release('1.2.0', true)
   const inArea = async (area: string) => await call(second.program, operator, 'POST', `/api/v1/areas/${area}/studio/releases/${draft.digest}/install`)
-  await until('the Runtime has the list', async () => (await ask(operator, 'GET', '/studio/releases')).body.releases.length === 3)
+  const listed = async (area: string) => (await call(second.program, operator, 'GET', `/api/v1/areas/${area}/studio/releases`)).body.releases.map((one: { digest: string }) => one.digest) as string[]
+  await until('the area for tests has it in its list', async () => (await listed('sandbox')).includes(draft.digest))
+  expect(await listed('finance')).not.toContain(draft.digest)
   const real = await inArea('finance')
   expect([real.status, real.body.error]).toMatchObject([400, { reason: 'test_report_missing' }])
   expect((await inArea('sandbox')).status).toBe(201)
@@ -1221,11 +1224,19 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
   writeFileSync(settingsFile, settings)
   await command('studio', 'leave')
   const [NAME, FIX] = ['Does not say by which day to pay', 'Always say by which day an invoice has to be paid.']
+  // the first test leaves it as one that does not answer
+  model.refuses = null
   model.script = ({ system, asked: [said = ''] }): { says: JsonObject } => {
     if (system.startsWith('You make an agent better')) return { says: { ways: [{ why: 'It was never told to.', edits: [{ do: 'say', agent: 'helper', text: FIX }] }, { why: 'It is shorter.', edits: [{ do: 'say', agent: 'helper', text: 'Be exact.' }] }] } }
     if (system.startsWith('Somebody wants to add a text')) return { says: { allows_more: false } }
     if (system.startsWith('You read the names of groups')) return { says: { same: [] } }
-    if (system.startsWith('You read what was written')) return { says: { groups: [{ cases: [1, 2, 3], ...(said.slice(0, said.indexOf('The cases:')).includes(NAME) ? { group: 1 } : { name: NAME, cause: 'instructions' }) }] } }
+    if (system.startsWith('You read what was written')) {
+      // the first test leaves a case of its own: a person said no
+      const [groups = '', cases = ''] = said.split('The cases:')
+      const known = /^(\d+)\. Does not say by which day/m.exec(groups)?.[1]
+      const [ours, others] = [true, false].map((of) => [...cases.matchAll(/^(\d+)\. (.*)$/gm)].filter(([, , text]) => text!.includes('da steht keiner') === of).map(([, n]) => Number(n)))
+      return { says: { groups: [{ cases: ours!, ...(known ? { group: Number(known) } : { name: NAME, cause: 'instructions' }) }, { cases: others!, name: 'Books what nobody wants', cause: 'other' }].filter((one) => one.cases.length > 0) } }
+    }
     if (system.startsWith('You check the work of another program')) return { says: { reason: 'It was looked at.', yes: said.includes('by the 14th') } }
     return { says: { text: system.includes(FIX) ? 'Please pay by the 14th.' : 'We take care of all refunds.' } }
   }
@@ -1267,7 +1278,8 @@ test.skipIf(!hasOpenssl)('what went wrong in the company becomes a better versio
   await improve('POST', '/looks', 201, { runtimeId: id, area: 'finance', days: 14, usd: '1' })
   await untilShown('the groups', async () => (await improve('GET', '', 200)).look !== null)
   const { look, newestVersion } = await improve('GET', '', 200)
-  expect(look.report).toMatchObject({ end: 'all', looked: { mark: 3 }, groups: [{ name: NAME, cause: 'instructions', cases: 3, agent: 'helper' }] })
+  expect(look.report).toMatchObject({ end: 'all', looked: { mark: 3 } })
+  expect(look.report.groups[0]).toMatchObject({ name: NAME, cause: 'instructions', cases: 3, agent: 'helper' })
   const { id: changeId } = await improve('POST', '/changes', 201, { lookId: look.id, group: look.report.groups[0].id, version: newestVersion, ways: 2, usd: '2' })
   // the program is killed while it tries them, and another one goes on where it was
   await untilShown('it is being tried', async () => (await improve('GET', `/changes/${changeId}`, 200)).tried !== null)

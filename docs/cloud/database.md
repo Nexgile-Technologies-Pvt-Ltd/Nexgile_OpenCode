@@ -2086,6 +2086,9 @@ The base tables:
   do not wait for each other. Expand only: the body of one function.
 - `0552_documents_shared_with.sql` (QAL-1, [notifications.md](notifications.md#the-in-app-api)) adds the function `spec_documents_shared_with`: the
   documents that are shared with a person, so that their inbox has the notices about them, also when the project is shut to them. Expand only: a new function.
+- `0553_deleted_below_closed_pages.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#delete-and-bring-back)) makes `hidden_knowledge_files_of`
+  again: a file that was deleted below a page for named people, or together with one, stays closed to everybody else until it is gone for good, with its
+  document and its comments. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

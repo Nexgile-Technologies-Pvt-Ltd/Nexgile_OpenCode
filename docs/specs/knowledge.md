@@ -694,7 +694,8 @@ A page, a folder or a file is deleted in the tree with everything below it, and 
   else got meanwhile gets a number. What was sent, read or changed when it was deleted is read again.
 - **It stays closed.** A page for [named people](#files-for-named-people) is closed when it is back, with everything below it. What was
   below such a page, and would not be when it is back, for example because that page is gone, comes back only after you said that others may open it. A deletion that holds
-  something you may not open, or that was below such a page, is not in your list, and you are not told that there is one.
+  something you may not open, or that was below such a page, is not in your list, and you are not told that there is one. The history of the
+  project has a line for it, as for all that somebody does there, and says no name in it.
 - **What is refused.** Something in it that only other people may open (`hidden`, with how many), what a [source keeps](#files-a-source-keeps)
   (`connected`), and a file that proves an entry of a document's [earlier history](past-versions.md) (`file_is_proof`).
 - **Who.** Whoever may manage the files of the place deletes, sees the list and brings back, also what somebody else deleted.

@@ -2,13 +2,15 @@
  * The names of what the lines of a project's activity are about (#1865, docs/specs/versions.md): "Kim deleted a test run" has to say which.
  *
  * A row of `spec_activity` holds an id and never a name, because names change and not everybody may open everything. So the names are read here,
- * with the page of the feed and in the transaction of the reader: a file that they may not open, or somebody else's own view, stays without one.
+ * with the page of the feed and in the transaction of the reader: a file that they may not open, a folder below a page that is closed to them, or
+ * somebody else's own view, stays without one.
  * What was deleted for good has the name that it had then in the row (`object_name`).
  *
  * `NAMED` holds each kind of thing that has a name. A kind that has none, or that the page names by itself from the entry (a person, a document's
  * text), is in `UNNAMED` with its reason, and `__tests__/activity-about.test.ts` fails for a kind that is in neither.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
+import { hiddenFolders, untoldDeletions } from '../knowledge/readers/folders.ts'
 import type { ShownActivity } from './activity.ts'
 
 export interface ActivityAbout {
@@ -165,7 +167,10 @@ export async function namesOfActivity(tx: OrgTx, projectId: string, entries: rea
   const found = new Map<string, ActivityAbout>()
   if (all) {
     const rows = await tx.named('specs.activity.names')<{ type: string; id: string; name: string | null; number: string | null; isGone: boolean }>`${all}`
-    for (const row of rows) if (row.name?.trim()) found.set(`${row.type}:${row.id}`, { name: row.name.trim(), ...(row.number ? { number: row.number } : {}), ...(row.isGone ? { isGone: true as const } : {}) })
+    // the rows of folders are there for everybody, and what is below a closed page is no news for others: neither here nor in the tree
+    const folders = ids.has('knowledge_folder') ? await hiddenFolders(tx, projectId) : new Map<string, string | null>()
+    const untold = new Set([...[...folders.keys()].map((id) => `knowledge_folder:${id}`), ...(await untoldDeletions(tx, [...(ids.get('knowledge_deletion') ?? [])])).map((id) => `knowledge_deletion:${id}`)])
+    for (const row of rows) if (row.name?.trim() && !untold.has(`${row.type}:${row.id}`)) found.set(`${row.type}:${row.id}`, { name: row.name.trim(), ...(row.number ? { number: row.number } : {}), ...(row.isGone ? { isGone: true as const } : {}) })
   }
   return new Map(entries.flatMap((entry) => {
     const about = found.get(`${entry.objectType}:${entry.objectId.toLowerCase()}`)
