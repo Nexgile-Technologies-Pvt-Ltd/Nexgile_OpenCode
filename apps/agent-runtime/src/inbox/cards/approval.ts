@@ -32,7 +32,7 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
 
   const person = looksAgain && !hasSaidYes ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))
-  const { card, fits } = fitted(cardOf(view, now, writer, personId))
+  const { card, fits } = cardThatFits(view, now, writer, personId)
   const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.questions, view.changes, view.run.caseKey, view.run.subject, now?.changes])
   const mayAnswer = fits && hidden === null && !hasSaidYes
   const notes = [...card.notes, ...(hidden === null ? [] : [writer.say('hidden', { sign: hidden })]), ...(fits ? [] : [writer.say('too_much')])]
@@ -51,17 +51,25 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, effect, takesBack, takenBack, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, effect, takesBack, takenBack, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, effect, takesBack, takenBack, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
+    checks, hasOpenDocuments, isMarked, inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
   ])
 }
 
 const titleOf = ({ title, amount }: ApprovalView, writer: CardWriter): string => (amount ? `${written(title)}: ${writer.money(amount)}` : written(title))
 const caseOf = ({ run: { caseKey, subject } }: Pick<ApprovalView, 'run'>, writer: CardWriter): AskCard['rows'][number] => ({ name: writer.say('case'), value: [caseKey, subject].flatMap((one) => (one ? [written(one)] : [])).join(', ') })
 
-function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string): AskCard {
+/** Each field has its own row. Where that is more than fits, an entry of a list has one row for all of its fields, so that an invoice with some lines can be answered there. */
+function cardThatFits(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string): { card: AskCard; fits: boolean } {
+  const long = fitted(cardOf(view, now, writer, personId, writer.rows(view.input, view.inputFields)))
+  const rows = long.fits ? null : writer.shortRows(view.input, view.inputFields)
+  const short = rows && fitted(cardOf(view, now, writer, personId, rows))
+  return short?.fits ? short : long
+}
+
+function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string, input: AskCard['rows']): AskCard {
   const { language } = writer
   const say = writer.say.bind(writer)
   const yeses = view.decisions.filter(({ answer }) => answer === 'yes').length
@@ -72,7 +80,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     asked: say('asked', { role: roleOnCard(language, (view.you.asStandIn && view.standIn) || view.role) }),
     rows: [
       caseOf(view, writer),
-      ...writer.rows(view.input, view.inputFields),
+      ...input,
       ...view.limits.map((limit) => {
         const amount = (value: string): string => (limit.currency === null ? say('times', { count: value }) : writer.money({ value, currency: limit.currency }))
         const after = calculate(limit.left, '-', limit.takes)
@@ -110,6 +118,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
       ...(view.you.asStandIn ? [say('stand_in', { role: roleOnCard(language, view.role) })] : []),
       ...(view.ownAllowed !== null && view.run.startedBy.id === personId ? [say('own', { reason: written(view.ownAllowed) })] : []),
+      ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
       ...view.inFiles.map(({ name, isUnread }) => say(isUnread ? 'file_unread' : 'file_holds', { name: name === null ? say('some_file') : written(name) })),
       ...view.checks.flatMap(({ name, reason, isAway }) => (reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : [])),

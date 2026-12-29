@@ -40,7 +40,7 @@ When a person has to approve something first, the bot says so once, with a butto
 
 ### Approvals and questions
 
-When the company lets people answer them there, the bot writes to you as soon as something waits for you, in the chat with you alone. You need no agent for it, and nobody else sees it. You get a card with the same that the inbox of the [Console](console.md#inbox) shows: what is to be done and with which values, the case, what is left of the limit, who is asked, until when, and whether it can be undone.
+When the company lets people answer them there, the bot writes to you as soon as something waits for you, in the chat with you alone. You need no agent for it, and nobody else sees it. You get a card with the same that the inbox of the [Console](console.md#inbox) shows: what is to be done and with which values, the case, what is left of the limit, who is asked, until when, and whether it can be undone. Each value has a row of its own. Where that is more than fits, each line of an invoice, or each entry of another list, has one row for all of its values.
 
 | You want to | Do this |
 | --- | --- |

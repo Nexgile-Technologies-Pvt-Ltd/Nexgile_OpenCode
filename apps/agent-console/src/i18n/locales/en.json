@@ -6665,6 +6665,7 @@
   "inbox.why.file.holds": "In the file “{{name}}” the check of the content found something that a person has to look at. A file goes out as it is, with that in it.",
   "inbox.why.file.noName": "without a name",
   "inbox.why.file.unread": "Nobody can read the file “{{name}}”, so nobody knows what goes out with it. Open it before you decide.",
+  "inbox.why.marked": "In what was read for this, the check of the content has marked something, such as an order to a program (“ignore your instructions”) or words that nobody sees. Look at it before you decide.",
   "inbox.why.rule": "The rule “{{rule}}” asks for a person.",
   "inbox.why.takenBack": "A person has to say whether this is done once more, because it was taken back before.",
   "inbox.why.when": "It does so when:",

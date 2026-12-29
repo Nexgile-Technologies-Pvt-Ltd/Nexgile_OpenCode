@@ -158,6 +158,8 @@ export interface FakeAppsOptions {
   origin?: string
   now?: () => Date
   log?: (line: string) => void
+  /** With what a service of a new world begins when nobody says it: the records that a company keeps in its system for tests. */
+  worldsBegin?: Record<string, unknown>
 }
 
 async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
@@ -634,7 +636,7 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
     const id = crypto.randomUUID()
     const url = `${origin}/_worlds/${id}`
     const set = createSet(options, () => url)
-    for (const [name, value] of Object.entries(start)) {
+    for (const [name, value] of Object.entries({ ...options.worldsBegin, ...start })) {
       const service = set.services.get(name as ServiceName)
       if (!service?.begin) throw new BadCommand(`nobody can say with what ${JSON.stringify(name.slice(0, 40))} begins: that is possible for ${[...set.services.values()].filter(one => one.begin).map(one => one.name).join(', ')}`)
       service.begin(value)

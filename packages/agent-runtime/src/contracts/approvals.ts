@@ -79,6 +79,11 @@ export interface ApprovalRequest {
    */
   hasOpenDocuments?: boolean
   /**
+   * The run has read something that the check of the content has marked, such as a hidden order. That is a reason for a person to look, also when
+   * the package does not ask for one. `askedBy` is `content-check` then.
+   */
+  isMarked?: boolean
+  /**
    * It moves an amount of money that a program of the agent has worked out, and that no system, no rule, no file and no person has said (SBX-3).
    * `askedBy` is `calculation-check` then, unless there is another reason too.
    */

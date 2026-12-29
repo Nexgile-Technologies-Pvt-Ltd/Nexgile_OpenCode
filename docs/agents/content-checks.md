@@ -246,7 +246,8 @@ none was ever seen.
 ## Marks for hidden orders
 
 A mark raises the need for an approval: the next action of the run that changes something waits for a person, also where
-the package needs no approval. It never refuses. An area may turn a kind into a note in the record.
+the package needs no approval. It never refuses. An area may turn a kind into a note in the record. Whoever is asked for the
+yes reads that something was marked, on the page of the approval and on a [card in a chat](channels.md#approvals-and-questions), also when the action asks for a yes anyway.
 
 | Mark | What it finds |
 | --- | --- |

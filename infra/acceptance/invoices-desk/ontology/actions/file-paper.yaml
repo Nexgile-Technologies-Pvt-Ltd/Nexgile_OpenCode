@@ -22,7 +22,7 @@ effect: compensated
 undo: remove-paper
 key: ["${input.mark}", "${input.paper}"]
 key_sent_as: { header: Idempotency-Key }
-check: { read: in-the-archive, with: { mark: "${input.mark}", paper: "${input.paper}" }, expect: "len(${output.files}) > 0" }
+check: { read: in-the-archive, with: { mark: "${input.mark}", paper: "${input.paper}" }, expect: "len(${output.files}) > 0", late: 15s }
 limit: { max: none, reason: "Each run files at most 20 papers, and so many runs at once as the workflow allows." }
 approval: { when: never, reason: "A copy of a paper in our own archive harms nobody, and can be taken out again." }
 state: approved

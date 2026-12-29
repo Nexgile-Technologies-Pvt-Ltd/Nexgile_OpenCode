@@ -135365,6 +135365,9 @@
                     "hasOpenDocuments": {
                       "type": "boolean"
                     },
+                    "isMarked": {
+                      "type": "boolean"
+                    },
                     "isCalculated": {
                       "type": "boolean"
                     },
@@ -136540,6 +136543,7 @@
                     "askedBy",
                     "checks",
                     "hasOpenDocuments",
+                    "isMarked",
                     "isCalculated",
                     "inFiles",
                     "computer",
@@ -137992,6 +137996,9 @@
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
+                        "isMarked": {
+                          "type": "boolean"
+                        },
                         "isCalculated": {
                           "type": "boolean"
                         },
@@ -139167,6 +139174,7 @@
                         "askedBy",
                         "checks",
                         "hasOpenDocuments",
+                        "isMarked",
                         "isCalculated",
                         "inFiles",
                         "computer",
@@ -140418,6 +140426,9 @@
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
+                        "isMarked": {
+                          "type": "boolean"
+                        },
                         "isCalculated": {
                           "type": "boolean"
                         },
@@ -141593,6 +141604,7 @@
                         "askedBy",
                         "checks",
                         "hasOpenDocuments",
+                        "isMarked",
                         "isCalculated",
                         "inFiles",
                         "computer",
@@ -142825,6 +142837,9 @@
                         "hasOpenDocuments": {
                           "type": "boolean"
                         },
+                        "isMarked": {
+                          "type": "boolean"
+                        },
                         "isCalculated": {
                           "type": "boolean"
                         },
@@ -144000,6 +144015,7 @@
                         "askedBy",
                         "checks",
                         "hasOpenDocuments",
+                        "isMarked",
                         "isCalculated",
                         "inFiles",
                         "computer",

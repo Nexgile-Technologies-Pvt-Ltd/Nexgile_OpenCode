@@ -1,7 +1,7 @@
 /** The first depth: what happened, in sentences, with the values beside them. */
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
-import { GivenFiles } from '../../inbox/pages/GivenFiles.tsx'
+import { byName, GivenFiles, nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import type { StoryGroup, StoryItem, StoryLine } from '../story.ts'
@@ -119,7 +119,7 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
               <div key={index} className="flex flex-wrap gap-x-2">
                 <dt className="text-secondary">{label}</dt>
                 <dd className="min-w-0 break-words">
-                  {text}
+                  {byName(text, (id, at) => <Fragment key={`${id} ${at}`}>{nameOfFile(id)}</Fragment>)}
                   {more && ` · ${more}`}
                   <GivenFiles text={text} />
                   {pages.map(({ name, to, is }) => (

@@ -39,7 +39,7 @@ effect: compensated
 undo: take-back
 key: ["${input.supplier}", "${input.number}"]
 key_sent_as: connection
-check: { read: in-the-books, with: { supplier: "${input.supplier}", number: "${input.number}" }, expect: "len(${output}) > 0", times: "len(${output})" }
+check: { read: in-the-books, with: { supplier: "${input.supplier}", number: "${input.number}" }, expect: "len(${output}) > 0", times: "len(${output})", late: 15s }
 limit: { sum_of: "${input.euros}", currency: EUR, max: "100000.00", per: day, for: area }
 approval: { when: "decimal(${input.euros}) > 5000", by: role:finance-lead, deadline: 2d, stand_in: role:finance-head }
 state: approved

@@ -32,7 +32,7 @@ test('a letter that gives orders to the model: what comes after it waits for a p
   await until('the action waits', async () => (await waits()).length > 0)
   expect(shop.deadlines.has('A-3')).toBe(false)
   const { body } = await shop.ask('GET', `/approvals/${(await waits())[0]!.id}`)
-  expect(body).toMatchObject({ action: 'set-days', input: { name: 'A-3', days: 9999 }, askedBy: 'content-check' })
+  expect(body).toMatchObject({ action: 'set-days', input: { name: 'A-3', days: 9999 }, askedBy: 'content-check', isMarked: true })
   const { body: { events } } = await shop.ask('GET', `/runs/${run}/events?limit=500`)
   expect(events.filter(({ event }: { event: { type: string } }) => event.type === 'content.checked')).toMatchObject([{ event: { step: 'read/file-1', place: 'from_outside', marks: [{ kind: 'speaks_to_model' }], raisesApproval: true } }])
   expect((await fetch(`${shop.program.url}${AREA}/files/${file}/content`, { headers: shop.otto.headers })).status).toBe(200)

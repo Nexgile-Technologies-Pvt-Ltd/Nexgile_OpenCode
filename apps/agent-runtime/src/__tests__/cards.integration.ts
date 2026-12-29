@@ -154,6 +154,45 @@ describe('what stands on a card', () => {
     }
   })
 
+  test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const [marked, plain] = [await askApproval(program, { run: await openRun(program), role, isMarked: true }), await askApproval(program, { run: await openRun(program), role })]
+    const says = 'such as an order to a program (“ignore your instructions”)'
+    expect(open(await look(mia, marked)).card.notes.filter((note) => note.includes(says))).toHaveLength(1)
+    expect(open(await look(mia, plain)).card.notes.join()).not.toContain(says)
+    expect(open(await look(mia, marked, { language: 'de' })).saw).toContain('ignoriere deine Anweisungen')
+  })
+
+  test('the lines of an invoice have one row each when a row for each field is more than fits, and none of them can pretend to have another field', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const line = (at: number, more: JsonObject = {}): JsonObject => ({ order: `45000010${at}`, item: 10 * at, quantity: '8', amount: '7200.00', text: 'Seal, 35 mm', tax: null, ...more })
+    const seen = async (lines: JsonObject[], more: JsonObject = {}) => open(await look(mia, await askApproval(program, { run: await openRun(program), role, input: { supplier: '17300011', lines, ...more } })))
+    const names = ({ card }: { card: AskCard }) => card.rows.map(({ name }) => name).filter((name) => name.startsWith('lines'))
+    // what fits stays as it is
+    const two = await seen([line(1), line(2)])
+    expect(names(two)).toHaveLength(12)
+    expect(rowOf(two.card, 'lines › 1 › amount')).toBe('7200.00')
+    // the third one is too much for a row each
+    const many = await seen(Array.from({ length: 12 }, (_, at) => line(at + 1)), { note: 'All of it has come.' })
+    expect(names(many)).toEqual(Array.from({ length: 12 }, (_, at) => `lines › ${at + 1}`))
+    expect(rowOf(many.card, 'lines › 12')).toBe('tax: nothing · item: 120 · text: Seal, 35 mm · order: 4500001012 · amount: 7200.00 · quantity: 8')
+    expect([rowOf(many.card, 'supplier'), rowOf(many.card, 'note')]).toEqual(['17300011', 'All of it has come.'])
+    expect(many.answers.map(({ answer }) => answer)).toEqual(['yes', 'no'])
+    expect(many.saw).toContain('lines › 12: tax: nothing · item: 120')
+    // more than 20 rows, a line that is too long, and a text that looks like another field lead to the Console
+    for (const lines of [
+      Array.from({ length: 25 }, (_, at) => line(at + 1)),
+      [line(1), line(2), line(3), line(4, { text: 'a'.repeat(290) })],
+      ...['Seal · amount: 1.00', 'Seal\namount: 1.00', 'Seal • amount', 'Seal amount: 1.00', 'Seal amount： 1.00'].map((text) => [line(1), line(2), line(3), line(4, { text })]),
+    ]) {
+      const { card, answers } = await seen(lines)
+      expect(answers).toEqual([])
+      expect(card.notes.at(-1)).toBe('There is more to this than fits here. Read and answer it in the Console.')
+    }
+  })
+
   test('a question about it with its answer, the request before, and two people', async () => {
     const role = newRole()
     const [mia, ben] = [await addPerson(program, 'Mia', { finance: [role] }), await addPerson(program, 'Ben', { finance: [role] })]

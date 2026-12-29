@@ -17085,6 +17085,7 @@ export interface ApiRoutes {
         isAway: boolean
       }>
       hasOpenDocuments: boolean
+      isMarked: boolean
       isCalculated: boolean
       inFiles: Array<{
         id: string
@@ -17465,6 +17466,7 @@ export interface ApiRoutes {
           isAway: boolean
         }>
         hasOpenDocuments: boolean
+        isMarked: boolean
         isCalculated: boolean
         inFiles: Array<{
           id: string
@@ -17820,6 +17822,7 @@ export interface ApiRoutes {
           isAway: boolean
         }>
         hasOpenDocuments: boolean
+        isMarked: boolean
         isCalculated: boolean
         inFiles: Array<{
           id: string
@@ -18173,6 +18176,7 @@ export interface ApiRoutes {
           isAway: boolean
         }>
         hasOpenDocuments: boolean
+        isMarked: boolean
         isCalculated: boolean
         inFiles: Array<{
           id: string

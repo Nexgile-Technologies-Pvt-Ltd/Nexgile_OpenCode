@@ -155,8 +155,14 @@ if (HAS_CLAIMS) Object.assign(finance, claimsArea(business.url))
 const invoices = HAS_INVOICES ? await openInvoiceDesk(warehouse.url) : null
 if (invoices) {
   after.push(() => invoices.close())
-  Object.assign(finance, invoices.area(business.url))
+  const area = invoices.area(business.url)
+  Object.assign(finance, area)
   settings.office = await startOffice()
+  if (line) {
+    // a draft reads the same database of the buyers, and gets a finance system and an archive of its own
+    const { features, content, connections: { buying, ...others } } = area
+    Object.assign(settings.areas['try-out'], { features, content, connections: { ...others, buying: { ...buying, test: true } } })
+  }
 }
 writeFileSync(settingsFile, Bun.YAML.stringify(settings, null, 2))
 writeFileSync(join(folder, RUNTIME_KEY_FILE), Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), { mode: 0o600 })
@@ -275,8 +281,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown> | unknown> = {
   /** `{ fault, service, … }`: the next calls go wrong in this way. */
   fault: (order) => invoices!.world.fault(order),
   faultsOver: () => ({ taken: invoices!.world.clearFaults() }),
-  /** `{ isThere }`: nobody answers in the finance system and in Slack any more, or somebody does again. */
-  away: ({ isThere }) => (isThere ? invoices!.apps.resume() : invoices!.apps.pause()),
+  /** `{ service }`: every call that this service got, in order, with the fault that it ran into. */
+  calls: ({ service }) => invoices!.world.log.filter((one) => one.way === 'call' && one.service === service).map(({ what, fault, status, worked }) => ({ what, fault, status, worked })),
+  /** `{ isThere, what }`: nobody answers any more, or somebody does again. `what`: the database of the `buyers`, or the `mail` server. Without it the finance system and Slack. */
+  away: ({ isThere, what }) => {
+    if (what === 'buyers') return invoices!.buyers(isThere as boolean)
+    if (what === 'mail') return invoices!.mailServer(join(folder, 'agents-mail'), isThere as boolean)
+    return isThere ? invoices!.apps.resume() : invoices!.apps.pause()
+  },
   /** The emails that went out, the newest last. */
   mails: () => invoices!.mails(join(folder, 'agents-mail')),
   /** `{ person }`: what stands in the talk of this person with the bot in Slack. */

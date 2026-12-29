@@ -29,6 +29,7 @@ export function WhyAsked({ view }: { view: Approval }) {
     <Section title={t('inbox.why')}>
       {/* what stands in a file says it better than that something was found */}
       {!(view.askedBy === 'content-check' && view.inFiles.length > 0) && <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>}
+      {view.isMarked && <p className="mt-1 break-words">{t('inbox.why.marked')}</p>}
       {view.hasOpenDocuments && view.askedBy !== 'documents-check' && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
       {view.isCalculated && view.askedBy !== 'calculation-check' && <p className="mt-1 break-words">{t('inbox.why.calculated')}</p>}
       {view.inFiles.map((file) => (

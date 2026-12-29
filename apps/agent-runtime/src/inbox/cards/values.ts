@@ -1,7 +1,7 @@
 /** Values of a case as text on a card. A chat program has no pages of ours around them, so every sign that nobody sees is written out here. */
 import type { AskCard, Language } from '@nexgile/agent-runtime/channels'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
-import { decimalIn, type Fields, moneyIn, type Row, rowsOf } from '@nexgile/agent-spec/values'
+import { decimalIn, type Fields, insideOf, moneyIn, nameOf, type Row, rowsOf } from '@nexgile/agent-spec/values'
 import { type CardWord, sayOnCard } from './words.ts'
 
 /** What is more than this, nobody reads in a chat, and nobody shall say yes to what they have not read. The Console has all of it. */
@@ -12,6 +12,10 @@ export const MOST_OF_CARD = 3000
 type CardRow = AskCard['rows'][number]
 const LOCALE: Record<Language, string> = { en: 'en-GB', de: 'de-DE' }
 const EMPTY = { list: 'empty_list', group: 'empty_group' } as const
+/** Stands between the fields of an entry that has one row. A text with such a sign could look like another field, so its entry never stands in one row. */
+const BETWEEN = ' · '
+const LIKE_A_FIELD = /[·•‣‧⋅∙・･|\n\r\t]|[:：]\s/u
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Writes for one person: in the language of their chat program, and in the time of the area. */
 export class CardWriter {
@@ -57,6 +61,30 @@ export class CardWriter {
   /** Every line of a value, with its name. */
   rows(value: unknown, fields: Fields): CardRow[] {
     return rowsOf(value, fields).rows.map((row) => ({ name: written(row.name), value: this.value(row) }))
+  }
+
+  /**
+   * The same with one row for each entry of a list, such as the lines of an invoice: `Lines › 1`, `Order: 4500 · Quantity: 8`. Null when there is no such
+   * list, or when a text in it could be taken for another field.
+   */
+  shortRows(value: unknown, fields: Fields): CardRow[] | null {
+    if (!isGroup(value)) return null
+    let isShorter = false
+    const rows: CardRow[] = []
+    for (const [field, one] of Object.entries(value)) {
+      if (!Array.isArray(one) || one.length === 0 || !one.every(isGroup)) {
+        rows.push(...this.rows({ [field]: one }, fields))
+        continue
+      }
+      for (const [index, entry] of one.entries()) {
+        const way = [field, String(index + 1)]
+        const { rows: inside } = rowsOf(entry, insideOf(way, fields))
+        if (inside.some((row) => typeof row.value === 'string' && LIKE_A_FIELD.test(row.value))) return null
+        rows.push({ name: written(nameOf(way, fields)), value: inside.map((row) => `${written(row.name)}: ${this.value(row)}`).join(BETWEEN) || this.say('empty_group') })
+        isShorter ||= inside.length > 1
+      }
+    }
+    return isShorter ? rows : null
   }
 
   /** The same in one line: `lines › 1 › price: 3.00, lines › 2 › price: 5.00`. */
