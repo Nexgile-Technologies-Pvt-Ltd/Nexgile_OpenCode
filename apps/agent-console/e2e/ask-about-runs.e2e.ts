@@ -95,6 +95,7 @@ test('“these runs” are those of the page, and the answer to it has their num
 test('what runs cannot answer is said in words, and a strange text is shown as it was typed', async ({ bench, context }) => {
   await filled(bench, 'augur')
   const page = await open(bench, context, 'augur', ['builder'], '', 'Ben')
+  await expect(await ask(page, 'Why have runs become slower?')).toContainText('Show the filter it used')
   await expect(await ask(page, 'How many runs will there be tomorrow?')).toContainText('Nobody knows yet what will be.')
   await expect(await ask(page, 'How well does Mia work?')).toContainText('How somebody works is not answered here.')
   await expect(await ask(page, 'How many runs are in another area?')).toContainText('This page knows only the runs of this area.')
@@ -103,8 +104,8 @@ test('what runs cannot answer is said in words, and a strange text is shown as i
   await expect(last).toContainText(strange)
   await expect(last.locator('b')).toHaveCount(0)
   await noSideways(page)
-  // the newest one is in sight
-  await expect(last).toBeInViewport()
+  // the newest one is in sight, from its first word
+  await expect(last.getByText(strange)).toBeInViewport({ ratio: 1 })
 })
 
 test('everybody has a conversation of their own, about the runs that they see', async ({ bench, context, browser }) => {

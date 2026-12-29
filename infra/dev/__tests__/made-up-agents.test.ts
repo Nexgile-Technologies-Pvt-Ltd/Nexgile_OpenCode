@@ -208,6 +208,8 @@ describe('questions about runs', () => {
     expect(answers('Why are refunds slower since Friday?', [told]).arguments).toEqual({
       language: 'en', sentences: ['Since release {f6}, “List invoices” takes {f4} to {f5}.', 'Before, it took {f7}.', 'The other steps did not change.'],
     })
+    const only = 'A run works longer than before: {f1}=21 s on average, before {f2}=3.1 s.\n1. The tool "List invoices": one call takes {f3}=9 s to {f4}=28 s, before {f5}=100 ms. This makes {f6}=100 % of the difference.\nRelease {f7}=Refunds 1.8.0 has its first run on {f8}=25 Dec, 09:42, and {f9}=38 runs since. All runs since are of this release, so the change can have come with it.'
+    expect(answers('Warum sind Läufe seit Freitag langsamer?', [only]).arguments).toEqual({ language: 'de', sentences: ['„List invoices“ dauert jetzt {f3} bis {f4}.', 'Vorher waren es {f5}.', 'Die Version {f7} begann am {f8}, und alle {f9} Läufe seitdem sind von ihr.', 'Die anderen Schritte sind wie vorher.'] })
     expect(answers('Wie viele Läufe gab es?', ['These runs: {f1}=38 runs; {f2}=3 of them with an error, which is {f3}=7.9 %.']).arguments).toEqual({ language: 'de', sentences: ['Es waren {f1} Läufe, und {f2} davon hatten einen Fehler.'] })
   })
 })

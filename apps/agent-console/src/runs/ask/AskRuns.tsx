@@ -34,8 +34,8 @@ const LONGEST = 500
 /** "Ask" becomes "Stop" in its place, and back. A click so soon after that is the second one of a double click on the button before. */
 const TOO_SOON_MS = 700
 const EXAMPLES = ['slower', 'errors', 'dearest', 'these'] as const
-/** After these the same question can have an answer in a moment. */
-const TRY_AGAIN: ReadonlySet<string | null> = new Set(['model_away', 'too_slow', 'no_answer', 'not_proven', 'rights_changed', 'interrupted', null])
+/** A rule holds the words themselves back. After everything else the same question can have an answer: in a moment, or when somebody has lifted the stop or raised the money. */
+const NEVER_AGAIN = 'held_back'
 const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'budgets', 'changes', 'runs.ask')).AskSettings }
 
 /** What somebody has written and not sent, until they leave the Console: they open a run, come back, and it is there. */
@@ -171,7 +171,9 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
 
   // the newest question is at the upper edge, with as much of its answer as there is room for
   useEffect(() => {
-    const [box, last] = [list.current, list.current?.querySelector<HTMLElement>('li:last-child')]
+    const box = list.current
+    // not `li:last-child`, which is the last number under an answer
+    const last = box?.querySelector<HTMLElement>(':scope > ol > li:last-child')
     if (isBeside && box && last) box.scrollTop = last.offsetTop - box.offsetTop
   }, [newest?.id, newest?.state])
   useHeard(() => (newest && newest.state !== 'works' ? wordsOf(texts, newest, timeZone) : ''), { when: `${newest?.id} ${newest?.state}` })
@@ -222,7 +224,7 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
                   <bdi>{visible(question.text)}</bdi>
                 </p>
                 <Outcome question={question} area={area} choices={choices} timeZone={timeZone} pathOf={pathOf} />
-                {question === newest && question.state !== 'works' && TRY_AGAIN.has(question.reason) && question.answer === null && (
+                {question === newest && hasModel && question.state !== 'works' && question.reason !== NEVER_AGAIN && question.answer === null && (
                   <Button disabled={doing !== null} onClick={() => ask(question.text, question.filter as Filter)}>
                     {t('runs.ask.retry')}
                   </Button>

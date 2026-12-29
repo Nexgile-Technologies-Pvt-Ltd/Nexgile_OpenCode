@@ -16,7 +16,7 @@ export type ListedRun = Answer<'runs.list'>['runs'][number]
 
 /** By the room that the list has, and not by the window: something can stand beside it. */
 const COLUMNS =
-  '@min-[40rem]:grid @min-[40rem]:grid-cols-[1.25rem_minmax(0,5fr)_minmax(0,4fr)_4.5rem_5.5rem_minmax(0,4fr)_6.5rem] @min-[40rem]:gap-x-3 @min-[46rem]:grid-cols-[1.25rem_minmax(0,5fr)_minmax(0,4fr)_6rem_7rem_minmax(0,4fr)_8rem] @min-[46rem]:gap-x-4'
+  '@min-[40rem]:grid @min-[40rem]:grid-cols-[1.25rem_minmax(0,5fr)_minmax(0,4fr)_4.5rem_5rem_minmax(0,4fr)_7.75rem] @min-[40rem]:gap-x-3 @min-[46rem]:grid-cols-[1.25rem_minmax(0,5fr)_minmax(0,4fr)_6rem_7rem_minmax(0,4fr)_8rem] @min-[46rem]:gap-x-4'
 
 export interface RunRowsProps {
   area: string
