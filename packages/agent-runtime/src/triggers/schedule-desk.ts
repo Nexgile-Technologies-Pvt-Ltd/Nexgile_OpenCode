@@ -129,7 +129,7 @@ export class ScheduleDesk {
   /** The workflows for a new schedule, also those that the clock cannot start, with the reason. */
   async workflows(areaId: string): Promise<WorkflowToSchedule[]> {
     const all = [...(await this.packages(areaId))].flatMap(([name, { pkg, version }]) =>
-      Object.values(pkg?.workflows ?? {}).map((workflow): WorkflowToSchedule => ({
+      Object.values(pkg?.workflows ?? {}).filter(({ id }) => whyNotByClock(pkg!, id) !== 'no_such_workflow').map((workflow): WorkflowToSchedule => ({
         package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, timeZone: workflow.time_zone, input: workflow.input,
         whyNot: whyNotByClock(pkg!, workflow.id) as WorkflowToSchedule['whyNot'],
       })),

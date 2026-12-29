@@ -54,6 +54,11 @@ const allTables = async (words: string, schemas = ['public', 'agent_engine', 'ag
 }
 const areaEvents = (type: string) => t.owner`select details, actor_kind as "actorKind", actor_id as "actorId" from area_events where area_id = 'finance' and type = ${type} order by number` as unknown as Promise<Array<{ details: Record<string, unknown>; actorKind: string; actorId: string | null }>>
 
+test('only a person begins one: whoever makes a schedule or an address for events does not find it among the workflows', async () => {
+  const { schedules, eventAddresses } = program.runtime
+  for (const desk of [schedules, eventAddresses]) expect((await desk.workflows('finance')).map(({ workflow, whyNot }) => ({ workflow, whyNot }))).toEqual([])
+})
+
 describe('a conversation', () => {
   test('ask, get an answer with two sources, ask back, close the browser and go on from another one', async () => {
     world.script = ({ asked, said, answers }): Says => {

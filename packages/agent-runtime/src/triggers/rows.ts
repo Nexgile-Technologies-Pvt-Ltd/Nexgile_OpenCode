@@ -1,5 +1,5 @@
 /** The rows of the triggers of a package, and of its agents that people can talk with: they follow its active release, in the same transaction. */
-import { chatAgents } from '@nexgile/agent-spec/chats'
+import { chatAgentOf, chatAgents } from '@nexgile/agent-spec/chats'
 import type { AgentPackage, AppTrigger, Trigger } from '@nexgile/agent-spec/schema'
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import type { AppStartWanted, JsonObject } from '../contracts/index.ts'
@@ -73,18 +73,20 @@ export function scheduleOf({ settings: { cron, timeZone, whenMissed }, byArea }:
   return { cron: own?.at ?? String(cron), timeZone: own?.timeZone ?? String(timeZone), ...(own?.leaveOut && { leaveOut: own.leaveOut }), catchUp: own?.catchUp ?? (whenMissed === 'never' ? 'none' : 'last') }
 }
 
+/** That of a conversation begins with the words of a person, and nothing else can start it: no list has it. */
+const isOfPackage = (pkg: AgentPackage, workflow: string): boolean => Object.hasOwn(pkg.workflows, workflow) && chatAgentOf(workflow) === null
+
 /** Why the clock cannot start a workflow that the area has chosen for a schedule of its own, or null. */
 export function whyNotByClock(pkg: AgentPackage, workflow: string): 'no_such_workflow' | 'only_by_events' | 'needs_person' | null {
-  const found = Object.hasOwn(pkg.workflows, workflow) ? pkg.workflows[workflow]! : null
-  if (!found) return 'no_such_workflow'
+  if (!isOfPackage(pkg, workflow)) return 'no_such_workflow'
   // what an event brings along, nobody can write into a form
-  if (!found.triggers.some(({ kind }) => kind !== 'event' && kind !== 'app')) return 'only_by_events'
+  if (!pkg.workflows[workflow]!.triggers.some(({ kind }) => kind !== 'event' && kind !== 'app')) return 'only_by_events'
   return personNeedOf(pkg, workflow) === null ? null : 'needs_person'
 }
 
 /** Why no event can start a workflow that the area has chosen for an address of its own, or null. */
 export function whyNotByEvent(pkg: AgentPackage, workflow: string): 'no_such_workflow' | 'needs_person' | null {
-  if (!Object.hasOwn(pkg.workflows, workflow)) return 'no_such_workflow'
+  if (!isOfPackage(pkg, workflow)) return 'no_such_workflow'
   return personNeedOf(pkg, workflow) === null ? null : 'needs_person'
 }
 

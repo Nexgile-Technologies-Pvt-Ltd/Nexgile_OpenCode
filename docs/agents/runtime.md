@@ -254,7 +254,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
 | `event_addresses` | [Addresses for the events of any system](event-addresses.md): administrators say how another system signs, make and renew its secret and choose what the run gets, and everybody sees what arrived |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
-| `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. Schedules and addresses for events on a page |
+| `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. [Flows and agents of other packages](other-packages.md), and teams of more than one level |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release, and which read [websites](knowledge-bases.md#websites-as-a-source) and [document systems](document-systems.md) by themselves |
 | `knowledge_facts` | [Questions over several documents](knowledge-facts.md): the things that the documents of a knowledge base name, how they belong together, each with its words, and questions that are answered over up to six links. Needs `knowledge` |
