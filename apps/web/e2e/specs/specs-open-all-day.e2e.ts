@@ -111,6 +111,8 @@ test('a page that nobody touches goes on counting the minutes', async ({ browser
     // not "Run now", "Not now" and "Fix it now", which are buttons
     return [...words.matchAll(/(?<!Run |Not |it )\b(now|(\d+) minutes? ago)\b/g)].map((one) => Number(one[2] ?? 0))
   }
+  // beside a document the agent is there from the start: what others suggested, and when, is in the next tab
+  await pages[2]!.getByRole('tab', { name: /^Comments/ }).click()
   for (const page of pages) await expect.poll(async () => (await said(page)).length, { message: page.url() }).toBeGreaterThan(0)
   await Promise.all(pages.map((page) => page.clock.runFor(MINUTES * 60_000)))
   // the last whole minute of the page may be almost a minute old

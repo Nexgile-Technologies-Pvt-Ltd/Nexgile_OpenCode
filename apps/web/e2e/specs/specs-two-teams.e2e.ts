@@ -99,15 +99,18 @@ test('somebody changes from one team to the other while pages are open: they clo
   let [asked, read] = [0, 0]
   let at = ''
   const { page } = eddie
-  page.on('response', (answer) => {
-    const { pathname } = new URL(answer.url())
-    if (!pathname.startsWith('/api/') || /stream|events/.test(pathname)) return
+  // read on its way to the page: a browser does not always give the text of an answer afterwards, WebKit one in ten times
+  await page.route(/\/api\//, async (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (/stream|events/.test(pathname)) return route.continue()
     const of = at
     asked += 1
-    looks.push(answer.text().then((text) => {
+    const answer = route.fetch().then(async (response) => ({ response, body: await response.text() }))
+    looks.push(answer.then(({ body }) => {
       read += 1
-      if (text.includes(SECRET)) told.push(`${of}: ${pathname}`)
+      if (body.includes(SECRET)) told.push(`${of}: ${pathname}`)
     }, () => undefined))
+    await answer.then(({ response }) => route.fulfill({ response }), () => route.abort()).catch(() => undefined)
   })
   for (const path of [org, `${org}/search?q=${SECRET}`, `${org}/search?q=basket`, `/o/${team.orgSlug}/home`, ofWare, `${ofWare}/tools`, `${ofWare}/requirements`, `${ofWare}/s/${ware.spec}/requirements`, `${ofWare}/s/${ware.spec}/impact`, `${ofWare}/items`, `${ofWare}/requests`, `${ofWare}/knowledge`, specsPaths.project(team.orgSlug, 'WIN'), '/inbox']) {
     at = path
@@ -117,7 +120,7 @@ test('somebody changes from one team to the other while pages are open: they clo
     // the page of the search says what he searched for himself
     if (path.includes(SECRET)) await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
     else if (words.includes(SECRET)) told.push(`${path}: the page`)
-    // before the page is left: it takes its answers along. The browser now and then never gives the text of one
+    // before the page is left: it takes what was not answered yet along
     let isRead = false
     void Promise.all(looks).then(() => { isRead = true })
     await expect.poll(() => isRead, { timeout: 3_000 }).toBe(true).catch(() => undefined)
