@@ -4,6 +4,7 @@ import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, usePlace, useTexts, type Shown } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -120,6 +121,7 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
           ) : (
             <OpenPage key={`${tab}/${part}`} page={partOf(tab, part)} {...of} />
           )}
+          <AreaClock timeZone={base.timeZone} />
         </>
       )}
     </Page>

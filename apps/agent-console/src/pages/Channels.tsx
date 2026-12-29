@@ -7,6 +7,7 @@ import { OwnLinks } from '../channels/pages/OwnLinks.tsx'
 import { WhoIsWho } from '../channels/pages/WhoIsWho.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { LinkButton } from '../ui/Link.tsx'
 import { Page } from '../ui/Page.tsx'
 import { type AreaOfMe, maySee, type ConsolePageProps } from './index.ts'
@@ -18,6 +19,7 @@ export function Channels({ area, me }: ConsolePageProps) {
   const asked = askedOf(address.query())
   const mayAdd = maySee({ needs: 'channels.save' }, area.roles)
   const open = maySee({ needs: 'channels.get' }, area.roles) ? (address.query().get(OPEN) ?? '') : ''
+  const timeZone = useAnswer('my_channel_links.list', { params: { area: area.id } }).data?.timeZone
   const pathOf = (channel: string, links = asked): string => areaPath(area.id, 'channels') + searchFor(links, channel)
   return (
     <Page title={t('channels.title')} actions={mayAdd && <AddChannel key={area.id} area={area} open={open} pathTo={pathOf} />}>
@@ -29,6 +31,7 @@ export function Channels({ area, me }: ConsolePageProps) {
         {maySee({ needs: 'channel_links.list' }, area.roles) && <WhoIsWho key={`who-${area.id}`} area={area} asked={asked} go={(links) => address.go(pathOf(open, links))} />}
         <OwnLinks key={`own-${area.id}`} area={area.id} />
       </div>
+      <AreaClock timeZone={timeZone} />
     </Page>
   )
 }

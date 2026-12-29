@@ -7,6 +7,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { Lost } from '../../state/lost.ts'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -105,6 +106,7 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
         </label>
       )}
       {tab === '' ? <Actions {...of} /> : tab === 'accounts' ? <Accounts {...of} /> : tab === 'test' ? <Tests {...of} /> : chosen === null ? <NoConnection area={area.id} app={app} /> : tab === 'used-by' ? <UsedBy key={chosen.name} area={area} connection={chosen} timeZone={of.timeZone} /> : <History key={chosen.name} area={area.id} connection={chosen.name} timeZone={of.timeZone} />}
+      {tab !== '' && <AreaClock timeZone={of.timeZone} />}
     </Page>
   )
 }

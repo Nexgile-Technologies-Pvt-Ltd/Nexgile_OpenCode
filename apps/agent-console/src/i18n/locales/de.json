@@ -10930,6 +10930,7 @@
   "shell.again.same": "In der Runtime ist noch einmal dasselbe schiefgegangen.",
   "shell.allPages": "Alle Seiten",
   "shell.area": "Bereich",
+  "shell.areaClock": "Tage und Uhrzeiten auf dieser Seite sind die von {{zone}}, der Zeitzone dieses Bereichs.",
   "shell.asOf": "Das ist der Stand von {{time}} Uhr ({{ago}}).",
   "shell.away": "Die Runtime antwortet seit {{time}} Uhr nicht",
   "shell.away.more": "Was Sie sehen, bleibt stehen und kann alt sein. Die Seite fragt von selbst wieder und geht weiter, wenn die Runtime zurück ist.",

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -44,7 +45,10 @@ export function BaseList({ area, me }: { area: AreaOfMe; me: string }) {
           <p className="mt-1 text-secondary">{t(mayMake ? 'bases.none.make' : 'bases.none.others')}</p>
         </div>
       ) : (
-        <Bases area={area} bases={bases} timeZone={timeZone!} addingTo={(base) => desks.get(area.id, base, me)} />
+        <>
+          <Bases area={area} bases={bases} timeZone={timeZone!} addingTo={(base) => desks.get(area.id, base, me)} />
+          <AreaClock timeZone={timeZone} />
+        </>
       )}
     </Page>
   )

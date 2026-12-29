@@ -8,6 +8,7 @@ import { API_ROUTES } from '../../api/routes.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -112,6 +113,7 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
           )}
         </div>
       )}
+      <AreaClock timeZone={data?.timeZone} />
       <p className="mt-6">
         <Link to={areaPath(area, 'memory')} className="underline underline-offset-2">
           {t('memory.toList')}

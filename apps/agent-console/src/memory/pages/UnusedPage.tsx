@@ -6,6 +6,7 @@ import { LongText } from '../../inbox/pages/Values.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -104,6 +105,7 @@ export function UnusedPage({ area: { id: area, roles } }: { area: AreaOfMe }) {
           />
         </div>
       )}
+      <AreaClock timeZone={data?.timeZone} />
       <p className="mt-6">
         <Link to={areaPath(area, 'memory')} className="underline underline-offset-2">
           {t('memory.toList')}

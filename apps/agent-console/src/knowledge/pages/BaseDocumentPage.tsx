@@ -9,6 +9,7 @@ import { isNotInText, noticedTexts } from '../../files/holds.ts'
 import { OutsideBox } from '../../inbox/pages/Values.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button, ButtonLink } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -90,6 +91,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from, part
           ) : (
             <Text document={data} texts={data.texts} area={area.id} base={id} part={part} />
           )}
+          <AreaClock timeZone={base?.timeZone} />
         </>
       )}
     </Page>
