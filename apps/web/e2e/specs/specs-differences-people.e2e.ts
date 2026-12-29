@@ -376,7 +376,8 @@ test('QAL-2: the page names who changed the program and with which words, and a 
   // nobody opened a pull request: the commit says who and why
   await openDifference(page, team, shop)
   const by = page.locator('[data-difference-change]')
-  await expect(by).toContainText('Smaller basket table')
+  // whoever opens it while the commit is still looked for has it when the page reads itself again, once a minute
+  await expect(by).toContainText('Smaller basket table', { timeout: 75_000 })
   await expect(by).toHaveText(/^Changed by .+: "Smaller basket table"/)
   await expect(by.getByRole('link')).toHaveAttribute('href', new RegExp(`/commit/${shop.commit}$`))
 
