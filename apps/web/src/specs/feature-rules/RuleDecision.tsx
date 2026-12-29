@@ -112,7 +112,7 @@ export function RuleDecisionAction({ rule, decisions }: { rule: FeatureRuleView;
     return <SecondaryButton className="h-8 px-3 text-label-sm" onClick={() => decisions.suggest!(rule)} disabled={decisions.busy !== null} aria-label={t('specs.rules.decision.suggestLabel', values)} data-rule-suggest-wording="">{t('specs.openPoints.fix.suggest')}</SecondaryButton>
   if (!decisions.ask || !mayAsk(rule)) return null
   return (
-    <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => decisions.ask!({ id: rule.id, ref: rule.ref, text: rule.text, isAhead: isAheadOfCode(rule) })} aria-label={t('specs.rules.decision.askLabel', values)} data-rule-ask="">
+    <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => decisions.ask!({ id: rule.id, ref: rule.ref, text: rule.text, isAhead: isAheadOfCode(rule), codeToday: rule.codeToday })} aria-label={t('specs.rules.decision.askLabel', values)} data-rule-ask="">
       {t('specs.rules.decision.ask')}
     </button>
   )

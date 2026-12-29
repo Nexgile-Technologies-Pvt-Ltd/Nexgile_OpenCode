@@ -1,6 +1,6 @@
 /**
  * Where a notice stands (`ShellToaster.tsx`): at the lower right, and above the box of an agent's chat where that is there, so that nobody
- * who writes to the agent presses a notice in place of **Send**.
+ * who writes to the agent presses a notice in place of **Send**. The foot of the map with **Download** counts as such a box.
  *
  * Needs Chromium (`npx playwright install chromium`); without it the test is skipped with that reason.
  */
@@ -33,6 +33,16 @@ describe.skipIf(fixture.isMissing)('where a notice stands', () => {
       expect(await page.locator('output').textContent()).toBe('1')
     }), 60_000)
   }
+
+  test('it leaves the foot of the map with its button free as well', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await press(page, 'Agent')
+    await page.locator('form').evaluate((box) => { box.removeAttribute('data-chat-form'); box.setAttribute('data-connections-evidence', '') })
+    await press(page, 'Notice')
+    await stand(page, 'above')
+    await press(page, 'Send')
+    expect(await page.locator('output').textContent()).toBe('1')
+  }), 60_000)
 
   test('coming and going it never crosses the buttons and tabs above it', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })

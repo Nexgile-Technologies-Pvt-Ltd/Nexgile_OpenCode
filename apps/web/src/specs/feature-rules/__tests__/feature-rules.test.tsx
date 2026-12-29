@@ -14,7 +14,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { EditorState } from '@tiptap/pm/state'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, RULE_FIX_STAGES, type FeatureRuleCertainty, type FeatureRuleDecision, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
+import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, RULE_FIX_STAGES, type CodeToday, type FeatureRuleCertainty, type FeatureRuleDecision, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
 import { parseSpecMarkdown, specSchema, suggestionMark } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { countRules, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
@@ -22,6 +22,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { CERTAINTY_WORDS, countsWords } from '../certainty'
 import { CountsLine } from '../CountsBar'
 import { confirmPresses, confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
+import { aboutWords } from '../../open-points/AddPointDialog'
 import type { RuleDecisions } from '../RuleDecision'
 import { lastRules, rulesChanged } from '../rule-list'
 import { numberedKey, numberProblem, NumberRulesView, rulesWithoutId } from '../NumberRules'
@@ -643,6 +644,23 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
     expect(said).toContain('data-rule-show')
     expect(textOf(tab({ codeWrong: { ...wrong, item: null } }))).toContain('The code is wrong, but no bug is filed.')
     expect(tab(undefined, null)).not.toContain('<a ')
+  })
+
+  test('QAL-2: what the code does today stands at a rule that a check found to differ, with the way to the question; the window says so before it asks', () => {
+    const today = (why: CodeToday['why']): CodeToday => ({ why, does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: null, work: [] })
+    const value = rules()
+    const at = (codeToday: CodeToday[]) => render(createElement(RulesList, { state: { status: 'ready', value: { ...value, items: [{ ...value.items[1]!, codeToday }] } }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, decisions: all, place: { orgSlug: 'acme-dev', projectKey: 'NEX' } }))
+    expect(textOf(at([today('undecided')]))).toContain('The code does something else today: “more than 45 days late”. Nobody has decided yet which of the two is right (difference 3 of “Code and documents”).')
+    expect(at([today('undecided')])).toContain('href="/o/acme-dev/specs/NEX/differences/3"')
+    expect(at([today('undecided')])).toContain('data-rule-ask')
+    // what was decided, the check beside the code and the changed lines have lines of their own in the tab
+    for (const why of ['code_is_wrong', 'new_words', 'changed'] as const) expect(at([today(why)])).not.toContain('data-code-today')
+    const about = (o: Parameters<typeof aboutWords>[0]) => Object.values(aboutWords(o)).map((key) => en(key))
+    expect(about({})).toEqual([expect.stringContaining('The document says what the product does today.'), 'What the product does today'])
+    for (const why of ['undecided', 'new_words', 'changed'] as const) expect(about({ codeToday: [today(why)] })).toEqual([expect.stringContaining('The code may do something else today than this rule says.'), 'What the rule says'])
+    // its words are what the code does, and somebody called that wrong
+    expect(about({ codeToday: [{ ...today('code_is_wrong'), right: '60 days' }] })[1]).toBe('What the product does today')
+    expect(about({ isAhead: true, codeToday: [today('undecided')] })[0]).toContain('This rule was given other words')
   })
 
   test('It looks wrong stands at a rule nobody asked about, and again once a kept one has changed; the new words when it is time', () => {

@@ -3,8 +3,9 @@
  * shows them with the shared app's `Toaster`; both use the same sonner (`@/lib/host-toast`). Light or dark follows
  * the page's `dark` class.
  *
- * A notice comes at the lower right. Where the box in which the person writes to an agent stands there, it comes at the upper right:
- * over the box it hid the words and **Send**, a press on Send opened what the notice is about, and it stayed as long as the pointer was there.
+ * A notice comes at the lower right. Where the box in which the person writes to an agent stands there, or the foot of the map with **Download**,
+ * it comes at the upper right: over the box it hid the words and **Send**, a press on Send opened what the notice is about, and it stayed as
+ * long as the pointer was there.
  */
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,8 +19,8 @@ function isDark(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
 }
 
-/** The chat of Specs, and that of Studio. */
-const BOXES = '[data-chat-form], [data-assistant-form]'
+/** The chat of Specs, and that of Studio; the foot of the map of what is connected, which saves it as evidence (specs/connections/EvidenceBar.tsx). */
+const BOXES = '[data-chat-form], [data-assistant-form], [data-connections-evidence]'
 /** What three notices take of the lower right corner, in pixels. */
 const CORNER = { width: 400, height: 300 }
 /** Below the header, and the tabs of a side panel or the bar of a page under it. */

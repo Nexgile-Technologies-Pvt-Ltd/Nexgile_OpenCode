@@ -31,6 +31,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { AgentPrice } from './specs-agent-price.ts'
+import { CODE_TODAY_LIMITS, CodeToday } from './specs-code-today.ts'
 import { OLD_SPEC_DIFFERENCE_KINDS } from './specs-old-differences.ts'
 import { RULE_FIX_STAGES, RULE_VERDICTS, RULE_WORDS_CHARS } from './specs-open-point-kinds.ts'
 import { FeatureRuleTests } from './specs-rule-tests.ts'
@@ -181,6 +182,8 @@ export const FeatureRuleView = z.strictObject({
   decision: FeatureRuleDecision.nullable(),
   /** Until the code changed; absent for any other rule, for who is not of the project, and while `specs.drift_differences` is off. */
   codeWrong: FeatureRuleCodeWrong.optional(),
+  /** QAL-2: what is known of the code of today where it does something else than the rule says; absent when nothing is, for who is not of the project, and while `specs.drift_differences` is off. */
+  codeToday: z.array(CodeToday).min(1).max(CODE_TODAY_LIMITS.reasons).optional(),
   /** RUL-8: the cases that test it, and what the system that runs today showed; null while `specs.rule_tests` is off. */
   tests: FeatureRuleTests.nullable(),
   /** OLD-3: what an agent said that read these words beside the code they rest on; absent for a rule that none read, and while `specs.rule_verdicts` is off. */

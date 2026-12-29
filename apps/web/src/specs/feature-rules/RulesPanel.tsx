@@ -14,7 +14,8 @@
  * leaves the rules of the text that no person has confirmed. **Send for checking** (RUL-3) asks the people who know, and
  * **Why?** beside a rule that rests on lines of code (DBR-3.2) why these are as they are (RuleWhy.tsx).
  * RUL-4: a rule that looks wrong becomes an open point, and says what was decided about it (RuleDecision.tsx).
- * QAL-2: a rule whose code is said to be wrong names the work item that changes it (RuleCodeWrong.tsx).
+ * QAL-2: a rule whose code is said to be wrong names the work item that changes it (RuleCodeWrong.tsx), and one that a check found to differ
+ * from its code, which nobody has decided yet, says what the code does, with the way to the question (CodeTodayNote.tsx).
  * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
  * RUL-8: the test cases of each rule, and what the runs on the old system showed (RuleTests.tsx).
  * OLD-3: what an agent said that read the rule beside its code (RuleCode.tsx).
@@ -24,7 +25,7 @@ import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } from '@nexgile/platform-client'
+import type { CodeToday, FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
@@ -32,6 +33,7 @@ import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { SecondaryButton } from '../../pages/page-parts'
+import { CodeTodayNote } from '../components/CodeTodayNote'
 import { ShellLink } from '../components/parts'
 import { uncoverText } from '../editor/document-frame'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
@@ -114,6 +116,9 @@ export interface ConfirmProps {
   onPress(rule: FeatureRuleView): void
 }
 
+/** What nothing else in the tab says: the other reasons have lines of their own (what was decided, the check beside the code, the changed lines). */
+const isAsked = (c: CodeToday): boolean => c.why === 'undecided'
+
 function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; tested: boolean; confirm: ConfirmProps | null; decisions: RuleDecisions | null; place: DecisionPlace | null; why: WhyProps | null; handbook: RuleHandbookSource | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
@@ -155,6 +160,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} text={rule.text} place={place} date={date} />}
       {wrong && <RuleCodeWrong wrong={wrong} place={place} date={date} />}
+      {rule.codeToday && <CodeTodayNote today={rule.codeToday.filter(isAsked)} at={place} />}
       {rule.inText && rule.tests && <RuleTestsState ruleId={rule.id} tests={rule.tests} marked={tested} place={place} date={date} />}
       {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || wrong || hasDecisionAction(rule, decisions) || mayAsk) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">

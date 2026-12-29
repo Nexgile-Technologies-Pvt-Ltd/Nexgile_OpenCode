@@ -25416,6 +25416,7 @@
   "specs.openPoints.rests.writing": "The agent is writing the changes…",
   "specs.openPoints.rule.addDescription": "The document says what the product does today. Name what speaks against it: an editor then decides whether the rule stays or the code is fixed. Until then the text stays as it is.",
   "specs.openPoints.rule.addDescriptionAhead": "This rule was given other words after its lines of code were read, so the code may do something else. Name what speaks against the rule: an editor then decides whether it stays or the code is fixed.",
+  "specs.openPoints.rule.addDescriptionOther": "The code may do something else today than this rule says. Name what speaks against the rule: an editor then decides what is right. Until then the text stays as it is.",
   "specs.openPoints.rule.addHeading": "This rule looks wrong",
   "specs.openPoints.rule.addTitle": "Is this rule wrong? {{rule}}",
   "specs.openPoints.rule.against": "What speaks against it",

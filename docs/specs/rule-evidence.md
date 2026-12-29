@@ -366,6 +366,9 @@ section **Rules** names that item, the difference, who said so and when. **It lo
 answered. The mark goes when the code says the same as the rule, and when the difference is open again. A rule that says something else than
 the side that is right has no such mark: it has to change itself.
 
+Until somebody has answered, the section **Rules** says at the rule what the code does today, with the way to the question, and the window of
+**It looks wrong** shows the words under "What the rule says" and not under "What the product does today" ([drift-checks.md](drift-checks.md)).
+
 ## When a rule was changed and the code was not
 
 A meeting decides 21 days, somebody accepts it into the rule, and the code does 14 until it is built. The app keeps what the rule said when its
