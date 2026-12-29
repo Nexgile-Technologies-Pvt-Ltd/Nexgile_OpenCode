@@ -2,6 +2,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -98,6 +99,7 @@ test('a person says what the workflow keeps, and makes a step that adds one to i
 })
 
 test('a button is pressed at once, right after a word was written above it: nothing moves it away while the mouse is down', async ({ page, org }) => {
+  await closeMessages(page)
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   await page.goto(projectPath(org, project, { workflow: 'refund', thing: 'workflows/refund' }))
   const thing = page.locator('[data-thing="workflows/refund"]')
@@ -111,14 +113,15 @@ test('a button is pressed at once, right after a word was written above it: noth
   /** Presses the button for longer than a check of the package takes. */
   const press = async (name: string) => {
     const button = kept.getByRole('button', { name, exact: true })
-    await button.scrollIntoViewIfNeeded()
-    const { x, y, width, height } = (await button.boundingBox())!
-    await page.mouse.move(x + width / 2, y + height / 2)
+    // a message about another test of the same person can lie over it: that one is closed first
+    await button.hover()
+    const { y } = (await button.boundingBox())!
     await page.mouse.down()
     await holds(async () => (await button.boundingBox())?.y, y, 800, `the place of "${name}"`)
     await page.mouse.up()
   }
-  // the field was empty, and the check before says "is missing"
+  // the field was empty, and the check before says "is missing": above the picture as well, where its first word moves everything down
+  await expect(page.locator('[data-package-findings]').first()).toBeVisible()
   await keep.getByRole('textbox').fill('thirty days')
   await press(en('studio.form.label.kept_schema'))
   await expect(kept.getByRole('combobox', { name: en('studio.form.label.kept_schema'), exact: true })).toBeVisible()
