@@ -47,7 +47,7 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
   return (
     <section aria-labelledby={id} className="mt-8 max-w-3xl print:hidden">
       <h2 id={id} className="mb-2 text-label-lg font-semibold">
-        {t('quality.run')}
+        {t('quality.run.title')}
       </h2>
       <KnownPart known={known} isSecond>
         {data && (
@@ -189,7 +189,7 @@ function OwnMark({ area, run, ofTables, mine, at, hasLine, refresh }: OwnMarkPro
     <div className="rounded-lg border bg-paper px-4 py-3">
       <div role="group" aria-labelledby={`${id}-ask`} className="flex flex-wrap items-center gap-2">
         <p id={`${id}-ask`} className="me-2 text-label font-medium">
-          {t('quality.mark')}
+          {t('quality.mark.title')}
         </p>
         {([true, false] as const).map((good) => (
           <Button key={String(good)} aria-pressed={mine?.good === good} disabled={isSending} onClick={() => void thumb(good)} className={mine?.good === good ? 'border-accent! ring-1 ring-accent' : ''}>
