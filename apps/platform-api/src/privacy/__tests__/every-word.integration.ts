@@ -21,7 +21,7 @@ import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
 import { TABLE_FILES, type TableFile } from '../export-tables.ts'
 import { privacyMetricsFor } from '../metrics.ts'
-import { Filler, readCatalogue, withoutChecks, type FillOptions, type Table } from './fill-every-table.ts'
+import { Filler, readCatalogue, withoutChecks, type FillOptions, type Row, type Table } from './fill-every-table.ts'
 
 setDefaultTimeout(120_000)
 
@@ -127,6 +127,15 @@ const NOT_ITS_WORDS = new Set([
   ...['demand_requirements', 'project_goals', 'product_merge_rows', 'published_pages', 'question_set_questions', 'question_outcomes', 'requirement_goals', 'requirement_scope', 'shared_requirements', 'spec_feature_links', 'spec_folder_items'],
 ])
 
+/** What a jsonb column looks like where the export reads into it, around the word of the row: a red test of a table that is new here often misses a line. */
+const SHAPES: Record<string, (word: string, row: Row) => unknown> = {
+  // the names that a maker's notes gave a component, each with its file
+  'vendor_upgrade_findings.names': (word, row) => [{ name: word, goes: true, file: row.said_file, passage: 1 }],
+  // what a change touches, by the project that it is in
+  'spec_impact_reports.groups': (word, row) => ({ rules: { total: 1, by: { [row.project_id as string]: 1 }, entries: [{ key: 'r1', name: word, projectId: null, gitRepositoryId: null }] } }),
+  'spec_impact_reports.starts': (word) => [{ name: word, gitRepositoryId: null, things: [] }],
+}
+
 /** Tables that the job itself reads and writes, or that are not of Specs and have a test of their own. */
 const LEFT_EMPTY = new Set([...['data_exports', 'memberships', 'workspaces', 'jobs', 'objects'], ...['audit_events', 'audit_seals', 'audit_anchors', 'audit_chain_heads', 'audit_export_locks']])
 
@@ -138,8 +147,7 @@ async function fill(options: Partial<FillOptions>): Promise<{ filler: Filler; st
     if (CLASS_OF[from.name]) stored.set(id, { table: from.name, variant, name: `wqn${stored.size.toString(36)}qw`, bytes: `wqb${stored.size.toString(36)}qw` })
     return { id, org_id: f.orgA.id }
   }
-  // the names that a maker's notes gave a component, each with its file
-  const shape: FillOptions['shape'] = (table, column, word, row) => (table === 'vendor_upgrade_findings' && column === 'names' ? [{ name: word, goes: true, file: row.said_file, passage: 1 }] : undefined)
+  const shape: FillOptions['shape'] = (table, column, word, row) => SHAPES[`${table}.${column}`]?.(word, row)
   const filler = new Filler(t.admin, tables, { orgId: f.orgA.id, userId: f.people.commenter.userId, skip: LEFT_EMPTY, target, shape, ...options })
   await filler.fill()
   expect(Object.fromEntries(filler.refused)).toEqual({})
