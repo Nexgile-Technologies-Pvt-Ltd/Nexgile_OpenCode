@@ -515,6 +515,12 @@ These checks keep CI covering the repository as it grows. They run in plain
   reason. **Adding a package:** give it a `typecheck` script (and a `lint`
   script) and add it to `typecheck:platform` / `lint:platform` in the root
   `package.json`; `bun scripts/ci/ci-coverage.ts` says what is missing.
+- **Two packages are type-checked with TypeScript 7**: `apps/web` and `apps/platform-api` have so many types that
+  TypeScript 5 needed 14 minutes for the first and ended without memory in the second, also with 14 GB
+  (29 December 2026). TypeScript 7 is the same check as a native program: 85 and 45 seconds, with 8 GB. It is installed
+  beside the other one as `typescript-7` and called by its file, because ESLint and the tools that read our code need
+  the library of TypeScript 5. So `bun run typecheck` in the package is the command that counts, and `npx tsc` is
+  not. To check a part only is no longer worth it.
 - **What the agent Runtime may import**
   (`scripts/ci/agent-packages-scope.ts`,
   `scripts/__tests__/agent-packages-scope.test.ts`, ADR 0033). The Runtime

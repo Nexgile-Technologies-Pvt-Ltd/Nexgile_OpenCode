@@ -226,7 +226,7 @@ const websocketHandlers = {
     if (ws.data.closed) ws.close(sendableCode(ws.data.closed.code), ws.data.closed.reason)
     else ws.data.socket = ws
   },
-  message(ws: ServerWebSocket<SocketData>, message: string | Buffer) {
+  message(ws: ServerWebSocket<SocketData>, message: string | Buffer<ArrayBuffer>) {
     if (ws.data.upstream.readyState === WebSocket.OPEN) ws.data.upstream.send(message)
   },
   close(ws: ServerWebSocket<SocketData>, code: number, reason: string) {
