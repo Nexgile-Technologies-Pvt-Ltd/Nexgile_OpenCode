@@ -42,7 +42,7 @@ describe('pull request sync alert rules (SPC-12)', () => {
     const registry = new JobRegistry()
     registerPrSyncJobs(registry)
     const kinds = [...registry.names, ...['pr-sync.link', 'pr-sync.unlink', 'pr-sync.backfill'].map(specsActivityJobKind)]
-    expect(kinds).toHaveLength(10)
+    expect(kinds).toHaveLength(11)
     for (const kind of kinds) expect({ kind, matched: re.test(kind) }).toEqual({ kind, matched: true })
     for (const kind of ['specs.work_items.reconcile', specsActivityJobKind('work-items.generate'), 'specs.versions.prune', 'github.webhook']) expect({ kind, matched: re.test(kind) }).toEqual({ kind, matched: false })
   })

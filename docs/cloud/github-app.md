@@ -383,6 +383,16 @@ one. So the code index, the links, the evidence and the reports are read again a
 - A default branch that only got another name has the same commit: nothing is read again.
 - A push that arrives after it was found this way is not published a second time.
 
+### Another name, or another account
+
+Specs finds the work items of a pull request by the name of its repository. So when a webhook or a sync shows another `full_name` or
+`html_url`, the same transaction queues `git.repositories.renamed` (`modules/git/renamed.ts`) with the names from before, 200
+repositories to a job. It gives the new name to the links of work items, to the pull request addresses of cloud runs, exports and
+urgent fixes, to what stopped workspaces wait for, and to the code that requirements and open points name
+(`specs/github/renamed.ts`), and it queues a read of the open pull requests. It takes the name that the repository has when it runs, so two
+renames in a row come out right in any order. When another repository has taken the earlier name since, only what is older
+than the rename follows. The other Git hosts use the same job.
+
 A request to a repository's former name is answered by GitHub with a redirect until we hear of the new one. The client follows it on the
 same server, up to three times.
 

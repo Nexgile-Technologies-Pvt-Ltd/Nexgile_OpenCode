@@ -131,7 +131,10 @@ repositories can re-scan):
 
 - A pull request its host no longer returns (deleted repository, lost access), whose installation was suspended or
   removed, or whose connection's access token was refused or expired, keeps its last state and shows "Not reachable since <date>". Item statuses do not change. Once access comes
-  back, the next change or re-scan reads it again.
+  back, it is read again: at once when the App may read the repository again, at the latest after 6 hours where a new token was
+  entered. What happened to it meanwhile is applied then.
+- A repository that is renamed, or moved to another account or group, keeps its links: they get the new name and address
+  within seconds, and its open pull requests are read again at once.
 - A repository disconnected from the project stops all reads and status moves for it; its links keep their last state.
 - An administrator can switch the whole sync off (the `specs.pr_sync` kill switch). While it is off, nothing moves;
   when it is back on, the next reading of each pull request applies its state as it is then, once.

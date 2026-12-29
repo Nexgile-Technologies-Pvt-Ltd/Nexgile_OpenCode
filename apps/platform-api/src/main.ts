@@ -109,7 +109,7 @@ import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
-import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
+import { prSyncEnv, registerPrSyncJobs, repositoryIsBack, startPrSync } from './specs/github/pr-sync.ts'
 import { startTestBugs } from './testing/bugs.ts'
 import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
@@ -835,7 +835,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RPO-2.2: the pushes of repositories of GitLab, Azure DevOps and Bitbucket without a webhook, looked for every 15 minutes
     registerPushLook(registry, () => pushLookDeps(deps))
     // QAL-1: a default branch that is another one now, and a repository that can be read again
-    registerReadAgain(registry, () => pushLookDeps(deps))
+    registerReadAgain(registry, () => pushLookDeps(deps), repositoryIsBack)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start

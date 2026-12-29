@@ -22,6 +22,8 @@ let g: GitHubWorld
 let installationId: string
 let stop: () => void
 const heard: GitEvent[] = []
+/** The repositories that can be read again, as those who wait for them hear it. */
+const back: string[] = []
 const IDS = { alpha: 50_001, beta: 50_002, gamma: 50_003 } as const
 type Name = keyof typeof IDS
 
@@ -30,7 +32,7 @@ beforeAll(async () => {
     withoutLostDeliveries: true,
     jobs: (registry, w) => {
       registerPushLook(registry, () => pushLookDeps(w.deps))
-      registerReadAgain(registry, () => pushLookDeps(w.deps))
+      registerReadAgain(registry, () => pushLookDeps(w.deps), async (_orgId, id) => void back.push(id))
     },
   })
   expect((await g.install(g.members.admin, g.org.id, { installation: 42 })).location).toContain('installed=1')
@@ -183,6 +185,10 @@ describe('a while without a word', () => {
     expect(await look('gamma')).toBe('moved')
     await foundDone()
     expect(told()).toEqual([{ repository: id, branch: 'trunk', before: null, after: later, again: true, defaultBranch: 'trunk' }])
+    // the job does the same, and says that the repository is back: its pull requests that were Not reachable are read (specs/github/pr-sync.ts)
+    await g.w.t.admin`update jobs set run_at = now() where kind = ${READ_AGAIN_JOB}`
+    await g.until(20_000, async () => back.length > 0, 'the job ran')
+    expect(back).toEqual([id])
     // GitHub tells of that push after all: it was told already
     heard.length = 0
     await pushed('gamma', 'trunk', later, NOW + 5)

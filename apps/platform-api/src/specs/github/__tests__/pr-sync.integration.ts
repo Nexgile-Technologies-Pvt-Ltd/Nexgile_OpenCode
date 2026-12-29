@@ -33,6 +33,7 @@ import { startWorker } from '../../../jobs/worker.ts'
 import { Lifecycle } from '../../../lifecycle.ts'
 import { GitHubClient } from '../../../modules/git/github/client.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../../modules/git/github/webhooks.ts'
+import { RENAMED_JOB } from '../../../modules/git/renamed.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { specsActivityJobKind } from '../../activity.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
@@ -53,6 +54,7 @@ import {
   reconcile,
   refreshComment,
   registerPrSyncJobs,
+  repositoryIsBack,
   startPrSync,
   type PrSyncEnv,
 } from '../pr-sync.ts'
@@ -941,6 +943,138 @@ describe('failures and the kill switch', () => {
     expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
     expect((await item(key)).status).toBe('done')
     expect((await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github').map((e) => e.new)).toEqual(['in_review', 'done'])
+  })
+})
+
+// ---- a repository with another name (QAL-1) ----
+
+describe('a repository gets another name on GitHub', () => {
+  const called = async (repo: string, fullName: string) => {
+    // the world's clock stands at its start: a message from before the row was written says nothing new
+    w.clock.now = Math.max(w.clock.now, Date.now())
+    const res = await fetch(`${gh.apiUrl}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ full_name: fullName }) })
+    expect(res.status).toBe(200)
+  }
+  const follow = async () => expect((await run(RENAMED_JOB)).filter(Boolean)).toEqual([])
+  /** A person links the pull request on the item: no title or branch names the key, only the link does. */
+  const link = async (key: string, repo: string, number: number) => {
+    const made = await w.call(P.editor, 'POST', `${org()}/work-items/${key}/links`, { kind: 'pull_request', url: `https://github.com/${repo}/pull/${number}` })
+    expect(made.status).toBe(201)
+    expect((await run(specsActivityJobKind('pr-sync.link'))).filter(Boolean)).toEqual([])
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+  }
+
+  test('the linked pull request has the new name and address at once, and its merge still finishes the item', async () => {
+    const key = await newItem(project.nex, 'Renamed while in review', 'in_progress')
+    const number = await open(REPO.alpha, 'Totals are right')
+    await link(key, REPO.alpha, number)
+    expect((await item(key)).status).toBe('in_review')
+    await called(REPO.alpha, 'octo-org/alpha-two')
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    await follow()
+    expect((await prLinks(key)).map((l) => [l.ref.repo, l.ref.url, l.ref.state])).toEqual([['octo-org/alpha-two', `${gh.webUrl}/octo-org/alpha-two/pull/${number}`, 'open']])
+    // the open one is read again, whatever GitHub told meanwhile
+    expect((await w.t.admin`select payload->>'trigger' as trigger, (payload->>'number')::int as number from jobs where kind = ${READ_JOB} and status = 'queued' and (payload->>'number')::int = ${number}`) as unknown[]).toContainEqual({ trigger: 'again', number })
+    await dev('octo-org/alpha-two', `/${number}/merge`)
+    await deliver()
+    expect((await item(key)).status).toBe('done')
+    expect((await prLinks(key)).map((l) => [l.ref.repo, l.ref.state])).toEqual([['octo-org/alpha-two', 'merged']])
+  })
+
+  test('a merge between the rename and its job is not lost, and a pull request that got a second link meanwhile keeps the first', async () => {
+    const silent = await newItem(project.nex, 'Merged in between', 'in_progress')
+    const named = await newItem(project.nex, 'Named in the title', 'in_progress')
+    const taken = await newItem(project.nex, 'Taken off by a person', 'in_progress')
+    const first = await open('octo-org/alpha-two', 'Rounding')
+    const second = await open('octo-org/alpha-two', `${named} ${taken} sorting`)
+    await deliver()
+    await link(silent, 'octo-org/alpha-two', first)
+    const before = (await prLinks(named))[0]!
+    expect((await w.call(P.editor, 'DELETE', `${org()}/work-items/${taken}/links/${(await prLinks(taken))[0]!.id}`)).status).toBe(204)
+    await called('octo-org/alpha-two', 'octo-org/alpha-three')
+    await dev('octo-org/alpha-three', `/${first}/merge`)
+    await dev('octo-org/alpha-three', `/${second}/edit`, { title: `${named} ${taken} sorting again` })
+    await deliver()
+    // the links have the earlier name still: GitHub's messages reached none of them
+    expect((await item(silent)).status).toBe('in_review')
+    await follow()
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await item(silent)).status).toBe('done')
+    const links = await prLinks(named)
+    expect(links.map((l) => [l.id, l.ref.repo, l.ref.title])).toEqual([[before.id, 'octo-org/alpha-three', `${named} ${taken} sorting again`]])
+  })
+
+  test('two renames in a row come out right when the later job runs first; the same message twice changes nothing', async () => {
+    const key = await newItem(project.nex, 'Two names in a row', 'in_progress')
+    const number = await open('octo-org/alpha-three', 'Paging')
+    await link(key, 'octo-org/alpha-three', number)
+    await called('octo-org/alpha-three', 'octo-org/alpha-four')
+    await called('octo-org/alpha-four', REPO.alpha)
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    const jobs = (await w.t.admin`select id, payload from jobs where kind = ${RENAMED_JOB} and status = 'queued' order by created_at desc, id desc`) as Array<{ id: string; payload: { repositories: Array<{ full_name: string }> } }>
+    // GitHub's two messages can be worked on in any order: one of them can be too old to change anything
+    expect(jobs.length).toBeGreaterThanOrEqual(1)
+    const handler = registry.get(RENAMED_JOB)!.handler
+    for (const job of [...jobs, ...jobs]) {
+      await handler(job.payload as never, { jobId: job.id, kind: RENAMED_JOB, orgId: A, attempt: 1, maxAttempts: 8, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date() })
+    }
+    await w.t.admin`update jobs set status = 'done' where kind = ${RENAMED_JOB} and status = 'queued'`
+    expect((await prLinks(key)).map((l) => [l.ref.repo, l.ref.url])).toEqual([[REPO.alpha, `${gh.webUrl}/${REPO.alpha}/pull/${number}`]])
+    await dev(REPO.alpha, `/${number}/merge`)
+    await deliver()
+    expect((await item(key)).status).toBe('done')
+  })
+})
+
+// ---- access that comes back (QAL-1) ----
+
+describe('the App can read the repository again', () => {
+  const stale = async (key: string) => (await prLinks(key)).map((l) => [l.ref.state, typeof l.ref.staleSince === 'string'])
+  const told = async (event: string) => {
+    await gh.sendWebhook(event.split('.')[0]!, gh.webhookPayload(event, { installation: 42 }))
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+  }
+
+  test('suspended for a while: what was merged before and what was merged meanwhile is read at once, and nothing says "Not reachable" any more', async () => {
+    const [before, meanwhile] = [await newItem(project.nex, 'Merged before', 'in_progress'), await newItem(project.nex, 'Merged meanwhile', 'in_progress')]
+    const [first, second] = [await open(REPO.alpha, `${before} first`), await open(REPO.alpha, `${meanwhile} second`)]
+    await dev(REPO.alpha, `/${first}/merge`)
+    await deliver()
+    await told('installation.suspend')
+    expect([await stale(before), await stale(meanwhile)]).toEqual([[['merged', true]], [['open', true]]])
+    // GitHub tells a suspended App of nothing
+    hooks.blocked = true
+    await dev(REPO.alpha, `/${second}/merge`)
+    hooks.blocked = false
+    await told('installation.unsuspend')
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect([await stale(before), await stale(meanwhile)]).toEqual([[['merged', false]], [['merged', false]]])
+    expect([(await item(before)).status, (await item(meanwhile)).status]).toEqual(['done', 'done'])
+  })
+
+  test('a repository that is given back; and the reconciliation tries what is Not reachable for 90 days, whatever its state is', async () => {
+    const keys = [await newItem(project.nex, 'Given back', 'in_progress'), await newItem(project.nex, 'A month ago', 'in_progress'), await newItem(project.nex, 'Long ago', 'in_progress')]
+    for (const key of keys) await dev(REPO.alpha, `/${await open(REPO.alpha, `${key} change`)}/merge`)
+    await deliver()
+    const since = (key: string, days: number) => w.t.admin`
+      update work_item_links set ref = ref || jsonb_build_object('staleSince', ${new Date(Date.now() - days * 86_400_000).toISOString()}::text)
+      where org_id = ${A} and id in (select l.id from work_item_links l join work_items i on i.id = l.item_id join spec_projects p on p.id = i.project_id where p.key || '-' || i.number = ${key})`
+    await since(keys[0]!, 1)
+    await w.t.admin`update repositories set removed_at = now() where id = ${repoId.alpha}`
+    await repositoryIsBack(A, repoId.alpha)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect(await stale(keys[0]!)).toEqual([['merged', true]])
+    await w.t.admin`update repositories set removed_at = null where id = ${repoId.alpha}`
+    await repositoryIsBack(B, repoId.alpha)
+    expect(await run(READ_JOB)).toEqual([])
+    await repositoryIsBack(A, repoId.alpha)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect(await stale(keys[0]!)).toEqual([['merged', false]])
+    await since(keys[1]!, 40)
+    await since(keys[2]!, 100)
+    await reconcile(env)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect([await stale(keys[1]!), await stale(keys[2]!)]).toEqual([[['merged', false]], [['merged', true]]])
   })
 })
 

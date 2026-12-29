@@ -72,8 +72,8 @@ export async function readAgain(deps: Pick<FoundPushDeps, 'headOf' | 'failureOf'
   )
 }
 
-/** Registers the job (worker role). */
-export function registerReadAgain(registry: JobRegistry, deps: () => FoundPushDeps): void {
+/** Registers the job (worker role). `isBack` hears of each repository that the job was about: it can be read again after it could not. */
+export function registerReadAgain(registry: JobRegistry, deps: () => FoundPushDeps, isBack?: (orgId: string, repositoryId: string) => Promise<void>): void {
   if (registry.has(READ_AGAIN_JOB)) return
   registry.register(READ_AGAIN_JOB, {
     samplePayload: { repository_id: '01934f5e-7a1b-7c3d-8e9f-00000000000b' },
@@ -82,6 +82,7 @@ export function registerReadAgain(registry: JobRegistry, deps: () => FoundPushDe
       const { repository_id: repositoryId } = payload
       if (!ctx.orgId || typeof repositoryId !== 'string' || !UUID.test(repositoryId)) throw new Error(`${READ_AGAIN_JOB} needs an organisation and repository_id`)
       const result = await readAgain(deps(), ctx.db, ctx.orgId, repositoryId, ctx.now)
+      if (result !== 'gone') await isBack?.(ctx.orgId, repositoryId)
       ctx.log.info('A repository that is another one than before was looked at', { event: 'git.read_again', org_id: ctx.orgId, repository_id: repositoryId, result })
     },
   })

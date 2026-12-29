@@ -7,6 +7,7 @@
 import { sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { GitEvent } from '../event-bus.ts'
 import { askToReadAgain } from '../read-again-queue.ts'
+import { tellRenamed, type EarlierName } from '../renamed.ts'
 
 export type GitProviderName = 'github'
 
@@ -319,7 +320,7 @@ export async function repositoryByExternalId(tx: OrgTx, provider: string, extern
  * `at` is when the host was asked, or when its event was received: a row that was changed or removed after it is left as it is.
  *
  * What the project knows of the code is read again (read-again.ts) for a repository that comes back, that has another default branch, or, on
- * GitHub, that was pushed to since the last push the App told of.
+ * GitHub, that was pushed to since the last push the App told of. What was kept with a name or an address follows another one (renamed.ts).
  */
 export async function upsertRepositories(tx: OrgTx, installationId: string, provider: string, repos: readonly GitHubRepoInput[], at: Date): Promise<{ added: number; updated: number; ids: string[] }> {
   if (repos.length === 0) return { added: 0, updated: 0, ids: [] }
@@ -354,7 +355,9 @@ export async function upsertRepositories(tx: OrgTx, installationId: string, prov
       exists (select 1 from old o where o.external_id = t.external_id and (o.full_name, o.default_branch, o.private, o.archived, o.html_url, o.clone_url, o.pushed_at, o.installation_id)
         is not distinct from (t.full_name, t.default_branch, t.private, t.archived, t.html_url, t.clone_url, t.pushed_at, t.installation_id) and o.removed_at is null) as same,
       exists (select 1 from old o where o.external_id = t.external_id
-        and (o.removed_at is not null or o.default_branch <> t.default_branch or (${provider} = 'github' and o.pushed_at < t.pushed_at))) as "codeMoved"`
+        and (o.removed_at is not null or o.default_branch <> t.default_branch or (${provider} = 'github' and o.pushed_at < t.pushed_at))) as "codeMoved",
+      (select json_build_object('id', t.id, 'fullName', o.full_name, 'htmlUrl', o.html_url) from old o
+        where o.external_id = t.external_id and (o.full_name, o.html_url) is distinct from (t.full_name, t.html_url)) as "earlier"`
   let added = 0
   let updated = 0
   for (const r of out) {
@@ -362,6 +365,7 @@ export async function upsertRepositories(tx: OrgTx, installationId: string, prov
     else if (!r.same) updated += 1
   }
   await askToReadAgain(tx, out.filter((r) => r.codeMoved).map((r) => r.id as string), at)
+  await tellRenamed(tx, out.flatMap((r) => (r.earlier ? [r.earlier as EarlierName] : [])), at)
   return { added, updated, ids: out.map((r) => r.id as string) }
 }
 
@@ -395,7 +399,8 @@ export async function removeRepositories(tx: OrgTx, installationId: string, exte
 /**
  * Keeps what a `repository.*` event says about its repository at `at`, when it was received. Each of these events has the whole
  * repository, and several are worked on at the same time and in any order: one that is older than what the row knows changes
- * nothing, and none brings a repository back that was removed meanwhile. Another default branch is read (read-again.ts).
+ * nothing, and none brings a repository back that was removed meanwhile. Another default branch is read (read-again.ts), and what was
+ * kept with the name follows another one (renamed.ts).
  */
 export async function updateRepository(
   tx: OrgTx,
@@ -404,13 +409,14 @@ export async function updateRepository(
   now: Pick<GitHubRepoInput, 'fullName' | 'defaultBranch' | 'private' | 'archived' | 'htmlUrl' | 'cloneUrl'>,
   at: Date,
 ): Promise<void> {
-  const [row] = await tx.named('git.repository.update')<{ id: string; isOther: boolean }>`
+  const [row] = await tx.named('git.repository.update')<{ id: string; isOther: boolean; fullName: string; htmlUrl: string }>`
     update repositories r set full_name = ${now.fullName}, default_branch = coalesce(${now.defaultBranch}::text, r.default_branch), private = ${now.private}, archived = ${now.archived},
       html_url = ${now.htmlUrl}, clone_url = ${now.cloneUrl}, synced_at = ${at}
-    from (select id, default_branch from repositories where org_id = ${tx.orgId} and provider = ${provider} and external_id = ${externalId} for update) before
+    from (select id, default_branch, full_name, html_url from repositories where org_id = ${tx.orgId} and provider = ${provider} and external_id = ${externalId} for update) before
     where r.org_id = ${tx.orgId} and r.id = before.id and r.synced_at <= ${at}
-    returning r.id, before.default_branch <> r.default_branch as "isOther"`
+    returning r.id, before.default_branch <> r.default_branch as "isOther", before.full_name as "fullName", before.html_url as "htmlUrl"`
   if (row?.isOther) await askToReadAgain(tx, [row.id], at)
+  if (row && (row.fullName !== now.fullName || row.htmlUrl !== now.htmlUrl)) await tellRenamed(tx, [{ id: row.id, fullName: row.fullName, htmlUrl: row.htmlUrl }], at)
 }
 
 /** The time of the last push to a repository, from a webhook: never an earlier one than the row has. */
