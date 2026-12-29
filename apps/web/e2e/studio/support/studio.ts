@@ -82,7 +82,7 @@ export async function expectWholeWords(page: Page, what: string): Promise<void> 
         range.setStart(node, index)
         range.setEnd(node, index + word.length)
         const lines = new Set([...range.getClientRects()].filter((part) => part.width > 0).map((part) => Math.round(part.top)))
-        if (lines.size > 1 && !isForEarsOnly(box)) found.push(`"${word}" stands in ${lines.size} lines of "${node.data.trim().slice(0, 60)}"`)
+        if (lines.size > 1 && !isForEarsOnly(box)) found.push(`"${word}" stands in ${lines.size} lines of "${node.data.trim().slice(0, 60)}", in ${Math.round(width)} px`)
       }
     }
     return found.slice(0, 5)
