@@ -28065,6 +28065,7 @@
   "specs.project.activity.scopePlanSet": "{{actor}} changed the days or the date on the Scope board",
   "specs.project.activity.scopeSettingsChanged": "{{actor}} changed the settings of the Scope board",
   "specs.project.activity.securityContacts": "{{actor}} changed the security contacts",
+  "specs.project.activity.settingsTab": "Settings: {{tab}}",
   "specs.project.activity.sharedRequirementPublished": "{{actor}} published a requirement for other projects",
   "specs.project.activity.sharedRequirementWithdrawn": "{{actor}} withdrew a requirement that other projects use",
   "specs.project.activity.skillBuiltinKept": "{{actor}} kept their version of a built-in skill",

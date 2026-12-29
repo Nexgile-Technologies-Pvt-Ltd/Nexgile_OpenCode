@@ -31,7 +31,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
-import { type ActivityAbout, namesOfActivity } from './activity-about.ts'
+import { type ActivityAbout, keptNames, namesOfActivity } from './activity-about.ts'
 import { VERBS_FOR_GUESTS } from './activity-for-guests.ts'
 import type { SpecsActor } from './authz.ts'
 import { projectResource, READS } from './http.ts'
@@ -279,8 +279,12 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
   const more = rows.length > page.limit
   const shown = rows.slice(0, page.limit)
   const names = await namesOfActivity(tx, projectId, shown)
-  // what was deleted for good has the name that it had then
-  const items = shown.map(({ objectName, ...entry }) => ({ ...entry, about: names.get(entry.id) ?? (objectName ? { name: objectName, isGone: true as const } : null) }))
+  // what was deleted for good has the name that it had then, also in the lines of before
+  const kept = await keptNames(tx, projectId, shown.filter((e) => !e.objectName && !names.has(e.id)))
+  const items = shown.map(({ objectName, ...entry }) => {
+    const name = objectName ?? kept.get(entry.objectId)
+    return { ...entry, about: names.get(entry.id) ?? (name ? { name, isGone: true as const } : null) }
+  })
   const last = items[items.length - 1]
   return { items, nextCursor: more && last ? encodeActivityCursor(last.id) : null }
 }

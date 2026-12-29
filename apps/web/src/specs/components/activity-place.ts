@@ -9,7 +9,7 @@ import { SETTINGS_TAB_KEYS } from '../pages/settings-groups'
 import {
   aiTestSetPath, automationPath, changePath, configTablesPath, cutoverPath, databaseImportPath, demandsPath, designPath, differencePath, drawingPath, feedbackConnectPath, feedbackItemPath, knowledgeDeletedPath,
   knowledgeFilePath, knowledgeFolderPath, knowledgeSourcePath, lostProgramPath, mergePath, oldSpecsPlanPath, oldSystemPath, openPointPath, parityPath, programmeReleasesPath, projectHistoryPath, projectPath, projectRequestPath, projectSettingsPath, questionSetPath,
-  releasePath, type SettingsTab, sharedRequirementsPath, skillProposalPath, testBugPath, testCasePath, testDataSetPath, testRunPath, themePath, unusedCodePath, uploadedCodePath, urgentFixPath, workItemPath,
+  releasePath, releasesPath, type SettingsTab, sharedRequirementsPath, skillProposalPath, testBugPath, testCasePath, testDataSetPath, testRunPath, themePath, unusedCodePath, uploadedCodePath, urgentFixPath, workItemPath,
   workItemsPath,
 } from '../paths'
 import { seesLess, visibleSettingsTabs } from '../permissions'
@@ -53,7 +53,8 @@ export const PAGES: Readonly<Record<string, Page | null>> = {
   ai_test_set: (org, key, { id }) => aiTestSetPath(org, key, id),
   open_point: numbered(openPointPath),
   change_request: numbered(changePath),
-  release: (org, key, { id }) => releasePath(org, key, id),
+  // one that is only planned has no page yet, and its row in the list has everything of it
+  release: (org, key, { id, verb }) => (verb === 'specs.release.frozen' ? releasePath(org, key, id) : `${releasesPath(org, key)}#release-${encodeURIComponent(id)}`),
   programme_release: (org, key, { id }) => programmeReleasesPath(org, key, id),
   // the programme that the project is in, or a project of the programme: its key comes as the number
   spec_project: (org, _, { number }) => (number ? projectPath(org, number) : null),
@@ -128,7 +129,7 @@ const SETTING_OF: ReadonlyArray<[verb: RegExp, tab: SettingsTab]> = [
 /** The setting that a line is about, for whoever may open it. */
 function settingOf(entry: SpecActivityEntry, at: ActivityPlaceAt): ActivityPlace | null {
   const tab = SETTING_OF.find(([verb]) => verb.test(entry.verb))?.[1]
-  return tab && at.settings?.includes(tab) ? { label: at.t(SETTINGS_TAB_KEYS[tab]), href: projectSettingsPath(at.orgSlug, at.projectKey, tab) } : null
+  return tab && at.settings?.includes(tab) ? { label: at.t('specs.project.activity.settingsTab', { tab: at.t(SETTINGS_TAB_KEYS[tab]) }), href: projectSettingsPath(at.orgSlug, at.projectKey, tab) } : null
 }
 
 /** The thing that a line is about; null when the entry does not name one. Long names are shortened. */

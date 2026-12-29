@@ -28,7 +28,8 @@ test('each kind of thing that the platform names is decided here: its page, or n
 
 describe('what a line is about', () => {
   test('its name, with the number by which people know it, and its page', () => {
-    expect(thing({ about: { name: 'Release 2.4' } })).toEqual({ label: 'Release 2.4', href: `${BASE}/releases/${ID}` })
+    expect(thing({ about: { name: 'Release 2.4' } })).toEqual({ label: 'Release 2.4', href: `${BASE}/releases#release-${ID}` })
+    expect(thing({ verb: 'specs.release.frozen', about: { name: 'Release 2.4' } })?.href).toBe(`${BASE}/releases/${ID}`)
     expect(thing({ objectType: 'work_item', data: { item: 'SHOP-12' }, about: { name: 'Pay by card' } })).toEqual({ label: 'SHOP-12 Pay by card', href: `${BASE}/items/SHOP-12` })
     expect(thing({ objectType: 'test_case', data: { case: 'TC-7' }, about: { name: 'Refund', number: '7' } })).toEqual({ label: 'TC-7 Refund', href: `${BASE}/tests/cases/7` })
     expect(thing({ objectType: 'feedback_theme', about: { name: 'Too slow', number: '3' } })?.label).toBe('THM-3 Too slow')
@@ -61,7 +62,7 @@ describe('what a line is about', () => {
 
   test('a line about a setting leads to its tab, for whoever may open that', () => {
     const settings = { verb: 'specs.drift.settings_changed', objectType: 'spec_project' }
-    expect(thing(settings)).toEqual({ label: 'Drift checks', href: `${BASE}/settings/drift-checks` })
+    expect(thing(settings)).toEqual({ label: 'Settings: Drift checks', href: `${BASE}/settings/drift-checks` })
     expect(thing(settings, { ...at, settings: ['members'] })).toBeNull()
     expect(thing(settings, { ...at, settings: undefined })).toBeNull()
     expect(thing({ objectType: 'spec_term', about: { name: 'Basket' } })).toEqual({ label: 'Basket', href: `${BASE}/settings/terms` })

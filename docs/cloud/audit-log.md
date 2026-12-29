@@ -61,6 +61,11 @@ a sample. Then regenerate the table below:
 cd apps/platform-api && bun scripts/audit.ts catalogue --markdown
 ```
 
+An action whose details hold a project (`project_id` or `projectId`) is also decided for that project's page **What happened**: give it a line in
+`TOLD_IN_PROJECT` (`src/audit/project-feed.ts`), its sentence in `VERB_KEYS` (`apps/web/src/specs/components/ActivityList.tsx`) and the words of its
+`fields` in `FIELD_KEYS` (`activity-changes.ts` beside it), or a reason in the test `src/audit/__tests__/project-feed.test.ts`. What `recordSpecsEvent`
+writes is in the project's feed already and is not told twice.
+
 ## The hash chain
 
 Each organisation's events form one chain; events without an organisation form the platform chain (`chain_id`

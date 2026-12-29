@@ -71,7 +71,7 @@ describe('where a line leads to', () => {
 
   test('to what the platform names: a release, a file, also one that is deleted, by its name alone', () => {
     const release = { verb: 'specs.release.updated', objectType: 'release', objectId: GONE }
-    expect(place({ ...release, about: { name: 'Release 2.4' } })).toEqual({ label: 'Release 2.4', href: `/o/acme/specs/SHOP/releases/${GONE}` })
+    expect(place({ ...release, about: { name: 'Release 2.4' } })).toEqual({ label: 'Release 2.4', href: `/o/acme/specs/SHOP/releases#release-${GONE}` })
     expect(place({ ...release, verb: 'specs.release.deleted', about: { name: 'Release 2.4', isGone: true } })).toEqual({ label: 'Release 2.4', href: null })
     // the document as this page knows it, unless it is deleted; one that this page did not read by its name, with its versions
     const text = { verb: 'specs.document.changed', objectType: 'spec_document', objectId: REQUIREMENTS, documentId: REQUIREMENTS, specId: SPEC }

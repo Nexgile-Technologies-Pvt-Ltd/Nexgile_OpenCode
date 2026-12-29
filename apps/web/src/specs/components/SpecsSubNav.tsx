@@ -13,7 +13,7 @@ interface SpecsSubNavProps {
 }
 
 /** The page an address of the project leads to: what is after `/o/<slug>/specs/`, without its question. */
-const pageOf = (href: string) => matchSpecsRoute(decodeURI(href.split(/[?#]/, 1)[0]!).split('/').slice(4).join('/')).page
+export const pageOf = (href: string) => matchSpecsRoute(decodeURI(href.split(/[?#]/, 1)[0]!).split('/').slice(4).join('/')).page
 
 /** Links between the pages of one tab. Those that do not open for the reader (SGN-7, SGN-10) are left out, and one page alone needs none. */
 export function SpecsSubNav({ name, label, current, links: all }: SpecsSubNavProps) {

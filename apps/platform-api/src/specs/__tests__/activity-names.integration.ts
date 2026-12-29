@@ -69,15 +69,15 @@ describe('the names of what the history is about', () => {
     await call(owner, 'DELETE', `${org()}/design-categories/${category.id}`)
     await call(owner, 'DELETE', `${project()}/terms/${term.id}`)
     expect(await lines(3)).toEqual([['term.deleted', 'Gift card †'], ['design_category.deleted', 'Screens of cards †'], ['phase.deleted', 'Gift cards second †']])
-    // only the line that deleted it has the name: what an older line was about is gone
-    expect((await lines(5))[3]).toEqual(['phase.updated', null])
+    // the older lines have it too, as it was called at the end
+    expect((await lines(7)).slice(3)).toEqual([['phase.updated', 'Gift cards second †'], ['term.created', 'Gift card †'], ['design_category.created', 'Screens of cards †'], ['phase.created', 'Gift cards second †']])
   })
 
   test('a work item has its title beside its key, and so has a deleted one', async () => {
     const item = await call(owner, 'POST', `${project()}/work-items`, { title: 'Print the gift cards' })
     expect(await lines(1)).toEqual([['work_item.created', 'Print the gift cards']])
     await call(owner, 'DELETE', `${org()}/work-items/${item.key}`)
-    expect(await lines(1)).toEqual([['work_item.deleted', 'Print the gift cards †']])
+    expect(await lines(2)).toEqual([['work_item.deleted', 'Print the gift cards †'], ['work_item.created', 'Print the gift cards †']])
     expect((await feed())[0]!.data.item).toBe(item.key)
   })
 
@@ -86,7 +86,8 @@ describe('the names of what the history is about', () => {
     expect(await lines(1, editor)).toEqual([['view.created', 'What I still owe']])
     expect(await lines(1)).toEqual([['view.created', null]])
     await call(editor, 'DELETE', `${org()}/views/${own.id}`)
-    expect(await lines(1, editor)).toEqual([['view.deleted', null]])
+    // nobody is told its name after its end, also not in the line that made it
+    expect(await lines(2, editor)).toEqual([['view.deleted', null], ['view.created', null]])
     const shared = await call(editor, 'POST', `${project()}/views`, { name: 'The gift card board', kind: 'board', query: {}, shared: true })
     expect(await lines(1)).toEqual([['view.created', 'The gift card board']])
     await call(owner, 'DELETE', `${org()}/views/${shared.id}`)
@@ -144,7 +145,7 @@ describe('what only the audit log was told', () => {
     await call(editor, 'DELETE', `${org()}/knowledge-folders/${id}`)
     expect((await feed()).filter((one) => one.objectId === id).map((one) => [one.verb, one.about ?? null])).toEqual([
       ['specs.knowledge.folder_deleted', { name: 'Interviews', isGone: true }],
-      ['specs.knowledge.folder_created', null],
+      ['specs.knowledge.folder_created', { name: 'Interviews', isGone: true }],
     ])
   })
 

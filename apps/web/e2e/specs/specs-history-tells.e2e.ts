@@ -83,8 +83,10 @@ test('each line says who did what to which thing and what changed, for everybody
 
   await test.step('a link opens the thing', async () => {
     await place(lines(owner, 'specs.release.updated')).click()
-    await expect(owner).toHaveURL(new RegExp(`/releases/${release.id}$`))
-    await expect(owner.getByRole('heading', { name: 'Spring 2027' }).first()).toBeVisible()
+    await expect(owner).toHaveURL(new RegExp(`/releases#release-${release.id}$`))
+    const row = owner.locator(`[data-release-row="${release.id}"]`)
+    await expect(row).toContainText('Spring 2027')
+    await expect(row).toBeFocused()
   })
 
   await test.step("somebody's own view is named for them alone", async () => {
@@ -103,12 +105,14 @@ test('each line says who did what to which thing and what changed, for everybody
     await expectNoSeriousViolations(owner, { include: '[data-activity-list]' })
   })
 
-  await test.step('a guest reads the names of what they may open, and gets no link to the settings', async () => {
-    const guest = await letInProject(browser, owner, team.org, project.id, 'viewer', history)
-    await expect(place(lines(guest.page, 'specs.work_item.updated'))).toHaveText(`${item.key} Print the gift cards`)
-    await expect(place(lines(guest.page, 'specs.term.created'))).toHaveText('Gift card')
-    await expect(place(lines(guest.page, 'specs.term.created'))).not.toHaveAttribute('href')
+  await test.step('a guest reads the names of what they may open on the home, and gets no link to a page that they do not have', async () => {
+    const guest = await letInProject(browser, owner, team.org, project.id, 'viewer', specsPaths.project(team.orgSlug, project.key))
+    const told = (verb: string) => guest.page.locator(`[data-activity-list] [data-activity-verb="${verb}"]`)
+    await expect(place(told('specs.work_item.updated'))).toHaveText(`${item.key} Print the gift cards`)
+    await expect(place(told('specs.work_item.updated'))).toHaveAttribute('href', specsPaths.item(team.orgSlug, project.key, item.key))
+    await expect(place(told('specs.term.created'))).toHaveText('Gift card')
+    await expect(place(told('specs.term.created'))).not.toHaveAttribute('href')
     // neither the releases nor the views nor the roles are theirs to know
-    for (const verb of ['specs.release.deleted', 'specs.view.created', 'specs.member.role_changed']) await expect(lines(guest.page, verb)).toHaveCount(0)
+    for (const verb of ['specs.release.deleted', 'specs.view.created', 'specs.member.role_changed']) await expect(told(verb)).toHaveCount(0)
   })
 })

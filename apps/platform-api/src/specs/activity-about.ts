@@ -172,3 +172,14 @@ export async function namesOfActivity(tx: OrgTx, projectId: string, entries: rea
     return about ? [[entry.id, about]] : []
   }))
 }
+
+/** The names that things had when they were deleted for good, by their ids: the line of the deletion holds it, and these are older ones. */
+export async function keptNames(tx: OrgTx, projectId: string, entries: readonly Pick<ShownActivity, 'objectType' | 'objectId'>[]): Promise<Map<string, string>> {
+  const ids = [...new Set(entries.filter((e) => Object.hasOwn(NAMED, e.objectType) && UUID.test(e.objectId)).map((e) => e.objectId))]
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('specs.activity.kept_names')<{ id: string; name: string }>`
+    select distinct on (a.object_id) a.object_id as id, a.object_name as name from spec_activity a
+    where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.object_name is not null and a.object_id = any(${`{${ids.join(',')}}`}::text[])
+    order by a.object_id, a.id desc`
+  return new Map(rows.map((row) => [row.id, row.name]))
+}
