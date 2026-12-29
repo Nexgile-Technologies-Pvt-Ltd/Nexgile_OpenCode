@@ -29,6 +29,7 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import { registerOnMemberRemoved } from '../../modules/orgs/hooks.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { HAS_LEFT } from '../guests/former.ts'
 import type { WorkItemActor, WorkItemsContext } from './service.ts'
 import { uuidArray } from './rules.ts'
 
@@ -59,7 +60,7 @@ export interface SavedViewRow {
 
 const VIEW_COLUMNS = (tx: OrgTx) => tx.fragment`
   v.id, v.project_id as "projectId", v.owner_user_id as "ownerId", u.display_name as "ownerName",
-  (v.owner_user_id is not null and not exists (select 1 from memberships m where m.org_id = v.org_id and m.user_id = v.owner_user_id)) as "ownerFormer",
+  (v.owner_user_id is not null and ${HAS_LEFT(tx, tx.fragment`v.owner_user_id`)}) as "ownerFormer",
   v.name, v.kind, v.query, v.layout, v.shared, v.position, v.created_at as "createdAt", v.updated_at as "updatedAt"`
 
 /** Whether a stored query parses with today's `WorkItemViewQuery`. */

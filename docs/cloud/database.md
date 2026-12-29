@@ -2071,6 +2071,9 @@ The base tables:
   `studio_project_origins`, and two checks that let it in. Expand only.
 - `0545_chat_repositories_not_read.sql` (QAL, [../specs/ask-the-agent.md](../specs/ask-the-agent.md)) lets `spec_agent_chat_messages.repositories_not_read`
   hold all 200 repositories of a project instead of 20. Only wider: the release before it writes at most what the old check let through.
+- `0546_guest_looked_after.sql` (SGN-10, [../specs/guests.md](../specs/guests.md)) adds the function `guest_looked_after` and asks it in
+  `guest_project_people`: a guest of a project also sees the name of an Owner or Admin of the organisation who was given something there.
+  The policy `area_limit` of `work_item_ticks` shows a tick with its item, also to a guest of the whole project. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

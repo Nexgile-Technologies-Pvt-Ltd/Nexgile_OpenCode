@@ -58,7 +58,7 @@ somebody who cannot read them. Nobody is asked there.
 ## The mark on a document
 
 **Rests on restricted sources: Confidential** stands above the document for everybody who opens it, with the number of files and the
-number of people who may read them, never a file's name. The strictest label is shown, in the order that Owners and Admins gave the labels. A
+number of people who may read them, never a file's name. A [guest](guests.md) reads that it is there, without the number of people. The strictest label is shown, in the order that Owners and Admins gave the labels. A
 file that only some may read, without a label, counts as **Internal, restricted**.
 
 A document gets the mark

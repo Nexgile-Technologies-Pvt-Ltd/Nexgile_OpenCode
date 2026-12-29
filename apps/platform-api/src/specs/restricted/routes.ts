@@ -85,7 +85,7 @@ export function restrictedHandlers(deps: AppDeps): Handlers<typeof SPECS_RESTRIC
         const { tx } = orgScope(ctx)
         const projectId = await documentProject(tx, params.documentId)
         traceProject(ctx, projectId)
-        return documentRestricted(tx, params.documentId, await mayManage(tx, ctx, projectId))
+        return documentRestricted(tx, params.documentId, actorOf(ctx).userId, await mayManage(tx, ctx, projectId))
       },
     },
 
@@ -99,7 +99,7 @@ export function restrictedHandlers(deps: AppDeps): Handlers<typeof SPECS_RESTRIC
         const projectId = await documentProject(tx, params.documentId)
         traceProject(ctx, projectId)
         await removeMark(tx, deps.auditSink, actor, { id: params.documentId, projectId }, body.mark, body.reason, now())
-        return documentRestricted(tx, params.documentId, true)
+        return documentRestricted(tx, params.documentId, actor.userId, true)
       },
     },
   }

@@ -15,10 +15,10 @@
  *   on commit, with ids only (the live stream of M3 re-reads the row);
  * - `dedupeKey` is unique per recipient: a retried producer notifies nobody twice, unless it says that the message `renews` the one before.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import type { Authorizer, ResourceRef } from '../authz/authorize.ts'
 import type { Counter } from '../observability/metrics.ts'
-import { notificationTypeSpec, NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from './catalogue.ts'
+import { notificationTypeSpec, NOTIFICATION_TYPES, type NotificationPayload, type NotificationType, type NotificationTypeSpec } from './catalogue.ts'
 import { packEncrypted, type EncryptForOrg } from './email-data.ts'
 import { guestReceives } from './guests.ts'
 import { partReceivers } from './parts.ts'
@@ -94,75 +94,85 @@ export function createNotifier(options: NotifierOptions): Notifier {
         return result
       }
 
-      // Members, and guests who are named; never the actor.
-      let candidates: string[]
-      let others: string[] = []
-      if ('resource' in input.recipients) {
-        if (!spec.resource) throw new TypeError(`notify(${input.type}): this type has no resource rule for { resource } recipients`)
-        const rows = await tx.named('notifications.members')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId}`
-        candidates = rows.map((r) => r.user_id)
-      } else {
-        const ids = [...new Set(input.recipients)]
-        if (ids.length === 0) return result
-        const rows = await tx.named('notifications.members')<{ user_id: string }>`
-          select user_id from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(ids)}::uuid[])`
-        candidates = rows.map((r) => r.user_id)
-        others = spec.guests || spec.resource ? ids.filter((id) => id !== input.actorId && !candidates.includes(id)).sort() : []
-      }
-      candidates = candidates.filter((id) => id !== input.actorId).sort()
-
-      // Only people allowed to read the type's resource.
-      if (spec.resource) {
-        const resource = 'resource' in input.recipients ? input.recipients.resource : spec.resource.of(payload as never, tx.orgId)
-        const allowed: string[] = []
-        const refused: string[] = []
-        for (const userId of candidates) {
-          const decision = await options.authorizer.check(tx, { kind: 'user', userId, sessionId: 'notifier' }, spec.resource.action, { orgId: tx.orgId, resource })
-          ;(decision.allow ? allowed : refused).push(userId)
-        }
-        candidates = [...allowed, ...(await partReceivers(tx, refused, input.type, payload))]
-      }
-      for (const userId of others) if (await guestReceives(tx, options.authorizer, userId, input.type, payload)) candidates.push(userId)
-      if (candidates.length === 0) return result
-
-      const prefs = await preferencesFor(tx, candidates, input.type)
-      const people = await tx.named('notifications.people')<{ id: string; primary_email: string | null; email_verified: boolean }>`
-        select id, primary_email::text as primary_email, email_verified from users where id = any(${uuidArray(candidates)}::uuid[]) and deleted_at is null and disabled_at is null`
-      const byId = new Map(people.map((p) => [p.id, p]))
-      const actorName = input.actorId ? await displayName(tx, input.actorId) : null
-      const resource = spec.resource ? spec.resource.of(payload as never, tx.orgId) : null
-
-      for (const userId of candidates) {
-        const person = byId.get(userId)
-        if (!person) continue
-        const notificationIds: string[] = []
-        if (channelEnabled(input.type, 'in_app', tx.orgId, prefs.filter((p) => p.userId === userId))) {
-          const id = Bun.randomUUIDv7()
-          if (input.renews && input.dedupeKey) {
-            await tx.named('notifications.renew')`
-              update notifications set dedupe_key = null, read_at = coalesce(read_at, ${at}), archived_at = coalesce(archived_at, ${at}) where org_id = ${tx.orgId} and user_id = ${userId} and dedupe_key = ${input.dedupeKey}`
-          }
-          const inserted = await tx.named('notifications.insert')`
-            insert into notifications (id, org_id, user_id, type, payload, resource_type, resource_id, actor_id, actor_name, dedupe_key, created_at)
-            values (${id}, ${tx.orgId}, ${userId}, ${input.type}, ${payload}::jsonb, ${resource?.type ?? null}, ${resource?.id ?? null},
-              ${input.actorId ?? null}, ${actorName}, ${input.dedupeKey ?? null}, ${at})
-            on conflict (user_id, dedupe_key) do nothing returning id`
-          if (inserted.length === 0) continue // sent before (the same dedupe key): no email either
-          notificationIds.push(id)
-          result.created++
-          options.created?.inc({ type: input.type })
-          await tx.named('notifications.pg_notify')`select pg_notify(${NOTIFICATIONS_CHANNEL}, ${`${userId}:${id}`})`
-        }
-        if (person.email_verified && person.primary_email && channelEnabled(input.type, 'email', tx.orgId, prefs.filter((p) => p.userId === userId))) {
-          if (
-            await queueEmail(tx, { type: input.type, userId, address: person.primary_email.toLowerCase(), payload, notificationIds, sendAfter, digest: spec.batch === true, dedupeKey: input.dedupeKey, sensitive: spec.sensitive === true })
-          ) {
-            result.queuedEmails++
-          }
-        }
-      }
-      return result
+      if (Array.isArray(input.recipients) && input.recipients.length === 0) return result
+      // who hears of it, and how they want to, does not depend on whom the person who did it sees: a guest of a project sees few people
+      return forNobody(tx, () => toPeople(tx, input, { spec, payload, at, sendAfter }))
     },
+  }
+
+  /** Tells the people of the organisation, and guests who are named. */
+  async function toPeople<T extends NotificationType>(tx: OrgTx, input: NotifyInput<T>, about: { spec: NotificationTypeSpec; payload: Record<string, unknown>; at: Date; sendAfter: Date }): Promise<NotifyResult> {
+    const { spec, payload, at, sendAfter } = about
+    const recipients = input.recipients as Exclude<Recipients, { email: string }>
+    const result: NotifyResult = { created: 0, queuedEmails: 0 }
+
+    // never the actor
+    let candidates: string[]
+    let others: string[] = []
+    if ('resource' in recipients) {
+      if (!spec.resource) throw new TypeError(`notify(${input.type}): this type has no resource rule for { resource } recipients`)
+      const rows = await tx.named('notifications.members')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId}`
+      candidates = rows.map((r) => r.user_id)
+    } else {
+      const ids = [...new Set(recipients)]
+      const rows = await tx.named('notifications.members')<{ user_id: string }>`
+        select user_id from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(ids)}::uuid[])`
+      candidates = rows.map((r) => r.user_id)
+      others = spec.guests || spec.resource ? ids.filter((id) => id !== input.actorId && !candidates.includes(id)).sort() : []
+    }
+    candidates = candidates.filter((id) => id !== input.actorId).sort()
+
+    // Only people allowed to read the type's resource.
+    if (spec.resource) {
+      const resource = 'resource' in recipients ? recipients.resource : spec.resource.of(payload as never, tx.orgId)
+      const allowed: string[] = []
+      const refused: string[] = []
+      for (const userId of candidates) {
+        const decision = await options.authorizer.check(tx, { kind: 'user', userId, sessionId: 'notifier' }, spec.resource.action, { orgId: tx.orgId, resource })
+        ;(decision.allow ? allowed : refused).push(userId)
+      }
+      candidates = [...allowed, ...(await partReceivers(tx, refused, input.type, payload))]
+    }
+    for (const userId of others) if (await guestReceives(tx, options.authorizer, userId, input.type, payload)) candidates.push(userId)
+    if (candidates.length === 0) return result
+
+    const prefs = await preferencesFor(tx, candidates, input.type)
+    const people = await tx.named('notifications.people')<{ id: string; primary_email: string | null; email_verified: boolean }>`
+      select id, primary_email::text as primary_email, email_verified from users where id = any(${uuidArray(candidates)}::uuid[]) and deleted_at is null and disabled_at is null`
+    const byId = new Map(people.map((p) => [p.id, p]))
+    const actorName = input.actorId ? await displayName(tx, input.actorId) : null
+    const resource = spec.resource ? spec.resource.of(payload as never, tx.orgId) : null
+
+    for (const userId of candidates) {
+      const person = byId.get(userId)
+      if (!person) continue
+      const notificationIds: string[] = []
+      if (channelEnabled(input.type, 'in_app', tx.orgId, prefs.filter((p) => p.userId === userId))) {
+        const id = Bun.randomUUIDv7()
+        if (input.renews && input.dedupeKey) {
+          await tx.named('notifications.renew')`
+            update notifications set dedupe_key = null, read_at = coalesce(read_at, ${at}), archived_at = coalesce(archived_at, ${at}) where org_id = ${tx.orgId} and user_id = ${userId} and dedupe_key = ${input.dedupeKey}`
+        }
+        const inserted = await tx.named('notifications.insert')`
+          insert into notifications (id, org_id, user_id, type, payload, resource_type, resource_id, actor_id, actor_name, dedupe_key, created_at)
+          values (${id}, ${tx.orgId}, ${userId}, ${input.type}, ${payload}::jsonb, ${resource?.type ?? null}, ${resource?.id ?? null},
+            ${input.actorId ?? null}, ${actorName}, ${input.dedupeKey ?? null}, ${at})
+          on conflict (user_id, dedupe_key) do nothing returning id`
+        if (inserted.length === 0) continue // sent before (the same dedupe key): no email either
+        notificationIds.push(id)
+        result.created++
+        options.created?.inc({ type: input.type })
+        await tx.named('notifications.pg_notify')`select pg_notify(${NOTIFICATIONS_CHANNEL}, ${`${userId}:${id}`})`
+      }
+      if (person.email_verified && person.primary_email && channelEnabled(input.type, 'email', tx.orgId, prefs.filter((p) => p.userId === userId))) {
+        if (
+          await queueEmail(tx, { type: input.type, userId, address: person.primary_email.toLowerCase(), payload, notificationIds, sendAfter, digest: spec.batch === true, dedupeKey: input.dedupeKey, sensitive: spec.sensitive === true })
+        ) {
+          result.queuedEmails++
+        }
+      }
+    }
+    return result
   }
 
   /** One outbox row; false when the dedupe key already queued this email. */

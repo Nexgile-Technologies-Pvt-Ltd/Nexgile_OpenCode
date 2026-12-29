@@ -135,9 +135,10 @@ async function markOf(tx: OrgTx, { people, comments, files }: Resting): Promise<
 /** The mark that a text with these files would give its document: what the person is asked about, and what they answer. */
 export const markOfFiles = (tx: OrgTx, people: string[], files: readonly RestrictedFile[]): Promise<DocumentMark> => markOf(tx, { people, comments: 0, files: new Map(files.map((f) => [f.id, f])) })
 
-/** The mark of one document, as its page shows it. */
-export async function documentRestricted(tx: OrgTx, documentId: string, mayRemove: boolean): Promise<DocumentRestricted> {
-  const mark = (await marksOf(tx, [documentId])).get(documentId) ?? null
+/** The mark of one document, as its page shows it to `viewerId`. Somebody from outside learns that it has one, not how many people there are. */
+export async function documentRestricted(tx: OrgTx, documentId: string, viewerId: string, mayRemove: boolean): Promise<DocumentRestricted> {
+  const found = (await marksOf(tx, [documentId])).get(documentId) ?? null
+  const mark = found && !(await peopleOfOrg(tx)).includes(viewerId) ? { ...found, readers: null, people: 0 } : found
   const [removed] = mayRemove
     ? await tx.named('specs.restricted.removal')<{ name: string | null; reason: string; at: Date }>`
         select left(u.display_name, 200) as name, m.reason, m.removed_at as at from document_mark_removals m left join users u on u.id = m.removed_by where m.org_id = ${tx.orgId} and m.document_id = ${documentId}`

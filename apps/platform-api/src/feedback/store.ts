@@ -49,6 +49,7 @@ import {
 import { ApiError } from '../http/errors.ts'
 import { alarmOfItem, alarmSummary } from './alarms/view.ts'
 import { readOnlyRow } from '../specs/authz.ts'
+import { HAS_LEFT } from '../specs/guests/former.ts'
 import { textArray } from '../specs/requirement-sources.ts'
 import { attachmentsOfItem, missingFilesOfItem } from './attachment-store.ts'
 import { likeWords } from '../text-search/like-words.ts'
@@ -488,7 +489,7 @@ export async function themeExtras(tx: OrgTx, rows: readonly ThemeRow[]): Promise
   if (userIds.length > 0) {
     const found = await tx.named('feedback.theme_assignees')<{ id: string; name: string | null; former: boolean }>`
       select u.id, u.display_name as name,
-        not exists (select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = u.id) as former
+        ${HAS_LEFT(tx, tx.fragment`u.id`)} as former
       from users u where u.id = any(${uuidArray(userIds)}::uuid[])`
     for (const p of found) people.set(p.id, { name: p.name ? p.name.slice(0, 200) : null, former: p.former })
   }

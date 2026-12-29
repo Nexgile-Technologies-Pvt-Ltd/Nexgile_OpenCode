@@ -6,9 +6,10 @@
  * - or when it has a confidentiality label that people are asked about (`knowledge_labels.asks`).
  *
  * The database says it (`restricted_files`, migration restricted_sources), whoever asks: what is answered here are numbers and the
- * strictest label, never a file's name.
+ * strictest label, never a file's name. Whom a text can reach does not depend on whom the person who asks sees either: a guest of a
+ * project sees few people (SGN-10), so who they all are is read for nobody.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import type { RestrictedSources } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { findLiveKnowledgePlace, findLiveProject, projectPeople } from '../authz.ts'
@@ -51,12 +52,12 @@ export async function restrictedAmong(tx: OrgTx, projectId: string | null, peopl
 export async function peopleOf(tx: OrgTx, projectId: string): Promise<string[]> {
   const place = await findLiveKnowledgePlace(tx, projectId)
   const project = place?.area ? await findLiveProject(tx, place.area.projectId) : place
-  return project ? [...(await projectPeople(tx, project)).keys()] : peopleOfOrg(tx)
+  return project ? [...(await forNobody(tx, () => projectPeople(tx, project))).keys()] : peopleOfOrg(tx)
 }
 
 /** Everybody of the organisation: who a text can reach once it left its project. */
 export async function peopleOfOrg(tx: OrgTx): Promise<string[]> {
-  return (await tx.named('specs.restricted.members')<{ id: string }>`select user_id as id from memberships where org_id = ${tx.orgId}`).map((r) => r.id)
+  return (await forNobody(tx, () => tx.named('specs.restricted.members')<{ id: string }>`select user_id as id from memberships where org_id = ${tx.orgId}`)).map((r) => r.id)
 }
 
 /** The strictest of these labels by the organisation's order, and its name; null without any. */

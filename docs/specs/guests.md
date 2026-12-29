@@ -91,7 +91,8 @@ and the last day, which has to be named here.
 - They open the project under its usual address, with a line above it that says whose guest they are and until when. **Shared
   with you** lists their projects. Their search, in the box above the project and on its own page, finds what is in those projects.
 - **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
-  repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
+  repositories. In the project itself they see the names of the people who work in it: who is on its list, who did something there and
+  who was given something, such as a work item or a test. They do not see its settings, its guests,
   its automations and its connected trackers and repositories. **Recent activity** tells them what happened in the places that
   they have, and what they did themselves; that somebody invited another guest or connected a repository is not said. They do
   not approve: give them the spec as an Approver beside it, and they do both.
