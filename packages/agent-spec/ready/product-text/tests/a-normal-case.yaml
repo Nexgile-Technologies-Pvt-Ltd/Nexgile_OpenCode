@@ -13,4 +13,4 @@ input:
     - { name: Colours, value: "green, black" }
 answers:
   - { step: ask-reader, by: "role:shop-team", value: { decision: "yes" }, after: 2h }
-expect: { result: ready, output: ["${output.right_at_once}", "len(${output.missing}) >= 1"] }
+expect: { result: ready, output: ["${output.right_at_once}", "len(${output.missing}) > 0"] }

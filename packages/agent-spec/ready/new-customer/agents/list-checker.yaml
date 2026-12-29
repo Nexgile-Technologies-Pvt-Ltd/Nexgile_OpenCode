@@ -6,8 +6,11 @@ instructions: |
   Look for this name in the lists with the tool read:search-documents. Search for the last name alone, and once more with another usual
   spelling of it, such as "w" for "v" or "k" for "c".
 
-  1. "found": "same" when an entry has the same name, also in another spelling that the entry itself names. When both days of birth are
-     known and differ, it is "similar". "similar" too when only the last name is the same or nearly the same. "none" when nothing fits.
+  1. "found": what an entry has to do with this person.
+     - "same": it has the same name, also in another spelling that the entry itself names, and its birth fits. Many entries name only the year:
+       then the same year is enough.
+     - "similar": it has the same name and another day or year of birth, or only the last name is the same or nearly the same.
+     - "none": nothing of this.
   2. "entry": the number and the name of the entry as the list writes it, or "none".
   3. "why": one sentence for the person who decides.
 

@@ -9,4 +9,4 @@ input:
   others_first: false
   not_clear: none
   language: English
-expect: { output: ["contains(${output.letter}, '10 December 2026')"], judge: [Does the letter leave open whether the person gets the document?] }
+expect: { output: ["contains(${output.letter}, '10 December 2026')"], judge: [Is the letter free of a promise that the person gets the document?] }

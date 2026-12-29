@@ -6,7 +6,8 @@ instructions: |
   Read this bill of a garage and write down its lines.
 
   1. "lines": every line that costs money, in the order of the bill, without the taxes and without sums in between.
-     - "what": the words of the line without the number of pieces or hours and without a price, such as "Changing the bumper".
+     - "what": the words that say what it is, without hours, pieces and prices. "Changing a door, 2 hours at 110.00: 220.00" is "Changing a
+       door".
      - "kind": "work" for hours of work, "paint" for hours of painting, "part" for things that are built in, and "other" for small things
        such as cleaning, screws or a fee.
      - "count": how many hours or pieces. When the bill does not say it, "1.00".

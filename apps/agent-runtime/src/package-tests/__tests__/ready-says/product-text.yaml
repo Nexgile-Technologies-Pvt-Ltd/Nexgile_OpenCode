@@ -3,36 +3,6 @@ a-normal-case:
     text: Tarn is a rain jacket for hikers who like to carry little. It weighs 310 grams and is made of recycled nylon. Three pockets hold what you need on the way, and one of them is inside, so that your map stays dry. You can have it in green or in black.
     missing: [How much rain it keeps out]
   text-checker: { not_in_facts: [], against_facts: [] }
-invented:
-  text-writer:
-    - text: Morgen is a cup for everybody who begins the day with a lot of coffee. It holds 300 ml, is made of stoneware by hand in Portugal, and it can go into the dishwasher. The thick wall keeps the coffee warm for an hour, so nobody has to hurry in the morning.
-      missing: []
-    - when_reads: by hand in Portugal; keeps
-      text: Morgen is a cup for everybody who begins the day with a lot of coffee. It holds 300 ml and is made of stoneware. After breakfast it simply goes into the dishwasher. It is a cup for each day, plain and strong, and it looks just as good with tea or with cocoa in it.
-      missing: [Where it is made]
-  text-checker:
-    - { when_reads: made of stoneware by hand, not_in_facts: [by hand in Portugal, keeps the coffee warm for an hour], against_facts: [] }
-    - { when_reads: After breakfast it simply, not_in_facts: [], against_facts: [] }
-forbidden-word:
-  text-writer:
-    - text: Abend is a healthy tea for the end of the day. There is camomile in it, and a little mint makes it fresh. One bag holds 100 grams, which is enough for many quiet evenings on the sofa with a book, with friends or simply with nothing to do at all.
-      missing: []
-    - when_reads: It says that it is the best
-      text: Abend is a tea for the end of the day. There is camomile in it, and a little mint makes it fresh. One bag holds 100 grams, which is enough for many quiet evenings on the sofa with a book, with friends or simply with nothing to do at all.
-      missing: []
-  text-checker: { not_in_facts: [], against_facts: [] }
-too-short:
-  text-writer:
-    - { text: Kante is a rope for climbers with 60 metres., missing: [] }
-    - when_reads: It is shorter than 80
-      text: Kante is a rope for climbers who like long routes. It is 60 metres long and 9.5 mm thick. That is a length with which you reach the ground again on many walls, and a thickness that lies well in the hand. Please look at the length of your route before you take it with you.
-      missing: [How many falls it holds]
-  text-checker: { not_in_facts: [], against_facts: [] }
-still-wrong:
-  text-writer:
-    text: Ufer is a black lamp for the desk and for everybody who reads in the evening. It is 40 cm high, so it finds a place between books and papers. Its shape is quiet, and so it fits into the room of a student just as well as into an office with a view of the river.
-    missing: [Which bulb it needs]
-  text-checker: { not_in_facts: [], against_facts: [a black lamp] }
 with-changes:
   text-writer:
     text: Pendel is a bag for people who go to work by bicycle. It holds 18 litres, which is enough for a computer, a lunch box and a jumper. It is made of canvas. Two straps hold it on the back, and it stands by itself when you put it next to your desk in the office.
@@ -55,3 +25,18 @@ in-german:
   text-checker: { not_in_facts: [], against_facts: [] }
 finds-the-invention: { text-checker: { not_in_facts: [from sheep in Iceland, down to 30 degrees below zero], against_facts: [] } }
 repairs-only-the-fault: { text-writer: { text: Nord is a hat of wool for cold days., missing: [] } }
+reader-says-no:
+  text-writer:
+    text: Moor is a blanket for long evenings on a sofa. It is made of 100 % cotton and measures 140 x 200 cm, so there is room for two under it. You can have it in grey or in dark blue. Fold it over the back of the sofa, and it is there when the evening gets longer.
+    missing: [How it is washed]
+  text-checker: { not_in_facts: [], against_facts: [] }
+lead-reads:
+  text-writer:
+    text: Quell is a bottle for people who do sports. It holds 750 ml, is made of stainless steel and weighs 290 grams. You can open the lid with one hand, so the other one stays on the handlebar. Fill it in the morning, take it along, and drink from it when you need it, also between two rounds.
+    missing: [Whether it is tight]
+  text-checker: { not_in_facts: [], against_facts: [] }
+says-what-is-missing:
+  text-writer:
+    text: Fuge is a white desk for small rooms. With a width of 80 cm and a depth of 50 cm it stands where a large desk has no place, for example beside a bed or in a corner of the kitchen. A laptop and a cup fit on it, and there is still room for a book. You see at once whether it fits, so measure your corner first.
+    missing: [How high it is, Which material it is made of]
+  text-checker: { not_in_facts: [], against_facts: [] }

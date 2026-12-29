@@ -1,0 +1,22 @@
+# Tests of the ready project "contract-answers" that no good model passes, because an agent makes a mistake in them: what its program does then. They stand here and not in the project,
+# because whoever takes the project plays its tests with a real model. "test" is the test, "says" what each agent answers in it (as in ready-says).
+made-up-sentence:
+  test:
+    title: A sentence that does not stand in the contract never reaches the customer
+    workflow: question
+    input:
+      messageId: q-704
+      question: Do you pay for a hotel when I cannot live in my flat?
+      contract: Household contract 88-4. § 2 The contract covers fire, water and theft. § 6 After a damage the customer tells us within a week.
+    answers:
+      - step: ask-service
+        by: role:service-team
+        value: { answer: Your contract does not name a hotel. Please call us and we look at it together. }
+        after: 1h
+    expect: { result: answered-by-person, output: ["${output.why} == 'The sentence that was quoted does not stand in the contract.'"] }
+  says:
+    contract-reader:
+      about: contract
+      known: true
+      quote: The contract pays for a hotel for up to 100 days.
+      answer: Yes, we pay for a hotel for up to 100 days.

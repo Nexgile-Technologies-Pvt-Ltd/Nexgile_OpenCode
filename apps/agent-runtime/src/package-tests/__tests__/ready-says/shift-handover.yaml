@@ -21,9 +21,6 @@ not-clear:
 lead-is-gone:
   note-sorter: { danger: [], open: [], done: [], unclear: ["Do not forget the blue one!"] }
   page-writer: { page: "Danger: nothing known. Open: nothing. Not clear: \"Do not forget the blue one!\" Nobody has cleared it up." }
-danger-is-missing:
-  note-sorter: { danger: [{ what: The light barrier is switched off., where: Robot 7 }], open: [], done: [], unclear: [] }
-  page-writer: { page: "Danger: a light barrier is switched off. Open: nothing. Done: nothing was written down." }
 nobody-confirms:
   note-sorter: { danger: [{ what: It smells of gas. The valve is closed., where: Oven 2 }], open: [], done: [], unclear: [] }
   page-writer: { page: "Danger: it smells of gas next to oven 2. The valve is closed. Open: nothing. Done: nothing was written down." }

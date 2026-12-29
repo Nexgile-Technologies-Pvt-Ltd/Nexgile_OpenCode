@@ -1,0 +1,12 @@
+id: reader-says-no
+title: The person says no, and the text is not used
+workflow: product-text
+input:
+  textId: t-10
+  product: Blanket Moor
+  for: Long evenings on a sofa
+  language: English
+  facts: [{ name: Material, value: "100 % cotton" }, { name: Size, value: "140 x 200 cm" }, { name: Colours, value: "grey, dark blue" }]
+answers:
+  - { step: ask-reader, by: "role:shop-team", value: { decision: "no" }, after: 2h }
+expect: { result: refused }

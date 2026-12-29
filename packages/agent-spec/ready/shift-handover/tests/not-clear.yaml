@@ -7,4 +7,4 @@ input:
 answers:
   - { step: ask-lead, by: "role:shift-lead", value: { words: The label printer jams. Turn it off and on. }, after: 5m }
   - { step: ask-read, by: "role:next-shift-lead", value: { read: "yes", note: "" }, after: 5m }
-expect: { result: handed-over, output: ["contains(${output.page}, 'label printer')"] }
+expect: { result: handed-over, output: ["contains(lower(${output.page}), 'label printer')"] }

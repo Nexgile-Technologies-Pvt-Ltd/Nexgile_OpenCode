@@ -4,7 +4,7 @@ description: The row "made-up" decides.
 rule: text-is-right
 made_from:
   entry: rule:text-is-right
-  digest: sha256:9415f40151b15e19e7d7d57a71ab097983427720248c6a3fc1d1ea0629ccf32a
+  digest: sha256:e0f979f245e9944843126ee26218d801326fe4eaa1dd7a3b51a30e7fadcd6a10
   test: sha256:01013a42872c632ff1c62fa5b47be170e7f59b6403b6904b909fa186427ce77b
 at: 2026-01-15T12:00:00Z
 input: { text: something else, not_in_facts: something else, against_facts: "" }

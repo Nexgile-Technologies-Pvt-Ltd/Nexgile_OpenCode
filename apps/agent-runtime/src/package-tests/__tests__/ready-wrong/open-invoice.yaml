@@ -1,0 +1,22 @@
+# Tests of the ready project "open-invoice" that no good model passes, because an agent makes a mistake in them: what its program does then. They stand here and not in the project,
+# because whoever takes the project plays its tests with a real model. "test" is the test, "says" what each agent answers in it (as in ready-says).
+wrong-amount:
+  test:
+    title: The agent writes a wrong amount, and a person sees it before it goes out
+    workflow: reminder
+    start:
+      ledgerly: { customers: [{ id: cus-1 }], invoices: [{ id: inv-8, customerId: cus-1, total: "48.90", status: open, description: Two lamps }] }
+    input:
+      lookId: inv-8-a
+      invoiceId: inv-8
+      today: 2026-11-11
+      due: 2026-11-02
+      sent: 0
+      language: English
+      messages: []
+    answers:
+      - { step: ask-last, by: "role:finance-team", value: { send: "no", note: The amount is wrong. }, after: 1h }
+    expect: { result: not-sent }
+  says:
+    message-reader: { complains: false, will_pay_on: 2026-11-11, in_trouble: false, summary: The customer has written nothing. }
+    reminder-writer: { letter: The invoice inv-8 over 489.00 EUR is still open. Please pay it. }

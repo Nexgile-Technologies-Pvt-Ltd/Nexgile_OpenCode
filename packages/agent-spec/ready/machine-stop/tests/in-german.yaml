@@ -5,7 +5,7 @@ input:
   stopId: h-1308
   machine: P-20
   again: 0
-  seen: Das Öl ist sehr heiß, und der Lüfter ist laut.
+  seen: Das Öl ist sehr heiß und tropft aus einem Schlauch.
   log: "14:10:44 E31 / 14:10:44 stop"
 answers:
   - { step: ask-mechanic, by: "role:mechanic", value: { result: repaired, note: The filter was full of dust. }, after: 10m }

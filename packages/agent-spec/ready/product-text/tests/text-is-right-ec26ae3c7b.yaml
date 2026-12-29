@@ -4,7 +4,7 @@ description: The row "words" decides.
 rule: text-is-right
 made_from:
   entry: rule:text-is-right
-  digest: sha256:9415f40151b15e19e7d7d57a71ab097983427720248c6a3fc1d1ea0629ccf32a
+  digest: sha256:e0f979f245e9944843126ee26218d801326fe4eaa1dd7a3b51a30e7fadcd6a10
   test: sha256:2353c7beda734be80f1b4b5cd6b4a616078cbe1e04cd521fa7ea911414b2f196
 at: 2026-01-15T12:00:00Z
 input: { text: cheapest, not_in_facts: "", against_facts: "" }

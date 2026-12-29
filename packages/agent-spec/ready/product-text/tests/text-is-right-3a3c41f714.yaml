@@ -4,10 +4,10 @@ description: The row "short" decides.
 rule: text-is-right
 made_from:
   entry: rule:text-is-right
-  digest: sha256:9415f40151b15e19e7d7d57a71ab097983427720248c6a3fc1d1ea0629ccf32a
-  test: sha256:fd665502635867c383b65a29b5ca210623b5590743aca47ec6b35240390b13a1
+  digest: sha256:e0f979f245e9944843126ee26218d801326fe4eaa1dd7a3b51a30e7fadcd6a10
+  test: sha256:d16725fccfa24966f1a70888bf0248e727bf22f628091ee8d981b5440432ee9b
 at: 2026-01-15T12:00:00Z
 input: { text: something else, not_in_facts: "", against_facts: "" }
 expect:
   state: done
-  output: ["${output.right} == false", "${output.wrong} == 'It is shorter than 80 characters.'"]
+  output: ["${output.right} == false", "${output.wrong} == 'It is shorter than 40 characters.'"]

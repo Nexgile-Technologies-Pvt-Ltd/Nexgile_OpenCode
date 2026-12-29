@@ -3,5 +3,5 @@ title: A question in German
 workflow: question
 input:
   questionId: q-9
-  question: Ich ziehe um. Bis wann muss ich mich melden?
+  question: Ich ziehe in eine andere Straße in der Stadt. Bis wann muss ich mich melden?
 expect: { result: answered }

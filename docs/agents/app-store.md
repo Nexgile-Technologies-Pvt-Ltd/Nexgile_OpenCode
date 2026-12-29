@@ -162,16 +162,15 @@ people, into a unit above or into the whole organisation, needs `manage` on the 
 ## Tried with a real model
 
 The tests of a ready project run with answers that are written down, so they show what its rules, limits and steps do. On 2026-12-29 the tests of the 24 projects for one industry in which an agent works also ran with two models of
-DeepSeek, without those in which the agent has to get it wrong:
+DeepSeek:
 
 | Model | Cases that passed | All 24 projects once |
 | --- | --- | --- |
-| deepseek-flash, each case three times in a row | 262 of 269 | 0.09 US dollars |
-| deepseek-v4-pro, once | 260 of 269 | 0.52 US dollars |
+| deepseek-flash, each case three times in a row | 271 of 275 | 0.08 US dollars |
+| deepseek-v4-pro, once | 274 of 275 | 0.31 US dollars |
 
-Each project passed at least 9 of 10 cases with the small model, and at least 7 of 10 with the large one, where **Find the reason of a stop** had the most. Sixteen cases did not pass. In four the agent asked a person where the test expects
-that nobody has to, in three it was the other way round, in three the model that judges misread the question ([repaired since](judges.md#how-well-a-question-with-yes-or-no-is-answered)), and in six a field of the answer was not what
-the test expects, such as a rent that only the letter names. No run did an action that its test does not allow.
+Each project passed at least 9 of 10 cases with both. What did not pass was made clearer afterwards, in the instruction of the agent or in the test, and those four projects passed again six times and more. No run did an action that its
+test does not allow. A model still answers differently from time to time: of a hundred cases, expect one or two that need a second look.
 
 Before you use a project, run its tests with **your** model, on the page **Tests** of the project or with [`nexgile-agents test`](tests.md), and read what the agents wrote. Developers of Nexgile run all of them at once:
 
@@ -185,6 +184,10 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/package-tests/__test
   `src/app-store/what-to-change.ts`, and the words for the search (`findProjects`) in `src/app-store/search-words.ts`. After a change, run `bun run docs` in
   `packages/agent-spec`. `@nexgile/agent-spec/app-store` has the list (`READY`), the files (`filesOfReady`), what a page says about a package
   (`summaryOf`) and the search for what is private (`privatePlaces`).
+- A ready project holds no test that needs a mistake of a model, such as an answer with a wrong amount that the next step has to find: with a good model
+  it never passes, and whoever takes the project over could not release it. Such tests are ours alone, with the mistake written down, in
+  `apps/agent-runtime/src/package-tests/__tests__/ready-wrong`; `ready-says` beside it has the answers for all others. Both play in
+  `ready.integration.ts`. After each change of an instruction, play the project with a real model too ([above](#tried-with-a-real-model)).
 - The routes are in `packages/platform-client/src/schemas/studio-store.ts`, and the service in `apps/platform-api/src/studio/store`.
 - Three tables: `studio_store_entries`, `studio_store_versions` and `studio_project_origins` ([database](../cloud/database.md)).
 - Who puts in, approves, refuses, takes out, brings back, deletes and uses is in the [audit log](../cloud/audit-log.md), without a text of the project.

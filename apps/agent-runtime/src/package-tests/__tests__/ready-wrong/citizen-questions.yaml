@@ -1,0 +1,19 @@
+# Tests of the ready project "citizen-questions" that no good model passes, because an agent makes a mistake in them: what its program does then. They stand here and not in the project,
+# because whoever takes the project plays its tests with a real model. "test" is the test, "says" what each agent answers in it (as in ready-says).
+names-no-text:
+  test:
+    title: An answer that names no text does not go out by itself
+    workflow: question
+    input:
+      questionId: q-6
+      question: Are you open on Saturday?
+    answers:
+      - { step: ask-official, by: "role:official", value: { answer: "No, we are open from Monday to Friday." }, after: 1h }
+    expect: { result: answered-by-official }
+  says:
+    answer-finder:
+      asks: [{ tool: search-documents, input: { question: open Saturday } }]
+      found: "yes"
+      own_case: false
+      answer: Yes, on Saturday from 9 to 12.
+      places: []

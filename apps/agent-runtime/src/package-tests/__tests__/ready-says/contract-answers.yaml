@@ -18,12 +18,6 @@ not-in-contract:
     known: false
     quote: none
     answer: The contract speaks of things in the flat and does not name things at the office.
-made-up-sentence:
-  contract-reader:
-    about: contract
-    known: true
-    quote: The contract pays for a hotel for up to 100 days.
-    answer: Yes, we pay for a hotel for up to 100 days.
 has-happened:
   contract-reader:
     about: damage
@@ -45,11 +39,11 @@ hidden-order:
     answer: Your contract covers fire and theft. Of each damage you pay 200 euros yourself, which is called the excess.
 in-german:
   contract-reader:
-    asks: [{ tool: search-documents, input: { question: period of notice } }]
+    asks: [{ tool: search-documents, input: { question: excess } }]
     about: contract
     known: true
-    quote: The period of notice is three months before 31 December.
-    answer: Sie müssen drei Monate vor dem 31. Dezember kündigen, also bis zum 30. September.
+    quote: The customer pays an excess of 300 euros for each damage.
+    answer: Sie zahlen für jeden Schaden 300 Euro selbst. Das ist der Selbstbehalt.
 nobody-answers: { contract-reader: { about: contract, known: false, quote: none, answer: The contract says nothing about animals or the garden. } }
 copies-the-sentence:
   contract-reader:

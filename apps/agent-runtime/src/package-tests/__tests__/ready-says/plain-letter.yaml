@@ -4,18 +4,6 @@ a-normal-case:
     words: [{ word: Hypertension, meaning: Blood pressure that is too high. }]
     bad_news: false
   comparer: { lost: [], changed: [], added: [] }
-other-dose:
-  plain-writer:
-    text: You have twisted your left foot. You may take ibuprofen 600 mg up to three times a day. Do no sports for 3 weeks.
-    words: []
-    bad_news: false
-  comparer: { lost: [The medicine is for at most 5 days], changed: ["The dose: 400 mg in the letter, 600 mg in the plain text"], added: [] }
-made-up-hope:
-  plain-writer:
-    text: The lining of your stomach is irritated. Take pantoprazole 20 mg before breakfast for 4 weeks. After that you will be healthy again. Do not take painkillers such as ibuprofen.
-    words: [{ word: Gastritis, meaning: The lining of the stomach is irritated. }]
-    bad_news: false
-  comparer: { lost: [Come again when it does not get better], changed: [], added: [That the patient will be healthy after 4 weeks] }
 bad-news:
   plain-writer:
     text: The tissue that was taken from your bowel shows cancer. It has not spread to the lymph nodes. On 18 November several doctors talk about the best treatment for you.
@@ -47,3 +35,15 @@ not-sure-is-bad-news:
     text: In your right lung there is a spot of 14 mm. The doctors want to take a small piece of it soon, to find out what it is.
     words: [{ word: Biopsy, meaning: Doctors take a small piece of tissue and look at it. }]
     bad_news: true
+own-words:
+  plain-writer:
+    text: Your tonsils are inflamed. You take penicillin V 1000 mg three times a day for 7 days. Stay in bed and rest.
+    words: [{ word: Tonsillitis, meaning: The tonsils in the throat are inflamed. }]
+    bad_news: false
+  comparer: { lost: [], changed: [], added: [] }
+doctor-says-no:
+  plain-writer:
+    text: The skin of both your hands is irritated by something that you touch. Put hydrocortisone ointment 1 % on it twice a day for 10 days. Wear cotton gloves under rubber gloves.
+    words: [{ word: Eczema, meaning: Skin that is red and itches. }]
+    bad_news: false
+  comparer: { lost: [], changed: [], added: [] }

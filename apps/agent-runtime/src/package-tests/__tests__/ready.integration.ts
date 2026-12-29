@@ -1,6 +1,6 @@
 /**
  * The ready projects for one industry (LIB-4) with the program itself: every test that comes with them, with a made-up model that answers what a good one does. Its answers stand in
- * `ready-says/<project>.yaml`, by the test and the agent. So this shows that flows, rules, limits, questions and actions do what the tests say; how well a real model reads is another question.
+ * `ready-says/<project>.yaml`, by the test and the agent, and `ready-wrong/<project>.yaml` has the tests in which an agent makes a mistake. So this shows that flows, rules, limits, questions and actions do what the tests say; how well a real model reads is another question.
  */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { isGood, runTests } from '@nexgile/agent-runtime/evals'
@@ -10,7 +10,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { DEV_SERVICELY } from '../../../../../infra/dev/fake-business.ts'
 import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, startBenchWorld } from './bench-world.ts'
-import { sayingWhatAGoodModelSays, saysOf } from './ready-says.ts'
+import { mistakesOf, sayingWhatAGoodModelSays, saysOf } from './ready-says.ts'
 
 let world: BenchWorld
 let bench: ProgramBench
@@ -28,12 +28,13 @@ afterAll(async () => {
 beforeEach(() => void refused.splice(0))
 
 test.each([...INDUSTRY_READY_IDS])('%s passes each of its tests', async (id) => {
-  const read = readPackage(await filesOfReady(id))
+  const mistakes = mistakesOf(id)
+  const read = readPackage(new Map([...(await filesOfReady(id)), ...mistakes.files]))
   if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
   const { model } = read.package
   // (Questions for a model that judges say nothing here: a made-up one would say yes to all of them)
   const pkg: AgentPackage = { ...model, tests: Object.fromEntries(Object.entries(model.tests).map(([test, { expect: { judge: _, ...rest }, ...one }]) => [test, { ...one, expect: rest }])) }
-  const script = sayingWhatAGoodModelSays(pkg, saysOf(id))
+  const script = sayingWhatAGoodModelSays(pkg, { ...saysOf(id), ...mistakes.says })
   world.model.script = (asked) => {
     try {
       return script(asked)

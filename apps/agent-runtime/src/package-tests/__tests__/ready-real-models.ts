@@ -17,13 +17,6 @@ import { parse, stringify } from 'yaml'
 import { DEV_SERVICELY } from '../../../../../infra/dev/fake-business.ts'
 import { startBenchWorld } from './bench-world.ts'
 
-/** What the program does when an agent gets it wrong. A good model does not, so these say nothing about it. */
-const NEED_A_MISTAKE: Partial<Record<string, readonly string[]>> = {
-  'bank-complaint': ['day-missing'], 'contract-answers': ['made-up-sentence'], 'cancel-contract': ['wrong-day-in-letter'], 'plain-letter': ['made-up-hope', 'other-dose'],
-  'answer-review': ['names-the-order'], 'application-complete': ['official-knows-better'], 'shift-handover': ['danger-is-missing'], 'open-invoice': ['wrong-amount'],
-  'product-text': ['invented', 'forbidden-word', 'too-short', 'still-wrong'], 'citizen-questions': ['names-no-text'],
-}
-
 const args = process.argv.slice(2)
 const [file, ...names] = args.filter((one) => !one.startsWith('--'))
 const runs = Number(args.find((one) => one.startsWith('--runs='))?.slice('--runs='.length) ?? 1)
@@ -57,13 +50,16 @@ try {
     const read = readPackage(await filesOfReady(id))
     if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
     const pkg = read.package.model
-    const only = Object.values(pkg.tests).filter((test) => test.rule === undefined && !NEED_A_MISTAKE[id]?.includes(test.id)).map((test) => test.id)
+    const only = Object.values(pkg.tests).filter((test) => test.rule === undefined).map((test) => test.id)
     const jobs = Array.from({ length: runs }, () => only).flat()
     const wrong = new Map<string, string>()
     const worker = async (): Promise<void> => {
       for (let test = jobs.pop(); test !== undefined; test = jobs.pop()) {
         let wrote = ''
-        const { results } = await runTests(bench, pkg, { only: [test], judge, atEnd: async ({ evidence }) => void (wrote = (await evidence()).agents.map(({ agent, output }) => `  ${agent} wrote ${JSON.stringify(output).slice(0, 1_200)}\n`).join('')) })
+        const { results } = await runTests(bench, pkg, { only: [test], judge, atEnd: async ({ evidence }) => {
+          const { agents, tools } = await evidence()
+          wrote = [...tools.map(({ tool, input }) => `  ${tool} ${JSON.stringify(input).slice(0, 300)}\n`), ...agents.map(({ agent, output }) => `  ${agent} wrote ${JSON.stringify(output).slice(0, 1_200)}\n`)].join('')
+        } })
         for (const { title, result, problem, failures, costUsd } of results) {
           usd += Number(costUsd)
           if (result !== 'passed') wrong.set(test, `- ${test} (${title}), ${result}: ${(problem?.message ?? failures.map(({ check, message }) => `${check}: ${message}`).join(' ')).slice(0, 700)}\n${wrote}`)

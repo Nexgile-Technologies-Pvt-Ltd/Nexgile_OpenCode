@@ -202,7 +202,7 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
   ],
   'product-text': [
     { file: 'agents/text-writer.yaml', what: 'How your shop sounds. Two or three texts that you like help a lot.' },
-    { file: 'ontology/rules/text-is-right.yaml', what: 'The words that you do not want, and how long a text may be. Here it has 200 to 900 characters, which stand in the words of the table too, and the agent that writes is told 300 to 800.' },
+    { file: 'ontology/rules/text-is-right.yaml', what: 'The words that you do not want, and how long a text may be. Here it has 40 to 900 characters, which stand in the words of the table too, and the agent that writes is told at most 800.' },
     { file: 'documents/how-we-write.md', what: 'Your own words for these rules, because the rules name this text as their source.' },
     { file: 'workflows/product-text.yaml', what: 'Who reads the texts, and where they go afterwards.' },
   ],

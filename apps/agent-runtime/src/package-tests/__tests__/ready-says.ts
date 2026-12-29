@@ -2,13 +2,13 @@
  * The answers of a good model for the tests of the ready projects for one industry (LIB-4): `ready-says/<project>.yaml` has them by the test and the agent. For `ready.integration.ts`, and for the
  * Runtime of the walk through the library of Studio (`library-runtime-program.ts`).
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { ReadyId } from '@nexgile/agent-spec/app-store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { parse } from 'yaml'
+import { parse, stringify } from 'yaml'
 import type { Script, ToolCall } from './scripted-model.ts'
 
 /** `asks`: the tools that it uses before it answers. A list: one answer for each of several items, and `when_reads` is a part of what it reads. */
@@ -44,3 +44,16 @@ export function sayingWhatAGoodModelSays(pkg: AgentPackage, says: Says): Script 
 }
 
 export const saysOf = (id: ReadyId): Says => parse(readFileSync(join(import.meta.dirname, 'ready-says', `${id}.yaml`), 'utf8')) as Says
+
+/**
+ * Tests in which an agent of a ready project makes a mistake, such as a letter with a wrong day, and the program of the project notices it: `ready-wrong/<project>.yaml`. A good model
+ * makes none of these mistakes, so with a real model such a test can never pass, and nobody could release the project with it.
+ */
+export function mistakesOf(id: ReadyId): { files: Array<[path: string, bytes: Uint8Array]>; says: Says } {
+  const path = join(import.meta.dirname, 'ready-wrong', `${id}.yaml`)
+  const mistakes = existsSync(path) ? Object.entries(parse(readFileSync(path, 'utf8')) as Record<string, { test: JsonObject; says: Says[string] }>) : []
+  return {
+    files: mistakes.map(([test, one]) => [`tests/${test}.yaml`, new TextEncoder().encode(stringify({ id: test, ...one.test }))]),
+    says: Object.fromEntries(mistakes.map(([test, one]) => [test, one.says])),
+  }
+}

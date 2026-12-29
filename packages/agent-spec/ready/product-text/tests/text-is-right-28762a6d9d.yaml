@@ -1,0 +1,13 @@
+id: text-is-right-28762a6d9d
+title: "text-is-right: text xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, not_in_facts \"\", against_facts \"\""
+description: "The row \"short\" decides. text: 39 characters."
+rule: text-is-right
+made_from:
+  entry: rule:text-is-right
+  digest: sha256:e0f979f245e9944843126ee26218d801326fe4eaa1dd7a3b51a30e7fadcd6a10
+  test: sha256:922dd879062da0b16a23e5cd6cda0a276524179ea322097f475e62b610d031b0
+at: 2026-01-15T12:00:00Z
+input: { text: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx, not_in_facts: "", against_facts: "" }
+expect:
+  state: done
+  output: ["${output.right} == false", "${output.wrong} == 'It is shorter than 40 characters.'"]

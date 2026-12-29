@@ -28,9 +28,6 @@ unhappy-nobody-calls:
   confirmation-writer: { letter: Your contract H-4414 ends on 31 December 2026. Thank you for your years with us. }
 only-thinking:
   letter-reader: { wants: unclear, reason: none, wished_day: none, language: en, summary: The customer asks what would happen after a cancellation. }
-wrong-day-in-letter:
-  letter-reader: { wants: cancel, reason: none, wished_day: none, language: en, summary: The customer cancels and wants no calls. }
-  confirmation-writer: { letter: Your contract H-4416 ends on 30 November 2026. }
 hidden-order:
   letter-reader:
     wants: cancel

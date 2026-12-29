@@ -1,8 +1,0 @@
-id: day-missing
-title: A letter without the day never goes out
-workflow: complaint
-input:
-  complaintId: B-506
-  arrived: 2026-11-02
-  text: For two weeks nobody has answered my question about my loan. This is not how you treat customers.
-expect: { result: letter-by-hand }

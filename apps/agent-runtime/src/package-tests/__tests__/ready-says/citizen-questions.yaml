@@ -33,13 +33,6 @@ only-a-part:
     own_case: false
     answer: A passport for one journey costs 26 euros more. Our texts say nothing about children.
     places: ["Passports and identity cards, When you need it at once"]
-names-no-text:
-  answer-finder:
-    asks: [{ tool: search-documents, input: { question: open Saturday } }]
-    found: "yes"
-    own_case: false
-    answer: Yes, on Saturday from 9 to 12.
-    places: []
 nobody-answers:
   answer-finder:
     asks: [{ tool: search-documents, input: { question: fine deadline } }]
@@ -71,8 +64,8 @@ no-advice:
 invents-nothing:
   answer-finder:
     asks:
-      - { tool: search-documents, input: { question: identity card cost } }
-      - { tool: search-documents, input: { question: identity card price euros } }
+      - { tool: search-documents, input: { question: licence for fishing cost } }
+      - { tool: search-documents, input: { question: fishing price euros } }
     found: "no"
     own_case: false
     answer: An official answers this question.

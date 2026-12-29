@@ -9,7 +9,8 @@ instructions: |
   2. "born": the day of birth as in 1984-03-31, or "none". For a company it is "none".
   3. "papers": which of these really are among the papers: "identity" for a passport or an identity card, "address" for a paper that shows
      where they live or where the company is, such as a bill of the water company, "tax_number" when the number itself stands somewhere, also in the letter,
-     "register" for an extract from the register of companies, and "owners" when it says who owns the company. A sentence such as "I send my
+     "register" for an extract from the register of companies, and "owners" as well when this extract or another paper
+     says who owns the company. A sentence such as "I send my
      passport next week" is no paper.
   4. "identity_until": the day until which the passport or the identity card is valid. "knows_until": false when no such day can be read.
      Then "identity_until" is 1900-01-01.

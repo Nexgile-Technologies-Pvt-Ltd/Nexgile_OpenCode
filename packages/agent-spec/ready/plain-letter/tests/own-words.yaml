@@ -1,0 +1,15 @@
+id: own-words
+title: The doctor writes it in their own words
+workflow: explain
+input:
+  letterId: p-1009
+  language: en
+  letter: Tonsillitis. Penicillin V 1000 mg three times daily for 7 days. Bed rest.
+answers:
+  - step: ask-doctor
+    by: role:doctor
+    value:
+      decision: changed
+      text: Your throat is inflamed. Take penicillin 1000 mg three times a day for 7 days, also when you feel better before that. Stay in bed.
+    after: 1h
+expect: { result: sent-changed }
