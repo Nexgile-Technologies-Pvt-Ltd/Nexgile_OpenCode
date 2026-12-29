@@ -10,12 +10,13 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FeatureRuleView, RuleWhy, RuleWhyAnswer } from '@nexgile/platform-client'
+import type { AgentPrice, FeatureRuleView, RuleWhy, RuleWhyAnswer } from '@nexgile/platform-client'
 import { isAzurePullRequestUrl } from '@nexgile/shared/threads/pull-requests'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { OrConnectAi } from '../agent/missing-ai'
 import { agentProblem, jobErrorKey } from '../agent/model'
+import { priceWords } from '../agent/price'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ruleLabel, type Words } from './model'
@@ -55,6 +56,8 @@ export const hasWhy = (rule: Pick<FeatureRuleView, 'inText' | 'certainty'>): boo
 export interface WhyProps {
   client: Pick<SpecsClient, 'call'>
   ctx: Pick<SpecDocumentContext, 'orgId' | 'documentId' | 'allowed'>
+  /** What an answer costs, as the list of the rules says it. */
+  price?: AgentPrice | undefined
 }
 
 export interface WhyControls {
@@ -234,11 +237,11 @@ function saidOf({ busy, why }: WhyState): string | null {
   return why?.state === 'answered' ? 'specs.rules.why.ready' : null
 }
 
-export function WhyButton({ rule, controls, panelId }: { rule: FeatureRuleView; controls: WhyControls; panelId: string }) {
+export function WhyButton({ rule, controls, panelId, price }: { rule: FeatureRuleView; controls: WhyControls; panelId: string; price?: AgentPrice | undefined }) {
   const { t } = useTranslation()
   const { open } = controls.state
   return (
-    <SecondaryButton className="h-8 px-3 text-label-sm" onClick={controls.press} aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={t('specs.rules.why.actionLabel', { rule: ruleLabel(rule, 60) })} data-rule-why={open ? 'open' : 'closed'}>
+    <SecondaryButton className="h-8 px-3 text-label-sm" onClick={controls.press} aria-expanded={open} aria-controls={open ? panelId : undefined} title={open || !price ? undefined : `${t('specs.rules.why.costs')} ${t(priceWords(price).key, priceWords(price).values)}`} aria-label={t('specs.rules.why.actionLabel', { rule: ruleLabel(rule, 60) })} data-rule-why={open ? 'open' : 'closed'}>
       {t('specs.rules.why.action')}
     </SecondaryButton>
   )

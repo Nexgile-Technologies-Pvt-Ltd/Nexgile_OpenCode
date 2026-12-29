@@ -1106,7 +1106,7 @@ The panel **From this meeting** stands beside a transcript, a recording that was
 down, a note, and a picture with a description (KNW-4). It says what was decided and where in your project that belongs.
 
 1. Press **Find what was decided**. An agent reads the text and the pages of the project. An hour of talk takes a few minutes, and you can
-   leave the page. Without this press nothing is read, and nothing costs money.
+   leave the page. What it costs stands beside the button. Without this press nothing is read, and nothing costs money.
 2. You see a card for each decision: the page, what changes there, where the page is in your tree, and the minute at which it was said, with a
    button that plays it. The lines of the text that decided something are marked; press one to see its card.
 3. Take away the tick of what you do not want. **Put them elsewhere** chooses another page, or a new one, for each card.

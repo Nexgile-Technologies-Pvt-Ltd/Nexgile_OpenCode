@@ -57,7 +57,7 @@ describe('what was not read', () => {
 
 describe('what is next', () => {
   const show = (over: Partial<OldSystem>, props: Partial<Parameters<typeof NextStep>[0]> = {}) => render(<NextStep system={system(over)} mayStart mayBudget={false} acceptHref={null} onGo={nothing} onShow={nothing} onAuto={nothing} {...props} />)
-  const next = (over: Partial<OldSystemNext> = {}): OldSystemNext => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], startsItself: false, money: { budgetUsd: null, spentUsd: 0, estimate: { lowUsd: 0.11, highUsd: 1.07, measured: false } }, ...over })
+  const next = (over: Partial<OldSystemNext> = {}): OldSystemNext => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], startsItself: false, money: { budgetUsd: null, spentUsd: 0, estimate: { lowUsd: 0.11, highUsd: 1.07, measured: false } }, whole: null, ...over })
   const begun = steps(step('sort', 'not_begun', { businessShare: null }))
   test('goes on with the handbook for rules that are newer than the comparison, and says how many', () => {
     const newer = steps(step('compare', 'needs_you', { rules: { all: 5_120, looked: 4_999, left: 121 } }, 'rules_left'))
@@ -69,6 +69,16 @@ describe('what is next', () => {
     const html = show({ next: next(), steps: begun })
     expect(textOf(html)).toBe('Question: Next: sort the code Two agents say of each piece of code whether it is about the business or only technical. It costs about $0.11 to $1.07. Sort the code')
     expect(html.match(/<button/g)).toHaveLength(1)
+  })
+  test('says what all steps that are left cost together, before the first one, and what is not in it', () => {
+    const whole = { lowUsd: 0.6, highUsd: 9.1, steps: ['sort', 'write', 'check'] as Array<'sort' | 'write' | 'check' | 'compare'> }
+    const line = (html: string) => /data-old-next-whole=""[^>]*>([^<]*)</.exec(html)?.[1]
+    const without = steps(step('sort', 'not_begun', { businessShare: null }), step('compare', 'not_begun', { planId: null, name: null }))
+    expect(line(show({ next: next({ whole }), steps: without }))).toBe('All steps that are left cost about $0.60 to $9.10 together (Sort, Write, and Check). A comparison with an old handbook is not in it, because none is chosen yet.')
+    const chosen = steps(step('sort', 'not_begun', { businessShare: null }), step('compare', 'not_begun', { planId: uid(61), name: 'Handbook' }))
+    expect(line(show({ next: next({ whole: { ...whole, steps: [...whole.steps, 'compare'] } }), steps: chosen }))).toBe('All steps that are left cost about $0.60 to $9.10 together (Sort, Write, Check, and Compare).')
+    // where nobody says what comes after, there is no line
+    expect(line(show({ next: next(), steps: without }))).toBeUndefined()
   })
   test('one that stopped says why and goes on where it was, with what it cost', () => {
     const html = show({ next: next({ money: { budgetUsd: 1, spentUsd: 0.98, estimate: { lowUsd: 0.2, highUsd: 0.4, measured: true } } }), steps: steps(step('sort', 'needs_you', {}, 'budget')) })

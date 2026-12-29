@@ -43,7 +43,8 @@ import { allowedTestsActions } from '../testing/authz.ts'
 import { RULE_TESTS_FLAG, TEST_CASE_RULES_FLAG, testsOfRules } from '../testing/rule-tests.ts'
 import { criteriaTextOf } from '../testing/store.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
-import { effectiveRole, findLiveProject } from './authz.ts'
+import { priceOfQuestion } from './agent-jobs/token-price.ts'
+import { documentActionsOf, effectiveRole, findLiveProject } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { ruleDecisions } from './open-points/behaviour-rows.ts'
@@ -786,6 +787,9 @@ export function startFeatureRules(env: FeatureRulesEnv): () => void {
 
 type R = Omit<typeof SPECS_FEATURE_RULE_ROUTES, 'specs.featureRules.confirm' | 'specs.featureRules.unconfirm'>
 
+/** DBR-3.2: what the agent reads for one **Why?** (up to three places of code, each with the words of its commits, pull requests and tickets), and writes. */
+const WHY_TOKENS = { read: 8_000, write: 400 } as const
+
 export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
   const at = () => new Date(deps.now())
   return {
@@ -798,7 +802,9 @@ export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
         const on = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId: params.orgId, userId })
         const { projectId, list } = await featureRules(orgScope(ctx).tx, params.documentId, at(), { certainty: on(RULE_CERTAINTY_FLAG), decisionsFor: on('specs.open_points') && on('specs.rule_decisions') ? userId : null, testsFor: on('specs.tests') && on(RULE_TESTS_FLAG) && on(TEST_CASE_RULES_FLAG) ? ctx.principal : null, codeChecksFor: on('specs.rule_verdicts') ? userId : null, handbookFor: userId })
         traceProject(ctx, projectId)
-        return list
+        const { tx } = orgScope(ctx)
+        const mayAsk = on('specs.rule_why') && on('specs.rule_evidence') && (await documentActionsOf(tx, ctx.principal!, params.documentId))?.actions.has('specs.document.suggest')
+        return mayAsk ? { ...list, whyPrice: await priceOfQuestion(tx, WHY_TOKENS) } : list
       },
     },
 

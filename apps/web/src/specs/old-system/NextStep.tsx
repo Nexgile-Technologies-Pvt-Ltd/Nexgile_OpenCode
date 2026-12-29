@@ -7,7 +7,7 @@ import type { OldSystem, OldSystemNext, OldSystemStep, OldSystemStepName } from 
 import { AlertCard } from '../components/AlertCard'
 import { SENTENCE_LIMIT } from '../components/piece-text'
 import { usd } from '../recovery/model'
-import { AUTO_ERROR_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, whoseTurn } from './model'
+import { AUTO_ERROR_KEYS, isToPublish, reasonWords, STEP_KEYS, stepOf, wholeWords, whoseTurn } from './model'
 
 const NEXT_KEYS = {
   sort: {
@@ -53,7 +53,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
   onShow(step: OldSystemStepName): void
   onAuto(): void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { next, auto, steps } = system
   const goesOn = auto !== null && auto.error === null
   // what the line under it promises: a step goes on without a press, or only once a person has done something, or none is left
@@ -87,6 +87,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
       )
     }
     const { text, below } = inCard(sentences)
+    const whole = wholeWords(system, t, i18n.language || 'en')
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${next.step} ${next.action}`}>
         <AlertCard
@@ -97,6 +98,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
           {...(mayBudget && !goesOn ? { quiet: { label: t('specs.oldSystem.auto.button'), onPress: onAuto } } : {})}
         />
         {below !== '' && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-next-more="">{below}</p>}
+        {whole !== '' && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-next-whole="">{whole}</p>}
         {autoLine}
       </div>
     )

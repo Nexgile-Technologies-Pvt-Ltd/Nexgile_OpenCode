@@ -19,12 +19,12 @@ import {
   type OldSystemStepOf,
   type RecoveryError,
 } from '@nexgile/platform-client'
-import { formatDate, formatNumber, formatPercent, numberFormat } from '../../format'
+import { formatDate, formatList, formatNumber, formatPercent, numberFormat } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { countsOf } from '../old-specs/differences-model'
 import { errorWords, type Words } from '../old-specs/model'
-import { amountOf, recoveryProblem, REPOSITORY_ERROR_KEYS } from '../recovery/model'
+import { amountOf, recoveryProblem, REPOSITORY_ERROR_KEYS, usd } from '../recovery/model'
 import { figureWords, gradedPercent, isCertain } from '../rule-samples/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -73,6 +73,16 @@ export const STEP_KEYS = {
   experts: 'specs.oldSystem.step.experts',
   publish: 'specs.oldSystem.step.publish',
 } as const satisfies Record<OldSystemStepName, string>
+
+/** What all steps that are left cost together, with their names, and that a comparison is not in it while no old handbook is chosen. Empty when only one of them has a price. */
+export function wholeWords({ next, steps }: Pick<OldSystem, 'next' | 'steps'>, t: Translate, locale: string): string {
+  const whole = next?.whole
+  if (!whole) return ''
+  const names = formatList(whole.steps.map((step) => t(STEP_KEYS[step])), { locale })
+  const compare = steps.find((s) => s.step === 'compare')
+  const isWithout = compare?.step === 'compare' && compare.state !== 'unavailable' && compare.numbers !== null && compare.numbers.planId === null
+  return [t('specs.oldSystem.next.whole', { steps: names, low: usd(whole.lowUsd), high: usd(whole.highUsd) }), ...(isWithout ? [t('specs.oldSystem.next.wholeWithout')] : [])].join(' ')
+}
 
 const STATE_KEYS = {
   not_begun: 'specs.oldSystem.state.notBegun',

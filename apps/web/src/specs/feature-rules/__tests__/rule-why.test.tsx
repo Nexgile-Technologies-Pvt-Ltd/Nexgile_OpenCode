@@ -58,6 +58,15 @@ describe('Why? beside a rule', () => {
   })
 })
 
+describe('what it costs', () => {
+  test('is said at the button before it is pressed, and not any more once it is open', () => {
+    const button = (open: boolean, price?: { lowUsd: number; highUsd: number }) => /title="([^"]*)"/.exec(render(createElement(WhyButton, { rule: RULE, controls: controls({ open }), panelId: 'why-1', price })))?.[1]
+    expect(button(false, { lowUsd: 0.0004, highUsd: 0.0021 })).toBe('An agent looks for the reason in the commits, pull requests and tickets. This costs less than $0.01.')
+    expect(button(false, { lowUsd: 0.002, highUsd: 0.029 })).toEndWith('This costs about $0.01 to $0.03.')
+    expect([button(true, { lowUsd: 0.002, highUsd: 0.029 }), button(false)]).toEqual([undefined, undefined])
+  })
+})
+
 describe('the answer', () => {
   test('a reason: why, its words, where they stand, the commit and the tickets; what has an address is a link', () => {
     const html = answer({ why: why({ canKeep: true }) })

@@ -14,6 +14,7 @@ import { sessionStore } from '../../../shell/session'
 import { wordingOfSpace } from '../../../shell/space-wording'
 import { setupCardOf } from '../../agent/AgentSetupCard'
 import { jobProblem } from '../../agent/model'
+import { priceWords } from '../../agent/price'
 import { useAgentReadiness } from '../../agent/readiness'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
@@ -66,7 +67,7 @@ export function MeetingHint({ open: { store, state }, isTranscript, onShow }: { 
   const { meeting } = state
   if (!meeting || (!meeting.reading && (!isTranscript || meeting.notReadable !== null))) return null
   const { reading, points } = meeting
-  const words = !reading ? t('specs.knowledge.meeting.intro') : reading.state === 'reading' ? t('specs.knowledge.meeting.reading') : points.length === 0 ? t(reading.state === 'stopped' ? 'specs.knowledge.meeting.stoppedAtFirst' : 'specs.knowledge.meeting.nothing') : countWords(t, decisionsIn(points).length, todosIn(points).length)
+  const words = !reading ? [t('specs.knowledge.meeting.intro'), ...(meeting.price ? [t(priceWords(meeting.price).key, priceWords(meeting.price).values)] : [])].join(' ') : reading.state === 'reading' ? t('specs.knowledge.meeting.reading') : points.length === 0 ? t(reading.state === 'stopped' ? 'specs.knowledge.meeting.stoppedAtFirst' : 'specs.knowledge.meeting.nothing') : countWords(t, decisionsIn(points).length, todosIn(points).length)
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border px-3 py-2 text-sm" data-meeting-hint={reading?.state ?? 'none'}>
       <p className="min-w-0 flex-1 basis-48">{words}</p>
@@ -140,7 +141,7 @@ function NotRead({ open, meeting, isTranscript, onDescribe, client, at, address 
       {why === null && (
         <>
           <PrimaryButton onClick={() => void store.read(false)} disabled={state.busy !== null} className="self-start" data-meeting-find-decisions="">{t(state.busy === 'read' ? 'specs.knowledge.meeting.starting' : 'specs.knowledge.meeting.find')}</PrimaryButton>
-          <p className={QUIET}>{t('specs.knowledge.meeting.introThen')}</p>
+          <p className={QUIET}>{t('specs.knowledge.meeting.introThen')}{meeting.price && <> <span data-meeting-price="">{t(priceWords(meeting.price).key, priceWords(meeting.price).values)}</span></>}</p>
         </>
       )}
       <Problem problem={state.problem} client={client} at={at} address={address} />

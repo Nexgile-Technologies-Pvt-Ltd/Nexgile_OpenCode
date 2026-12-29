@@ -383,6 +383,17 @@ describe('a reason', () => {
     expect((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/agent-jobs`)).text).not.toContain('auditors')
   })
 
+  test('what an answer costs stands in the list of the rules, for who may ask', async () => {
+    const r = await aRule()
+    const list = async (who: Person) => (await w.call(who, 'GET', `${org()}/documents/${r.documentId}/rules`)).body as { whyPrice?: { lowUsd: number; highUsd: number } }
+    for (const who of [P.editor, P.commenter]) {
+      const { whyPrice } = await list(who)
+      expect(whyPrice!.lowUsd).toBeGreaterThan(0)
+      expect(whyPrice!.highUsd).toBeGreaterThan(whyPrice!.lowUsd)
+    }
+    expect((await list(P.viewer)).whyPrice).toBeUndefined()
+  })
+
   test('two presses at once are one job; the answer is given again for a day, and asked for again after it', async () => {
     const r = await aRule()
     const pr = await pull('Raise the refund limit', WHY)

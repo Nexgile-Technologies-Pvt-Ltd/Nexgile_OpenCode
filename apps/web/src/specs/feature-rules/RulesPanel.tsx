@@ -147,7 +147,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
       {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || hasDecisionAction(rule, decisions) || mayAsk) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           {confirm && <ConfirmRuleButton rule={rule} state={confirm.state} onPress={confirm.onPress} />}
-          {mayAsk && <WhyButton rule={rule} controls={asked} panelId={whyId} />}
+          {mayAsk && <WhyButton rule={rule} controls={asked} panelId={whyId} price={why?.price} />}
           {decisions && <RuleDecisionAction rule={rule} decisions={decisions} />}
           {/* only a rule with a mark in the text has a place to go to */}
           {(plans || rule.decision || (marked && rule.certainty)) && (
@@ -351,7 +351,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         confirm={mayConfirm ? { state: confirm.state, onPress: press } : null}
         decisions={decisions}
         place={org && key ? { orgSlug: org.slug, projectKey: key } : null}
-        why={whyOn && ctx.shared !== true ? { client, ctx } : null}
+        why={whyOn && ctx.shared !== true ? { client, ctx, price: state.status === 'ready' ? state.value.whyPrice : undefined } : null}
         handbook={isNew && ctx.shared !== true ? { client, orgId, projectId: ctx.projectId } : null}
         onShow={showInText}
         onRetry={() => void reload(false)}

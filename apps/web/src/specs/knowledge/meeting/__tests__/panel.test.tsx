@@ -31,6 +31,13 @@ describe('before anybody had it read', () => {
     expect(attributes(panel([], none, {}, { isTranscript: false, isAsked: true }), 'data-meeting-none')).toEqual(['ready'])
     expect(panel([], { reading: null, notReadable: 'no_text' }, {}, { isTranscript: false })).toBe('')
   })
+  test('what it costs stands beside the button, before it is pressed; less than a cent is said as that', () => {
+    const says = (price: { lowUsd: number; highUsd: number } | null) => /data-meeting-price="">([^<]*)</.exec(panel([], { reading: null, price }))?.[1]
+    expect(says({ lowUsd: 0.0012, highUsd: 0.0061 })).toBe('This costs less than $0.01.')
+    expect(says({ lowUsd: 0.0012, highUsd: 0.01 })).toBe('This costs about $0.01.')
+    expect(says({ lowUsd: 0.0012, highUsd: 0.0341 })).toBe('This costs about $0.01 to $0.04.')
+    expect(says(null)).toBeUndefined()
+  })
   test('why it cannot be read, without a button that would be refused', () => {
     for (const notReadable of ['role', 'private', 'no_text'] as const) {
       const markup = panel([], { reading: null, notReadable })

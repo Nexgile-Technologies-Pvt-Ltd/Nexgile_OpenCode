@@ -542,6 +542,36 @@ describe('one page with the seven steps', () => {
     expect((await sortOf(sortId))!.spentUsd).toBe(0)
   })
 
+  test('before the first step starts: what all that are left cost together, with the check of rules that nobody wrote yet, and a chosen handbook', async () => {
+    const s = await scene('alpha')
+    await sorted(s, 'alpha', { 'a.cbl': { 'A-1': null, 'A-2': null } })
+    const system = await create(s)
+    // nothing has a price but the sorting, whose own says it: the areas of the code are not read yet
+    const first = (await get(s)).system!.next!
+    expect([first.step, first.action, first.whole]).toEqual(['sort', 'start', null])
+    await plannedRun(s, 'alpha', ['src/a', 'src/b'])
+    const run = (await app.call(P.editor, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${numbers(system, 'write').runId}`)).body as { estimate: { lowUsd: number; highUsd: number } }
+    const next = (await get(s)).system!.next!
+    const sort = next.money!.estimate!
+    const cents = (usd: number) => Math.round(usd * 100) / 100
+    expect(next.whole).toEqual({ steps: ['sort', 'write', 'check'], lowUsd: cents(sort.lowUsd + run.estimate.lowUsd * 1.4), highUsd: cents(sort.highUsd + run.estimate.highUsd * 2.2) })
+    expect(next.whole!.lowUsd).toBeGreaterThan(sort.lowUsd)
+
+    const planId = await handbook(s)
+    await change(s, system.id, { handbookId: planId })
+    const plan = OldSpecPlan.parse((await app.call(P.editor, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)
+    const all = (await get(s)).system!.next!
+    expect(all.whole).toEqual({ steps: ['sort', 'write', 'check', 'compare'], lowUsd: cents(next.whole!.lowUsd + plan.estimate!.lowUsd), highUsd: cents(next.whole!.highUsd + plan.estimate!.highUsd) })
+    expect(all.money).toEqual(next.money)
+    // switched off, the rules are not read beside their code
+    on['specs.rule_verdicts'] = false
+    try {
+      expect((await get(s)).system!.next!.whole!.steps).toEqual(['sort', 'write', 'compare'])
+    } finally {
+      delete on['specs.rule_verdicts']
+    }
+  })
+
   test('a created document counts once its text is accepted: until then the page says that it waits, and which is the first', async () => {
     const s = await scene('alpha')
     const system = await create(s)
@@ -940,7 +970,7 @@ describe('who may', () => {
     expect(full.system).toMatchObject({ spentUsd: 0, auto: { budgetUsd: 20, spentUsd: 0, by: { id: P.admin.userId, name: 'admin' }, error: null } })
     expect(full.system!.next!.money).not.toBeNull()
     const seen = await get(s, undefined, P.viewer)
-    expect(seen).toEqual({ ...full, allowed: [], system: { ...full.system!, spentUsd: null, auto: null, next: { ...full.system!.next!, money: null } } })
+    expect(seen).toEqual({ ...full, allowed: [], system: { ...full.system!, spentUsd: null, auto: null, next: { ...full.system!.next!, money: null, whole: null } } })
 
     expect(answered(await post(s, { name: 'Mine' }, P.viewer)).slice(0, 2)).toEqual([403, 'forbidden'])
     expect(answered(await patch(s, system.id, { name: 'Mine' }, P.viewer)).slice(0, 2)).toEqual([403, 'forbidden'])

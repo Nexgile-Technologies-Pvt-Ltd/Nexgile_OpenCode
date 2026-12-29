@@ -83,7 +83,10 @@ such as Java there are no programs in that sense, only files and lines.
 
 ## Starting the steps
 
-When one step ends, the page offers the next one, with what it will cost. **No step that costs money starts by itself**, unless somebody
+When one step ends, the page offers the next one, with what it will cost. Under it stands what **all steps that are left** cost together, from
+the sorting to the comparison, so that the whole has a price before the first step starts. Reading the rules beside their code is reckoned as
+a part of the writing until there are rules. A comparison counts once its handbook is chosen; until then the line says that it is not in it. The dialog
+of **Go on by itself…** shows the same. **No step that costs money starts by itself**, unless somebody
 who manages the project presses **Go on by itself…** and says what all steps together may cost. Then:
 
 - The steps start one after the other: the sorting, the recovery run and, once people have created the proposed documents and accepted or declined

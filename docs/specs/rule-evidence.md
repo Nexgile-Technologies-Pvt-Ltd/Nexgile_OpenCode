@@ -282,7 +282,7 @@ Many rules at once are confirmed by sending them to the people who know them: [r
 
 "Why is the limit 37 days?" The lines do not say. The commit that wrote them often does, or its pull request, or the ticket
 it was made for. **Why?** in the section **Rules** stands beside each rule that rests on lines of code. Whoever may suggest changes
-asks with it; everyone with a role on the project reads the answer.
+asks with it; everyone with a role on the project reads the answer. What an answer costs, mostly less than a cent, is said at the button.
 
 It is an [agent job](agent-jobs.md) and takes up to a few minutes:
 

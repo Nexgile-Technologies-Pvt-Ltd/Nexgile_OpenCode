@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { orgsWorld, twoOrgs, type OrgsWorld, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../store.ts'
-import { tokenPrice } from '../token-price.ts'
+import { priceOfQuestion, tokenPrice } from '../token-price.ts'
 
 let w: OrgsWorld
 let c: TwoOrgContext
@@ -54,6 +54,18 @@ const price = async () => {
   const found = await w.t.db.withOrg(c.orgA.id, (tx) => tokenPrice(tx), { userId: c.members.A.owner.userId })
   return found === null ? null : Math.round(found * 1e6 * 1000) / 1000
 }
+
+const question = (o: Parameters<typeof priceOfQuestion>[1]) => w.t.db.withOrg(c.orgA.id, (tx) => priceOfQuestion(tx, o), { userId: c.members.A.owner.userId })
+
+describe('what one question costs', () => {
+  test('from a small model to a large one while nothing is known, and about what is known; each turn is told its task again', async () => {
+    // 2,000 before it, 8,000 to read and 400 to write, which count as 1,600
+    expect(await question({ read: 8_000, write: 400 })).toEqual({ lowUsd: 0.0018, highUsd: 0.0348 })
+    await works('small', { small: { inputPrice: 1 } })
+    expect(await question({ read: 8_000, write: 400 })).toEqual({ lowUsd: 0.0035, highUsd: 0.0174 })
+    expect(await question({ read: 8_000, write: 400, turns: 3 })).toEqual({ lowUsd: 0.0047, highUsd: 0.0234 })
+  })
+})
 
 describe('what a token costs', () => {
   test('nothing says it: no connection, a connection without a price, two jobs only', async () => {

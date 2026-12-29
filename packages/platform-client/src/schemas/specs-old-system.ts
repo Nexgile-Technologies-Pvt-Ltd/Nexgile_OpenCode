@@ -249,6 +249,8 @@ export const OldSystemNext = z.strictObject({
       estimate: z.strictObject({ lowUsd: Usd, highUsd: Usd, measured: z.boolean() }).nullable(),
     })
     .nullable(),
+  /** What all steps that are left will cost together, and which of them have a price: from sorting to the comparison, when one is chosen. Null for who may not see costs, and when no more than one of them has a price. */
+  whole: z.strictObject({ lowUsd: Usd, highUsd: Usd, steps: z.array(z.enum(['sort', 'write', 'check', 'compare'])).min(2) }).nullable(),
 })
 export type OldSystemNext = z.infer<typeof OldSystemNext>
 

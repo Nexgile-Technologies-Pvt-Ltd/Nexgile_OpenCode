@@ -170,7 +170,7 @@ describe('the words', () => {
 })
 
 describe('where the page begins', () => {
-  const next = (over: object) => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], money: null, ...over }) as never
+  const next = (over: object) => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], money: null, whole: null, ...over }) as never
   test('with the step to go on with, else with what waits for a person, goes on, or was done last', () => {
     expect(stepInFocus(system({ next: next({}) }))).toBe('sort')
     expect(stepInFocus(system({ next: next({ action: 'plan' }) }))).toBe('read')
