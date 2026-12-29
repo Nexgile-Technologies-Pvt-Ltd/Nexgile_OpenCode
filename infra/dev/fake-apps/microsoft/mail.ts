@@ -509,7 +509,18 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
   }
   const shownFolder = (owner: Owner, folder: Folder) => {
     const inside = boxOf(owner).mails.filter(m => m.folder === folder.id)
-    return { id: folder.id, displayName: folder.displayName, parentFolderId: folder.parent, childFolderCount: 0, unreadItemCount: inside.filter(m => !m.isRead).length, totalItemCount: inside.length, sizeInBytes: inside.reduce((sum, m) => sum + sizeOf(m), 0), isHidden: false }
+    return { id: folder.id, displayName: folder.displayName, parentFolderId: folder.parent, childFolderCount: boxOf(owner).folders.filter(f => f.parent === folder.id).length, unreadItemCount: inside.filter(m => !m.isRead).length, totalItemCount: inside.length, sizeInBytes: inside.reduce((sum, m) => sum + sizeOf(m), 0), isHidden: false }
+  }
+  const rootOf = (owner: Owner) => boxOf(owner).folders[0]!.parent
+  const foldersBelow = (c: GraphCall, parent: string) => base.list(c, boxOf(c.owner).folders.filter(f => f.parent === parent).map(f => shownFolder(c.owner, f)), { usual: 10, context: `users('${c.owner.id}')/mailFolders` })
+  function newFolder(c: GraphCall, parent: string): Answer {
+    const { displayName } = c.body
+    if (typeof displayName !== 'string' || displayName === '') throw outlook(400, 'ErrorInvalidRequest', "'displayName' is required.")
+    const { folders } = boxOf(c.owner)
+    if (folders.some(f => f.parent === parent && f.displayName.toLowerCase() === displayName.toLowerCase())) throw outlook(409, 'ErrorFolderExists', 'A folder with the specified name already exists.')
+    const folder = { id: `AAMkFO${randomBytes(32).toString('base64url')}=`, displayName, known: null, parent }
+    folders.push(folder)
+    return { status: 201, body: shownFolder(c.owner, folder) }
   }
   const attachmentsIn = (c: GraphCall): Attachment => {
     const found = mailIn(c).attachments.find(a => a.id === c.at.attachment)
@@ -575,20 +586,11 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     // "10,000 API requests in a 10 minute period", for one app and one mailbox
     limit: c => around.limits.take(`outlook/${c.owner?.id ?? ''}`, 10_000, 10_000 / 600),
     routes: [
-      { on: 'GET ~/mailFolders', ...READ, run: c => base.list(c, boxOf(c.owner).folders.map(f => shownFolder(c.owner, f)), { usual: 10, context: `users('${c.owner.id}')/mailFolders` }) },
-      {
-        on: 'POST ~/mailFolders',
-        ...WRITE,
-        run(c) {
-          const { displayName } = c.body
-          if (typeof displayName !== 'string' || displayName === '') throw outlook(400, 'ErrorInvalidRequest', "'displayName' is required.")
-          const { folders } = boxOf(c.owner)
-          if (folders.some(f => f.displayName.toLowerCase() === displayName.toLowerCase())) throw outlook(409, 'ErrorFolderExists', 'A folder with the specified name already exists.')
-          const folder = { id: `AAMkFO${randomBytes(32).toString('base64url')}=`, displayName, known: null, parent: folders[0]!.parent }
-          folders.push(folder)
-          return { status: 201, body: shownFolder(c.owner, folder) }
-        },
-      },
+      { on: 'GET ~/mailFolders', ...READ, run: c => foldersBelow(c, rootOf(c.owner)) },
+      { on: 'POST ~/mailFolders', ...WRITE, run: c => newFolder(c, rootOf(c.owner)) },
+      // https://learn.microsoft.com/en-us/graph/api/mailfolder-list-childfolders
+      { on: 'GET ~/mailFolders/{folder}/childFolders', ...READ, run: c => foldersBelow(c, folderIn(c).id) },
+      { on: 'POST ~/mailFolders/{folder}/childFolders', ...WRITE, run: c => newFolder(c, folderIn(c).id) },
       { on: 'GET ~/mailFolders/{folder}', ...READ, run: c => base.one(c, shownFolder(c.owner, folderIn(c))) },
       { on: 'GET ~/messages', ...READ, run: c => list(c, null) },
       { on: 'GET ~/mailFolders/{folder}/messages', ...READ, run: c => list(c, folderIn(c)) },

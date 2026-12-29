@@ -120,6 +120,25 @@ sign_in:
 - Each call asks for the rights of its own action and no others. The page **Accounts** has the list of rights to copy for the administrator over there. An access lasts an hour and is asked for again by itself.
 - A test asks for each right, and tries up to 100 addresses of the list. It finds a right that is missing, a mailbox that is gone and a key that was taken back.
 
+### Mailboxes beside the own one, and for a program
+
+In some systems, such as [Microsoft 365](microsoft-365.md), an account gets into more than its own mailbox, and a program that signs in without a person has none of its own. The settings name those in which the agents of the area may work:
+
+```yaml
+sign_in:
+  program:
+    client_id: 0f1e2d3c-4b5a-4968-8776-655443322110
+    acts_for: [service-desk@example.com, invoices@example.com]   # at least one, for actions that need a mailbox
+# or, beside the mailbox of the account itself:
+sign_in:
+  person: { client_id: 0f1e2d3c-4b5a-4968-8776-655443322110, acts_for: [invoices@example.com] }
+```
+
+- An action that has the field `mailbox` works in the one that it names. Without the field, a program works in the first one of the list, and an account of a person or of the area in its own.
+- Every other name is refused with `value_not_allowed`, before anything is sent. That holds too when the system itself would let the account in.
+- The rights follow the list. Without a mailbox beside the own one, no right for shared mailboxes is asked for. A program needs the right under the name that it has for programs. The page **Accounts** shows the list as it is.
+- A test looks into up to 100 of them, without changing anything.
+
 ### What is missing, before the first run
 
 A connection asks for the rights of the actions that its area allows, and no others. The Runtime finds out what the account may do when an administrator connects it, when somebody tests it, and once a day by itself. This changes nothing over there. So a missing right shows before an agent needs it:
@@ -203,6 +222,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 | `packages/agent-connectors/src/catalogue/files/` | The descriptions and their examples as modules, one for each system, so a page loads only what it shows (`loadSummaries`, `loadApp` and `loadExamples` of `src/late`). `bun run catalogue` writes them |
 | `packages/agent-connectors/src/schema/` | The form, with the words for each mistake. `parts.ts` has what a page needs of it, without the library of the checks |
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
+| `packages/agent-connectors/scripts/guide.ts` | The table of rights in the guide of a system, `docs/agents/<system>.md`, between its two marks. `bun run catalogue` writes it |
 | `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |
 | `packages/agent-spec/src/apps/entry.ts` | How an action becomes an entry of a project (`entryFromApp`, `startFromApp`). Decisions stay open |
 | `apps/web/src/studio/ready/` | Choosing it in Studio: the search, what goes in and comes back, a new connection |
@@ -244,7 +264,7 @@ tried_with: made_up_service
 addresses: { api: "https://api.todoist.com/api/v1" }
 ```
 
-An address can hold a field that an administrator fills in: `https://${settings.site}.example.com`. `settings` then says what `site` is. By itself such a field takes only letters, digits and hyphens, so nobody can lead the calls to another host. An address that `stores` names is a place that keeps files for the system, `stores: [files]`: only the link that the system has given is called there, with `GET`, and it never gets the sign-in. When such files lie at many hosts below one name, the address of the store begins with `*.`: `https://*.files.example.com`. No other address can do that. For a system on the servers of the company the field is the whole host: when every address begins with `https://${settings.host}` and a `/` or nothing follows, a `pattern` can allow a port and a path too, `tools.acme.test:8443/jira`.
+An address can hold a field that an administrator fills in: `https://${settings.site}.example.com`. `settings` then says what `site` is. By itself such a field takes only letters, digits and hyphens, so nobody can lead the calls to another host. An address that `stores` names is a place that keeps files for the system, `stores: [files]`: only the link that the system has given is called there, with `GET` or, to send the parts of a large file, with `PUT`, and it never gets the sign-in. When such files lie at many hosts below one name, the address of the store begins with `*.`: `https://*.files.example.com`. No other address can do that. For a system on the servers of the company the field is the whole host: when every address begins with `https://${settings.host}` and a `/` or nothing follows, a `pattern` can allow a port and a path too, `tools.acme.test:8443/jira`.
 
 ### Sign-in and rights
 
@@ -258,7 +278,17 @@ An address can hold a field that an administrator fills in: `https://${settings.
 | `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
-`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too.
+`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
+
+An action whose field changes what it needs says so with `right_with`: `right: Mail.Read` and `right_with: { mailbox: Mail.Read.Shared }` asks for the second right in place of the first when the input names a mailbox. `acts_for` names this field for the whole system, with a title for people and `looks`: requests that change nothing and show whether the account gets into such a mailbox.
+
+```yaml
+acts_for:
+  field: mailbox                   # a text with format: email that can be left out
+  title: { en: Mailboxes, de: Postfächer }
+  looks:
+    - { right: Mail.Read.Shared, request: { method: GET, path: "/users/{mailbox}/mailFolders/inbox" } }
+```
 
 ### An action
 

@@ -8,7 +8,9 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { wholeOf } from '../files.ts'
-import { type Asks, got, instant, isAddress, isText, listed, refusalIn, sent, timeIn } from './common.ts'
+import { type Asks, got, instant, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
+import { isText } from '../common.ts'
+import { listed } from './common.ts'
 
 const TYPE = 'application/vnd.google-apps.'
 const FOLDER = `${TYPE}folder`

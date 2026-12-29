@@ -27,10 +27,10 @@ function Step({ as: As, children }: Pick<OverThereProps, 'as'> & { children: Rea
   return <As className="space-y-2 text-label break-words">{children}</As>
 }
 
-function InSystem({ as, app, way, own }: PropsOfWay & { way: Exclude<SignInWay, 'service_account' | 'certificate'> }) {
+function InSystem({ as, app, way, own, chosen }: PropsOfWay & { way: Exclude<SignInWay, 'service_account' | 'certificate'> }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
-  return (
+  const register = (
     <Step as={as}>
       <p>
         {way === 'key' ? t('connections.setUp.makeKey', { system: app.name, key: app.sign_in.key!.title[language] }) : t('connections.setUp.program.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, way, own)} />
@@ -43,13 +43,28 @@ function InSystem({ as, app, way, own }: PropsOfWay & { way: Exclude<SignInWay, 
       )}
     </Step>
   )
+  return way === 'program' ? <>{register}<OfProgram as={as} app={app} chosen={chosen} /></> : register
+}
+
+/** Which rights a program needs, for a system where they reach every mailbox. The settings name the few in which it works. */
+function OfProgram({ as, app, chosen }: Omit<PropsOfWay, 'own'>) {
+  const { t } = useTexts()
+  if (app.acts_for === undefined) return null
+  const words = t('connections.setUp.program.rights', { system: app.name })
+  return (
+    <Step as={as}>
+      <p>{words}</p>
+      <CopyText text={rightsNeeded(app, chosen, { isProgram: true, hasMailboxes: true }).join('\n')} name={words} label={t('connections.setUp.service_account.copy')} copied="connections.setUp.service_account.copied" notCopied="connections.setUp.copied.not" />
+      <Notice title={t('connections.setUp.program.far.title')}>{t('connections.setUp.program.far', { system: app.name })}</Notice>
+    </Step>
+  )
 }
 
 /** Each system that takes a certificate takes an RSA key of this size. */
 const MAKES_BOTH = 'openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj "/CN=agents" -keyout key.pem -out certificate.pem'
 
 /** The key stays with whoever looks after the Runtime, and the system gets only its certificate. */
-function Certificate({ as, app, own }: PropsOfWay) {
+function Certificate({ as, app, own, chosen }: PropsOfWay) {
   const { t, language } = useTexts()
   const { account, certificate_as: names } = app.sign_in.certificate!
   return (
@@ -63,6 +78,7 @@ function Certificate({ as, app, own }: PropsOfWay) {
         {t('connections.setUp.certificate.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, 'certificate', own)} />
       </Step>
       {account && <Step as={as}>{t('connections.setUp.certificate.account', { account: account.title[language] })}</Step>}
+      <OfProgram as={as} app={app} chosen={chosen} />
     </>
   )
 }

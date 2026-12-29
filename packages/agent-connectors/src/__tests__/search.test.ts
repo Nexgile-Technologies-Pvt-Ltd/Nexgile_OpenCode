@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '../../scripts/read.ts'
 import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
-import { missingRights, rightsNeeded, rightsOutOf } from '../rights/index.ts'
+import { missingRights, ofProgram, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
 /** Read once: a description is long. */
@@ -106,6 +106,17 @@ describe('rights', () => {
     // some services write them back in other letters
     expect(missingRights(app, ['data:read'], ['Data:Read_Write'])).toEqual([])
   })
+  test('a service may write its own address in front of a right, and nobody else’s', () => {
+    const office = readApp('microsoft-365')
+    const graph = 'https://graph.microsoft.com/'
+    const lacks = (...granted: string[]) => missingRights(office, ['Mail.Read', 'Mail.Send'], granted)
+    expect(lacks('openid', `${graph}Mail.ReadWrite`, `${graph}mail.send`)).toEqual([])
+    expect(lacks('Mail.Read', 'Mail.Send')).toEqual([])
+    expect(lacks(`${graph}Mail.Read`, 'https://graph.example.com/Mail.Send', `x${graph}Mail.Send`)).toEqual(['Mail.Send'])
+    // without the word in the description it stays another right
+    const { told_after: _, ...consent } = office.sign_in.consent!
+    expect(missingRights({ ...office, sign_in: { consent } }, ['Mail.Read'], [`${graph}Mail.Read`])).toEqual(['Mail.Read'])
+  })
   const needed = (from: Parameters<typeof rightsNeeded>[0], actions: string[], starts: string[] = []) => rightsNeeded(from, { actions: new Set(actions), starts: new Set(starts) })
   test('asks for as few as possible', () => {
     expect(needed(app, ['find-tasks'])).toEqual(['data:read'])
@@ -122,6 +133,19 @@ describe('rights', () => {
     const more = { rights: { ...rights, 'fields:read': rights['data:delete']! }, actions: { ...actions, 'read-task': own }, fields_of: { docs: 'https://example.com', right: 'fields:read' } }
     expect(needed(more, ['read-task'])).toEqual(['data:read', 'fields:read'])
     expect(needed(more, ['find-tasks'])).toEqual(['data:read'])
+  })
+  test('mailboxes and programs change which rights are needed, and what they are called', () => {
+    const office = readApp('microsoft-365')
+    const chosen = { actions: new Set(['find-mails', 'send-mail']), starts: new Set<string>() }
+    expect(rightsNeeded(office, chosen)).toEqual(['Mail.ReadWrite', 'Mail.Send'])
+    expect(rightsNeeded(office, chosen, { hasMailboxes: true })).toEqual(['Mail.ReadWrite', 'Mail.ReadWrite.Shared', 'Mail.Send', 'Mail.Send.Shared'])
+    // a program has no mailbox of its own, and one name for both
+    expect(rightsNeeded(office, chosen, { isProgram: true, hasMailboxes: true })).toEqual(['Mail.ReadWrite', 'Mail.Send'])
+    expect(rightsNeeded(office, { actions: new Set(['find-mails']), starts: new Set() }, { isProgram: true, hasMailboxes: true })).toEqual(['Mail.Read'])
+    const [mail] = [office.actions['send-mail']!]
+    expect([rightsFor(mail, {}), rightsFor(mail, { mailbox: null }), rightsFor(mail, { mailbox: '' })]).toEqual(Array(3).fill(['Mail.ReadWrite', 'Mail.Send']))
+    expect(rightsFor(mail, { mailbox: 'invoices@example.com' })).toEqual(['Mail.ReadWrite.Shared', 'Mail.Send.Shared'])
+    expect([ofProgram(office, 'Mail.Send.Shared'), ofProgram(office, 'Mail.Send'), ofProgram({ rights: { own: { title: { en: 'x', de: 'x' }, of_program: null } } }, 'own')]).toEqual(['Mail.Send', 'Mail.Send', null])
   })
   test('one action asks with those that the whole connection has', () => {
     expect(rightsOutOf(app, ['data:read'], ['data:delete', 'data:read_write'])).toEqual(['data:read_write'])
