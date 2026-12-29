@@ -111,6 +111,7 @@ export function WordsField({ label, hint, value, placeholder, maxLength, error, 
       onType?.(event.target.value)
     },
     onBlur: done,
+    enterKeyHint: 'done' as const,
     onKeyDown: (event: { key: string; preventDefault(): void; stopPropagation(): void; nativeEvent: { isComposing: boolean } }) => {
       if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
         event.preventDefault()

@@ -838,6 +838,7 @@ function RenameField({ title, onSave, onCancel }: { title: string; onSave: (titl
         ref={ref}
         value={value}
         onChange={(e) => { setValue(e.target.value); setInvalid(false) }}
+        enterKeyHint="done"
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save() }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel() }

@@ -20,6 +20,8 @@ import { slashAfter, slashTypedBy, type SlashAsked } from './slash-query'
 const report = (error: unknown, id: string) => reportEditorProblem(error, 'action', id)
 /** Room that the list wants below the line, before it stands over it. */
 const ROOM_PX = 260
+/** Two of its lines, which it has also where a phone held sideways leaves no room at all. */
+const LEAST_PX = 80
 
 export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; area: RefObject<HTMLElement | null>; enabled: boolean }) {
   const { t } = useTranslation()
@@ -38,7 +40,7 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
     setAsked(next)
   }, [])
   const [chosen, setChosen] = useState(0)
-  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0, top: 0 })
+  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number; maxHeight?: string }>({ left: 0, top: 0 })
   const list = useRef<HTMLUListElement>(null)
   const nameOf = (action: SpecDocumentAction) => t(action.menuKey ?? action.labelKey)
   const found = isOn && asked ? actionsAt(registered, 'slash', ctx, report).filter((action) => holdsWords(asked.query, nameOf(action))) : []
@@ -72,7 +74,10 @@ export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; ar
     const page = (area.current.closest('[data-frame-scroll]') ?? document.documentElement).getBoundingClientRect()
     const isOver = page.bottom - line.bottom < ROOM_PX && line.top - page.top > page.bottom - line.bottom
     const left = Math.max(0, Math.min(line.left - box.left, box.width - (list.current?.offsetWidth ?? 0)))
-    setPlace(isOver ? { left, bottom: box.bottom - line.top + 4 } : { left, top: line.bottom - box.top + 4 })
+    // No higher than the room there is: over the keyboard of a phone the first ones would lie under the bar, where nobody can scroll to
+    const room = Math.max(LEAST_PX, (isOver ? line.top - page.top : page.bottom - line.bottom) - 8)
+    const maxHeight = `min(16rem, ${Math.floor(room)}px)`
+    setPlace(isOver ? { left, bottom: box.bottom - line.top + 4, maxHeight } : { left, top: line.bottom - box.top + 4, maxHeight })
   }, [isOpen, asked, editor, area])
 
   const take = (action: SpecDocumentAction) => {

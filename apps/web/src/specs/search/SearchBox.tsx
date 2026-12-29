@@ -98,6 +98,7 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
         aria-activedescendant={shown && active >= 0 ? optionId(active) : undefined}
         aria-keyshortcuts={mac ? 'Meta+Shift+F' : 'Control+Shift+F'}
         onChange={event => onChange(event.target.value)}
+        enterKeyHint="search"
         onKeyDown={onKeyDown}
         onFocus={onFocus}
         onBlur={onBlur}

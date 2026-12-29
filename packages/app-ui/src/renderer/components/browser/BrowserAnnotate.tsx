@@ -214,6 +214,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
                   aria-label={t('browser.annotate.noteFor', { name: nameOf(item) })}
                   onFocus={() => onSelect(item.id)}
                   onChange={(event) => onNote(item.id, event.target.value)}
+                  enterKeyHint="send"
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !sending) { event.preventDefault(); onSend() }
                   }}

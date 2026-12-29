@@ -630,6 +630,7 @@ export function SheetGrid({
               if (!editing && !readOnly) setEditing({ text: cellInputText(activeCell), in: 'bar' })
             }}
             onChange={(e) => setEditing({ text: e.target.value, in: 'bar' })}
+            enterKeyHint="done"
             onKeyDown={onEditorKeyDown}
           />
         </div>
@@ -729,6 +730,7 @@ export function SheetGrid({
               style={editorStyle}
               value={editing.text}
               onChange={(e) => setEditing({ text: e.target.value, in: 'cell' })}
+              enterKeyHint="done"
               onKeyDown={onEditorKeyDown}
               onBlur={() => commitEdit()}
             />

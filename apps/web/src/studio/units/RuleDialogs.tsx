@@ -160,7 +160,7 @@ function ModelsDialog(props: RuleDialogProps) {
               <div className="min-w-0 flex-1 basis-60">
                 <TextField
                   id={`${id}-model`} label={t('studio.unit.rule.models.add')} hint={t(now.modelsKnown.length > 0 ? 'studio.unit.rule.models.addHint' : 'studio.unit.rule.models.noneKnown')} value={typed} maxLength={L.model} autoComplete="off" spellCheck={false} error={all.length === 0 ? problem : null} className="w-full"
-                  onChange={(event) => { setTyped(event.target.value); setProblem(null) }} onKeyDown={(event) => { if (event.key === 'Enter' && typed.trim() !== '') { event.preventDefault(); add() } }} data-rule-model=""
+                  onChange={(event) => { setTyped(event.target.value); setProblem(null) }} enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter' && typed.trim() !== '') { event.preventDefault(); add() } }} data-rule-model=""
                 />
               </div>
               <SecondaryButton onClick={add} className="h-9" data-rule-model-add="">{t('studio.access.add.button')}</SecondaryButton>

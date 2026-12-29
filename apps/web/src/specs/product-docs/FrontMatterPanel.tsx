@@ -202,6 +202,7 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
             aria-describedby={`${id}-name-hint${nameError ? ` ${id}-name-error` : ''}`}
             onChange={event => change('name', event.target.value)}
             onBlur={() => leave('name')}
+            enterKeyHint="done"
             onKeyDown={event => {
               if (event.key !== 'Enter') return
               event.preventDefault()

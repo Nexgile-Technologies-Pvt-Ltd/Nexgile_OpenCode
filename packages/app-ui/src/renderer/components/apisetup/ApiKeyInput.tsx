@@ -1084,6 +1084,7 @@ export function ApiKeyInput({
                       type="text"
                       value={presetQuery}
                       onChange={(e) => setPresetQuery(e.target.value)}
+                      enterKeyHint="done"
                       onKeyDown={(e) => {
                         if (e.key === 'ArrowDown') {
                           // Hand the keyboard to the menu's own navigation

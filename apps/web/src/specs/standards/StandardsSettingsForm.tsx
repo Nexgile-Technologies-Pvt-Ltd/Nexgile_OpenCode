@@ -117,6 +117,7 @@ export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd,
                     autoComplete="off"
                     disabled={busy}
                     onChange={(event) => setKind(event.target.value)}
+                    enterKeyHint="done"
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter' || kind.trim() === '') return
                       event.preventDefault()

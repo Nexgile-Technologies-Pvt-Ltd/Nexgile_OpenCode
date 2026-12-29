@@ -111,6 +111,7 @@ function CommitField({ value, onCommit, multiline, rows, testId, ariaLabel, plac
   ) : (
     <Input value={draft} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
       onChange={event => setDraft(event.target.value)} onBlur={commit}
+      enterKeyHint="done"
       onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
   )
 }
@@ -455,6 +456,7 @@ export default function ModesSettingsPage() {
                 <Input autoFocus value={renameValue} placeholder={t('prompts.createModeDialog.name.placeholder')} data-testid="mode-rename-input"
                   aria-label={t('prompts.modes.renameMode')}
                   onChange={event => { setRenameValue(event.target.value); setRenameError('') }}
+                  enterKeyHint="done"
                   onKeyDown={event => {
                     if (event.key === 'Enter') { event.preventDefault(); if (renameValue.trim()) void saveRename() }
                     else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRenaming(false) }
@@ -481,6 +483,7 @@ export default function ModesSettingsPage() {
                 <PopoverContent align="start" className="z-floating-menu w-[var(--radix-popover-trigger-width)] p-0">
                   <div className="border-b border-border/50 p-2">
                     <Input autoFocus value={search} onChange={event => setSearch(event.target.value)} placeholder={t('prompts.modes.selectMode')} data-testid="mode-search-input"
+                      enterKeyHint="done"
                       onKeyDown={event => { if (event.key === 'Enter' && filtered[0]) { setSelected(filtered[0].slug); setSelectorOpen(false); setSearch('') } }} />
                   </div>
                   <div className="max-h-72 overflow-y-auto p-1" role="listbox" aria-label={t('prompts.modes.modeLabel')}>

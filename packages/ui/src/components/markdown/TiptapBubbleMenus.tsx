@@ -376,6 +376,7 @@ function InlineMathEditMenu({ editor }: { editor: Editor }) {
         type="text"
         value={latex}
         onChange={(e) => setLatex(e.target.value)}
+        enterKeyHint="done"
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault()

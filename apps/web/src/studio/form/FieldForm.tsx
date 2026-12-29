@@ -584,6 +584,7 @@ function Named({ field, input, label }: { field: FormField; input: Extract<FormF
             <input
               id={`${id}-new`} value={name} dir="ltr" autoComplete="off" spellCheck={false} placeholder={t('studio.form.nameOf')} aria-invalid={wrong !== null || undefined} aria-describedby={wrong ? `${id}-wrong` : undefined} className={`${CONTROL} h-8 font-mono`} data-new-name=""
               onChange={(event) => { setName(event.target.value); setWrong(null) }}
+              enterKeyHint="done"
               onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); add() } }}
             />
             <button type="button" className={CHIP} aria-label={t('studio.form.addTo', { name: label })} onClick={once(add)} data-add=""><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.form.addShort')}</button>

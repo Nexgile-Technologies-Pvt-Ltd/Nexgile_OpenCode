@@ -120,7 +120,7 @@ describe('one run', () => {
   })
 })
 
-test('what came of Save stands beside its button, after the fields', () => {
+test('what came of Save stands beside its button, after the fields, in the bar that stays in sight', () => {
   const html = render(
     <AutomationForm
       draft={{ ...draftOf(null, ANN, 'UTC'), name: 'x' }}
@@ -139,7 +139,8 @@ test('what came of Save stands beside its button, after the fields', () => {
       onCancel={none}
     />,
   )
-  expect(html).toMatch(/<\/fieldset><p data-said="">Saved\.<\/p><div[^>]*><button[^>]*data-automation-save=""/)
+  // both in the bar that stays in sight while the form scrolls
+  expect(html).toMatch(/<\/fieldset><div class="sticky bottom-0 [^>]*data-automation-end=""><p data-said="">Saved\.<\/p><div[^>]*><button[^>]*data-automation-save=""/)
 })
 
 test('an update stands above the form only while there is one to decide about', () => {

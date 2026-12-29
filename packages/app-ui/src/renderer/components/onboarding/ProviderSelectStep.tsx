@@ -269,6 +269,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
+                    enterKeyHint="done"
                     onKeyDown={(e) => {
                       if (e.key === 'ArrowDown') {
                         // Hand the keyboard to the menu's own navigation

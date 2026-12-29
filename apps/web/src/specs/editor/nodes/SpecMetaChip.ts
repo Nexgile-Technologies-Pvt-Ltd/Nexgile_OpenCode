@@ -45,6 +45,7 @@ export function createMetaChipView(node: ProseMirrorNode, view: EditorView, getP
   const field = doc.createElement('input')
   field.type = 'text'
   field.className = 'spec-meta-input'
+  field.enterKeyHint = 'done'
   field.hidden = true
   dom.append(chip, field)
 

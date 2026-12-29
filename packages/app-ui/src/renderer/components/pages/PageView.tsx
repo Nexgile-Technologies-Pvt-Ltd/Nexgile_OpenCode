@@ -387,6 +387,7 @@ export function PageView({ pageSlug }: PageViewProps) {
             value={nameDraft}
             onChange={e => setNameDraft(e.target.value)}
             onBlur={() => void commitRename()}
+            enterKeyHint="done"
             onKeyDown={e => {
               if (e.key === 'Enter') void commitRename()
               else if (e.key === 'Escape') setNameDraft(null)

@@ -100,6 +100,7 @@ function CommitInput({ value, version, label, type, onCommit, busy, ...data }: {
       className={CONTROL}
       onChange={(event) => field.type(event.target.value)}
       onBlur={commit}
+      enterKeyHint="done"
       onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === 'Enter') commit()
         if (event.key === 'Escape') {

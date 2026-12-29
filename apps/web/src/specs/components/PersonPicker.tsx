@@ -142,6 +142,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
               setActive(0)
               if (value) onChange(null)
             }}
+            enterKeyHint="done"
             onKeyDown={onKey}
             onBlur={() => setOpen(false)}
             className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"

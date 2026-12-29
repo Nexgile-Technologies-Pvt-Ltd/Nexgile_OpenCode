@@ -12,6 +12,7 @@ import { CircleAlert } from 'lucide-react'
 import { toast, Toaster, useSonner } from '@/lib/host-toast'
 import { watchToastFocus } from '@/lib/toast-focus'
 import { connectRequestToasts } from './request-toasts'
+import './toast-place.css'
 
 function isDark(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark')

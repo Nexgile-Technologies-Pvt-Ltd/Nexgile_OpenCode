@@ -184,6 +184,7 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
                 maxLength={KNOWLEDGE_STATE_WORD_MAX_CHARS}
                 autoComplete="off"
                 onChange={(event) => setTyped(event.target.value)}
+                enterKeyHint="done"
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter') return
                   event.preventDefault()

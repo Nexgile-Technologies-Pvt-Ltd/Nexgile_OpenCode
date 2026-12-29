@@ -417,6 +417,7 @@ export function NewLine({ line, group, rowIndex, stop, isFirst, isOver, writing,
                 placeholder={t('specs.views.list.newHint')}
                 onChange={(event) => onWrite(event.target.value, false)}
                 onBlur={() => onClose('away')}
+                enterKeyHint="done"
                 onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
                   if (event.nativeEvent.isComposing) return
                   if (event.key === 'Enter') {

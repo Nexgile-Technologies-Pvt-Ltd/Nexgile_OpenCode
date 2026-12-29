@@ -161,6 +161,7 @@ export default function ExtensionsSettingsPage() {
                 placeholder="https://open-vsx.org"
                 aria-label={t('settings.extensions.registry.custom')}
                 onChange={event => setRegistryDraft(event.target.value)}
+                enterKeyHint="done"
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') void run('registry', () => window.electronAPI.setExtensionRegistry(registryDraft.trim() || null))
                 }}

@@ -162,6 +162,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                       type="text"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
+                      enterKeyHint="done"
                       onKeyDown={handleKeyDown}
                       className="pl-9"
                       placeholder={getFieldPlaceholder(usernameLabel)}
@@ -183,6 +184,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      enterKeyHint="done"
                       onKeyDown={handleKeyDown}
                       className="pl-9 pr-9"
                       placeholder={passwordPlaceholder}
@@ -219,6 +221,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                           ...prev,
                           [headerName]: e.target.value
                         }))}
+                        enterKeyHint="done"
                         onKeyDown={handleKeyDown}
                         className="pl-9 pr-9"
                         placeholder={`Enter ${headerName}`}
@@ -257,6 +260,7 @@ export function CredentialRequest({ request, onResponse, unstyled = false }: Cre
                     type={showPassword ? 'text' : 'password'}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
+                    enterKeyHint="done"
                     onKeyDown={handleKeyDown}
                     className="pl-9 pr-9"
                     placeholder={getFieldPlaceholder(credentialLabel)}

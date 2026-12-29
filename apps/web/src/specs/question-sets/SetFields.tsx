@@ -302,6 +302,7 @@ export function OutsideInput({ busy, known, members, onAdd }: { busy: boolean; k
             setEmail(e.target.value)
             setFault(null)
           }}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return
             e.preventDefault()

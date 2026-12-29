@@ -169,6 +169,7 @@ function TitleInput({ id, value, version, placeholder, invalid, describedBy, onF
       aria-describedby={describedBy}
       onChange={(event) => field.type(event.target.value)}
       onBlur={commit}
+      enterKeyHint="done"
       onKeyDown={(event) => {
         if (event.key === 'Enter') commit()
         if (event.key === 'Escape') back()

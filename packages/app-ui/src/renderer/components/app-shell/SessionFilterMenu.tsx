@@ -502,6 +502,7 @@ export function SessionFilterMenu({
                 type="text"
                 value={filterDropdownQuery}
                 onChange={(e) => setFilterDropdownQuery(e.target.value)}
+                enterKeyHint="search"
                 onKeyDown={(e) => {
                   // When input is empty, let ArrowDown/ArrowUp blur the input
                   // so Radix's native menu keyboard navigation takes over

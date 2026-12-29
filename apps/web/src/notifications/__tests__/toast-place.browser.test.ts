@@ -34,6 +34,37 @@ describe.skipIf(fixture.isMissing)('where a notice stands', () => {
     }), 60_000)
   }
 
+  test('coming and going it never crosses the buttons and tabs above it', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addStyleTag({ path: join(import.meta.dir, '../toast-place.css') })
+    await press(page, 'Agent')
+    // the highest place that a notice had in any picture
+    await page.evaluate(() => {
+      const seen = Object.assign(window, { highest: Infinity, pictures: 0 })
+      const look = () => {
+        for (const one of document.querySelectorAll('[data-sonner-toast]')) {
+          seen.highest = Math.min(seen.highest, one.getBoundingClientRect().top)
+          seen.pictures++
+        }
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    for (let n = 0; n < 3; n++) await press(page, 'Notice')
+    await page.locator('[data-sonner-toast]').nth(2).waitFor()
+    await stand(page, 'above')
+    for (let left = 2; left >= 0; left--) {
+      await page.locator('[data-sonner-toast] [data-close-button]').first().click()
+      await page.waitForFunction((n) => document.querySelectorAll('[data-sonner-toast]').length === n, left)
+    }
+    const { highest, pictures } = await page.evaluate(() => {
+      const seen = window as unknown as { highest: number; pictures: number }
+      return { highest: seen.highest, pictures: seen.pictures }
+    })
+    expect(pictures).toBeGreaterThan(10)
+    expect(highest).toBeGreaterThanOrEqual(110)
+  }), 60_000)
+
   test('without the box it stands at the lower right; opened while it stands there, the box is free once the person is in it', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await press(page, 'Notice')

@@ -132,6 +132,7 @@ function InstallFromFolder({ workspaceId }: { workspaceId: string }) {
           placeholder={t('settings.plugins.folderPlaceholder')}
           value={folder}
           onChange={(e) => setFolder(e.target.value)}
+          enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter') void install() }}
           className="flex-1"
         />
@@ -214,6 +215,7 @@ function InstallFromRepository({ workspaceId }: { workspaceId: string }) {
           placeholder={t('settings.plugins.repositoryPlaceholder')}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
+          enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter') void install() }}
           className="flex-1"
         />
@@ -222,6 +224,7 @@ function InstallFromRepository({ workspaceId }: { workspaceId: string }) {
           placeholder={t('settings.plugins.repositoryFolderPlaceholder')}
           value={folder}
           onChange={(e) => setFolder(e.target.value)}
+          enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter') void install() }}
           className="w-40"
         />
@@ -372,6 +375,7 @@ function KeywordsEditor({ plugin, onSave }: { plugin: LoadedPlugin; onSave: (key
           aria-label={t('settings.plugins.keywordsFor', { name: plugin.name })}
           value={value}
           onChange={(e) => setValue(e.target.value)}
+          enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter' && dirty) save() }}
           className="w-64"
         />

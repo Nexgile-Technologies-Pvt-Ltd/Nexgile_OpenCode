@@ -126,7 +126,7 @@ function Choices({ id, label, options, now, onChoose, onClose, onOutside }: Omit
         <div className="border-b border-border p-2">
           <input
             type="text" role="combobox" aria-label={t('studio.registry.filter.find', { label })} aria-expanded="true" aria-autocomplete="list" aria-controls={`${id}-list`} aria-activedescendant={active}
-            autoComplete="off" spellCheck={false} dir="auto" value={words} placeholder={t('studio.registry.filter.placeholder')} onChange={(event) => setWords(event.target.value)} onKeyDown={onKey}
+            autoComplete="off" spellCheck={false} dir="auto" value={words} placeholder={t('studio.registry.filter.placeholder')} onChange={(event) => setWords(event.target.value)} enterKeyHint="search" onKeyDown={onKey}
             className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
         </div>

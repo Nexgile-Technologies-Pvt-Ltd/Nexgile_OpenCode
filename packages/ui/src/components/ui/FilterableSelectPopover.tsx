@@ -198,6 +198,7 @@ export function FilterableSelectPopover<T>({
                 ref={inputRef}
                 value={filter}
                 onChange={(e) => { setFilter(e.target.value); setHighlightedIndex(0) }}
+                enterKeyHint="search"
                 onKeyDown={handleInputKeyDown}
                 placeholder={resolvedPlaceholder}
                 className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground placeholder:select-none"

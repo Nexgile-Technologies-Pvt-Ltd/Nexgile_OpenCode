@@ -242,6 +242,7 @@ function TextSetting({ label, hint, saved, placeholder, multiline, rows, problem
           placeholder={placeholder}
           inputMode={inputMode}
           onChange={(e) => setText(e.target.value)}
+          enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void commit() } }}
           aria-invalid={!!error}
         />

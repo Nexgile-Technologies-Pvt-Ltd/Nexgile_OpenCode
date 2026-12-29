@@ -107,6 +107,7 @@ export const AddressField = forwardRef<HTMLInputElement, AddressFieldProps>(func
             const { value } = event.target
             if (!/[,;]|\S\s$/.test(value) || !add(value)) onText(value)
           }}
+          enterKeyHint="done"
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           className="h-9 min-w-0 flex-1 basis-56 bg-transparent px-1.5 text-label text-foreground outline-none placeholder:text-secondary"

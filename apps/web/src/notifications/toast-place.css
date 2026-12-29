@@ -1,0 +1,4 @@
+/* Above the box of a chat a notice stands right below the buttons and tabs of a page (ShellToaster.tsx). Sliding in and out it would cross
+   them, and take a press that was meant for one of them: there it appears, and goes, where it stands. */
+[data-sonner-toast][data-y-position='top'][data-mounted='false'] { --y: translateY(0); }
+[data-sonner-toast][data-y-position='top'][data-removed='true'][data-swipe-out='false'][data-front] { --y: translateY(0); pointer-events: none; }

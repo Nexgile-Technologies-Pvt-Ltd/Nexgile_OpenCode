@@ -99,6 +99,7 @@ export function WorkflowSaveDialog({ steps: recordedSteps, defaultName, sessionI
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  enterKeyHint="done"
                   onKeyDown={(e) => { if (e.key === 'Enter') void save() }}
                   autoFocus
                 />

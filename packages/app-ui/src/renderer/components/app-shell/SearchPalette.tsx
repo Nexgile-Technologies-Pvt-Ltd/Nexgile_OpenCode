@@ -330,6 +330,7 @@ function SearchPaletteBody({
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          enterKeyHint="search"
           onKeyDown={onKeyDown}
           placeholder={t("searchPalette.placeholder")}
           aria-label={t("searchPalette.placeholder")}

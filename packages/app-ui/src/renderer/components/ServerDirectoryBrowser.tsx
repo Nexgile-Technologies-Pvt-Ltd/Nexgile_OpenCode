@@ -180,6 +180,7 @@ export function ServerDirectoryBrowser({
             setPathInput(e.target.value)
             setSelectedEntry(null)
           }}
+          enterKeyHint="go"
           onKeyDown={e => {
             if (e.key === 'Enter') handlePathSubmit()
           }}
@@ -278,6 +279,7 @@ export function ServerDirectoryBrowser({
         ref={inputRef}
         value={pathInput}
         onChange={e => setPathInput(e.target.value)}
+        enterKeyHint="go"
         onKeyDown={e => {
           if (e.key === 'Enter') handleSelect()
         }}

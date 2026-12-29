@@ -261,6 +261,7 @@ export function BrowserControls({
           onChange={handleChange}
           onFocus={handleFocus}
           onBlur={handleBlur}
+          enterKeyHint="go"
           onKeyDown={handleKeyDown}
           placeholder={t('browser.urlPlaceholder')}
           className={cn(

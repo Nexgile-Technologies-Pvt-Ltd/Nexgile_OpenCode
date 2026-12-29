@@ -270,6 +270,7 @@ function SecretControls({ secretKey, saved, onChanged }: { secretKey: string; sa
             className="h-7 w-40 rounded border border-border bg-background px-2 text-label-sm"
             value={value}
             onChange={e => setValue(e.target.value)}
+            enterKeyHint="done"
             onKeyDown={e => { if (e.key === 'Enter' && value) void save() }}
           />
           <Button variant="primary" size="sm" disabled={!value} onClick={() => { void save() }}>{t('common.save')}</Button>

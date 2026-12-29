@@ -388,6 +388,7 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
               setOpen(true)
               setActive(0)
             }}
+            enterKeyHint="done"
             onKeyDown={onKey}
             onBlur={() => setOpen(false)}
             className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
