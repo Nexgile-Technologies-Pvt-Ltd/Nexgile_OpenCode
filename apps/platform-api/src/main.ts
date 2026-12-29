@@ -856,7 +856,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const removeGitHubWakes = registerRunnerGitHubWakes({ bus: deps.git.bus, db, runners: deps.runners, rateLimitStore: deps.rateLimitStore, logger, metrics })
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
-    registerSpecsJobs(registry, { objects: deps.objects })
+    registerSpecsJobs(registry, { objects: deps.objects, runners: deps.runners })
     // SGN-1: the people of an open approval step, reminded after the days the spec's policy says
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once

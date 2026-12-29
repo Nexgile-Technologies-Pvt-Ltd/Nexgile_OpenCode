@@ -585,7 +585,8 @@ Each new document starts from the project's template of its kind. A project's Ow
 At the top of a spec's page, **Rename** changes its title in lists, links and search (editors and above); the spec's folder in
 a repository and the headings of its documents stay as they are. **Delete** (admins and owners) closes the spec and its documents
 for everyone. For 30 days it is then listed under **Deleted specs and documents**, at the end of the page **Requirements**, where you
-land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
+land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. After that it is deleted for
+good, and so are the notifications about it. When a newer spec has the same folder name, the restore says so:
 delete that one first.
 
 A feature, a product, steering or system design document and a skill also have a short name, which stands in the address of their
@@ -607,8 +608,12 @@ taken. A page of it that somebody has open closes and says why. It opens again b
 
 Until that date, the people who may archive it find it under **Archived** at the bottom of the Specs home, with the date
 it will be deleted, and **Restore** brings it back as it was: its specs, documents, work items, members, settings and
-connected repositories. After that date it is deleted for good and can't be restored. A restore counts against the
+connected repositories. After that date it is deleted for good and can't be restored, and its key is free again. The notifications about
+it and the workspace of its agents, with the checkouts and the passwords of test accounts in it, are deleted with it. A restore counts against the
 organisation's limit of projects like a new one.
+
+A spec, an API contract or a project in which somebody [signed](signatures.md) can be restored for the same 30 days. After them it can no
+longer be opened or restored, but it stays stored with its signatures, and a project keeps its key. The dialog and both lists say so.
 
 ## When something goes wrong
 

@@ -63,6 +63,15 @@ describe('the Archived section of the Specs home', () => {
     expect(html).not.toContain('href=')
   })
 
+  test('a project in which something was signed: until when it can be restored, and that it stays stored', () => {
+    const text = textOf(render(<ArchivedProjects snapshot={ready([archivedItem({ staysStored: true })])} {...quiet} />))
+    expect(text).toContain('Can be restored until Dec 31, 2026')
+    expect(text).toContain(en('specs.project.archived.staysStored'))
+    expect(text).not.toMatch(/Scheduled for deletion|permanently deleted/)
+    // beside one that goes for good, the section says what holds for most of them
+    expect(textOf(render(<ArchivedProjects snapshot={ready([archivedItem({ staysStored: true }), archivedItem({ key: 'OLD' })])} {...quiet} />))).toContain('permanently deleted')
+  })
+
   test('while one row restores, its button says Restoring and every Restore is disabled (one request at a time)', () => {
     const a = archivedItem({ key: 'AA' })
     const b = archivedItem({ key: 'BB' })

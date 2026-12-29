@@ -339,6 +339,9 @@ platform chain (`email.suppressed`, `email.unsuppressed`) with the address hash 
 
 ## Retention
 
+A notification does not outlive what it is about: when a project, a spec, a document or a work item of Specs is deleted for good,
+`specs.purge` deletes the notifications about it in the same step (`specs/purged-notices.ts`): what decides whether somebody may read them went with the thing.
+
 The daily `notifications.retention` job deletes notifications older than 90 days and sent, failed, cancelled and
 suppressed outbox rows older than 30 days (`to_address` is personal data). An outbox row still unsent after 7 days
 ends `cancelled` (`expired`), and every row's `data` and `data_encrypted` are cleared after 7 days at the latest (at

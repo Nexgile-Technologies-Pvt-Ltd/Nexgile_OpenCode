@@ -183,6 +183,8 @@ export const SpecProjectDetail = SpecProject.extend({
    * who may move one; absent when nobody has.
    */
   hasParts: z.literal(true).optional(),
+  /** SGN-11: something was signed in it, so it is not deleted for good 30 days after it was archived. For people who may archive it. */
+  staysStored: z.literal(true).optional(),
   /** SGN-10: the caller is a guest of the organisation, with this role on the project: its members, settings and other projects are not theirs. */
   guest: z.literal(true).optional(),
 })
@@ -269,6 +271,8 @@ export const SpecProjectArchived = z.strictObject({
 export const SpecArchivedProjectItem = SpecProject.extend({
   archivedAt: Timestamp,
   purgeAfter: Timestamp,
+  /** SGN-11: something was signed in it: after `purgeAfter` nobody can bring it back, and it stays stored. */
+  staysStored: z.literal(true).optional(),
   specsCount: z.number().int().min(0),
   featuresCount: z.number().int().min(0),
 })
@@ -443,6 +447,8 @@ export const DeletedSpec = z.strictObject({
   deletedAt: Timestamp,
   /** It is deleted for good after this moment. */
   purgeAfter: Timestamp,
+  /** SGN-11: it was signed: after `purgeAfter` nobody can bring it back, and it stays stored. */
+  staysStored: z.literal(true).optional(),
 })
 export type DeletedSpec = z.infer<typeof DeletedSpec>
 

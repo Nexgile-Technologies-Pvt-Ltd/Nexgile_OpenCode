@@ -96,6 +96,15 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   await expect(restore).toHaveCount(0)
   await page.goto(`${home}/s/${spec.slug}`)
   await expect(page.locator('.ProseMirror')).toContainText('Kept text.')
+
+  // The list was open when a spec's last day ended: Restore says so, and its row goes with the new list
+  await page.goto(list)
+  await expect(deletedRow(page, newer.slug)).toBeVisible()
+  await page.route(`**/specs/${newer.id}/restore`, (route) => route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'Not found' } } }))
+  await page.route('**/deleted-specs?*', (route) => route.fulfill({ json: { items: [], nextCursor: null } }))
+  await deletedRow(page, newer.slug).getByRole('button').click()
+  await expect(said(page)).toHaveText(en('specs.project.archived.gone', { name: 'Refnud reasons' }))
+  await expect(deletedRow(page, newer.slug)).toHaveCount(0)
 })
 
 test('a product document and a design document get another title and name, and are deleted', async ({ page, browser, specsTeam, consoleGuard }) => {

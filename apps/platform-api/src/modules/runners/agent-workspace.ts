@@ -40,7 +40,7 @@ import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } 
 import type { StopReason } from './index.ts'
 import type { RunnerProvider } from './provider.ts'
 import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
-import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
+import { createWorkspaceDeletionRequest, type DeletionSource } from '../../privacy/requests.ts'
 
 /** The actor of these functions' audit rows and events. */
 export const AGENT_WORKSPACE_ACTOR = { type: 'system' as const, id: 'runners.agent_workspace' }
@@ -360,6 +360,22 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
   )
 }
 
+/** Deletes one, with `workspace.deleted` in the audit log and its deletion request, due at once: it held only checkouts. False when it goes already. */
+async function retire(tx: OrgTx, deps: AgentWorkspaceDeps, workspaceId: string, at: Date, how: { reason: string; source: DeletionSource; actor: { type: 'user' | 'system'; id: string }; requestId: string | null }): Promise<boolean> {
+  await lockWorkspace(tx, workspaceId)
+  const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
+  if (!ws || ws.desiredState === 'deleted' || ws.state === 'deleted') return false
+  await setDesiredState(tx, ws.id, 'deleted', how.reason)
+  await deps.auditSink.record(
+    { action: 'workspace.deleted', orgId: tx.orgId, actor: how.actor, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { from_state: ws.state, volume_retention_days: 0 }, requestId: how.requestId },
+    tx,
+  )
+  await createWorkspaceDeletionRequest(tx, ws.id, {
+    requestedBy: how.actor.type === 'user' ? how.actor.id : null, source: how.source, at, hardDeleteAfter: at, audit: deps.auditSink, who: { actor: how.actor, requestId: how.requestId },
+  })
+  return true
+}
+
 /**
  * BRN-4: delete the organisation's agent workspaces that hold only some people's repositories (`spec_access_key`), when
  * an owner or admin turns "Agents read only repositories the person can open on the Git host" off: the project's own
@@ -376,22 +392,37 @@ export async function retireAccessWorkspaces(deps: AgentWorkspaceDeps, orgId: st
         select id from workspaces where org_id = ${tx.orgId} and kind = 'specs_agent' and spec_access_key is not null
           and desired_state <> 'deleted' and state <> 'deleted' order by created_at`
       const done: string[] = []
-      for (const row of rows) {
-        await lockWorkspace(tx, row.id)
-        const ws = await getWorkspace(tx, row.id, { forUpdate: true })
-        if (!ws || ws.desiredState === 'deleted' || ws.state === 'deleted') continue
-        await setDesiredState(tx, ws.id, 'deleted', 'person_access_off')
-        await deps.auditSink.record(
-          { action: 'workspace.deleted', orgId: tx.orgId, actor, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { from_state: ws.state, volume_retention_days: 0 }, requestId: by.requestId ?? null },
-          tx,
-        )
-        await createWorkspaceDeletionRequest(tx, ws.id, { requestedBy: by.userId, source: 'api', at, hardDeleteAfter: at, audit: deps.auditSink, who: { actor, requestId: by.requestId ?? null } })
-        done.push(ws.id)
-      }
+      for (const { id } of rows) if (await retire(tx, deps, id, at, { reason: 'person_access_off', source: 'api', actor, requestId: by.requestId ?? null })) done.push(id)
       return done
     },
     { name: 'runners.agent_access_workspaces_retire' },
   )
   for (const id of retired) await deps.kick(orgId, id)
   return retired.length
+}
+
+/**
+ * Deletes the agent workspaces whose spec project is gone for good, or was archived before `archivedBefore`, so that nobody can bring it back
+ * (`specs.purge`, daily; a project with a signature stays stored, its agents never work again). Nothing else leads to them any more, and each
+ * holds the project's checkouts, the secrets of its test accounts and one of the workspaces of the plan. Returns how many were deleted.
+ */
+export async function retireWorkspacesOfGoneProjects(deps: AgentWorkspaceDeps, archivedBefore: Date): Promise<number> {
+  const at = new Date(deps.now())
+  const left = await deps.db.system(
+    'retention.sweep',
+    (tx) => tx.named('runners.agent_workspaces_left')<{ id: string; orgId: string }>`
+      select w.id, w.org_id as "orgId" from workspaces w
+      where w.kind = 'specs_agent' and w.desired_state <> 'deleted' and w.state <> 'deleted'
+        and not exists (select 1 from spec_projects p where p.org_id = w.org_id and p.id = w.spec_project_id and (p.archived_at is null or p.archived_at > ${archivedBefore}))
+      order by w.org_id, w.created_at`,
+    { name: 'runners.agent_workspaces_left' },
+  )
+  let deleted = 0
+  for (const { id, orgId } of left) {
+    const isRetired = await deps.db.withOrg(orgId, (tx) => retire(tx, deps, id, at, { reason: 'project_gone', source: 'retention', actor: AGENT_WORKSPACE_ACTOR, requestId: null }), { name: 'runners.agent_workspace_retire' })
+    if (!isRetired) continue
+    await deps.kick(orgId, id)
+    deleted++
+  }
+  return deleted
 }

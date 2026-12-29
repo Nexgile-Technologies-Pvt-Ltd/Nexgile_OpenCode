@@ -484,7 +484,7 @@ function ArchiveProject({ org, project, client, controls }: { org: CurrentOrg; p
     <section aria-labelledby={`${id}-archive`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col items-start gap-4 @2xl:flex-row @2xl:items-center @2xl:justify-between`} data-archive-project="">
       <div className="flex min-w-0 flex-col gap-1">
         <h3 id={`${id}-archive`} className="text-label-lg font-semibold">{t('specs.project.archive.title')}</h3>
-        <p className="text-label-sm text-muted-foreground">{t('specs.project.archive.description')}</p>
+        <p className="text-label-sm text-muted-foreground">{t(project.staysStored ? 'specs.project.archive.descriptionSigned' : 'specs.project.archive.description')}</p>
       </div>
       <DangerButton className="shrink-0" onClick={() => setConfirming(true)} data-archive-project-button="">{t('specs.project.archive.button')}</DangerButton>
       {confirming && <ArchiveDialog org={org} project={project} client={client} controls={controls} onClose={() => setConfirming(false)} />}
@@ -502,7 +502,7 @@ function ArchiveDialog({ org, project, client, controls, onClose }: { org: Curre
       name="archive-project"
       danger
       title={t('specs.project.archive.confirmTitle', { name: project.name })}
-      description={<p>{t('specs.project.archive.confirmDescription', { name: project.name, date: purgeDate })}</p>}
+      description={<p>{t(project.staysStored ? 'specs.project.archive.confirmDescriptionSigned' : 'specs.project.archive.confirmDescription', { name: project.name, date: purgeDate })}</p>}
       confirmLabel={t('specs.project.archive.button')}
       busyLabel={t('specs.project.archive.archiving')}
       describe={error => {

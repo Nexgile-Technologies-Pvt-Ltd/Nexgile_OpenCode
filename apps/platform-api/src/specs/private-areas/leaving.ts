@@ -10,8 +10,9 @@
  * The stored bytes of its files go in the same run (`knowledge/stored-files.ts`).
  */
 import { isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
-import { deleteInParts } from '../../privacy/in-parts.ts'
+import { deleteInParts, type InTx } from '../../privacy/in-parts.ts'
 import { effectiveAccess, findLiveProject } from '../authz.ts'
+import { forgetProjectNotices, NOTICES_AT_ONCE } from '../purged-notices.ts'
 import { SPECS_RETENTION_DAYS } from '../store.ts'
 
 const PAGE = 500
@@ -65,18 +66,21 @@ class MayStay extends Error {}
 
 /** Deletes an area for good, in parts when it has a lot. `mayGo` is asked again in each transaction, with the row locked; false when it may stay. */
 export async function deletePrivateArea(db: Db, orgId: string, areaId: string, mayGo: (tx: OrgTx) => Promise<boolean>, rows?: number): Promise<boolean> {
+  const inTx: InTx<OrgTx> = (fn) =>
+    db.withOrg(
+      orgId,
+      async (tx) => {
+        const there = await tx.named('specs.private_area.lock')`select 1 from spec_projects where org_id = ${orgId} and id = ${areaId} and kind = 'private' for no key update`
+        if (there.length === 0 || !(await mayGo(tx))) throw new MayStay()
+        return fn(tx)
+      },
+      { name: 'specs.private_area.delete', privateAreas: 'platform' },
+    )
   try {
+    // somebody who comes back later would find them again
+    while ((await inTx((tx) => forgetProjectNotices(tx, areaId))) === NOTICES_AT_ONCE);
     await deleteInParts<void, OrgTx>(
-      (fn) =>
-        db.withOrg(
-          orgId,
-          async (tx) => {
-            const there = await tx.named('specs.private_area.lock')`select 1 from spec_projects where org_id = ${orgId} and id = ${areaId} and kind = 'private' for no key update`
-            if (there.length === 0 || !(await mayGo(tx))) throw new MayStay()
-            return fn(tx)
-          },
-          { name: 'specs.private_area.delete', privateAreas: 'platform' },
-        ),
+      inTx,
       { orgId, projectId: areaId },
       async (tx) => void (await tx.named('specs.private_area.delete')`delete from spec_projects where org_id = ${orgId} and id = ${areaId} and kind = 'private'`),
       rows,

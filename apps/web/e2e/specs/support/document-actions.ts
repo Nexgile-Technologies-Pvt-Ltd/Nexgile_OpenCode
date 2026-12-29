@@ -42,6 +42,8 @@ const phoneTabs = (page: Page) => page.locator('.frame-bar [data-frame-open]').f
 /** Opens one menu after the other and looks into it, until `look` answers true. Then this menu stays open. */
 async function lookInto(page: Page, look: (entries: Locator, menu: Locator) => Promise<boolean>, open = (menu: Locator) => menu.click()): Promise<boolean> {
   await closeDocumentMenu(page)
+  // the bar comes a moment after the frame: before that no menu is found, and none is opened
+  if (await isNewPage(page)) await expect(toolbar(page).first()).toBeVisible({ timeout: 30_000 })
   for (const menu of await menus(page).all()) {
     await open(menu)
     await expect(entries(page)).toBeVisible()

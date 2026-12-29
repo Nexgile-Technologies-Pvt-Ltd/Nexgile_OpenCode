@@ -18,6 +18,7 @@ import { seesFindings } from './finding-access.ts'
 import { switchedOffJson } from './parity/closing/switched-off.ts'
 import type { MemberView, RepositoryView, SpecView } from './reads.ts'
 import { unreadJson } from './repo-sync/unread.ts'
+import { isSignedIn } from './signatures/keep.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
 
 /** The `audit` of every specs write route: `recordSpecsEvent` writes the audit row with the change. */
@@ -112,9 +113,10 @@ export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjec
   // IMP-10: whether the app shows the caller the project's security findings page
   const findings = await seesFindings(tx, p.id, userId)
   const parts = allowed.includes('document.edit') && (await hasParts(tx, p.id))
+  const staysStored = allowed.includes('project.delete') && (await isSignedIn(tx, p.id))
   // RPL-9: its system was switched off, and what took its place
   const switchedOff = (await switchedOffJson(tx, userId, [p.id])).get(p.id)
-  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}), ...(guest ? { guest } : {}) }
+  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}), ...(staysStored ? { staysStored: true as const } : {}), ...(guest ? { guest } : {}) }
 }
 
 export function memberJson(m: MemberView) {

@@ -1288,6 +1288,43 @@ describe('project agent workspaces (SAG-01)', () => {
     await expect(runners.transferAgentWorkspace(A(), 'x', ctx.members.A.editor.userId)).rejects.toThrow(TypeError)
   })
 
+  test('the workspaces of the agents of projects that are gone for good go, with their volumes; those of a project that can still come back stay', async () => {
+    const owner = ctx.members.A.editor
+    const day = 86_400_000
+    const project = async (key: string, archivedDaysAgo: number | null) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin.begin(async (tx) => {
+        await tx`insert into spec_projects (id, org_id, key, name, visibility, created_by, archived_at) values (${id}, ${A()}, ${key}, ${key}, 'private', ${owner.userId}, ${archivedDaysAgo === null ? null : new Date(w.clock.now - archivedDaysAgo * day)})`
+        await tx`insert into spec_project_members (project_id, org_id, user_id, role) values (${id}, ${A()}, ${owner.userId}, 'owner')`
+      })
+      return id
+    }
+    const agentOf = async (specProjectId: string, accessKey?: string) => {
+      const { id } = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: owner.userId, specProjectId, repositoryIds: [], ...(accessKey ? { accessKey } : {}) })
+      await settle(id)
+      return id
+    }
+    const gone = await project('AGONE', null)
+    const [ofGone, ofSome] = [await agentOf(gone), await agentOf(gone, 'a'.repeat(64))]
+    await w.t.admin`delete from spec_projects where id = ${gone}`
+    // with a signature a project stays stored, and nobody can bring it back either
+    const [live, lately, longAgo] = [await agentOf(await project('ALIVE', null)), await agentOf(await project('ALATE', 29)), await agentOf(await project('AOLD', 31))]
+    const interactive = await newWorkspace()
+
+    expect(await runners.retireWorkspacesOfGoneProjects(new Date(w.clock.now - 30 * day))).toBeGreaterThanOrEqual(3)
+    for (const id of [ofGone, ofSome, longAgo]) {
+      await settle(id)
+      expect(await row(id)).toMatchObject({ state: 'deleted', desired_state: 'deleted', desired_reason: 'project_gone' })
+      expect((await auditOf(A(), 'workspace.deleted', id)).map((r) => [r.actor_type, r.actor_id, r.details])).toEqual([['system', 'runners.agent_workspace', { from_state: 'running', volume_retention_days: 0 }]])
+      // its secrets, volume and rows go with the next run of the deletions
+      const [request] = (await w.t.admin`select source, requested_by, hard_delete_after from deletion_requests where subject_type = 'workspace' and subject_id = ${id}`) as Array<Record<string, unknown>>
+      expect(request).toEqual({ source: 'retention', requested_by: null, hard_delete_after: new Date(w.clock.now) })
+    }
+    for (const id of [live, lately, interactive.id]) expect((await row(id)).desired_state).toBe('running')
+    // nothing is left for the next day
+    expect(await runners.retireWorkspacesOfGoneProjects(new Date(w.clock.now - 30 * day))).toBe(0)
+  })
+
   test("setAgentWorkspaceRepositories: a repository connected or disconnected later joins or leaves; the runner keeps running and its list changes; the same set writes nothing", async () => {
     const specProjectId = Bun.randomUUIDv7()
     const repos = await repositories(A(), 3, 1)

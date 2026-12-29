@@ -198,10 +198,12 @@ export const DeletedDocument = z.strictObject({
   deletedAt: Timestamp,
   /** It is deleted for good after this moment. */
   purgeAfter: Timestamp,
+  /** SGN-11: an API contract that was signed: after `purgeAfter` nobody can bring it back, and it stays stored. */
+  staysStored: z.literal(true).optional(),
 })
 export const DeletedDocumentsPage = Page(DeletedDocument)
 
-export const RestoredDocument = DeletedDocument.omit({ specTitle: true, deletedAt: true, purgeAfter: true }).extend({
+export const RestoredDocument = DeletedDocument.omit({ specTitle: true, deletedAt: true, purgeAfter: true, staysStored: true }).extend({
   /** A feature: how many of the sub-features that moved up when it was deleted are below it again. */
   subFeatures: z.number().int().min(0),
 })

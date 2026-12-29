@@ -75,10 +75,11 @@ function ArchivedRow({ item, restoring, busy, problem, onRestore }: { item: Spec
             <KeyBadge projectKey={item.key} />
           </div>
           <p className="text-label-sm text-muted-foreground">{contentWords(item, t, i18n.language || 'en')}</p>
+          {item.staysStored && <p className="text-label-sm text-muted-foreground">{t('specs.project.archived.staysStored')}</p>}
         </div>
         <time className="inline-flex max-w-full items-center gap-2 self-start rounded-lg bg-info-tint px-2.5 py-1.5 text-label-sm font-medium text-info sm:self-center" dateTime={item.purgeAfter} data-purge-after={item.purgeAfter}>
           <CalendarClock aria-hidden="true" className="size-4 shrink-0" />
-          {t('specs.project.archived.deletesOn', { date })}
+          {t(item.staysStored ? 'specs.project.archived.restoreUntil' : 'specs.project.archived.deletesOn', { date })}
         </time>
         <SecondaryButton
           className="min-h-10 shrink-0 gap-2 rounded-lg border-accent/30 text-accent enabled:hover:bg-accent-tint"
@@ -112,7 +113,7 @@ export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: 
             <h2 id="specs-archived-heading" className="text-label-lg font-semibold">{t('specs.project.archived.title')}</h2>
             {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-sunken px-2 py-0.5 text-caption text-secondary">{snapshot.items.length}</span>}
           </div>
-          <p className="text-label-sm text-muted-foreground">{t('specs.project.archived.description')}</p>
+          <p className="text-label-sm text-muted-foreground">{t(snapshot.items.every((item) => item.staysStored) ? 'specs.project.archived.descriptionSigned' : 'specs.project.archived.description')}</p>
         </div>
       </div>
       <ul className="divide-y divide-border border-t border-border" data-archived-list="">

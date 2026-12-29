@@ -12,6 +12,7 @@ import { databaseCopySql } from './code-imports/kinds.ts'
 import { projectIdOfKey } from './former-names.ts'
 import { unreadColumns, type UnreadColumns } from './repo-sync/unread.ts'
 import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
+import { signedProject, signedSpec } from './signatures/keep.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
 
 export interface PageRequest {
@@ -90,6 +91,8 @@ export interface ArchivedProjectItem {
   /** Live (not deleted) specs of the project. */
   specsCount: number
   featuresCount: number
+  /** SGN-11: something was signed in it, so it stays stored. */
+  isSigned: boolean
 }
 
 /**
@@ -102,11 +105,12 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
   const after: Cursor | null = decodeCursor(page.cursor)
   const all = orgRole === 'owner' || orgRole === 'admin'
   const cutoff = new Date(nowMs - retentionMs)
-  const rows = await tx.named('specs.project.list_archived')<SpecProjectRow & { us: string; specsCount: number; featuresCount: number }>`
+  const rows = await tx.named('specs.project.list_archived')<SpecProjectRow & { us: string; specsCount: number; featuresCount: number; isSigned: boolean }>`
     select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.kind, p.speaker_names as "speakerNames", p.next_item_number as "nextItemNumber",
            p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
            (extract(epoch from p.archived_at) * 1000000)::bigint::text as us,
-           (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount", ${featuresOf(tx)} as "featuresCount"
+           (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount", ${featuresOf(tx)} as "featuresCount",
+           ${signedProject(tx)} as "isSigned"
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     where p.org_id = ${tx.orgId} and p.archived_at is not null and p.archived_at > ${cutoff}
@@ -116,8 +120,8 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
     order by p.archived_at desc, p.id desc
     limit ${page.limit + 1}`
   return pageOf(rows, page.limit, (r) => r.id, (r) => {
-    const { us: _us, specsCount, featuresCount, ...project } = r
-    return { project: project as SpecProjectRow & { archivedAt: Date }, specsCount, featuresCount }
+    const { us: _us, specsCount, featuresCount, isSigned, ...project } = r
+    return { project: project as SpecProjectRow & { archivedAt: Date }, specsCount, featuresCount, isSigned }
   })
 }
 
@@ -270,14 +274,14 @@ export async function allSpecs(tx: OrgTx, projectId: string): Promise<SpecView[]
   return specs.map((spec) => ({ spec, documents: docs.get(spec.id) ?? [] }))
 }
 
-export type DeletedSpecRow = Pick<SpecRow, 'id' | 'slug' | 'title' | 'type'> & { deletedAt: Date }
+export type DeletedSpecRow = Pick<SpecRow, 'id' | 'slug' | 'title' | 'type'> & { deletedAt: Date; isSigned: boolean }
 
 /** The project's deleted specs that can still be restored (deleted after `since`), latest deletion first. */
 export async function listDeletedSpecs(tx: OrgTx, projectId: string, since: Date, page: PageRequest): Promise<PageOf<DeletedSpecRow>> {
   const after = decodeCursor(page.cursor)
   const rows = await tx.named('specs.spec.list_deleted')<DeletedSpecRow & { us: string }>`
-    select id, slug, title, type, deleted_at as "deletedAt", (extract(epoch from deleted_at) * 1000000)::bigint::text as us
-    from specs
+    select id, slug, title, type, deleted_at as "deletedAt", ${signedSpec(tx)} as "isSigned", (extract(epoch from deleted_at) * 1000000)::bigint::text as us
+    from specs s
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at > ${since}
       and (${after?.us ?? null}::bigint is null
            or (deleted_at, id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
