@@ -146,7 +146,8 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
             </div>
             {found.length === 0
               ? <p className="text-label" data-lines-none="">{t('studio.allRuntimes.foundNone')}</p>
-              : <Lines lines={found.slice(0, shown)} orgSlug={orgSlug} now={now} hasUnits={hasUnits} />}
+              : <Lines lines={found.slice(0, shown)} orgSlug={orgSlug} now={now} hasUnits={hasUnits} days={asked.days} from={page.from} />}
+            {found.some(({ runtime }) => runtime.console !== null) && <p className="text-label-sm text-secondary" data-lines-console="">{t('studio.allRuntimes.toConsole')}</p>}
             {found.length > shown && <MoreButton reading={false} onMore={() => setMost({ of: asked.search, lines: shown + SHOWN })} className="self-center" data-lines-more="">{t('studio.allRuntimes.showMore')}</MoreButton>}
             <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-label-sm text-secondary" data-lines-notes="">
               <li>{t('studio.allRuntimes.note.days', { from: formatDay(page.from) })}</li>

@@ -132,7 +132,7 @@ test('somebody sees which Runtime was not heard, opens it, and finds the old rel
   const [finance, service, sales] = [line(page, 'Berlin', 'finance'), line(page, 'Berlin', 'service'), line(page, 'Austin', 'sales')]
   await expect(page.locator('[data-line]')).toHaveCount(3)
   await expect(cell(finance, 'runs')).toContainText('1,200')
-  await expect(cell(finance, 'waiting')).toContainText(/38, the oldest since/)
+  await expect(cell(finance, 'waiting')).toContainText(/38, the oldest came/)
   await expect(cell(finance, 'quality')).toContainText('4.6')
   await expect(finance.locator('[data-marked]')).toHaveCount(0)
   // 9 of 100 failed and 2.9 of 5: marked with words, not with a colour alone

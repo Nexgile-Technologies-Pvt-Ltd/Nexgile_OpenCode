@@ -247,6 +247,28 @@ describe('what a Runtime keeps back', () => {
     expect(text).not.toContain('"7"')
   })
 
+  test('where its Console is stands in its lines while the Runtime says so, and nothing that is no page of the web does', async () => {
+    const program = await s.connect('Berlin', [AREA])
+    const console = async () => s.line(await s.page(), 'Berlin', 'finance').runtime.console
+    const tell = (address?: string | null) => program.send('POST', '/now', JSON.stringify({ keepsBack: [], areas: [], ...(address !== undefined && { console: address }) }))
+    expect(await console()).toBeNull()
+    ok(await tell('https://agents.berlin.example.com/console'))
+    expect(await console()).toBe('https://agents.berlin.example.com/console')
+    for (const wrong of ['javascript:alert(1)', 'data:text/html,x', 'https://ada:secret@example.com', 'https://example.com/?next=x', 'https://example.com/#x', 'agents.example.com', `https://example.com/${'x'.repeat(300)}`, 7]) {
+      expect([wrong, (await tell(wrong as string)).status]).toEqual([wrong, 400])
+    }
+    expect(await console()).toBe('https://agents.berlin.example.com/console')
+    ok(await tell())
+    expect(await console()).toBeNull()
+    // nobody can work in the Console of a Runtime whose key was taken back, and the next program says its own
+    ok(await tell('https://agents.berlin.example.com'))
+    const { code } = await s.ok(s.c.members.A.admin, 'POST', `/runtimes/${program.id}/code`)
+    const next = new Program(s.w, s.w.clock).has(AREA)
+    ok(await next.pair(code))
+    await next.news()
+    expect(await console()).toBeNull()
+  })
+
   test('words that this Studio does not know, a second pairing and a body with something wrong', async () => {
     const program = await s.connect('Plant', [AREA])
     ok(await program.send('POST', '/now', JSON.stringify({ keepsBack: ['cost', 'something-newer'], areas: [{ id: 'finance', waiting: null, budget: null, later: 1 }] })))
@@ -286,7 +308,7 @@ describe('who answers, and what is behind', () => {
     expect(s.line(page, 'North', 'finance').owners).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'person', id: viewer.userId }), expect.objectContaining({ kind: 'role', name: 'Finance lead' })]))
     expect(page.sums.agents).toEqual({ value: 9, without: 0 })
     expect(page.nobody).toEqual([{
-      project: { id: refunds.id, title: 'Refunds' }, id: 'writer', title: 'The writer', morePlaces: 0,
+      project: { id: refunds.id, title: 'Refunds' }, package: refunds.package, id: 'writer', title: 'The writer', morePlaces: 0,
       places: [['North', 'claims'], ['North', 'finance'], ['South', 'finance']].map(([name, area]) => ({ runtime: expect.objectContaining({ name }), area: area! })) as never,
       lastRelease: { version: '1.10.0', at: expect.any(String), by: { id: editor.userId, name: expect.any(String) }, hasLeft: false } as never,
     }])
@@ -301,7 +323,27 @@ describe('who answers, and what is behind', () => {
     expect([page.nobody, page.moreNobody]).toEqual([[], 0])
     // the same agent, once it is released and works
     await s.connect('South', [{ id: 'finance', active: [await s.sign(draft, '1.0.0')] }])
-    expect((await s.page()).nobody.map(({ project, id }) => [project.title, id])).toEqual([['Drafts', 'reader']])
+    expect((await s.page()).nobody.map(({ project, id }) => [project?.title, id])).toEqual([['Drafts', 'reader']])
+  })
+
+  test('an agent of a package that Studio did not release has nobody either, with its package in place of a project', async () => {
+    const letters = await s.agents('Letters', ['reader'])
+    await s.sign(letters, '0.9.0')
+    await s.answers(letters.id, 'reader', { role: 'Office' })
+    const own = (name: string, digit: string) => ({ package: name, version: '1.0.0', digest: digit.repeat(64) })
+    const active = [own('returns', 'a'), own(letters.package, 'b'), await s.sign(await s.agents('Refunds', ['payer']), '1.0.0')]
+    const north = await s.connect('North', [{ id: 'finance', active }, { id: 'claims', active }, { id: 'try-out', isTest: true, active }])
+    const told = [{ package: 'returns', agent: 'sorter' }, { package: letters.package, agent: 'reader' }, { package: active[2]!.package, agent: 'payer' }, { package: 'gone', agent: 'reader' }]
+    ok(await north.agents({ areas: { finance: told, claims: told, 'try-out': told } }))
+    const page = await s.page()
+    // the one of Letters has an owner in Studio, also in a release that somebody made without it; "gone" is not active any more
+    expect(page.nobody.map(({ project, package: name, id, title, places, lastRelease }) => [project?.title ?? null, name, id, title, places.map(({ area }) => area), lastRelease?.version ?? null])).toEqual([
+      [null, 'returns', 'sorter', null, ['claims', 'finance'], null],
+      ['Refunds', active[2]!.package, 'payer', 'The payer', ['claims', 'finance'], '1.0.0'],
+    ])
+    // with its key taken back it tells of nothing any more
+    await s.ok(s.c.members.A.admin, 'POST', `/runtimes/${north.id}/take-back`)
+    expect((await s.page()).nobody.filter(({ project }) => project === null)).toEqual([])
   })
 
   test('a release that somebody made without Studio is behind when its number is lower, and not when it is higher', async () => {

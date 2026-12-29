@@ -55681,12 +55681,19 @@
                                   "silent",
                                   "taken_back"
                                 ]
+                              },
+                              "console": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "id",
                               "name",
-                              "state"
+                              "state",
+                              "console"
                             ],
                             "additionalProperties": false
                           },
@@ -56163,22 +56170,32 @@
                         "type": "object",
                         "properties": {
                           "project": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "format": "uuid",
-                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
                               },
-                              "title": {
-                                "type": "string"
+                              {
+                                "type": "null"
                               }
-                            },
-                            "required": [
-                              "id",
-                              "title"
-                            ],
-                            "additionalProperties": false
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
                           },
                           "id": {
                             "type": "string"
@@ -56299,6 +56316,7 @@
                         },
                         "required": [
                           "project",
+                          "package",
                           "id",
                           "title",
                           "places",
@@ -56547,7 +56565,8 @@
                       "runtime": {
                         "id": "01a2b3c4-7a10-75c7-81cf-f05c71cff000",
                         "name": "Finance, test machine",
-                        "state": "waiting"
+                        "state": "waiting",
+                        "console": "refund"
                       },
                       "heardAt": "2026-12-28T09:30:00.000Z",
                       "isClockWrong": false,
@@ -56615,6 +56634,7 @@
                         "id": "01a2b3c4-7a10-7ed9-804b-30ed904b3000",
                         "title": "Refunds"
                       },
+                      "package": "refund",
                       "id": "refund-allowed",
                       "title": "Refunds",
                       "places": [

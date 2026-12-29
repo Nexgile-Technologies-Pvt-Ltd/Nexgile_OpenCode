@@ -53,7 +53,8 @@ export type StudioAreaBudget = z.infer<typeof StudioAreaBudget>
 
 /** An area of a Runtime. A Runtime that has told of no area has one line of its own, with `area` null. */
 export const StudioAreaLine = z.strictObject({
-  runtime: z.strictObject({ id: Id, name: z.string(), state: z.enum(STUDIO_RUNTIME_STATES) }),
+  /** `console`: the address of its Console, where the runs behind the numbers are. Null: its settings do not let Studio know it. */
+  runtime: z.strictObject({ id: Id, name: z.string(), state: z.enum(STUDIO_RUNTIME_STATES), console: z.string().nullable() }),
   /** When the Runtime was heard last. */
   heardAt: Timestamp.nullable(),
   /** The clock of its server is wrong, so it can tell nothing now. */
@@ -107,7 +108,9 @@ export type StudioAllRuntimesSums = z.infer<typeof StudioAllRuntimesSums>
 
 const Place = z.strictObject({ runtime: z.strictObject({ id: Id, name: z.string() }), area: z.string() })
 export const StudioAgentOfNobody = z.strictObject({
-  project: z.strictObject({ id: Id, title: z.string() }),
+  /** Null: its package was not released in Studio, so only the Runtime tells of it, and nobody can be named for it here. */
+  project: z.strictObject({ id: Id, title: z.string() }).nullable(),
+  package: z.string(),
   id: z.string(),
   title: z.string().nullable(),
   places: z.array(Place).max(L.places),

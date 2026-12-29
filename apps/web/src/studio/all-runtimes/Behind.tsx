@@ -32,17 +32,19 @@ export function Nobody({ page: { nobody, moreNobody }, orgSlug, seesAll, hasRegi
   const { t } = useTranslation()
   return (
     <Part name="nobody" title={t('studio.allRuntimes.nobody.title')} none={nobody.length === 0 ? t(seesAll ? 'studio.allRuntimes.nobody.none' : 'studio.allRuntimes.nobody.noneSeen') : null} more={moreNobody > 0 ? moreWords(t, moreNobody) : null}>
-      {nobody.map(({ project, id, title, places, morePlaces, lastRelease }) => (
-        <Line key={`${project.id} ${id}`} name={id}>
+      {nobody.map(({ project, package: name, id, title, places, morePlaces, lastRelease }) => (
+        <Line key={`${project?.id ?? ''} ${name} ${id}`} name={id}>
           <div className="min-w-0">
-            <ShellLink href={hasRegistry ? studioAgentPath(orgSlug, project.id, id) : studioProjectPath(orgSlug, project.id)} dir="auto" className={TO}>{written(title ?? id)}</ShellLink>
-            <span dir="auto" className={`block ${BESIDE}`}>{written(project.title)}</span>
+            {project
+              ? <ShellLink href={hasRegistry ? studioAgentPath(orgSlug, project.id, id) : studioProjectPath(orgSlug, project.id)} dir="auto" className={TO}>{written(title ?? id)}</ShellLink>
+              : <span dir="auto" className="font-medium wrap-anywhere">{written(id)}</span>}
+            <span dir="auto" className={`block ${BESIDE}`}>{written(project?.title ?? name)}</span>
           </div>
           <div className={BESIDE}>
             <span className="block">{t('studio.allRuntimes.nobody.where', { places: [...places.map((place) => placeWords(t, place)), ...(morePlaces > 0 ? [moreWords(t, morePlaces)] : [])].join(', ') })}</span>
             <span className="block" data-last-release={lastRelease?.version ?? ''}>
               {lastRelease === null
-                ? t('studio.allRuntimes.nobody.noRelease')
+                ? t(project ? 'studio.allRuntimes.nobody.noRelease' : 'studio.allRuntimes.nobody.noProject')
                 : t(lastRelease.by && !lastRelease.hasLeft ? 'studio.allRuntimes.nobody.release' : 'studio.allRuntimes.nobody.releaseLeft', { version: lastRelease.version, when: formatDate(lastRelease.at), who: written(lastRelease.by?.name ?? t('studio.registry.unnamed')) })}
             </span>
           </div>

@@ -47,7 +47,7 @@ export function RunFilter({ filter, choices, timeZone, onFilter }: RunFilterProp
   const others = MORE.filter((field) =>
     field === 'package' ? filter.workflow === undefined && filter.agent === undefined && filter.tool === undefined
     // most areas have none
-    : field !== 'costCentre' || filter.costCentre !== undefined || (choices?.costCentres.length ?? 0) > 0)
+    : field !== 'costCentre' || filter.costCentre !== undefined || (choices?.costCentres?.length ?? 0) > 0)
   const shown: readonly Part[] = [...ALWAYS, ...others.filter((field) => filter[field] !== undefined || added.includes(field))]
   const missing = others.filter((field) => !shown.includes(field))
   const written = (next: Filter): void => {

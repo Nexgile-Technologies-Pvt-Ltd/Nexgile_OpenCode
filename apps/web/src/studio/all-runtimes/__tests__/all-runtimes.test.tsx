@@ -25,7 +25,7 @@ const NOW = Date.parse('2027-01-04T10:00:00.000Z')
 const no = (why: 'not_known' | 'kept_back' | null = null) => ({ value: null, why })
 const is = <T,>(value: T) => ({ value, why: null })
 const line = (name: string, area: string | null, more: object = {}): StudioAreaLine => StudioAreaLine.parse({
-  runtime: { id: IDS.acme, name, state: 'connected' }, heardAt: '2027-01-04T09:59:00.000Z', isClockWrong: false, unit: null, area, isTest: false, isGone: false, agents: is(2), newAgents: 0, runs: is(100),
+  runtime: { id: IDS.acme, name, state: 'connected', console: null }, heardAt: '2027-01-04T09:59:00.000Z', isClockWrong: false, unit: null, area, isTest: false, isGone: false, agents: is(2), newAgents: 0, runs: is(100),
   failed: is(1), costUsd: is('4'), quality: { ...is('4.6'), judged: 12 }, waiting: is({ runs: 0, since: null }), budget: no(), owners: [], moreOwners: 0, ...more,
 })
 const day = { from: '2026-12-28', to: '2027-01-03' }
@@ -50,7 +50,7 @@ describe('the page', () => {
   })
   test('says each number, how it went against before, and what is marked with words', () => {
     const shown = view({ page: page([line('Berlin', 'finance'), line('Kiel', 'service', { failed: is(6), quality: { ...is('2.9'), judged: 1 }, waiting: is({ runs: 38, since: '2027-01-04T08:00:00.000Z' }) })]) })
-    for (const words of ['+12% against before', '−1.1 points against before', '−20% against before', 'Many runs fail', 'Low quality', '38, the oldest since', 'All of them are heard']) {
+    for (const words of ['+12% against before', '−1.1 points against before', '−20% against before', 'Many runs fail', 'Low quality', '38, the oldest came', 'All of them are heard']) {
       expect(plain(shown).replaceAll('-', '−')).toContain(words)
     }
     expect(shown.match(/data-marked/g)).toHaveLength(2)
@@ -82,10 +82,32 @@ describe('the page', () => {
     for (const part of ['data-days', 'data-all-runtimes-csv', 'data-monday-email', 'data-sums']) expect(shown).not.toContain(part)
   })
   test('a name stands as it was written, and hidden signs of it are seen', () => {
-    const shown = view({ page: page([line('<b>Köln</b>', 'a\u202eb'), line('Kiel', null, { runtime: { id: IDS.user, name: 'Kiel', state: 'waiting' } })]) })
+    const shown = view({ page: page([line('<b>Köln</b>', 'a\u202eb'), line('Kiel', null, { runtime: { id: IDS.user, name: 'Kiel', state: 'waiting', console: null } })]) })
     expect(shown).not.toContain('<b>')
     expect(plain(shown)).not.toContain('\u202e')
     expect(plain(shown)).toContain('It has told of no area yet')
+  })
+  test('each number opens the runs behind it in the Console of its Runtime, when the Runtime says where that is', () => {
+    const at = (more: object = {}, console: string | null = 'https://agents.example.com/console/') => line('Berlin', 'fin/ance', { runtime: { id: IDS.acme, name: 'Berlin', state: 'connected', console }, failed: is(6), waiting: is({ runs: 2, since: '2027-01-04T08:00:00.000Z' }), ...more })
+    const opened = (shown: string) => [...shown.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer"[^>]*data-in-console/g)].map(([, href]) => href!.replaceAll('&amp;', '&'))
+    const shown = view({ page: page([at()]) })
+    const area = 'https://agents.example.com/console/areas/fin%2Fance'
+    expect(opened(shown)).toEqual([`${area}/agents`, `${area}/runs?from=2026-12-29`, `${area}/runs?from=2026-12-29&state=failed`, `${area}/runs?state=waiting`, `${area}/cost?days=7`])
+    expect(plain(shown)).toContain('A number that is a link opens what is behind it in the Console of that Runtime.')
+    // the Console adds up at most three months of days
+    expect(opened(view({ asked: { days: 365, search: '' }, page: page([at()]) })).at(-1)).toBe(`${area}/cost`)
+    // a number that is not told opens nothing, nor does 0, nor an area that is gone, nor a Runtime that does not say where its Console is
+    expect(opened(view({ page: page([at({ runs: no('kept_back'), costUsd: no('not_known') })]) }))).toHaveLength(3)
+    expect(opened(view({ page: page([at({ agents: is(0), failed: is(0), waiting: is({ runs: 0, since: null }), costUsd: is('0.000000') })]) }))).toEqual([`${area}/runs?from=2026-12-29`])
+    for (const other of [at({ isGone: true }), at({}, null)]) expect(opened(view({ page: page([other]) }))).toEqual([])
+    expect(view({ page: page([at({}, null)]) })).not.toContain('data-lines-console')
+  })
+  test('an agent of nobody: of a project with a link to it, and of a package from outside Studio with whom to ask', () => {
+    const at = { places: [{ runtime: { id: IDS.acme, name: 'Berlin' }, area: 'finance' }], morePlaces: 0, lastRelease: null }
+    const shown = view({ page: page([line('Berlin', 'finance')], { nobody: [{ project: { id: IDS.user, title: 'Letters' }, package: 'letters', id: 'reader', title: 'The reader', ...at }, { project: null, package: 'returns', id: 'sorter', title: null, ...at }] }) })
+    for (const words of ['The reader', 'Letters', 'Its release is not known in Studio', 'sorter', 'returns', 'Works in Berlin / finance', 'Its package was not released in Studio. Ask who looks after this Runtime.']) expect(plain(shown)).toContain(words)
+    expect(shown.match(/<a [^>]*>sorter/)).toBeNull()
+    expect(plain(shown)).not.toContain('Somebody answers for every agent')
   })
   test('content rules that are behind: with their number, and one that has none', () => {
     const shown = view({ page: page([line('Berlin', 'finance')], { rulesBehind: { newest: 4, runtimes: [{ id: IDS.acme, name: 'Berlin', number: 3 }, { id: IDS.user, name: 'Austin', number: null }], more: 2 } }) })

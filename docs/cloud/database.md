@@ -2049,6 +2049,8 @@ The base tables:
   `read_text` to `feature_rules`: what a rule said when its lines of code were named, once it says something else. Expand only.
 - `0534_recovery_run_area_max.sql` (QAL-2, [../specs/old-systems.md](../specs/old-systems.md#starting-the-steps)) adds `area_max_usd` to `recovery_runs`: the
   most that one area may cost, when somebody said what all steps of an old system may cost together. Expand only.
+- `0535_studio_runtime_console.sql` (OBS-5, [../agents/all-runtimes.md](../agents/all-runtimes.md#from-a-number-to-its-runs)) adds `console_address` to
+  `studio_runtimes`: where the Console of a Runtime is, when its settings let Studio know it. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

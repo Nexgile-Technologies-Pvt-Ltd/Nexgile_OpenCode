@@ -222,6 +222,8 @@ export interface StudioSettings {
   contentRules: boolean | null
   /** Numbers that never go to Studio (OBS-5). What it had of them before goes there. */
   keepsBack: StudioLinkNumber[]
+  /** Studio learns the address of the Console, so that a number on its pages opens the runs behind it. */
+  tellsConsole: boolean
 }
 
 /** A service of the installation that is another program: the one that makes sealed boxes for code (`boxes serve`), and the one that opens files of old Office programs (`office serve`). */
@@ -745,6 +747,7 @@ function schemas({ folder, env }: SettingsSource) {
         testDatabase: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl }).nullish().transform((v) => v ?? null),
         contentRules: z.boolean().nullish().transform((v) => v ?? null),
         keepsBack: z.array(z.enum(STUDIO_LINK_NUMBERS, { error: `is no number that Studio gets. Possible are ${STUDIO_LINK_NUMBERS.join(', ')}` })).max(20).nullish().transform((numbers) => [...new Set(numbers ?? [])]),
+        tellsConsole: z.boolean().default(false),
       })
       .nullish()
       .transform((v): StudioSettings | null => v ?? null),

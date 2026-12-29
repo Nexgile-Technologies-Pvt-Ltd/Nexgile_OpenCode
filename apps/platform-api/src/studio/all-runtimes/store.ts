@@ -60,11 +60,16 @@ export const areasNow = (tx: OrgTx): Promise<AreaNow[]> =>
       'to', to_char(budget_to, 'YYYY-MM-DD'), 'usedUsd', trim_scale(budget_used_usd)::text, 'mostUsd', trim_scale(budget_most_usd)::text) end as budget
     from studio_runtime_areas where org_id = ${tx.orgId}`
 
-/** What each Runtime said that it keeps back. Null: it never said anything about it. */
-export async function keptBack(tx: OrgTx): Promise<Map<string, ReadonlySet<string> | null>> {
-  const rows = await tx.named('studio.all_runtimes.kept_back')<{ id: string; keepsBack: string[] | null }>`
-    select id, to_jsonb(keeps_back) as "keepsBack" from studio_runtimes where org_id = ${tx.orgId} and stands_for is null`
-  return new Map(rows.map(({ id, keepsBack }) => [id, keepsBack && new Set(keepsBack)]))
+export interface SaidOfItself {
+  /** Null: it never said anything about it. */
+  keepsBack: ReadonlySet<string> | null
+  console: string | null
+}
+/** What each Runtime said that it keeps back, and where its Console is. */
+export async function saidOfThemselves(tx: OrgTx): Promise<Map<string, SaidOfItself>> {
+  const rows = await tx.named('studio.all_runtimes.kept_back')<{ id: string; keepsBack: string[] | null; console: string | null }>`
+    select id, to_jsonb(keeps_back) as "keepsBack", console_address as console from studio_runtimes where org_id = ${tx.orgId} and stands_for is null`
+  return new Map(rows.map(({ id, keepsBack, console }) => [id, { keepsBack: keepsBack && new Set(keepsBack), console }]))
 }
 
 export interface NewestRelease {

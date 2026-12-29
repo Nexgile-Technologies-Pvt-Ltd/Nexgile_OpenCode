@@ -17,7 +17,7 @@ export function RunsOf({ runs, to, of, isSaid }: RunsOfProps) {
   const shown = isSaid ? said : runs.toLocaleString(language)
   if (to === null || runs === 0) return <>{shown}</>
   return (
-    <Link to={to} className="underline underline-offset-2">
+    <Link to={to} className={`underline underline-offset-2 ${isSaid ? '' : 'pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center sm:pointer-coarse:justify-end'}`}>
       <span aria-hidden>{shown}</span>
       <span className="sr-only">{t('usage.runs.of', { runs: said, of })}</span>
     </Link>

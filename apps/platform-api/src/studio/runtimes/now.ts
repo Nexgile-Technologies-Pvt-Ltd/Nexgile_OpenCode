@@ -10,13 +10,14 @@ import { textList } from '../lists.ts'
 const SAID_BY_AGENTS: readonly StudioLinkNumber[] = ['runs', 'failed', 'cost', 'agents']
 
 /** `costCounts`: a budget of a unit counts what the models cost there, so the cost stays, marked, and nothing shows it. */
-export async function storeNow(tx: OrgTx, runtimeId: string, { keepsBack, areas }: StudioLinkNow, costCounts: boolean, at: Date): Promise<void> {
-  const [had] = await tx.named('studio.runtimes.keeps_back')<{ keepsBack: string[] | null }>`
-    select to_jsonb(keeps_back) as "keepsBack" from studio_runtimes where org_id = ${tx.orgId} and id = ${runtimeId} for no key update`
+export async function storeNow(tx: OrgTx, runtimeId: string, { keepsBack, areas, console = null }: StudioLinkNow, costCounts: boolean, at: Date): Promise<void> {
+  const [had] = await tx.named('studio.runtimes.keeps_back')<{ keepsBack: string[] | null; console: string | null }>`
+    select to_jsonb(keeps_back) as "keepsBack", console_address as console from studio_runtimes where org_id = ${tx.orgId} and id = ${runtimeId} for no key update`
   if (!had) return
   if (had.keepsBack === null || had.keepsBack.join() !== keepsBack.join()) {
     await tx.named('studio.runtimes.set_keeps_back')`update studio_runtimes set keeps_back = ${textList(tx, keepsBack)} where org_id = ${tx.orgId} and id = ${runtimeId}`
   }
+  if (had.console !== console) await tx.named('studio.runtimes.set_console')`update studio_runtimes set console_address = ${console} where org_id = ${tx.orgId} and id = ${runtimeId}`
   const ofDays = STUDIO_LINK_DAY_NUMBERS.filter((number) => keepsBack.includes(number))
   if (ofDays.length > 0) {
     const without = (number: StudioLinkNumber): boolean => keepsBack.includes(number)

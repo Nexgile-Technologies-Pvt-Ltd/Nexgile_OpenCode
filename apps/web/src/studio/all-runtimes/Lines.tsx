@@ -9,7 +9,7 @@ import { sinceWords } from '../agents/register/registry-words'
 import { studioRuntimePath } from '../paths'
 import { dollars } from '../runtimes/runtime-words'
 import { UnitMark } from '../units/parts'
-import { BUDGET_WORDS, hasManyFailed, isPoor, lineKey, ownersWords, percentWords, placeWords, shareOf, WHY } from './words'
+import { BUDGET_WORDS, CONSOLE_DAYS, consolePath, hasManyFailed, isPoor, lineKey, ownersWords, percentWords, placeWords, shareOf, WHY } from './words'
 
 const CHIP = 'inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium'
 const PLAIN = `${CHIP} bg-sunken text-secondary`
@@ -35,6 +35,17 @@ const Marked = ({ words, children }: { words: string; children: ReactNode }) => 
   <span className={NOTICE} data-marked=""><TriangleAlert aria-hidden="true" className="size-3 shrink-0 text-[color:var(--warning-solid)]" />{children}<span className="sr-only">{words}</span></span>
 )
 
+/** Where the runs behind a number are: in the Console of the Runtime, when its settings let Studio know the address. Studio itself has none of them. Behind 0 is nothing. */
+function Opens({ line: { runtime, area, isGone }, page, of, children }: { line: StudioAreaLine; page: string; of: number | string; children: ReactNode }) {
+  const { t } = useTranslation()
+  if (runtime.console === null || area === null || isGone || Number(of) === 0) return <>{children}</>
+  return (
+    <a href={consolePath(runtime.console, area, page)} target="_blank" rel="noopener noreferrer" className="-my-0.5 inline-block py-0.5 font-medium text-accent underline underline-offset-2" data-in-console={page}>
+      {children}<span className="sr-only">{t('studio.allRuntimes.inConsole')}</span>
+    </a>
+  )
+}
+
 function State({ line, now }: { line: StudioAreaLine; now: number }) {
   const { t } = useTranslation()
   const { runtime: { state }, heardAt, isClockWrong, isTest, isGone } = line
@@ -50,7 +61,7 @@ function State({ line, now }: { line: StudioAreaLine; now: number }) {
   )
 }
 
-function Line({ line, orgSlug, now, hasUnits }: { line: StudioAreaLine; orgSlug: string; now: number; hasUnits: boolean }) {
+function Line({ line, orgSlug, now, hasUnits, days, from }: { line: StudioAreaLine } & Omit<LinesProps, 'lines'>) {
   const { t } = useTranslation()
   const { runtime, unit, agents, runs, failed, costUsd, quality, waiting, budget, owners } = line
   return (
@@ -61,21 +72,22 @@ function Line({ line, orgSlug, now, hasUnits }: { line: StudioAreaLine; orgSlug:
         <State line={line} now={now} />
       </th>
       {hasUnits && <Cell name="unit" label={t('studio.allRuntimes.column.unit')}>{unit ? <UnitMark unit={unit} /> : <span className="text-secondary">{t('studio.allRuntimes.noUnit')}</span>}</Cell>}
-      <Cell name="agents" label={t('studio.allRuntimes.column.agents')}><Told told={agents}>{(value) => formatNumber(value)}</Told></Cell>
-      <Cell name="runs" label={t('studio.allRuntimes.column.runs')}><Told told={runs}>{(value) => formatNumber(value)}</Told></Cell>
+      <Cell name="agents" label={t('studio.allRuntimes.column.agents')}><Told told={agents}>{(value) => <Opens line={line} of={value} page="agents">{formatNumber(value)}</Opens>}</Told></Cell>
+      <Cell name="runs" label={t('studio.allRuntimes.column.runs')}><Told told={runs}>{(value) => <Opens line={line} of={value} page={`runs?from=${from}`}>{formatNumber(value)}</Opens>}</Told></Cell>
       <Cell name="failed" label={t('studio.allRuntimes.column.failed')}>
         <Told told={failed}>{(value) => {
           const share = runs.value === null ? null : shareOf(value, runs.value)
-          if (share === null) return formatNumber(value)
+          const all = `runs?from=${from}&state=failed`
+          if (share === null) return <Opens line={line} of={value} page={all}>{formatNumber(value)}</Opens>
           const words = <span title={t('studio.allRuntimes.failedRuns', { count: value, number: formatNumber(value) })}>{percentWords(share)}</span>
-          return hasManyFailed(line) ? <Marked words={t('studio.allRuntimes.manyFailed')}>{words}</Marked> : words
+          return <Opens line={line} of={value} page={all}>{hasManyFailed(line) ? <Marked words={t('studio.allRuntimes.manyFailed')}>{words}</Marked> : words}</Opens>
         }}</Told>
       </Cell>
       <Cell name="waiting" label={t('studio.allRuntimes.column.waiting')}>
-        <Told told={waiting}>{({ runs: open, since }) => <span title={since ?? undefined}>{since ? t('studio.allRuntimes.waits', { number: formatNumber(open), when: formatRelative(since, now) }) : formatNumber(open)}</span>}</Told>
+        <Told told={waiting}>{({ runs: open, since }) => <Opens line={line} of={open} page="runs?state=waiting"><span title={since ?? undefined}>{since ? t('studio.allRuntimes.waits', { number: formatNumber(open), when: formatRelative(since, now) }) : formatNumber(open)}</span></Opens>}</Told>
       </Cell>
       <Cell name="cost" label={t('studio.allRuntimes.column.cost')}>
-        <Told told={costUsd}>{(value) => dollars(value)}</Told>
+        <Told told={costUsd}>{(value) => <Opens line={line} of={value} page={days <= CONSOLE_DAYS ? `cost?days=${days}` : 'cost'}>{dollars(value)}</Opens>}</Told>
         {budget.value && <span className="block text-secondary" data-line-budget={budget.value.per}>{t(BUDGET_WORDS[budget.value.per], { used: dollars(budget.value.usedUsd), most: dollars(budget.value.mostUsd) })}</span>}
         {budget.why === 'kept_back' && <span className="block text-secondary" data-line-budget="kept_back">{t('studio.allRuntimes.budget.keptBack')}</span>}
       </Cell>
@@ -92,7 +104,18 @@ function Line({ line, orgSlug, now, hasUnits }: { line: StudioAreaLine; orgSlug:
   )
 }
 
-export function Lines({ lines, orgSlug, now, hasUnits }: { lines: readonly StudioAreaLine[]; orgSlug: string; now: number; hasUnits: boolean }) {
+export interface LinesProps {
+  lines: readonly StudioAreaLine[]
+  orgSlug: string
+  now: number
+  hasUnits: boolean
+  /** So many days, and the first of them. */
+  days: number
+  from: string
+}
+
+export function Lines({ lines, ...rest }: LinesProps) {
+  const { hasUnits } = rest
   const { t } = useTranslation()
   const columns = [
     'studio.allRuntimes.column.place', ...(hasUnits ? ['studio.allRuntimes.column.unit'] : []), 'studio.allRuntimes.column.agents', 'studio.allRuntimes.column.runs', 'studio.allRuntimes.column.failed',
@@ -104,7 +127,7 @@ export function Lines({ lines, orgSlug, now, hasUnits }: { lines: readonly Studi
         <thead role="rowgroup" className="sr-only @min-[60rem]:not-sr-only @min-[60rem]:table-header-group">
           <tr role="row">{columns.map((key) => <th key={key} role="columnheader" scope="col" className="px-2.5 py-2 text-start font-medium text-secondary">{t(key)}</th>)}</tr>
         </thead>
-        <tbody role="rowgroup" className="block @min-[60rem]:table-row-group">{lines.map((line) => <Line key={lineKey(line)} line={line} orgSlug={orgSlug} now={now} hasUnits={hasUnits} />)}</tbody>
+        <tbody role="rowgroup" className="block @min-[60rem]:table-row-group">{lines.map((line) => <Line key={lineKey(line)} line={line} {...rest} />)}</tbody>
       </table>
     </div>
   )

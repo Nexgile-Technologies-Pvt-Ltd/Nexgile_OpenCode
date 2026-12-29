@@ -1,6 +1,7 @@
 /**
  * What a Runtime tells of its areas beside the counts of each day (OBS-5, docs/agents/all-runtimes.md): the work that waits for people, the
- * budget, and which numbers its administrator keeps back. Numbers, days and times only. No text of a case, and nobody's name, has a place here.
+ * budget, and which numbers its administrator keeps back. Numbers, days and times only, and the address of its Console when the settings say so. No
+ * text of a case, and nobody's name, has a place here.
  */
 import { z } from 'zod'
 
@@ -43,8 +44,18 @@ export const StudioLinkAreaNow = z.object({
   budget: StudioLinkAreaBudget.nullable(),
 })
 export type StudioLinkAreaNow = z.infer<typeof StudioLinkAreaNow>
-/** All areas of the Runtime, each time. One that is missing is not in its settings any more. */
-export const StudioLinkNow = z.object({ keepsBack: words(STUDIO_LINK_NUMBERS), areas: z.array(StudioLinkAreaNow).max(200) })
+/** Where people open the Console of a Runtime. It becomes a link in Studio, so it is a page of the web, and there is nothing in it but a place. */
+export const ConsoleAddress = z.url({ protocol: /^https?$/ }).max(300).refine((text) => {
+  // what is no address at all has been refused above
+  if (!URL.canParse(text)) return true
+  const { username, password, search, hash } = new URL(text)
+  return username + password + search + hash === ''
+}, 'has more in it than a place')
+/**
+ * All areas of the Runtime, each time. One that is missing is not in its settings any more. `console`: left out unless `studio.tellsConsole` says so,
+ * because the name of a server inside a company is something that Studio does not need.
+ */
+export const StudioLinkNow = z.object({ keepsBack: words(STUDIO_LINK_NUMBERS), areas: z.array(StudioLinkAreaNow).max(200), console: ConsoleAddress.nullish() })
 export type StudioLinkNow = z.infer<typeof StudioLinkNow>
 /**
  * What Studio answers. `costCounts`: a budget of a unit of the organisation counts what the models cost in this Runtime (docs/agents/units.md). No

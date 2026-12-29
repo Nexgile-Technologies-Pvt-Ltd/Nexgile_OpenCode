@@ -151,7 +151,7 @@ export class StudioLinkService {
         this.requireOn(found.orgId)
         await tx.named('studio.link.pair')`
           update studio_runtimes set code_hash = null, code_expires_at = null, public_key = ${body.publicKey}, paired_at = ${at}, taken_back_at = null, version = ${body.version},
-            link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null, keeps_back = null
+            link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null, keeps_back = null, console_address = null
           where org_id = ${found.orgId} and id = ${found.id}`
         await forgetNow(tx, found.orgId, found.id)
         await failLent(tx, found.id, at)

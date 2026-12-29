@@ -40,11 +40,20 @@ Runtime say so. Neither is ever shown as 0, and the sums say how many lines are 
 Two lists stand below:
 
 - **Agents that nobody answers for**: where each of them works, and who signed the last release of its project. That is the person to ask.
+  An agent of a package that was not released in Studio has no project here, so nobody can be named for it: ask whoever looks after its Runtime.
 - **Behind the newest release**: each package of which a place runs an older release than the newest one for real work, and each Runtime that does not have the
   newest [content rules](content-rules.md). Areas for tests are left out, because they try what comes.
 
 **Save as CSV** gives a file with one row for each Runtime and area, with the same numbers and the same words where a number is missing. The
 [record](../cloud/audit-log.md) says who took it.
+
+## From a number to its runs
+
+Studio has no run. When the settings of a Runtime say `studio.tellsConsole: true`, its numbers here are links: they open the same area in the Console of that
+Runtime, in a new tab, with the runs of these days, the failed ones, those that wait, the agents or the cost. Behind 0 is nothing, so it is no link. Whoever opens it signs in there and sees what
+their role there may see. In an area without the [new part](new-parts.md) `runs` the list has all runs of that state, not only those of these days.
+
+Without the setting the numbers are plain, and Studio does not know the address: the name of a server inside a company does not go out by itself.
 
 ## The email on Mondays
 
@@ -63,7 +72,7 @@ the whole area.
 
 About every five minutes, and only when something changed, a Runtime tells: for each day, area and package how many runs began and how they ended, what the
 models cost, and how many runs a judge scored with the sum of the scores; for each area, how many runs wait for people and since when, and what is left of its
-budget; and for each agent when it worked last. These are ids of areas, packages and agents, days, times and numbers. The messages have no field for a text, and
+budget; and for each agent when it worked last. With `studio.tellsConsole: true` also the address of its Console. These are ids of areas, packages and agents, days, times and numbers. The messages have no field for a text, and
 Studio refuses a text in the place of an id.
 
 The administrator of a Runtime decides in its settings what stays there:
