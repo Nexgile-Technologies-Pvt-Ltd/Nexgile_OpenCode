@@ -45,7 +45,8 @@ account:
 
 refusals:
   code: [errors, 0, code]
-  codes: { token_unauthorized: not_allowed, api_plan_restricted: not_allowed, intercom_version_invalid: version_changed, rate_limit_exceeded: too_many_calls }
+  # the third is about the version of its interface, and says nothing about a record that somebody else changed
+  codes: { token_unauthorized: not_allowed, api_plan_restricted: not_allowed, intercom_version_invalid: not_possible, rate_limit_exceeded: too_many_calls }
 
 fields_of:
   docs: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes/lisdataattributes

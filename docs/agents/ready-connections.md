@@ -234,6 +234,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 | `packages/agent-runtime/src/connectors/consent.ts` | What the accounts of areas and of people have in common: the way through the service, renewing, one renewal at a time |
 | `apps/agent-console/src/systems/` | The pages in the Console. They have the catalogue in them, and ask the Runtime only for what holds in the area |
 | `packages/agent-runtime/src/connectors/app/__tests__/app-tests.ts` | The list of tests that every system passes, from its description and its examples |
+| `packages/agent-runtime/src/connectors/app/__tests__/made-up/refusals.ts` | What each system says when it refuses, in its own words, and what that means. `refusals.test.ts` holds every description to it |
 
 ## Add a system
 
@@ -251,6 +252,8 @@ When an account is connected on a page (`area` or `person`), the secret in this 
    ```
 
    The common list needs no line for your system. It sends every example, and looks at what the Runtime makes of a missing right, an ended token, too many calls, a lost answer, pages, and a key that must not show up anywhere.
+
+   Only `refusals` needs lines of its own, in `__tests__/made-up/refusals.ts`: for each entry the answer from the vendor's documents and what it means. Write them from the documents, and not from your description. A test that takes the meaning from the description agrees with a mistake in it, and an agent then tells people to ask for a right that would not help.
 
 5. Write `tried_with: made_up_service`. Only somebody who has seen it work with a real account writes `real_account`. The pages say which of the two it is.
 
