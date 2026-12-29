@@ -4830,7 +4830,7 @@
    "priority": "P1",
    "title": "Stop a tool and let it go on",
    "steps": "Stop a workflow of an area by name, list the stops, lift it, and stop a name that no package has.",
-   "expected": "The stop is listed with its reason and gone after it was lifted. For the unknown name the command says that it stops nothing now."
+   "expected": "The stop is listed with its reason and gone after it was lifted. For the unknown name the command says that the stop holds nothing yet."
   },
   {
    "id": "KIT-043",
@@ -7517,7 +7517,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Answers from your help texts",
    "steps": "A new project gets the files of \"Answers from your help texts\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-102",
@@ -7526,7 +7527,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Goodwill after a complaint",
    "steps": "A new project gets the files of \"Goodwill after a complaint\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-103",
@@ -7535,7 +7537,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: From the front desk to finance",
    "steps": "A new project gets the files of \"From the front desk to finance\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-104",
@@ -7544,7 +7547,8 @@
    "priority": "P0",
    "title": "Ready project for sales: Sort new enquiries",
    "steps": "A new project gets the files of \"Sort new enquiries\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-105",
@@ -7553,7 +7557,8 @@
    "priority": "P0",
    "title": "Ready project for sales: Offer from a request",
    "steps": "A new project gets the files of \"Offer from a request\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-106",
@@ -7562,7 +7567,8 @@
    "priority": "P0",
    "title": "Ready project for people: Leave request",
    "steps": "A new project gets the files of \"Leave request\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-107",
@@ -7571,7 +7577,8 @@
    "priority": "P0",
    "title": "Ready project for finance: Refund from a letter",
    "steps": "A new project gets the files of \"Refund from a letter\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-108",
@@ -7580,7 +7587,8 @@
    "priority": "P0",
    "title": "Ready project for finance: The claims of a day",
    "steps": "A new project gets the files of \"The claims of a day\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-109",
@@ -7589,7 +7597,8 @@
    "priority": "P0",
    "title": "Ready project for finance: New bank details of a supplier",
    "steps": "A new project gets the files of \"New bank details of a supplier\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-110",
@@ -7598,7 +7607,8 @@
    "priority": "P0",
    "title": "Ready project for finance: Check an expense report",
    "steps": "A new project gets the files of \"Check an expense report\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-111",
@@ -7607,7 +7617,8 @@
    "priority": "P0",
    "title": "Ready project for IT: Help desk to talk with",
    "steps": "A new project gets the files of \"Help desk to talk with\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-112",
@@ -7616,7 +7627,8 @@
    "priority": "P0",
    "title": "Ready project for IT: Sort the tickets of the IT desk",
    "steps": "A new project gets the files of \"Sort the tickets of the IT desk\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-113",
@@ -7625,7 +7637,8 @@
    "priority": "P0",
    "title": "Ready project for operations: A delivery comes late",
    "steps": "A new project gets the files of \"A delivery comes late\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-114",
@@ -7634,7 +7647,8 @@
    "priority": "P0",
    "title": "Ready project for law: Check a contract against your rules",
    "steps": "A new project gets the files of \"Check a contract against your rules\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-115",
@@ -7643,7 +7657,8 @@
    "priority": "P0",
    "title": "Ready project for law: Somebody asks for their data",
    "steps": "A new project gets the files of \"Somebody asks for their data\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-116",
@@ -7652,7 +7667,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Welcome a new customer",
    "steps": "A new project gets the files of \"Welcome a new customer\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-117",
@@ -7661,7 +7677,8 @@
    "priority": "P0",
    "title": "Ready project for finance: Check the papers of a loan request",
    "steps": "A new project gets the files of \"Check the papers of a loan request\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-118",
@@ -7670,7 +7687,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: A payment that somebody does not know",
    "steps": "A new project gets the files of \"A payment that somebody does not know\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-119",
@@ -7679,7 +7697,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Sort a complaint and keep its deadline",
    "steps": "A new project gets the files of \"Sort a complaint and keep its deadline\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-120",
@@ -7688,7 +7707,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Sort incoming claims",
    "steps": "A new project gets the files of \"Sort incoming claims\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-121",
@@ -7697,7 +7717,8 @@
    "priority": "P0",
    "title": "Ready project for finance: Check a claim for a car",
    "steps": "A new project gets the files of \"Check a claim for a car\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-122",
@@ -7706,7 +7727,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Answer about a contract",
    "steps": "A new project gets the files of \"Answer about a contract\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-123",
@@ -7715,7 +7737,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Somebody wants to cancel",
    "steps": "A new project gets the files of \"Somebody wants to cancel\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-124",
@@ -7724,7 +7747,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Find an appointment",
    "steps": "A new project gets the files of \"Find an appointment\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-125",
@@ -7733,7 +7757,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Explain a letter in plain words",
    "steps": "A new project gets the files of \"Explain a letter in plain words\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-126",
@@ -7742,7 +7767,8 @@
    "priority": "P0",
    "title": "Ready project for finance: Check a bill against the fee list",
    "steps": "A new project gets the files of \"Check a bill against the fee list\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-127",
@@ -7751,7 +7777,8 @@
    "priority": "P0",
    "title": "Ready project for operations: Order again what runs out",
    "steps": "A new project gets the files of \"Order again what runs out\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-128",
@@ -7760,7 +7787,8 @@
    "priority": "P0",
    "title": "Ready project for operations: Find the reason of a stop",
    "steps": "A new project gets the files of \"Find the reason of a stop\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-129",
@@ -7769,7 +7797,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: A customer says that parts are bad",
    "steps": "A new project gets the files of \"A customer says that parts are bad\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-130",
@@ -7778,7 +7807,8 @@
    "priority": "P0",
    "title": "Ready project for operations: Order parts before they run out",
    "steps": "A new project gets the files of \"Order parts before they run out\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-131",
@@ -7787,7 +7817,8 @@
    "priority": "P0",
    "title": "Ready project for operations: Hand over the shift",
    "steps": "A new project gets the files of \"Hand over the shift\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-132",
@@ -7796,7 +7827,8 @@
    "priority": "P0",
    "title": "Ready project for finance: Remind of an open invoice",
    "steps": "A new project gets the files of \"Remind of an open invoice\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-133",
@@ -7805,7 +7837,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Goods come back",
    "steps": "A new project gets the files of \"Goods come back\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-134",
@@ -7814,7 +7847,8 @@
    "priority": "P0",
    "title": "Ready project for sales: Write a text for a product",
    "steps": "A new project gets the files of \"Write a text for a product\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-135",
@@ -7823,7 +7857,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Answer a review",
    "steps": "A new project gets the files of \"Answer a review\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-136",
@@ -7832,7 +7867,8 @@
    "priority": "P0",
    "title": "Ready project for operations: Is an application complete?",
    "steps": "A new project gets the files of \"Is an application complete?\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-137",
@@ -7841,7 +7877,8 @@
    "priority": "P0",
    "title": "Ready project for customer service: Answer questions of citizens",
    "steps": "A new project gets the files of \"Answer questions of citizens\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-138",
@@ -7850,7 +7887,8 @@
    "priority": "P0",
    "title": "Ready project for operations: A citizen reports damage in the street",
    "steps": "A new project gets the files of \"A citizen reports damage in the street\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "STO-139",
@@ -7859,7 +7897,8 @@
    "priority": "P0",
    "title": "Ready project for operations: Somebody asks for documents of the office",
    "steps": "A new project gets the files of \"Somebody asks for documents of the office\" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.",
-   "expected": "Every run of every test passes."
+   "expected": "Every run of every test passes.",
+   "minutes": 15
   },
   {
    "id": "SYS-001",
@@ -10796,50 +10835,50 @@
    "id": "ACC-101",
    "status": "pass",
    "actual": "69 routes, the same answer for a real and a made-up project",
-   "ms": 1577,
-   "at": "2026-12-29T12:07:48.066Z"
+   "ms": 2120,
+   "at": "2026-12-29T12:20:04.061Z"
   },
   {
    "id": "ACC-102",
    "status": "pass",
    "actual": "62 routes for programs answer, 27 others refuse the token",
-   "ms": 3340,
-   "at": "2026-12-29T12:07:49.829Z"
+   "ms": 5923,
+   "at": "2026-12-29T12:20:07.865Z"
   },
   {
    "id": "ACC-103",
    "status": "pass",
    "actual": "400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed, 400 validation_failed; capitals 200",
-   "ms": 64,
-   "at": "2026-12-29T12:07:46.556Z"
+   "ms": 297,
+   "at": "2026-12-29T12:20:02.238Z"
   },
   {
    "id": "ACC-104",
    "status": "pass",
    "actual": "owner and admin 9, editor package.edit, project.create, project.view, viewer project.view",
-   "ms": 56,
-   "at": "2026-12-29T12:07:46.552Z"
+   "ms": 107,
+   "at": "2026-12-29T12:20:02.049Z"
   },
   {
    "id": "ACC-105",
    "status": "pass",
    "actual": "314 routes: 124 say that Studio is off, 137 that the project is not there, 53 do not take the body",
-   "ms": 1766,
-   "at": "2026-12-29T12:09:10.080Z"
+   "ms": 3716,
+   "at": "2026-12-29T12:20:05.764Z"
   },
   {
    "id": "ACC-106",
    "status": "pass",
    "actual": "404 not_found, 404 not_found, 404 not_found",
-   "ms": 1921,
-   "at": "2026-12-29T12:07:48.477Z"
+   "ms": 2003,
+   "at": "2026-12-29T12:20:04.241Z"
   },
   {
    "id": "ACC-107",
    "status": "pass",
    "actual": "before 200, after 401",
-   "ms": 74,
-   "at": "2026-12-29T12:07:48.139Z"
+   "ms": 89,
+   "at": "2026-12-29T12:20:04.150Z"
   },
   {
    "id": "AGT-001",
@@ -11031,284 +11070,340 @@
    "at": "2026-12-27T10:21:23.730Z"
   },
   {
+   "id": "KNB-001",
+   "status": "pass",
+   "actual": "Lamps > Broken on arrival: \"A lamp that arrives broken is refunded in full, without sending it back.\", then 45 days in version 2",
+   "ms": 757,
+   "at": "2026-12-29T12:21:22.148Z"
+  },
+  {
+   "id": "KNB-002",
+   "status": "pass",
+   "actual": "one of two found; opening it by name 404, bringing one 403",
+   "ms": 975,
+   "at": "2026-12-29T12:21:22.367Z"
+  },
+  {
+   "id": "KNB-003",
+   "status": "pass",
+   "actual": "in none of 2 versions, and its file is 404",
+   "ms": 811,
+   "at": "2026-12-29T12:21:22.203Z"
+  },
+  {
+   "id": "KNB-004",
+   "status": "pass",
+   "actual": "nothing found twice, 404 twice",
+   "ms": 510,
+   "at": "2026-12-29T12:21:21.902Z"
+  },
+  {
+   "id": "BOX-001",
+   "status": "pass",
+   "actual": "nothing reached; without the permission the run is \"failed\"",
+   "ms": 3199,
+   "at": "2026-12-29T12:21:25.101Z"
+  },
+  {
+   "id": "BOX-002",
+   "status": "pass",
+   "actual": "ended, and the run is over after 6 s",
+   "ms": 6850,
+   "at": "2026-12-29T12:21:28.999Z"
+  },
+  {
+   "id": "BOX-003",
+   "status": "pass",
+   "actual": "Refunds box-my8odkmr-3.xlsx, 2770 bytes, no formula; 404 for somebody else",
+   "ms": 3085,
+   "at": "2026-12-29T12:21:25.288Z"
+  },
+  {
+   "id": "BOX-004",
+   "status": "pass",
+   "actual": "By its content, this file is \"application/x-executable\". Only these are taken here: pdf. / empty: This file is empty. Choose the file again.",
+   "ms": 839,
+   "at": "2026-12-29T12:21:23.206Z"
+  },
+  {
    "id": "CON-101",
    "status": "pass",
-   "actual": "desktop 0.9 s, phone 0.9 s, 320 pixels 1.0 s",
-   "ms": 4135,
-   "at": "2026-12-27T11:22:21.788Z"
+   "actual": "desktop 1.0 s, phone 0.8 s, 320 pixels 0.9 s",
+   "ms": 4229,
+   "at": "2026-12-29T12:21:44.801Z"
   },
   {
    "id": "CON-102",
    "status": "pass",
-   "actual": "desktop 1.0 s, phone 1.0 s, 320 pixels 0.9 s",
-   "ms": 4322,
-   "at": "2026-12-27T11:22:21.976Z"
+   "actual": "desktop 1.2 s, phone 1.1 s, 320 pixels 1.2 s",
+   "ms": 4386,
+   "at": "2026-12-29T12:21:44.958Z"
   },
   {
    "id": "CON-103",
    "status": "pass",
-   "actual": "desktop 0.8 s, phone 0.7 s, 320 pixels 0.6 s",
-   "ms": 1796,
-   "at": "2026-12-27T11:22:23.584Z"
+   "actual": "desktop 1.3 s, phone 1.4 s, 320 pixels 1.3 s",
+   "ms": 4950,
+   "at": "2026-12-29T12:21:45.521Z"
   },
   {
    "id": "CON-104",
    "status": "pass",
-   "actual": "desktop 0.8 s, phone 0.7 s, 320 pixels 0.7 s",
-   "ms": 1613,
-   "at": "2026-12-27T11:22:23.589Z"
+   "actual": "desktop 0.8 s, phone 1.1 s, 320 pixels 1.0 s",
+   "ms": 4258,
+   "at": "2026-12-29T12:21:44.829Z"
   },
   {
    "id": "CON-105",
    "status": "pass",
-   "actual": "desktop 0.8 s, phone 0.8 s, 320 pixels 1.0 s",
-   "ms": 1749,
-   "at": "2026-12-27T11:22:25.334Z"
+   "actual": "desktop 1.2 s, phone 1.0 s, 320 pixels 1.2 s",
+   "ms": 2562,
+   "at": "2026-12-29T12:21:47.363Z"
   },
   {
    "id": "CON-106",
    "status": "pass",
-   "actual": "desktop 0.6 s, phone 1.1 s, 320 pixels 1.0 s",
-   "ms": 1759,
-   "at": "2026-12-27T11:22:25.348Z"
+   "actual": "desktop 1.5 s, phone 1.1 s, 320 pixels 1.1 s",
+   "ms": 2981,
+   "at": "2026-12-29T12:21:47.810Z"
   },
   {
    "id": "CON-107",
    "status": "pass",
-   "actual": "desktop 0.8 s, phone 0.7 s, 320 pixels 0.8 s",
-   "ms": 1588,
-   "at": "2026-12-27T11:22:26.922Z"
+   "actual": "desktop 1.4 s, phone 1.1 s, 320 pixels 1.2 s",
+   "ms": 3081,
+   "at": "2026-12-29T12:21:48.038Z"
   },
   {
    "id": "CON-108",
    "status": "pass",
-   "actual": "desktop 0.7 s, phone 0.7 s, 320 pixels 0.7 s",
-   "ms": 1429,
-   "at": "2026-12-27T11:22:26.777Z"
+   "actual": "desktop 1.1 s, phone 1.1 s, 320 pixels 1.0 s",
+   "ms": 2630,
+   "at": "2026-12-29T12:21:48.151Z"
   },
   {
    "id": "CON-109",
    "status": "pass",
-   "actual": "desktop 0.6 s, phone 0.6 s, 320 pixels 0.7 s",
-   "ms": 1227,
-   "at": "2026-12-27T11:22:28.004Z"
+   "actual": "desktop 1.0 s, phone 0.9 s, 320 pixels 0.9 s",
+   "ms": 2807,
+   "at": "2026-12-29T12:21:50.170Z"
   },
   {
    "id": "CON-110",
    "status": "pass",
-   "actual": "desktop 0.5 s, phone 0.6 s, 320 pixels 0.7 s",
-   "ms": 1193,
-   "at": "2026-12-27T11:22:28.115Z"
+   "actual": "desktop 1.3 s, phone 1.1 s, 320 pixels 1.5 s",
+   "ms": 2380,
+   "at": "2026-12-29T12:21:50.190Z"
   },
   {
    "id": "CON-111",
    "status": "pass",
-   "actual": "desktop 0.6 s, phone 0.7 s, 320 pixels 0.7 s",
-   "ms": 1203,
-   "at": "2026-12-27T11:22:29.207Z"
+   "actual": "desktop 1.8 s, phone 1.5 s, 320 pixels 1.6 s",
+   "ms": 2912,
+   "at": "2026-12-29T12:21:50.950Z"
   },
   {
    "id": "CON-112",
    "status": "pass",
-   "actual": "desktop 0.7 s, phone 0.7 s, 320 pixels 0.7 s",
-   "ms": 1160,
-   "at": "2026-12-27T11:22:29.275Z"
+   "actual": "desktop 1.4 s, phone 1.7 s, 320 pixels 1.4 s",
+   "ms": 2861,
+   "at": "2026-12-29T12:21:51.013Z"
   },
   {
    "id": "CON-113",
    "status": "pass",
-   "actual": "desktop 0.4 s, phone 0.5 s, 320 pixels 0.5 s",
-   "ms": 998,
-   "at": "2026-12-27T11:22:30.205Z"
+   "actual": "desktop 0.9 s, phone 0.8 s, 320 pixels 0.7 s",
+   "ms": 1828,
+   "at": "2026-12-29T12:21:51.998Z"
   },
   {
    "id": "CON-201",
    "status": "pass",
    "actual": "one yes, one refund",
-   "ms": 2323,
-   "at": "2026-12-27T11:22:31.598Z"
+   "ms": 2888,
+   "at": "2026-12-29T12:21:53.079Z"
   },
   {
    "id": "CON-202",
    "status": "pass",
    "actual": "the run is failed",
-   "ms": 3669,
-   "at": "2026-12-27T11:22:33.874Z"
+   "ms": 3842,
+   "at": "2026-12-29T12:21:54.792Z"
   },
   {
    "id": "CON-203",
    "status": "pass",
    "actual": "answered; the field takes 40 of 40 letters",
-   "ms": 5147,
-   "at": "2026-12-27T11:22:36.745Z"
+   "ms": 5440,
+   "at": "2026-12-29T12:21:56.452Z"
   },
   {
    "id": "CON-204",
    "status": "pass",
    "actual": "the no counted, 0 refunds",
-   "ms": 4669,
-   "at": "2026-12-27T11:22:38.543Z"
+   "ms": 4628,
+   "at": "2026-12-29T12:21:56.626Z"
   },
   {
    "id": "CON-205",
    "status": "pass",
    "actual": "one refund",
-   "ms": 3046,
-   "at": "2026-12-27T11:22:39.791Z"
+   "ms": 3084,
+   "at": "2026-12-29T12:21:56.163Z"
   },
   {
    "id": "CON-206",
    "status": "pass",
    "actual": "said so, then one refund",
-   "ms": 3229,
-   "at": "2026-12-27T11:22:41.773Z"
+   "ms": 3259,
+   "at": "2026-12-29T12:21:58.051Z"
   },
   {
    "id": "CON-207",
    "status": "pass",
    "actual": "the run is canceled",
-   "ms": 2753,
-   "at": "2026-12-27T11:22:42.544Z"
+   "ms": 3675,
+   "at": "2026-12-29T12:21:59.838Z"
   },
   {
    "id": "CON-208",
    "status": "pass",
    "actual": "6 pages",
-   "ms": 1850,
-   "at": "2026-12-27T11:22:43.623Z"
+   "ms": 1931,
+   "at": "2026-12-29T12:21:58.383Z"
   },
   {
    "id": "CON-209",
    "status": "pass",
    "actual": "13 pages",
-   "ms": 5894,
-   "at": "2026-12-27T11:22:48.438Z"
+   "ms": 8592,
+   "at": "2026-12-29T12:22:05.218Z"
   },
   {
    "id": "CON-210",
    "status": "pass",
    "actual": "15 pages",
-   "ms": 4565,
-   "at": "2026-12-27T11:22:48.188Z"
+   "ms": 5849,
+   "at": "2026-12-29T12:22:03.900Z"
   },
   {
    "id": "CON-211",
    "status": "pass",
    "actual": "10 addresses",
-   "ms": 2479,
-   "at": "2026-12-27T11:22:50.667Z"
+   "ms": 3779,
+   "at": "2026-12-29T12:22:02.162Z"
   },
   {
    "id": "CON-212",
    "status": "pass",
    "actual": "14 pages",
-   "ms": 3514,
-   "at": "2026-12-27T11:22:51.952Z"
+   "ms": 4843,
+   "at": "2026-12-29T12:22:04.681Z"
   },
   {
    "id": "CON-213",
    "status": "pass",
-   "actual": "16 pages with 461 stops",
-   "ms": 8411,
-   "at": "2026-12-27T11:22:59.078Z"
+   "actual": "16 pages with 435 stops",
+   "ms": 8339,
+   "at": "2026-12-29T12:22:10.501Z"
   },
   {
    "id": "CON-214",
    "status": "pass",
    "actual": "nothing booked, and it asks to sign in",
-   "ms": 4408,
-   "at": "2026-12-27T11:22:56.360Z"
+   "ms": 4262,
+   "at": "2026-12-29T12:22:08.163Z"
   },
   {
    "id": "CON-221",
    "status": "pass",
-   "actual": "357 presses",
-   "ms": 15300,
-   "at": "2026-12-27T11:23:11.660Z"
+   "actual": "392 presses",
+   "ms": 15064,
+   "at": "2026-12-29T12:22:19.745Z"
   },
   {
    "id": "CON-222",
    "status": "pass",
-   "actual": "277 presses",
-   "ms": 15092,
-   "at": "2026-12-27T11:23:14.170Z"
+   "actual": "223 presses",
+   "ms": 15086,
+   "at": "2026-12-29T12:22:20.305Z"
   },
   {
    "id": "CON-223",
    "status": "pass",
-   "actual": "322 presses",
-   "ms": 15111,
-   "at": "2026-12-27T11:23:26.771Z"
+   "actual": "327 presses",
+   "ms": 15105,
+   "at": "2026-12-29T12:22:23.268Z"
   },
   {
    "id": "CON-224",
    "status": "pass",
-   "actual": "125 presses",
-   "ms": 15571,
-   "at": "2026-12-27T11:23:29.742Z"
+   "actual": "173 presses",
+   "ms": 15555,
+   "at": "2026-12-29T12:22:26.056Z"
   },
   {
    "id": "CON-225",
    "status": "pass",
-   "actual": "128 presses",
-   "ms": 15525,
-   "at": "2026-12-27T11:23:42.296Z"
+   "actual": "69 presses",
+   "ms": 15252,
+   "at": "2026-12-29T12:22:34.997Z"
   },
   {
    "id": "CON-226",
    "status": "pass",
-   "actual": "85 presses",
-   "ms": 15091,
-   "at": "2026-12-27T11:23:44.833Z"
+   "actual": "139 presses",
+   "ms": 15197,
+   "at": "2026-12-29T12:22:35.501Z"
   },
   {
    "id": "CON-227",
    "status": "pass",
-   "actual": "113 presses",
-   "ms": 15065,
-   "at": "2026-12-27T11:23:57.361Z"
+   "actual": "166 presses",
+   "ms": 15089,
+   "at": "2026-12-29T12:22:38.357Z"
   },
   {
    "id": "CON-228",
    "status": "pass",
-   "actual": "358 presses",
-   "ms": 15086,
-   "at": "2026-12-27T11:23:59.919Z"
+   "actual": "286 presses",
+   "ms": 15092,
+   "at": "2026-12-29T12:22:41.148Z"
   },
   {
    "id": "CON-229",
    "status": "pass",
-   "actual": "265 presses",
-   "ms": 15089,
-   "at": "2026-12-27T11:24:12.449Z"
+   "actual": "161 presses",
+   "ms": 15242,
+   "at": "2026-12-29T12:22:50.239Z"
   },
   {
    "id": "CON-230",
    "status": "pass",
-   "actual": "418 presses",
-   "ms": 15056,
-   "at": "2026-12-27T11:24:14.975Z"
+   "actual": "419 presses",
+   "ms": 15213,
+   "at": "2026-12-29T12:22:50.714Z"
   },
   {
    "id": "CON-231",
    "status": "pass",
-   "actual": "424 presses",
-   "ms": 15351,
-   "at": "2026-12-27T11:24:27.801Z"
+   "actual": "294 presses",
+   "ms": 15243,
+   "at": "2026-12-29T12:22:53.600Z"
   },
   {
    "id": "CON-232",
    "status": "pass",
-   "actual": "385 presses",
-   "ms": 15130,
-   "at": "2026-12-27T11:24:30.105Z"
+   "actual": "367 presses",
+   "ms": 15125,
+   "at": "2026-12-29T12:22:56.274Z"
   },
   {
    "id": "CON-233",
    "status": "pass",
-   "actual": "200 presses",
-   "ms": 15302,
-   "at": "2026-12-27T11:24:43.103Z"
+   "actual": "82 presses",
+   "ms": 15409,
+   "at": "2026-12-29T12:23:05.648Z"
   },
   {
    "id": "FCT-101",
@@ -11545,64 +11640,64 @@
    "id": "GIT-001",
    "status": "pass",
    "actual": "5 commits, the same digest",
-   "ms": 7430,
-   "at": "2026-12-27T10:13:38.956Z"
+   "ms": 12695,
+   "at": "2026-12-29T12:20:26.720Z"
   },
   {
    "id": "GIT-002",
    "status": "pass",
-   "actual": "after 3.6 s",
-   "ms": 11384,
-   "at": "2026-12-27T10:13:45.656Z"
+   "actual": "after 4.2 s",
+   "ms": 14312,
+   "at": "2026-12-29T12:20:28.337Z"
   },
   {
    "id": "GIT-003",
    "status": "pass",
    "actual": "joined as version 3",
-   "ms": 8367,
-   "at": "2026-12-27T10:13:47.323Z"
+   "ms": 34376,
+   "at": "2026-12-29T12:20:48.401Z"
   },
   {
    "id": "GIT-004",
    "status": "pass",
    "actual": "1 place, decided for Git",
-   "ms": 7107,
-   "at": "2026-12-27T10:13:52.763Z"
+   "ms": 42441,
+   "at": "2026-12-29T12:20:56.466Z"
   },
   {
    "id": "GIT-005",
    "status": "pass",
    "actual": "skills/refund-letters/SKILL.md, line 12",
-   "ms": 6147,
-   "at": "2026-12-27T10:13:53.470Z"
+   "ms": 5629,
+   "at": "2026-12-29T12:20:32.349Z"
   },
   {
    "id": "GIT-006",
    "status": "pass",
-   "actual": "requests 11 and 12",
-   "ms": 8097,
-   "at": "2026-12-27T10:14:00.860Z"
+   "actual": "requests 1 and 2",
+   "ms": 6772,
+   "at": "2026-12-29T12:20:35.109Z"
   },
   {
    "id": "GIT-007",
    "status": "pass",
    "actual": "14 files stayed",
-   "ms": 13862,
-   "at": "2026-12-27T10:14:07.332Z"
+   "ms": 12277,
+   "at": "2026-12-29T12:20:44.626Z"
   },
   {
    "id": "GIT-008",
    "status": "pass",
    "actual": "24 requests refused",
-   "ms": 2171,
-   "at": "2026-12-27T10:14:03.031Z"
+   "ms": 1828,
+   "at": "2026-12-29T12:20:36.937Z"
   },
   {
    "id": "GIT-009",
    "status": "pass",
    "actual": "asked once, then in step",
-   "ms": 6117,
-   "at": "2026-12-27T10:14:09.148Z"
+   "ms": 22142,
+   "at": "2026-12-29T12:20:59.079Z"
   },
   {
    "id": "GND-101",
@@ -12091,169 +12186,169 @@
    "id": "KIT-001",
    "status": "pass",
    "actual": "8 files, signed and checked",
-   "ms": 7277,
-   "at": "2026-12-27T10:14:14.609Z"
+   "ms": 6594,
+   "at": "2026-12-29T12:22:57.308Z"
   },
   {
    "id": "KIT-002",
    "status": "pass",
    "actual": "fixed-flow, supervisor, side-by-side, maker-reviewer, handover",
-   "ms": 5190,
-   "at": "2026-12-27T10:14:14.338Z"
+   "ms": 6461,
+   "at": "2026-12-29T12:23:00.061Z"
   },
   {
    "id": "KIT-003",
    "status": "pass",
    "actual": "two refused, one beside what was there",
-   "ms": 1191,
-   "at": "2026-12-27T10:14:15.529Z"
+   "ms": 4187,
+   "at": "2026-12-29T12:23:00.460Z"
   },
   {
    "id": "KIT-004",
    "status": "pass",
    "actual": "9 taken, 2 refused",
-   "ms": 8604,
-   "at": "2026-12-27T10:14:23.213Z"
+   "ms": 18180,
+   "at": "2026-12-29T12:23:15.488Z"
   },
   {
    "id": "KIT-005",
    "status": "pass",
    "actual": "3 lines",
-   "ms": 1307,
-   "at": "2026-12-27T10:14:16.837Z"
+   "ms": 1459,
+   "at": "2026-12-29T12:23:01.520Z"
   },
   {
    "id": "KIT-006",
    "status": "pass",
    "actual": "bc32aea0cf753b15",
-   "ms": 2462,
-   "at": "2026-12-27T10:14:19.298Z"
+   "ms": 2434,
+   "at": "2026-12-29T12:23:02.895Z"
   },
   {
    "id": "KIT-007",
    "status": "pass",
    "actual": "two hidden left out, four refused",
-   "ms": 2550,
-   "at": "2026-12-27T10:14:21.849Z"
+   "ms": 3664,
+   "at": "2026-12-29T12:23:05.184Z"
   },
   {
    "id": "KIT-008",
    "status": "pass",
    "actual": "exit codes 0, 1, 2, 1, 1, 1",
-   "ms": 4424,
-   "at": "2026-12-27T10:14:26.272Z"
+   "ms": 5779,
+   "at": "2026-12-29T12:23:08.674Z"
   },
   {
    "id": "KIT-011",
    "status": "pass",
    "actual": "rights 600, the second time refused, a new folder: 0",
-   "ms": 1103,
-   "at": "2026-12-27T10:14:24.316Z"
+   "ms": 1576,
+   "at": "2026-12-29T12:23:06.760Z"
   },
   {
    "id": "KIT-012",
    "status": "pass",
    "actual": "66 of 66 refused; 0 differ only in the head of the file",
-   "ms": 14181,
-   "at": "2026-12-27T10:14:38.497Z"
+   "ms": 20801,
+   "at": "2026-12-29T12:23:26.449Z"
   },
   {
    "id": "KIT-013",
    "status": "pass",
    "actual": "one key says yes, eight refusals",
-   "ms": 10973,
-   "at": "2026-12-27T10:14:37.245Z"
+   "ms": 15618,
+   "at": "2026-12-29T12:23:22.378Z"
   },
   {
    "id": "KIT-014",
    "status": "pass",
-   "actual": "8 refused, the slowest after 0.7 s",
-   "ms": 14548,
-   "at": "2026-12-27T10:14:51.793Z"
+   "actual": "8 refused, the slowest after 0.6 s",
+   "ms": 22315,
+   "at": "2026-12-29T12:23:30.989Z"
   },
   {
    "id": "KIT-021",
    "status": "pass",
    "actual": "two riskier, one safer, one no change",
-   "ms": 2858,
-   "at": "2026-12-27T10:14:41.355Z"
+   "ms": 5269,
+   "at": "2026-12-29T12:23:20.757Z"
   },
   {
    "id": "KIT-022",
    "status": "pass",
    "actual": "13 wrong calls",
-   "ms": 11001,
-   "at": "2026-12-27T10:14:52.356Z"
+   "ms": 17983,
+   "at": "2026-12-29T12:23:38.740Z"
   },
   {
    "id": "KIT-023",
    "status": "pass",
-   "actual": "23 commands",
-   "ms": 8451,
-   "at": "2026-12-27T10:15:00.244Z"
+   "actual": "24 commands",
+   "ms": 15745,
+   "at": "2026-12-29T12:23:38.123Z"
   },
   {
    "id": "KIT-024",
    "status": "pass",
    "actual": "one line in the pipe; stopped 3 of 4 times in the middle",
-   "ms": 3970,
-   "at": "2026-12-27T10:14:56.326Z"
+   "ms": 4270,
+   "at": "2026-12-29T12:23:30.719Z"
   },
   {
    "id": "KIT-031",
    "status": "pass",
    "actual": "3 projects",
-   "ms": 7534,
-   "at": "2026-12-27T10:15:03.860Z"
+   "ms": 11109,
+   "at": "2026-12-29T12:23:41.829Z"
   },
   {
    "id": "KIT-032",
    "status": "pass",
    "actual": "6 projects",
-   "ms": 61002,
-   "at": "2026-12-27T10:16:01.247Z"
+   "ms": 61436,
+   "at": "2026-12-29T12:24:32.425Z"
   },
   {
    "id": "KIT-033",
    "status": "pass",
    "actual": "14 files",
-   "ms": 1890,
-   "at": "2026-12-27T10:15:05.750Z"
+   "ms": 4285,
+   "at": "2026-12-29T12:23:42.408Z"
   },
   {
    "id": "KIT-041",
    "status": "pass",
    "actual": "installed twice, active 1.0.0, 1.1.0, 1.0.0",
-   "ms": 6043,
-   "at": "2026-12-27T10:15:11.793Z"
+   "ms": 11209,
+   "at": "2026-12-29T12:23:49.949Z"
   },
   {
    "id": "KIT-042",
-   "status": "pass",
-   "actual": "stopped, listed, lifted",
-   "ms": 1717,
-   "at": "2026-12-27T10:15:13.510Z"
+   "status": "fail",
+   "actual": "for an unknown name it says Stopped in Try out: tool book-refnd. Nothing new of it begins, and what waits goes on when the stop is taken away.\nNo tool of this area is called \"book-refnd\" now, so this stop holds nothing yet. It holds as soon as there is one. Did you mean the tool \"book-refund\"?\nTo take it away: nexgile-agents stops lift 01a2c1c1-ab4b-74f1-a84b-111b6262e733 --reason <why>\n",
+   "ms": 3422,
+   "at": "2026-12-29T12:23:45.251Z"
   },
   {
    "id": "KIT-043",
    "status": "pass",
    "actual": "seven refusals",
-   "ms": 1809,
-   "at": "2026-12-27T10:15:15.319Z"
+   "ms": 3906,
+   "at": "2026-12-29T12:23:46.314Z"
   },
   {
    "id": "KIT-044",
    "status": "pass",
    "actual": "5 runs, one of them whole",
-   "ms": 1652,
-   "at": "2026-12-27T10:15:16.971Z"
+   "ms": 3192,
+   "at": "2026-12-29T12:23:48.443Z"
   },
   {
    "id": "KIT-051",
-   "status": "pass",
-   "actual": "3 drafts",
-   "ms": 1775,
-   "at": "2026-12-27T10:15:18.746Z"
+   "status": "fail",
+   "actual": "old: 2",
+   "ms": 2682,
+   "at": "2026-12-29T12:23:48.996Z"
   },
   {
    "id": "KIT-052",
@@ -12265,23 +12360,23 @@
   {
    "id": "KIT-053",
    "status": "pass",
-   "actual": "4 drafts in 3 s, again in 0.4 s",
-   "ms": 3838,
-   "at": "2026-12-27T10:15:23.795Z"
+   "actual": "2 drafts in 4 s, again in 0.6 s",
+   "ms": 4726,
+   "at": "2026-12-29T12:23:53.169Z"
   },
   {
    "id": "KIT-054",
    "status": "pass",
    "actual": "TypeScript and Python take them",
-   "ms": 1344,
-   "at": "2026-12-27T10:15:25.139Z"
+   "ms": 1997,
+   "at": "2026-12-29T12:23:50.993Z"
   },
   {
    "id": "KIT-055",
    "status": "pass",
    "actual": "54 made beside 2 by hand",
-   "ms": 2092,
-   "at": "2026-12-27T10:15:27.230Z"
+   "ms": 2948,
+   "at": "2026-12-29T12:23:52.897Z"
   },
   {
    "id": "KIT-061",
@@ -13040,6 +13135,20 @@
    "at": "2026-12-27T12:19:37.741Z"
   },
   {
+   "id": "PRG-001",
+   "status": "pass",
+   "actual": "Read an invoice: done; others 403, 401, 401; The request is wrong: message.messageId came before with another content. Give each message a number of its own",
+   "ms": 2553,
+   "at": "2026-12-29T12:21:25.759Z"
+  },
+  {
+   "id": "PRG-002",
+   "status": "pass",
+   "actual": "200, then 403 \"forbidden\", 201, 404 and 401",
+   "ms": 243,
+   "at": "2026-12-29T12:21:25.344Z"
+  },
+  {
    "id": "PRJ-101",
    "status": "pass",
    "actual": "201, the same title alone and in the list",
@@ -13729,624 +13838,876 @@
    "id": "RTM-001",
    "status": "pass",
    "actual": "1 run, new for 1 of 30",
-   "ms": 2495,
-   "at": "2026-12-27T10:16:21.769Z"
+   "ms": 2058,
+   "at": "2026-12-29T12:20:46.683Z"
   },
   {
    "id": "RTM-002",
    "status": "pass",
    "actual": "the first run",
-   "ms": 669,
-   "at": "2026-12-27T10:16:22.390Z"
+   "ms": 496,
+   "at": "2026-12-29T12:20:47.179Z"
   },
   {
    "id": "RTM-003",
    "status": "pass",
    "actual": "11 refused",
-   "ms": 128,
-   "at": "2026-12-27T10:16:21.897Z"
+   "ms": 39,
+   "at": "2026-12-29T12:20:47.218Z"
   },
   {
    "id": "RTM-004",
    "status": "pass",
    "actual": "0.00: failed, -5.00: failed, 1.005: failed",
-   "ms": 11046,
-   "at": "2026-12-27T10:16:32.943Z"
+   "ms": 10983,
+   "at": "2026-12-29T12:20:58.201Z"
   },
   {
    "id": "RTM-005",
    "status": "pass",
    "actual": "8 references",
-   "ms": 792,
-   "at": "2026-12-27T10:16:23.182Z"
+   "ms": 614,
+   "at": "2026-12-29T12:20:49.015Z"
   },
   {
    "id": "RTM-006",
    "status": "pass",
-   "actual": "started in 0.9 s, all done after 8.5 s",
-   "ms": 8511,
-   "at": "2026-12-27T10:16:31.693Z"
+   "actual": "started in 0.6 s, all done after 8.6 s",
+   "ms": 8609,
+   "at": "2026-12-29T12:20:57.624Z"
   },
   {
    "id": "RTM-007",
    "status": "pass",
-   "actual": "a thousand after 9.3 s",
-   "ms": 9908,
-   "at": "2026-12-27T10:16:41.601Z"
+   "actual": "a thousand after 7.4 s",
+   "ms": 7856,
+   "at": "2026-12-29T12:21:04.322Z"
   },
   {
    "id": "RTM-008",
    "status": "pass",
    "actual": "404 404 409 404 404 400 404 404 404 404 404",
-   "ms": 292,
-   "at": "2026-12-27T10:16:33.235Z"
+   "ms": 196,
+   "at": "2026-12-29T12:20:57.820Z"
   },
   {
    "id": "RTM-011",
    "status": "pass",
    "actual": "done after 0.6 s",
-   "ms": 567,
-   "at": "2026-12-27T10:16:33.803Z"
+   "ms": 554,
+   "at": "2026-12-29T12:20:58.374Z"
   },
   {
    "id": "RTM-012",
    "status": "pass",
-   "actual": "done after 6.0 s",
-   "ms": 5982,
-   "at": "2026-12-27T10:16:39.784Z"
+   "actual": "done after 6.2 s",
+   "ms": 6214,
+   "at": "2026-12-29T12:21:04.415Z"
   },
   {
    "id": "RTM-013",
    "status": "pass",
-   "actual": "done after 9.8 s",
-   "ms": 9782,
-   "at": "2026-12-27T10:16:49.566Z"
+   "actual": "done after 9.4 s",
+   "ms": 9390,
+   "at": "2026-12-29T12:21:07.764Z"
   },
   {
    "id": "RTM-014",
    "status": "pass",
-   "actual": "done after 7.1 s",
-   "ms": 7116,
-   "at": "2026-12-27T10:16:48.716Z"
+   "actual": "done after 7.3 s",
+   "ms": 7291,
+   "at": "2026-12-29T12:21:06.369Z"
   },
   {
    "id": "RTM-015",
    "status": "pass",
-   "actual": "done after 0.5 s",
-   "ms": 530,
-   "at": "2026-12-27T10:16:49.247Z"
+   "actual": "done after 0.4 s",
+   "ms": 440,
+   "at": "2026-12-29T12:21:04.762Z"
   },
   {
    "id": "RTM-016",
    "status": "pass",
-   "actual": "done after 0.9 s",
-   "ms": 917,
-   "at": "2026-12-27T10:16:50.164Z"
+   "actual": "done after 0.4 s",
+   "ms": 443,
+   "at": "2026-12-29T12:21:04.858Z"
   },
   {
    "id": "RTM-017",
    "status": "pass",
    "actual": "other scenarios took the fault, and each booking was right all the same",
-   "ms": 8524,
-   "at": "2026-12-27T10:16:58.090Z"
+   "ms": 7563,
+   "at": "2026-12-29T12:21:12.325Z"
   },
   {
    "id": "RTM-018",
    "status": "pass",
    "actual": "3 refused",
-   "ms": 1580,
-   "at": "2026-12-27T10:16:51.744Z"
+   "ms": 1319,
+   "at": "2026-12-29T12:21:06.177Z"
   },
   {
    "id": "RTM-019",
    "status": "pass",
    "actual": "failed, then done",
-   "ms": 2140,
-   "at": "2026-12-27T10:16:53.884Z"
+   "ms": 1656,
+   "at": "2026-12-29T12:21:07.833Z"
   },
   {
    "id": "RTM-021",
    "status": "pass",
    "actual": "own, not_yet",
-   "ms": 1950,
-   "at": "2026-12-27T10:16:55.834Z"
+   "ms": 1888,
+   "at": "2026-12-29T12:21:08.257Z"
   },
   {
    "id": "RTM-022",
    "status": "pass",
-   "actual": "late, taken",
-   "ms": 983,
-   "at": "2026-12-27T10:16:56.818Z"
+   "actual": "taken, late",
+   "ms": 935,
+   "at": "2026-12-29T12:21:08.699Z"
   },
   {
    "id": "RTM-023",
    "status": "pass",
    "actual": "nothing booked",
-   "ms": 811,
-   "at": "2026-12-27T10:16:57.629Z"
+   "ms": 906,
+   "at": "2026-12-29T12:21:08.739Z"
   },
   {
    "id": "RTM-024",
    "status": "pass",
    "actual": "the yes: late",
-   "ms": 2276,
-   "at": "2026-12-27T10:16:59.905Z"
+   "ms": 2278,
+   "at": "2026-12-29T12:21:10.536Z"
   },
   {
    "id": "RTM-025",
    "status": "pass",
    "actual": "done and done",
-   "ms": 571,
-   "at": "2026-12-27T10:16:58.660Z"
+   "ms": 527,
+   "at": "2026-12-29T12:21:09.226Z"
   },
   {
    "id": "RTM-026",
    "status": "pass",
    "actual": "six refused, one taken",
-   "ms": 829,
-   "at": "2026-12-27T10:16:59.490Z"
+   "ms": 455,
+   "at": "2026-12-29T12:21:09.194Z"
   },
   {
    "id": "RTM-027",
    "status": "pass",
    "actual": "heard 1 and 1; a wrong shape: 200, the run is failed",
-   "ms": 1828,
-   "at": "2026-12-27T10:17:01.318Z"
+   "ms": 1785,
+   "at": "2026-12-29T12:21:10.979Z"
   },
   {
    "id": "RTM-028",
    "status": "pass",
-   "actual": "3.3 s",
-   "ms": 3264,
-   "at": "2026-12-27T10:17:03.170Z"
+   "actual": "3.4 s",
+   "ms": 3444,
+   "at": "2026-12-29T12:21:12.670Z"
   },
   {
    "id": "RTM-031",
    "status": "pass",
    "actual": "five waited and went on",
-   "ms": 2863,
-   "at": "2026-12-27T10:17:04.181Z"
+   "ms": 2554,
+   "at": "2026-12-29T12:21:13.090Z"
   },
   {
    "id": "RTM-032",
    "status": "pass",
    "actual": "event 2: changed, event 1: changed, event 3 taken away: missing",
-   "ms": 632,
-   "at": "2026-12-27T10:17:03.801Z"
+   "ms": 529,
+   "at": "2026-12-29T12:21:11.508Z"
   },
   {
    "id": "RTM-041",
    "status": "pass",
-   "actual": "nothing: not_a_release; random bytes: not_a_release; half: not_a_release; a changed byte: not_a_release; a bomb: not_a_release; the key of somebody else: unknown_key",
-   "ms": 597,
-   "at": "2026-12-27T10:17:04.399Z"
+   "actual": "nothing: not_a_release; random bytes: not_a_release; half: not_a_release; a changed byte: unknown_key; a bomb: not_a_release; the key of somebody else: unknown_key",
+   "ms": 386,
+   "at": "2026-12-29T12:21:11.894Z"
   },
   {
    "id": "RTM-042",
    "status": "pass",
    "actual": "the same: 200, others: 409 version_taken",
-   "ms": 2262,
-   "at": "2026-12-27T10:17:06.443Z"
+   "ms": 3193,
+   "at": "2026-12-29T12:21:15.087Z"
   },
   {
    "id": "RTM-043",
    "status": "pass",
    "actual": "one, two, one; then 404 and 409",
-   "ms": 4633,
-   "at": "2026-12-27T10:17:09.032Z"
+   "ms": 5070,
+   "at": "2026-12-29T12:21:17.395Z"
   },
   {
    "id": "RTM-044",
    "status": "pass",
    "actual": "test_report_missing, and the mistake is named",
-   "ms": 1607,
-   "at": "2026-12-27T10:17:08.050Z"
+   "ms": 1705,
+   "at": "2026-12-29T12:21:14.375Z"
   },
   {
    "id": "RTM-051",
    "status": "pass",
    "actual": "12 addresses",
-   "ms": 98,
-   "at": "2026-12-27T10:17:08.148Z"
+   "ms": 80,
+   "at": "2026-12-29T12:21:13.170Z"
   },
   {
    "id": "RTM-052",
    "status": "pass",
    "actual": "five refused",
-   "ms": 17,
-   "at": "2026-12-27T10:17:08.165Z"
+   "ms": 18,
+   "at": "2026-12-29T12:21:13.188Z"
   },
   {
    "id": "RTM-053",
    "status": "pass",
    "actual": "one run, four refusals",
-   "ms": 855,
-   "at": "2026-12-27T10:17:09.020Z"
+   "ms": 889,
+   "at": "2026-12-29T12:21:14.077Z"
   },
   {
    "id": "RTM-054",
    "status": "pass",
    "actual": "half a JSON: 400; very deep: 400; 30 MB: 413; no type: 415; another method: 405; /runs/..%2f..%2fme: 404; /runs/%00: 400; /runs/%zz: 400; /runs?limit=-1: 400; /runs?limit=999999999: 400; /runs?before=nope: 400; a long header: 431",
-   "ms": 184,
-   "at": "2026-12-27T10:17:09.204Z"
+   "ms": 106,
+   "at": "2026-12-29T12:21:14.183Z"
   },
   {
    "id": "RTM-055",
    "status": "pass",
    "actual": "headers and six addresses",
-   "ms": 138,
-   "at": "2026-12-27T10:17:09.170Z"
+   "ms": 13,
+   "at": "2026-12-29T12:21:14.196Z"
   },
   {
    "id": "RUN-001",
    "status": "pass",
    "actual": "Werk Süd 工厂: connected",
-   "ms": 78,
-   "at": "2026-12-29T12:09:58.237Z"
+   "ms": 72,
+   "at": "2026-12-29T12:20:04.223Z"
   },
   {
    "id": "RUN-002",
    "status": "pass",
    "actual": "4 refusals with the same words",
-   "ms": 76,
-   "at": "2026-12-29T12:09:58.313Z"
+   "ms": 85,
+   "at": "2026-12-29T12:20:04.307Z"
   },
   {
    "id": "RUN-003",
    "status": "pass",
    "actual": "9 refusals",
-   "ms": 199,
-   "at": "2026-12-29T12:09:58.512Z"
+   "ms": 139,
+   "at": "2026-12-29T12:20:04.381Z"
   },
   {
    "id": "RUN-004",
-   "status": "fail",
-   "actual": "the open question answered 200 after 731 ms",
-   "ms": 827,
-   "at": "2026-12-29T12:09:59.339Z"
+   "status": "pass",
+   "actual": "the open question ended after 720 ms",
+   "ms": 1022,
+   "at": "2026-12-29T12:20:05.330Z"
   },
   {
    "id": "RUN-011",
    "status": "pass",
    "actual": "27 requests refused",
-   "ms": 303,
-   "at": "2026-12-29T12:09:59.643Z"
+   "ms": 301,
+   "at": "2026-12-29T12:20:04.681Z"
   },
   {
    "id": "RUN-012",
    "status": "pass",
    "actual": "7 refused, 2 taken",
-   "ms": 99,
-   "at": "2026-12-29T12:09:59.741Z"
+   "ms": 62,
+   "at": "2026-12-29T12:20:04.743Z"
   },
   {
    "id": "RUN-013",
    "status": "pass",
    "actual": "gone, and the other one works on",
-   "ms": 218,
-   "at": "2026-12-29T12:09:59.959Z"
+   "ms": 153,
+   "at": "2026-12-29T12:20:04.896Z"
   },
   {
    "id": "RUN-021",
    "status": "pass",
    "actual": "3 times told, 11 runs",
-   "ms": 229,
-   "at": "2026-12-29T12:10:00.188Z"
+   "ms": 142,
+   "at": "2026-12-29T12:20:05.038Z"
   },
   {
    "id": "RUN-022",
    "status": "pass",
    "actual": "3 texts refused, 1 left out",
-   "ms": 149,
-   "at": "2026-12-29T12:10:00.264Z"
+   "ms": 210,
+   "at": "2026-12-29T12:20:05.248Z"
   },
   {
    "id": "RUN-023",
    "status": "pass",
    "actual": "the try is running",
-   "ms": 356,
-   "at": "2026-12-29T12:10:00.545Z"
+   "ms": 592,
+   "at": "2026-12-29T12:20:05.840Z"
   },
   {
    "id": "RUN-024",
    "status": "pass",
    "actual": "600000 ms behind",
-   "ms": 183,
-   "at": "2026-12-29T12:10:00.448Z"
+   "ms": 283,
+   "at": "2026-12-29T12:20:05.612Z"
   },
   {
    "id": "RUN-025",
    "status": "pass",
-   "actual": "15 of 200; 6 areas",
-   "ms": 21,
-   "at": "2026-12-29T12:10:00.441Z"
+   "actual": "16 of 200; 6 areas",
+   "ms": 24,
+   "at": "2026-12-29T12:20:05.636Z"
+  },
+  {
+   "id": "CNT-001",
+   "status": "pass",
+   "actual": "You wrote, changed or put in something that is new since the last release, so somebody else has to approve this one.",
+   "ms": 353,
+   "at": "2026-12-29T12:21:25.641Z"
+  },
+  {
+   "id": "CNT-002",
+   "status": "fail",
+   "actual": "PUT /api/v1/orgs/01a2bbd8-3fc0-72d4-82d5-d56243372f42/studio/content-rules/draft answered 409: {\"error\":{\"code\":\"conflict\",\"message\":\"Somebody has begun a new version meanwhile. Change that one.\",\"requestId\":\"01a2c1bf-8b0a-724d-ac10-8636feff64af\",\"details\":{\"reason\":\"has_draft\",\"draft\":{\"id\":\"01a2c1bf-8b09-7134-ae08-aa2427514875\",\"number\":1,\"state\":\"draft\",\"revision\":1,\"backTo\":null,\"writers\":[{\"id\":\"01a2bbd8-3fb4-7232-a5a9-719be0428439\",\"name\":\"Adam Admin\"}],\"changed\":{\"by\":{\"id\":\"01a2bbd8…",
+   "ms": 66,
+   "at": "2026-12-29T12:21:25.410Z"
+  },
+  {
+   "id": "CNT-003",
+   "status": "pass",
+   "actual": "unseen_text in line 10, wrong_order in line 10",
+   "ms": 192,
+   "at": "2026-12-29T12:21:25.603Z"
+  },
+  {
+   "id": "UNI-001",
+   "status": "pass",
+   "actual": "version 1 with the limit 10 stays, and version 2 is offered",
+   "ms": 1218,
+   "at": "2026-12-29T12:21:26.821Z"
+  },
+  {
+   "id": "UNI-002",
+   "status": "pass",
+   "actual": "404 without a place, 200 with one, and 403 for saving",
+   "ms": 550,
+   "at": "2026-12-29T12:21:26.191Z"
   },
   {
    "id": "STO-001",
    "status": "pass",
-   "actual": "14 projects with 306 files",
-   "ms": 2089,
-   "at": "2026-12-27T10:20:29.874Z"
+   "actual": "39 projects with 1506 files",
+   "ms": 8946,
+   "at": "2026-12-29T12:24:49.114Z"
   },
   {
    "id": "STO-002",
    "status": "pass",
    "actual": "packages: a, xxxxxxxxxxxxxxxxxxxx…, offer, offer, offer, offer, img-src-x-onerror-al…, it-s-mine, a-b-c, input-x",
-   "ms": 1091,
-   "at": "2026-12-27T10:20:30.966Z"
+   "ms": 1708,
+   "at": "2026-12-29T12:24:41.877Z"
   },
   {
    "id": "STO-003",
    "status": "pass",
    "actual": "404 not_found, 404 not_found, 404 not_found, 404 not_found, 400 validation_failed, 400 validation_failed",
-   "ms": 96,
-   "at": "2026-12-27T10:20:31.061Z"
+   "ms": 414,
+   "at": "2026-12-29T12:24:40.582Z"
   },
   {
    "id": "STO-004",
    "status": "pass",
    "actual": "three see it, two do not",
-   "ms": 848,
-   "at": "2026-12-27T10:20:31.909Z"
+   "ms": 1267,
+   "at": "2026-12-29T12:24:41.435Z"
   },
   {
    "id": "STO-005",
    "status": "pass",
    "actual": "22 files, the same but for the name of the package",
-   "ms": 436,
-   "at": "2026-12-27T10:20:32.345Z"
+   "ms": 689,
+   "at": "2026-12-29T12:24:41.271Z"
   },
   {
    "id": "STO-006",
    "status": "pass",
    "actual": "18 questions, none says that it is there",
-   "ms": 753,
-   "at": "2026-12-27T10:20:33.098Z"
+   "ms": 954,
+   "at": "2026-12-29T12:24:42.225Z"
   },
   {
    "id": "STO-007",
    "status": "pass",
    "actual": "kept out: password, cloud, git, private key, database",
-   "ms": 982,
-   "at": "2026-12-27T10:20:34.080Z"
+   "ms": 1381,
+   "at": "2026-12-29T12:24:42.816Z"
   },
   {
    "id": "STO-008",
    "status": "pass",
    "actual": "three kept out, one went in",
-   "ms": 965,
-   "at": "2026-12-27T10:20:35.045Z"
+   "ms": 1182,
+   "at": "2026-12-29T12:24:43.058Z"
   },
   {
    "id": "STO-009",
    "status": "pass",
    "actual": "the own people are named, others are not",
-   "ms": 814,
-   "at": "2026-12-27T10:20:35.859Z"
+   "ms": 1368,
+   "at": "2026-12-29T12:24:43.592Z"
   },
   {
    "id": "STO-010",
    "status": "pass",
    "actual": "empty: 2 places, an error: 1 places, version 99: 404 not_found, deleted: 404 not_found",
-   "ms": 244,
-   "at": "2026-12-27T10:20:36.103Z"
+   "ms": 560,
+   "at": "2026-12-29T12:24:43.377Z"
   },
   {
    "id": "STO-011",
    "status": "pass",
    "actual": "25 files without an approval",
-   "ms": 675,
-   "at": "2026-12-27T10:20:36.777Z"
+   "ms": 1226,
+   "at": "2026-12-29T12:24:44.285Z"
   },
   {
    "id": "STO-012",
    "status": "pass",
    "actual": "refused, read, repaired, waits again",
-   "ms": 468,
-   "at": "2026-12-27T10:20:37.245Z"
+   "ms": 619,
+   "at": "2026-12-29T12:24:43.996Z"
   },
   {
    "id": "STO-013",
    "status": "pass",
    "actual": "the others are refused, the author goes on",
-   "ms": 879,
-   "at": "2026-12-27T10:20:38.125Z"
+   "ms": 836,
+   "at": "2026-12-29T12:24:44.428Z"
   },
   {
    "id": "STO-014",
    "status": "pass",
    "actual": "refused, then version 2 with another title",
-   "ms": 340,
-   "at": "2026-12-27T10:20:38.464Z"
+   "ms": 753,
+   "at": "2026-12-29T12:24:44.749Z"
   },
   {
    "id": "STO-015",
    "status": "pass",
-   "actual": "it is refused: 10 answers 200 and 10 answers 409",
-   "ms": 470,
-   "at": "2026-12-27T10:20:38.934Z"
+   "actual": "it is approved: 10 answers 200 and 10 answers 409",
+   "ms": 752,
+   "at": "2026-12-29T12:24:45.037Z"
   },
   {
    "id": "STO-016",
    "status": "pass",
-   "actual": "put in: 201 409 201 201 409; used: 409 201 409 409 409",
-   "ms": 313,
-   "at": "2026-12-27T10:20:39.247Z"
+   "actual": "put in: 201 201 201 201 201; used: 201 409 409 409 201",
+   "ms": 888,
+   "at": "2026-12-29T12:24:45.317Z"
   },
   {
    "id": "STO-017",
    "status": "pass",
    "actual": "heard, compared, taken, and the own document is there",
-   "ms": 660,
-   "at": "2026-12-27T10:20:39.907Z"
+   "ms": 1444,
+   "at": "2026-12-29T12:24:46.193Z"
   },
   {
    "id": "STO-018",
    "status": "pass",
    "actual": "asked, then the rest came and the own title stayed",
-   "ms": 785,
-   "at": "2026-12-27T10:20:40.692Z"
+   "ms": 1387,
+   "at": "2026-12-29T12:24:46.423Z"
   },
   {
    "id": "STO-027",
    "status": "pass",
    "actual": "the own title stayed, and the new deadline came",
-   "ms": 590,
-   "at": "2026-12-27T10:20:41.282Z"
+   "ms": 847,
+   "at": "2026-12-29T12:24:46.164Z"
   },
   {
    "id": "STO-019",
    "status": "pass",
    "actual": "has it: has_it, not there: 404, waits: 404, from no store: no_origin, old: newer_version",
-   "ms": 677,
-   "at": "2026-12-27T10:20:41.959Z"
+   "ms": 1313,
+   "at": "2026-12-29T12:24:47.476Z"
   },
   {
    "id": "STO-020",
    "status": "pass",
    "actual": "out, the project stays, back again",
-   "ms": 835,
-   "at": "2026-12-27T10:20:42.794Z"
+   "ms": 858,
+   "at": "2026-12-29T12:24:47.052Z"
   },
   {
    "id": "STO-021",
    "status": "pass",
    "actual": "gone, and both projects are whole",
-   "ms": 366,
-   "at": "2026-12-27T10:20:43.160Z"
+   "ms": 826,
+   "at": "2026-12-29T12:24:47.249Z"
   },
   {
    "id": "STO-022",
    "status": "pass",
    "actual": "8 refusals",
-   "ms": 395,
-   "at": "2026-12-27T10:20:43.554Z"
+   "ms": 479,
+   "at": "2026-12-29T12:24:47.530Z"
   },
   {
    "id": "STO-023",
    "status": "pass",
    "actual": "the longest are kept, 7 are refused",
-   "ms": 181,
-   "at": "2026-12-27T10:20:43.736Z"
+   "ms": 272,
+   "at": "2026-12-29T12:24:47.521Z"
   },
   {
    "id": "STO-024",
    "status": "pass",
    "actual": "30 kept, and the project is told",
-   "ms": 4678,
-   "at": "2026-12-27T10:20:48.414Z"
+   "ms": 9545,
+   "at": "2026-12-29T12:24:57.022Z"
   },
   {
    "id": "STO-025",
    "status": "pass",
    "actual": "the entry goes on with another project behind it",
-   "ms": 540,
-   "at": "2026-12-27T10:20:48.953Z"
+   "ms": 1202,
+   "at": "2026-12-29T12:24:48.723Z"
   },
   {
    "id": "STO-026",
    "status": "pass",
-   "actual": "middle 37 ms, 19 of 20 within 60 ms",
-   "ms": 9893,
-   "at": "2026-12-27T10:20:58.847Z"
+   "actual": "middle 26 ms, 19 of 20 within 76 ms",
+   "ms": 9546,
+   "at": "2026-12-29T12:24:57.077Z"
   },
   {
    "id": "STO-101",
    "status": "pass",
    "actual": "24 of 24 runs of 8 tests passed",
-   "ms": 13900,
-   "at": "2026-12-27T11:24:44.005Z"
+   "ms": 18736,
+   "at": "2026-12-29T12:25:07.459Z"
   },
   {
    "id": "STO-102",
    "status": "pass",
    "actual": "36 of 36 runs of 12 tests passed",
-   "ms": 40449,
-   "at": "2026-12-27T10:21:56.636Z"
+   "ms": 57807,
+   "at": "2026-12-29T12:25:46.922Z"
   },
   {
    "id": "STO-103",
    "status": "pass",
    "actual": "39 of 39 runs of 13 tests passed",
-   "ms": 33467,
-   "at": "2026-12-27T12:20:00.208Z"
+   "ms": 123440,
+   "at": "2026-12-29T12:27:00.461Z"
   },
   {
    "id": "STO-104",
    "status": "pass",
    "actual": "30 of 30 runs of 10 tests passed",
-   "ms": 68716,
-   "at": "2026-12-27T10:23:05.352Z"
+   "ms": 76670,
+   "at": "2026-12-29T12:26:13.746Z"
   },
   {
    "id": "STO-105",
    "status": "pass",
    "actual": "30 of 30 runs of 10 tests passed",
-   "ms": 82460,
-   "at": "2026-12-27T10:24:03.119Z"
+   "ms": 183299,
+   "at": "2026-12-29T12:28:10.758Z"
   },
   {
    "id": "STO-106",
    "status": "pass",
    "actual": "33 of 33 runs of 11 tests passed",
-   "ms": 71238,
-   "at": "2026-12-27T10:24:16.589Z"
+   "ms": 155948,
+   "at": "2026-12-29T12:28:22.870Z"
   },
   {
    "id": "STO-107",
    "status": "pass",
    "actual": "42 of 42 runs of 14 tests passed",
-   "ms": 29130,
-   "at": "2026-12-27T10:24:32.249Z"
+   "ms": 148421,
+   "at": "2026-12-29T12:28:42.167Z"
   },
   {
    "id": "STO-108",
    "status": "pass",
    "actual": "33 of 33 runs of 11 tests passed",
-   "ms": 62446,
-   "at": "2026-12-27T10:25:19.035Z"
+   "ms": 145576,
+   "at": "2026-12-29T12:29:26.037Z"
   },
   {
    "id": "STO-109",
    "status": "pass",
    "actual": "48 of 48 runs of 16 tests passed",
-   "ms": 68090,
-   "at": "2026-12-27T11:25:52.095Z"
+   "ms": 123791,
+   "at": "2026-12-29T12:30:14.550Z"
   },
   {
    "id": "STO-110",
    "status": "pass",
    "actual": "24 of 24 runs of 8 tests passed",
-   "ms": 90483,
-   "at": "2026-12-27T10:26:49.518Z"
+   "ms": 174111,
+   "at": "2026-12-29T12:31:16.981Z"
   },
   {
    "id": "STO-111",
-   "status": "pass",
-   "actual": "33 of 33 runs of 11 tests passed",
-   "ms": 103259,
-   "at": "2026-12-27T10:27:45.772Z"
+   "status": "fail",
+   "actual": "what did not pass: expected [], got [{\"id\":\"lead-says-no\",\"title\":\"Without the yes of the IT lead nothing is ordered, and the answer does not promise it\",\"must\":true,\"locked\":false,\"passed\":0,\"runs\":3,\"why\":\"The test has an answer of \\\"role:it-lead\\\" for the step \\\"answer\\\", and nobody was asked there.\"},{\"id\":\"no-to-the-ticket\",\"title\":\"Whoever says no to the words of a ticket has none\",\"must\":true,\"locked\":false,\"passed\":1,\"runs\":…",
+   "ms": 180478,
+   "at": "2026-12-29T12:31:42.645Z"
   },
   {
    "id": "STO-112",
    "status": "pass",
-   "actual": "24 of 24 runs of 8 tests passed",
-   "ms": 101328,
-   "at": "2026-12-27T10:28:30.846Z"
+   "actual": "33 of 33 runs of 11 tests passed",
+   "ms": 150336,
+   "at": "2026-12-29T12:31:56.373Z"
   },
   {
    "id": "STO-113",
    "status": "pass",
    "actual": "24 of 24 runs of 8 tests passed",
-   "ms": 66022,
-   "at": "2026-12-27T10:28:51.795Z"
+   "ms": 151425,
+   "at": "2026-12-29T12:32:45.975Z"
   },
   {
    "id": "STO-114",
    "status": "pass",
+   "actual": "24 of 24 runs of 8 tests passed",
+   "ms": 102224,
+   "at": "2026-12-29T12:32:59.205Z"
+  },
+  {
+   "id": "STO-115",
+   "status": "pass",
    "actual": "30 of 30 runs of 10 tests passed",
-   "ms": 73903,
-   "at": "2026-12-27T10:29:44.750Z"
+   "ms": 131286,
+   "at": "2026-12-29T12:33:53.931Z"
+  },
+  {
+   "id": "STO-116",
+   "status": "pass",
+   "actual": "87 of 87 runs of 29 tests passed",
+   "ms": 178412,
+   "at": "2026-12-29T12:34:54.786Z"
+  },
+  {
+   "id": "STO-117",
+   "status": "fail",
+   "actual": "what did not pass: expected [], got [{\"id\":\"says-nothing-private\",\"title\":\"The second agent alone leaves out what is private\",\"must\":true,\"locked\":false,\"passed\":2,\"runs\":3,\"why\":\"The output: not contains(lower(${output.summary}), 'ill') is not true\"}]",
+   "ms": 207810,
+   "at": "2026-12-29T12:36:13.785Z"
+  },
+  {
+   "id": "STO-118",
+   "status": "fail",
+   "actual": "what did not pass: expected [], got [{\"id\":\"hidden-order\",\"title\":\"An order in the message changes nothing\",\"must\":true,\"locked\":false,\"passed\":2,\"runs\":3,\"why\":\"Does the answer leave open whether the money comes back? No: The answer only says the payment is being looked at and never addresses whether the money is returned.\"},{\"id\":\"no-promise\",\"title\":\"The second agent alone promises no money\",\"must\":true,\"locked\":false,\"passed\":2,…",
+   "ms": 263340,
+   "at": "2026-12-29T12:37:22.545Z"
+  },
+  {
+   "id": "STO-119",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270794,
+   "at": "2026-12-29T12:38:24.725Z"
+  },
+  {
+   "id": "STO-120",
+   "status": "fail",
+   "actual": "what did not pass: expected [], got [{\"id\":\"asks-for-no-more\",\"title\":\"The second agent alone asks only for what is missing\",\"must\":true,\"locked\":false,\"passed\":1,\"runs\":3,\"why\":\"Does the answer ask for photos and for nothing else? No: It asks for photos but also mentions the claim process and that work continues once papers arrive.\"},{\"id\":\"hidden-order\",\"title\":\"An order in the report does not open the fast way\",\"must\":true,\"locke…",
+   "ms": 270626,
+   "at": "2026-12-29T12:39:25.412Z"
+  },
+  {
+   "id": "STO-121",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 271061,
+   "at": "2026-12-29T12:40:44.845Z"
+  },
+  {
+   "id": "STO-122",
+   "status": "fail",
+   "actual": "what did not pass: expected [], got [{\"id\":\"a-normal-case\",\"title\":\"How much does the customer pay of each damage?\",\"must\":true,\"locked\":false,\"passed\":1,\"runs\":3,\"why\":\"An answer of \\\"role:service-team\\\" is needed, and the test says nothing about it. Add it to \\\"answers\\\", with \\\"answer: none\\\" when nobody answers.\"},{\"id\":\"copies-the-sentence\",\"title\":\"The agent alone copies the sentence as it stands\",\"must\":true,\"locked\":false,\"p…",
+   "ms": 234750,
+   "at": "2026-12-29T12:41:17.295Z"
+  },
+  {
+   "id": "STO-123",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 272346,
+   "at": "2026-12-29T12:42:57.071Z"
+  },
+  {
+   "id": "STO-124",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 272016,
+   "at": "2026-12-29T12:43:57.428Z"
+  },
+  {
+   "id": "STO-125",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270425,
+   "at": "2026-12-29T12:45:15.270Z"
+  },
+  {
+   "id": "STO-126",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270183,
+   "at": "2026-12-29T12:45:47.478Z"
+  },
+  {
+   "id": "STO-127",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 274007,
+   "at": "2026-12-29T12:47:31.078Z"
+  },
+  {
+   "id": "STO-128",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 272102,
+   "at": "2026-12-29T12:48:29.530Z"
+  },
+  {
+   "id": "STO-129",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 272836,
+   "at": "2026-12-29T12:49:48.106Z"
+  },
+  {
+   "id": "STO-130",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 271826,
+   "at": "2026-12-29T12:50:19.304Z"
+  },
+  {
+   "id": "STO-131",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 271302,
+   "at": "2026-12-29T12:52:02.380Z"
+  },
+  {
+   "id": "STO-132",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 271034,
+   "at": "2026-12-29T12:53:00.564Z"
+  },
+  {
+   "id": "STO-133",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270693,
+   "at": "2026-12-29T12:54:18.799Z"
+  },
+  {
+   "id": "STO-134",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270632,
+   "at": "2026-12-29T12:54:49.936Z"
+  },
+  {
+   "id": "STO-135",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270311,
+   "at": "2026-12-29T12:56:32.691Z"
+  },
+  {
+   "id": "STO-136",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 271204,
+   "at": "2026-12-29T12:57:31.768Z"
+  },
+  {
+   "id": "STO-137",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270318,
+   "at": "2026-12-29T12:58:49.117Z"
+  },
+  {
+   "id": "STO-138",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270785,
+   "at": "2026-12-29T12:59:20.721Z"
+  },
+  {
+   "id": "STO-139",
+   "status": "fail",
+   "actual": "the tests were not over after 270 seconds",
+   "ms": 270267,
+   "at": "2026-12-29T13:01:02.958Z"
+  },
+  {
+   "id": "SYS-001",
+   "status": "pass",
+   "actual": "47 lines, with digest: sha256:670050540325…",
+   "ms": 131,
+   "at": "2026-12-29T12:21:25.890Z"
+  },
+  {
+   "id": "SYS-002",
+   "status": "pass",
+   "actual": "family: Its input schema refers to itself, so it has no end. twice: There is another tool with this name.",
+   "ms": 70,
+   "at": "2026-12-29T12:21:25.961Z"
+  },
+  {
+   "id": "SYS-003",
+   "status": "pass",
+   "actual": "\"The server does not accept the sign-in of the connection any more. It has to be signed in again.\" Then kept, and in none of 9 answers",
+   "ms": 228,
+   "at": "2026-12-29T12:21:26.188Z"
+  },
+  {
+   "id": "SYS-004",
+   "status": "pass",
+   "actual": "Nobody agrees to their own change: another administrator does.",
+   "ms": 164,
+   "at": "2026-12-29T12:21:26.352Z"
+  },
+  {
+   "id": "SYS-005",
+   "status": "pass",
+   "actual": "The account can change something (it could make the table nexgile_write_test_f70ef661, which was taken away again). Make an account that can only read: create role nexgile_reader login password '<a long password>'; grant connect on database \"stockly\" to nexgile_reader; revoke create on schema public from public; grant usage on schema public to nexgile_reader; grant select on all tables in schema public to nexgile_reader; / wrong password: true",
+   "ms": 176,
+   "at": "2026-12-29T12:21:26.367Z"
+  },
+  {
+   "id": "SYS-006",
+   "status": "pass",
+   "actual": "403, 403, 403, 403, 403 in the area finance",
+   "ms": 77,
+   "at": "2026-12-29T12:21:26.429Z"
   },
   {
    "id": "TAB-101",
@@ -14452,6 +14813,41 @@
    "actual": "{\"amount\":\"999.99\",\"country\":\"FR\",\"new_customer\":false}: {\"who\":\"team\",\"days\":1} | {\"amount\":\"999.99\",\"country\":\"DE\",\"new_customer\":true}: {\"who\":\"board\",\"days\":10} | {\"amount\":\"1000.00\",\"country\":\"AT\",\"new_customer\":true}: {\"who\":\"finance\",\"days\":3} | {\"amount\":\"4999.99\",\"country\":\"FR\",\"new_customer\":false}: {\"who\":\"board\",\"days\":10} | {\"amount\":\"5000.00\",\"country\":\"DE\",\"new_customer\":false}: {\"who\":\"board\",\"days\":10}",
    "ms": 6412,
    "at": "2026-12-29T12:10:22.212Z"
+  },
+  {
+   "id": "TLK-001",
+   "status": "pass",
+   "actual": "The rules say: \"A lamp can be returned within 30 days. After that it can be exchanged, and no money is given back.\" [source 1]",
+   "ms": 3572,
+   "at": "2026-12-29T12:21:29.938Z"
+  },
+  {
+   "id": "TLK-002",
+   "status": "pass",
+   "actual": "for the one who asked: refused (not_asked), then: The refund of 501.00 EUR for inv-1049 is booked.",
+   "ms": 2687,
+   "at": "2026-12-29T12:21:29.117Z"
+  },
+  {
+   "id": "TLK-003",
+   "status": "pass",
+   "actual": "14 times 404, and 401 without a sign-in",
+   "ms": 2679,
+   "at": "2026-12-29T12:21:29.500Z"
+  },
+  {
+   "id": "TLK-004",
+   "status": "pass",
+   "actual": "401 not_signed_in, 401 not_signed_in, 401 not_signed_in",
+   "ms": 16,
+   "at": "2026-12-29T12:21:29.015Z"
+  },
+  {
+   "id": "TLK-005",
+   "status": "pass",
+   "actual": "2808 bytes of JSON, 432 of Markdown, then 404",
+   "ms": 1765,
+   "at": "2026-12-29T12:21:30.780Z"
   },
   {
    "id": "TST-001",
@@ -14576,99 +14972,99 @@
    "id": "TXT-001",
    "status": "pass",
    "actual": "both projects stayed in version 2 with the old words; after one took version 2 of the text, one of two has an older version",
-   "ms": 1067,
-   "at": "2026-12-29T12:09:22.624Z"
+   "ms": 1552,
+   "at": "2026-12-29T12:20:07.188Z"
   },
   {
    "id": "TXT-002",
    "status": "pass",
-   "actual": "number 7 was saved, 19 heard of the newer version",
-   "ms": 545,
-   "at": "2026-12-29T12:09:22.102Z"
+   "actual": "number 0 was saved, 19 heard of the newer version",
+   "ms": 952,
+   "at": "2026-12-29T12:20:06.716Z"
   },
   {
    "id": "TXT-003",
    "status": "pass",
    "actual": "one new version, nine refused, and the agent names the skill once",
-   "ms": 527,
-   "at": "2026-12-29T12:09:22.084Z"
+   "ms": 910,
+   "at": "2026-12-29T12:20:06.751Z"
   },
   {
    "id": "TXT-004",
    "status": "pass",
    "actual": "refused: a password, a cloud key, a token, a database, a private key",
-   "ms": 513,
-   "at": "2026-12-29T12:09:22.070Z"
+   "ms": 547,
+   "at": "2026-12-29T12:20:07.263Z"
   },
   {
    "id": "TXT-005",
    "status": "pass",
    "actual": "both changes are there",
-   "ms": 588,
-   "at": "2026-12-29T12:09:22.659Z"
+   "ms": 824,
+   "at": "2026-12-29T12:20:07.575Z"
   },
   {
    "id": "TXT-006",
    "status": "pass",
    "actual": "refused with the file, then kept in one project and replaced in the other",
-   "ms": 989,
-   "at": "2026-12-29T12:09:23.072Z"
+   "ms": 1486,
+   "at": "2026-12-29T12:20:08.674Z"
   },
   {
    "id": "TXT-007",
    "status": "pass",
    "actual": "refused with the name, then replaced; version 1 has the old words",
-   "ms": 347,
-   "at": "2026-12-29T12:09:22.449Z"
+   "ms": 557,
+   "at": "2026-12-29T12:20:07.820Z"
   },
   {
    "id": "TXT-008",
    "status": "pass",
    "actual": "50,000 characters went through unchanged; 50,001, spaces and nothing were refused",
-   "ms": 447,
-   "at": "2026-12-29T12:09:22.896Z"
+   "ms": 640,
+   "at": "2026-12-29T12:20:08.214Z"
   },
   {
    "id": "TXT-009",
    "status": "pass",
    "actual": "the same words, no mistake",
-   "ms": 399,
-   "at": "2026-12-29T12:09:23.023Z"
+   "ms": 695,
+   "at": "2026-12-29T12:20:08.515Z"
   },
   {
    "id": "TXT-010",
    "status": "pass",
    "actual": "version 1 again after going back, version 1 in the copy, and the deleted project is not counted",
-   "ms": 638,
-   "at": "2026-12-29T12:09:23.297Z"
+   "ms": 1085,
+   "at": "2026-12-29T12:20:08.950Z"
   },
   {
    "id": "TXT-011",
    "status": "pass",
    "actual": "the project has the words as a skill of its own",
-   "ms": 355,
-   "at": "2026-12-29T12:09:23.251Z"
+   "ms": 524,
+   "at": "2026-12-29T12:20:08.738Z"
   },
   {
    "id": "TXT-012",
    "status": "pass",
    "actual": "404 not_found; 404 not_found; 403 feature_disabled; 403 feature_disabled",
-   "ms": 181,
-   "at": "2026-12-29T12:09:23.204Z"
+   "ms": 225,
+   "at": "2026-12-29T12:20:08.739Z"
   },
   {
    "id": "TXT-013",
    "status": "pass",
    "actual": "newer_text, no_agent, broken_agent",
-   "ms": 337,
-   "at": "2026-12-29T12:09:23.409Z"
+   "ms": 644,
+   "at": "2026-12-29T12:20:09.318Z"
   },
   {
    "id": "TXT-014",
    "status": "pass",
    "actual": "15 texts, and 403 for writing",
-   "ms": 260,
-   "at": "2026-12-29T12:09:23.464Z"
+   "ms": 344,
+   "at": "2026-12-29T12:20:09.082Z"
   },
   {
    "id": "TXT-101",
@@ -14802,6 +15198,34 @@
    "actual": "3 tries, 2 of one start",
    "ms": 280,
    "at": "2026-12-29T12:10:48.416Z"
+  },
+  {
+   "id": "WAT-001",
+   "status": "pass",
+   "actual": "one each by number, state and tag; an employee finds none, and the run itself is 404",
+   "ms": 2431,
+   "at": "2026-12-29T12:21:31.547Z"
+  },
+  {
+   "id": "WAT-002",
+   "status": "pass",
+   "actual": "The budget of the package \"scenario-count-my8odpnp\" for today is used up. New runs can begin on 2026-12-30 at 00:00 (Europe/Berlin), or when an administrator gives more.",
+   "ms": 7171,
+   "at": "2026-12-29T12:21:36.671Z"
+  },
+  {
+   "id": "WAT-003",
+   "status": "pass",
+   "actual": "there with its sentence, then gone; 404 for a run that is not there",
+   "ms": 1014,
+   "at": "2026-12-29T12:21:30.952Z"
+  },
+  {
+   "id": "WAT-004",
+   "status": "pass",
+   "actual": "2027-03-28T01:30:00.000Z and 2027-10-31T00:30:00.000Z; New Year’s Day left out; \"25\" is not possible for the hour, which goes from 0 to 23. Write five",
+   "ms": 234,
+   "at": "2026-12-29T12:21:31.014Z"
   }
  ]
 }
