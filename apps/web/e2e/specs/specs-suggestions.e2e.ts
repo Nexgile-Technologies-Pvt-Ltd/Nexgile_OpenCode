@@ -202,7 +202,8 @@ test('a Commenter undoes and redoes what they suggested, one after the other; wh
   await both('half an hour', '15 minutes')
   await commenter.keyboard.press('ControlOrMeta+z')
   await both('', '')
-  expect(await pending(team, documentId)).toEqual([])
+  // everybody sees the text a moment before the record of the suggestion is written
+  await expect.poll(() => pending(team, documentId), { timeout: 10_000 }).toEqual([])
   await commenter.keyboard.press('ControlOrMeta+Shift+z')
   await both('half an hour', '15 minutes')
   await commenter.keyboard.press('ControlOrMeta+Shift+z')
@@ -214,7 +215,9 @@ test('a Commenter undoes and redoes what they suggested, one after the other; wh
   // nobody has to be told what they did themselves
   await expect(commenter.getByText(/took back/)).toHaveCount(0)
 
-  const last = (await pending(team, documentId)).find((s) => s.afterText === ' They work once.')!
+  const lastOf = async () => (await pending(team, documentId)).find((s) => s.afterText === ' They work once.')
+  await expect.poll(lastOf, { timeout: 10_000 }).toBeDefined()
+  const last = (await lastOf())!
   await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: last.id } })
   await both('half an hour', '15 minutes')
   await commenter.keyboard.press('ControlOrMeta+z')
