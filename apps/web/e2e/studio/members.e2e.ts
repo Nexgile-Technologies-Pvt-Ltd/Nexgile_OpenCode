@@ -341,6 +341,66 @@ test('a group: people come and go, and one that a project needs is not deleted',
   await expect(page.locator('[data-group-people="1"]')).toBeVisible()
 })
 
+test('whoever gives or takes a right can say why: it goes with the next change alone, stays after a refusal, and the audit log shows it', async ({ page, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  await addMember(org, EDITOR, 'editor')
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  const group = await makeGroup(page.request, org, 'Support team', [])
+  const [folded, why] = [page.locator('[data-access-why]'), page.locator('[data-access-why-field]')]
+  await openMembers(page, org, project)
+  await expect(why).toBeHidden()
+  await folded.getByText(en('studio.access.why.open')).press('Enter')
+  await why.fill('The pilot begins <b>on Monday</b>')
+  await expectAccessible(page)
+
+  // The line is gone while it is sent: the words stay, and go with the next press
+  await page.route('**/access', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()))
+  await page.locator('[data-access-who]').selectOption('people')
+  await expect(page.getByText(en('cloud.common.offline'))).toBeVisible()
+  await expect(why).toHaveValue('The pilot begins <b>on Monday</b>')
+  await page.unroute('**/access')
+  await page.locator('[data-access-who]').selectOption('people')
+  await expect(said(page)).toHaveText(en('studio.access.said.shut'))
+  await expect(why).toHaveValue('')
+
+  await pick(page, 'edd', 'Eddie Editor')
+  await page.locator('[data-access-may]').selectOption('change')
+  await why.fill('He writes the letters')
+  await page.locator('[data-access-send]').click()
+  await expect(row(page, 'Eddie Editor').locator('[data-access-right]')).toHaveValue('change')
+  await expect(why).toHaveValue('')
+  // Without a word the record has none, and what is typed for the next change while one is on its way stays
+  let go = () => {}
+  await page.route('**/access/people/*', async (route) => { await new Promise<void>((resolve) => { go = resolve }); await route.continue() }, { times: 1 })
+  await row(page, 'Eddie Editor').locator('[data-access-right]').selectOption('look')
+  await why.fill('The pilot is over')
+  go()
+  await expect(said(page)).toHaveText(say('studio.access.said.changed', { name: 'Eddie Editor', right: en('studio.access.right.look') }))
+  await expect(why).toHaveValue('The pilot is over')
+  await shot(page, 'why')
+  await row(page, 'Eddie Editor').locator('[data-access-take]').click()
+  await expect(page.locator('[data-access-entries="1"]')).toBeVisible()
+
+  await page.goto(`/o/${org.slug}/studio/access/groups/${group.id}`)
+  await pick(page, 'edd', 'Eddie Editor')
+  await folded.getByText(en('studio.access.why.open')).click()
+  await why.fill('He helps until June')
+  await page.locator('[data-group-send]').click()
+  await expect(page.locator('[data-group-people="1"]')).toBeVisible()
+  await expect(why).toHaveValue('')
+
+  await page.goto(`/o/${org.slug}/settings/audit`)
+  await expect(page.locator('[data-audit-summary]').filter({ hasText: 'He helps until June' })).toBeVisible()
+  await page.locator('[data-audit-summary]').filter({ hasText: 'on Monday' }).scrollIntoViewIfNeeded()
+  await shot(page, 'why-in-the-audit-log')
+  const { items } = await platformClient(page.request).call('audit.list', { params: { orgId: org.id }, query: { limit: 100 } })
+  const kept = items.filter(({ action }) => /^studio\.(?:access\.(?:set|given|taken_away)|group\.person_added)$/.test(action)).map(({ action, details }) => [action, (details as { reason?: string }).reason ?? null])
+  expect(kept.reverse().slice(-5)).toEqual([
+    ['studio.access.set', 'The pilot begins <b>on Monday</b>'], ['studio.access.given', 'He writes the letters'], ['studio.access.given', null], ['studio.access.taken_away', 'The pilot is over'],
+    ['studio.group.person_added', 'He helps until June'],
+  ])
+})
+
 test('names of any kind fit at every width and at 200 %, and what somebody typed is shown as text', async ({ page, org, addMember, browser }) => {
   test.slow()
   await addMember(org, ADMIN, 'admin')

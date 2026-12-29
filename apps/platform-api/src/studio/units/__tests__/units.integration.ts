@@ -205,22 +205,25 @@ describe('the people of a unit', () => {
   test('a second request finds it done; another right, somebody who is gone, and what changed meanwhile are told', async () => {
     const europe = await s.unit('Europe', null, [[fiona, 'look']])
     const add = (body: unknown) => s.call(olivia, 'POST', `/units/${europe}/people`, body)
-    const first = await add({ kind: 'person', id: fiona.userId, may: 'look' })
+    const first = await add({ kind: 'person', id: fiona.userId, may: 'look', reason: 'She has it already' })
     expect(first.status).toBe(200)
     expect(reasonOf(await add({ kind: 'person', id: fiona.userId, may: 'change' }))).toEqual([409, 'already_there'])
     expect(reasonOf(await add({ kind: 'person', id: Bun.randomUUIDv7(), may: 'look' }))).toEqual([404, 'who_not_found'])
     expect(reasonOf(await add({ kind: 'group', id: Bun.randomUUIDv7(), may: 'look' }))).toEqual([404, 'who_not_found'])
     const entry = `/units/${europe}/people/${first.body.id}`
-    expect((await s.call(olivia, 'PATCH', entry, { may: 'change', was: 'look' })).status).toBe(200)
+    expect((await s.call(olivia, 'PATCH', entry, { may: 'change', was: 'look', reason: 'Builds the letters' })).status).toBe(200)
     expect(reasonOf(await s.call(adam, 'PATCH', entry, { may: 'release', was: 'look' }))).toEqual([409, 'changed_meanwhile'])
     expect((await s.call(adam, 'PATCH', entry, { may: 'change', was: 'look' })).status).toBe(200)
-    expect((await s.call(olivia, 'DELETE', entry)).status).toBe(204)
+    expect(reasonOf(await s.call(olivia, 'DELETE', entry, { reason: ' ' }))[0]).toBe(400)
+    expect((await s.call(olivia, 'DELETE', entry, { reason: 'Moves to Asia' })).status).toBe(204)
+    expect((await add({ kind: 'person', id: amir.userId, may: 'look', reason: ' Stands in for Fiona ' })).status).toBe(200)
     expect(reasonOf(await s.call(olivia, 'DELETE', entry))).toEqual([404, 'entry_gone'])
     expect(reasonOf(await s.call(olivia, 'PATCH', entry, { may: 'look', was: 'change' }))).toEqual([409, 'changed_meanwhile'])
     expect((await audit()).filter(({ action }) => action !== 'studio.unit.created').map(({ action, details }) => [action, details])).toEqual([
       ['studio.unit.given', { kind: 'person', whoId: fiona.userId, may: 'look', was: null }],
-      ['studio.unit.given', { kind: 'person', whoId: fiona.userId, may: 'change', was: 'look' }],
-      ['studio.unit.taken_away', { kind: 'person', whoId: fiona.userId, was: 'change' }],
+      ['studio.unit.given', { kind: 'person', whoId: fiona.userId, may: 'change', was: 'look', reason: 'Builds the letters' }],
+      ['studio.unit.taken_away', { kind: 'person', whoId: fiona.userId, was: 'change', reason: 'Moves to Asia' }],
+      ['studio.unit.given', { kind: 'person', whoId: amir.userId, may: 'look', was: null, reason: 'Stands in for Fiona' }],
     ])
   })
 

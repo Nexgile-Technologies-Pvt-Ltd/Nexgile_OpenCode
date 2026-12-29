@@ -29,7 +29,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { StudioAccessWho, STUDIO_ACCESS_KINDS } from './studio-access.ts'
+import { StudioAccessWho, STUDIO_ACCESS_KINDS, StudioRightWhy, StudioRightWhyOnly } from './studio-access.ts'
 import { STUDIO_PROJECT_RIGHTS, StudioPerson, StudioUnitRef } from './studio-projects.ts'
 import { studioPeople, studioRead } from './studio-rights.ts'
 
@@ -153,9 +153,9 @@ export const StudioUnitFound = z.strictObject({
   more: z.boolean(),
 })
 export type StudioUnitFound = z.infer<typeof StudioUnitFound>
-export const StudioUnitAdd = z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), id: Id, may: z.enum(STUDIO_UNIT_RIGHTS) })
+export const StudioUnitAdd = z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), id: Id, may: z.enum(STUDIO_UNIT_RIGHTS), reason: StudioRightWhy })
 export type StudioUnitAdd = z.input<typeof StudioUnitAdd>
-export const StudioUnitChange = z.strictObject({ may: z.enum(STUDIO_UNIT_RIGHTS), was: z.enum(STUDIO_UNIT_RIGHTS) })
+export const StudioUnitChange = z.strictObject({ may: z.enum(STUDIO_UNIT_RIGHTS), was: z.enum(STUDIO_UNIT_RIGHTS), reason: StudioRightWhy })
 export type StudioUnitChange = z.input<typeof StudioUnitChange>
 
 // ── moving and closing ───────────────────────────────────────────────────────
@@ -236,7 +236,7 @@ export const STUDIO_UNIT_ROUTES = {
   'studio.units.find': defineRoute({ ...studioPeople('members'), id: 'studio.units.find', method: 'GET', path: `${UNIT}/find`, params: ofUnit, query: StudioUnitFindQuery, response: StudioUnitFound }),
   'studio.units.addPerson': defineRoute({ ...studioPeople('members'), id: 'studio.units.addPerson', method: 'POST', path: `${UNIT}/people`, params: ofUnit, body: StudioUnitAdd, response: StudioUnitEntry, idempotency: 'supported' }),
   'studio.units.changePerson': defineRoute({ ...studioPeople('members'), id: 'studio.units.changePerson', method: 'PATCH', path: ENTRY, params: ofEntry, body: StudioUnitChange, response: StudioUnitEntry }),
-  'studio.units.removePerson': defineRoute({ ...studioPeople('members'), id: 'studio.units.removePerson', method: 'DELETE', path: ENTRY, params: ofEntry, response: z.undefined(), status: 204 }),
+  'studio.units.removePerson': defineRoute({ ...studioPeople('members'), id: 'studio.units.removePerson', method: 'DELETE', path: ENTRY, params: ofEntry, body: StudioRightWhyOnly, response: z.undefined(), status: 204 }),
   'studio.units.placeProject': defineRoute({ ...studioPeople('members'), id: 'studio.units.placeProject', method: 'PUT', path: `${STUDIO}/projects/:projectId/unit`, params: z.strictObject({ orgId: Id, projectId: Id }), body: StudioUnitPlace, response: StudioUnitPlaced }),
   'studio.units.placeRuntime': defineRoute({ ...studioPeople('members'), id: 'studio.units.placeRuntime', method: 'PUT', path: `${STUDIO}/runtimes/:runtimeId/unit`, params: z.strictObject({ orgId: Id, runtimeId: Id }), body: StudioUnitPlace, response: StudioUnitPlaced }),
   'studio.units.placeText': defineRoute({ ...studioPeople('members'), id: 'studio.units.placeText', method: 'PUT', path: `${STUDIO}/texts/:textId/unit`, params: z.strictObject({ orgId: Id, textId: Id }), body: StudioUnitPlace, response: StudioUnitPlaced }),

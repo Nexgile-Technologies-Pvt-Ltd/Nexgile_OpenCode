@@ -72,6 +72,33 @@ describe('groups of the organisation', () => {
     expect(JSON.stringify(rows)).not.toContain('Payables')
   })
 
+  test('whoever fills or deletes one can say why, and the record keeps it; a request without a body works as before', async () => {
+    const { id } = StudioGroupDetail.parse(await s.ok(adam, 'POST', '/groups', { name: 'Refunds desk' })).group
+    const person = `/groups/${id}/people/${mia.userId}`
+    await s.ok(adam, 'PUT', person, { reason: '  Mia joins the desk in January ' })
+    // the same press again gives nothing, so it is no second line of the record
+    await s.ok(adam, 'PUT', person, { reason: 'Once more' })
+    expect((await s.call(adam, 'DELETE', person, { reason: 'Back to payroll' })).status).toBe(204)
+    await s.ok(adam, 'PUT', person)
+    expect((await s.call(adam, 'DELETE', person)).status).toBe(204)
+    for (const [body, field] of [[{ reason: '   ' }, 'reason'], [{ reason: 'x'.repeat(L.reason + 1) }, 'reason'], [{ reason: 'one\ntwo' }, 'reason'], [{ why: 'x' }, 'why']] as const) {
+      for (const [method, rest] of [['PUT', person], ['DELETE', person], ['DELETE', `/groups/${id}`]] as const) {
+        const answer = await s.call(adam, method, rest, body)
+        expect([method, rest, answer.status]).toEqual([method, rest, 400])
+        expect(answer.text).toContain(field)
+      }
+    }
+    expect((await s.call(adam, 'DELETE', `/groups/${id}`, { reason: 'x'.repeat(L.reason) })).status).toBe(204)
+    const rows = (await s.w.t.admin`select action, details from audit_events where org_id = ${s.A} and target_id = ${id} order by occurred_at, id`) as Array<{ action: string; details: unknown }>
+    expect(rows.slice(1).map(({ action, details }) => [action.split('.').at(-1), details])).toEqual([
+      ['person_added', { userId: mia.userId, reason: 'Mia joins the desk in January' }],
+      ['person_removed', { userId: mia.userId, reason: 'Back to payroll' }],
+      ['person_added', { userId: mia.userId }],
+      ['person_removed', { userId: mia.userId }],
+      ['deleted', { people: 0, projects: 0, reason: 'x'.repeat(L.reason) }],
+    ])
+  })
+
   test('a name that is empty, too long, or holds a control character is refused; others are kept as they are', async () => {
     for (const name of ['', '   ', 'x'.repeat(L.groupName + 1), 'two\nlines', 'turned \u202e round']) expect([name, (await s.call(adam, 'POST', '/groups', { name })).status]).toEqual([name, 400])
     expect((await s.call(adam, 'POST', '/groups', { name: 'x', description: 'y'.repeat(L.groupDescription + 1) })).status).toBe(400)

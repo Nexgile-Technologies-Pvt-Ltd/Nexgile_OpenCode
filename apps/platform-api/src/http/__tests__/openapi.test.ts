@@ -35,6 +35,9 @@ describe('OpenAPI document', () => {
     const invite = ops(doc).find((o) => o.op.operationId === 'orgs.invitations.create')!.op
     expect(invite.requestBody.content['application/json'].schema.properties.email).toBeDefined()
     expect(invite['x-idempotency']).toBe('refused')
+    // a body that a request may leave out is not said to be needed
+    expect(invite.requestBody.required).toBe(true)
+    for (const { op } of ops(doc)) if (op.requestBody) expect([op.operationId, op.requestBody.required]).toEqual([op.operationId, !(ROUTES as any)[op.operationId].body.safeParse(undefined).success])
     const remove = ops(doc).find((o) => o.op.operationId === 'orgs.members.remove')!.op
     expect(remove.responses['204']).toEqual({ description: 'No content.' })
     const csv = ops(doc).find((o) => o.op.operationId === 'usage.export')!.op
