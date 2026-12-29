@@ -6,12 +6,13 @@
  *     sign_in: key                       # or { program: { client_id } }, { certificate: { client_id, user } }, { area: { client_id } }, { person: { client_id } } or { service_account: { acts_for } }
  *     actions: [find-tasks, make-task]   # nothing else is possible, and no right for anything else is asked for
  *     starts: [task-finished]            # the same for what may start work. Without it, nothing does beside a list of actions
+ *     # { program: { client_id, acts_for: [invoices@example.com] } } where the system has mailboxes: a program needs their names, and an account can have them beside its own
  *     only: { make-task: { project: [6XGgm6PHrGgMpCFX] }, task-finished: { project: [6XGgm6PHrGgMpCFX] } }
  */
 import { z } from 'zod'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { fieldProblems } from '@nexgile/agent-connectors/settings'
-import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf } from '@nexgile/agent-connectors/rights'
+import { fieldProblems, isProgram, mailboxesOf, type SignInWay } from '@nexgile/agent-connectors/settings'
+import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf, type SignedInAs } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
@@ -21,17 +22,19 @@ import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemI
 /** The catalogue: the descriptions by the id of the system. */
 export type Apps = Readonly<Record<string, AppDescription>>
 
-const client = z.strictObject({ client_id: line.describe('The id of the program that you have registered over there.') })
-/** `user`: only where the program works as an account that an administrator has allowed over there. */
-const certified = client.extend({ user: line.describe('The account over there that the program works as.').optional() })
-const list = z.array(line).min(1).max(1_000)
-
-/** The key of a service account can reach everybody in the company, so only who stands here can be meant. */
+/** The key of a service account can reach everybody in the company, so only who stands here can be meant. The same holds for a program that may read every mailbox. */
 const PeopleSchema = z
   .array(z.string().max(320).regex(/^[^\s@,]+@[^\s@,]+$/, 'Write the address of a person or a mailbox, such as "service-desk@example.com".'))
   .min(1, 'Name at least one person or mailbox.')
   .max(1_000)
   .describe('The addresses of the people and mailboxes in whose name it may work, and nobody else. The first one is meant when a call names none.')
+const client = z.strictObject({
+  client_id: line.describe('The id of the program that you have registered over there.'),
+  acts_for: PeopleSchema.describe('Only where a system has mailboxes: the addresses of those in which it may work. An account of a person or of the area works in its own one too. A program has none, so without this it works in no mailbox, and the first one is meant when a call names none.').optional(),
+})
+/** `user`: only where the program works as an account that an administrator has allowed over there. */
+const certified = client.extend({ user: line.describe('The account over there that the program works as.').optional() })
+const list = z.array(line).min(1).max(1_000)
 
 const OwnSchema = z.strictObject({
   app: line.describe('The system, by its id in the catalogue: "todoist".'),
@@ -66,6 +69,8 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
       if (account?.pattern !== undefined && sign_in.certificate.user !== undefined && !new RegExp(account.pattern).test(sign_in.certificate.user)) say(['sign_in', 'certificate', 'user'], `is not in the form that ${app.name} needs: ${account.title.en}, such as "${account.example}".`)
       if (!account && sign_in.certificate.user !== undefined) say(['sign_in', 'certificate', 'user'], `The program works as itself at ${app.name}, so there is no user to name.`)
     }
+    const [way, given] = (typeof sign_in === 'object' ? Object.entries(sign_in)[0]! : ['key', {}]) as [SignInWay, { acts_for?: string[] }]
+    if (way !== 'service_account' && given.acts_for !== undefined && mailboxesOf(app, way) === null) say(['sign_in', way, 'acts_for'], `${app.name} has no mailboxes that somebody could name here.`)
     for (const { field, message } of fieldProblems(app, fields)) say(['fields', field], message)
     for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
     for (const [index, start] of starts.entries()) if (!own(app.starts ?? {}, start)) say(['starts', index], app.starts ? `${app.name} has no start "${start}". There is ${named(Object.keys(app.starts))}.` : `Nothing of ${app.name} can start work.`)
@@ -92,7 +97,11 @@ export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_sec
   fields: Readonly<Record<string, string>>
   /** The actions and starts that the area allows. */
   allowed: Chosen
-  /** With a service account: in whose names it may work. `sign_in` holds only for a call that says for whom, and what it wants to do (`inNameOf`). */
+  way: SignInWay
+  /**
+   * In whose names it may work. With a service account, `sign_in` holds only for a call that says for whom, and what it wants to do (`inNameOf`). A
+   * program has no mailbox of its own, and an account of a person or of the area has one beside these.
+   */
   acts_for?: readonly string[]
   only: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>
   /** Where a made-up copy answers in place of the system. */
@@ -113,9 +122,12 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
   const allowed = { actions: actions === undefined ? null : new Set(actions), starts: starts !== undefined ? new Set(starts) : actions === undefined ? null : new Set<string>() }
   const pace = { at_once: at_once ?? app.pace?.at_once, per_second: per_second ?? app.pace?.per_second }
   const said = { ...(pace.at_once !== undefined && { at_once: pace.at_once }), ...(pace.per_second !== undefined && { per_second: pace.per_second }) }
-  const people = typeof sign_in === 'object' && 'service_account' in sign_in ? { acts_for: sign_in.service_account.acts_for } : {}
-  return { app, url: addresses.api!, addresses, hosts, fields, allowed, only, ...said, ...people, ...(made_up !== undefined && { made_up }), sign_in: signInOf(app, sign_in, allowed, at, fields) }
+  const [way, given] = (typeof sign_in === 'object' ? Object.entries(sign_in)[0]! : ['key', {}]) as [SignInWay, { acts_for?: string[] }]
+  return { app, url: addresses.api!, addresses, hosts, fields, allowed, only, way, ...said, ...(given.acts_for && { acts_for: given.acts_for }), ...(made_up !== undefined && { made_up }), sign_in: signInOf(app, sign_in, allowed, at, fields) }
 }
+
+/** What its rights depend on. */
+export const signedInAs = ({ way, acts_for }: Pick<OpenApp, 'way' | 'acts_for'>): SignedInAs => ({ isProgram: isProgram(way), hasMailboxes: way !== 'service_account' && acts_for !== undefined })
 
 function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: Chosen, at: (address: string) => string, fields: Readonly<Record<string, string>>): OpenApp['sign_in'] {
   if (signIn === 'key') {
@@ -125,7 +137,7 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   }
   if ('program' in signIn) {
     const { token_url, client_in, scope: given, asks_rights, audience } = app.sign_in.program!
-    const scope = [...new Set([...(given === undefined ? [] : [filledLine(given, { settings: fields })]), ...(asks_rights ? rightsNeeded(app, allowed) : [])])].join(' ')
+    const scope = [...new Set([...(given === undefined ? [] : [filledLine(given, { settings: fields })]), ...(asks_rights ? rightsNeeded(app, allowed, { isProgram: true, hasMailboxes: signIn.program.acts_for !== undefined }) : [])])].join(' ')
     return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }) } }
   }
   if ('certificate' in signIn) {
@@ -140,8 +152,8 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   // the file with the key says which account it is
   if ('service_account' in signIn) return { oauth: { token_url: at(app.sign_in.service_account!.token_url), client_id: NO_OWNER, signed: { as: 'grant', algorithm: 'RS256' } } }
   const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in } = app.sign_in.consent!
-  const scope = given === undefined ? [...new Set([...always, ...rightsNeeded(app, allowed)])].join(between_rights) : filledLine(given, { settings: fields })
-  const { client_id } = 'area' in signIn ? signIn.area : signIn.person
+  const { client_id, acts_for } = 'area' in signIn ? signIn.area : signIn.person
+  const scope = given === undefined ? [...new Set([...always, ...rightsNeeded(app, allowed, { hasMailboxes: acts_for !== undefined })])].join(between_rights) : filledLine(given, { settings: fields })
   const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(told_in === 'nowhere' && { saysNoRights: true as const }) }
   return 'area' in signIn ? { area: consent } : { person: consent }
 }
@@ -169,10 +181,10 @@ export function openApp(settings: unknown, apps: Apps = APPS): OpenApp | null {
 }
 
 /** What these actions and starts need beside what this access may do, or null: nothing, or nobody says what it may do. `granted` is in the words of the service. */
-export function rightsLackingIn({ app, allowed, acts_for }: Pick<OpenApp, 'app' | 'allowed' | 'acts_for'>, granted: string | null, chosen: Chosen = allowed): Lacking | null {
+export function rightsLackingIn({ app, allowed, way, acts_for }: Pick<OpenApp, 'app' | 'allowed' | 'way' | 'acts_for'>, granted: string | null, chosen: Chosen = allowed): Lacking | null {
   if (granted === null) return null
-  const missing = missingRights(app, rightsNeeded(app, chosen), rightsIn(granted))
-  return missing.length === 0 ? null : { system: app.name, rights: missing.map((right) => ({ right, title: app.rights[right]?.title ?? { en: right, de: right } })), page: acts_for ? app.sign_in.service_account!.page : app.rights_page }
+  const missing = missingRights(app, rightsNeeded(app, chosen, signedInAs({ way, acts_for })), rightsIn(granted))
+  return missing.length === 0 ? null : { system: app.name, rights: missing.map((right) => ({ right, title: app.rights[right]?.title ?? { en: right, de: right } })), page: way === 'service_account' ? app.sign_in.service_account!.page : app.rights_page }
 }
 
 /** Rights that an access does not have. */
