@@ -288,7 +288,9 @@ In Editing (EDT-5):
 - **Links that a mail program wrapped** (Safe Links of Outlook and Teams, the redirects of Google and Slack) lead to the page itself again.
 - **Text from a PDF or a mail** has the line ends of its page. Lines that a page broke in the middle of a sentence are one paragraph
   again, and bullets that are characters (`•`, `▪`) are a list. Short lines, such as an address, stay lines.
-- **Undo** takes back one paste as a whole.
+- **Undo** takes back one paste as a whole. Ctrl+Z and Ctrl+Shift+Z (Cmd+Z and Cmd+Shift+Z on macOS) undo and redo what you wrote, and
+  nothing of what others wrote. On a phone or a tablet **Undo** and **Redo** are in the document's menu (the three dots). Undo in the
+  browser's own menu does the same; its Redo stays grey.
 - **Pictures in pasted text** (at most 100 at once) go where they stood, when the program puts them on the clipboard. Word and most web
   pages put only their addresses there: the text is pasted without them, and the editor says so. Copy such a picture by itself. A
   spreadsheet or Word also puts a picture of the copied cells or text there: the cells or the text are pasted, never that picture.

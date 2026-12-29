@@ -70,6 +70,15 @@ export function steadySync(plugin: Plugin): Plugin {
 }
 
 export const SteadyCollaboration = Collaboration.extend({
+  // The keys are taken also when there is nothing to take back or to make again. Left to others, Redo became Undo where the key comes as a
+  // small z (a Mac with Cmd held, Caps Lock): the table of keys tries it without Shift then. And Undo became the browser's own.
+  addKeyboardShortcuts() {
+    const step = (name: 'undo' | 'redo') => () => {
+      this.editor.commands[name]()
+      return true
+    }
+    return { 'Mod-z': step('undo'), 'Mod-y': step('redo'), 'Shift-Mod-z': step('redo') }
+  },
   addProseMirrorPlugins() {
     return (this.parent?.() ?? []).map((plugin) => (plugin.spec.key === ySyncPluginKey ? steadySync(plugin) : plugin))
   },

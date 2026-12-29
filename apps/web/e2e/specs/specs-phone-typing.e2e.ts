@@ -4,12 +4,15 @@
  *
  * - The bars at the bottom of the page make room while the keyboard is open, upright and sideways, and come back.
  * - "@" and "/" in a document: what is typed on searches, Enter takes the first, the list of "/" fits above the keyboard, the text goes on.
+ * - Undo and Redo, which have no keys there, are in the menu of a document: for whoever writes in it and for whoever may only comment.
  * - The long form of an automation has its Save, and what came of it, in sight from the first field on.
  * Enter, Backspace and changed words are in `phone-keys.browser.test.ts` and `phone-keyboard.browser.test.ts`.
  */
 import { devices, type Browser, type Locator, type Page } from '@playwright/test'
+import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { inDocumentMenu } from './support/document-actions.ts'
 import { editorContent, openDocument, seedDocument } from './support/spec-editor.ts'
 
 const EDITOR = 'eddie@specs.test'
@@ -101,6 +104,57 @@ test('SHL-6: on a phone with its keyboard open the bars make room, and "@" and "
     await page.setViewportSize(FULL)
     await expect(products).toBeVisible()
     await expect(documents).toBeVisible()
+  })
+})
+
+test('on a phone Undo and Redo are in the menu of a document, for whoever writes in it and for whoever may only comment', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Phone', key: 'PHU', visibility: 'organisation' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const spec = await createSpec(team, project.id, { name: 'Checkout', type: 'feature' })
+  const design = spec.documents.find((document) => document.kind === 'design')!.id
+  await seedDocument(team, design, '# Design\n\nOne line here.\n\nThe last line.\n')
+
+  /** Presses the entry until the text is `wanted`, then once more, which says that nothing is left. */
+  const until = async (page: Page, step: 'undo' | 'redo', wanted: string) => {
+    const text = editorContent(page).locator('p').last()
+    await expect(async () => {
+      if ((await text.textContent()) !== wanted) await (await inDocumentMenu(page, `[data-history-step="${step}"]`)).tap()
+      await expect(text).toHaveText(wanted, { timeout: 3_000 })
+    }).toPass()
+    await (await inDocumentMenu(page, `[data-history-step="${step}"]`)).tap()
+    await expect(page.getByText(en(step === 'undo' ? 'specs.frame.menu.undoNothing' : 'specs.frame.menu.redoNothing')).first()).toBeVisible()
+    await expect(text).toHaveText(wanted)
+  }
+  const write = async (page: Page) => {
+    await editorContent(page).locator('p', { hasText: 'The last line.' }).tap()
+    await page.keyboard.press('End')
+    await word(page, ' And')
+    await word(page, ' more.')
+  }
+
+  await onPhone(browser, team, async (page) => {
+    await openDocument(page, team, { project, spec }, 'design')
+    await write(page)
+    await inDocumentMenu(page, '[data-history-step]')
+    const names = await page.locator('[data-page-bar-entries] [role^="menuitem"]').allInnerTexts()
+    expect(names.slice(names.indexOf(en('specs.frame.menu.undo')), names.indexOf(en('specs.frame.menu.redo')) + 2)).toEqual([en('specs.frame.menu.undo'), en('specs.frame.menu.redo'), en('specs.editor.mode.editing')])
+    await page.keyboard.press('Escape')
+    await until(page, 'undo', 'The last line.')
+    await until(page, 'redo', 'The last line. And more.')
+    await until(page, 'undo', 'The last line.')
+    await expect(page.locator('[data-collab-status]')).toHaveAttribute('data-collab-status', 'synced')
+  })
+
+  await addProjectMember(team, project.id, EDITOR, 'commenter')
+  await onPhone(browser, team, async (page) => {
+    await openDocument(page, team, { project, spec }, 'design')
+    await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+    await write(page)
+    await expect(page.locator('.spec-suggest-part[data-suggest-part="insert"]')).toHaveText(' And more.')
+    await until(page, 'undo', 'The last line.')
+    await until(page, 'redo', 'The last line. And more.')
   })
 })
 

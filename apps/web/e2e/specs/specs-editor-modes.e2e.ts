@@ -20,6 +20,8 @@
  *
  * - SHL-6: Ctrl+S says that all is saved, from the text and from beside it, and the browser does not offer to store the web page; for a
  *   Viewer, who has nothing to save, the browser does what it does.
+ * - Undo of the browser's own menu, in Editing and in Suggesting, takes back what this person wrote, whole, and nothing else, as Ctrl+Z does.
+ *   Redo is with the keys: the browser offers its own only for an Undo that it did itself.
  *
  * Suggesting is SPC-04's (its own suite, `specs-suggestions.e2e.ts`, covers what a suggestion does); here it is one of
  * the modes offered.
@@ -410,4 +412,52 @@ test('Ctrl+S says that what was written is saved, and stores no web page; for a 
   await openDocument(viewer, team, target, 'requirements')
   expect(await press(viewer)).toBe(false)
   await expect(said(viewer)).toHaveCount(0)
+})
+
+test('Undo of the browser’s menu takes back what was written, as the keys do, in Editing and in Suggesting, and leaves the rest alone', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {})
+  const documentId = target.documents.design!
+  const { page } = team.owner
+  const tools = await page.context().newCDPSession(page)
+  /** What the Edit menu asks for, which no key and no script can. */
+  const menuUndo = () => tools.send('Input.dispatchKeyEvent', { type: 'keyDown', commands: ['undo'] } as Parameters<typeof tools.send<'Input.dispatchKeyEvent'>>[1])
+  const text = () => documentText(page)
+  const until = async (wanted: string, step: () => Promise<unknown>) => {
+    await expect(async () => {
+      if ((await text()) !== wanted) await step()
+      expect(await text()).toBe(wanted)
+    }).toPass({ timeout: 15_000, intervals: [100] })
+    // and one more, which has nothing to do
+    await step()
+    await holds(text, wanted, 500, 'the text')
+  }
+
+  await seedDocument(team, documentId, '# Design\n\nFirst place\n\n- [ ] one\n- [ ] two\n\nSecond place\n')
+  await openDocument(page, team, target, 'design')
+  const before = await text()
+  await caretAtEndOf(page, 'First place')
+  await page.keyboard.type(' and one more')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('A new paragraph')
+  const written = await text()
+  // a small z: so the key comes on a Mac, and with Caps Lock. Once too often it was an Undo
+  const redo = () => page.keyboard.press('ControlOrMeta+Shift+z')
+  await until(before, menuUndo)
+  await until(written, redo)
+  // the keys, also when nothing is left to take back
+  await until(before, () => page.keyboard.press('ControlOrMeta+z'))
+  await until(written, redo)
+  await untilStored(team, documentId, (markdown) => markdown.includes('First place and one more\n\nA new paragraph\n\n- [ ] one\n- [ ] two\n\nSecond place'), 'what was written')
+
+  await page.keyboard.press('Control+Alt+KeyS')
+  await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+  await caretAtEndOf(page, 'Second place')
+  const inserted = page.locator('.spec-suggest-part[data-suggest-part="insert"]')
+  await page.keyboard.type(' of two')
+  await expect(inserted).toHaveText(' of two')
+  await expect(async () => {
+    if ((await inserted.count()) > 0) await menuUndo()
+    expect(await text()).toBe(written)
+  }).toPass({ timeout: 15_000, intervals: [100] })
 })

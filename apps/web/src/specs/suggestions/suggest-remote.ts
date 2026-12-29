@@ -35,6 +35,7 @@ import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { SUGGESTION_LIMITS, type CreateSuggestionBody, type SuggestionAnchorInput } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { answerHistory } from '../editor/browser-undo'
 import { readableLines } from '../editor/pasted-lines'
 import { beforeWord } from './beside-struck'
 import { enterIn, flattenSlice, formOf, lineBreakIn, losesForm, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
@@ -662,8 +663,8 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     )
   }
 
-  /** Takes back the last text of this person: the one that is not sent, or the last suggestion. */
-  const undo = () => {
+  /** Takes back the last text of this person: the one that is not sent, or the last suggestion. False: there is none. */
+  const undo = (): boolean => {
     const draft = current().findLast((d) => d.status === 'editing' || d.status === 'sending' || d.waits)
     if (draft) {
       if (sendTimer !== null) clearTimer(sendTimer)
@@ -675,19 +676,20 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       }
       if (draft.status === 'sending' && !draft.held) takenBack.add(draft.key)
       patch(draft.key, null)
-      return
+      return true
     }
     // taken back in the panel already: the one before it
     made = made.filter(({ id }) => !isMine(id))
     const last = made.pop()
-    if (!last) return
+    if (!last) return false
     undone.push(last.body)
     withdraw(last)
+    return true
   }
 
-  const redo = () => {
+  const redo = (): boolean => {
     const body = undone.pop()
-    if (!body) return
+    if (!body) return false
     options.api.create(body, newKey()).then(
       ({ id }) => void made.push({ id, body }),
       (error) => {
@@ -695,6 +697,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         options.onNotUndone?.(suggestionErrorKey(error))
       },
     )
+    return true
   }
 
   /** Sends what stood behind a text that has arrived now, or that was refused or taken away. */
@@ -859,13 +862,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       },
       handleDOMEvents: {
         // Undo and Redo of the browser's own menu, and of a phone
-        beforeinput: (_view, event) => {
-          const step = event.inputType === 'historyUndo' ? undo : event.inputType === 'historyRedo' ? redo : null
-          if (!on || !step) return false
-          event.preventDefault()
-          step()
-          return true
-        },
+        beforeinput: (_view, event) => on && answerHistory(event, (step) => (step === 'undo' ? undo() : redo())),
         // the last word of an input method is read a moment after the focus went; one that is back by then ends nothing
         blur: (v) => {
           setTimer(() => {

@@ -84,6 +84,7 @@ import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/Men
 import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump-in-text'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
+import { browserUndoPlugin } from './browser-undo'
 import { copyOutPlugin } from './copy-out'
 import { linkForGuests, type GuestLinks } from './guest-links'
 import { clipboardOf } from './our-page'
@@ -527,6 +528,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         lineStartPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
         phoneKeysPlugin(),
+        browserUndoPlugin(this.editor),
       ]
     },
   })

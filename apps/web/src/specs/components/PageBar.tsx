@@ -284,6 +284,10 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
 
   const groups = groupsOf(menu)
   const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
+  const isPhone = useIsPhone()
+  // A menu holds nothing but its entries: with a field over them it is a box with a menu in it. So it is on a phone, where it lies over the
+  // page as a sheet and nothing behind it can be reached
+  const isBox = hasSearch || isPhone
   const isNamed = (entry: PageBarEntry | PageBarAction, group = '') => !hasSearch || holdsWords(query, entry.label, group)
   const foundFirst = first.filter(entry => isNamed(entry))
   const foundGroups = groups.map(group => ({ ...group, entries: group.entries.filter(entry => isNamed(entry, group.label)) })).filter(group => group.entries.length > 0)
@@ -292,11 +296,11 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
     .flatMap(({ entry, group }) => (entry.also && !isNamed(entry, group) && holdsWords(query, entry.label, group, entry.also) ? [entry] : []))
   if (meant.length > 0) foundGroups.push({ id: 'meant', label: t('specs.pageBar.searchMeant'), entries: meant })
   return (
-    <Menu.Root modal={useIsPhone()} open={isOpen} onOpenChange={next => {
+    <Menu.Root modal={isPhone} open={isOpen} onOpenChange={next => {
       if (next) openedFrom.current = null
       setOpen(next)
     }}>
-      <Menu.Trigger ref={button} aria-haspopup={hasSearch ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data}>
+      <Menu.Trigger ref={button} aria-haspopup={isBox ? 'dialog' : 'menu'} className={className} aria-label={words} title={words} {...data}>
         {goesOn ? <RingAround><Ellipsis className="size-4" /></RingAround> : <Ellipsis aria-hidden="true" />}
       </Menu.Trigger>
       <Menu.Portal>
@@ -315,8 +319,8 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
             event.preventDefault()
             box.current?.focus({ preventScroll: true })
           }}
-          // A menu holds nothing but its entries: with a field over them it is a box with a menu in it
-          {...(hasSearch ? { role: 'dialog', 'aria-orientation': undefined, onKeyDownCapture: searchKeys } : {})}
+          {...(isBox ? { role: 'dialog', 'aria-orientation': undefined } : {})}
+          {...(hasSearch ? { onKeyDownCapture: searchKeys } : {})}
           onCloseAutoFocus={event => {
             setQuery('')
             const name = openedFrom.current
@@ -336,7 +340,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
               <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('specs.pageBar.search')} placeholder={t('specs.pageBar.search')} autoComplete="off" spellCheck={false} data-page-bar-search="" />
             </label>
           )}
-          <div className="page-bar-groups" role={hasSearch ? 'menu' : 'none'} aria-label={hasSearch ? words : undefined}>
+          <div className="page-bar-groups" role={isBox ? 'menu' : 'none'} aria-label={isBox ? words : undefined}>
             {foundFirst.length > 0 && (
               <Menu.Group data-bar-group="bar">
                 {foundFirst.map(action => <BarEntry key={action.id} entry={action} from={button.current} onChosen={onChosen} />)}

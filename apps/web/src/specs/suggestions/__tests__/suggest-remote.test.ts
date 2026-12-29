@@ -365,7 +365,7 @@ describe('installSuggestRemote', () => {
         handleKeyDown: (v: unknown, e: Partial<KeyboardEvent>) => boolean
         handlePaste: (v: unknown, e: { clipboardData: { getData: (type: string) => string } | null }, s: unknown) => boolean
         handleDrop: () => boolean
-        handleDOMEvents: { blur: (v: unknown) => boolean }
+        handleDOMEvents: { blur: (v: unknown) => boolean; beforeinput: (v: unknown, e: Partial<InputEvent>) => boolean }
       }
     }
     return { editor, view, timers, calls, refused, withdrawn, answers, off, plugin, plugins }
@@ -868,6 +868,20 @@ describe('installSuggestRemote', () => {
       answer!.reject(new Error('offline'))
       await settle()
       expect(draftsOf(s.view.state)).toEqual([])
+    })
+
+    test('the menu of the browser and the gesture of a phone do what the keys do', async () => {
+      let made = 0
+      const s = started(() => Promise.resolve({ id: `m${++made}` }))
+      await s.write(' one')
+      const prevented: string[] = []
+      const ask = (inputType: string) => s.plugin.props.handleDOMEvents.beforeinput(s.view, { inputType, target: null, preventDefault: () => void prevented.push(inputType) })
+      expect(ask('historyUndo')).toBe(true)
+      expect(s.withdrawn).toEqual(['m1'])
+      expect(ask('historyRedo')).toBe(true)
+      expect(texts(s)).toEqual([' one', ' one'])
+      expect(ask('insertText')).toBe(false)
+      expect(prevented).toEqual(['historyUndo', 'historyRedo'])
     })
 
     test('one taken back in the panel meanwhile is passed over', async () => {
