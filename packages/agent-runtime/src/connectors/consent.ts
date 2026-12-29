@@ -23,7 +23,7 @@ import { issuerProblem } from './mcp/sign-in/answer.ts'
 import { mayGoOn } from './secret-look.ts'
 import { type ConsentSignIn, needsNoSecret } from './settings.ts'
 import { addressOf } from './sign-in.ts'
-import { askForTokens, type GivenTokens, lifeOf, type Signer, TokenRefused } from './token-service.ts'
+import { askForTokens, type GivenTokens, lifeOf, type Signer, TokenRefused, UNTIL_REFUSED } from './token-service.ts'
 import { ifUsable, WhichFirst } from './which-first.ts'
 
 /** A renewal keeps a connection to the database while the service is asked. A slow service must not take them all. */
@@ -137,9 +137,9 @@ export class Consents {
   }
 
   /** Where the browser goes, so that somebody agrees. The challenge is of PKCE (S256). */
-  urlOf({ signIn: { authorize_url, client_id, scope, audience, resource, extra } }: Found, { state, challenge }: { state: string; challenge: string }): string {
+  urlOf({ signIn: { authorize_url, client_id, scope, audience, resource, extra, knowsNoPkce } }: Found, { state, challenge }: { state: string; challenge: string }): string {
     const url = new URL(authorize_url)
-    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, audience, resource, state, code_challenge: challenge, code_challenge_method: 'S256' }
+    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, ...(audience !== undefined && { audience }), resource, state, ...(!knowsNoPkce && { code_challenge: challenge, code_challenge_method: 'S256' }) }
     for (const [name, value] of Object.entries(asks)) if (value !== undefined) url.searchParams.set(name, value)
     return url.href
   }
@@ -167,8 +167,10 @@ export class Consents {
 
   private async exchanged(areaId: string, found: Found, { code, verifier }: Came): Promise<Exchanged> {
     try {
-      const given = await this.asked(found, await this.clientOf(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: this.deps.redirectUri, code_verifier: verifier })
-      return { kind: 'given', kept: { ...given, of: fingerprint(found), scope: scopeOf(found, given, found.signIn.scope ?? null) } }
+      const given = await this.asked(found, await this.clientOf(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: this.deps.redirectUri, ...(!found.signIn.knowsNoPkce && { code_verifier: verifier }) })
+      const { isEndGuessed, ...tokens } = given
+      // nobody has to agree again after a guess: ClickUp and an OAuth app of GitHub give tokens without an end, and nothing to renew them with
+      return { kind: 'given', kept: { ...tokens, ...(isEndGuessed && tokens.refresh === null && UNTIL_REFUSED), of: fingerprint(found), scope: scopeOf(found, given, found.signIn.scope ?? null) } }
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error
       return { kind: error instanceof TokenRefused && error.isOver ? 'ended' : error.mayPass ? 'down' : 'wrong', message: error.message }
@@ -177,7 +179,7 @@ export class Consents {
 
   /** For a test of a package, where a made-up service has given it without a page. */
   keptOf(found: Found, { access, refresh, seconds }: GivenAccount): Kept {
-    const life = seconds === null ? { renewAt: Number.MAX_SAFE_INTEGER, endsAt: Number.MAX_SAFE_INTEGER } : lifeOf(seconds, this.deps.clock.now())
+    const life = seconds === null ? UNTIL_REFUSED : lifeOf(seconds, this.deps.clock.now())
     return { access, refresh, ...life, of: fingerprint(found), scope: null }
   }
 
@@ -260,7 +262,7 @@ export class Consents {
         if (kept.refresh !== null) {
           if (found.row.secret !== row.secret) throw new CallFailure('not_sent', SETTINGS_AWAY, `The settings of the connection "${connection}" have just changed.`, true)
           asking = this.asked(found, client(), { grant_type: 'refresh_token', refresh_token: kept.refresh })
-            .then((given) => ({ before: kept.access, now: { ...given, refresh: given.refresh ?? kept.refresh, of: kept.of, scope: scopeOf(found, given, kept.scope ?? null) } }))
+            .then(({ isEndGuessed: _, ...given }) => ({ before: kept.access, now: { ...given, refresh: given.refresh ?? kept.refresh, of: kept.of, scope: scopeOf(found, given, kept.scope ?? null) } }))
           news = await asking
         }
       } catch (error) {
@@ -358,4 +360,4 @@ export class Consents {
 const fingerprint = ({ row, signIn }: Found): string => createHash('sha256').update(JSON.stringify([row.kind, addressOf(row.settings), signIn.token_url, signIn.client_id, ...(signIn.issuer === undefined ? [] : [signIn.issuer])])).digest('hex')
 
 /** What the access may do. A service that says nothing has given what was asked for (RFC 6749, 5.1), or left it as it was at a renewal (6). */
-const scopeOf = ({ signIn }: Found, { scope }: GivenTokens, before: string | null): string | null => (signIn.saysNoRights ? null : scope) ?? before
+const scopeOf = ({ signIn }: Found, { scope }: Pick<GivenTokens, 'scope'>, before: string | null): string | null => (signIn.asksOtherwise ? null : ((signIn.saysNoRights ? null : scope) ?? before))

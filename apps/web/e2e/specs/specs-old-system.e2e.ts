@@ -8,6 +8,7 @@
  *   in light and dark; 1440, 1280, 390 and 320 px and 200 % zoom.
  * - **Two old systems in one project**: the switch at the top, another name, a handbook that is added and taken away, one that is removed;
  *   what the steps may cost when they go on by themselves.
+ * - **Documents that nobody accepted yet**: "Write" says how many of their rules somebody accepted, not that there are none.
  * - **When something fails**: a step whose numbers cannot be read; answers that take three seconds and a second press; an answer that never
  *   comes.
  * - **To "Check"** (with runner containers, a scripted model): the code is sorted, what the agents do not agree about is decided with one
@@ -27,9 +28,9 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
-import { shareConnection } from './support/chat-turns.ts'
+import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
-import { storedMarkdown } from './support/spec-editor.ts'
+import { editorContent, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -150,6 +151,7 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   await expect(card(editor, 'read')).toHaveAttribute('data-state', 'done')
   await expect(fact(editor, 'files')).toHaveText(String(read!.files))
   // what is not read is named: without it the page would say that this is all
+  await expect(editor.locator('[data-old-read-counted]')).toHaveText(w('read.counted'))
   await expect(editor.locator('[data-old-read-unknown="3"]')).toHaveText(w('read.unknown.files_other', { number: '3', kinds: '2 .prg and 1 .scx' }))
   await expect(editor.locator('[data-old-languages="4"] tbody tr').first()).toHaveText('COBOL13795')
   await expect(editor.locator(`[data-old-repository="${repository!.fullName}"][data-state="read"]`)).toBeVisible()
@@ -264,6 +266,42 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   // without the new screens the address is the page of the recovery runs, as before
   await setNewScreens(team, false)
   await openShown(editor, team, url, editor.locator('[data-recovery-run]'))
+})
+
+test('OLD-1: "Write" says how many rules somebody accepted, while the documents that a run wrote wait for a person', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [...PEOPLE])
+  const { params, url } = await aProject(team)
+  await connect(team, params, fakeGithub, ['policy-demo'])
+  await clientOf(team).call('specs.oldSystem.create', { params, body: { name: 'Policies' } })
+  const planned = (await whenRead(team, params)).steps[2]!
+  const runId = planned.step === 'write' ? planned.numbers!.runId! : ''
+  // the agents that write documents and count their rules run in platform-api's own tests
+  const wrote = (name: string, title: string, rules: number) => [
+    `insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id) select gen_random_uuid(), org_id, run_id, id, 'feature', ${literal(name)}, ${literal(title)}, ${literal(name)}, gen_random_uuid(), ${literal(name)} from recovery_areas where run_id = ${literal(runId)} order by position limit 1`,
+    `insert into rule_verdicts (id, org_id, project_id, run_id, recovery_document_id, position, under, rule_text, before_key, wording_key, code_key) select gen_random_uuid(), d.org_id, r.project_id, r.id, d.id, i, d.title, 'A rule ' || i, repeat('a', 64), repeat('a', 64), repeat('a', 64) from recovery_documents d join recovery_runs r on r.id = d.run_id cross join generate_series(1, ${rules}) i where d.run_id = ${literal(runId)} and d.name = ${literal(name)}`,
+  ]
+  await systemSql([
+    `update recovery_areas set state = 'done', reason = null where run_id = ${literal(runId)}`,
+    ...wrote('reminders', 'Reminders', 100),
+    ...wrote('premiums', 'Premiums', 21),
+    `update recovery_runs set state = 'done', started_at = now(), started_by = created_by, ended_at = now() where id = ${literal(runId)}`,
+  ])
+  const editor = team.people[EDITOR]!.page
+  await openShown(editor, team, `${url}?step=write`, work(editor, 'write'))
+  await expect(card(editor, 'write')).toHaveAttribute('data-state', 'needs_you')
+  await expect(card(editor, 'write')).toContainText(w('card.rulesAndReview_other', { rules: w('card.rulesOf', { all: 121 }), number: 2 }))
+  await expect(fact(editor, 'rules')).toHaveText(w('of', { part: 0, all: 121 }))
+  await expect(work(editor, 'write').locator('[data-old-fact="rules"]')).toContainText(w('write.rulesAccepted'))
+  for (const scheme of ['light', 'dark'] as const) {
+    await editor.emulateMedia({ colorScheme: scheme })
+    await expectNoSeriousViolations(editor, { include: 'main' })
+  }
+  await editor.emulateMedia({ colorScheme: 'light' })
+  for (const width of [1440, 390, 320]) {
+    await editor.setViewportSize({ width, height: 800 })
+    await fits(editor, `the rules that wait at ${width}`)
+  }
 })
 
 test('OLD-1: two old systems in one project; names; a handbook that is added and taken away; going on by itself; removing one', async ({ browser, specsTeam, fakeGithub }) => {
@@ -645,5 +683,42 @@ test.describe('To "Check", with runner containers', () => {
     await expect(editor.locator('[data-recovery-rules] h2')).toBeInViewport()
     await expect(editor.locator('[data-recovery-rules-show]')).toHaveValue('all')
     await expect(editor.locator('[data-recovery-rule="REQ-REM-001"]')).toBeVisible()
+
+    // the steps may go on by themselves: with nothing left to start the page does not promise that one does
+    await openShown(owner, team, url, next(owner, 'publish'))
+    await owner.locator('[data-page-bar-menu]').click()
+    await owner.getByRole('menuitemcheckbox', { name: w('auto.button') }).click()
+    await dialog(owner).getByLabel(en('specs.recovery.budget.label')).fill('10')
+    await owner.keyboard.press('Enter')
+    await expect(dialog(owner)).toHaveCount(0)
+    await expect(owner.locator('[data-old-auto="on"]')).toHaveText(new RegExp(`^${w('auto.none', { budget: '$10.00', spent: '$0.00' }).replace(/[.$]/g, '\\$&')}`))
+    // somebody writes the rule in other words and says that its lines do what it says now. Nothing announces that: the page says that the
+    // rule is checked by itself, and asks for no press
+    await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/features/reminders`, editor.locator('[data-editor-ready="true"]'))
+    const theRule = editorContent(editor).locator('li').filter({ hasText: '14 days late' })
+    await theRule.click()
+    await editor.keyboard.press('End')
+    await editor.keyboard.type(' It goes to the holder of the contract.')
+    await untilStored(team, document.id, (text) => text.includes('holder of the contract'), 'the rule with one more sentence')
+    await theRule.locator('[data-source-mark="REQ-REM-001"]').click()
+    const lines = editor.locator('[data-source]').filter({ has: editor.locator('[data-source-code-earlier]') })
+    await expect(lines).toHaveCount(1, { timeout: 30_000 })
+    await lines.locator('[data-source-still-right]').click()
+    await expect(editor.locator('[data-sources-notice]')).toHaveText(en('specs.sources.code.earlierConfirmed'))
+    const itself = next(owner, 'check plan')
+    await expect(itself).toContainText(w('next.itself'), { timeout: 90_000 })
+    await expect(itself.locator('[data-alert-card="info"]').getByRole('button')).toHaveText([w('next.now')])
+    await expect(owner.locator('[data-old-auto="on"]')).toContainText('The next step starts by itself')
+    await openShown(viewer, team, url, next(viewer, 'check plan'))
+    await expect(next(viewer)).toContainText(w('next.itself'))
+    await expect(next(viewer)).not.toContainText(w('next.reader'))
+    await expectNoSeriousViolations(owner, { include: 'main' })
+    await owner.setViewportSize({ width: 320, height: 800 })
+    await fits(owner, 'a step that starts by itself')
+    await owner.setViewportSize({ width: 1280, height: 900 })
+    // who does not want to wait presses once, and the check that this plans begins without another press
+    await itself.getByRole('button', { name: w('next.now') }).click()
+    await expect(card(owner, 'check')).toHaveAttribute('data-state', 'done', { timeout: 240_000 })
+    await expect(owner.locator('[data-old-auto="on"]')).toContainText('No step is left to start by itself now')
   })
 })

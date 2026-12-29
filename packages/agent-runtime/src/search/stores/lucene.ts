@@ -39,6 +39,16 @@ export function fieldsIn(mappings: unknown, dialect: Dialect, before = ''): Inde
   })
 }
 
+/** The fields that all of these indexes have. What only one of them can do, their common field cannot. */
+function inAll([first = [], ...others]: ReadonlyArray<readonly IndexField[]>): IndexField[] {
+  return first.flatMap((field) => {
+    const same = others.map((fields) => fields.find(({ name, kind, size, measure }) => name === field.name && kind === field.kind && size === field.size && measure === field.measure))
+    if (same.some((one) => one === undefined)) return []
+    const all = [field, ...(same as IndexField[])]
+    return [{ ...field, filters: all.every(({ filters, whole }) => filters && whole === field.whole), words: all.every(({ words }) => words) }]
+  })
+}
+
 const FILTER: Writer<JsonObject> = {
   all: (filter) => ({ bool: { filter } }),
   any: (should) => ({ bool: { should, minimum_should_match: 1 } }),
@@ -77,7 +87,7 @@ export function luceneStore(dialect: Dialect): IndexStore<HttpLine> {
       // behind another name there can be several indexes. All of them are asked, so a field has to be in each one
       const each = Object.values(loose(mapping.answer)).map((one) => fieldsIn(loose(one).mappings, dialect))
       if (each.length === 0) throw new StoreProblem('no_index', `${title} has no index with the name "${index}".`)
-      const fields = each[0]!.filter((field) => each.every((others) => others.some(({ name, kind, size }) => name === field.name && kind === field.kind && size === field.size)))
+      const fields = inAll(each)
       return { parts: numberOf(loose(count.answer).count), fields, isWhole: true } satisfies IndexLook
     },
     some: async (line, place, most, signal) => hitsOf(await search(line, place, { size: most, query: { match_all: {} }, ...back(place) }, signal), NONE),

@@ -48,6 +48,13 @@ describe('the cards', () => {
     expect(textOf(card(html, 'merged'))).toContain('Not enough yet, from 5 finished items on')
   })
 
+  test('"None found" is not said while differences from old documents wait', () => {
+    const html = card(cards({ differences: { ...none('none_found'), leftOut: 96 } }), 'differences')
+    expect(textOf(html)).toContain('96 from old documents wait for a decision today, and do not count here.')
+    expect(textOf(html)).not.toContain('None found')
+    expect(textOf(card(cards({ differences: none('none_found') }), 'differences'))).toContain('None found')
+  })
+
   test('a number that could not be counted has a button to try again, and nothing to open', () => {
     const html = cards({ agreed: counted(2), cost: none('failed') })
     expect(card(html, 'cost')).toContain('data-result-retry')

@@ -134,7 +134,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         return (
           <div className="flex min-w-0 flex-col">
             <span className="break-words font-medium" data-member-name="">
-              {nameOf(m)}
+              <span dir="auto">{nameOf(m)}</span>
               {m.userId === userId && <span className="font-normal text-foreground/70"> {t('specs.members.you')}</span>}
             </span>
             {email && email !== nameOf(m) && <span className="break-all text-foreground/70">{email}</span>}

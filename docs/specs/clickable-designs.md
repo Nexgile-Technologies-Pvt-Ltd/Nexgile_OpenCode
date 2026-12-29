@@ -24,7 +24,9 @@ A project has at most 200 drawings, a drawing at most 50 versions, and slides ar
 ## Look at it
 
 - **Three sizes**: phone (390 pixels), tablet (820) and computer (1,280). A size that is wider than your window is shown
-  smaller, never cut, and a phone is shown so that you see the whole of it, as long as its words stay readable.
+  smaller, never cut, and a phone is shown so that you see the whole of it, as long as its words stay readable. The design of a
+  requirement opens as on a phone; a page that is of no requirement and shows no criterion, such as pictures of a system, as on a
+  computer.
 - **What it shows** lists the criteria of the requirement beside the drawing, as the text has them today. Press one, and its parts are
   marked in the drawing. Press a part in the drawing, and its criterion is marked in the list. A criterion that no part shows is
   named, with **Ask the agent to add it**.

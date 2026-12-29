@@ -82892,6 +82892,200 @@
         "x-feature": "models"
       }
     },
+    "/api/v1/areas/{area}/models/try": {
+      "get": {
+        "operationId": "models.places_to_try",
+        "summary": "Where somebody can talk in Studio with an agent through other models: the areas for tests in which they have a role, with the models that have a role there. `whyNot`: the Runtime has no Studio, takes no tries from it, or is not connected.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"models\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "studio": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "address": {
+                              "type": "string"
+                            },
+                            "runtime": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "address",
+                            "runtime"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "whyNot": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "not_taken",
+                            "not_connected"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "areas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "canAdd": {
+                            "type": "boolean"
+                          },
+                          "connections": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "models": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "role": {
+                                  "type": "string"
+                                },
+                                "connection": {
+                                  "type": "string"
+                                },
+                                "model": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "role",
+                                "connection",
+                                "model"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "canAdd",
+                          "connections",
+                          "models"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "studio",
+                    "whyNot",
+                    "areas"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "models"
+      }
+    },
     "/api/v1/areas/{area}/models/catalogue": {
       "get": {
         "operationId": "models.catalogue",
@@ -82985,6 +83179,9 @@
                           },
                           "tools": {
                             "type": "boolean"
+                          },
+                          "talks": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -82994,7 +83191,8 @@
                           "title",
                           "role",
                           "labels",
-                          "tools"
+                          "tools",
+                          "talks"
                         ],
                         "additionalProperties": false
                       }
@@ -83378,6 +83576,30 @@
                               "additionalProperties": false
                             }
                           },
+                          "before": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "roles": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "said": {}
+                                },
+                                "required": [
+                                  "roles",
+                                  "said"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "notAllowed": {
                             "anyOf": [
                               {
@@ -83689,6 +83911,7 @@
                           "profile",
                           "ends",
                           "usedIn",
+                          "before",
                           "notAllowed",
                           "lacks",
                           "facts",

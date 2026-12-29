@@ -1,6 +1,6 @@
 /** Agents that ask agents of other packages, with the real store, record and engine: the run of the other one, what holds it, and what a second attempt does. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { ask, asksExpert, experts, note, saying } from '../../interpreter/__tests__/two-packages.ts'
+import { ask, asksExpert, asksThroughClerk, experts, note, saying } from '../../interpreter/__tests__/two-packages.ts'
 import { innerRunId } from '../../runs/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { listAskedRuns, listRunsAround } from '../../store/index.ts'
@@ -20,7 +20,7 @@ beforeAll(async () => {
 })
 afterAll(() => world?.drop())
 
-function play(scripts: Partial<Record<'lead' | 'expert', unknown[]>> = {}): void {
+function play(scripts: Partial<Record<'lead' | 'expert' | 'clerk', unknown[]>> = {}): void {
   notes = []
   world.outside.gateway = new MemoryGateway({ stops: world.stops, reads: { 'get-customer': { run: ({ customerId }) => ({ customerId: customerId!, name: 'Ada', note: 'pays late' }) } }, actions: { 'write-note': { key: ['customerId'], run: ({ customerId }) => (notes.push(String(customerId)), {}) } } })
   world.outside.models = saying({ lead: [ask, { text: 'Fine.' }], expert: [note, { why: 'Pays in time.' }], ...scripts })
@@ -59,6 +59,29 @@ describe('an agent of another package', () => {
     const run = await world.start(asksExpert(), INPUT)
     await reached.promise
     const inner = innerRunId(run, CALL)
+    await world.until(async () => (await world.row(inner)).state === 'paused', 'the stop')
+    expect(notes).toEqual([])
+    expect(await world.switches.lift('finance', stopId, 'All is well.', otto)).toBe('lifted')
+    await world.until(async () => (await world.keeper.round(), (await world.engine.result(run)) !== null), 'the end')
+    expect((await world.over(run)).result).toBe('done')
+    expect(notes).toEqual(['C-1'])
+  })
+
+  test('knows everybody above it: a stop of the agent that asked the one that asks it holds it too', async () => {
+    play({ lead: [{ calls: [{ name: 'clerk', input: { customerId: 'C-1' } }] }, { text: 'Fine.' }], clerk: [ask, { text: 'Credit is good.' }] })
+    const { gateway } = world.outside
+    let stopId = ''
+    world.outside.gateway = { act: async (request, signal) => {
+      if (request.tool.id === 'get-customer' && stopId === '') {
+        const set = await world.switches.set('finance', { covers: 'agent', id: 'lead', form: 'pause', reason: 'Look first.' }, otto)
+        if (set.kind === 'set') stopId = set.stop.stopId
+      }
+      return gateway.act(request, signal)
+    } }
+    const run = await world.start(asksThroughClerk(), INPUT)
+    const inner = innerRunId(run, 'assess/clerk/1/credit-check.expert/1')
+    await world.until(async () => ((await inArea((tx) => listRunsAround(tx, inner))).length > 1), 'the run of the other agent')
+    expect((await inArea((tx) => listRunsAround(tx, inner)))[0]).toMatchObject({ runId: inner, askedBy: ['clerk', 'lead'] })
     await world.until(async () => (await world.row(inner)).state === 'paused', 'the stop')
     expect(notes).toEqual([])
     expect(await world.switches.lift('finance', stopId, 'All is well.', otto)).toBe('lifted')

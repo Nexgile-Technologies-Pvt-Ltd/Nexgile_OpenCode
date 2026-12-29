@@ -294,7 +294,7 @@ describe('after an answer', () => {
     test('it could not: why, the documents for a person, and "Try again" for who may', () => {
       const failed = (problem: string | null, may = { ...NOTHING, again: true }) => section(wrong({ status: 'failed', problem, waiting: 0, documents: changes().documents.map((x) => ({ ...x, suggestions: 0, waiting: 0, first: null })) }, { may }))
       expect(failed('nothing_written')).toBe('The change in the documents The agent found nothing to change. Change these documents yourself, or try again: Saved basket › Requirements Checkout service › Design Try again')
-      expect(failed('no_ai_connection')).toContain('had no AI connection it could use. Ask an organisation owner or admin')
+      expect(failed('no_ai_connection')).toContain('had no AI connection it could use. An Owner or Admin can check it under Settings, AI.')
       expect(failed('quota_exceeded')).toContain('The agent has done as much as it may for now')
       expect(failed('something_new')).toContain('The agent could not suggest anything.')
       expect(failed(null, NOTHING)).not.toContain('Try again Try')

@@ -141,11 +141,3 @@ export function asksForTests(draft: Draft, value: unknown): boolean {
   const said = ({ models, values }: Draft) => [models[0] && keyOf(models[0]), values.thinking ?? 'off', values.temperature, values.topP, values.agentsMaySet]
   return !isSame(said(draft), said(before))
 }
-
-/** `200000`, `200,000`, `200.000` and `200 000`. Null: nothing stands there. NaN: that is no number of tokens. */
-export function tokensIn(text: string, least = 1): number | null {
-  const said = text.trim()
-  if (said === '') return null
-  const count = /^(?:\d+|\d{1,3}(?:[.,\s’']\d{3})+)$/.test(said) ? Number(said.replaceAll(/\D/g, '')) : NaN
-  return count >= least && count <= 100_000_000 ? count : NaN
-}

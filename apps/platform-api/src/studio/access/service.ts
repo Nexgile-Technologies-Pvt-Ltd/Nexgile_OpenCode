@@ -63,7 +63,10 @@ async function holdToShare(tx: OrgTx, actor: AccessActor, projectId: string): Pr
   return project
 }
 
-export async function setWhoSees(env: AccessEnv, tx: OrgTx, actor: AccessActor, projectId: string, { access, was }: StudioAccessOpen): Promise<StudioProjectAccess> {
+/** Why a right was given or taken, for the record: only when somebody said it. */
+export const why = (reason: string | undefined): { reason?: string } => (reason === undefined ? {} : { reason })
+
+export async function setWhoSees(env: AccessEnv, tx: OrgTx, actor: AccessActor, projectId: string, { access, was, reason }: StudioAccessOpen): Promise<StudioProjectAccess> {
   const project = await holdToShare(tx, actor, projectId)
   // the same click twice, or in two windows
   if (project.access === access) return view(tx, actor, project)
@@ -74,11 +77,11 @@ export async function setWhoSees(env: AccessEnv, tx: OrgTx, actor: AccessActor, 
       const own = await entryFor(tx, projectId, { kind: 'person', id: actor.userId })
       if (own) await changeEntry(tx, own.id, 'manage')
       else await insertEntry(tx, { projectId, who: { kind: 'person', id: actor.userId }, may: 'manage', how: 'added', by: actor.userId, at: new Date(env.now()) })
-      await record(env, tx, actor, 'studio.access.given', { type: 'studio_project', id: projectId }, { kind: 'person', whoId: actor.userId, may: 'manage', was: own?.may ?? null })
+      await record(env, tx, actor, 'studio.access.given', { type: 'studio_project', id: projectId }, { kind: 'person', whoId: actor.userId, may: 'manage', was: own?.may ?? null, ...why(reason) })
     }
   }
   await setAccess(tx, projectId, access)
-  await record(env, tx, actor, 'studio.access.set', { type: 'studio_project', id: projectId }, { access, was })
+  await record(env, tx, actor, 'studio.access.set', { type: 'studio_project', id: projectId }, { access, was, ...why(reason) })
   return view(tx, actor, (await findProject(tx, projectId))!)
 }
 
@@ -88,7 +91,7 @@ export async function find(tx: OrgTx, projectId: string, q: string): Promise<Stu
   return { found: found.slice(0, L.found), more: found.length > L.found }
 }
 
-export async function add(env: AccessEnv, tx: OrgTx, actor: AccessActor, projectId: string, { kind, id, may }: StudioAccessAdd): Promise<StudioProjectAccess> {
+export async function add(env: AccessEnv, tx: OrgTx, actor: AccessActor, projectId: string, { kind, id, may, reason }: StudioAccessAdd): Promise<StudioProjectAccess> {
   const project = await holdToShare(tx, actor, projectId)
   const there = await entryFor(tx, projectId, { kind, id })
   if (there?.may === may) return view(tx, actor, project)
@@ -96,11 +99,11 @@ export async function add(env: AccessEnv, tx: OrgTx, actor: AccessActor, project
   if (!(await isThere(tx, { kind, id }))) throw new ApiError('not_found', kind === 'person' ? 'There is no such person in the organisation.' : 'There is no such group in the organisation.', { details: { reason: 'who_not_found' } })
   if ((await countEntries(tx, projectId)) >= L.entries) throw new ApiError('limit_reached', `A project can name at most ${L.entries} people and groups. Make a group of some of them.`, { details: { limit: 'studio_access_entries', max: L.entries } })
   await insertEntry(tx, { projectId, who: { kind, id }, may, how: 'added', by: actor.userId, at: new Date(env.now()) })
-  await record(env, tx, actor, 'studio.access.given', { type: 'studio_project', id: projectId }, { kind, whoId: id, may, was: null })
+  await record(env, tx, actor, 'studio.access.given', { type: 'studio_project', id: projectId }, { kind, whoId: id, may, was: null, ...why(reason) })
   return view(tx, actor, project)
 }
 
-export async function change(env: AccessEnv, tx: OrgTx, actor: AccessActor, projectId: string, entryId: string, { may, was }: StudioAccessChange): Promise<StudioProjectAccess> {
+export async function change(env: AccessEnv, tx: OrgTx, actor: AccessActor, projectId: string, entryId: string, { may, was, reason }: StudioAccessChange): Promise<StudioProjectAccess> {
   const project = await holdToShare(tx, actor, projectId)
   const entry = await findEntry(tx, projectId, entryId)
   if (!entry) throw meanwhile()
@@ -108,17 +111,17 @@ export async function change(env: AccessEnv, tx: OrgTx, actor: AccessActor, proj
   if (entry.may !== was) throw meanwhile()
   await staysManaged(tx, projectId, entry)
   await changeEntry(tx, entryId, may)
-  await record(env, tx, actor, 'studio.access.given', { type: 'studio_project', id: projectId }, { kind: entry.kind, whoId: entry.whoId, may, was })
+  await record(env, tx, actor, 'studio.access.given', { type: 'studio_project', id: projectId }, { kind: entry.kind, whoId: entry.whoId, may, was, ...why(reason) })
   return view(tx, actor, project)
 }
 
-export async function remove(env: AccessEnv, tx: OrgTx, actor: AccessActor, projectId: string, entryId: string): Promise<void> {
+export async function remove(env: AccessEnv, tx: OrgTx, actor: AccessActor, projectId: string, entryId: string, reason?: string): Promise<void> {
   await holdToShare(tx, actor, projectId)
   const entry = await findEntry(tx, projectId, entryId)
   if (!entry) throw new ApiError('not_found', 'This person or group is not in the list any more.', { details: { reason: 'entry_gone' } })
   await staysManaged(tx, projectId, entry)
   await deleteEntry(tx, entryId)
-  await record(env, tx, actor, 'studio.access.taken_away', { type: 'studio_project', id: projectId }, { kind: entry.kind, whoId: entry.whoId, was: entry.may })
+  await record(env, tx, actor, 'studio.access.taken_away', { type: 'studio_project', id: projectId }, { kind: entry.kind, whoId: entry.whoId, was: entry.may, ...why(reason) })
 }
 
 /** Refuses to take away the entry through which the last person manages the project. */

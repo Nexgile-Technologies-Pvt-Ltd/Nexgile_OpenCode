@@ -32,6 +32,8 @@ export interface BigProjectOptions {
   key?: string
   /** Further people of the organisation, each with their role in the project. */
   members?: ReadonlyArray<SpecsTeamMember & { role: SpecsRole }>
+  /** Further people of the organisation without a role in the project: the test gives them a part of it, or nothing. */
+  colleagues?: readonly SpecsTeamMember[]
 }
 
 export interface BigProject {
@@ -257,7 +259,7 @@ const TEST_CASES: ReadonlyArray<readonly [title: string, action: string, expecte
 
 /** Builds it. Tests call the fixture `bigProject()` instead (`specs-fixtures.ts`). */
 export async function buildBigProject(browser: Browser, specsTeam: SpecsTeamBuilder, options: BigProjectOptions = {}): Promise<BigProject> {
-  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, ...(options.members ?? [])])
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, ...(options.members ?? []), ...(options.colleagues ?? [])])
   const editor = team.people[EDITOR]!
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Storefront checkout', key: options.key ?? 'SHOP', description: 'The basket, the checkout and the payment of the web shop.' })

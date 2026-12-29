@@ -146,8 +146,8 @@ export const OldSpecPlan = z.strictObject({
   budgetUsd: Usd.nullable(),
   spentUsd: Usd,
   runs: Count,
-  /** Runs that are left, and what they will cost: null when nothing is left. */
-  estimate: z.strictObject({ runs: Count, files: Count, rules: Count, lowUsd: Usd, highUsd: Usd }).nullable(),
+  /** Runs that are left, and what they will cost: null when nothing is left. `measured`: as the runs before did; a first guess until three of them ended. */
+  estimate: z.strictObject({ runs: Count, files: Count, rules: Count, lowUsd: Usd, highUsd: Usd, measured: z.boolean().default(false) }).nullable(),
   createdBy: Person.nullable(),
   startedBy: Person.nullable(),
   startedAt: Timestamp.nullable(),

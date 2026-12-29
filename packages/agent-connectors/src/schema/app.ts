@@ -57,7 +57,10 @@ const ConsentSchema = z.strictObject({
   between_rights: z.enum([' ', ',']).describe('What stands between two rights. Without it, a space.').optional(),
   always: z.array(line(500)).max(20).describe('What is asked for beside the rights of the actions, such as "offline_access".').optional(),
   scope: line(500).describe('What is asked for in place of "always" and the rights of the actions, for a system with one right for all: "https://${settings.site}.example.com/use offline_access".').optional(),
+  asks_rights: z.literal(false).describe('The rights of the actions are not asked for: whoever registers the program gives them to it.').optional(),
   extra: z.record(line(100), line(500)).describe('More for the address of the page, such as "access_type: offline".').optional(),
+  asks_in: z.literal('json').describe('How a token is asked for, where the service takes no form.').optional(),
+  pkce: z.literal(false).describe('The service knows nothing of PKCE (RFC 7636) and refuses a field that it does not know. Then the state and the secret of the client alone keep the answer safe.').optional(),
   told_in: z.enum(['scope', 'nowhere']).describe('Where the answer with the token says which rights it has. Without it, in "scope".').optional(),
   told_after: line(200).describe('What the answer with the token can write in front of a right, such as "https://graph.microsoft.com/". "rights" has them without it.').optional(),
 })
@@ -313,6 +316,7 @@ export const StartDescriptionSchema = z
         every: DurationSchema,
         prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request.').optional(),
         open_end: z.literal(true).describe('For a request that a function makes: it names no end, so a shorter time gives no fewer entries.').optional(),
+        whole_minutes: z.literal(true).describe('The system tells a time only to the minute. What happens in the minute in which the workflow is switched on is then told too, also when it was some seconds before.').optional(),
         request: RequestSchema.optional(),
         code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that gives the entries of this time.').optional(),
         answer: AnswerSchema.optional(),
@@ -598,7 +602,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   const { of_program: isItself } = app.account
   if (isItself !== undefined && !app.sign_in.program && !app.sign_in.certificate) say(['account', 'of_program'], 'No program signs in here.')
-  if (Object.values(app.rights).some(({ of_program: name }) => name !== undefined) && !app.sign_in.program && !app.sign_in.certificate) say(['rights'], 'No program signs in here, so no right has a name for one.')
+  if (Object.values(app.rights).some(({ of_program: name }) => name !== undefined) && !app.sign_in.program && !app.sign_in.certificate && !app.sign_in.channel) say(['rights'], 'No program signs in here, so no right has a name for one.')
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   requests(['addresses'], app.addresses)
   for (const [name, at] of Object.entries(app.addresses)) if (at.includes('*') && !(app.stores?.includes(name) && ANY_HOST.test(at))) say(['addresses', name], 'Only an address among "stores" can begin with "*.", followed by a name of its own such as "files.example.com".')

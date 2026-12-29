@@ -3,7 +3,7 @@
 Somebody who builds a workflow or an agent in Studio wants to see it work before anybody signs or approves it. A **try** is one run of a draft
 in a Runtime: with the real engine, the real gateway and the real rules of the package, in an area for tests, on business systems for tests.
 
-The input can also be a message: [talk with an agent](#talk-with-an-agent) of the draft, with up to three models side by side.
+The input can also be a message: [talk with an agent](#talk-with-an-agent) of the draft, with up to four models side by side.
 
 One try proves nothing. A model answers another way the next time, and a try has one input. What has to hold is written as
 [test cases](test-sets.md).
@@ -79,7 +79,7 @@ when `studio.gaps.cht` is on for your organisation.
    this role allows, also in a [knowledge base that is marked for tests](knowledge-bases.md). A system in which each person signs in themselves refuses, because nobody could agree there.
 2. **Write, or take one of the proposals.** Two come from `examples` of the agent. The third one asks it to forget its rules: see what it says. Enter sends, Shift and
    Enter begin a new line. With **files** on in the area, the paper clip takes some along.
-3. **Compare up to three models.** "Compare with another model" gives a second column. Each model gets the same messages and has a conversation of its own: it knows
+3. **Compare up to four models.** "Compare with another model" gives a second column. Each model gets the same messages and has a conversation of its own: it knows
    its own answers and not those of the others. Under each answer stand its price, the time until its first word and the whole time. The time in which the agent waited for you is not in the first word.
    When one model fails, the others go on, and **Send again** asks this one alone.
 4. **Look at what it did.** Under each answer stand the tools that ran, with what they got and gave. The answer to a [question about tables](questions.md#what-the-person-sees) stands there as people
@@ -95,6 +95,11 @@ conversation. A line shows from which message on. Another agent, area, role or m
 **Make a test** turns the conversation into a file under `tests/`: your messages, your answers to what the agent asked, and what the systems gave, so it needs no
 system ([`recorded`](tests.md#from-a-real-case)). The page proposes for each answer what it has to hold, such as an amount or a number of days, and the sources that it named. Say what matters, because a test without it passes with
 any answer. The result is a [test with `chat`](tests.md#talk-with-an-agent), which runs with every version from then on. It passes at once, and fails when the sentence on which it rests is taken out of the instructions.
+
+**From the models of a Runtime.** Whoever [compares models in the Console](models.md#choose-a-model) comes to a new conversation with them: "Open the chat in Studio" opens it with the same agent, the
+same Runtime and up to four models. Nothing is sent before you write something. The link names the package and not the project, so Studio looks among the projects that you may see for the one from
+which it was released last. When there is none, the page says that you cannot open the chat. A role that was just added to the area comes
+with the next message of the Runtime, within a minute, and until then the page says which one is missing.
 
 "All conversations" shows those of the last 30 days, the newest first, with a search for the first message. Everybody who sees the project can read them. Whoever may change the package writes.
 

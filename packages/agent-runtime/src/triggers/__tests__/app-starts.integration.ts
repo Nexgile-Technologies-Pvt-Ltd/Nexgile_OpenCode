@@ -23,6 +23,7 @@ class System {
   unread = 0
   most = 1_000
   hasUntil = true
+  wholeMinutes = false
   /** Whether it was asked to tell by itself what is new, and why not. */
   toldByItself: string | null | undefined
   /** What a look waits for before it has its answer. */
@@ -33,9 +34,10 @@ class System {
       this.asked.push({ since, until, chosen })
       await this.hold
       if (this.problem) return { ok: false, ...this.problem }
-      const [from, to] = [Math.floor(since.getTime() / 1000) * 1000, until.getTime() + 1000]
+      const cut = this.wholeMinutes ? MINUTE : 1000
+      const [from, to] = [Math.floor(since.getTime() / cut) * cut, until.getTime() + 1000]
       const found = this.entries.filter(({ at }) => at.getTime() >= from && (!this.hasUntil || at.getTime() < to)).sort((a, b) => a.at.getTime() - b.at.getTime())
-      return { ok: true, system: 'Todoist', entries: found.slice(-this.most), more: found.length > this.most, hasUntil: this.hasUntil, unread: this.unread, ...(this.toldByItself !== undefined && { toldByItself: this.toldByItself }) }
+      return { ok: true, system: 'Todoist', entries: found.slice(-this.most), more: found.length > this.most, hasUntil: this.hasUntil, unread: this.unread, ...(this.wholeMinutes && { wholeMinutes: true as const }), ...(this.toldByItself !== undefined && { toldByItself: this.toldByItself }) }
     }
   }
 
@@ -129,6 +131,18 @@ describe('what is new', () => {
     await area.activate(waits())
     await round()
     expect(await orders()).toEqual(['the same second, without its parts'])
+  })
+
+  test('in the minute of the activation counts when the system tells times only to the minute', async () => {
+    system.wholeMinutes = true
+    await area.clock.advance((90_250 - (area.clock.now().getTime() % MINUTE)) % MINUTE || MINUTE)
+    expect(area.clock.now().getTime() % MINUTE).toBe(30_250)
+    system.happens('the minute before', { ago: 90_250 })
+    system.happens('a while before, to the second', { ago: 10_250 })
+    system.happens('this minute', { ago: 30_250 })
+    await area.activate(waits())
+    await round()
+    expect(await orders()).toEqual(['this minute'])
   })
 
   test('comes by itself and in an answer, in any order and as often as it likes: one run', async () => {

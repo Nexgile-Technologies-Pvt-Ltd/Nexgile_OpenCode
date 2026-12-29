@@ -53,8 +53,8 @@ export function studioUnitHandlers(deps: AppDeps): Handlers<typeof STUDIO_UNIT_R
     'studio.units.changePerson': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => changePerson(env, orgScope(ctx).tx, by(ctx), params.unitId, params.entryId, body) },
     'studio.units.removePerson': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
-      async handle(ctx, { params }) {
-        await removePerson(env, orgScope(ctx).tx, by(ctx), params.unitId, params.entryId)
+      async handle(ctx, { params, body }) {
+        await removePerson(env, orgScope(ctx).tx, by(ctx), params.unitId, params.entryId, body?.reason)
         return undefined
       },
     },

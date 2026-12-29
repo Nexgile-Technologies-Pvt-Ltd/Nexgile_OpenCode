@@ -1,5 +1,5 @@
 /**
- * The texts of Jira, Confluence, Asana and ClickUp in both directions. Trees by chance hold every sign that one of the formats could take for its own: what is
+ * The texts of Jira, Confluence, Asana, ClickUp and Notion in both directions. Trees by chance hold every sign that one of the formats could take for its own: what is
  * written is read back, and written again it is the same.
  */
 import { describe, expect, test } from 'bun:test'
@@ -12,6 +12,7 @@ import { readAdf, writeAdf } from '../adf.ts'
 import { readAsana, writeAsana } from '../asana.ts'
 import { lettersIn, namedIn, readClickup, writeClickup } from '../clickup.ts'
 import { readStorage, writeStorage } from '../storage.ts'
+import { inlineFrom, readNotion, richFrom, whoIn, writeNotion } from '../notion.ts'
 import { losesNothing, markdownOf, type Parts, treeOf } from '../there.ts'
 import { readWiki, writeWiki } from '../wiki.ts'
 
@@ -259,5 +260,165 @@ describe('the comments of ClickUp', () => {
     // what we do not know says its words, and nothing breaks
     expect(read({ type: 'emoticon', text: 'x', emoticon: { code: '1f60a' } }, { type: 'image', text: 'plan.png', image: { name: 'plan.png', url: 'https://files.example.com/plan.png' } }, { type: 'task_mention', text: 'Buy milk', task_mention: { task_id: '86abc' } }, { type: 'tomorrow', text: 'new' })).toBe('😊[plan.png](https://files.example.com/plan.png)[Buy milk](https://app.clickup.com/t/86abc)new')
     for (const nothing of [null, undefined, [], [null], 'x', [{ text: 1, attributes: null }], [{ type: 'emoticon', emoticon: { code: 'ffffff' } }]]) expect(readClickup(nothing as Json)).toEqual([])
+  })
+})
+
+describe('the texts of Notion', () => {
+  const MIA = '1f3a5d10-0000-4000-8000-0000000000a1'
+  const people = (blocks: Block[]) => new Map(namedIn(blocks).map((id, index) => [id, /^[0-9a-f-]{36}$/.test(id) ? id : `1f3a5d10-0000-4000-8000-${String(index).padStart(12, '0')}`]))
+  const written = (markdown: string) => writeNotion(treeOf(markdown), new Map([['mia', MIA], [MIA, MIA]]), null)
+  const read = (markdown: string) => markdownOf(readNotion(markdown, new Map([[MIA, 'Mia Member']])).blocks)
+  /** What Notion has, in the way that it is read back: four headings, tables without sides, lists from one and never two in a row. */
+  const known = (blocks: Block[]): Block[] =>
+    blocks.reduce<Block[]>((made, block) => {
+      const last = made.at(-1)
+      if (block.kind === 'part') made.push({ kind: 'paragraph', inside: [block] })
+      else if (block.kind !== 'list') made.push(block.kind === 'heading' ? { ...block, level: Math.min(4, block.level) as 4 } : block.kind === 'quote' ? { ...block, blocks: known(block.blocks) } : block)
+      else {
+        const items = block.items.map((item) => ({ ...item, blocks: known(item.blocks) }))
+        if (last?.kind === 'list' && last.isNumbered === block.isNumbered) last.items.push(...items)
+        else made.push({ ...block, from: 1, items })
+      }
+      return made
+    }, [])
+
+  test('any text goes there and back', () => {
+    for (const seed of SEEDS) {
+      const tree = known(madeTree(seed))
+      const once = writeNotion(tree, people(tree), { ...readNotion('').there, parts: kept('<mention url="https://app.notion.com/p/1">A page</mention>', true) } as never)
+      const { blocks, there } = readNotion(once)
+      expect([seed, writeNotion(blocks, people(blocks), there)]).toEqual([seed, once])
+      expect(there.lost.size).toBe(0)
+    }
+  })
+
+  test('are written with tags for every look, and no sign of a text means anything', () => {
+    expect(written('**bold** *it* ~~no~~ `a<b>`\\\nnext [@Mia](mention:mia) [here](<https://a.test/x (1)>)')).toBe(`<b>bold</b> <i>it</i> <s>no</s> <code>a<b></code><br />next <mention url="user://${MIA}" /> [here](https://a.test/x%20%281%29)`)
+    expect(written('5 \\* 3, a_b, 5$ to 6$, \\<b\\>, :smile:, &amp;lt; \\[x\\] a|b')).toBe(String.raw`5 \* 3, a\_b, 5\$ to 6\$, \<b>, \:smile:, &amp;lt; \[x\] a\|b`)
+    expect(written('`` a</code>` ``')).toBe('`` a</code>` ``')
+    expect(written('\\# a\n\n1\\. b\n\n\\- c')).toBe('\\# a\n\n1\\. b\n\n\\- c')
+    expect(written('- a\n  1. b\n- c\n\n- [ ] d\n- [x] e')).toBe('- a\n  1. b\n- c\n\n- [ ] d\n- [x] e')
+    // an entry with more than words has no plain form there
+    expect(written('- a\n\n  more\n- b')).toBe('<ul>\n<li>\na\n\nmore\n</li>\n<li>\nb\n</li>\n</ul>')
+    expect(written('- [x] a\n\n  more')).toBe('<todo checked="true">\na\n\nmore\n</todo>')
+    expect(written('| A | B |\n| - | - |\n| 1 | 2 |')).toBe('| A | B |\n| --- | --- |\n| 1 | 2 |')
+    // a bar among letters would end the cell
+    expect(written('| A |\n| - |\n| `a\\|b` |')).toBe('<table header-row="true">\n<tr>\n<td>\nA\n</td>\n</tr>\n<tr>\n<td>\n<code>a|b</code>\n</td>\n</tr>\n</table>')
+    expect(written('```sh\na\n```\n\n```\n```')).toBe('```sh\na\n```\n\n```txt\n\n```')
+    expect(() => written('Ask [@Eddie](mention:eddie).')).toThrow(BadInput)
+    expect(() => written('See [[page "Plan" #1a2b3c4d]].')).toThrow(BadInput)
+  })
+
+  test('are read as Markdown, with names for what Markdown cannot say', () => {
+    const page = `Hi <mention url="user://${MIA}" />, <span color="red" discussion-urls="discussion://1">look</span> on <date start="2027-04-30" />: $E=mc^2$ \\* 2 &lt; 3<br />in <mention url="https://app.notion.com/p/1">Plan</mention>
+
+<callout icon="💡" color="blue_bg">
+Mind this
+
+- one
+</callout>
+
+![Menu](https://files.example.com/a/menu.png?X-Amz-Signature=1)
+
+<page url="https://app.notion.com/p/2">
+Below
+</page>
+
+<file source="https://files.example.com/b/report%201.pdf?X-Amz-Signature=2" />
+
+<toggle heading="h2">
+More
+
+inside
+</toggle>
+
+<p>
+in
+
+further in
+</p>
+
+<table header-row="false">
+<tr>
+<td>
+x
+</td>
+<td color="red">
+</td>
+</tr>
+</table>
+
+<columns>
+<column>
+left
+</column>
+<column>
+right
+</column>
+</columns>
+
+<unknown url="https://app.notion.com/p/3#4" alt="button" />`
+    const { blocks, there } = readNotion(page, new Map([[MIA, 'Mia Member']]))
+    const ours = markdownOf(blocks)
+    expect(ours.replace(/ #[0-9a-f]{8}\]\]/g, ']]')).toBe(`Hi [@Mia Member](mention:${MIA}), look on [[date 2027-04-30]]: [[formula E=mc^2]] * 2 < 3
+in [[page "Plan"]]
+
+> Mind this
+>
+> - one
+
+[[image "Menu"]]
+
+[[page "Below"]]
+
+[[file "report 1.pdf"]]
+
+## More
+
+inside
+
+in
+
+further in
+
+|  |  |
+| --- | --- |
+| x |  |
+
+left
+
+right
+
+[[button]]`)
+    expect([...there.lost].sort()).toEqual(['boxes with a sign', 'colours', 'columns', 'comments on words', 'what is indented', 'what opens and closes'])
+    // what has a name goes back as it was, with the link of now; and the same file has the same name when its link is another one
+    const back = writeNotion(treeOf(ours), new Map([[MIA, MIA]]), there)
+    for (const raw of ['<date start="2027-04-30" />', '$E=mc^2$', '![Menu](https://files.example.com/a/menu.png?X-Amz-Signature=1)', '<page url="https://app.notion.com/p/2">\nBelow\n</page>', '<unknown url="https://app.notion.com/p/3#4" alt="button" />']) expect(back).toContain(raw)
+    expect(read(page.replaceAll('X-Amz-Signature=', 'X-Amz-Signature=9'))).toBe(ours)
+    expect(() => losesNothing(there, [], { isAllowed: false, instead: 'X' })).toThrow(BadInput)
+    expect(whoIn(page)).toEqual([MIA])
+  })
+
+  test('what is broken off or unknown is read as words, and in no time', () => {
+    for (const [text, seen] of [['<b>open', '\\<b\\>open'], ['</b> x', '\\</b\\> x'], ['<strange>x', '\\<strange\\>x'], ['[a](javascript:alert(1))', 'a'], ['```\nopen', '```\nopen\n```'], ['', '']] as const) expect(read(text)).toBe(seen.replace(/\\>/g, '>').replace(/\\</g, '\\<'))
+    const from = performance.now()
+    for (const sign of ['<b>', '[', '<ul>\n<li>\n', '- ', '> ', '$', '\\', '| ', '<p>', '```', '<table><tr><td>', '<span color="red">', '&lt;']) readNotion(sign.repeat(2_000))
+    expect(performance.now() - from).toBeLessThan(4_000)
+  })
+
+  test('fields and comments are pieces of text with looks', () => {
+    const rich = (markdown: string) => richFrom(treeOf(markdown), new Map([['mia', MIA]]))
+    expect(rich('Ask [@Mia](mention:mia) **now** [there](https://a.test/)\\\nor\n\n- a\n- b')).toEqual([
+      { type: 'text', text: { content: 'Ask ' } }, { type: 'mention', mention: { type: 'user', user: { id: MIA } } }, { type: 'text', text: { content: ' ' } }, { type: 'text', text: { content: 'now' }, annotations: { bold: true } }, { type: 'text', text: { content: ' ' } },
+      { type: 'text', text: { content: 'there', link: { url: 'https://a.test/' } } }, { type: 'text', text: { content: '\nor\n\n• a\n• b' } },
+    ])
+    // 2,000 signs in a piece, and no sign is cut in two
+    const long = rich(`${'a'.repeat(1_999)}😀${'b'.repeat(2_500)}`) as Array<{ text: { content: string } }>
+    expect(long.map(({ text }) => text.content.length)).toEqual([1_999, 2_000, 502])
+    expect(() => rich(Array.from({ length: 60 }, (_, index) => `**a${index}** b`).join(' '))).toThrow('at most 100 pieces')
+    expect(() => rich('[[page "Plan" #1a2b3c4d]]')).toThrow(BadInput)
+    const answer: Json = [{ type: 'text', text: { content: 'Two\nlines', link: null }, annotations: { bold: true, color: 'red' }, plain_text: 'Two\nlines', href: null }, { type: 'mention', mention: { type: 'user', user: { id: MIA } }, plain_text: '@Mia Member' }, { type: 'mention', mention: { type: 'date', date: { start: '2027-04-30' } }, plain_text: '2027-04-30' }, { type: 'equation', equation: { expression: 'x^2' }, plain_text: 'x^2' }]
+    expect(markdownOf([{ kind: 'paragraph', inside: inlineFrom(answer) }])).toBe(`**Two**\n**lines**[@Mia Member](mention:${MIA})2027-04-30x^2`)
+    for (const nothing of [null, undefined, 'x', {}, [null], [{}]]) expect(plainOf(inlineFrom(nothing as Json))).toBe('')
   })
 })

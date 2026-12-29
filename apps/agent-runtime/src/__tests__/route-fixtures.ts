@@ -742,6 +742,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'settings.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await waitingSetting(program); return { path: `/api/v1/areas/finance/settings/proposals/${id}/approve`, body: { digest } } } },
   'settings.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/proposals/${(await waitingSetting(program)).id}/refuse`, body: { reason: 'Not now' } }) },
   'models.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models') },
+  'models.places_to_try': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/try') },
   'models.catalogue': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/catalogue') },
   // the area has no connection to a model
   'models.test_search': { who: ['operator', 'administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/models/roles/embedding/test' }) },

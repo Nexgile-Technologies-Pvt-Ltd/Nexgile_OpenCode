@@ -1,0 +1,153 @@
+/**
+ * What the reader may do in the project of the open page changes while it is open: somebody gives them another role, or the
+ * project's system is switched off. The page follows within a second, so that no button stays whose press is refused. Words that
+ * the reader has just written are never taken away by that: while a field holds some, the page stays as it is and says so.
+ */
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import type { SpecProjectDetail } from '@nexgile/platform-client'
+import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
+import { isOwnRole, useProjectEventsOf } from '../design-docs/links-store'
+
+/** The changes of the project itself that everybody's page shows: its name, who sees it, and that it can only be read. */
+const PROJECT_VERBS: ReadonlySet<string> = new Set(['specs.project.updated', 'specs.closing.closed', 'specs.closing.reopened'])
+
+export const concernsReader = (event: Pick<ProjectEvent, 'objectType' | 'objectId' | 'verb'>, me?: string): boolean => isOwnRole(event, me) || PROJECT_VERBS.has(event.verb)
+
+/** Whether two answers say the same of the project, apart from when it was changed last. */
+export function isSameProject(a: SpecProjectDetail, b: SpecProjectDetail): boolean {
+  const said = ({ updatedAt: _, ...project }: SpecProjectDetail) => JSON.stringify(project)
+  return a === b || said(a) === said(b)
+}
+
+/** Something that was allowed is not any more, or only on a part of the project. */
+export const losesRights = (before: SpecProjectDetail, now: SpecProjectDetail): boolean =>
+  before.allowed.some((action) => !now.allowed.includes(action)) || (now.areas !== undefined && before.areas === undefined)
+
+export interface RightsNews {
+  /** What the server says now. */
+  project: SpecProjectDetail
+  about: 'role' | 'onlyRead' | 'canChange' | 'other'
+  isLess: boolean
+  /** The page still shows what was before, because of the words in its fields. */
+  isWaiting: boolean
+}
+
+/** What to tell the reader, or null when nothing changed for them. */
+export function newsOf(before: SpecProjectDetail, now: SpecProjectDetail, hasWords: boolean): RightsNews | null {
+  const isLess = losesRights(before, now)
+  const isMore = losesRights(now, before)
+  if (!isLess && !isMore && before.myRole === now.myRole) return null
+  const about = now.switchedOff && !before.switchedOff ? 'onlyRead' : before.switchedOff && !now.switchedOff ? 'canChange' : before.myRole !== now.myRole ? 'role' : 'other'
+  return { project: now, about, isLess, isWaiting: isLess && hasWords }
+}
+
+const NO_WORDS: ReadonlySet<string> = new Set(['search', 'checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'hidden'])
+
+/** A field with words that would be lost with it. What is looked for and what the agent is asked stay, and the live text keeps its own. */
+function keepsWords(field: EventTarget | null): field is HTMLInputElement | HTMLTextAreaElement {
+  if (field instanceof HTMLInputElement) {
+    if (NO_WORDS.has(field.type) || ['searchbox', 'combobox'].includes(field.getAttribute('role') ?? '')) return false
+  } else if (!(field instanceof HTMLTextAreaElement)) return false
+  return !field.closest('search, [role="search"], [data-agent-drawer], [data-home-ask]')
+}
+
+/** Whether a field that the reader wrote in still holds words. */
+function useWrittenWords(): () => boolean {
+  const written = useRef(new Set<HTMLInputElement | HTMLTextAreaElement>())
+  useEffect(() => {
+    const onInput = ({ target }: Event) => {
+      if (keepsWords(target)) written.current.add(target)
+    }
+    document.addEventListener('input', onInput, true)
+    return () => document.removeEventListener('input', onInput, true)
+  }, [])
+  return () => {
+    for (const field of written.current) if (!field.isConnected || field.value.trim() === '') written.current.delete(field)
+    return written.current.size > 0
+  }
+}
+
+/** True while a page keeps what it shows because of the words in its fields, although the reader may do less. */
+export const RightsHold = createContext(false)
+
+/** For a page whose own answers say what the reader may do: `now`, or what it was before while the page keeps what it shows. */
+export function useHeldRights<T>(now: T): T {
+  const isHeld = useContext(RightsHold)
+  const before = useRef(now)
+  if (!isHeld) before.current = now
+  return before.current
+}
+
+/** The open texts that are written live: they hear at once what the reader may do, and let the page follow when no word is at risk. */
+let liveTexts = 0
+
+/** Called by the editor of such a text. */
+export function useTellsRights(): void {
+  useEffect(() => {
+    liveTexts++
+    return () => void liveTexts--
+  }, [])
+}
+
+export interface OwnRights {
+  news: RightsNews | null
+  /** For `RightsHold`. */
+  isHeld: boolean
+  /** A field that the reader wrote in still holds words. */
+  hasWords(): boolean
+  /** Reads the project again and lets the page follow. `staysOpen`: a project that is gone changes nothing. */
+  renew(staysOpen?: boolean): Promise<void>
+  /** The page follows although fields hold words. */
+  update(): void
+  close(): void
+}
+
+/**
+ * `project`: what the page shows, null while it shows none. `look` asks the server, and answers null when there is nothing to
+ * show. `isLiveText`: the page's text tells by itself what the reader may do, and the page stays when the project is gone.
+ */
+export function useOwnRights({ orgId, project, look, replace, isLiveText }: {
+  orgId: string
+  project: SpecProjectDetail | null
+  look: (staysOpen: boolean) => Promise<SpecProjectDetail | null>
+  replace: (project: SpecProjectDetail) => void
+  isLiveText: boolean
+}): OwnRights {
+  const [news, setNews] = useState<RightsNews | null>(null)
+  const [isAsking, setAsking] = useState(false)
+  const hasWords = useWrittenWords()
+  const latest = useRef(project)
+  latest.current = project
+  const renew = async (staysOpen = isLiveText) => {
+    // the page's own lists hear of it in the same moment, and may answer sooner
+    if (hasWords()) setAsking(true)
+    const now = await look(staysOpen)
+    setAsking(false)
+    const before = latest.current
+    if (!now || !before || now.id !== before.id) return
+    if (isSameProject(before, now)) {
+      setNews((shown) => (shown?.isWaiting ? null : shown))
+      return
+    }
+    const next = newsOf(before, now, hasWords())
+    if (!next?.isWaiting) replace(now)
+    if (next && (!isLiveText || next.isWaiting)) setNews(next)
+    else setNews((shown) => (shown?.isWaiting ? null : shown))
+  }
+  useProjectEventsOf(orgId, typeof (globalThis as { EventSource?: unknown }).EventSource === 'function' ? project?.id ?? null : null, (event) => concernsReader(event), () => {
+    if (!isLiveText || liveTexts === 0) void renew()
+  })
+  const shown = news && news.project.id === project?.id ? news : null
+  return {
+    news: shown,
+    isHeld: isAsking || shown?.isWaiting === true,
+    hasWords,
+    renew,
+    update() {
+      if (!news) return
+      replace(news.project)
+      setNews(null)
+    },
+    close: () => setNews(null),
+  }
+}

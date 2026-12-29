@@ -19,6 +19,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DocumentLinkList } from '@nexgile/platform-client'
 import { serverNow } from '../../server-clock'
 import { platform } from '../../shell/platform'
+import { sessionStore } from '../../shell/session'
 import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { onProjectEvent } from '../versions/store'
@@ -143,9 +144,13 @@ export function resetLinks(): void {
   watchers.clear()
 }
 
+/** Whether an event says that the reader has another role on the project, or on a part of it. */
+export const isOwnRole = (event: Pick<ProjectEvent, 'objectType' | 'objectId'>, me = sessionStore.snapshot().session?.user.id): boolean => event.objectType === 'member' && event.objectId === me
+
 /**
  * Calls `onChange` (at most every 250 ms) after an event of the project that `relevant` keeps, and after the shared
- * stream came back from a drop (events may have been missed).
+ * stream came back from a drop (events may have been missed). Also when the reader's own role changes: many answers say what
+ * the reader may do.
  */
 export function useProjectEventsOf(orgId: string, projectId: string | null, relevant: (event: ProjectEvent) => boolean, onChange: () => void): void {
   const latest = useRef({ relevant, onChange })
@@ -165,7 +170,7 @@ export function useProjectEventsOf(orgId: string, projectId: string | null, rele
       orgId,
       projectId,
       event => {
-        if (latest.current.relevant(event)) soon()
+        if (isOwnRole(event) || latest.current.relevant(event)) soon()
       },
       undefined,
       status => {
@@ -181,6 +186,13 @@ export function useProjectEventsOf(orgId: string, projectId: string | null, rele
       stop()
     }
   }, [orgId, projectId])
+}
+
+const NOTHING_ELSE = () => false
+
+/** For a page that asks for itself from time to time: `onChange` when the reader's role changes. */
+export function useOwnRoleChange(orgId: string, projectId: string, onChange: () => void): void {
+  useProjectEventsOf(orgId, projectId, NOTHING_ELSE, onChange)
 }
 
 /** The document's links, read when it opens and after the project's events about it. */

@@ -32,6 +32,8 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${origin}/answer/${enc(orgSlug)}/${enc(wait.setId)}`
     case 'rule_check':
       return `${project}/checks?first=rules`
+    case 'rule_sample':
+      return `${project}/old-system?${new URLSearchParams({ system: wait.systemId, step: 'experts' })}`
     case 'expert_question':
       return `${project}/checks`
     case 'restricted_text':

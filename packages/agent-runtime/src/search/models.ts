@@ -38,7 +38,7 @@ export interface VectorModelsParts {
   /** The same for the role `search-sorting`. */
   sortingChoiceOf?(areaId: string): ModelChoice | undefined
   /** Why nothing may be sent to this model at all: the rules of the organisation (SAF-1). Null: they allow it. Without them, words alone find the documents. */
-  whyNot?(model: string, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
+  whyNot?(names: { model: string; knownAs?: string | undefined }, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
   secrets: SecretSource
   network: Network
   clock: Clock
@@ -75,10 +75,10 @@ export function createVectorModels({ connectionsOf, choiceOf, sortingChoiceOf = 
   }
   const usesOf = ({ connection, model, knownAs, dimensions }: Uses): Uses => ({ connection, model, ...(knownAs !== undefined && { knownAs }), ...(dimensions !== undefined && { dimensions }) })
   /** Null: the area has no such connection, or the rules of the organisation keep this model from it. */
-  const allowed = (areaId: string, { connection: name, model }: Pick<Uses, 'connection' | 'model'>): ConnectionSettings | null => {
+  const allowed = (areaId: string, { connection: name, model, knownAs }: Pick<Uses, 'connection' | 'model' | 'knownAs'>): ConnectionSettings | null => {
     const connections = connectionsOf(areaId)
     const connection = Object.hasOwn(connections, name) ? connections[name]! : null
-    return connection && (whyNot?.(model, connection, { areaId, name }) ?? null) === null ? connection : null
+    return connection && (whyNot?.({ model, knownAs }, connection, { areaId, name }) ?? null) === null ? connection : null
   }
   const find = (areaId: string, uses: Uses): VectorModel | null => {
     const connection = allowed(areaId, uses)

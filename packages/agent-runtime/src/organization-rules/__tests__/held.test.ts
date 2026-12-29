@@ -4,7 +4,7 @@ import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-r
 import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE } from '../../content-checks/index.ts'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
-import { holdRules, whyNotThisModel, withChecks, withRules } from '../index.ts'
+import { holdRules, notAllowed, whyNotThisModel, withChecks, withRules } from '../index.ts'
 
 const SERVERS = [{ id: 'azure-one', kind: 'azure-content-safety' }, { id: 'azure-two', kind: 'azure-content-safety' }, { id: 'house', kind: 'http' }, { id: 'opa', kind: 'opa' }]
 const version = (rules: OrganizationRules, notKnown: string[] = []): ReadRules =>
@@ -168,10 +168,24 @@ describe('servers of the company', () => {
 test('models: by name, by the labels of their connection, and one on this machine needs no label', () => {
   const models = { names: ['made-up-*'], labels: ['eu', 'no-training'] }
   const vendor = (...labels: string[]) => ({ kind: 'anthropic' as const, labels })
-  expect(whyNotThisModel(models, 'made-up-large', vendor('eu', 'no-training', 'fast'))).toBeNull()
-  expect(whyNotThisModel(models, 'another', vendor('eu', 'no-training'))).toBe('The rules of the organization do not allow the model "another".')
-  expect(whyNotThisModel(models, 'made-up-large', vendor('eu'))).toBe('The rules of the organization ask for a connection with the label "no-training", which this one does not have in the settings file.')
-  expect(whyNotThisModel(models, 'another', { kind: 'on-this-machine', labels: [] })).toBeNull()
-  expect(whyNotThisModel({ labels: ['eu'] }, 'another', vendor('eu'))).toBeNull()
-  expect(whyNotThisModel(null, 'another', vendor())).toBeNull()
+  // as a version says them, and a version that says nothing allows all
+  expect([held({ models }).models, held({ content: {} }).models]).toEqual([models, null])
+  expect(whyNotThisModel(models, { model: 'made-up-large' }, vendor('eu', 'no-training', 'fast'))).toBeNull()
+  expect(whyNotThisModel(models, { model: 'another' }, vendor('eu', 'no-training'))).toBe('The rules of the organization do not allow the model "another".')
+  expect(whyNotThisModel(models, { model: 'made-up-large' }, vendor('eu'))).toBe('The rules of the organization ask for a connection with the label "no-training", which this one does not have in the settings file.')
+  expect(whyNotThisModel(models, { model: 'another' }, { kind: 'on-this-machine', labels: [] })).toBeNull()
+  expect(whyNotThisModel({ labels: ['eu'] }, { model: 'another' }, vendor('eu'))).toBeNull()
+  expect(whyNotThisModel(null, { model: 'another' }, vendor())).toBeNull()
+})
+
+test('models: a deployment has the name that somebody gave it, so the model that it is has to be allowed as well', () => {
+  const models = { names: ['made-up-*'] }
+  const vendor = { kind: 'azure-openai' as const, labels: [] }
+  expect(whyNotThisModel(models, { model: 'made-up-letters', knownAs: 'made-up-large' }, vendor)).toBeNull()
+  expect(whyNotThisModel(models, { model: 'made-up-letters', knownAs: 'another' }, vendor)).toBe('The rules of the organization do not allow the model "another".')
+  // nor does the name of an allowed model open the way for one that is called otherwise
+  expect(whyNotThisModel(models, { model: 'letters', knownAs: 'made-up-large' }, vendor)).toBe('The rules of the organization do not allow the model "letters".')
+  expect(whyNotThisModel(models, { model: 'made-up-letters', knownAs: null }, vendor)).toBeNull()
+  expect(notAllowed(models, { model: 'made-up-letters', knownAs: 'another' }, vendor)).toEqual({ labels: [] })
+  expect(whyNotThisModel(models, { model: 'letters', knownAs: 'another' }, { kind: 'on-this-machine', labels: [] })).toBeNull()
 })

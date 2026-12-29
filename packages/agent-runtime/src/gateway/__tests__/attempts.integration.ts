@@ -539,11 +539,12 @@ describe('no clear answer', () => {
       for (const [next, saw] of [['loses_answer', 'happened'], ['loses_call', 'not_happened']] as const) {
         w.finance.next = [next]
         const request = book(scope, { amount: '100.00' })
+        const began = w.people.clock.now().getTime()
         const result = await act(request)
         if (result.kind !== 'unknown') throw new Error(JSON.stringify(result))
         expect(await endsOf(request)).toMatchObject([{ type: 'action.unknown', problem: { message: expect.stringContaining('A person has to look') } }])
         // and nobody waits for a late answer that no look could show
-        expect((await w.people.sql`select looks from action_attempts where id = ${result.attemptId}`)[0].looks).toBe(0)
+        expect(w.people.clock.now().getTime()).toBe(began)
         const writes = w.finance.writes.length
         expect(await act({ ...request, requestKey: 'work/again' })).toEqual(result)
         await w.ledger.answer('finance', result.attemptId, { person: 'p-ivan', where: 'the chat', words: 'I have looked.', saw })

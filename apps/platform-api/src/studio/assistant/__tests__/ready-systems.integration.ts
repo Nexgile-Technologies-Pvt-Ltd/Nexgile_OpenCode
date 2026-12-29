@@ -45,15 +45,23 @@ const look = async (id: string, input: Record<string, unknown>) => (await calls(
 const about = async (who: Person, id: string): Promise<StudioAssistant> => StudioAssistant.parse((await world.call(who, 'GET', id)).body)
 const need = (sentence: string, ...fits: string[]) => ({ sentence, fits })
 
+/** What is shown for each of these words. Several answers, because one takes long with so many questions, and whoever waits for it may ask only so often in a minute. */
+async function shownFor(id: string, words: readonly string[]): Promise<string[][]> {
+  const shown: string[][] = []
+  for (let at = 0; at < words.length; at += 40) {
+    world.w.clock.now += 10 * 60_000
+    const { said } = await calls(id, words.slice(at, at + 40).map((find) => ['read_ready_connections', { find }]))
+    shown.push(...said.map(({ result }) => (result as { shown: string[] }).shown))
+  }
+  return shown
+}
+
 describe('looking in the ready connections', () => {
   const tasks = appIds().flatMap((app) => readExamples(app).tasks.map((task) => ({ app, ...task })))
   test('has the right action or start among the first ones for nineteen of twenty written tasks', async () => {
     expect(tasks.length).toBeGreaterThanOrEqual(40)
-    const { said } = await calls(await world.project(), tasks.map(({ text }) => ['read_ready_connections', { find: text }]))
-    const missed = tasks.flatMap(({ app, text, finds }, at) => {
-      const { shown } = said[at]!.result as { shown: string[] }
-      return shown.includes(`${app}/${finds}`) ? [] : [`${text} → not ${app}/${finds}`]
-    })
+    const shown = await shownFor(await world.project(), tasks.map(({ text }) => text))
+    const missed = tasks.flatMap(({ app, text, finds }, at) => (shown[at]!.includes(`${app}/${finds}`) ? [] : [`${text} → not ${app}/${finds}`]))
     expect(missed.length > tasks.length * 0.05 ? missed : []).toEqual([])
   })
 
@@ -61,9 +69,9 @@ describe('looking in the ready connections', () => {
     const missed: string[] = []
     for (const app of appIds()) {
       const own = tasks.filter((task) => task.app === app)
-      const { said } = await calls(await world.project(withConnections(tasksOf('ours').replace('app: todoist', `app: ${app}`))), own.map(({ text }) => ['read_ready_connections', { find: text }]))
+      const shown = await shownFor(await world.project(withConnections(tasksOf('ours').replace('app: todoist', `app: ${app}`))), own.map(({ text }) => text))
       for (const [at, { text, finds }] of own.entries()) {
-        const [first] = (said[at]!.result as { shown: string[] }).shown
+        const [first] = shown[at]!
         if (first !== `${app}/${finds}`) missed.push(`${text} → ${first ?? 'nothing'}, not ${app}/${finds}`)
       }
     }
@@ -71,7 +79,7 @@ describe('looking in the ready connections', () => {
   }, 60_000)
 
   test('says of each what it does, what takes it back, and whether the project reaches its system', async () => {
-    const bare = await look(await world.project(), { find: 'make a task' })
+    const bare = await look(await world.project(), { find: 'make a task in Todoist, or find it' })
     expect(bare).toMatchObject({ isError: false, result: { shown: expect.arrayContaining(['todoist/make-task', 'todoist/find-tasks']) } })
     expect(bare.text).toContain('- todoist/make-task: ')
     expect(bare.text).toContain('(changes something, and todoist/delete-task takes it back; the project has no connection to it yet)')

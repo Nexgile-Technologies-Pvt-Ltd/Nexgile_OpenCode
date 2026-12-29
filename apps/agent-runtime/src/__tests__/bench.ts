@@ -26,7 +26,7 @@ import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/reco
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
-import { DEV_ENTRA, DEV_GOOGLE, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
+import { calendlyToken, DEV_DISCORD_BOT, DEV_ENTRA, DEV_GOOGLE, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
@@ -333,6 +333,26 @@ for (const [area, is] of Object.entries(QUALITY_AREAS)) MODEL_AREAS[area] = { is
 const WITH_LEVELS = MAIN_LIST.replace('temperature: 0.2,', `temperature: 0.2, levels: { easy: { connection: in-our-network, model: small, prices: { input: '0.10', output: '0.40' } } },`)
 for (const area of ['sieve', 'riddle', 'grader', 'sorter']) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` }
 for (const area of ['colander', 'winnow']) MODEL_AREAS[area] = { roles: `{ ${WITH_LEVELS} }` }
+// and those of the catalogue (#2032): the one of the target picture with its area for tests, one with other values, a thousand models, what the buttons do, where two people have to agree and where no page changes a model
+const factsOf = (all: Record<string, object>): string => `    modelFacts: ${JSON.stringify(all)}\n`
+const inHouse = (model: string, [input, output]: [string, string] | [null, null], contextTokens: number, more: object = {}) => ({ connection: 'in-our-network', model, ...(input !== null && { prices: { input, output } }), contextTokens, tools: true, streams: true, ...more })
+const NAMED = `Größe L ${'Donaudampfschifffahrt'.repeat(8)} نموذج <b>fett</b> 🧾`
+const KNOWN_MODELS = {
+  'large-azure': { connection: 'azure', model: 'large', contextTokens: 400_000, sees: true, tools: true, streams: true }, medium: inHouse('medium', ['1.00', '5.00'], 200_000, { sees: true }), small: inHouse('small', ['0.10', '0.40'], 128_000),
+  'own-70b': inHouse('own-70b', ['0', '0'], 32_000),
+}
+const TO_TRY = `{ main: { connection: azure, model: large, ${DEAR} } }`
+Object.assign(MODEL_AREAS, {
+  marquee: { is: factsOf(KNOWN_MODELS), roles: `{ ${MAIN_LIST}, small: { connection: in-our-network, model: small, ${CHEAP.replace('1.00', '0.10').replace('5.00', '0.40')} } }` },
+  maquette: { is: '    forTests: true\n', roles: TO_TRY },
+  awning: { is: factsOf({ 'x-2': inHouse('x-2', ['0.25', '1.25'], 64_000, { sees: true }), 'x-2-new': { ...inHouse('x-2', ['0.30', '1.30'], 96_000, { sees: true }), connection: 'letters' }, old: inHouse('old', ['0.05', '0.05'], 8_000, { ends: '2027-01-31', instead: 'x-2' }), long: inHouse(NAMED, ['2.00', '8.00'], 1_000_000), bare: inHouse('own-13b', [null, null], 16_000) }), roles: `{ main: { connection: in-our-network, model: old } }` },
+  emporium: { is: factsOf(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`number-${i + 1}`, inHouse(`number-${String(i + 1).padStart(4, '0')}`, [`${(i % 40) / 4}`, `${i % 40}`], 1000 * (1 + (i % 200)), { sees: i % 2 === 0 })]))), roles: `{ ${MAIN_LIST} }` },
+  trellis: { is: factsOf(KNOWN_MODELS), roles: `{ ${MAIN_LIST} }` },
+  pergola: { is: `    twoPeople: [modelFacts]\n${factsOf(KNOWN_MODELS)}`, roles: `{ ${MAIN_LIST} }` },
+  // the price of the first one stands only in its role
+  gazebo: { roles: `{ main: { connection: in-our-network, model: by-contract, prices: { input: "2.20", output: "9.90" }, contextTokens: 64000 }, small: { connection: in-our-network, model: medium, ${CHEAP} } }` },
+  portcullis: { is: `    locked: [modelFacts, models]\n${factsOf(KNOWN_MODELS)}`, roles: `{ ${MAIN_LIST} }` },
+})
 /** Where the settings file alone says the models, or what is judged. */
 const WITHOUT_SETTINGS = ['loom', 'sonata', 'colander']
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
@@ -365,7 +385,7 @@ const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
 channels.madeUp = chatPrograms.url
 // an administrator of the made-up company gave the program these rights
-await apps.do('microsoft', 'app', { application_permissions: ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Place.Read.All', 'User.Read.All'], agreed_for_everybody: ['Place.Read.All'] })
+await apps.do('microsoft', 'app', { application_permissions: ['Mail.ReadWrite', 'Mail.Send', 'Calendars.ReadWrite', 'Place.Read.All', 'Sites.Selected', 'User.Read.All'], agreed_for_everybody: ['Place.Read.All'] })
 const INVOICES = 'invoices@fabrikam.test'
 const microsoftLine = (name: string, way: string, mailboxes: string[]): string =>
   `      ${name}: { kind: app, settings: { app: microsoft-365, sign_in: { ${way}: { client_id: ${DEV_ENTRA.connections.clientId}, acts_for: [${mailboxes.join(', ')}] } }, fields: { tenant: ${DEV_ENTRA.domain} }, made_up: '${apps.url}' }, secret: { env: MICROSOFT_CLIENT }, test: true }\n`
@@ -529,7 +549,7 @@ BOOKING_AREAS.push(...OFFICE_AREAS)
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'questions'] : CUSTOMER_AREAS.includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : OFFICE_AREAS.includes(area) ? ['flows', 'usage'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...INDEX_AREAS, INDEX_OF_FILE].includes(area) ? ['outside_index'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : Object.hasOwn(DRAWER_AREAS, area) ? ['files', 'settings'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(TRIAL_AREAS.includes(area) ? ['hosted'] : []), ...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : FIGURE_AREAS.includes(area) ? ['chat', 'connections', 'questions'] : CUSTOMER_AREAS.includes(area) ? ['connections'] : CITED_AREAS.includes(area) ? ['answer_sources', 'chat', 'files'] : OFFICE_AREAS.includes(area) ? ['flows', 'usage'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...([...INDEX_AREAS, INDEX_OF_FILE].includes(area) ? ['outside_index'] : []), ...([...KEPT_AREAS, ...MEMORY_AREAS].includes(area) ? ['memory'] : []), ...(MOVING_AREAS.includes(area) && area !== WITHOUT_SETTING_PAGES ? ['settings'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(PLAIN_QUESTION_AREAS.includes(area) ? askedParts(area) : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : Object.hasOwn(DRAWER_AREAS, area) ? ['files', 'settings'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) || CONNECTION_AREAS.includes(area) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE || CONNECTION_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) || CONNECTION_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'maquette' ? ['chat'] : []), ...(area === 'echo' || area === RULES_AREA || area === 'trellis' ? ['organization_rules'] : []), ...(area === RULES_AREA ? ['answer_sources'] : []), ...(APP_AREAS.includes(area) || area === GOOGLE_AREA || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || CONNECTION_AREAS.includes(area) || INDEX_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(CONNECTION_AREAS.includes(area) ? ['web'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -730,6 +750,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       servicely: { url: servicely, user: 'svc.agents', password: DEV_SERVICELY.users['svc.agents'].password },
       todoist: { url: apps.url, key: DEV_TODOIST.personalToken('eddie') },
       google: { url: apps.url, key: APPS_ENV.GOOGLE_KEY! },
+      messages: { url: apps.url, discord: DEV_DISCORD_BOT.token, channel: DISCORD_CHANNELS.general, calendly: calendlyToken('mia') },
       microsoft: { url: apps.url, client: DEV_ENTRA.connections.clientId, key: DEV_ENTRA.connections.clientSecret, tenant: DEV_ENTRA.domain },
       handbook: { url: mcp.servers.of('handbook').url },
       parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
@@ -1467,8 +1488,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { releaseId }
   },
   /** The same package in an area with other models: its tests ran with the first of them, and once more with each of the others, as if it stepped in. */
-  async testedBookings({ area, models: [first, ...others], levels, cases = 0, wrong = 0, costUsd = '0.01' }) {
-    const files = bookingFiles({ readers: 5 })
+  async testedBookings({ area, models: [first, ...others], levels, cases = 0, wrong = 0, costUsd = '0.01', talks = false }) {
+    const files = bookingFiles({ readers: 5, talks })
     const read = readPackage(files)
     if (!read.ok) throw new Error('The package is broken')
     const pkg = read.package.model

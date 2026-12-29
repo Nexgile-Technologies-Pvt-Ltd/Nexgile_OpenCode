@@ -14,6 +14,7 @@ import { type OrganizationRules, verifyRules } from '@nexgile/agent-spec/content
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
@@ -524,6 +525,32 @@ test('long lists, names of any kind, every state of a Runtime, a phone and 200 %
   await saveDialog(page)
   await expect(page.locator('[data-rules-said="changed"]')).toContainText('one list of words changed')
   expect((await rulesIn(page, org)).content!.own![0]!.words!.at(-1)).toBe('one more')
+})
+
+test('@speed a thousand entries, 20 versions and 20 Runtimes: the page is open within a second', async ({ page, org, addMember }, testInfo) => {
+  test.slow()
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  const rules = (version: number): OrganizationRules => ({ content: { own: Array.from({ length: 50 }, (_, list) => ({ name: `List ${list + 1}`, words: Array.from({ length: 20 }, (_, word) => `entry ${version}-${list}-${word}`) })) } })
+  await signedRules(page, org, ...Array.from({ length: 20 }, (_, version) => rules(version)))
+  for (let n = 1; n <= 20; n++) await (await RulesRuntime.connect(page.request, org, `Runtime ${n}`, ['finance', 'sales'])).takesIt()
+  const took: number[] = []
+  for (let time = 0; time < 20; time++) {
+    await page.goto(`/o/${org.slug}/studio`)
+    const link = page.locator('a[href$="/studio/content-rules"]')
+    await link.waitFor()
+    took.push(await link.evaluate((element: HTMLElement) => new Promise<number>((done) => {
+      const start = performance.now()
+      const look = () => (document.querySelector('[data-content-rules][data-ready]')?.textContent.includes('List 50') ? done(performance.now() - start) : requestAnimationFrame(look))
+      element.click()
+      look()
+    })))
+  }
+  await expect(page.locator('[data-rules-badge]')).toHaveText('Version 20 works everywhere')
+  const p95 = percentile(took, 0.95)
+  console.log(`content rules with 1,000 words: from the press to the page p95 ${p95} ms, half of them ${percentile(took, 0.5)} ms`)
+  testInfo.annotations.push({ type: 'measured', description: `open with 1,000 words p95 ${p95} ms` })
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
 })
 
 test('a key that stays with the customer, and the file for a Runtime without a connection', async ({ page, org, addMember, consoleGuard }) => {

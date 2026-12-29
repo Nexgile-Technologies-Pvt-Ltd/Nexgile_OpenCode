@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '../../scripts/read.ts'
 import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
 import { missingRights, ofProgram, rightsFor, rightsNeeded, rightsOutOf } from '../rights/index.ts'
+import { isProgram } from '../settings/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
 /** Read once: a description is long. */
@@ -58,6 +59,19 @@ test('of two systems that do the same, the one that is connected comes first, un
   // it brings nothing in that does not fit
   expect(search.find('Zylinderkopfdichtung', { connected: new Set(['zendesk']) })).toEqual([])
   expect(search.find('make a task', { most: 1_000, connected: new Set(['zendesk']) }).length).toBe(search.find('make a task', { most: 1_000 }).length)
+})
+
+test('the form of a sentence says whether somebody waits for something, asks, or wants something done', () => {
+  const first = (text: string, app = 'trello') => search.find(text, { connected: new Set([app]) })[0]
+  for (const [text, app, id] of [
+    ['When somebody comments on a card, tell me', 'trello', 'comment-written'], ['Sobald eine neue Karte da ist, sag Bescheid', 'trello', 'card-made'], ['Starte, wenn ein neuer Kontakt da ist', 'hubspot', 'contact-made'],
+    ['Write a comment on the card', 'trello', 'write-comment'], ['Which cards are open?', 'trello', 'find-cards'], ['Welche Karten sind offen', 'trello', 'find-cards'],
+    // the verb stands in two parts
+    ['Lege eine neue Aufgabe für Mia an.', 'asana', 'make-task'], ['Leg einen neuen Kontakt an', 'hubspot', 'make-contact'],
+  ] as const) expect([text, `${first(text, app)?.app}/${first(text, app)?.id}`]).toEqual([text, `${app}/${id}`])
+  // a condition in the middle is no start, and a word alone can be either
+  expect(first('finish the task when the parts are here', 'todoist')).toMatchObject({ app: 'todoist', kind: 'action' })
+  expect(search.find('new comment', { most: 40 }).some(({ kind }) => kind === 'start')).toBeTrue()
 })
 
 test('finds a system by its name, also with a slip of the finger', () => {
@@ -147,6 +161,11 @@ describe('rights', () => {
     expect([rightsFor(mail, {}), rightsFor(mail, { mailbox: null }), rightsFor(mail, { mailbox: '' })]).toEqual(Array(3).fill(['Mail.ReadWrite', 'Mail.Send']))
     expect(rightsFor(mail, { mailbox: 'invoices@example.com' })).toEqual(['Mail.ReadWrite.Shared', 'Mail.Send.Shared'])
     expect([ofProgram(office, 'Mail.Send.Shared'), ofProgram(office, 'Mail.Send'), ofProgram({ rights: { own: { title: { en: 'x', de: 'x' }, of_program: null } } }, 'own')]).toEqual(['Mail.Send', 'Mail.Send', null])
+  })
+  test('the bot of a channel is a program too: no page asks for what only a person can have', () => {
+    const slack = readApp('slack')
+    expect(rightsNeeded(slack).filter((right) => right.startsWith('search:'))).toEqual(['search:read.private', 'search:read.public'])
+    expect([isProgram('channel'), rightsNeeded(slack, undefined, { isProgram: isProgram('channel') }).some((right) => right.startsWith('search:'))]).toEqual([true, false])
   })
   test('one action asks with those that the whole connection has', () => {
     expect(rightsOutOf(app, ['data:read'], ['data:delete', 'data:read_write'])).toEqual(['data:read_write'])

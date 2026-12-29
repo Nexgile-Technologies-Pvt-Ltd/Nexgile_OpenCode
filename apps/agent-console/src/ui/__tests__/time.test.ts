@@ -1,6 +1,7 @@
 /** When something was changed, in a list. The days are those of the area, also on the two nights in which its clocks change. */
 import { expect, test } from 'bun:test'
-import { dayOf, endOfDay, sinceIn } from '../time.ts'
+import { timesIn } from '../../runs/times.ts'
+import { changedDayIn, dayOf, endOfDay, sinceIn } from '../time.ts'
 
 const BERLIN = 'Europe/Berlin'
 const since = (at: string, now: string, zone = BERLIN) => sinceIn('en', Date.parse(at), Date.parse(now), zone)
@@ -38,4 +39,17 @@ test('the end that somebody chooses is the last minute of that day in the area, 
 
 test('the day of a moment is the one that the area has', () => {
   expect([dayOf(Date.parse('2027-06-15T22:30:00Z'), BERLIN), dayOf(Date.parse('2027-06-15T22:30:00Z'), 'UTC'), dayOf(Date.parse('2026-12-31T23:30:00Z'), BERLIN)]).toEqual(['2027-06-16', '2027-06-15', '2027-01-01'])
+})
+
+test('when a system says that something was changed there, midnight in UTC is a day and no moment', () => {
+  const changed = (moment: string, zone = BERLIN) => changedDayIn('en', moment, zone)
+  expect([changed('2027-06-15T00:00:00.000Z', 'America/New_York'), changed('2027-06-15T00:00:00Z'), changed('2027-06-15')]).toEqual(['15 Jun 2027', '15 Jun 2027', '15 Jun 2027'])
+  expect([changed('2027-06-15T22:30:00.000Z'), changed('2027-06-15T22:30:00.000Z', 'UTC'), changed('2027-06-15T02:30:00Z', 'America/New_York')]).toEqual(['16 Jun 2027', '15 Jun 2027', '14 Jun 2027'])
+  // the nights in which the clocks change
+  expect([changed('2027-03-28T22:30:00Z'), changed('2027-10-31T22:30:00Z')]).toEqual(['29 Mar 2027', '31 Oct 2027'])
+})
+
+test('beside a source the time stands only where the system knows it', () => {
+  const times = timesIn('en', 'America/New_York', '2027-06-15T10:00:00Z', '2027-06-15T10:00:00Z')
+  expect([times.asOf('2027-06-15T00:00:00.000Z'), times.asOf('2027-06-15T14:02:00.000Z')]).toEqual(['15 Jun 2027', '15 Jun 2027, 10:02'])
 })

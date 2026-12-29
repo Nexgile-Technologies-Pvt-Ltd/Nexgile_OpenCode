@@ -2,7 +2,7 @@
  * OLD-1: the rows of `old_systems` and `old_system_repositories`, and the counts of a system's steps that no other module
  * has a query for. Whoever changes a system, or starts one of its steps by itself, holds its row.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, Tx } from '@nexgile/db'
 import type { OldSystemAutoError, OldSystemNumbers, RecoveryRunKind } from '@nexgile/platform-client'
 import { uuidArray } from '../work-items/rules.ts'
 
@@ -55,6 +55,20 @@ export async function systemsOnTheirOwn(tx: OrgTx, projectId: string): Promise<s
   const rows = await tx.named('specs.old_system.on_their_own')<{ id: string }>`
     select id from old_systems where org_id = ${tx.orgId} and project_id = ${projectId} and auto_budget_usd is not null order by id`
   return rows.map((r) => r.id)
+}
+
+/** The systems of all organisations whose steps start by themselves and could, by id; none of an archived project. System transactions only. */
+export async function allOnTheirOwn(tx: Tx, after: string | null, most: number): Promise<Array<{ orgId: string; id: string }>> {
+  return tx.named('specs.old_system.all_on_their_own')<{ orgId: string; id: string }>`
+    select s.org_id::text as "orgId", s.id::text as id from old_systems s join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
+    where s.auto_budget_usd is not null and s.auto_error is null and (${after}::uuid is null or s.id > ${after}::uuid) order by s.id limit ${most}`
+}
+
+/** Somebody writes in a feature of the project now, or did a moment ago: what it says is not said yet. */
+export async function isWriting(tx: OrgTx, projectId: string, since: Date): Promise<boolean> {
+  const rows = await tx.named('specs.old_system.is_writing')`
+    select 1 from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null and text_changed_at > ${since} limit 1`
+  return rows.length > 0
 }
 
 /** One change of the systems of a project at a time: two people at once would make one more than a project has. */
@@ -210,6 +224,21 @@ export async function textsToAccept(tx: OrgTx, runId: string | null): Promise<Pi
     where d.org_id = ${tx.orgId} and d.run_id = ${runId}::uuid and ${NOT_ACCEPTED(tx)}
     order by case d.kind when 'feature' then 0 else 1 end, own.name collate "C", own.id limit 1`
   return { toAccept: row?.documents ?? 0, firstToAccept: row ? { kind: row.kind, name: row.name } : null }
+}
+
+/**
+ * The rules in documents of a run that nobody created yet, or whose text still waits to be accepted: they are not among the rules of the
+ * features. A run has them counted when its rules are checked beside their code (OLD-3); without that nobody knows them.
+ */
+export async function rulesWaiting(tx: OrgTx, runId: string | null): Promise<number> {
+  const [row] = await tx.named('specs.old_system.rules_waiting')<{ rules: number }>`
+    select coalesce(sum(greatest(0, n.proposed - n.accepted)), 0)::int as rules
+    from recovery_documents d left join spec_documents own on own.org_id = d.org_id and own.id = d.document_id and own.deleted_at is null and own.retired_at is null
+      cross join lateral (
+        select (select count(*) from rule_verdicts v where v.recovery_document_id = d.id) as proposed,
+          (select count(*) from feature_rules r where r.org_id = d.org_id and r.document_id = own.id and r.gone_at is null) as accepted) n
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId}::uuid and (d.document_id is null or (own.id is not null and ${NOT_ACCEPTED(tx)}))`
+  return row!.rules
 }
 
 /** Whether somebody still has to accept text in a document of a recovery run of the project. */

@@ -19,7 +19,7 @@ export interface Fact {
   inland?: string[]
   /** What a number counts or measures: `EUR`, `%`, `day`. Null: nobody says it. */
   unit: string | null
-  /** "It costs 22.06." can also be a day. */
+  /** "It costs 22.06." and "The factor is 1.5." can also be a day. */
   or?: Pick<Fact, 'kind' | 'readings' | 'unit'>
   /** A word such as "two", which can also be a count that the writer has made. */
   isWord?: true
@@ -207,11 +207,11 @@ export function factsIn(text: string, { hasNames = true }: FactOptions = {}): Fa
     if (sign === '.') dayBefore(match, yearOf(year), Number(b))
   })
   each(DOTTED_SHORT, (match) => {
-    const isMoney = (/(\p{L}{3}|[€$£¥])[\s\u00a0]?$/u.exec(text.slice(Math.max(0, match.index - 6), match.index))?.[1] ?? '') || (/^[\s\u00a0]?(\p{L}{3}|[€$£¥])/u.exec(text.slice(match.index + match[0].length))?.[1] ?? '')
-    if (match[2]!.length === 2 && unitOf(isMoney) !== null) return
+    const before = /(\p{L}{3}|[€$£¥])[\s\u00a0]?$/u.exec(text.slice(Math.max(0, match.index - 6), match.index))?.[1] ?? ''
+    if (unitOf(before) !== null) return
     day(match, [[undefined, match[2]!, match[1]!]])
     const last = facts.at(-1)
-    if (last?.start === match.index && match[2]!.length === 2 && !/\s/u.test(match[0])) last.or = { kind: 'number', readings: readingsOf(match[0].slice(0, -1)), unit: null }
+    if (last?.start === match.index && !/\s/u.test(match[0])) last.or = { kind: 'number', readings: readingsOf(match[0].slice(0, -1)), unit: null }
   })
   each(DAY_MONTH, (match) => {
     const month = MONTHS.get(plainMonth(match[2]!))!

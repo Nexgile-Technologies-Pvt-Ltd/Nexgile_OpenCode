@@ -16,7 +16,7 @@ import type { Page } from '@playwright/test'
 import type { CreateWorkItemBody, WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addToItem, inItemMenu, itemField, itemRow, itemRows, setItemField, shownDay } from './support/item-screen.ts'
+import { addToItem, chooseIn, drawsItsList, inItemMenu, itemField, itemRow, itemRows, setItemField, shownDay } from './support/item-screen.ts'
 import { sharedChat, systemSql } from './support/shared-chats.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -103,11 +103,9 @@ test.describe('a work item says first what has to be done', () => {
     }
 
     // The person and the phase, on the page: a press and a choice each. Stored without a button
-    await itemField(page, 'assignee').click()
-    await itemField(page, 'assignee').getByRole('option', { name: en('specs.workItems.fields.me', { name: 'Eddie Editor' }) }).click()
+    await chooseIn(itemField(page, 'assignee'), en('specs.workItems.fields.me', { name: 'Eddie Editor' }))
     await expect.poll(async () => (await item('SHOP-2')).assigneeId).toBe(userIdOf(team, EDDIE))
-    await itemField(page, 'phase').click()
-    await itemField(page, 'phase').getByRole('option', { name: 'Payments' }).click()
+    await chooseIn(itemField(page, 'phase'), 'Payments')
     await expect.poll(async () => (await item('SHOP-2')).phaseId).toBe(phases[1]!.id)
     // A criterion: the pen, a line at the end, Save
     await section(page, 'acceptance').locator('[data-item-edit]').click()
@@ -364,8 +362,13 @@ test.describe('a work item says first what has to be done', () => {
       await openShown(page, team, address, itemOf(page, 'SHOP-1'))
       const chip = itemField(page, 'status')
       await expect(page.locator('[data-page-bar], [data-side-sheet] header').filter({ has: chip })).toHaveCount(1)
+      await expect(chip.locator('option')).toHaveText(['inProgress', 'inReview', 'done', 'blocked', 'backlog', 'ready'].map((name) => en(`specs.workItems.status.${name}`)))
+      if (!(await drawsItsList(chip))) {
+        await expectNoSeriousViolations(page)
+        continue
+      }
       await chip.click()
-      await expect(chip.getByRole('option')).toHaveText(['inProgress', 'inReview', 'done', 'blocked', 'backlog', 'ready'].map((name) => en(`specs.workItems.status.${name}`)))
+      await expect(chip.getByRole('option').first()).toBeVisible()
       await expectNoSeriousViolations(page)
       // The keys belong to the open list: J goes to no other item, and Escape closes the list alone
       await page.keyboard.press('j')
@@ -401,9 +404,8 @@ test.describe('a work item says first what has to be done', () => {
     const own = [['Ideas', 'backlog'], ['To do', 'ready'], ['Doing', 'in_progress'], ['Testing at the customer’s', 'in_progress'], ['Checked', 'in_review'], ['Stuck', 'blocked'], ['Shipped', 'done'], ['Dropped', 'canceled']] as const
     await client.call('specs.workItemStatuses.replace', { params, body: { revision: now.revision, statuses: own.map(([name, category], i) => ({ name, category, ...(i === 0 ? { isDefault: true } : {}) })) } })
     await openShown(page, team, path('SHOP-2'), itemOf(page, 'SHOP-2'))
-    await itemField(page, 'status').click()
-    await expect(itemField(page, 'status').getByRole('option')).toHaveText(['Doing', 'Testing at the customer’s', 'Checked', 'Shipped', 'Stuck', 'Ideas', 'To do'])
-    await itemField(page, 'status').getByRole('option', { name: 'Testing at the customer’s' }).click()
+    await expect(itemField(page, 'status').locator('option')).toHaveText(['Doing', 'Testing at the customer’s', 'Checked', 'Shipped', 'Stuck', 'Ideas', 'To do'])
+    await chooseIn(itemField(page, 'status'), 'Testing at the customer’s')
     await expect.poll(async () => (await item('SHOP-2')).statusName).toBe('Testing at the customer’s')
     await expect(itemField(page, 'status').locator('option:checked')).toHaveText('Testing at the customer’s')
   })
@@ -547,6 +549,61 @@ test.describe('a work item says first what has to be done', () => {
     await expect.poll(async () => (await item('SHOP-1')).description.purpose).toBe('Mine')
   })
 
+  test('whoever changes an item and cancels it at once is not told that somebody else was there; when somebody was, it is canceled after one more press', async ({ browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, path, make, item, change } = await shop(await specsTeam(browser, TEAM))
+    await make({ title: 'Merge', status: 'ready', description: { purpose: PURPOSE, acceptance: FIVE } })
+    const { page, consoleGuard } = team.people[EDDIE]!
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, path('SHOP-1'), itemOf(page, 'SHOP-1'))
+    const problem = page.locator('[data-item-problem]')
+    const slow = /\/work-items\/SHOP-1(\/cancel|\/restore)?$/
+    const answers: number[] = []
+    await page.route(slow, async (route) => {
+      if (route.request().method() === 'GET') return route.fallback()
+      await new Promise((resolve) => setTimeout(resolve, 1_500))
+      const answer = await route.fetch()
+      answers.push(answer.status())
+      await route.fulfill({ response: answer })
+    })
+    // the change is still on its way when the item is canceled, and when it is taken back and changed again
+    await setItemField(page, 'status', 'in_progress')
+    await inItemMenu(page, '[data-item-cancel]')
+    await expect(page.locator('[data-item-canceled]')).toBeVisible()
+    await page.locator('[data-item-restore]').click()
+    await expect(itemField(page, 'status')).toBeVisible()
+    await setItemField(page, 'priority', 'high')
+    await inItemMenu(page, '[data-item-cancel]')
+    await expect(page.locator('[data-item-canceled]')).toBeVisible()
+    await expect(problem).toHaveCount(0)
+    expect(answers).toEqual([200, 200, 200, 200, 200])
+    expect(await item('SHOP-1')).toMatchObject({ status: 'canceled', priority: 'high' })
+    await page.locator('[data-item-restore]').click()
+    await expect(itemField(page, 'status')).toBeVisible()
+    await page.unroute(slow)
+
+    // Somebody else changed it, and the page has not heard of it yet
+    consoleGuard.allow(/status of 409/)
+    let hears = () => {}
+    const heard = new Promise<void>((resolve) => { hears = resolve })
+    let isHeld = true
+    await page.route(/\/work-items\/SHOP-1$/, async (route) => {
+      if (isHeld && route.request().method() === 'GET') await heard
+      await route.fallback()
+    })
+    await change('SHOP-1', { description: { purpose: 'Theirs' } })
+    await inItemMenu(page, '[data-item-cancel]')
+    await expect(page.locator('[data-item-problem="conflict"]')).toBeVisible()
+    expect((await item('SHOP-1')).status).not.toBe('canceled')
+    isHeld = false
+    hears()
+    await expect(section(page, 'purpose')).toContainText('Theirs')
+    await page.locator('[data-item-reload-apply]').click()
+    await expect(page.locator('[data-item-canceled]')).toBeVisible()
+    await expect(problem).toHaveCount(0)
+    await expect.poll(async () => { const { status, description } = await item('SHOP-1'); return [status, description.purpose] }).toEqual(['canceled', 'Theirs'])
+  })
+
   test('it fits at 1440, 1280, zoomed, 390 and 320 pixels; the order for a screen reader; the keyboard alone', async ({ browser, specsTeam }) => {
     test.setTimeout(300_000)
     const { team, projectId, list, path, make, item } = await shop(await specsTeam(browser, TEAM))
@@ -608,10 +665,12 @@ test.describe('a work item says first what has to be done', () => {
       throw new Error(`Tab does not reach ${name}`)
     }
     await reach('priority')
-    await page.keyboard.press('Enter')
-    await expect(itemField(page, 'priority').getByRole('option', { name: 'Urgent' })).toBeVisible()
-    await page.keyboard.press('ArrowUp')
-    await page.keyboard.press('Enter')
+    if (await drawsItsList(itemField(page, 'priority'))) {
+      await page.keyboard.press('Enter')
+      await expect(itemField(page, 'priority').getByRole('option', { name: 'Urgent' })).toBeVisible()
+      await page.keyboard.press('ArrowUp')
+      await page.keyboard.press('Enter')
+    } else await page.keyboard.press('ArrowUp')
     await expect.poll(async () => (await item('SHOP-2')).priority).toBe('urgent')
     await expect(itemField(page, 'priority')).toBeFocused()
     await reach('dueDate')

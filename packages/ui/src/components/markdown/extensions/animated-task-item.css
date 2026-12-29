@@ -88,6 +88,7 @@
   inline-size: var(--task-check-svg-scale);
   block-size: var(--task-check-svg-scale);
   color: var(--background);
+  forced-color-adjust: none;
   transform: translate(var(--task-check-svg-offset-x), var(--task-check-svg-offset-y));
 }
 
@@ -115,6 +116,7 @@
 .tiptap-editor .tiptap-prose ul[data-type="taskList"] li[data-checked='true'] > label > span {
   background-color: var(--foreground);
   border-color: transparent;
+  forced-color-adjust: none;
 }
 
 .tiptap-editor .tiptap-prose ul[data-type="taskList"] li[data-checked='false'] > label > span .tiptap-task-checkbox-path {

@@ -241,7 +241,7 @@ function Picture({ picture, mayEdit, busy, onDelete }: { picture: AttachmentSumm
         </a>
       )}
       <span className="flex min-w-0 items-center justify-between gap-1">
-        <span className="min-w-0 truncate text-foreground/70" title={picture.name}>{picture.name}</span>
+        <span className="min-w-0 truncate text-foreground/70" dir="auto" title={picture.name}>{picture.name}</span>
         {mayEdit && <SecondaryButton className="h-8 px-1.5" disabled={busy} onClick={onDelete} aria-label={t('specs.lostPrograms.picture.deleteOf', { name: picture.name })}><Trash2 aria-hidden="true" className={ICON} /></SecondaryButton>}
       </span>
     </li>

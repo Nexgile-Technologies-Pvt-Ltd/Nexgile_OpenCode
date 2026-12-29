@@ -3,7 +3,7 @@
  * a person. Nothing that costs money begins here without a person who says so, once for this step or for all with "go on by itself".
  */
 import { useTranslation } from 'react-i18next'
-import type { OldSystem, OldSystemNext, OldSystemStepName } from '@nexgile/platform-client'
+import type { OldSystem, OldSystemNext, OldSystemStep, OldSystemStepName } from '@nexgile/platform-client'
 import { AlertCard } from '../components/AlertCard'
 import { SENTENCE_LIMIT } from '../components/piece-text'
 import { usd } from '../recovery/model'
@@ -36,6 +36,9 @@ export function inCard(sentences: readonly string[]): { text: string; below: str
   return { text: sentences.slice(0, fit).join(' '), below: sentences.slice(fit).join(' ') }
 }
 
+/** What people do with the documents of a run, before the steps after it can begin. */
+const AWAITED: ReadonlyArray<OldSystemStep['reason']> = ['documents_to_review', 'texts_to_accept']
+
 export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo, onShow, onAuto }: {
   system: Pick<OldSystem, 'steps' | 'next' | 'auto'>
   mayStart: boolean
@@ -53,9 +56,12 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
   const { t } = useTranslation()
   const { next, auto, steps } = system
   const goesOn = auto !== null && auto.error === null
+  // what the line under it promises: a step goes on without a press, or only once a person has done something, or none is left
+  const isMoving = next?.startsItself || steps.some((s) => s.state === 'unavailable' || s.reason === 'planning' || (s.state === 'going' && s.step !== 'experts' && s.step !== 'publish'))
+  const goesOnKey = isMoving ? 'specs.oldSystem.auto.on' : next || AWAITED.includes(stepOf(system, 'write').reason) ? 'specs.oldSystem.auto.after' : 'specs.oldSystem.auto.none'
   const autoLine = auto && (
     <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-auto={auto.error ?? 'on'}>
-      {t(goesOn ? 'specs.oldSystem.auto.on' : AUTO_ERROR_KEYS[auto.error!], { spent: usd(auto.spentUsd), budget: usd(auto.budgetUsd) })}
+      {t(goesOn ? goesOnKey : AUTO_ERROR_KEYS[auto.error!], { spent: usd(auto.spentUsd), budget: usd(auto.budgetUsd) })}
       {goesOn && auto.by?.name && <> {t('specs.oldSystem.auto.by', { name: auto.by.name })}</>}
     </p>
   )
@@ -63,18 +69,19 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
     const keys = nextKeys(next)
     const { estimate = null, spentUsd = 0 } = next.money ?? {}
     // only who manages the project says what a recovery run may cost, and its own page asks for it
+    const itself = next.startsItself
     const waitsForAmount = (next.step === 'write' || next.step === 'check') && next.action === 'start' && !mayBudget && next.money !== null && next.money.budgetUsd === null
     const again = next.action !== 'plan' ? reasonWords(stepOf(system, next.step)) : null
-    const sentences = [
-      again && stepOf(system, next.step).state === 'needs_you' ? t(again.key, again.values) : t(keys.text),
+    const what = again && stepOf(system, next.step).state === 'needs_you' ? t(again.key, again.values) : t(keys.text)
+    const cost = [
       ...(estimate ? [t('specs.oldSystem.next.cost', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })] : []),
       ...(spentUsd > 0 ? [t('specs.oldSystem.next.spent', { spent: usd(spentUsd) })] : []),
-      ...(waitsForAmount && mayStart ? [t('specs.oldSystem.next.amountFirst')] : []),
     ]
+    const sentences = itself ? [t('specs.oldSystem.next.itself'), ...cost, what] : [what, ...cost, ...(waitsForAmount && mayStart ? [t('specs.oldSystem.next.amountFirst')] : [])]
     if (!mayStart) {
       return (
         <div className="flex min-w-0 flex-col gap-1" data-old-next={`${next.step} ${next.action}`}>
-          <p className="text-label-sm wrap-anywhere"><span className="font-semibold">{t(keys.title)}</span> {sentences.join(' ')} {t('specs.oldSystem.next.reader')}</p>
+          <p className="text-label-sm wrap-anywhere"><span className="font-semibold">{t(keys.title)}</span> {[...sentences, ...(itself ? [] : [t('specs.oldSystem.next.reader')])].join(' ')}</p>
           {autoLine}
         </div>
       )
@@ -83,10 +90,10 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onGo
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${next.step} ${next.action}`}>
         <AlertCard
-          kind="question"
+          kind={itself ? 'info' : 'question'}
           title={t(keys.title)}
           text={text}
-          main={waitsForAmount ? { label: t('specs.oldSystem.next.show'), onPress: () => onShow(next.step) } : { label: t(next.action === 'plan' || (next.action === 'start' && stepOf(system, next.step).state === 'not_begun') ? keys.button : 'specs.oldSystem.next.goOn'), onPress: () => onGo(next) }}
+          main={waitsForAmount ? { label: t('specs.oldSystem.next.show'), onPress: () => onShow(next.step) } : { label: t(itself ? 'specs.oldSystem.next.now' : next.action === 'plan' || (next.action === 'start' && stepOf(system, next.step).state === 'not_begun') ? keys.button : 'specs.oldSystem.next.goOn'), onPress: () => onGo(next) }}
           {...(mayBudget && !goesOn ? { quiet: { label: t('specs.oldSystem.auto.button'), onPress: onAuto } } : {})}
         />
         {below !== '' && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-next-more="">{below}</p>}

@@ -50,14 +50,17 @@ describe('a program', () => {
     expect(w.asked).toEqual([])
   })
   test('is tested in each of its mailboxes, and one that it does not get into is named', async () => {
-    await w.asProgram([INVOICES, DESK], 'Mail.Read')
+    // the connection allows everything, so each mailbox is asked for its mails and for its calendar
+    await w.asProgram([INVOICES, DESK], 'Mail.Read', 'Calendars.Read')
     const good = await tested()
     expect(good.filter(({ state }) => state === 'no')).toEqual([])
     expect(JSON.stringify(good)).toContain('It gets into each of the 2 mailboxes of its settings.')
-    await w.asProgram([INVOICES, 'gone@fabrikam.test'], 'Mail.Read')
+    await w.asProgram([INVOICES, 'gone@fabrikam.test'], 'Mail.Read', 'Calendars.Read')
     expect((await tested()).find(({ state }) => state === 'no')).toMatchObject({ code: 'people_missing', message: expect.stringContaining('it does not get into "gone@fabrikam.test"') })
-    await w.asProgram([INVOICES], 'User.ReadBasic.All')
-    expect((await tested()).find(({ state }) => state === 'no')).toMatchObject({ message: expect.stringContaining(INVOICES) })
+    for (const right of ['User.ReadBasic.All', 'Mail.Read', 'Calendars.Read']) {
+      await w.asProgram([INVOICES], right)
+      expect((await tested()).find(({ state }) => state === 'no'), right).toMatchObject({ message: expect.stringContaining(INVOICES) })
+    }
   })
 })
 

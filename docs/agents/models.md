@@ -235,9 +235,35 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 - **Test all** asks the models of a role now, with the values that stand on the page, also with ones that are not saved yet. Administrators and operators can do it. An operator can only test what the settings name. The one that makes vectors and the one that sorts for a search have a test too. **Can do 4 of 5** below a test opens [what each question brought](#what-a-model-can-do).
 - **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in, its price, and how many tokens it reads and writes at most; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
 - **The providers** stand beside the roles: the connections of this area, and what each one can do now. An administrator [adds and changes them there](#providers-on-the-page).
+- **Choose a model** beside them has the first models of the [catalogue](#choose-a-model), and the way to all of them. A model that is in use and ends soon stands above the roles, with the days that are left.
 - Each change stands under **Changes** with its reason, and there is the way back.
 
 A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{area}/models` for the list, `POST …/models/test` for one test, which answers `running` when the model needs more than 15 seconds, `POST …/models/roles/{role}/test` for the roles `embedding` and `search-sorting`, and `PUT …/settings/models.{role}` for a change.
+
+### Choose a model
+
+`areas/<area>/models/choose` has every model that the connections of the area lead to: those that a role has or had before, those of the [list that comes with the program](#prices-and-costs), and those that [this area has written down](#what-the-area-knows-about-a-model). Which one is good enough for your work is answered by your own tests, and they stand beside each one.
+
+| Beside each model | Where it comes from |
+| --- | --- |
+| What a million tokens cost, in and out | The price with which a run, a budget and the page **Cost** count. When it costs something else in one role, both stand there with their roles |
+| How much it reads at once | The role, the entry of the area, or the list |
+| Tools, pictures, answers word by word | The [last test](#the-test-of-a-model) of this area, else its entry, else the list. The page says which. **Not known** is no no: nobody has tested it or said it |
+| Your tests | The newest report of each package that ran with this model: how many of its tests were right, for all agents or for the one that you choose for, with what a case cost and how long it took |
+| Region, labels, and its last day | The provider, and [when a model ends](#when-a-model-ends) |
+
+1. **Look for what you need.** Name the agent for which you choose: then the list asks for the [labels](#labels) of its data and for tools when it has some. Or ask for a price, a size, pictures. Models of which something is not known stand apart below the list, and one press shows them too.
+2. **Compare up to four** beside each other, with the tests of each package by agent. "Not run" means that no test of this package ran with this model. [Run the tests](#whose-tests-have-to-run-again) with it, or ask for them with a release: the page never shows 0 % for something that nobody has tested.
+3. **Try it** opens the [chat of Studio](try-a-draft.md#talk-with-an-agent) with these models side by side, for an agent to which people write (`chat` in its file). The chat works in an area for tests (`forTests: true`) with `features: [chat]`, and it names a model by its role there. A model that has no role there gets one from an administrator of that area, with a reason: `try-<model>`, which no agent uses. Studio hears of it within a minute.
+4. **Choose** gives it to a role: in place of the first model, or as the one that steps in after the others. Nothing holds yet. You come to the role with the change that nobody has saved, can test it there, and save it with a reason, like every change of a role. The model that it replaces stays in the list as "Was in use", with its tests and its last price, so you can go back to it.
+
+A model that the [rules of the organisation](content-rules.md) do not allow is there and says so, and nobody can choose it. The same holds for one whose provider lacks a label that the area asks for. What a page does not offer, the Runtime refuses too.
+
+Everybody who sees the page **Models** sees the catalogue. An administrator of the area chooses, and writes down what is known: **Add a model** for one that no list has, such as one in your own network, and **Write down what you know** on the page of a model.
+
+For a program: `GET /api/v1/areas/{area}/models/catalogue`, and `GET …/models/try` for the areas for tests in which the caller has a role. One answer has up to 5,000 models, those in use first.
+
+For whoever runs the Runtime: "Try it" needs the address of Studio in the settings file, a Runtime that is [connected](connect-studio.md), and `orders: [try]` below `studio`. In Studio, the switches `studio.gaps.cht` and `studio.gaps.mdl` have to be on for the organisation.
 
 ### Providers on the page
 

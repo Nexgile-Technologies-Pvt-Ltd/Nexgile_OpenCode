@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { madeUpVectorModel } from '../../testing/index.ts'
 import { type AboutReaders, type RightsIn, type TriedIndex, VectorProblem, whyNotUsable } from '../index.ts'
 import { likelyFields, likelyRights, matched } from '../matching.ts'
-import type { FieldKind, IndexField, IndexLook } from '../stores/index.ts'
+import { type FieldKind, IndexAway, type IndexField, type IndexLook } from '../stores/index.ts'
 import { type About, FIELDS, HELP, part, type Values, world } from './made-up-index.ts'
 
 const field = (name: string, kind: FieldKind, more: Partial<IndexField> = {}): IndexField => ({ name, kind, filters: true, words: kind === 'text', shows: kind !== 'vector', ...more })
@@ -94,6 +94,13 @@ describe('the whole look', () => {
     expect(found.questions.ms).toBeGreaterThanOrEqual(0)
     expect(why(found)).toBeNull()
     expect(asked.filter(({ what }) => what === 'some')).toHaveLength(1)
+  })
+  test('an account that may search and not read which fields there are is told what is missing', async () => {
+    const { tried, asked } = world({ before: () => Promise.reject(new IndexAway('not_allowed', 'The account may not do this.', false)) })
+    const error = await tried().then(() => null, (reason: unknown) => reason)
+    expect(error).toBeInstanceOf(IndexAway)
+    expect(error).toMatchObject({ code: 'not_allowed', message: 'The account may not do this. It has to read the definition of the index, too: which fields it has.' })
+    expect(asked.map(({ what }) => what)).toEqual(['look'])
   })
   test('nothing of what stands in the parts is in the answer', async () => {
     const all = JSON.stringify(await world().tried())

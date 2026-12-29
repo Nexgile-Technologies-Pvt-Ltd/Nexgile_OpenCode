@@ -13,6 +13,7 @@ import { ArrowRight, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { formatList } from '../../format'
 import { AskForEditor } from '../../pages/AskForEditor'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -145,6 +146,7 @@ function NewChange({ org, project, client }: OfProject) {
 
   const view = changeViewOf(state.messages)
   const words = typed ?? (state.chatId ? saidLast(state.messages) : '')
+  useFieldSizingFallback(box, words)
   const ready = files.files.filter((file) => file.state === 'ready')
   const isOff = !isChatOn || readiness.readiness?.reason === 'feature_disabled'
   const noAgent = !isChatOn || needsSetup(readiness, 'chat')
@@ -453,7 +455,7 @@ function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
   const isBad = file.state === 'unreadable' || file.state === 'gone'
   return (
     <li className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-label-sm ${isBad ? 'border-destructive' : 'border-border bg-foreground/[0.04]'}`} data-change-file={file.state}>
-      <span className="min-w-0 max-w-56 truncate font-medium" title={file.name}>{file.name}</span>
+      <span className="min-w-0 max-w-56 truncate font-medium" dir="auto" title={file.name}>{file.name}</span>
       <span className={isBad ? 'text-destructive' : 'text-secondary'}>{t(FILE_STATE[file.state])}</span>
       <button type="button" onClick={onRemove} aria-label={t('specs.newChange.files.remove', { name: file.name })} className="grid size-6 shrink-0 place-items-center rounded text-secondary hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11">
         <X aria-hidden="true" className="size-3.5" />

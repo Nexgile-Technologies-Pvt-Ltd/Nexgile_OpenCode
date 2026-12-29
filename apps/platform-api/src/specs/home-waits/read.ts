@@ -34,6 +34,8 @@ import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
 import { waitingSystems } from '../old-system/waiting.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
+import { ruleSamplesOn } from '../rule-samples/routes.ts'
+import { samplesToGrade } from '../rule-samples/store.ts'
 import { mayAccept, seenJson } from '../skill-learning/proposals.ts'
 import type { Counted as SeenCounts } from '../skill-learning/rules.ts'
 import { dayOf, URGENT_FIXES_FLAG } from '../urgent-fixes/store.ts'
@@ -83,6 +85,8 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     automation_call: true,
     question_set: questionSetsOn(deps.flags, orgId, who.userId),
     rule_check: may('document.suggest') && ruleChecksOn(deps, at),
+    // graded on the page of the old system, which who has a part of the project does not see
+    rule_sample: may('document.suggest') && !who.seesNoCode && ruleSamplesOn(deps, at),
     expert_question: may('document.suggest') && expertInterviewsOn(deps, at),
     restricted_text: true,
     contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
@@ -315,6 +319,27 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     return foundAll(q, [
       { id: `rule_check:${project.id}`, kind: 'rule_check', ...weighed('rule_check'), title: null, person: person(queue.sentByName), byAgent: false, since: iso(queue.firstSentAt), dueOn: null, waiting: queue.waiting },
     ])
+  },
+
+  /** OLD-5: a sample that the person was asked to grade, as long as a rule of it waits for them. */
+  async rule_sample(q) {
+    const { tx, project, reader } = q
+    const samples = (await samplesToGrade(tx, project.id, reader.userId, reader.now)).filter((s) => isAsked(q, s.id))
+    return foundAll(
+      q,
+      samples.map((s) => ({
+        id: `rule_sample:${s.id}`,
+        kind: 'rule_sample',
+        ...weighed('rule_sample'),
+        title: s.systemName,
+        person: s.askedById === null ? null : person(s.askedByName),
+        byAgent: false,
+        since: iso(s.askedAt),
+        dueOn: null,
+        systemId: s.systemId,
+        waiting: s.waiting,
+      })),
+    )
   },
 
   async expert_question(q) {

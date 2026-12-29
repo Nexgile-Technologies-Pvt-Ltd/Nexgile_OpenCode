@@ -24,6 +24,13 @@ test('the package of the examples has nothing wrong with the real catalogue, and
   expect(checkPackage(files).ok).toBe(false)
 })
 
+test('a bot writes to no place that an administrator has not listed: without a list, no message goes', () => {
+  const open = ['slack', 'discord', 'telegram'].flatMap((app) =>
+    Object.entries(APPS[app]!.actions).flatMap(([id, { changes, bounds = {} }]) => (changes && !Object.values(bounds).some(({ of, needed }) => of === 'values' && needed === true) ? [`${app}/${id}`] : [])),
+  )
+  expect(open).toEqual([])
+})
+
 describe('what is loaded', () => {
   test('all of them for a program', () => {
     expect(Object.keys(APPS).sort()).toEqual([...APP_IDS].sort())

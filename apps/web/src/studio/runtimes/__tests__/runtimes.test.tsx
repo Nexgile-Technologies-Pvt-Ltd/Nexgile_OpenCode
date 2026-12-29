@@ -78,6 +78,8 @@ describe('the page', () => {
     for (const part of ['Berlin Connected', 'Last contact: 1 minute ago', 'Version 1.4.0', 'finance 1,204 open runs Active: refund 1.2.0 and invoice 2.0.0', 'sandbox For tests 1 open run No agent is active here.', 'Its settings let Studio send: the list of releases and drafts to try in an area for tests.', 'Runs of the last 30 days']) expect(text).toContain(part)
     for (const not of ['data-runtime-clock', 'data-runtime-troubles', 'role="alert"']) expect(markup).not.toContain(not)
     expect(textOf(page([{ ...CONNECTED, takes: [] }]))).toContain('Its settings let Studio send nothing.')
+    // a package of a project that is shut to them is left out, so for them "none" is only what they see
+    expect(textOf(page([CONNECTED], { mayManage: false }))).toContain('No agent that you see is active here.')
   })
   test('each other state says what it means, and what to do', () => {
     const line = (over: Partial<StudioRuntime>) => /data-runtime-line="">(.*?)<\/p>/.exec(page([{ ...CONNECTED, ...over }]))![1]

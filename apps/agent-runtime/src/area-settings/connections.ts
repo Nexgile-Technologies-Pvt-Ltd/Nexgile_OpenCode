@@ -161,7 +161,7 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       const elsewhere = connection.secret !== null && connection.secret !== 'stored' ? ['secret'] : (connection.moreSecrets ?? []).filter(({ place }) => place !== 'stored').map(({ field }) => (kind === 'app' ? ['events', 'secret'] : ['secrets', field]))[0]
       if (elsewhere) return wrong(elsewhere, 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place')
       if (connection.test !== undefined && connection.test !== true) return wrong(['test'], 'is true. Only the settings file can name systems that are made for each test')
-      if (isAsBot(connection) && settings.made_up !== undefined) return wrong(['settings', 'made_up'], 'is no place for the key of a bot with which people talk: it goes to the system itself and nowhere else. Write "sign_in: key" and a key for tests')
+      if (isAsBot(connection) && settings.made_up !== undefined) return wrong(['settings', 'made_up'], 'is no place for the key of a bot with which people talk: it goes to the system itself and nowhere else. Sign in with a key that is there for tests')
       if (isOfMachine(settings)) return wrong(['settings', 'sign_in', 'aws', 'access'], 'is "keys" on a page: only the settings file says that the Runtime signs in as its own machine')
       const asMachine = kindOfPages(kind).machineAt?.(settings) ?? null
       if (asMachine !== null && development === null && !connectionHosts.includes(asMachine.toLowerCase())) return wrong(['settings', 'sign_in'], `is the identity of the installation, so the settings file says where it signs in. Whoever runs the Runtime can name the host "${asMachine}" there, under "connectionHosts" of the area`)

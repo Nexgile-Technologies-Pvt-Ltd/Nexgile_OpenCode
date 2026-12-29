@@ -17,6 +17,7 @@ import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { type LastTests as LastTestsOfRole, placesFor, studioForTests } from '../tests-again.ts'
+import { placesToTry } from '../where-to-try.ts'
 import { ChangedBy, namesIn } from './people.ts'
 
 /** So long the answer waits for the end of a test. A model may think longer, and then the page asks again. */
@@ -256,6 +257,7 @@ const ModelToShow = z.object({
   ends: z.object({ day: z.string(), isFixed: z.boolean(), instead: z.string().nullable(), from: z.enum(['settings', 'list']), state: z.enum(['over', 'soon', 'later']) }).nullable(),
   /** The roles that can reach it now. `next`: it steps in. */
   usedIn: z.array(z.object({ role: z.string(), as: z.enum(['first', 'next', 'easy', 'hard', 'decides']), price: Price })),
+  before: z.object({ roles: z.array(z.string()), said: z.unknown() }).nullable(),
   /** The rules of the whole organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
   notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
   /** The labels that the area asks of every model and that the connection does not have. */
@@ -374,6 +376,24 @@ export const modelRoutes = [
     },
   }),
   route({
+    id: 'models.places_to_try',
+    method: 'GET',
+    path: '/api/v1/areas/:area/models/try',
+    feature: 'models',
+    who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+    summary: 'Where somebody can talk in Studio with an agent through other models: the areas for tests in which they have a role, with the models that have a role there. `whyNot`: the Runtime has no Studio, takes no tries from it, or is not connected.',
+    answer: z.object({
+      studio: z.object({ address: z.string(), /** What Studio calls this Runtime. */ runtime: z.string() }).nullable(),
+      whyNot: z.enum(['none', 'not_taken', 'not_connected']).nullable(),
+      areas: z.array(z.object({
+        id: z.string(), name: z.string(), canAdd: z.boolean(), connections: z.array(z.string()),
+        /** The first model of each role. */
+        models: z.array(z.object({ role: z.string(), connection: z.string(), model: z.string() })),
+      })),
+    }),
+    handle: ({ runtime, caller }) => placesToTry(runtime, caller),
+  }),
+  route({
     id: 'models.catalogue',
     method: 'GET',
     path: '/api/v1/areas/:area/models/catalogue',
@@ -388,7 +408,7 @@ export const modelRoutes = [
       canChange: z.boolean(),
       connections: z.array(z.object({ name: z.string(), kind: z.string(), labels: z.array(z.string()), /** The host, or the region at a cloud. Null: it runs on this machine. */ at: z.string().nullable() })),
       /** The agents of the active releases, and what the model of each one has to have. */
-      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), id: z.string(), title: z.string(), role: z.string(), labels: z.array(z.string()), tools: z.boolean() })),
+      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), id: z.string(), title: z.string(), role: z.string(), labels: z.array(z.string()), tools: z.boolean(), talks: z.boolean() })),
       /** How many releases of the area have a test report that was read for this. */
       reports: z.number(),
       models: z.array(ModelToShow),

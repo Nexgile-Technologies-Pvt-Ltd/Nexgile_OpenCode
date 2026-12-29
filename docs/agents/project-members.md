@@ -135,6 +135,9 @@ Limits: 1,000 people and groups for a project, 500 groups that an organisation m
 Audit: `studio.access.set`, `.given`, `.changed`, `.taken_away`, `.let_in`, `.new_projects`, `studio.group.created`, `.changed`, `.deleted`, `.person_added`, `.person_removed`
 ([audit log](../cloud/audit-log.md)).
 
+Whoever gives or takes a right can say why: **Say why** on the page of the members, of a group and of a unit goes with the next change there. The reason (`reason` in the request, at most 200 characters)
+stays in the audit log, beside the person and the time. The pages do not show it.
+
 ## A new route, table or page that belongs to a project
 
 - **Route:** put it below `/studio/projects/:projectId` and give it an action of `apps/platform-api/src/authz/actions.ts`: `authorize()` then answers 404 or 403 by itself. Name it in

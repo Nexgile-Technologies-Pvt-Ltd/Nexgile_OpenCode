@@ -588,6 +588,7 @@
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
   & li[data-done] > :is(a, span) > svg { color: var(--success-text); }
+  @media (forced-colors: active) { & li > [aria-current=page] { border-block-end: 2px solid Highlight; border-radius: 0; } }
   /* An API contract is a part of the design */
   & li[data-part] { flex: 0 1 auto; }
   & li[data-part]::before { flex: none; color: var(--text-secondary); font-size: var(--fs-caption); content: "/"; content: "/" / ""; }
@@ -1224,7 +1225,7 @@
 
   .document-frame > :not(.frame-text),
   .frame-edge,
-  .frame-bar,
+  .frame-bar:not(:has(h1)),
   .frame-phases,
   .frame-foot,
   .selection-bar,

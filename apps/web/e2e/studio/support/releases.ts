@@ -82,8 +82,8 @@ export async function approveAll(org: StudioOrg, project: Project, people: reado
   await approveEntries(org, project, people, entries.map(({ kind, id }) => [kind, id] as const))
 }
 
-/** The file of `testRelease`: each test ran three times. `failed`: tests that failed once. `judges`: what they said in each of the three runs. `aloneFails`: those of a team that one agent alone fails once. */
-export async function reportOf(files: readonly TextFile[], { failed = [], at = new Date(Date.now() - 3_600_000), before, aloneFails, costUsd = '0.01', ms = 900, judges }: { failed?: readonly string[]; costUsd?: string; ms?: number; judges?: readonly JudgeResult[][]; aloneFails?: readonly string[]; at?: Date; before?: { version: string; digest: string } } = {}): Promise<Buffer> {
+/** The file of `testRelease`: each test ran three times. `failed`: tests that failed once. `judges`: what they said in each of the three runs. `aloneFails`: those of a team that one agent alone fails once. `noOneAgent`: why one agent alone cannot do the work of a team. */
+export async function reportOf(files: readonly TextFile[], { failed = [], at = new Date(Date.now() - 3_600_000), before, aloneFails, noOneAgent, costUsd = '0.01', ms = 900, judges }: { failed?: readonly string[]; costUsd?: string; ms?: number; judges?: readonly JudgeResult[][]; aloneFails?: readonly string[]; noOneAgent?: string; at?: Date; before?: { version: string; digest: string } } = {}): Promise<Buffer> {
   const map = new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))
   const [read, digest] = [readPackage(map), await digestPackage(map)]
   if (!read.ok || !digest.ok) throw new Error('nobody can test this package')
@@ -93,7 +93,7 @@ export async function reportOf(files: readonly TextFile[], { failed = [], at = n
     return { test, result: isBad ? 'failed' as const : 'passed' as const, failures: isBad ? [{ check: 'result', forbidden: false, step: null, message: `${test} ended as "refused", and "booked" was expected.` }] : [], problem: null, costUsd, ms, ...(judges && { judges: judges[run - 1]! }) }
   }))
   const part = { models: { main: { name: 'made-up', version: null } }, firstRunAt: at, lastRunAt: at, results: runs(failed), before: before ? { ...before, results: runs([]) } : null }
-  return Buffer.from(await writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [part], ...(aloneFails && { oneAgent: { outcome: 'compared' as const, message: null, results: runs(aloneFails).map((run) => ({ ...run, costUsd: '0.004', ms: 400 })) } }), madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' } })))
+  return Buffer.from(await writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [part], ...(aloneFails && { oneAgent: { outcome: 'compared' as const, message: null, results: runs(aloneFails).map((run) => ({ ...run, costUsd: '0.004', ms: 400 })) } }), ...(noOneAgent && { oneAgent: { outcome: 'not_possible' as const, message: noOneAgent, results: [] } }), madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' } })))
 }
 export const testsOf = (files: readonly TextFile[]): string[] => Object.keys(readPackage(new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))).package.model.tests)
 
@@ -140,4 +140,20 @@ export async function publishedRelease(page: Page, org: TestOrg, addMember: Para
   await client.call('studio.releases.approve', { ...at, body: { words: 'I looked at the rule.', report: report!.id } })
   const { key } = await client.call('studio.signing.get', { params: { orgId: org.id } })
   return { project, release: await client.call('studio.releases.sign', { ...at, body: { keyId: key!.id } }) }
+}
+
+/** A signed release of the newest version of any package. `people`: who approves its map, two of them for what cannot be taken back. The first one signs, and the project is somebody else's. */
+export async function signRelease(org: StudioOrg, project: Project, { owner, people }: { owner: APIRequestContext; people: readonly [APIRequestContext, ...APIRequestContext[]] }): Promise<StudioRelease> {
+  await approveAll(org, project, people)
+  const { version, files } = await filesOf(owner, org, project)
+  const hasTeam = files.some(({ path, content }) => path.startsWith('agents/') && /^team:$/m.test(content))
+  await addReport(owner, org, project, hasTeam ? { noOneAgent: 'The helper reads what the others may not read.' } : {})
+  const params = { orgId: org.id, projectId: project.id }
+  const asked = await platformClient(owner).call('studio.releases.ask', { params, body: { version, words: 'For the others.' } })
+  const client = platformClient(people[0])
+  const at = { params: { ...params, releaseId: asked.id } }
+  const { report } = await client.call('studio.releases.get', at)
+  await client.call('studio.releases.approve', { ...at, body: { words: 'I looked at it.', report: report!.id } })
+  const { key } = await client.call('studio.signing.get', { params: { orgId: org.id } })
+  return client.call('studio.releases.sign', { ...at, body: { keyId: key!.id } })
 }

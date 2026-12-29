@@ -173,14 +173,43 @@ test('the models: another one than the organisation allows gets no word, in a ru
   const refused = await ask('sales')
   expect(refused).toMatchObject({ kind: 'failed', code: 'not_for_agent', tries: [], message: expect.stringContaining('The rules of the organization ask for a connection with the label "eu", which this one does not have in the settings file.') })
   expect((await call(program, admin, 'GET', RULES)).body.version.models).toEqual({ names: ['made-up-*'], labels: ['eu'] })
-  // an administrator of the area saves a connection of their own on the page, and writes the label on it: that promises nothing to the organisation
-  const save = (name: string, value: unknown) => call(program, admin, 'PUT', `/api/v1/areas/sales/settings/${name}`, { value, replaces: null, reason: 'For a test' })
-  expect((await save('modelConnections.mine', { kind: 'openai-compatible', address: 'https://models.example.org/v1', key: 'none', labels: ['eu'] })).status).toBe(200)
-  expect((await save('models.main', { connection: 'mine', model: 'made-up-small', prices: { input: '3.00', output: '15.00' } })).status).toBe(200)
-  expect(await ask('sales')).toMatchObject({ kind: 'failed', code: 'not_for_agent', tries: [], message: expect.stringContaining('the label "eu", which this one does not have in the settings file.') })
-  expect((await call(program, admin, 'GET', '/api/v1/areas/sales/models')).body.roles[0].models[0]).toMatchObject({ connection: 'mine', notAllowed: { labels: ['eu'] } })
   await upload(program, admin, 9, { models: { names: ['another-*'] } })
   expect(await ask('finance')).toMatchObject({ kind: 'failed', code: 'not_for_agent', message: expect.stringContaining('do not allow the model "made-up-large"') })
+})
+
+test('the models: what an administrator of an area says about their own connection and their own deployment opens no way around the rules', async () => {
+  const program = await start()
+  const admin = await everywhere(program)
+  const ask = () => program.runtime.models.call({ areaId: 'sales', runId: 'run', releaseDigest: 'a'.repeat(64), role: 'main', instructions: 'x', messages: [{ role: 'user', parts: [{ kind: 'text', text: 'Hello' }] }], tools: [], schema: null } as never, new AbortController().signal)
+  const inSales = async () => (await call(program, admin, 'GET', '/api/v1/areas/sales/models')).body.roles[0].models[0]
+  let replaces: number | null = null
+  const save = async (name: string, value: unknown) => {
+    const { status, body } = await call(program, admin, 'PUT', `/api/v1/areas/sales/settings/${name}`, { value, replaces: name === 'models.main' ? replaces : null, reason: 'For a test' })
+    if (status === 200 && name === 'models.main') replaces = body.number
+    return { status, says: JSON.stringify(body) }
+  }
+  const prices = { input: '3.00', output: '15.00' }
+  // the connection says that it has the label, which only the settings file can promise to the organisation
+  expect((await save('modelConnections.mine', { kind: 'openai-compatible', address: 'https://models.example.org/v1', key: 'none', labels: ['eu'] })).status).toBe(200)
+  expect((await save('models.main', { connection: 'mine', model: 'made-up-letters', knownAs: 'another-large', prices })).status).toBe(200)
+  await upload(program, admin, 8, { models: { labels: ['eu'] } })
+  expect(await ask()).toMatchObject({ kind: 'failed', code: 'not_for_agent', tries: [], message: expect.stringContaining('the label "eu", which this one does not have in the settings file.') })
+  expect(await inSales()).toMatchObject({ connection: 'mine', notAllowed: { labels: ['eu'] } })
+  const other = await save('models.main', { connection: 'mine', model: 'made-up-small', prices })
+  expect(other.status).toBe(400)
+  expect(other.says).toContain('which the rules of the organisation ask for')
+  // a deployment that somebody gave an allowed name is still the model that it is
+  await upload(program, admin, 9, { models: { names: ['made-up-*'] } })
+  expect(await ask()).toMatchObject({ kind: 'failed', code: 'not_for_agent', tries: [], message: expect.stringContaining('do not allow the model "another-large"') })
+  expect(await inSales()).toMatchObject({ model: 'made-up-letters', knownAs: 'another-large', notAllowed: { labels: [] } })
+  // what the role had before does not hold up another change, and nobody can choose the next one that is not allowed
+  expect((await save('models.main', { connection: 'mine', model: 'made-up-letters', knownAs: 'another-large', prices: { ...prices, input: '4.00' } })).status).toBe(200)
+  const wrong = await save('models.main', { connection: 'mine', model: 'made-up-letters', knownAs: 'another-small', prices })
+  expect(wrong.status).toBe(400)
+  expect(wrong.says).toContain('knownAs')
+  expect(wrong.says).toContain('is not allowed by the rules of the organisation')
+  expect((await save('models.main', { connection: 'mine', model: 'made-up-letters', knownAs: 'made-up-large', prices })).status).toBe(200)
+  expect(await inSales()).toMatchObject({ model: 'made-up-letters', knownAs: 'made-up-large', notAllowed: null })
 })
 
 test('a server of the organisation is asked in every area, and one that is not set up is named', async () => {

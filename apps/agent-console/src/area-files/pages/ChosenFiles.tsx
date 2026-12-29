@@ -118,64 +118,66 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
         <h2 ref={box} id={`${id}-title`} tabIndex={-1} className="me-auto text-label-lg font-semibold">
           {none ? t('areaFiles.chosen.none') : t('areaFiles.chosen', { count: files.length })}
         </h2>
-        <Button {...offOf(offBecause('save'))} onClick={offBecause('save') === null ? () => void saveAll(address, area.id, files) : undefined}>
-          {t('areaFiles.save')}
-        </Button>
-        {mayChange && (
-          <>
-            <ReasonDialog
-              label={t('areaFiles.hold')}
-              offBecause={offBecause('hold')}
-              title={t('areaFiles.hold.title', { count: cases.length })}
-              confirm={t('areaFiles.hold.go')}
-              confirmLook="main"
-              reasonLabel={t('areaFiles.hold.reason')}
-              send={async (reason) => {
-                sent.current = { files: [], cases }
-                done.current = { words: t('areaFiles.hold.said', { count: cases.length }), outcome: null }
-                for (const one of cases) await holdOne(client, area.id, one, reason)
-              }}
-              failed={(failure) => <Refused failure={failure} gone="areaFiles.hold.gone" />}
-              refresh={lookAgain}
-              at={became?.at ?? null}
-              hasArrived={wereHeld}
-              said={() => done.current.words}
-              onDone={finish}
-              goesAway={() => box.current}
-            >
-              <p className="text-label">{t('areaFiles.hold.more')}</p>
-              <Names names={[...new Set(files.filter((file) => caseToHold(file) !== null).map(({ case: ofCase }) => ofCase?.key ?? t('areaFiles.case.forgotten')))]} />
-            </ReasonDialog>
-            <ReasonDialog
-              label={t('areaFiles.delete')}
-              look="danger"
-              offBecause={offBecause('delete')}
-              title={t('areaFiles.delete.title', { count: going.length })}
-              confirm={t('areaFiles.delete.go')}
-              reasonLabel={t('areaFiles.delete.reason')}
-              send={async (reason) => {
-                sent.current = { files: going, cases: [] }
-                const names = new Map(files.map((file) => [file.id, nameOfFile(texts, file)]))
-                const { deleted, left, deleting } = await client('files.delete', { params: { area: area.id }, body: { files: going.map((file) => file.id), reason } }, { timeoutMs: 60_000 })
-                done.current = {
-                  words: t('areaFiles.delete.said', { count: deleted.length }),
-                  outcome: { deleted: deleted.length, deleting, left: left.map(({ file, why }) => ({ name: names.get(file) ?? '', why })) },
-                }
-              }}
-              failed={(failure) => <Refused failure={failure} gone="areaFiles.left.gone" />}
-              refresh={lookAgain}
-              at={became?.at ?? null}
-              hasArrived={wasDeleted}
-              said={() => done.current.words}
-              onDone={finish}
-              goesAway={() => box.current}
-            >
-              <p className="text-label">{t('areaFiles.delete.more')}</p>
-              <Names names={going.map((file) => nameOfFile(texts, file))} />
-              {staying.length > 0 && <Stayed title={t('areaFiles.delete.stays', { count: staying.length })} left={staying} />}
-            </ReasonDialog>
-          </>
-        )}
+        <div className="flex max-w-full flex-wrap gap-2">
+          <Button {...offOf(offBecause('save'))} onClick={offBecause('save') === null ? () => void saveAll(address, area.id, files) : undefined}>
+            {t('areaFiles.save')}
+          </Button>
+          {mayChange && (
+            <>
+              <ReasonDialog
+                label={t('areaFiles.hold')}
+                offBecause={offBecause('hold')}
+                title={t('areaFiles.hold.title', { count: cases.length })}
+                confirm={t('areaFiles.hold.go')}
+                confirmLook="main"
+                reasonLabel={t('areaFiles.hold.reason')}
+                send={async (reason) => {
+                  sent.current = { files: [], cases }
+                  done.current = { words: t('areaFiles.hold.said', { count: cases.length }), outcome: null }
+                  for (const one of cases) await holdOne(client, area.id, one, reason)
+                }}
+                failed={(failure) => <Refused failure={failure} gone="areaFiles.hold.gone" />}
+                refresh={lookAgain}
+                at={became?.at ?? null}
+                hasArrived={wereHeld}
+                said={() => done.current.words}
+                onDone={finish}
+                goesAway={() => box.current}
+              >
+                <p className="text-label">{t('areaFiles.hold.more')}</p>
+                <Names names={[...new Set(files.filter((file) => caseToHold(file) !== null).map(({ case: ofCase }) => ofCase?.key ?? t('areaFiles.case.forgotten')))]} />
+              </ReasonDialog>
+              <ReasonDialog
+                label={t('areaFiles.delete')}
+                look="danger"
+                offBecause={offBecause('delete')}
+                title={t('areaFiles.delete.title', { count: going.length })}
+                confirm={t('areaFiles.delete.go')}
+                reasonLabel={t('areaFiles.delete.reason')}
+                send={async (reason) => {
+                  sent.current = { files: going, cases: [] }
+                  const names = new Map(files.map((file) => [file.id, nameOfFile(texts, file)]))
+                  const { deleted, left, deleting } = await client('files.delete', { params: { area: area.id }, body: { files: going.map((file) => file.id), reason } }, { timeoutMs: 60_000 })
+                  done.current = {
+                    words: t('areaFiles.delete.said', { count: deleted.length }),
+                    outcome: { deleted: deleted.length, deleting, left: left.map(({ file, why }) => ({ name: names.get(file) ?? '', why })) },
+                  }
+                }}
+                failed={(failure) => <Refused failure={failure} gone="areaFiles.left.gone" />}
+                refresh={lookAgain}
+                at={became?.at ?? null}
+                hasArrived={wasDeleted}
+                said={() => done.current.words}
+                onDone={finish}
+                goesAway={() => box.current}
+              >
+                <p className="text-label">{t('areaFiles.delete.more')}</p>
+                <Names names={going.map((file) => nameOfFile(texts, file))} />
+                {staying.length > 0 && <Stayed title={t('areaFiles.delete.stays', { count: staying.length })} left={staying} />}
+              </ReasonDialog>
+            </>
+          )}
+        </div>
       </div>
       {none && !outcome && (
         <p id={`${id}-none`} className="mt-2 text-label text-secondary">

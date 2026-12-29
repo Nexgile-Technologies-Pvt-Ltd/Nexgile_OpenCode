@@ -440,7 +440,8 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
         ) : shown.length === 0 ? (
           <p className="text-label-sm text-foreground/65" data-chat-none="">
             {!sidebar && <MessageSquare aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
-            {t(sidebar ? 'specs.agent.chat.noChats' : 'specs.agent.drawer.empty')}
+            {/* the chat on the screen may be none of this list: an archived one, one of a colleague, or one about another document */}
+            {t(open !== null ? 'specs.agent.chat.noOthers' : sidebar ? 'specs.agent.chat.noChats' : 'specs.agent.drawer.empty')}
           </p>
         ) : (
           <div className={`flex flex-col gap-1.5 overflow-y-auto ${props.tall ? 'max-h-56 md:max-h-[60vh]' : 'max-h-56'}`} data-chat-groups="">
@@ -466,7 +467,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
                         >
                           <ChatMarkDot chat={marks} />
                           <Zap aria-hidden="true" className="size-4 shrink-0" />
-                          <span className="min-w-0 truncate">{row.name}</span>
+                          <span className="min-w-0 truncate" dir="auto">{row.name}</span>
                           <span className="shrink-0 font-normal text-muted-foreground">{t('specs.agent.chat.history.runs', { count: row.chats.length })}</span>
                           <ChevronDown aria-hidden="true" className={`ms-auto size-3.5 shrink-0 text-muted-foreground ${shows ? '' : '-rotate-90'}`} />
                         </button>
@@ -517,7 +518,7 @@ export function ChatTabs({ tabs, open, onOpen, onClose }: ChatTabsProps): ReactN
                 data-chat-tab-open=""
               >
                 <ChatMarkDot chat={c} />
-                <span className="min-w-0 truncate">{title}</span>
+                <span className="min-w-0 truncate" dir="auto">{title}</span>
               </button>
               <button
                 type="button"

@@ -50,8 +50,8 @@ async function setUp(kind: string, settings: object, secrets: object, more: obje
 }
 const back = async (name: string) => expect((await api('POST', `/settings/${name}/back`, { to: 0, replaces: await newestOf(name), reason: 'Not needed' })).body.state).toBe('changed')
 /** Whoever leads a connection to a new place needs a second person. */
-async function connect(name: string, settings: JsonObject, area = AREA) {
-  const { status, body } = await api('PUT', `/settings/connections.${name}`, { value: { kind: 'app', settings }, replaces: await newestOf(`connections.${name}`, area), reason: 'We write there' }, { area })
+async function connect(name: string, settings: JsonObject, area = AREA, test?: true) {
+  const { status, body } = await api('PUT', `/settings/connections.${name}`, { value: { kind: 'app', settings, test }, replaces: await newestOf(`connections.${name}`, area), reason: 'We write there' }, { area })
   if (body.error) return { status, fields: body.error.fields as Array<{ field: string; message: string }> }
   if (body.state !== 'waits') return { status, state: body.state }
   const { proposals } = (await api('GET', '/settings/proposals', undefined, { area, who: max })).body
@@ -97,6 +97,13 @@ describe('Slack', () => {
   test('only where an administrator allows it, as with every other key', async () => {
     expect(await send('slack', { channel: idOf('C0', 'finance'), text: 'x' })).toMatchObject({ kind: 'not_sent', code: 'value_not_allowed' })
   })
+  test('what only a person can do is no question for a bot, and its page asks for no right for it', async () => {
+    const connector = (await program.runtime.connectors.of('finance', 'slack'))!
+    const search = { areaId: 'finance', connection: 'slack', operation: { app: 'slack', action: 'find-messages', version: '1' }, input: { words: 'gate' }, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 }
+    expect(await connector.read(search as unknown as Parameters<typeof connector.read>[0])).toMatchObject({ kind: 'not_sent', code: 'person_needed', message: expect.stringContaining('Slack lets only a person do this') })
+    const { ready } = (await api('POST', '/connections/slack/test')).body
+    expect(JSON.stringify(ready)).not.toContain('search:read')
+  })
   test('another area has no part in it', async () => {
     const sales = '/api/v1/areas/sales'
     expect(await connect('slack', OF_SLACK, sales)).toMatchObject({ state: 'changed' })
@@ -126,10 +133,10 @@ test('Telegram: without the yes of the area the bot writes to nobody, also not f
 
 describe('what cannot be right', () => {
   test('is refused on the page with its field', async () => {
-    const wrong = async (settings: JsonObject) => (await connect('wrong', settings)).fields?.map(({ field, message }) => `${field}: ${message}`).join('\n')
+    const wrong = async (settings: JsonObject, test?: true) => (await connect('wrong', settings, AREA, test)).fields?.map(({ field, message }) => `${field}: ${message}`).join('\n')
     expect(await wrong({ ...OF_SLACK, app: 'discord', only: {} })).toMatch(/sign_in.*Discord/)
     // the key of a real bot goes to its system and nowhere else
-    expect(await wrong({ ...OF_SLACK, made_up: 'https://elsewhere.test' })).toMatch(/made_up: .*(key of a bot|test)/)
+    expect(await wrong({ ...OF_SLACK, made_up: 'https://elsewhere.test' }, true)).toMatch(/made_up: is no place for the key of a bot/)
     expect((await api('PUT', '/settings/connections.wrong', { value: { kind: 'app', settings: OF_SLACK, secret: 'stored' }, replaces: null, reason: 'x y z' })).body.error.fields[0].message).toMatch(/never sent/)
   })
   test('and in the settings file with its line', async () => {

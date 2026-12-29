@@ -142,7 +142,7 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
     case 'title':
       // the title is what people press to open an item; cut short by its column, it is whole in the tooltip
       return (
-        <ItemLink item={item} className="block truncate font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} data-work-item-title="">
+        <ItemLink item={item} className="block truncate text-left font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} dir="auto" data-work-item-title="">
           {shortName(item.title ?? '', 200)}
         </ItemLink>
       )

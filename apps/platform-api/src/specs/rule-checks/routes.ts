@@ -9,10 +9,12 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { allowedSpecsActions } from '../authz.ts'
 import { codeOwnersOn } from '../code-owners/files.ts'
 import { peopleOfDocuments } from '../code-owners/service.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
+import { ruleSamplesOn } from '../rule-samples/routes.ts'
 import { myChecks, progressOf, rulesList, sendableAreas } from './read.ts'
 import { answerCheck, passOn, projectOf, requireRuleChecks, ruleChecksEnv, sendRules } from './service.ts'
 
@@ -96,8 +98,10 @@ export function ruleCheckHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params, query }) {
         const actor = actorIn(ctx, params)
-        const { tx } = await read(ctx, params.projectId)
-        return myChecks(tx, params.projectId, actor.userId, query)
+        const { tx, project } = await read(ctx, params.projectId)
+        const isOn = ruleSamplesOn(deps, { orgId: params.orgId, userId: actor.userId })
+        const mayGrade = isOn && (await allowedSpecsActions(tx, actor, project)).allowed.includes('document.suggest')
+        return myChecks(tx, params.projectId, actor.userId, query, { mayGrade, now: now() })
       },
     },
 

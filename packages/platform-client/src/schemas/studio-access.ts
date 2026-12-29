@@ -99,14 +99,19 @@ export const StudioProjectAccess = z.strictObject({
 })
 export type StudioProjectAccess = z.infer<typeof StudioProjectAccess>
 
+/** Why somebody gives or takes a right. It is never needed, and stays in the audit log. */
+export const StudioRightWhy = line(L.reason).min(1).optional()
+/** What a request without other fields can say. */
+export const StudioRightWhyOnly = z.strictObject({ reason: StudioRightWhy }).optional()
+
 /** `was`: what the person saw. 409 `changed_meanwhile` when it is not so any more. */
-export const StudioAccessOpen = z.strictObject({ access: z.enum(STUDIO_PROJECT_ACCESS), was: z.enum(STUDIO_PROJECT_ACCESS) })
+export const StudioAccessOpen = z.strictObject({ access: z.enum(STUDIO_PROJECT_ACCESS), was: z.enum(STUDIO_PROJECT_ACCESS), reason: StudioRightWhy })
 export type StudioAccessOpen = z.input<typeof StudioAccessOpen>
 
 export const STUDIO_ACCESS_KINDS = ['person', 'group', 'directory'] as const
-export const StudioAccessAdd = z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), id: Id, may: z.enum(STUDIO_PROJECT_RIGHTS) })
+export const StudioAccessAdd = z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), id: Id, may: z.enum(STUDIO_PROJECT_RIGHTS), reason: StudioRightWhy })
 export type StudioAccessAdd = z.input<typeof StudioAccessAdd>
-export const StudioAccessChange = z.strictObject({ may: z.enum(STUDIO_PROJECT_RIGHTS), was: z.enum(STUDIO_PROJECT_RIGHTS) })
+export const StudioAccessChange = z.strictObject({ may: z.enum(STUDIO_PROJECT_RIGHTS), was: z.enum(STUDIO_PROJECT_RIGHTS), reason: StudioRightWhy })
 export type StudioAccessChange = z.input<typeof StudioAccessChange>
 
 export const StudioAccessFindQuery = z.strictObject({ q: z.string().trim().max(L.query).default('') })
@@ -184,7 +189,7 @@ export const STUDIO_ACCESS_ROUTES = {
   'studio.access.find': defineRoute({ ...studioPeople('members'), id: 'studio.access.find', method: 'GET', path: `${OF_PROJECT}/find`, params: ofProject, query: StudioAccessFindQuery, response: StudioAccessFound }),
   'studio.access.add': defineRoute({ ...studioPeople('members'), id: 'studio.access.add', method: 'POST', path: `${OF_PROJECT}/people`, params: ofProject, body: StudioAccessAdd, response: StudioProjectAccess, idempotency: 'supported' }),
   'studio.access.change': defineRoute({ ...studioPeople('members'), id: 'studio.access.change', method: 'PATCH', path: ENTRY, params: ofEntry, body: StudioAccessChange, response: StudioProjectAccess }),
-  'studio.access.remove': defineRoute({ ...studioPeople('members'), id: 'studio.access.remove', method: 'DELETE', path: ENTRY, params: ofEntry, response: z.undefined(), status: 204 }),
+  'studio.access.remove': defineRoute({ ...studioPeople('members'), id: 'studio.access.remove', method: 'DELETE', path: ENTRY, params: ofEntry, body: StudioRightWhyOnly, response: z.undefined(), status: 204 }),
   'studio.access.settings': defineRoute({ ...studioPeople('members'), id: 'studio.access.settings', method: 'GET', path: `${STUDIO}/access`, params: ofOrg, response: StudioAccessSettings }),
   'studio.access.updateSettings': defineRoute({ ...studioPeople('members'), id: 'studio.access.updateSettings', method: 'PATCH', path: `${STUDIO}/access`, params: ofOrg, body: StudioAccessSettings, response: StudioAccessSettings }),
   'studio.access.shut': defineRoute({ ...studioPeople('members'), id: 'studio.access.shut', method: 'GET', path: SHUT, params: ofOrg, query: z.strictObject(PageQuery), response: StudioShutProjects }),
@@ -194,7 +199,7 @@ export const STUDIO_ACCESS_ROUTES = {
   'studio.groups.get': defineRoute({ ...studioPeople('members'), id: 'studio.groups.get', method: 'GET', path: GROUP, params: ofGroup, query: z.strictObject(PageQuery), response: StudioGroupDetail }),
   'studio.groups.find': defineRoute({ ...studioPeople('members'), id: 'studio.groups.find', method: 'GET', path: `${GROUP}/find`, params: ofGroup, query: StudioAccessFindQuery, response: StudioGroupFound }),
   'studio.groups.update': defineRoute({ ...studioPeople('members'), id: 'studio.groups.update', method: 'PATCH', path: GROUP, params: ofGroup, body: StudioGroupChange, response: StudioGroup }),
-  'studio.groups.delete': defineRoute({ ...studioPeople('members'), id: 'studio.groups.delete', method: 'DELETE', path: GROUP, params: ofGroup, response: z.undefined(), status: 204 }),
-  'studio.groups.add': defineRoute({ ...studioPeople('members'), id: 'studio.groups.add', method: 'PUT', path: `${GROUP}/people/:userId`, params: inGroup, response: StudioGroup }),
-  'studio.groups.remove': defineRoute({ ...studioPeople('members'), id: 'studio.groups.remove', method: 'DELETE', path: `${GROUP}/people/:userId`, params: inGroup, response: z.undefined(), status: 204 }),
+  'studio.groups.delete': defineRoute({ ...studioPeople('members'), id: 'studio.groups.delete', method: 'DELETE', path: GROUP, params: ofGroup, body: StudioRightWhyOnly, response: z.undefined(), status: 204 }),
+  'studio.groups.add': defineRoute({ ...studioPeople('members'), id: 'studio.groups.add', method: 'PUT', path: `${GROUP}/people/:userId`, params: inGroup, body: StudioRightWhyOnly, response: StudioGroup }),
+  'studio.groups.remove': defineRoute({ ...studioPeople('members'), id: 'studio.groups.remove', method: 'DELETE', path: `${GROUP}/people/:userId`, params: inGroup, body: StudioRightWhyOnly, response: z.undefined(), status: 204 }),
 } as const

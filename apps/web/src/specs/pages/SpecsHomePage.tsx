@@ -25,7 +25,7 @@ import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/plat
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { formatDate, formatShortDateTime } from '../../settings/format'
-import { nameProps } from '../../shell/display'
+import { apart, nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
@@ -209,7 +209,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-6">
             <div className="flex min-w-0 flex-col gap-1 lg:max-w-[50%]">
               <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('specs.project.home.title')}</h1>
-              <p className={PAGE_DESCRIPTION}>{t('specs.project.home.description', { org: orgName })}</p>
+              <p className={PAGE_DESCRIPTION}>{t('specs.project.home.description', { org: apart(orgName) })}</p>
             </div>
             <div className="flex min-w-0 flex-col gap-2 min-[30rem]:flex-row min-[30rem]:items-center sm:gap-3 lg:flex-1 lg:justify-end">
               {search && <div className="min-w-0 max-w-md min-[30rem]:flex-1">{search}</div>}

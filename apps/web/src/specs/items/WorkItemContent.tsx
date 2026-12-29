@@ -209,7 +209,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   }, [following, load])
 
   /** Each `op` in its turn. `change`: the fields that it sets, kept (`turns.unstored`) when they are not stored. */
-  const run = async (op: () => Promise<WorkItemDetail | unknown>, change: { fields: ItemChange; version: number } | null = null, saved: (() => void) | null = null) => {
+  const run = async (op: (fresh?: number) => Promise<WorkItemDetail | unknown>, change: { fields: ItemChange; version: number } | null = null, saved: (() => void) | null = null) => {
     memory.set({ isSaving: true, ...(!turns.busy && !turns.unstored ? { problem: null } : {}) })
     await turns.take(async () => {
       try {
@@ -236,7 +236,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
         if (change) {
           turns.refused(change.fields, change.version, refused)
           memory.set({ problem, told: isSecond && before.told && before.told !== saved ? () => { before.told?.(); saved?.() } : saved })
-        } else memory.set({ problem, failed: refused.isReworded ? null : isSecond && before.failed ? async () => { await before.failed?.(); return op() } : op })
+        } else memory.set({ problem, failed: refused.isReworded ? null : isSecond && before.failed ? async (fresh) => { await before.failed?.(fresh); return op(fresh) } : op })
         return false
       }
     })
@@ -258,6 +258,17 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       }
     }, { fields, version }, saved)
   }
+
+  /**
+   * Canceled, or taken back. It names the version that this person's own changes before it left: whoever changed the state a moment ago
+   * and cancels the item then is not told that somebody else was there.
+   */
+  const setCanceled = (action: 'cancel' | 'restore', seen: number, more: { children?: true } = {}) => run(async (fresh) => {
+    const named = turns.version(fresh ?? seen)
+    const stored = await client.call(`specs.workItems.${action}`, { params, body: { version: named, ...more } })
+    turns.stored(named, stored.version)
+    return stored
+  })
 
   const item = useMemo(() => state.item && withRow(state.item, row), [state.item, row])
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
@@ -337,18 +348,21 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       memory.set({ problem: null })
       void (async () => {
         const fresh = await load()
-        if (!open) return
         if (!fresh) return memory.set({ problem })
-        const { version, ...fields } = reapply(open.change, fresh)
-        await send(fields, version, told)
+        if (open) {
+          const { version, ...fields } = reapply(open.change, fresh)
+          await send(fields, version, told)
+        }
+        // canceling it, for one, is no change of a field
+        if (failed && !turns.unstored) await run((newer) => failed(newer ?? fresh.version))
       })()
     },
     onDiscard: turns.unstored ? () => {
       memory.giveUp()
       drawAnew()
     } : undefined,
-    onCancel: children => void run(() => client.call('specs.workItems.cancel', { params, body: { version: item.version, ...(children ? { children: true } : {}) } })),
-    onRestore: () => void run(() => client.call('specs.workItems.restore', { params, body: { version: item.version } })),
+    onCancel: children => void setCanceled('cancel', item.version, children ? { children: true } : {}),
+    onRestore: () => void setCanceled('restore', item.version),
     onAddDependency: (key, done) => void run(async () => {
       const changed = await client.call('specs.workItems.addDependency', { params, body: { waitsFor: key } })
       done()

@@ -134,6 +134,19 @@ describe('comment bodies are safe Markdown', () => {
     expect(parseCommentInline('&amp;lt; \\&lt; &#0; &#8; &#xD800; &#x110000; &copy; &lt')).toEqual([{ type: 'text', text: '&lt; &lt; &#0; &#8; &#xD800; &#x110000; &copy; &lt' }])
   })
 
+  test("a document's reference to code is its path, as code: also alone in backticks, in bold and in a list; in other code it stays (#1955)", () => {
+    const code = (text: string) => ({ type: 'code' as const, text })
+    const words = (text: string) => ({ type: 'text' as const, text })
+    expect(parseCommentInline('It is in #[[file:cobol/PRMDUE02.cbl]].')).toEqual([words('It is in '), code('cobol/PRMDUE02.cbl'), words('.')])
+    expect(parseCommentInline('`#[[file:src/a.ts#L10-L20]]` and #[[file:src/b.ts#L7]]')).toEqual([code('src/a.ts:10-20'), words(' and '), code('src/b.ts:7')])
+    expect(parseCommentInline('#[[file:acme/api//src/a.ts]] in #[[folder:acme/api//src/]] of #[[folder:acme/api//]]')).toEqual([code('acme/api/src/a.ts'), words(' in '), code('acme/api/src'), words(' of '), code('acme/api')])
+    expect(parseCommentInline('#[[file:app/[slug]/page.tsx]]')).toEqual([code('app/[slug]/page.tsx')])
+    expect(parseCommentInline('**#[[file:a.ts]]**')).toEqual([{ type: 'strong', text: '#[[file:a.ts]]', parts: [code('a.ts')] }])
+    expect(render(createElement(CommentMarkdown, { body: '- #[[file:a.ts]]\n\n```\n#[[file:b.ts]]\n```', mentionLabel: (name: string) => name }))).toMatch(/<li[^>]*>.*<code[^>]*>a\.ts<\/code>.*#\[\[file:b\.ts\]\]/s)
+    // what is none stays as it is typed
+    for (const typed of ['#[[file:]]', '#[[page:a.ts]]', '#[[file:a.ts]', 'see `x #[[file:a.ts]]`']) expect(parseCommentInline(typed).map((p) => ('text' in p ? p.text : '')).join('')).toBe(typed.replaceAll('`', ''))
+  })
+
   test("an item's box is drawn, not shown as signs: the description of a test case has them", () => {
     const html = body('- [ ] with **one** address\n- [x] with none\n- and a dot\n- [x](https://x.test/r)\n\n1. [X] first')
     expect(html).toMatch(/<li class="-ml-4 list-none"><label><input[^>]*type="checkbox"[^>]*\/><span>with <\/span><strong>one<\/strong><span> address<\/span><\/label><\/li>/)

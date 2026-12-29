@@ -18,7 +18,8 @@ const TONES: Readonly<Record<StudioRuntime['state'], string>> = {
   connected: 'border-success/40 text-success', waiting: 'border-info/50 text-info', silent: 'border-destructive/40 text-destructive', taken_back: 'border-border text-secondary',
 }
 
-function Areas({ areas }: { areas: StudioRuntime['areas'] }) {
+/** `seesAll`: no package is left out for this person. Others read it in words that are true either way, and so learn of nothing that is shut to them. */
+function Areas({ areas, seesAll }: { areas: StudioRuntime['areas']; seesAll: boolean }) {
   const { t } = useTranslation()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2">
@@ -29,7 +30,7 @@ function Areas({ areas }: { areas: StudioRuntime['areas'] }) {
             {isTest && <span className="rounded border border-border px-1.5 text-secondary">{t('studio.runtimes.areas.forTests')}</span>}
             <span className="text-secondary">{t('studio.runtimes.areas.open', { count: open, formatted: formatNumber(open) })}</span>
           </p>
-          <p className="text-secondary wrap-anywhere">{active.length > 0 ? t('studio.runtimes.areas.active', { packages: formatList(active.map((one) => `${one.package} ${one.version}`)) }) : t('studio.runtimes.areas.nothingActive')}</p>
+          <p className="text-secondary wrap-anywhere">{active.length > 0 ? t('studio.runtimes.areas.active', { packages: formatList(active.map((one) => `${one.package} ${one.version}`)) }) : t(seesAll ? 'studio.runtimes.areas.nothingActive' : 'studio.runtimes.areas.nothingActiveSeen')}</p>
         </li>
       ))}
     </ul>
@@ -96,7 +97,7 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
       {hasSaidMore && (
         <div className="flex min-w-0 flex-col gap-2">
           <h3 className="text-label-sm font-semibold">{state === 'connected' ? t('studio.runtimes.areas.title') : t('studio.runtimes.areas.titleLast')}</h3>
-          <Areas areas={areas} />
+          <Areas areas={areas} seesAll={roleManages} />
           <p className="text-label-sm text-secondary">{takes.length > 0 ? t('studio.runtimes.takes.some', { what: formatList(takesWords(t, takes)) }) : t('studio.runtimes.takes.nothing')}</p>
         </div>
       )}

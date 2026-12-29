@@ -228,7 +228,9 @@ export async function sourcesNow(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf' 
       left join knowledge_readings o on o.area_id = s.area_id and o.source_id = s.id and o.state = 'open'
       left join (
         select d.about->>'source' as source, count(*)::int as documents from search_documents d
-        where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.editions @> ${base.latest}::int and d.about->>'source' is not null group by 1) d on d.source = s.id::text
+        where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.about->>'source' is not null
+          -- the newest version of this moment: the reading that ended just now has made one, and the caller may have read the base before it
+          and d.editions @> (select b.latest from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${base.id}) group by 1) d on d.source = s.id::text
     where s.area_id = ${tx.area} and s.base_id = ${base.id}`)
   return counts.map((count) => {
     const own = rows.filter(({ source }) => source === count.source)

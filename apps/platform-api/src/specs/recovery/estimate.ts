@@ -32,13 +32,14 @@ function measured(ended: ReadonlyArray<{ files: number; took: number }>, areasLe
   return { rate, low: Math.max(LEAST_RATE * cheapest, 1 - width), high: 1 + width }
 }
 
-export function estimateOf(o: { spentUsd: number; ended: ReadonlyArray<{ files: number; costUsd: number }>; left: { areas: number; files: number } }): RecoveryEstimate {
-  const { spentUsd, ended, left } = o
+/** `assumed`: the usual cost of other work than writing the rules of an area, before anything is measured. */
+export function estimateOf(o: { assumed?: Record<'low' | 'high', { file: number; area: number }>; spentUsd: number; ended: ReadonlyArray<{ files: number; costUsd: number }>; left: { areas: number; files: number } }): RecoveryEstimate {
+  const { spentUsd, ended, left, assumed = ASSUMED } = o
   const costs = ended.filter((a) => a.costUsd > 0)
   if (left.areas === 0) return { lowUsd: cents(spentUsd), highUsd: cents(spentUsd), basis: costs.length >= MEASURED_FROM ? 'measured' : 'assumed', areas: costs.length }
   if (costs.length < MEASURED_FROM) {
     const of = ({ file, area }: { file: number; area: number }) => cents(spentUsd + Math.max(left.files * file, left.areas * area))
-    return { lowUsd: of(ASSUMED.low), highUsd: of(ASSUMED.high), basis: 'assumed', areas: costs.length }
+    return { lowUsd: of(assumed.low), highUsd: of(assumed.high), basis: 'assumed', areas: costs.length }
   }
   const { rate, low, high } = measured(costs.map((a) => ({ files: a.files, took: a.costUsd })), left.areas)
   const middle = left.files * rate

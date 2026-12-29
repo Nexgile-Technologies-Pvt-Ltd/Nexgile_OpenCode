@@ -83,3 +83,34 @@ describe('an answer is cut into its sentences', () => {
     expect(performance.now() - before).toBeLessThan(3_000)
   })
 })
+
+/** The borders of each rule: what stands just inside it, and what does not any more. */
+describe('to the character', () => {
+  const letters = (many: number): string => `T${'o'.repeat(many - 1)}`
+  test.each<[string, string, string[]]>([
+    ['a day has one or two digits before its month', 'Lieferung 3. Mai 2026 an uns. Lieferung 13. Mai 2026 an uns.', ['Lieferung 3. Mai 2026 an uns.', 'Lieferung 13. Mai 2026 an uns.']],
+    ['and three are none', 'He lives in room 123. May we call him?', ['He lives in room 123.', 'May we call him?']],
+    ['a count has up to three', 'Das ist der 123. Besuch. Das Jahr war das 2026. Wir zahlen.', ['Das ist der 123. Besuch.', 'Das Jahr war das 2026.', 'Wir zahlen.']],
+    ['a small letter behind a full stop begins a sentence all the same', 'The parcel is lost. we send it again.', ['The parcel is lost.', 'we send it again.']],
+    ['a blank line ends a sentence without a sign', 'The parcel is lost\n\nand we send it again', ['The parcel is lost', 'and we send it again']],
+    ['and so does a line of three signs', 'The parcel is lost\n***\nand gone\n---\nfor good\n_ _ _\nas it seems', ['The parcel is lost', 'and gone', 'for good', 'as it seems']],
+    ['and a line of code, whatever stands in it', 'The parcel is lost\n~~~\nid | lost\n# no head\n~~~\nand gone', ['The parcel is lost', 'id | lost', '# no head', 'and gone']],
+    ['a heading does not go on', '# Refund\nwe pay it back', ['Refund', 'we pay it back']],
+    ['a heading has up to six signs, near the border', '###### Refund\n####### Refund\n    # Refund', ['Refund', '####### Refund', '# Refund']],
+    ['a line of 60 signs goes on, and one of 59 does not', `${letters(60)}\nThe next.\n\n${letters(59)}\nThe next.`, [`${letters(60)}\nThe next.`, letters(59), 'The next.']],
+    ['the last line of several counts', `${letters(60)}\n${letters(60)}\nThe next.\n\n${letters(60)}\n${letters(59)}\nThe next.`, [`${letters(60)}\n${letters(60)}\nThe next.`, `${letters(60)}\n${letters(59)}`, 'The next.']],
+    ['a line with an upright line in it is no table', 'We open at 8 | we close at 5.\nCome soon.', ['We open at 8 | we close at 5.', 'Come soon.']],
+    ['the name of a source has up to 300 signs', `Paid. [source ${'a'.repeat(300)}] Lost.`, [`Paid. [source ${'a'.repeat(300)}]`, 'Lost.']],
+    ['and what is longer is a text', `Paid. [source ${'a'.repeat(301)}] Lost.`, ['Paid.', `[source ${'a'.repeat(301)}] Lost.`]],
+    ['a source alone claims nothing', `[source 1]\n\n[source ${'a'.repeat(300)}]\n\nPaid.`, ['Paid.']],
+  ])('%s', (_, text, sentences) => expect(cut(text)).toEqual(sentences))
+
+  test('the sign of an item has up to three digits', () => {
+    expect(sentencesOf('123. Paid\n1234. Paid').map(({ sign }) => sign)).toEqual(['123.', undefined, undefined])
+  })
+
+  test('a row with a minus in it is no head of the row before it', () => {
+    expect(sentencesOf('| Day | Hours |\n|---|---|\n| 1 | 2 |\n| 3 | 4-5 |').map(({ row }) => row)).toEqual(['Day: 1; Hours: 2', 'Day: 3; Hours: 4-5'])
+    expect(sentencesOf('We open at 8 | we close at 5.')[0]!.row).toBeUndefined()
+  })
+})

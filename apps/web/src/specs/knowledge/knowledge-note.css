@@ -54,6 +54,7 @@
   & [data-side-panel-tab][aria-selected=true] {
     background: var(--accent-solid);
     color: var(--on-accent);
+    forced-color-adjust: none;
     font-weight: 600;
   }
 

@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { LoaderCircle, Minus, Plus } from 'lucide-react'
 import { REVIEW_WALK_LIMITS, type ReviewWalkQuestion, type SpecComment } from '@nexgile/platform-client'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { KindChip } from '../../components/KindChip'
 import { shownText } from '../../editor/shown-text'
@@ -68,6 +69,8 @@ export function WalkCard(props: WalkCardProps) {
   const { t } = useTranslation()
   const id = useId()
   const card = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  useFieldSizingFallback(field, draft)
   const isLocked = busy !== null
   const choices = isOld || isGone ? [] : choicesOf(finding, question)
   const recommended = choices.findIndex((one) => one.isRecommended)
@@ -167,6 +170,7 @@ export function WalkCard(props: WalkCardProps) {
       )}
       <div className="flex flex-col gap-1.5">
         <textarea
+          ref={field}
           rows={1}
           value={draft}
           readOnly={isLocked}

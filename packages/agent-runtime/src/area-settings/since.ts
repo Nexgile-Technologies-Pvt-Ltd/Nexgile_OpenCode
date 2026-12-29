@@ -33,8 +33,11 @@ const NOTHING: Read = { last: 0, number: 0, names: new Map() }
 export class PartsSince {
   private readonly areas = new Map<string, Promise<Read>>()
 
-  /** `partsOf`: the parts of a value, each as a text that is another one when the part is. */
-  constructor(private readonly parts: { changes: ChangesToRead; startsWith: string; partsOf(value: Json): string[] }) {}
+  /**
+   * `partsOf`: the parts of a value, each as a text that is another one when the part is.
+   * `keeps`: what a later change does not have any more stays too, before the parts of the newest one, and those that went last stand nearest to them.
+   */
+  constructor(private readonly parts: { changes: ChangesToRead; startsWith: string; partsOf(value: Json): string[]; keeps?: boolean }) {}
 
   /** By the name of the setting. A name that nobody has changed, or for which the file holds again, is not there. */
   async of(areaId: string): Promise<ReadonlyMap<string, Parts>> {
@@ -45,7 +48,7 @@ export class PartsSince {
   }
 
   private async readOn(areaId: string, before: Read): Promise<Read> {
-    const { changes, startsWith, partsOf } = this.parts
+    const { changes, startsWith, partsOf, keeps = false } = this.parts
     const number = changes.numberOf(areaId)
     if (number === before.number) return before
     // after a database came back from a backup its numbers begin again
@@ -55,12 +58,11 @@ export class PartsSince {
     for (;;) {
       const page = await changes.changesAfter(areaId, startsWith, last)
       for (const { name, value, at, by } of page.rows) {
-        if (value === null) {
-          names.delete(name)
-          continue
-        }
         const known = names.get(name)
-        names.set(name, new Map(partsOf(value).map((part) => [part, known?.get(part) ?? { at, by, isOfFirst: known === undefined }])))
+        if (value === null && !keeps) names.delete(name)
+        if (value === null) continue
+        const parts = new Map(partsOf(value).map((part) => [part, known?.get(part) ?? { at, by, isOfFirst: known === undefined }]))
+        names.set(name, keeps ? new Map([...[...(known ?? [])].filter(([part]) => !parts.has(part)), ...parts]) : parts)
       }
       if (page.last === null) return { last, number, names }
       last = page.last

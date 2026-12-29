@@ -11,12 +11,12 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { describedBy, Field } from '../parity/parts'
 import { amountOf, usd } from '../recovery/model'
-import { budgetFault, budgetOffered, leftWords, oldSpecsProblem } from './model'
+import { budgetFault, budgetOffered, costWords, leftWords, oldSpecsProblem } from './model'
 
 export function StartDialog({ client, params, plan, onClose, onStale, onStarted }: {
   client: SpecsClient
   params: { orgId: string; projectId: string; planId: string }
-  plan: Pick<OldSpecPlan, 'state' | 'budgetUsd' | 'spentUsd' | 'estimate'>
+  plan: Pick<OldSpecPlan, 'state' | 'budgetUsd' | 'spentUsd' | 'estimate' | 'rules'>
   onClose(): void
   onStale(): void
   onStarted(plan: OldSpecPlan): void
@@ -36,7 +36,7 @@ export function StartDialog({ client, params, plan, onClose, onStale, onStarted 
       title={t(plan.state === 'draft' ? 'specs.oldSpecs.start.title' : 'specs.oldSpecs.start.titleRest')}
       description={
         <>
-          {estimate && <p>{leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {t('specs.oldSpecs.now.cost', { count: estimate.runs, number: formatNumber(estimate.runs, { locale }), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}</p>}
+          {estimate && <p>{leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {t('specs.oldSpecs.now.cost', { count: estimate.runs, number: formatNumber(estimate.runs, { locale }), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })} {costWords(plan).map((key) => t(key)).join(' ')}</p>}
           <p>{t('specs.oldSpecs.start.text')}</p>
         </>
       }

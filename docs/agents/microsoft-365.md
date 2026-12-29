@@ -1,10 +1,10 @@
 # Microsoft 365
 
-This page says how an administrator connects Outlook with its mails and calendars, what the actions of agents and workflows do there, which right each of them needs, and what one has to know about Microsoft before. It is one [ready connection](ready-connections.md), `microsoft-365`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
+This page says how an administrator connects Outlook with its mails and calendars, OneDrive, SharePoint and Excel, what the actions of agents and workflows do there, which right each of them needs, and what one has to know about Microsoft before. It is one [ready connection](ready-connections.md), `microsoft-365`, so what holds for all of them stands there: choosing an action in Studio, the pages in the Console, the test, and what happens after a lost answer.
 
 Its description lies in `packages/agent-connectors/apps/microsoft-365`, its functions in `packages/agent-connectors/src/run/microsoft`. It was tried with the [made-up Microsoft](made-up-apps.md#microsoft-365-sign-in-and-microsoft-graph) and not yet with a real account.
 
-Documents that people search with their own rights are another connection, [`sharepoint`](sharepoint.md). It only reads.
+Documents that people search with their own rights are another connection, [`sharepoint`](sharepoint.md). It searches all sites that a person may see, and only reads.
 
 ## Whose account
 
@@ -65,6 +65,28 @@ areas:
 
 **An application permission opens every mailbox of the company.** The Runtime works only in those that `acts_for` lists, and refuses every other name with `value_not_allowed` before it asks Microsoft. Whoever gets hold of the secret is held back by nothing of ours. So let Exchange Online hold the program back too, with [role based access control for applications](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac): give it `Application Mail.Read`, `Application Calendars.ReadWrite` and the like for these mailboxes only, and do not agree to the same permission in Entra, because the wider one counts.
 
+### SharePoint, one site after the other
+
+There is no right here that opens all sites of the company. `Sites.Selected` opens none by itself: each site says yes to the app first. An administrator of SharePoint sends this once for each site, for example in the [Graph Explorer](https://developer.microsoft.com/en-us/graph/graph-explorer), with the right `Sites.FullControl.All` for themselves:
+
+```http
+GET https://graph.microsoft.com/v1.0/sites/acme.sharepoint.com:/sites/finance
+
+POST https://graph.microsoft.com/v1.0/sites/<the id from the answer>/permissions
+{ "roles": ["write"], "grantedTo": { "application": { "id": "<the client id>", "displayName": "Agents" } } }
+```
+
+With `read` in place of `write` the actions only read there. Then both count: what the site gave the app, and what the person may do in the site. An app that signs in as a program has only the first of the two.
+
+After that, `find-libraries` gives the number of each library of the site. Write it into the settings, so agents work in this one and in no other:
+
+```yaml
+          actions: [find-files, read-file, put-file]
+          only: { put-file: { library: ["b!2f0c…"] } }
+```
+
+Without `library`, an action works in the OneDrive of the person who signed in. A program has no OneDrive, so it always names a library. Excel cannot be asked by a program at all: Microsoft gives that right [only to people](https://learn.microsoft.com/en-us/graph/api/table-post-rows).
+
 ## Which right is for what
 
 The page **Accounts** of the system in the Console shows what the actions that your area allows need, and no more. This is the whole list:
@@ -85,6 +107,9 @@ The page **Accounts** of the system in the Console shows what the actions that y
 | `Calendars.ReadWrite.Shared` | Read the calendars of shared mailboxes, and make, change and cancel events in them | `Calendars.ReadWrite` | With `mailbox`: Make an event and invite people, Change an event, Cancel an event |
 | `Place.Read.All` | Look up the rooms of the company. An administrator has to agree, also for the account of a person | `Place.Read.All` | Find a room |
 | `User.ReadBasic.All` | Look up names and mail addresses in the company | `User.Read.All` | Find a person |
+| `Files.Read` | Read the own files in OneDrive | Only a person can have it | Find files, Look who has a file, Read a file |
+| `Files.ReadWrite` | Read, make, change, share and delete the own files in OneDrive | Only a person can have it | Make a folder, Put a file into OneDrive or SharePoint, Put a new version of a file, Delete a file, Share a file with somebody, Share a file with the whole company, Take back who may open a file, List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel. With `library`: List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel |
+| `Sites.Selected` | Work in the sites of SharePoint that have said yes to it | `Sites.Selected` | List the libraries of a site. With `library`: Find files, Look who has a file, Read a file, Make a folder, Put a file into OneDrive or SharePoint, Put a new version of a file, Delete a file, Share a file with somebody, Share a file with the whole company, Take back who may open a file, List the tables of a workbook, Read rows of a workbook, Add rows to a table in Excel |
 <!-- /rights -->
 
 `User.Read` comes along when a person or an account signs in: it says whose account it is. `offline_access` lets the access last longer than an hour.
@@ -111,6 +136,18 @@ Only whoever has invited can change or cancel an event. The number of a series s
 
 **A calendar of a shared mailbox** is opened for a person in Exchange like its mails, or under **Sharing and permissions** in Outlook. With "Can view all details" they read it, with "Can edit" they write into it.
 
+**Finding files.** `find-files` lists what lies in a folder, or searches with `words`. In OneDrive it searches in the names and in the text of the files. In a library it looks only at the names, because Microsoft lets nobody search with `Sites.Selected`: it goes through the whole library, up to 5,000 things, and says so when there are more. `file` and `folder` take the number of a file or its path, such as `Invoices/2026/4711.pdf`. A number stays the same when somebody moves the file or gives it another name.
+
+**Reading and putting files.** A file has at most 50 MB. `read-file` opens no file in which Microsoft has found a virus. `put-file` never writes over a file: when the folder has something with this name, it refuses, and with `sameName: keep_both` SharePoint gives the second one a number. It makes no folder on the way, so make it first with `make-folder`. `replace-file` puts a new version in the place of the old one, which stays among the versions of the file. When somebody has changed the file since the agent read it, the step is refused with `version_changed`. While somebody has it open and locked, nothing is changed and the step says so.
+
+**Deleting.** `delete-file` puts a file into the bin of its drive. A person can take it out of there, and the Runtime cannot, because Microsoft has no such call for the accounts of people. A folder with something in it is not deleted.
+
+**Sharing.** `share-file` gives one address the right to read or to change a file, only in the domains that `only: { share-file: { mail: [example.com] } }` lists. Without that line nothing is shared. `share-file-with-company` makes a link for everybody who signs in to the company. No action makes a link that opens for everybody. Sharing in a site can need the role `owner` for the app: Microsoft's documents do not say it, and it was not tried yet. `read-file-facts` says who can open a file and through what, and `unshare-file` takes a right back.
+
+**Excel.** `list-tables` says which tables and sheets a workbook has. `read-rows` gives what the cells show, written the same in every language: `1234.5`, `2027-03-30`, `true`. `add-rows` puts rows at the end of a table, and names a column by its head or its letter. The same key adds them once, also when the answer of Excel was lost. The list has to be a table for that: in Excel, mark it and choose **Insert**, **Table**. A column that calculates its value is left out, and Excel fills it. A text that begins with `=` stays a text and calculates nothing, because a formula in a text from outside could send the table to somebody. Only workbooks `.xlsx` can be asked, and the old `.xls` cannot.
+
+The [check](gateway.md#the-same-work-is-done-once) of `add-rows` has to look for this row, as the page of [Google Workspace](google-workspace.md#what-the-actions-do) shows for its tables.
+
 ## When Microsoft says no
 
 | What Microsoft says | What the step says | What to do |
@@ -123,6 +160,13 @@ Only whoever has invited can change or cancel an event. The number of a series s
 | `ErrorExceededMessageLimit`, `ErrorMessageSubmissionBlocked` | `not_possible` | The mailbox sent too much today, or an administrator has to unblock it |
 | A room is taken | The event is made, and `read-event` gives the answer `no` of the room | Choose another time with `find-free-times`, which takes rooms too |
 | `ErrorIrresolvableConflict` (412) | `version_changed` | Read the event again |
+| `accessDenied` for a file | `not_allowed`, with the right and where it is given | Let the site say yes to the app, or give the person access to the site |
+| `itemNotFound` | `not_found` | Somebody moved or deleted it, or this account may not see it. Microsoft does not say which |
+| `resourceModified` (412) | `version_changed` | Read the file again |
+| `resourceLocked` (423) | The step was not done: somebody has the file open | Try it again later |
+| `quotaLimitReached` (507) | `not_possible`, with the words of Microsoft | Somebody makes room in the drive |
+| `malwareDetected` | The file is not opened | An administrator looks at it |
+| `unsupportedWorkbook` | `not_possible`, with the words of Microsoft | Save the list as `.xlsx` |
 | `AADSTS90094` at the sign-in | "Your account is not connected" | An administrator chooses **Grant admin consent** for the rights that need it |
 | `invalid_grant` for a person | The connection is broken, and the person is asked to connect again | Agree again |
 

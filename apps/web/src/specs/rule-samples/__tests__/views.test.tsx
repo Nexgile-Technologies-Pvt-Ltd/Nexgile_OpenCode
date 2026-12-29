@@ -30,6 +30,15 @@ describe('How sure can we be?', () => {
       ['4/4/20', 'Small areas together Too few are graded for a figure. 4 of 4 graded, 20 rules in all.'],
     ])
   })
+  test('one rule is not "1 rules", and an area of which chance picked nothing says so in place of "0 of 0 graded"', () => {
+    const [first] = sample().layers
+    const layers = [{ ...first!, title: 'Jobs', money: false, figure: null, graded: 0, size: 1, rules: 1 }, { ...first!, title: 'Dates', money: false, figure: null, graded: 0, size: 0, rules: 1 }, { ...first!, title: 'Letters', money: false, figure: null, graded: 0, size: 0, rules: 12 }]
+    expect([...panel({ layers }).matchAll(/<li[^>]*data-sure-layer="([^"]+)"[^>]*>(.*?)<\/li>/gs)].map((m) => [m[1], textOf(m[2]!)])).toEqual([
+      ['0/1/1', 'Jobs Too few are graded for a figure. 0 of 1 graded, 1 rule in all.'],
+      ['0/0/1', 'Dates Chance picked none of its rules. It has 1 rule.'],
+      ['0/0/12', 'Letters Chance picked none of its rules. It has 12 rules.'],
+    ])
+  })
   test('no figure before there are enough grades, and what is missing', () => {
     const html = panel({ figure: null, layers: sample().layers.map((l) => ({ ...l, figure: null })), graded: 12, size: 140, more: 128, twice: { graded: 0, agree: 0 }, answers: { right: 12, nearly: 0, wrong: 0, handbook: 0 } })
     const text = textOf(html)

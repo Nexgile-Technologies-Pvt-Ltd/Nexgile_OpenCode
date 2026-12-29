@@ -6,7 +6,7 @@
 
 .plan-kind { display: inline-block; padding: .125rem .5rem; border-radius: .4375rem; background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--fs-label-sm); font-weight: 600; line-height: 1.25rem; white-space: nowrap; }
 .plan-kind[data-kind='story'] { background: var(--product-specs-tint); color: var(--product-specs); }
-.plan-kind[data-kind='epic'] { background: var(--product-specs); color: var(--on-product); }
+.plan-kind[data-kind='epic'] { background: var(--product-specs); color: var(--on-product); forced-color-adjust: none; }
 
 .plan-epic { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; padding: 1rem 1.25rem; background: var(--product-specs-tint); }
 .plan-epic h2 { flex: 1 1 12rem; min-width: 0; font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; overflow-wrap: anywhere; }
@@ -46,6 +46,10 @@
 .plan-progress > i { display: block; width: 4.5rem; height: .3125rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--border-control) 40%, transparent); }
 .plan-progress > i > i { display: block; height: 100%; border-radius: inherit; background: var(--product-specs); }
 .plan-progress[data-plan-progress='done'] > i > i { background: var(--success-solid); }
+@media (forced-colors: active) {
+  .plan-progress > i { outline: 1px solid CanvasText; }
+  .plan-progress > i > i { background: Highlight; }
+}
 
 .plan-side { display: grid; gap: 1rem; padding: 1.25rem; }
 .plan-side h2 { font-size: var(--fs-title); font-weight: 600; line-height: 1.625rem; }

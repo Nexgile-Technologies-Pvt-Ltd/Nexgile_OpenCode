@@ -339,6 +339,26 @@ test('Microsoft 365: a person signs in and works in a shared mailbox too, and a 
   await looksRight(page)
 })
 
+test('Slack, Discord, Telegram and Calendly: what each one can do, that it is for good, and to whom it may write, in both languages', async ({ page, context, bench }) => {
+  await asAdministrator(bench, context, 'chandlery')
+  for (const [app, action, about] of [
+    ['slack', 'Send a message to a channel', '"@channel" in the text stays plain text'],
+    ['discord', 'Send a message to a channel', '2,000'],
+    ['telegram', 'Send a message to a chat', 'only to people who wrote to it before'],
+    ['calendly', 'Cancel a date', 'the guest has to book again'],
+  ] as const) {
+    await open(page, bench, 'chandlery', `/ready/${app}`)
+    await expect(row(page, action)).toContainText('Yes, for good')
+    await row(page, action).getByRole('link', { name: action }).click()
+    await expect(main(page)).toContainText(about)
+    if (app !== 'calendly') await expect(main(page)).toContainText('They do not yet.')
+    await looksRight(page)
+  }
+  await german(page)
+  await expect(row(page, 'Einen Termin absagen')).toBeVisible()
+  await looksRight(page)
+})
+
 test('the page says which rights a program needs at Microsoft, and that they reach every mailbox, in both languages', async ({ page, context, bench }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await asAdministrator(bench, context, 'hatchery')
@@ -350,7 +370,7 @@ test('the page says which rights a program needs at Microsoft, and that they rea
     await expect(setUp).toContainText('These rights reach everybody')
     await setUp.getByRole('button', { name: 'Copy the rights' }).click()
     // the names for a program, without a person: nothing of a shared mailbox
-    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'User.Read.All'])
+    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'User.Read.All'])
     await setUp.getByRole('button', { name: 'Copy the lines' }).click()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('acts_for: [service-desk@example.com]')
     await looksRight(page)

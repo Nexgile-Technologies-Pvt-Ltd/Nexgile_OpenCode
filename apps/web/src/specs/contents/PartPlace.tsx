@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, FolderInput, ListTree } from 'lucide-react'
 import type { ContentsEntry, SpecProjectDetail } from '@nexgile/platform-client'
-import { nameProps } from '../../shell/display'
+import { apart, nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { useInDocumentMenu } from '../editor/document-menu'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -34,7 +34,7 @@ export function PartPlace({ client, orgId, orgSlug, project, part }: { client: S
   const names = item ? pathNames(folders, item.folderId) : []
   const isInMenu = useInDocumentMenu('place', [
     item && contents?.mayEdit && contents.enabled && { id: 'move', group: 'place', order: 20, icon: FolderInput, label: t('specs.frame.menu.move'), data: { 'data-part-move': '' }, onSelect: () => setOpen('move') },
-    item && { id: 'place', group: 'place', order: 30, icon: ListTree, label: names.length > 0 ? t('specs.frame.menu.belongsTo', { folder: names.join(' / ') }) : t('specs.frame.menu.index'), href: contentsPath(orgSlug, project.key, item.folderId), data: { 'data-part-place': place?.number ?? '' } },
+    item && { id: 'place', group: 'place', order: 30, icon: ListTree, label: names.length > 0 ? t('specs.frame.menu.belongsTo', { folder: names.map(apart).join(' / ') }) : t('specs.frame.menu.index'), href: contentsPath(orgSlug, project.key, item.folderId), data: { 'data-part-place': place?.number ?? '' } },
   ])
   if (isInMenu) {
     if (!contents || !items || !item || !open) return null

@@ -5,10 +5,12 @@
  * What it reads: paragraphs and line breaks, `#` headings, `>` quotes, `-` and `1.` lists with lists in them, an item's box (`- [ ]`, `- [x]`), tables, a backslash that takes a sign as it is (`\\<`),
  * fenced code blocks, `` `code` `` (in the words of a link too), `**bold**`, `*italic*`, links `[text](href)` (a link only when SPC-15's `isSafeHref` allows its target: otherwise the text
  * alone; the address of a file, `../../src/a.ts`, stands beside it as text), images `![alt](src)` (never drawn: their alt text, as attachments are SPC-17's) and mentions
- * `@[Name](user:<id>)` (the name, marked as a mention).
+ * `@[Name](user:<id>)` (the name, marked as a mention). A document's reference to code, `#[[file:src/a.ts]]`, is a link in a document only:
+ * agents write it in answers and comments too, and there the path stands as code, also when it is in backticks.
  */
 import type { ReactNode } from 'react'
 import { isSafeHref } from '@nexgile/spec-editor'
+import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference'
 import { CodeText, Diagram } from '../design-docs/Diagram'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { langOf } from '../text-lang'
@@ -30,6 +32,16 @@ export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { t
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused); bold may hold italics
 // (`**Section 5 (*Shops*)**`) and italics bold; a star with a space behind it is a star (`5 * 3 * 2`)
 const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*((?:[^*\n]|\*[^*\n]+\*)+?)\*\*|`([^`\n]+)`|\*(?![\s*])((?:[^*\n]|\*\*[^*\n]+\*\*)+?)(?<!\s)\*(?!\*)|\\([!-/:-@[-`{-~])/g
+/** The same, and a document's reference to code as the last two groups. */
+const PARTS = new RegExp(`${INLINE.source}|${CODE_REFERENCE_PATTERN.source}`, 'g')
+const ONE_REFERENCE = new RegExp(`^\\s*${CODE_REFERENCE_PATTERN.source}\\s*$`)
+
+/** What a reference to code says: its repository, where it names one, with its path, and its lines (`src/pay.ts:10-20`). */
+function placeOfCode(target: string): string {
+  const { repository, path, lineFrom, lineTo } = codeReferenceTarget(target)
+  const place = [repository, path.replace(/^\/+|\/+$/g, '')].filter(Boolean).join('/') || target
+  return `${place}${lineFrom === null ? '' : `:${lineFrom}${lineTo === null ? '' : `-${lineTo}`}`}`
+}
 /**
  * An address written from a file of the repository (`../../src/a.ts`, `design-api.md`), as in a document: a comment and an answer
  * are in no file, so this site would only answer "Page not found" (#1728). It is shown beside the words.
@@ -74,7 +86,7 @@ export function parseCommentInline(text: string): CommentInline[] {
     })
   }
   let at = 0
-  for (const m of text.matchAll(INLINE)) {
+  for (const m of text.matchAll(PARTS)) {
     if (m.index! > at) push(readEntities(text.slice(at, m.index)))
     if (m[1] !== undefined) out.push({ type: 'mention', name: m[1], userId: m[2]! })
     else if (m[3] !== undefined) out.push({ type: 'image', alt: m[3] })
@@ -86,9 +98,13 @@ export function parseCommentInline(text: string): CommentInline[] {
       if (safe && !here && m[6] !== words) push(` (${m[6]})`)
     }
     else if (m[7] !== undefined) out.push(emphasisOf('strong', m[7]))
-    else if (m[8] !== undefined) out.push({ type: 'code', text: m[8] })
+    else if (m[8] !== undefined) {
+      const reference = ONE_REFERENCE.exec(m[8])
+      out.push({ type: 'code', text: reference ? placeOfCode(reference[2]!) : m[8] })
+    }
     else if (m[9] !== undefined) out.push(emphasisOf('em', m[9]))
-    else push(m[10]!)
+    else if (m[10] !== undefined) push(m[10])
+    else out.push({ type: 'code', text: placeOfCode(m[12]!) })
     at = m.index! + m[0].length
   }
   if (at < text.length) push(readEntities(text.slice(at)))

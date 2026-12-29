@@ -7,6 +7,8 @@ import { useEffect, useRef } from 'react'
 import type { SpecsProblem } from '../specs-errors'
 
 export const COMES_BACK_MS = 10_000
+/** A project that was open and is not there any more, archived for example: somebody may bring it back. */
+export const REOPENS_MS = 30_000
 
 const OUT_OF_REACH: readonly string[] = ['specs.project.errors.offline', 'specs.project.errors.unavailable']
 
@@ -20,12 +22,12 @@ export interface ComesBackPlace {
 }
 
 /** Asks as said above until the function that it answers is called. */
-export function keepAsking(again: () => Promise<unknown>, place: ComesBackPlace): () => void {
+export function keepAsking(again: () => Promise<unknown>, place: ComesBackPlace, everyMs = COMES_BACK_MS): () => void {
   let cancel = () => {}
   let isAsking = false
   let isOver = false
   const later = () => {
-    cancel = place.after(COMES_BACK_MS, now)
+    cancel = place.after(everyMs, now)
   }
   const ask = async () => {
     if (isAsking || isOver) return
@@ -53,7 +55,7 @@ export function keepAsking(again: () => Promise<unknown>, place: ComesBackPlace)
   }
 }
 
-const browser = (): ComesBackPlace => ({
+export const browser = (): ComesBackPlace => ({
   window,
   document,
   after: (ms, run) => {

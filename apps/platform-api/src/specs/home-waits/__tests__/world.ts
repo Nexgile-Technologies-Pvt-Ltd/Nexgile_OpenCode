@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -116,6 +116,20 @@ export async function anOldSystem(sql: Admin, o: WaitsFor, of: { at?: Date; name
     values (${system}, ${o.orgId}, ${o.projectId}, ${of.name ?? 'The old till'}, ${of.autoBudgetUsd ?? null}, ${of.autoBudgetUsd ? o.other : null}, ${of.autoBudgetUsd ? at : null}, ${o.other}, ${at}, ${at})`
   await sql`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${id()}, ${o.orgId}, ${o.projectId}, ${system}, ${connection})`
   return system
+}
+
+/** Rules of this old system that chance picked, and that the person was asked to grade. */
+export async function aSample(sql: Admin, o: WaitsFor, system: string, of: { at?: Date; rules?: number } = {}): Promise<string> {
+  const [sample, layer] = [id(), id()]
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const rules = of.rules ?? 3
+  await sql`insert into rule_samples (id, org_id, project_id, number, repository_ids, seed, goal_share, goal_within, population, drawn, first_size, size, created_by, created_at, updated_at)
+    values (${sample}, ${o.orgId}, ${o.projectId}, (select coalesce(max(number), 0) + 1 from rule_samples where org_id = ${o.orgId} and project_id = ${o.projectId}), (select array_agg(repository_id) from old_system_repositories where system_id = ${system}), ${'0'.repeat(32)}, 0.97, 0.03, ${rules}, ${rules}, ${rules}, ${rules}, ${o.other}, ${at}, ${at})`
+  await sql`insert into rule_sample_layers (id, org_id, project_id, sample_id, nth, title, money, size) values (${layer}, ${o.orgId}, ${o.projectId}, ${sample}, 1, 'Reminders', false, ${rules})`
+  for (let place = 1; place <= rules; place++)
+    await sql`insert into rule_sample_rules (id, org_id, project_id, sample_id, place, layer_id, title, rule_text, text_key, code_key) values (${id()}, ${o.orgId}, ${o.projectId}, ${sample}, ${place}, ${layer}, 'Reminders', ${`A reminder is sent after ${place} weeks.`}, ${SHA}, ${SHA})`
+  await sql`insert into rule_sample_people (id, org_id, project_id, sample_id, user_id, added_by, added_at) values (${id()}, ${o.orgId}, ${o.projectId}, ${sample}, ${o.person}, ${o.other}, ${at})`
+  return sample
 }
 
 /** An open point that they were given to decide, or (`by`) one that the agent proposed for that person. */
@@ -243,6 +257,8 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${rule}, ${orgId}, ${projectId}, ${feature}, ${ref}, ${text}, ${wordingKey(text)}, 'requirements', 1)`
   await sql`insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at)
     values (${id()}, ${orgId}, ${projectId}, ${feature}, ${rule}, ${person}, ${text}, ${wordingKey(text)}, ${'0'.repeat(32)}, ${other}, ${at.rule_check})`
+
+  out.rule_sample = await aSample(sql, o, out.old_system, { at: at.rule_sample })
 
   const [question, asked] = [id(), id()]
   out.question_set = id()

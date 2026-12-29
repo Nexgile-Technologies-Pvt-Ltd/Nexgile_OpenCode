@@ -120,7 +120,7 @@ function ServiceAccount({ as, app, own, chosen }: PropsOfWay) {
 /** The channel has its key already. What the bot may do over there is less than these actions need, as long as it only answers people. */
 function OfBot({ as, app, own, chosen }: PropsOfWay) {
   const { t } = useTexts()
-  const rights = rightsNeeded(app, chosen)
+  const rights = rightsNeeded(app, chosen, { isProgram: true })
   return (
     <>
       <Step as={as}>{t('connections.setUp.channel.first', { system: app.name })}</Step>

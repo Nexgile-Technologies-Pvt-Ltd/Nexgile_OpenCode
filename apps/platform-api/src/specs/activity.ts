@@ -90,6 +90,15 @@ export interface ShownActivity extends ActivityEntry {
   /** SGN-2: the mail domain of who was a guest then. */
   guestDomain: string | null
   specId: string | null
+  documentId: string | null
+}
+
+/** What the feed is narrowed to: one person's own acts, what an agent or an automation did, and from when until when. */
+export interface ActivityFilter {
+  userId?: string | undefined
+  source?: 'agent' | 'automation' | undefined
+  since?: string | undefined
+  until?: string | undefined
 }
 
 /** The audit actor of an event: a person (directly, or through an agent, automation or MCP client), a token, a Git host or the system. */
@@ -212,12 +221,13 @@ const CONTEXT_VERBS = ['specs.work_item.context_linked', 'specs.work_item.contex
  * The project's activity, newest first (by id, the order the rows were written). The id is read as text, so the
  * order names the column (`a.id`): a bare `order by id` would sort the text alias (99 before 100).
  * A guest reads what happened in the places that are theirs, and what they did (`activity-for-guests.ts`).
+ * A person's own acts are those without an agent's or an automation's, which act in their name.
  */
-export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string }): Promise<{ items: ShownActivity[]; nextCursor: string | null }> {
+export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string } & ActivityFilter): Promise<{ items: ShownActivity[]; nextCursor: string | null }> {
   const before = decodeActivityCursor(page.cursor)
   const rows = await tx.named('specs.activity.list')<ShownActivity>`
     select a.id::text as id, a.verb, a.object_type as "objectType", a.object_id as "objectId", a.source, a.source_ref as "sourceRef",
-           a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.spec_id as "specId",
+           a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.spec_id as "specId", a.document_id as "documentId",
            case when a.verb = any(${`{${CONTEXT_VERBS.join(',')}}`}::text[]) and not (select public.area_open()) then a.data - 'targetId' else a.data end as data,
            a.at, nullif(left(u.display_name, 200), '') as "actorName",
            (select g.email_domain from org_guests g
@@ -225,6 +235,10 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
              order by g.created_at desc limit 1) as "guestDomain"
     from spec_activity a left join users u on u.id = a.actor_user_id
     where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and (${before}::bigint is null or a.id < ${before}::bigint)
+      and (${page.userId ?? null}::uuid is null or (a.actor_user_id = ${page.userId ?? null}::uuid and a.source not in ('agent', 'automation')))
+      and (${page.source ?? null}::text is null or a.source = ${page.source ?? null}::text)
+      and (${page.since ?? null}::timestamptz is null or a.at >= ${page.since ?? null}::timestamptz)
+      and (${page.until ?? null}::timestamptz is null or a.at < ${page.until ?? null}::timestamptz)
       and ((select public.no_guest()) or a.verb = any(${`{${VERBS_FOR_GUESTS.join(',')}}`}::text[])
         or a.actor_user_id = coalesce(nullif(current_setting('app.user_id', true), ''), nullif(current_setting('app.reader_id', true), ''))::uuid)
     order by a.id desc
@@ -257,6 +271,7 @@ export function activityHandlers(): Pick<Handlers<typeof SPECS_ROUTES>, 'specs.a
             ...(e.actorName ? { actorName: e.actorName } : {}),
             ...(e.guestDomain ? { guest: { domain: e.guestDomain } } : {}),
             ...(e.specId ? { specId: e.specId } : {}),
+            ...(e.documentId ? { documentId: e.documentId } : {}),
             data: e.data,
             at: e.at.toISOString(),
           })),

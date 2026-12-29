@@ -11,7 +11,8 @@ import { momentIn } from '../../ui/time.ts'
 import { asksForTests, draftOf, keyOf, type ModelsOfArea, type Role, valueOf } from '../draft.ts'
 import { levelsAskForTests } from '../levels.ts'
 import type { Line } from '../standing.ts'
-import type { Edit, Saved } from './RoleCard.tsx'
+import type { Edit } from '../kept.ts'
+import type { Saved } from './RoleCard.tsx'
 
 interface SaveProps {
   area: string

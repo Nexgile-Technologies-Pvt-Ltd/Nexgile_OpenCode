@@ -127,10 +127,13 @@ test('Europe and its Finance: somebody looks after it, adds people and a budget,
   await expect(people(page, 'administrators')).toContainText(say('studio.unit.people.noAdministrator', { name: 'Finance Europe' }))
   await people(page, 'administrators').locator('[data-unit-add]').click()
   await expect(page.locator('[data-unit-may="manage"] input')).toBeChecked()
+  await dialog(page, 'add').locator('[data-access-why-field]').fill('She runs the office in Kiel')
   await addSomebody(page, 'mia', 'Mia Member', 'manage')
   await expect(people(page, 'administrators').locator('[data-unit-entry]')).toContainText(['Mia Member'])
   await expect(people(page, 'administrators')).toContainText(say('studio.unit.runs.all', { name: 'Finance Europe' }))
   await expect(tile(page, 'people')).toContainText('1')
+  const audit = await platformClient(page.request).call('audit.list', { params: { orgId: org.id }, query: { limit: 20 } })
+  expect(audit.items.find(({ action }) => action === 'studio.unit.given')?.details).toMatchObject({ whoId: mia, may: 'manage', reason: 'She runs the office in Kiel' })
   const americas = await makeUnit(page.request, org, 'Americas')
   await give(page.request, org, americas.id, mia, 'look')
 

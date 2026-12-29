@@ -18,7 +18,7 @@ export function noteFileName(name: string): string {
  * `openedIn`: the project whose home remembers that it was opened, which is not always the one that holds it: the organisation's own
  * pages and those that only the person sees are kept elsewhere.
  */
-export default function NoteEditor({ note, documentId, onRightsChanged, bar, openedIn }: { note: KnowledgeNoteDocument; documentId: string; onRightsChanged(): void; bar?: DocumentBar; openedIn?: string }) {
+export default function NoteEditor({ note, documentId, onRightsChanged, onUnsent, bar, openedIn }: { note: KnowledgeNoteDocument; documentId: string; onRightsChanged(): void; onUnsent(unsent: boolean): void; bar?: DocumentBar; openedIn?: string }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { session } = useSession()
@@ -36,6 +36,7 @@ export default function NoteEditor({ note, documentId, onRightsChanged, bar, ope
       approvedAt={null}
       user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
       onRightsChanged={onRightsChanged}
+      onUnsent={onUnsent}
       shared
       projectEvents
       // KNW-3: nobody else reads what only the person sees, so nobody can be mentioned there

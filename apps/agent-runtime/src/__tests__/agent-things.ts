@@ -22,6 +22,19 @@ output: { type: object, properties: { booked: { type: boolean } }, required: [bo
 budget: { money: { amount: "0.20", currency: EUR } }
 max_model_calls: 8
 `
+const TALKS = `id: advisor
+title: Answers questions
+role: You help the finance team of a shop.
+instructions: Say what is asked.
+model: main
+mode: read
+tools: [read:get-invoice]
+input: { type: object, properties: {} }
+output: { type: object, properties: { answer: { type: string, maxLength: 2000 } }, required: [answer] }
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 8
+chat: { open_to: [role:finance-lead], time_zone: Europe/Berlin, keep: 30d, max_turns: 20, budget: { money: { amount: "1.00", currency: EUR } } }
+`
 const workflowText = (id: string, title: string) => `id: ${id}
 title: ${title}
 time_zone: Europe/Berlin
@@ -110,10 +123,12 @@ export interface BookingOptions {
   until?: string
   /** Its map says that the number of the customer on an invoice is personal data. */
   personal?: boolean
+  /** One more agent: people write to it. */
+  talks?: boolean
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until, personal = false }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until, personal = false, talks = false }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
@@ -123,12 +138,13 @@ export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = '
   if (personal) change('ontology/objects/invoice.yaml', (text) => text.replace('title: Number of the customer }', 'title: Number of the customer, personal: true }'))
   const agents = ['refund-booker', ...Array.from({ length: readers }, (_, index) => `reader-${index + 1}`)]
   for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? booker : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
+  if (talks) files.set('agents/advisor.yaml', encoder.encode(TALKS))
   for (const [id, called] of Object.entries(BOOKING_WORKFLOWS)) files.set(`workflows/${id}.yaml`, encoder.encode(workflowText(id, called)))
   const looking = { ...(looks && { look: LOOK }), ...(looksOnce && LOOKS_ONCE), ...(looksTwice && { twice: LOOKS_TWICE }) }
   const paying = pays ? PAYS : {}
   for (const [id, text] of Object.entries({ ...looking, ...paying })) files.set(`workflows/${id}.yaml`, encoder.encode(text))
   change('policies/refund.cedar', (text) => `${text}
-${agents.map((id) => `permit (principal == Agent::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
+${[...agents, ...(talks ? ['advisor'] : [])].map((id) => `permit (principal == Agent::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 permit (principal == Agent::"refund-booker", action == Action::"book-refund", resource);
 ${Object.keys(looking).map((id) => `permit (principal == Workflow::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 ${Object.keys(paying).map((id) => `permit (principal == Workflow::"${id}", action, resource);`).join('\n')}

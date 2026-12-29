@@ -120,6 +120,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   restricted_text: { title: null, asked: 'decide', fact: /- 1 text$/m, link: /\/waiting-texts$/ },
   expert_question: { title: null, asked: 'answer', fact: /- 2 questions to answer$/m, link: /\/checks$/ },
   rule_check: { title: null, asked: 'answer', fact: /- 1 rule$/m, link: /\/checks\?first=rules$/ },
+  rule_sample: { title: 'The old till', asked: 'answer', fact: /rules of an old system that chance picked[^\n]*\n(?:- [^\n]*\n)*- 3 rules$/m, link: /\/old-system\?system=[0-9a-f-]{36}&step=experts$/ },
   question_set: { title: 'Before we build the basket', asked: 'answer', fact: /- 1 question$/m, link: /\/answer\/[^/]+\/[0-9a-f-]{36}$/ },
   automation_call: { title: 'Read what people say', asked: 'decide', fact: /The step: triage_feedback/, link: /\/automations\/runs\/[0-9a-f-]{36}$/ },
   blocked_item: { title: 'Send the receipt', asked: 'say how it goes on', fact: /Why it is blocked: "The bank has not answered\."/, link: /\/items\/WK\w+-\d+$/ },

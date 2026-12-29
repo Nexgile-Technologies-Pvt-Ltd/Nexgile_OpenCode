@@ -3,6 +3,7 @@
  * service.ts. Every function runs in the caller's organisation transaction.
  */
 import { forNobody, type OrgTx } from '@nexgile/db'
+import type { PackageOffer } from '@nexgile/agent-spec/others'
 import { digestOfSums } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
@@ -179,9 +180,10 @@ export async function statementOf(tx: OrgTx, id: string): Promise<Uint8Array | n
   return row?.statement ? new Uint8Array(row.statement) : null
 }
 
-export async function setPublished(tx: OrgTx, id: string, to: { userId: string; at: Date; keyId: string; statement: Uint8Array; archive: Uint8Array; digest: string }): Promise<void> {
+export async function setPublished(tx: OrgTx, id: string, to: { userId: string; at: Date; keyId: string; statement: Uint8Array; archive: Uint8Array; digest: string; offers: readonly PackageOffer[] }): Promise<void> {
   await tx.named('studio.releases.publish')`
-    update studio_releases set state = 'published', published_by = ${to.userId}, published_at = ${to.at}, signed_with = ${to.keyId}, statement = ${to.statement}, file_digest = ${to.digest}, file_bytes = ${to.archive.length}
+    update studio_releases set state = 'published', published_by = ${to.userId}, published_at = ${to.at}, signed_with = ${to.keyId}, statement = ${to.statement}, file_digest = ${to.digest}, file_bytes = ${to.archive.length},
+      offers = nullif(${{ offers: to.offers }}::jsonb->'offers', '[]')
     where org_id = ${tx.orgId} and id = ${id}`
   await tx.named('studio.releases.keep_file')`insert into studio_release_files (org_id, release_id, archive) values (${tx.orgId}, ${id}, ${to.archive})`
 }

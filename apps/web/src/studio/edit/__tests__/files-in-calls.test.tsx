@@ -23,7 +23,7 @@ const without = (file: string, path: (string | number)[]): PackageFiles => {
 }
 const formOf = (files: PackageFiles, file: string, hasFiles: boolean) => {
   const { model } = readPackage(files).package
-  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, hasFiles, run: () => null } as unknown as Editing
+  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasFiles, run: () => null } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="It" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 const offersAs = (html: string) => html.includes('data-more-field="as"') || html.includes('data-field="call.as"')

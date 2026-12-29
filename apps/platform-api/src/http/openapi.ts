@@ -94,7 +94,7 @@ export function openApiDocument(routes: RouteTable = ROUTES): OpenApiDocument {
       responses: responses(route),
     }
     if (route.form) op.requestBody = formBody(route, route.form)
-    else if (route.body) op.requestBody = { required: true, content: { 'application/json': withExample(toSchema(route.body, 'input'), 'request', isStudio(route), STUDIO_ROUTE_WORDS[route.id]?.body) } }
+    else if (route.body) op.requestBody = { required: !route.body.safeParse(undefined).success, content: { 'application/json': withExample(toSchema(route.body, 'input'), 'request', isStudio(route), STUDIO_ROUTE_WORDS[route.id]?.body) } }
     if (route.idempotency === 'supported') op['x-idempotency'] = 'supported'
     else if (route.idempotency) op['x-idempotency'] = 'refused'
     if (route.deprecated) {

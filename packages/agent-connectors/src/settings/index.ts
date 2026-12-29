@@ -64,8 +64,8 @@ export interface ExampleSettings {
   fields?: Record<string, string>
 }
 
-/** The ways in which a program signs in without a person. */
-export const isProgram = (way: SignInWay): boolean => way === 'program' || way === 'certificate'
+/** The ways in which a program signs in without a person: also the bot of a channel is one. Whose key somebody has pasted nobody knows. */
+export const isProgram = (way: SignInWay): boolean => way === 'program' || way === 'certificate' || way === 'channel'
 
 /** Whether the settings of this way can name mailboxes, and whether nothing that needs one works without them. */
 export const mailboxesOf = ({ acts_for }: Pick<AppDescription, 'acts_for'>, way: SignInWay): 'needed' | 'beside_own' | null => (acts_for === undefined || way === 'key' || way === 'channel' || way === 'service_account' ? null : isProgram(way) ? 'needed' : 'beside_own')

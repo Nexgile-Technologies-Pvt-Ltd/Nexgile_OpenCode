@@ -29,7 +29,7 @@ import { useStep } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
 import { ACCESS_FLAG, accessProblem, nameOfWho, ROLE } from './access-words'
 import { Find, forgetGroupWords, GroupDialog, useParts } from './AccessPage'
-import { Avatar, Refused } from './parts'
+import { afterSent, Avatar, because, NextWhy, Refused } from './parts'
 import { WhoPicker } from './WhoPicker'
 
 const REFRESH_MS = 15_000
@@ -50,6 +50,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
   const { busy, error: refused, run } = useStep(() => void again(), accessProblem)
   const press = usePress(accessProblem)
   const [said, setSaid] = useState('')
+  const [why, setWhy] = useState('')
   const [chosen, setChosen] = useState<StudioAccessWho | null>(null)
   const [isMissing, setIsMissing] = useState(false)
   const field = useRef<HTMLInputElement>(null)
@@ -101,7 +102,8 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
                   return
                 }
                 void run('add', async () => {
-                  await client.call('studio.groups.add', { params: { ...params, userId: chosen.id } })
+                  await client.call('studio.groups.add', { params: { ...params, userId: chosen.id }, body: because(why) })
+                  setWhy(afterSent(why))
                   setSaid(t('studio.access.group.added', { name: nameOfWho(chosen) }))
                   setChosen(null)
                   field.current?.focus()
@@ -113,6 +115,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
               <PrimaryButton type="submit" aria-disabled={busy !== null || undefined} className="h-10" data-group-send="">{t('studio.access.add.button')}</PrimaryButton>
             </form>
           )}
+          {mayChange && <NextWhy value={why} onChange={setWhy} />}
           {dialog === null && <Refused error={refused} />}
           <SaidHere>{said && refused === null && <p className="text-label-sm" data-group-said="">{said}</p>}</SaidHere>
           {(group.people > L.page || q !== '') && <Find name="person" label={t('studio.access.findHere')} asked={q} onSearch={setQ} />}
@@ -134,7 +137,8 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
                       <SecondaryButton
                         aria-disabled={busy !== null || undefined} aria-label={t('studio.access.group.takeOf', { name })} className="h-8 text-label-sm" data-group-take=""
                         onClick={() => void run('take', async ({ focus }) => {
-                          await untilGone(client.call('studio.groups.remove', { params: { ...params, userId: person.id } }))
+                          await untilGone(client.call('studio.groups.remove', { params: { ...params, userId: person.id }, body: because(why) }))
+                          setWhy(afterSent(why))
                           setSaid(t('studio.access.group.taken', { name }))
                           await again()
                           focus(list.current)
@@ -169,7 +173,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
           name="studio-delete-group" danger title={t('studio.access.group.deleteTitle', { name: written(group.name) })} confirmLabel={t('studio.access.group.delete')} busyLabel={t('studio.project.delete.busy')}
           description={t('studio.access.group.deleteText', { count: group.projects, number: formatNumber(group.projects) })} describe={(caught) => accessProblem(t, caught)} onClose={() => setDialog(null)}
           onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.groups.delete', { params }))
+            await untilGone(client.call('studio.groups.delete', { params, body: because(why) }))
             setDialog(null)
             navigateShell(studioAccessPath(org.slug))
           })())}

@@ -49,7 +49,8 @@ are read are listed in [the code index](../cloud/code-index.md#what-is-indexed).
   wrote down; it is no part of the number on the card once rules were checked.
 - **Questions one after the other.** Where the agents do not agree whether a piece of code is about the business, a person sees the code and what
   each agent said, and answers with one press. The next piece follows. "Later" puts it at the end.
-- **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that.
+- **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that,
+  and "0 of 121 rules accepted" where the agents that [read the rules beside their code](recovery-runs.md) counted those that wait.
   **Read and accept** opens the first one; the bar above its text leads on to the next.
 - **What was sorted**, filtered by what it is. Everybody who may edit can say otherwise at any time.
 
@@ -89,6 +90,12 @@ who manages the project presses **Go on by itself…** and says what all steps t
 - They work as the person who allowed it, and only while that person still manages the project.
 - What a person stopped or paused stays so, and what failed waits for somebody to look at it.
 - A push brings new code: it is sorted as long as something is left.
+- **Within a few minutes, without a press.** A step begins when the one before it ends or somebody accepted the last text, and every five minutes the server
+  looks for one that nothing announced, such as the check of a rule whose lines of code somebody named, or confirmed after they changed its words. While somebody writes in a feature, the steps that read
+  the rules wait: two minutes after the last change they begin.
+
+The page says it that way: "It starts by itself within a few minutes. You can leave this page." and **Start it now** for whoever does not want to wait.
+Where a person has to do something first, it says that the steps go on after that, and once none is left it says so.
 
 When nothing starts any more, the page says why: the amount is spent, the person may no longer allow it, or the agent
 could not start (it has no AI connection, for example). The second look and the questions to experts are always started by people.

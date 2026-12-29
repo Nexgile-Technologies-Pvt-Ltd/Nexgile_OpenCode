@@ -30,7 +30,7 @@ const ofStep = (files: PackageFiles, value: Json) => set(files, REFUND, [...lett
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/g, ' ')
 const formOf = (files: PackageFiles, { path = [] as StepPath, step, file = READER, ...more }: Partial<Editing> & { path?: StepPath; step?: StepAt; file?: string } = {}) => {
   const { model } = readPackage(files).package
-  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, hasContentRules: true, hasFiles: true, hasScripts: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasContentRules: true, hasFiles: true, hasScripts: true, run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={path} step={step} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 const formOfStep = (files: PackageFiles, more: Partial<Editing> = {}) => formOf(files, { file: REFUND, path: letter.path, step: 'read-letter', ...more })

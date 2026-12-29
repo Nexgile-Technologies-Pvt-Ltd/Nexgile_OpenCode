@@ -26,6 +26,11 @@ describe('what somebody writes down', () => {
     // a line under a heading, a row of a table and a sum are no names
     for (const line of ['=====', '=== ===', 'a === b ===', '| = | === |', '=== a']) expect(givenSources(`${line}\nText.`).map(({ title }) => title)).toEqual([''])
   })
+  test('a heading has up to six signs and stands near the border, and what is written deeper is a text', () => {
+    const placeOf = (line: string): string => givenSources(`${line}\nText.`)[0]!.parts.at(-1)!.place
+    for (const line of ['# Head', '###### Head', '   ## Head', '\t# Head ##', '#\tHead']) expect([line, placeOf(line)]).toEqual([line, 'Head'])
+    for (const line of ['####### Head', '    # Head', '#Head', '# ']) expect([line, placeOf(line)]).toEqual([line, ''])
+  })
   test('a name of any kind comes back as it is', () => {
     for (const title of ['Refund rules.pdf, page 3', 'القاهرة', '🚢 a = b', '# 1', '===x===', ' two\n lines ']) {
       const [source] = givenSources(`${titleLine(title)}\nText.`)

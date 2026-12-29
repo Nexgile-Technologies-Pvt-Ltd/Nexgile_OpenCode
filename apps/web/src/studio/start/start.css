@@ -1,7 +1,7 @@
 /* The parts that only Studio's start page has (the others: home/start-page.css). */
 .studio-start-drop { display: flex; align-items: center; gap: 1.5rem; margin: .875rem .875rem 0; padding: 1.875rem 1.5rem; border: 2px dashed color-mix(in srgb, var(--area) 45%, transparent); border-radius: 1rem; background: color-mix(in srgb, var(--tint) 45%, var(--surface-raised)); }
 .studio-start-drop[data-over] { border-color: var(--area); background: var(--tint); }
-.studio-start-drop > span { display: grid; width: 3.75rem; height: 3.75rem; flex: none; place-items: center; border-radius: .875rem; background: var(--area); color: var(--on-product); }
+.studio-start-drop > span { display: grid; width: 3.75rem; height: 3.75rem; flex: none; place-items: center; border-radius: .875rem; background: var(--area); color: var(--on-product); forced-color-adjust: none; }
 .studio-start-drop > div { min-width: 0; flex: 1; }
 .studio-start-drop b { display: block; font-size: 1.25rem; font-weight: 600; line-height: 1.625rem; letter-spacing: -.015em; }
 .studio-start-drop p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }

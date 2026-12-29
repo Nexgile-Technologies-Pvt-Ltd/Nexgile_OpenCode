@@ -17,6 +17,7 @@ import { type ModelInTests, type NumbersOfModel, rolesAtWork } from '@nexgile/ag
 import { hasName } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
 import { placeOf } from './models-of-area.ts'
+import type { ModelBefore } from './models-before.ts'
 import { asPromised } from './models-part.ts'
 import type { Runtime } from './runtime.ts'
 
@@ -24,8 +25,10 @@ import type { Runtime } from './runtime.ts'
 export const MOST_MODELS = 5_000
 /** Of the results of one model, the newest ones. */
 const MOST_RESULTS = 20
+const MOST_PACKAGES = 200
 /** Of the agents that somebody can choose for. */
 const MOST_AGENTS = 500
+const MOST_BEFORE = 20
 
 type Said = { at: Date; by: string }
 export interface PriceNow {
@@ -66,6 +69,8 @@ export interface ModelToChoose {
   profile: string | null
   ends: { day: string; isFixed: boolean; instead: string | null; from: 'settings' | 'list'; state: StateOfEnd } | null
   usedIn: UsedIn[]
+  /** Of a model that no role has now: where it worked before, and what its last role said of it that the area does not say itself, such as its price. */
+  before: { roles: string[]; said: Json } | null
   notAllowed: { labels: string[] } | null
   /** The labels that the area asks of every model and that the connection does not have. */
   lacks: string[]
@@ -99,9 +104,11 @@ export interface AgentToChooseFor {
   role: string
   labels: string[]
   tools: boolean
+  /** Somebody may write to it, so it answers in the chat of Studio too. */
+  talks: boolean
 }
 
-type Base = Pick<Runtime, 'clock' | 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelTests' | 'store' | 'organizationRules' | 'priceDates' | 'wantedTests'>
+type Base = Pick<Runtime, 'clock' | 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelTests' | 'store' | 'organizationRules' | 'priceDates' | 'modelsBefore' | 'wantedTests'>
 const idOf = ({ connection, model }: Pick<ModelChoice, 'connection' | 'model'>): string => JSON.stringify([connection, model])
 
 /** Each model that a call with this role can reach, and what it does there. */
@@ -113,16 +120,17 @@ function placesIn(choice: ModelChoice): Array<{ as: PlaceInRole; one: ModelChoic
 }
 
 export async function catalogueOf(runtime: Base, area: string) {
-  const { clock, settings, areaSettings, settingsDesk, releases, modelTests, store, organizationRules, priceDates, wantedTests } = runtime
+  const { clock, settings, areaSettings, settingsDesk, releases, modelTests, store, organizationRules, priceDates, modelsBefore, wantedTests } = runtime
   const [connections, choices, facts] = [areaSettings.of(area, 'modelConnections'), areaSettings.of(area, 'models'), areaSettings.of(area, 'modelFacts')]
   const ofFile = settings.areas.find(({ id }) => id === area)
   const canChange = hasFeature(settings, area, 'settings') && !hasName(ofFile?.locked ?? [], 'modelFacts')
-  const [active, tested, tests, asked, priceSince, { timeZone, proposals }, lists] = await Promise.all([
+  const [active, tested, tests, asked, priceSince, had, { timeZone, proposals }, lists] = await Promise.all([
     releases.activeReleases(area),
     modelTests.known(area),
     releases.testedModels(area),
     wantedTests.of(area),
     priceDates.of(area),
+    modelsBefore.of(area),
     store.inArea(area, async (tx) => ({ timeZone: (await getArea(tx))!.timeZone, proposals: canChange ? await listSettingProposals(tx) : [] }), 'models.catalogue'),
     Promise.all(Object.entries(connections).map(async ([name, connection]) => [name, await listedModels(connection)] as const)),
   ])
@@ -130,35 +138,40 @@ export async function catalogueOf(runtime: Base, area: string) {
   const allowed = organizationRules.held?.models ?? null
 
   // one entry for each name at each connection, whoever says it: a role, the area, or the list
-  const found = new Map<string, { connection: string; model: string; listed: ModelOfList | null; used: Array<{ role: string; as: PlaceInRole; one: ModelChoice }>; facts: { key: string; value: ModelFacts } | null }>()
+  const found = new Map<string, { connection: string; model: string; listed: ModelOfList | null; used: Array<{ role: string; as: PlaceInRole; one: ModelChoice }>; facts: { key: string; value: ModelFacts } | null; before: ModelBefore[] }>()
   const entry = (connection: string, model: string) => {
     const id = idOf({ connection, model })
-    const known = found.get(id) ?? { connection, model, listed: null, used: [], facts: null }
+    const known = found.get(id) ?? { connection, model, listed: null, used: [], facts: null, before: [] }
     found.set(id, known)
     return known
   }
   for (const [role, choice] of Object.entries(choices)) for (const { as, one } of placesIn(choice)) entry(one.connection, one.model).used.push({ role, as, one })
   for (const [key, value] of Object.entries(facts)) if (Object.hasOwn(connections, value.connection)) entry(value.connection, value.model).facts = { key, value }
+  // whoever has chosen another one finds the old one again, with its tests
+  for (const one of had) entry(one.one.connection, one.one.model).before.push(one)
   for (const [connection, list] of lists) for (const one of list) entry(connection, one.model).listed = one
 
   const results = resultsByModel(tests, [...asked.values()], active)
   const testsOf = Map.groupBy([...tested.values()].filter(({ test }) => test !== null), idOf)
   const all = [...found.values()].filter(({ connection }) => Object.hasOwn(connections, connection))
-  const order = ({ used, facts, model }: (typeof all)[number]): number => (used.length > 0 ? 0 : facts ? 1 : results.has(model) ? 2 : 3)
+  const order = ({ used, facts, before, model }: (typeof all)[number]): number => (used.length > 0 ? 0 : facts ? 1 : before.length > 0 || results.has(model) ? 2 : 3)
   const shown = all.map((one) => ({ one, at: order(one) })).toSorted((a, b) => a.at - b.at || (a.one.model < b.one.model ? -1 : a.one.model > b.one.model ? 1 : a.one.connection < b.one.connection ? -1 : 1)).map(({ one }) => one)
 
-  const models = await Promise.all(shown.slice(0, MOST_MODELS).map(async ({ connection: name, model, listed, used, facts: own }): Promise<ModelToChoose> => {
+  const models = await Promise.all(shown.slice(0, MOST_MODELS).map(async ({ connection: name, model, listed, used, facts: own, before }): Promise<ModelToChoose> => {
     const connection = connections[name]!
-    const knownAs = used.find(({ one }) => one.knownAs !== undefined)?.one.knownAs ?? null
-    const alone: ModelChoice = { connection: name, model, thinking: 'off', ...(knownAs !== null && { knownAs }), ...(own?.value.prices && { prices: own.value.prices }) }
+    // what a role says counts. Of a model that no role has any more, what the last one said
+    const inRoles = used.length > 0 ? used : before
+    const old = used.length > 0 ? undefined : before[0]?.one
+    const knownAs = inRoles.find(({ one }) => one.knownAs !== undefined)?.one.knownAs ?? null
+    const alone: ModelChoice = { connection: name, model, thinking: 'off', ...(knownAs !== null && { knownAs }), ...((own?.value.prices ?? old?.prices) && { prices: own?.value.prices ?? old?.prices }) }
     const ofList = listed ?? (await pricesFor(connection, alone)).listed
     const priceIn = async (role: string | null, one: ModelChoice): Promise<PriceNow | null> => {
       const { prices } = await pricesFor(connection, one)
       return prices && { input: prices.input, output: prices.output, from: prices.from, changed: prices.from === 'settings' ? priceSince(role, one) : null }
     }
-    const said = <Name extends 'contextTokens' | 'maxOutputTokens'>(what: Name): number | null => used.find(({ one }) => one[what] !== undefined)?.one[what] ?? own?.value[what] ?? ofList?.[what] ?? null
+    const said = <Name extends 'contextTokens' | 'maxOutputTokens'>(what: Name): number | null => used.find(({ one }) => one[what] !== undefined)?.one[what] ?? own?.value[what] ?? old?.[what] ?? ofList?.[what] ?? null
     const known = newestLines(testsOf.get(idOf({ connection: name, model })) ?? [])
-    const sees = used.find(({ one }) => one.sees !== undefined)?.one.sees ?? own?.value.sees
+    const sees = used.find(({ one }) => one.sees !== undefined)?.one.sees ?? own?.value.sees ?? old?.sees
     const end = endFor(connection, { connection: name, model, knownAs: knownAs ?? undefined }, facts)
     const state = stateOfEnd(end, today)
     const ofModel = results.get(model) ?? []
@@ -167,7 +180,7 @@ export async function catalogueOf(runtime: Base, area: string) {
     const waiting = own ? proposals.find((proposal) => proposal.name === `modelFacts.${own.key}`) : undefined
     return {
       connection: name, model, knownAs, title: listed?.title ?? null,
-      writes: used.some(({ role }) => isRoleOfSearch(role)) ? testedAs(used.find(({ role }) => isRoleOfSearch(role))!.role) : 'writes',
+      writes: testedAs(inRoles.find(({ role }) => isRoleOfSearch(role))?.role ?? ''),
       price: await priceIn(null, alone),
       listed: ofList?.prices ? { input: ofList.prices.input, output: ofList.prices.output } : null,
       reads: said('contextTokens'), answers: said('maxOutputTokens'),
@@ -178,14 +191,15 @@ export async function catalogueOf(runtime: Base, area: string) {
       profile: connection.kind === 'amazon-bedrock' ? profileOf(model) : null,
       ends: end && state && { ...end, state },
       usedIn: await Promise.all(used.map(async ({ role, as, one }) => ({ role, as, price: await priceIn(role, one) }))),
-      notAllowed: notAllowed(allowed, model, asPromised(settings, area, name, connection)),
+      before: old ? { roles: [...new Set(before.map(({ role }) => role))].slice(0, MOST_BEFORE), said: saidBefore(old, own?.value ?? null) } : null,
+      notAllowed: notAllowed(allowed, { model, knownAs }, asPromised(settings, area, name, connection)),
       lacks: lacksLabels(connection, ofFile?.modelLabels ?? []),
       facts: own && {
         key: own.key, value: own.value as unknown as Json, isOfFile: !stored || stored.not !== null || stored.row.value === null, isLocked: setting?.isLocked ?? true, change: setting?.change?.row.number ?? null,
         waits: waiting ? { at: waiting.at, by: waiting.by } : null,
       },
       headline: headlineOf(ofModel),
-      results: ofModel.slice(0, MOST_RESULTS),
+      results: shortened(ofModel),
     }
   }))
   return {
@@ -195,6 +209,12 @@ export async function catalogueOf(runtime: Base, area: string) {
     reports: tests.length,
     models,
   }
+}
+
+/** What goes with a model from its last role into the next one, because nothing else keeps it. */
+function saidBefore(one: ModelChoice, facts: ModelFacts | null): Json {
+  const names = ['prices', 'contextTokens', 'maxOutputTokens', 'sees'] as const
+  return Object.fromEntries(names.flatMap((name) => (one[name] === undefined || facts?.[name] !== undefined ? [] : [[name, one[name]]]))) as Json
 }
 
 /** What the tests say, by the exact name of the model, the newest first. A report names the model and not the connection. */
@@ -216,9 +236,17 @@ function resultsByModel(tests: readonly ReleaseTests[], asked: readonly AskedTes
   return new Map([...Map.groupBy(all, ({ model }) => model)].map(([model, some]) => [model, some.map(({ result }) => result)]))
 }
 
+const isWhole = ({ as }: Pick<ResultOfModel, 'as'>): boolean => as === 'role' || as === 'reserve'
+
+/** The newest of each package with which the headline counts, whatever there is, and the others as long as there are few. */
+export function shortened(results: readonly ResultOfModel[]): ResultOfModel[] {
+  const newest = new Set([...Map.groupBy(results, (one) => JSON.stringify([one.package, isWhole(one)])).values()].map(([first]) => first!))
+  return results.filter((one, index) => index < MOST_RESULTS || newest.has(one)).slice(0, MOST_PACKAGES)
+}
+
 /** The newest result of each package: tests with the model alone, and only without any of them those in which it answered the easy or the hard requests. */
-function headlineOf(results: readonly ResultOfModel[]): Headline | null {
-  const whole = results.filter(({ as }) => as === 'role' || as === 'reserve')
+export function headlineOf(results: readonly ResultOfModel[]): Headline | null {
+  const whole = results.filter(isWhole)
   const some = whole.length > 0 ? whole : results
   const newest = [...Map.groupBy(some, (one) => one.package).values()].map(([first]) => first!)
   if (newest.length === 0) return null
@@ -245,7 +273,7 @@ function agentsOf(active: Awaited<ReturnType<Base['releases']['activeReleases']>
     const { name, title: packageTitle } = pkg.manifest
     const asked = labelsMissing(pkg, (_, labels) => labels)
     const withTools = new Set(Object.values(pkg.agents).flatMap(({ model }) => agentsWithTools(pkg, model)))
-    return Object.values(pkg.agents).map(({ id, title, model: role }) => ({ package: name, packageTitle, id, title, role, labels: asked.find((one) => one.agent === id && one.role === role)?.labels ?? [], tools: withTools.has(id) }))
+    return Object.values(pkg.agents).map(({ id, title, model: role, chat }) => ({ package: name, packageTitle, id, title, role, labels: asked.find((one) => one.agent === id && one.role === role)?.labels ?? [], tools: withTools.has(id), talks: chat !== undefined }))
   }).toSorted((a, b) => a.title.localeCompare(b.title, 'en') || (a.id < b.id ? -1 : 1))
 }
 

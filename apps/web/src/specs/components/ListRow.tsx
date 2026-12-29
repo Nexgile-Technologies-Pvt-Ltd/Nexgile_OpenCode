@@ -205,7 +205,9 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
 
   const name = {
     tabIndex: stop === 'name' ? 0 : -1,
-    className: `block min-w-0 truncate rounded-sm text-start font-medium text-foreground ${FOCUS} after:absolute after:inset-0 after:content-['']`,
+    // a name in Arabic loses its end, not its beginning, and stands beside its symbol like every other
+    dir: 'auto' as const,
+    className: `block min-w-0 truncate rounded-sm text-left font-medium text-foreground ${FOCUS} after:absolute after:inset-0 after:content-['']`,
     onMouseEnter: showWhole,
     children: row.name,
     'aria-label': row.told ? `${row.name}, ${row.told}` : undefined,

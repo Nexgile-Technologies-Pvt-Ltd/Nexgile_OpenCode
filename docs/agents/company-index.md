@@ -83,7 +83,7 @@ areas:
 | `url`, or `host`, `port`, `database` | Where the store is. A database has no address with `https:`, and is named by its machine |
 | `user` | The account whose password is the secret |
 | `sign_in` | `key`, `password`, `certificate`, `machine`, `none`, `{ machine: { identity, audience } }`, `{ oauth: { token_url, client_id } }` or `{ aws: { service, region } }`, as the store knows it. The secret itself stands beside the settings as `secret`, or an administrator gives it on the page ([secrets.md](secrets.md)) |
-| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In MongoDB `database.collection`, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label |
+| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In OpenSearch and Elasticsearch it can also be one name for several indexes: then only fields that all of them have in the same way can be chosen. In MongoDB `database.collection`, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label |
 | `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source` |
 | `rights` | What stands in the field of the rights: `groups` of your sign-in service, `emails` of people, or `roles` of the area |
 | `everybody` | The word that stands there when everybody may see a part, if there is one |

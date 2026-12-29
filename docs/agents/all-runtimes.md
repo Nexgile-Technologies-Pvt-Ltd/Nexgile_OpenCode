@@ -55,8 +55,9 @@ reached, how many agents nobody answers for and how many packages are behind. It
 ## Who sees what
 
 Every member of the organisation can open the page. It has the Runtimes that they may see, without those of a [unit](units.md) that is shut to them, and without
-the packages of a [project](project-members.md) that is shut to them. Each sum, the file and the email are of those alone. What waits in an area and its
-budget are numbers of the whole area.
+the packages of a [project](project-members.md) that is shut to them. Each sum, the file and the email are of those alone. The page says so to everybody who is
+not an Owner or Admin, also where nothing is left out, so nobody learns from it that there is such a project. What waits in an area and its budget are numbers of
+the whole area.
 
 ## What a Runtime tells, and what it keeps back
 

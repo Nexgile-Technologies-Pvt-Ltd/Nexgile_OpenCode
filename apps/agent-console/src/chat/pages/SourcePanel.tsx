@@ -231,7 +231,7 @@ function OfBase({ area, base, name, version, places, marks, changedAt, times }: 
     <Scrolls>
       <p className="text-secondary empty:hidden">
         {/* an index of the company has no versions of ours */}
-        {[data.inVersion > 0 && t('chat.source.version', { version: data.inVersion }), changedAt !== null && t('chat.tool.changed', { at: times.moment(changedAt) })].filter((part) => part !== false).join(' · ')}
+        {[data.inVersion > 0 && t('chat.source.version', { version: data.inVersion }), changedAt !== null && t('chat.tool.changed', { at: times.asOf(changedAt) })].filter((part) => part !== false).join(' · ')}
       </p>
       <div className="flex flex-wrap gap-2 empty:hidden">
         {web && <ToWeb url={web} />}
@@ -266,7 +266,7 @@ function Elsewhere({ area, conversation, source, document, times }: { area: stri
   return (
     <Scrolls>
       <p className="break-words text-secondary empty:hidden">
-        {[isForPeople(document.version) && t('chat.source.version', { version: visible(document.version) }), document.changedAt !== null && t('chat.tool.changed', { at: times.moment(document.changedAt) })].filter((part) => part !== false).join(' · ')}
+        {[isForPeople(document.version) && t('chat.source.version', { version: visible(document.version) }), document.changedAt !== null && t('chat.tool.changed', { at: times.asOf(document.changedAt) })].filter((part) => part !== false).join(' · ')}
       </p>
       {web && (
         <>

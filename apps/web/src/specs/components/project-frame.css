@@ -138,6 +138,7 @@
   & li > a[aria-current=page] {
     background: var(--accent-solid);
     color: var(--on-accent);
+    forced-color-adjust: none;
     font-weight: 600;
   }
   & li > :is(a, button):focus-visible {
@@ -229,7 +230,7 @@
   & > svg { color: var(--product-specs); }
   &:hover { border-color: var(--product-specs); }
   &:focus-visible { outline: 2px solid var(--product-specs); outline-offset: 1px; }
-  &[aria-expanded=true] { border-color: var(--product-specs); background: var(--product-specs); color: var(--on-product); }
+  &[aria-expanded=true] { border-color: var(--product-specs); background: var(--product-specs); color: var(--on-product); forced-color-adjust: none; }
   &[aria-expanded=true] > svg { color: inherit; }
 }
 

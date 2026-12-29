@@ -106,6 +106,88 @@ describe('claiming', () => {
     await t.admin.unsafe(`alter database "${name}" reset enable_nestloop`)
   })
 
+  test('organisations take turns: the jobs that one queued by the thousand hold up nobody else', async () => {
+    const queue = createJobQueue(await anotherDb())
+    const kinds = ['test.turn', 'test.mail']
+    // what the tests above still hold would count
+    await t.admin`delete from jobs`
+    await t.admin`
+      insert into jobs (id, org_id, kind, payload, run_at)
+      select gen_random_uuid(), ${ORG_A.id}, 'test.turn', '{}'::jsonb, now() - interval '1 hour' + n * interval '1 millisecond' from generate_series(1, 5000) n`
+    // nobody else waits: it may have every place
+    const many = await queue.claim('w', kinds, 4, 60)
+    expect(many.map((job) => job.orgId)).toEqual([ORG_A.id, ORG_A.id, ORG_A.id, ORG_A.id])
+    // another organisation's job, a job of the platform and one more of its own kind came last of all
+    const other = await queue.enqueue({ kind: 'test.turn', payload: {}, orgId: ORG_B.id })
+    const platform = await queue.enqueue({ kind: 'test.turn', payload: {} })
+    const mail = await queue.enqueue({ kind: 'test.mail', payload: {}, orgId: ORG_A.id })
+    expect((await queue.claim('w', kinds, 2, 60)).map((job) => job.id)).toEqual([other, platform])
+    // then its own turn again, and of its own the kind that has no place yet
+    expect((await queue.claim('w', kinds, 1, 60)).map((job) => job.id)).toEqual([mail])
+    // with one place each, the one that is due first goes first: the thousands still come in the order they were queued
+    const otherTwo = await queue.enqueue({ kind: 'test.turn', payload: {}, orgId: ORG_B.id })
+    for (const job of many) expect(await queue.complete(job.id, 'w')).toBe(true)
+    const next = await queue.claim('w', kinds, 1, 60)
+    const [fifth] = await t.admin`select id from jobs where org_id = ${ORG_A.id} and kind = 'test.turn' order by run_at, id offset 4 limit 1`
+    expect(next.map((job) => job.id)).toEqual([fifth!.id])
+    // it has two now, the other organisation one
+    expect((await queue.claim('w', kinds, 1, 60)).map((job) => job.id)).toEqual([otherTwo])
+    await t.admin`delete from jobs where kind in ${t.admin(kinds)}`
+  })
+
+  test('a place that a dead worker held does not count against its organisation', async () => {
+    const queue = createJobQueue(await anotherDb())
+    for (let i = 0; i < 3; i++) await queue.enqueue({ kind: 'test.gone', payload: {}, orgId: ORG_A.id })
+    const held = await queue.claim('dead-worker', ['test.gone'], 3, 60)
+    expect(held).toHaveLength(3)
+    await t.admin`update jobs set locked_until = now() - interval '1 second', run_at = now() - interval '1 minute' where kind = 'test.gone'`
+    const late = await queue.enqueue({ kind: 'test.gone', payload: {}, orgId: ORG_B.id })
+    // due first, and nobody holds them: they are taken up again before the one that came later
+    const ids = (await queue.claim('w', ['test.gone'], 4, 60)).map((job) => job.id)
+    expect(ids.slice(0, 3).sort()).toEqual(held.map((job) => job.id).sort())
+    expect(ids[3]).toBe(late)
+    await t.admin`delete from jobs where kind = 'test.gone'`
+  })
+
+  test('8 claimers and 20 organisations of very different size: every job runs once, and the small ones are done early', async () => {
+    const queues = await Promise.all(Array.from({ length: 4 }, async () => createJobQueue(await anotherDb())))
+    await t.admin`
+      insert into organizations (id, name, slug)
+      select ('00000000-0000-7000-8000-0000000009' || lpad(n::text, 2, '0'))::uuid, 'Turn ' || n, 'turn-' || n from generate_series(1, 20) n`
+    await t.admin`
+      insert into jobs (id, org_id, kind, payload, run_at)
+      select gen_random_uuid(), ('00000000-0000-7000-8000-0000000009' || lpad(o::text, 2, '0'))::uuid, 'test.sizes', '{}'::jsonb, now() - (21 - o) * interval '1 minute' + n * interval '1 millisecond'
+      from generate_series(1, 20) o, generate_series(1, case when o = 1 then 600 else 5 end) n`
+    const order: string[] = []
+    const seen = new Set<string>()
+    await Promise.all(
+      Array.from({ length: 8 }, async (_, w) => {
+        const q = queues[w % 4]!
+        for (let empty = 0; empty < 5; ) {
+          const jobs = await q.claim(`w${w}`, ['test.sizes'], 2, 60)
+          if (jobs.length === 0) {
+            empty++
+            await Bun.sleep(10)
+            continue
+          }
+          empty = 0
+          for (const job of jobs) {
+            expect(seen.has(job.id)).toBe(false)
+            seen.add(job.id)
+            order.push(job.orgId!)
+            expect(await q.complete(job.id, `w${w}`)).toBe(true)
+          }
+        }
+      }),
+    )
+    expect(seen.size).toBe(600 + 19 * 5)
+    const big = '00000000-0000-7000-8000-000000000901'
+    const lastSmall = order.reduce((at, org, i) => (org === big ? at : i), 0)
+    // 95 jobs of small ones; first come, first served would have ended them after all 600 of the big one
+    expect(lastSmall).toBeLessThan(400)
+    await t.admin`delete from jobs where kind = 'test.sizes'`
+  })
+
   test('a job whose lock expired (its worker died) is claimed again with the next attempt', async () => {
     const queue = createJobQueue(t.db)
     const other = createJobQueue(await anotherDb())

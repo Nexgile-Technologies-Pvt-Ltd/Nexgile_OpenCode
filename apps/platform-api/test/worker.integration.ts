@@ -6,7 +6,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createJobQueue, PostgresRateLimitStore, type JobQueue } from '@nexgile/db'
 import { registerPlatformJobs } from '../src/jobs/platform-jobs.ts'
-import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
+import { JobRegistry, type JobContext, type JobPlaces } from '../src/jobs/registry.ts'
+import { startWorker } from '../src/jobs/worker.ts'
+import { Lifecycle } from '../src/lifecycle.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import type { PlatformProcess } from './helpers/process.ts'
 import { expectNoPassword, platformTestDb, spawnOnDb, within, type PlatformTestDb } from './helpers/platform-db.ts'
@@ -127,6 +129,72 @@ describe('worker processes', () => {
     b.kill('SIGTERM')
     expect(await Promise.all([a.exited, b.exited])).toEqual([0, 0])
   }, 30_000)
+})
+
+describe('organisations take turns', () => {
+  const BIG = '00000000-0000-7000-8000-0000000000b1'
+  const SMALL = '00000000-0000-7000-8000-0000000000b2'
+  /** `n` jobs of one organisation, due `minutesAgo` minutes ago, one after the other. */
+  const jobsOf = (org: string, kind: string, n: number, minutesAgo: number) => t.admin`
+    insert into jobs (id, org_id, kind, payload, run_at)
+    select gen_random_uuid(), ${org}, ${kind}, '{}'::jsonb, now() - ${minutesAgo} * interval '1 minute' + i * interval '1 millisecond' from generate_series(1, ${n}) i`
+
+  beforeAll(async () => {
+    await t.admin`insert into organizations (id, name, slug) values (${BIG}, 'Big', 'turns-big'), (${SMALL}, 'Small', 'turns-small')`
+  })
+
+  /** A worker of this process whose jobs last until `open()`; `now` holds the organisation of each job that runs. */
+  function heldWorker(kinds: Record<string, JobPlaces | undefined>) {
+    const now: string[] = []
+    const waiting: Array<() => void> = []
+    let opened = false
+    const registry = new JobRegistry()
+    for (const [kind, places] of Object.entries(kinds)) {
+      registry.register(kind, {
+        samplePayload: {},
+        places,
+        async handler(_payload, ctx) {
+          now.push(`${ctx.kind} ${ctx.orgId === BIG ? 'big' : 'small'}`)
+          if (!opened) await new Promise<void>((resolve) => waiting.push(resolve))
+        },
+      })
+    }
+    const { logger } = createCapturingLogger()
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: t.db, jobs: { pollMs: 20, concurrency: 8, lockSeconds: 60 }, registry })
+    const open = () => {
+      opened = true
+      for (const go of waiting.splice(0)) go()
+    }
+    return { now, w, open }
+  }
+
+  test('a worker with nothing to do does not give all its places to whoever queued first', async () => {
+    await jobsOf(BIG, 'test.turns', 200, 60)
+    await jobsOf(SMALL, 'test.turns', 2, 1)
+    const { now, w, open } = heldWorker({ 'test.turns': undefined })
+    expect(await within(5000, async () => now.length === 8)).not.toBeNull()
+    expect(now.filter((x) => x === 'test.turns small')).toHaveLength(2)
+    open()
+    expect(await within(20_000, async () => now.length === 202)).not.toBeNull()
+    await w.stop()
+    const [left] = (await t.admin`select count(*)::int as n from jobs where kind = 'test.turns' and status <> 'done'`) as unknown as Array<{ n: number }>
+    expect(left!.n).toBe(0)
+  }, 40_000)
+
+  test('kinds that share places keep to them, however many claims a look takes', async () => {
+    await jobsOf(BIG, 'test.shared_one', 20, 60)
+    await jobsOf(SMALL, 'test.shared_two', 20, 30)
+    await jobsOf(SMALL, 'test.alone', 3, 1)
+    const places: JobPlaces = { most: () => 5 }
+    const { now, w, open } = heldWorker({ 'test.shared_one': places, 'test.shared_two': places, 'test.alone': undefined })
+    expect(await within(5000, async () => now.length === 8)).not.toBeNull()
+    await Bun.sleep(200)
+    expect(now.filter((x) => x.startsWith('test.alone'))).toHaveLength(3)
+    expect(now.filter((x) => x.startsWith('test.shared'))).toHaveLength(5)
+    open()
+    expect(await within(20_000, async () => now.length === 43)).not.toBeNull()
+    await w.stop()
+  }, 40_000)
 })
 
 describe('retention.sweep (fake clock)', () => {

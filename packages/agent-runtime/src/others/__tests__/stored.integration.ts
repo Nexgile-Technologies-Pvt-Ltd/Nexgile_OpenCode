@@ -2,9 +2,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { fixtureWith, flow } from '../../interpreter/__tests__/made-up.ts'
+import type { RunStart } from '../../interpreter/index.ts'
 import { innerRunId } from '../../runs/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
-import { deleteRelease, getRun, listPackagesUsing, listReleasesToUse, listRunReleases, setReleaseState } from '../../store/index.ts'
+import { addRunReleases, deleteRelease, getRelease, getRun, listPackagesUsing, listReleasesToUse, listRunReleases, setReleaseState } from '../../store/index.ts'
 import { MemoryGateway } from '../../testing/index.ts'
 
 const CHECK = `id: check
@@ -99,5 +100,44 @@ describe('the release of the other package', () => {
     await world.forward(3_600_001)
     expect(await world.over(next)).toMatchObject({ result: 'failed', problem: { code: 'other_missing', message: 'Nobody trusts the key any more that signed credit-check 3.5.0.' } })
     expect(await inArea((tx) => getRun(tx, innerRunId(next, 'check')))).toBeNull()
+  })
+})
+
+describe('what stands', () => {
+  test('a run that begins once more has what it took, and a repeat of it takes the same, as long as people may use that', async () => {
+    const [one, two] = [await world.install(creditCheck('3.6.0')), await world.install(creditCheck('3.7.0'), { isActive: false })]
+    const run = await world.start(once)
+    await says(innerRunId(run, 'check'))
+    await world.over(run)
+    await world.activate(two)
+    const digestOf = async (id: string): Promise<string> => (await inArea((tx) => getRelease(tx, id)))!.digest
+    const [own, elsewhere] = [await digestOf((await world.row(run)).releaseId), await digestOf(one)]
+    const takes = async (runId: string, repeats?: string, releaseDigest = own): Promise<string | undefined> => {
+      const begun = { scope: { areaId: 'finance', runId, releaseDigest, caseId: 'any' }, workflow: 'flow', ...(repeats !== undefined && { repeats: { runId: repeats } }) } as unknown as RunStart
+      return (await world.services.others!.choose(begun))?.uses[0]!.release?.version
+    }
+    expect([await takes(run), await takes('new'), await takes('new', run)]).toEqual(['3.6.0', '3.7.0', '3.6.0'])
+    // whatever a second beginning would say, the first one counts
+    await inArea((tx) => addRunReleases(tx, run, [{ package: 'credit-check', range: '^3.2', release: { id: two, digest: 'd', version: '3.7.0' }, problem: null }]))
+    expect((await inArea((tx) => listRunReleases(tx, run))).map(({ release }) => release!.version)).toEqual(['3.6.0'])
+    // the package that repeats has another release itself, and may expect something else
+    const next = await world.install(flow(step('check'), 'output: { it: "${steps.check.output.may}" }'))
+    expect([await takes('new', run, await digestOf(next)), elsewhere === own]).toEqual(['3.7.0', false])
+    await inArea((tx) => setReleaseState(tx, one, 'retired', 'Old.'))
+    expect([await takes(run), await takes('new', run)]).toEqual(['3.6.0', '3.7.0'])
+  })
+
+  test('a draft that somebody tries is none that others can take', async () => {
+    const names = async () => (await inArea((tx) => listReleasesToUse(tx, ['credit-check']))).map(({ version }) => version)
+    expect(await names()).toEqual(['3.7.0', '4.0.0'])
+    await world.sql`update releases set is_draft = true where area_id = 'finance' and id = 'finance-credit-check-3.7.0'`
+    expect(await names()).toEqual(['4.0.0'])
+  })
+
+  test('nothing begins for a run that is over', async () => {
+    const run = await world.start(flow('- { id: rest, title: Rest, kind: wait, for: 1h }'))
+    await world.cancel(run)
+    const parent = { scope: { areaId: 'finance', runId: run, caseId: (await world.row(run)).caseId, releaseDigest: 'any' }, workflow: 'flow', level: 1 } as unknown as RunStart
+    await expect(world.inner.start({ parent, key: 'late', workflow: 'flow', input: {}, rests: { input: [], because: [] }, subject: null })).rejects.toThrow('The run that starts another one is over')
   })
 })

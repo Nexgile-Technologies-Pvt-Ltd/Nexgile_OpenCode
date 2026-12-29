@@ -32,13 +32,14 @@ const PAGES: ReadonlyArray<readonly [path: string, read: string]> = [
   ['/topics', 'topics'],
   ['/sources-to-check', 'sources-to-check'],
   ['/security', 'security-findings'],
-  ['/history', 'versions'],
+  ['/history?show=versions', 'versions'],
   ['/demands', 'demand-lists'],
   ['/changes', 'change-requests'],
   ['/releases', 'releases'],
   ['/scope', 'scope'],
   ['/ask', 'agent-chats'],
   ['/question-sets', 'question-sets'],
+  ['/history', 'activity'],
 ]
 
 const main = (page: Page) => page.locator('main')
@@ -144,7 +145,7 @@ test('What happened says when it cannot name the documents, and names them after
   const at = readOf(project.id, 'specs')
 
   await page.route(at, refuse(500, 'internal'))
-  await page.goto(`${specsPaths.project(team.orgSlug, 'SHOP')}/history`)
+  await page.goto(`${specsPaths.project(team.orgSlug, 'SHOP')}/history?show=versions`)
   await expect(row).toContainText(en('specs.versions.timeline.unknownDocument'), { timeout: 30_000 })
   await expect(missing).toContainText(en('specs.versions.timeline.namesMissing'))
   await expectNoSeriousViolations(page)

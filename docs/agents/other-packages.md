@@ -182,3 +182,21 @@ nexgile-agents test --with ../credit-check
 
 Studio runs the tests of a project alone, with `others`. A try of a draft in a Runtime takes the active release of the other package there, and
 what would change something is only noted down, there too.
+
+## In Studio
+
+With the switch `studio.gaps.flw`, a step of the kind **Other workflow** on the [picture of a workflow](canvas.md) has the choice **Project**:
+this one, or another one of the company with a signed release that names this package in `open_to`. The page writes the rest: the flow, the
+releases (`^3.2.0` for "3.2.0, newest of 3"), and `expects` as this release offers it. Nobody has to copy a shape by hand.
+
+- **It wants | Gets** says what the other flow is given, and **What comes back** what the next steps can use. What it gets is filled in below, as
+  for a flow of the same project.
+- Under it stands whether the call would be taken: **Its owner allows this project to call it**, or what does not fit. **Take over what 3.3.0
+  says** writes the shape of a later release into the step.
+- A field of an agent, **Project** in its team, does the same for a helper.
+- **Open "Credit check"** leads to the other flow, for whoever may see that project. A project that is shut to a person is not in the choice, and
+  no page says that it exists: the step says that there is no such project with a release that they can see.
+
+Studio knows what a project offers from its signed releases, and keeps it when a release is signed. A release from before this part was there
+offers nothing, and the next one does. A program asks with `studio.packages.list` and `studio.packages.get`
+([Studio for programs](studio-for-programs.md)).

@@ -1,6 +1,7 @@
 /** The outline and the icon of each kind of step. Together with the word on the card they tell the kinds apart without a colour. */
-import { AppWindow, ArrowDownWideNarrow, Bookmark, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, FilePenLine, Flag, Gauge, GitFork, ListOrdered, Repeat2, Scale, SquareFunction, Table2, Tags, Target, UserRound, Workflow, type LucideIcon } from 'lucide-react'
+import { AppWindow, ArrowDownWideNarrow, Bookmark, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, FilePenLine, Flag, Gauge, GitFork, ListOrdered, Package, Repeat2, Scale, SquareFunction, Table2, Tags, Target, UserRound, Workflow, type LucideIcon } from 'lucide-react'
 import type { StepKind } from '@nexgile/agent-spec/schema'
+import type { PictureStep } from '../picture.ts'
 import type { FactName } from '../size.ts'
 
 export const START_ICON = CirclePlay
@@ -11,6 +12,8 @@ export const KIND_ICONS: Readonly<Record<StepKind, LucideIcon>> = {
   classify: Tags, rank: ArrowDownWideNarrow, improve: Target, wait: Clock, data: Table2, script: CodeXml, code: SquareFunction, remember: Bookmark, 'write-file': FilePenLine, workflow: Workflow, end: Flag,
 }
 export const iconOf = (known: StepKind | null): LucideIcon => (known ? KIND_ICONS[known] : CircleHelp)
+/** The one of a step: a flow of another package is a box that somebody else has packed. */
+export const iconOfStep = ({ known, value }: Pick<PictureStep, 'known' | 'value'>): LucideIcon => (known === 'workflow' && typeof value.package === 'string' && value.package !== '' ? Package : iconOf(known))
 
 const rounded = (width: number, height: number, radius: number, left = 0, top = 0): string => {
   const r = Math.min(radius, width / 2, height / 2)

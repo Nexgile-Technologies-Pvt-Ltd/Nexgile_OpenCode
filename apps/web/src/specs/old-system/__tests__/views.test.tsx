@@ -57,7 +57,7 @@ describe('what was not read', () => {
 
 describe('what is next', () => {
   const show = (over: Partial<OldSystem>, props: Partial<Parameters<typeof NextStep>[0]> = {}) => render(<NextStep system={system(over)} mayStart mayBudget={false} acceptHref={null} onGo={nothing} onShow={nothing} onAuto={nothing} {...props} />)
-  const next = (over: Partial<OldSystemNext> = {}): OldSystemNext => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], money: { budgetUsd: null, spentUsd: 0, estimate: { lowUsd: 0.11, highUsd: 1.07, measured: false } }, ...over })
+  const next = (over: Partial<OldSystemNext> = {}): OldSystemNext => ({ step: 'sort', action: 'start', id: uid(60), repositoryIds: [], startsItself: false, money: { budgetUsd: null, spentUsd: 0, estimate: { lowUsd: 0.11, highUsd: 1.07, measured: false } }, ...over })
   const begun = steps(step('sort', 'not_begun', { businessShare: null }))
   test('is one step with its cost and one button', () => {
     const html = show({ next: next(), steps: begun })
@@ -89,9 +89,26 @@ describe('what is next', () => {
   test('who manages the money can let the steps go on by themselves, and everybody sees that they do', () => {
     expect(textOf(show({ next: next(), steps: begun }, { mayBudget: true }))).toEndWith('Sort the code Go on by itself…')
     const auto = { budgetUsd: 40, spentUsd: 3.2, by: OLIVIA, at: AT, error: null }
-    const on = textOf(show({ next: next(), steps: begun, auto }, { mayBudget: true }))
-    expect(on).toEndWith('Sort the code The next step starts by itself while all steps together cost less than $40.00. They cost $3.20 until now. Olivia Owner allowed it.')
+    const itself = next({ startsItself: true })
+    const on = show({ next: itself, steps: begun, auto }, { mayBudget: true })
+    // no question that waits for an answer: it says when it begins, and whoever cannot wait presses
+    expect(textOf(on)).toBe('Good to know: Next: sort the code It starts by itself within a few minutes. You can leave this page. It costs about $0.11 to $1.07. Start it now Two agents say of each piece of code whether it is about the business or only technical. The next step starts by itself while all steps together cost less than $40.00. They cost $3.20 until now. Olivia Owner allowed it.')
+    expect(on.match(/<button/g)).toHaveLength(1)
+    // who may not see what it costs, or not start it, reads the same
+    expect(textOf(show({ next: { ...itself, money: null }, steps: begun, auto: null }, { mayStart: false }))).toBe('Next: sort the code It starts by itself within a few minutes. You can leave this page. Two agents say of each piece of code whether it is about the business or only technical.')
+    // nor does it wait for an amount that somebody says first
+    const toWrite = { step: 'write' as const, money: { budgetUsd: null, spentUsd: 0, estimate: null } }
+    const planned = steps(step('write', 'not_begun', {}, 'planned'))
+    expect(textOf(show({ next: next(toWrite), steps: planned, auto: null }))).toContain('says first what it may cost')
+    expect(textOf(show({ next: next({ ...toWrite, startsItself: true }), steps: planned, auto }))).not.toContain('says first what it may cost')
     expect(textOf(show({ next: next(), steps: begun, auto: { ...auto, error: 'budget' } }, { mayBudget: true }))).toEndWith('Go on by itself… The next step did not start by itself: there is not enough left of the amount. The steps cost $3.20 of $40.00.')
+    // it says that a step starts by itself only while one does
+    const after = 'Once a person has done this, the next step starts by itself, while all steps together cost less than $40.00.'
+    const line = (over: Partial<OldSystem>) => textOf(show({ auto, ...over }))
+    expect(line({ next: next({ action: 'continue' }), steps: steps(step('sort', 'needs_you', {}, 'person')) })).toContain(after)
+    for (const reason of ['documents_to_review', 'texts_to_accept'] as const) expect(line({ steps: steps(step('write', 'needs_you', { toReview: 1, toAccept: 1 }, reason)) })).toContain(after)
+    for (const s of [step('sort', 'going'), step('read', 'going'), step('write', 'not_begun', {}, 'planning'), step('compare', 'unavailable', null)]) expect(line({ steps: steps(s) })).toContain('The next step starts by itself while')
+    for (const s of [step('experts'), step('experts', 'going'), step('publish', 'going'), step('compare', 'needs_you', {}, 'differences_to_decide'), step('check', 'needs_you', checked({ person: 2 }), 'rules_to_decide')]) expect(line({ steps: steps(s) })).toContain('No step is left to start by itself now. New code is still sorted, while all steps together cost less than $40.00. They cost $3.20 until now.')
     for (const error of ['not_allowed', 'agent_unavailable'] as const) expect(textOf(show({ auto: { ...auto, error } }))).toContain('The next step did not start by itself, because')
   })
   test('the check says what it is for, waits for its amount like the writing, and leads to the rules to decide', () => {

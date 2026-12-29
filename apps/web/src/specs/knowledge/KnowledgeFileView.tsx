@@ -12,6 +12,7 @@ import { CircleHelp, Copy, Download, ExternalLink, FilePlus2, FolderInput, Image
 import type { KnowledgeFile, KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
+import { apart } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -21,6 +22,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
 import { InFrame, useDocumentFrame, useFrameTabs } from '../editor/DocumentFrame'
 import { useOpenAtText } from '../editor/open-at-text'
+import type { UnsentHold } from '../editor/unsent-hold'
 import { useRecordOpened } from '../home/recent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useAgentContext } from '../agent/chat/drawer-state'
@@ -96,6 +98,8 @@ export interface KnowledgeFileViewProps extends FileAsks {
   connections: PageBarAction | null
   /** The heading of what is open gets the focus (`use-middle-heading.ts`). */
   headingRef: Ref<HTMLHeadingElement>
+  /** A note that somebody deleted stays while its editor holds words that nobody else has. */
+  hold: UnsentHold
 }
 
 /** Follows an address as a press on a link does; `isOutside`: in a new tab, which learns nothing of this page. */
@@ -327,7 +331,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
   const { t } = useTranslation()
   const { detail, actions, client, documentId } = p
   const { file } = detail
-  const { note, load } = useKnowledgeNote(client, actions.orgId, documentId)
+  const { note, load } = useKnowledgeNote(client, actions.orgId, documentId, p.hold)
   const meeting = useMeetingOf(p)
   const { menu, ...its } = useFileBar(p, meeting)
   const menuOpen = useRef(false)
@@ -352,7 +356,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         {note.status === 'loading' && waits}
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} comesBack={() => load(true)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}
-        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} bar={bar} openedIn={p.projectId} /></Suspense>}
+        {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} onUnsent={p.hold.onUnsent} bar={bar} openedIn={p.projectId} /></Suspense>}
         {p.below}
       </div>
     </>
@@ -379,7 +383,7 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
         {fact('kind', t('specs.knowledge.page.facts.kind'), kindWords(t, file, locale))}
         {file.documentId === null && fact('version', t('specs.knowledge.page.facts.version'), formatNumber(file.currentVersion, { locale }))}
         {fact('added', t('specs.knowledge.page.facts.added'), t('specs.knowledge.page.facts.addedBy', { person: actions.addedBy, when: changedAt(file, locale) }))}
-        {path.length > 0 && fact('folder', t('specs.knowledge.page.facts.folder'), path.join(' / '))}
+        {path.length > 0 && fact('folder', t('specs.knowledge.page.facts.folder'), path.map(apart).join(' / '))}
         {file.private && fact('sees', t('specs.knowledge.private.whoSees'), <span className="inline-flex items-center gap-1"><Lock aria-hidden="true" className="size-3.5" />{t('specs.knowledge.private.name')}</span>)}
       </dl>
       <div className="flex min-w-0 flex-col gap-2 empty:hidden">

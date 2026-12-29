@@ -104,6 +104,7 @@ import { trialOperatorHandlers } from './studio/hosted/operators.ts'
 import { studioTrialHandlers } from './studio/hosted/routes.ts'
 import { studioImproveHandlers } from './studio/improve/routes.ts'
 import { studioRoundHandlers } from './studio/rounds/routes.ts'
+import { studioPackagesHandlers } from './studio/packages/routes.ts'
 import { studioSystemsHandlers } from './studio/systems/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioTourHandlers } from './studio/tours/routes.ts'
@@ -123,6 +124,7 @@ import { studioRuntimeHandlers } from './studio/runtimes/routes.ts'
 import { studioHandlers } from './studio/routes.ts'
 import { studioReleaseHandlers } from './studio/releases/routes.ts'
 import { studioTestsHandlers } from './studio/tests/routes.ts'
+import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 
@@ -230,6 +232,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioTrialHandlers(deps),
       ...trialOperatorHandlers(deps),
       ...studioContentRulesHandlers(deps),
+      ...studioPackagesHandlers(deps),
       ...studioSystemsHandlers(deps),
       ...studioTablesHandlers(deps),
       ...studioTextHandlers(deps),
@@ -243,6 +246,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioMapHandlers(deps),
       ...studioTestsHandlers(deps),
       ...studioTriesHandlers(deps),
+      ...studioTryPlaceHandlers(deps),
       ...studioReleaseHandlers(deps),
       ...studioProjectHandlers(deps),
       ...studioRuntimeHandlers(deps),

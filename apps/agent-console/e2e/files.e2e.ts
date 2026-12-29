@@ -132,9 +132,12 @@ test('each role sees what it may, the routes refuse the rest, and a person of an
   await expect(olga.page.getByRole('button', { name: 'List as CSV' })).toBeDisabled()
   await expectAccessible(olga.page)
   const [made] = await bench.tell('filesOfArea', { area: 'bureaus', cases: [{ key: 'claim-1', daysAgo: 9, files: [{ name: 'only-one.txt' }] }] })
-  await olga.page.reload()
-  await expect(row(olga.page, 'only-one.txt')).toBeVisible()
-  await expect(olga.page.getByRole('search')).toContainText('1 file ·')
+  // the sum of all may be some moments old, on a slow machine for longer
+  await expect(async () => {
+    await olga.page.reload()
+    await expect(row(olga.page, 'only-one.txt')).toBeVisible()
+    await expect(olga.page.getByRole('search')).toContainText('1 file ·', { timeout: 1000 })
+  }).toPass()
   const file = made.files[0]
   const changes: Array<[string, string, object]> = [['POST', 'files/deletions', { files: [file], reason: 'No.' }], ['POST', 'holds', { case: 'nobody', reason: 'No.' }], ['POST', 'holds/nobody/end', { reason: 'No.' }]]
 

@@ -55,6 +55,7 @@ import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
 import { STUDIO_UNIT_ROUTES } from './schemas/studio-units.ts'
 import { STUDIO_UNIT_RULE_ROUTES } from './schemas/studio-unit-rules.ts'
 import { STUDIO_NOTE_ROUTES } from './schemas/studio-notes.ts'
+import { STUDIO_PACKAGES_ROUTES } from './schemas/studio-packages.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
@@ -87,6 +88,7 @@ import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
 import { STUDIO_TRY_FILE_ROUTES } from './schemas/studio-try-files.ts'
 import { STUDIO_TOUR_ROUTES } from './schemas/studio-tours.ts'
 import { STUDIO_TRY_PIN_ROUTES } from './schemas/studio-try-pins.ts'
+import { STUDIO_TRY_PLACE_ROUTES } from './schemas/studio-try-place.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
@@ -427,6 +429,7 @@ export const ROUTES = {
   ...STUDIO_UNIT_RULE_ROUTES,
   ...STUDIO_PIPELINE_ROUTES,
   ...STUDIO_NOTE_ROUTES,
+  ...STUDIO_PACKAGES_ROUTES,
   ...STUDIO_ASSISTANT_ROUTES,
   ...STUDIO_DOCUMENT_ROUTES,
   ...STUDIO_STORE_ROUTES,
@@ -459,6 +462,7 @@ export const ROUTES = {
   ...STUDIO_TRY_FILE_ROUTES,
   ...STUDIO_TOUR_ROUTES,
   ...STUDIO_TRY_PIN_ROUTES,
+  ...STUDIO_TRY_PLACE_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

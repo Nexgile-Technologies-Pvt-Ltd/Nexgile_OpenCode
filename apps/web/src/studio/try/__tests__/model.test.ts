@@ -9,7 +9,7 @@ import { canBeTest, handedInOf, idFrom, testOf } from '../as-test'
 import type { StudioTryFile } from '@nexgile/platform-client'
 import type { GivenFile } from '../../given/given'
 import { asJson, draftOf, filesInField, isKeptInput, LONGEST_TYPED, mayStayEmpty, readInput, textInField, withFilesIn, withTyped, type InputDraft } from '../input'
-import { placeOf, queryOf } from '../place'
+import { placeOf, queryOf, queryOfStart, startOf } from '../place'
 import { areasFor, inputOfStep, stepToBeginAt, thingOf, thingsOf } from '../start'
 import { fieldsOfStep, endedWith, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
 import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, ours, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
@@ -38,6 +38,22 @@ describe('the address', () => {
       const path = studioProjectPath('acme-dev', TRY, 'try', queryOf(place))
       expect(placeOf(path.includes('?') ? path.slice(path.indexOf('?')) : '')).toEqual(place)
     }
+  })
+})
+
+describe('the start that a link of a Runtime gives (MDL-4)', () => {
+  const ASKED = { agent: 'refunds', runtime: TRY, area: 'try-out', models: ['main', 'try-medium'] }
+  const search = (over: Partial<Record<'agent' | 'runtime' | 'area' | 'models', string>> = {}) => `?${new URLSearchParams({ ...queryOfStart(ASKED), ...over }).toString()}`
+  test('names the agent, the Runtime, the area and the models by their roles, each once', () => {
+    expect(startOf(search())).toEqual(ASKED)
+    expect(startOf(search({ models: 'main,main,small', runtime: TRY.toUpperCase() }))).toEqual({ ...ASKED, models: ['main', 'small'] })
+    // the page of a new conversation reads the same address
+    expect(placeOf(search())).toEqual({ ...NONE, chat: 'new' })
+  })
+  test('is none when a part is missing, or is not what a Runtime writes', () => {
+    expect(startOf('')).toBeNull()
+    expect(startOf('?chat=new')).toBeNull()
+    for (const over of [{ agent: '' }, { area: '' }, { models: '' }, { models: 'main,' }, { runtime: 'plant' }, { agent: '<b>' }, { area: '../x' }, { models: 'main,a b' }, { agent: 'x'.repeat(101) }]) expect(startOf(search(over)), JSON.stringify(over)).toBeNull()
   })
 })
 

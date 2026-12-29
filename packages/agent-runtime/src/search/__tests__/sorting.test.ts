@@ -66,10 +66,10 @@ describe('A model of a vendor', () => {
 
   test('is not there for an area that the rules of the organisation keep from it, and one on this machine asks them too', () => {
     const asked: unknown[] = []
-    const whyNot: VectorModelsParts['whyNot'] = (model, { kind }, at) => (asked.push([model, kind, at]), kind === 'on-this-machine' ? null : 'The rules of the organization do not allow it.')
-    expect(modelsWith({ 'search-sorting': { connection: 'own', model: 'reader-1' } }, { whyNot }).sorting('finance')).toBeNull()
+    const whyNot: VectorModelsParts['whyNot'] = ({ model, knownAs }, { kind }, at) => (asked.push([model, knownAs, kind, at]), kind === 'on-this-machine' ? null : 'The rules of the organization do not allow it.')
+    expect(modelsWith({ 'search-sorting': { connection: 'own', model: 'reader-1', knownAs: 'reader-large' } }, { whyNot }).sorting('finance')).toBeNull()
     expect(modelsWith({ embedding: { connection: 'here', model: 'granite-embedding-311m-multilingual-r2' } }, { whyNot, sortsHere: { command: ['never'] } }).sorting('finance')).not.toBeNull()
-    expect(asked).toEqual([['reader-1', 'openai-compatible', { areaId: 'finance', name: 'own' }], ['granite-embedding-311m-multilingual-r2', 'on-this-machine', { areaId: 'finance', name: 'here' }]])
+    expect(asked).toEqual([['reader-1', 'reader-large', 'openai-compatible', { areaId: 'finance', name: 'own' }], ['granite-embedding-311m-multilingual-r2', undefined, 'on-this-machine', { areaId: 'finance', name: 'here' }]])
   })
 
   test('says who it is, what holds for it, and how much it reads', () => {

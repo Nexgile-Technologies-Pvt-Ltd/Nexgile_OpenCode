@@ -10,6 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_UNIT_LIMITS as L, type StudioUnitAdd, type StudioUnitChange, type StudioUnitEntry, type StudioUnitFound, type StudioUnitPeople, type StudioUnitRight } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { why } from '../access/service.ts'
 import { isThere } from '../access/store.ts'
 import { tellGivenUp } from './alone.ts'
 import { changePlace, countPlaces, deletePlace, findForUnit, findPlace, insertPlace, listPeople, placeFor, reachOf, readEntry } from './people-store.ts'
@@ -47,7 +48,7 @@ async function withoutMore(tx: OrgTx, by: UnitsActor, unitId: string, work: () =
   }
 }
 
-export async function addPerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, unitId: string, { kind, id: whoId, may }: StudioUnitAdd): Promise<StudioUnitEntry> {
+export async function addPerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, unitId: string, { kind, id: whoId, may, reason }: StudioUnitAdd): Promise<StudioUnitEntry> {
   const unit = await openToGive(tx, by, unitId)
   requireAbove(unit, may)
   const there = await placeFor(tx, unitId, { kind, id: whoId })
@@ -57,11 +58,11 @@ export async function addPerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, unitId
   if ((await countPlaces(tx, unitId)) >= L.entries) throw new ApiError('limit_reached', `A unit can name at most ${L.entries} people and groups. Make a group of some of them.`, { details: { limit: 'org_unit_people', max: L.entries } })
   const id = Bun.randomUUIDv7()
   await withoutMore(tx, by, unitId, () => insertPlace(tx, { id, unitId, who: { kind, id: whoId }, may, by: by.userId, at: new Date(env.now()) }))
-  await record(env, tx, by, 'studio.unit.given', { type: 'org_unit', id: unitId }, { kind, whoId, may, was: null })
+  await record(env, tx, by, 'studio.unit.given', { type: 'org_unit', id: unitId }, { kind, whoId, may, was: null, ...why(reason) })
   return readEntry(tx, id)
 }
 
-export async function changePerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, unitId: string, entryId: string, { may, was }: StudioUnitChange): Promise<StudioUnitEntry> {
+export async function changePerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, unitId: string, entryId: string, { may, was, reason }: StudioUnitChange): Promise<StudioUnitEntry> {
   const unit = await openToGive(tx, by, unitId)
   const entry = await findPlace(tx, unitId, entryId)
   if (!entry) throw meanwhile()
@@ -70,17 +71,17 @@ export async function changePerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, uni
     requireAbove(unit, may, entry.may)
     await withoutMore(tx, by, unitId, () => changePlace(tx, entryId, may))
     await tellGivenUp(tx, env, by, unit)
-    await record(env, tx, by, 'studio.unit.given', { type: 'org_unit', id: unitId }, { kind: entry.kind, whoId: entry.whoId, may, was })
+    await record(env, tx, by, 'studio.unit.given', { type: 'org_unit', id: unitId }, { kind: entry.kind, whoId: entry.whoId, may, was, ...why(reason) })
   }
   return readEntry(tx, entryId)
 }
 
-export async function removePerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, unitId: string, entryId: string): Promise<void> {
+export async function removePerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, unitId: string, entryId: string, reason?: string): Promise<void> {
   const unit = await openToGive(tx, by, unitId)
   const entry = await findPlace(tx, unitId, entryId)
   if (!entry) throw new ApiError('not_found', 'This person or group has no place in the unit any more.', { details: { reason: 'entry_gone' } })
   requireAbove(unit, entry.may)
   await deletePlace(tx, entryId)
   await tellGivenUp(tx, env, by, unit)
-  await record(env, tx, by, 'studio.unit.taken_away', { type: 'org_unit', id: unitId }, { kind: entry.kind, whoId: entry.whoId, was: entry.may })
+  await record(env, tx, by, 'studio.unit.taken_away', { type: 'org_unit', id: unitId }, { kind: entry.kind, whoId: entry.whoId, was: entry.may, ...why(reason) })
 }

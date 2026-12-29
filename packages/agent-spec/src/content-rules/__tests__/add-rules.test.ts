@@ -41,6 +41,22 @@ describe('of each kind the stricter holds', () => {
     expect(addRules({}, sources({ least: '0.9' }))).toEqual(sources({ least: '0.9' }))
     expect(addRules({}, sources({}))).toEqual(sources({}))
   })
+  test('harm: written as short as somebody would write it, a level only where the rule changes', () => {
+    const written = (a: unknown, b: unknown) => addRules(harm(a), harm(b)).content!.harm!.places!.input!.hate
+    expect(written({ high: 'ask' }, { medium: 'note' })).toEqual({ medium: 'note', high: 'ask' })
+    expect(written({ low: 'note' }, { high: 'refuse' })).toEqual({ low: 'note', high: 'refuse' })
+    expect(written({ low: 'note', high: 'refuse' }, { medium: 'ask' })).toEqual({ low: 'note', medium: 'ask', high: 'refuse' })
+    expect(written({ low: 'note' }, { medium: 'refuse' })).toEqual({ low: 'note', medium: 'refuse' })
+    expect(written('note', { low: 'note' })).toBe('note')
+  })
+
+  test('who is told, when only one of the two says it', () => {
+    const tells = (tell?: string[]) => ({ content: { harm: { ...(tell && { tell }) } } }) as OrganizationRules
+    expect(addRules(tells(['operator']), tells())).toEqual(tells(['operator']))
+    expect(addRules(tells(), tells(['operator']))).toEqual(tells(['operator']))
+    expect(addRules(tells(), tells())).toEqual(tells())
+  })
+
   test('nobody looked for harm before: now somebody does', () => {
     expect(addRules({ content: { harm: null } }, harm('ask'))).toEqual(harm('ask'))
     expect(addRules({ content: { harm: {} } }, {})).toEqual({ content: { harm: {} } })

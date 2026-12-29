@@ -58,18 +58,27 @@ export function holdRules(version: ReadRules, servers: readonly ServerHere[]): H
 export const withRules = (held: HeldRules | null, area: ContentPolicy): ContentPolicy => (held?.content ? joinEqual(held.content, area) : area)
 export const withChecks = (held: HeldRules | null, area: AreaChecks): AreaChecks => (held && Object.keys(held.checks).length > 0 ? joinChecks(held.checks, area) : area)
 
-/** Whether the organisation keeps this model from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. What stays on this machine goes to nobody, and is always allowed. */
-export function notAllowed(models: HeldRules['models'], model: string, { kind, labels }: Pick<ConnectionSettings, 'kind' | 'labels'>): { labels: string[] } | null {
+/** What the settings call a model, and the model that it is: a deployment has the name that somebody gave it. An allowed name proves nothing alone, so both have to be allowed. */
+export interface ModelNames {
+  model: string
+  knownAs?: string | null | undefined
+}
+/** Which of the two names is not allowed. */
+export const nameNotAllowed = (models: HeldRules['models'], { model, knownAs }: ModelNames): keyof ModelNames | null =>
+  !models ? null : !allowsModel(models, model) ? 'model' : knownAs && !allowsModel(models, knownAs) ? 'knownAs' : null
+
+/** Whether the organisation keeps this model from every agent. `labels`: those that its connection lacks; empty: a name of it is not allowed. What stays on this machine goes to nobody, and is always allowed. */
+export function notAllowed(models: HeldRules['models'], names: ModelNames, { kind, labels }: Pick<ConnectionSettings, 'kind' | 'labels'>): { labels: string[] } | null {
   if (!models || kind === 'on-this-machine') return null
-  if (!allowsModel(models, model)) return { labels: [] }
+  if (nameNotAllowed(models, names) !== null) return { labels: [] }
   const lacks = (models.labels ?? []).filter((label) => !labels.includes(label))
   return lacks.length === 0 ? null : { labels: lacks }
 }
 
 /** The same in words, for the person who chose it. */
-export function whyNotThisModel(models: HeldRules['models'], model: string, connection: Pick<ConnectionSettings, 'kind' | 'labels'>): string | null {
-  const why = notAllowed(models, model, connection)
+export function whyNotThisModel(models: HeldRules['models'], names: ModelNames, connection: Pick<ConnectionSettings, 'kind' | 'labels'>): string | null {
+  const why = notAllowed(models, names, connection)
   if (why === null) return null
   const lacks = why.labels
-  return lacks.length === 0 ? `The rules of the organization do not allow the model "${model}".` : `The rules of the organization ask for a connection with the label ${lacks.map((label) => `"${label}"`).join(' and ')}, which this one does not have in the settings file.`
+  return lacks.length === 0 ? `The rules of the organization do not allow the model "${names[nameNotAllowed(models, names) ?? 'model']}".` : `The rules of the organization ask for a connection with the label ${lacks.map((label) => `"${label}"`).join(' and ')}, which this one does not have in the settings file.`
 }

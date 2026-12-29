@@ -110,10 +110,18 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     let next = pollMs
     try {
       await enqueueDue()
+      // One claim takes at most half of the worker's places: the next one sees what those hold, so whoever queued a thousand
+      // jobs first does not get every place of a worker that had nothing to do (jobs.ts of @nexgile/db: organisations take turns).
+      const half = Math.ceil(concurrency / 2)
       const claim = async (kinds: string[], places: number) => {
-        const free = Math.min(places, concurrency - running.size)
-        if (kinds.length === 0 || free <= 0 || stopping) return
-        for (const job of await queue.claim(workerId, kinds, free, lockSeconds)) startJob(job)
+        let free = Math.min(places, concurrency - running.size)
+        while (kinds.length > 0 && free > 0 && !stopping) {
+          const ask = Math.min(free, half)
+          const jobs = await queue.claim(workerId, kinds, ask, lockSeconds)
+          for (const job of jobs) startJob(job)
+          if (jobs.length < ask) return
+          free -= ask
+        }
       }
       await claim(unshared, concurrency)
       for (const [places, kinds] of shared) await claim(kinds, places.most(concurrency) - (taken.get(places) ?? 0))

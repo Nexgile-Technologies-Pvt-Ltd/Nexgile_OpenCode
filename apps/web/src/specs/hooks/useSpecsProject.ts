@@ -9,6 +9,7 @@
  * - `useProjectEvents(orgId, projectId, onChange)`: `subscribeProjectEvents`, calling `onChange` (at most every
  *   250 ms) after an event and after the stream reconnected (events may have been missed while it was down);
  * - `useAgentsAtWorkEvents(orgId, projectId, onChange)`: when something changes that agents do in the project (SHL-4), over the same stream;
+ * - `useOwnRights` (use-own-rights.ts): the project is read again when the reader's role on it changes, and the page follows;
  * - `useProjectAccess(orgId, projectId, check)`: `check` runs when the server refused that stream, which is how an open
  *   page learns within seconds that the person's access to the project is over (docs/specs/guests.md, "Ending an access").
  *
@@ -118,10 +119,10 @@ export function afterFailedReading(now: ProjectState, error: unknown, isAgain: b
 
 /**
  * Reads a project by key; `reload()` reads it again (after a 403, or after its settings changed), and once more until the server
- * answers. `checkAccess()` reads it too, and changes the page only when the person may not open the project any more: any other
- * failure passes.
+ * answers. `look()` asks for it too, and changes the page only when the person may not open the project any more: any other
+ * failure answers null. What it answers is not shown yet (`replace`). With `staysOpen` the page stays also then.
  */
-export function useSpecsProject(orgId: string, key: string, client: SpecsClient = platform): { state: ProjectState; reload(): Promise<void>; checkAccess(): Promise<void>; replace(project: SpecProjectDetail): void } {
+export function useSpecsProject(orgId: string, key: string, client: SpecsClient = platform): { state: ProjectState; reload(): Promise<void>; look(staysOpen?: boolean): Promise<SpecProjectDetail | null>; replace(project: SpecProjectDetail): void } {
   const id = `${orgId}:${key}`
   // What the address asked for while this page was still on its way (read-ahead.ts) stands there from the first moment
   const [state, setState] = useState<{ id: string; value: ProjectState }>(() => {
@@ -131,6 +132,7 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
   /** What the page shows may not hold any more: the last reading of it failed. */
   const [isOld, setIsOld] = useState(false)
   const sequence = useRef(0)
+  const looks = useRef(0)
 
   const load = useCallback(async (quiet: boolean) => {
     const mine = ++sequence.current
@@ -152,13 +154,17 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
     }
   }, [client, id, key, orgId])
 
-  const checkAccess = useCallback(async () => {
-    const mine = sequence.current
+  const look = useCallback(async (staysOpen = false) => {
+    const shown = sequence.current
+    const mine = ++looks.current
+    const isNewest = () => shown === sequence.current && mine === looks.current
     try {
-      await client.call('specs.projects.getByKey', { params: { orgId, key } })
+      const project = await client.call('specs.projects.getByKey', { params: { orgId, key } })
+      return isNewest() ? project : null
     } catch (error) {
       const status = (error as { status?: unknown } | null)?.status
-      if (mine === sequence.current && (status === 404 || status === 403)) setState({ id, value: { status: 'notFound' } })
+      if (!staysOpen && isNewest() && (status === 404 || status === 403)) setState({ id, value: { status: 'notFound' } })
+      return null
     }
   }, [client, id, key, orgId])
 
@@ -172,8 +178,12 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
     // A state of another project (the key changed) is never shown: loading until this one answers
     state: state.id === id ? state.value : { status: 'loading' },
     reload: () => load(true),
-    checkAccess,
-    replace: project => setState({ id, value: { status: 'ready', project } }),
+    look,
+    replace: (project) => {
+      // an answer that is still on its way is older
+      sequence.current++
+      setState({ id, value: { status: 'ready', project } })
+    },
   }
 }
 

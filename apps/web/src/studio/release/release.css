@@ -19,7 +19,7 @@
 .release-needs { display: grid; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0 2rem; }
 .release-needs > li { display: flex; min-width: 0; gap: .875rem; padding-block: 1rem; border-top: 1px solid var(--border); }
 .release-needs > li > span { display: grid; width: 2.25rem; height: 2.25rem; flex: none; place-items: center; border-radius: 999px; }
-.release-needs > [data-look='there'] > span { background: var(--accent-solid); color: var(--on-accent); }
+.release-needs > [data-look='there'] > span { background: var(--accent-solid); color: var(--on-accent); forced-color-adjust: none; }
 .release-needs > [data-look='next'] > span { background: var(--info-tint); color: var(--info-text); }
 .release-needs > [data-look='missing'] > span { border: 1.5px dashed var(--destructive-text); color: var(--destructive-text); }
 

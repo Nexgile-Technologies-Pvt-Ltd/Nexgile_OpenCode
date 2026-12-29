@@ -37,8 +37,8 @@ rights:
   "files:read": { title: { en: See files and where they are, de: "Dateien sehen, und wo sie liegen" } }
   "users:read": { title: { en: See who belongs to the workspace, de: "Sehen, wer zum Workspace gehört" } }
   "users:read.email": { title: { en: See the mail addresses of people, de: Die Mail-Adressen von Personen sehen } }
-  "search:read.public": { title: { en: "Search in public channels, in the name of a person", de: "In öffentlichen Kanälen suchen, im Namen einer Person" } }
-  "search:read.private": { title: { en: "Search in private channels, in the name of a person", de: "In privaten Kanälen suchen, im Namen einer Person" } }
+  "search:read.public": { title: { en: "Search in public channels, in the name of a person", de: "In öffentlichen Kanälen suchen, im Namen einer Person" }, of_program: null }
+  "search:read.private": { title: { en: "Search in private channels, in the name of a person", de: "In privaten Kanälen suchen, im Namen einer Person" }, of_program: null }
 rights_page: https://api.slack.com/apps
 account:
   request: { method: POST, path: /auth.test }

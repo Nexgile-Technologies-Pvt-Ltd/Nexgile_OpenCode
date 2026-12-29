@@ -157,6 +157,11 @@ export function startWeaviate({ port, key = 'made-up-weaviate-key', isOld = fals
     const ok = (value: unknown): Reply => ({ status: 200, body: value })
     switch (`${method} ${area}`) {
       case 'POST schema': {
+        if (how === 'tenants') {
+          if (!isParted(there(name))) throw no(422, `multi-tenancy is not enabled for class "${name}"`)
+          for (const one of listOf(body)) there(name).tenants.set((one as Fields).name, new Map())
+          return ok(body)
+        }
         const definition = only(body, ['class', 'vectorizer', 'vectorConfig', 'vectorIndexConfig', 'vectorIndexType', 'properties', 'invertedIndexConfig', 'multiTenancyConfig'])
         if (!/^[A-Z]\w*$/.test(definition.class)) throw no(422, `'${definition.class}' is not a valid class name`)
         if (collections.has(definition.class)) throw no(422, `class name ${definition.class} already exists`)
@@ -187,10 +192,6 @@ export function startWeaviate({ port, key = 'made-up-weaviate-key', isOld = fals
         }
         const found = collections.get(name) && rowsOf(there(name), query.get('tenant')).get(how)
         return found ? ok({ class: name, id: how, properties: found.values }) : { status: 404, body: '' }
-      }
-      case 'POST tenants': {
-        for (const one of listOf(body)) there(name).tenants.set((one as Fields).name, new Map())
-        return ok(body)
       }
       case 'POST search': {
         if (isOld) return { status: 404, body: { code: 404, message: `path ${steps.join('/')} was not found` } }

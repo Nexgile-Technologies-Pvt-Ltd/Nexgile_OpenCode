@@ -6,13 +6,14 @@
  *   order, on several A4 sheets, with nothing of the agent, the tabs or the header; every letter is dark.
  * - The usage page of the organisation's settings: the last part of the page is there, the menu of the settings is not.
  * - The pages of a project that scroll sideways or beside the text: the board has every column, the roadmap is a list with its dates,
- *   the scope has every requirement, Knowledge has its name and its files, the contents take the paper that is chosen, and names are
+ *   the scope has every requirement, Knowledge has its name and its files, a file of it has its name, the contents take the paper that is chosen, and names are
  *   there in full. Bars and switches keep the colour that says what they say, in the dark theme too.
  */
 import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { en } from '../support/session-checks.ts'
 import { buildBigProject } from './support/big-project.ts'
 import { clientOf, createProject, createSpec, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addFiles } from './support/knowledge-shop.ts'
 import { editorContent, seedDocument } from './support/spec-editor.ts'
 
 const A4 = { format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } } as const
@@ -105,6 +106,15 @@ test('the pages of a project that scroll by themselves are whole on paper, with 
   const knowledge = await paper('/knowledge', '[data-knowledge-tree]')
   expect(knowledge.text.trim().startsWith(en('specs.project.tabs.knowledge'))).toBe(true)
   for (const name of ['Kick-off with customer service', 'Tax in 9 countries', 'Words we use']) expect(knowledge.text).toContain(name)
+
+  // a file that is no note has its name in the bar only
+  await openShown(page, team, `${base}/knowledge`, page.locator('[data-knowledge-tree]'))
+  await addFiles(page, [{ name: 'Prices of the till.csv', mimeType: 'text/csv', buffer: Buffer.from('article,price\nBasket,90\n') }])
+  const prices = async () => (await clientOf(team).call('specs.knowledge.project.list', { params, query: { limit: 100 } })).items.find((one) => one.name === 'Prices of the till.csv')
+  await expect.poll(async () => (await prices())?.status, { timeout: 60_000 }).toBe('ready')
+  const file = await paper(`/knowledge/${(await prices())!.id}`, '[data-knowledge-file-page]')
+  expect(file.text.trim()).toMatch(/^Prices of the till\.csv /)
+  expect(file.text).toContain('Basket')
 
   // upright, on the paper that was chosen
   const contents = await paper('/contents', '[data-full-index-page]')

@@ -36,6 +36,7 @@ import { CommentMarkdown } from '../comments/markdown'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { evidenceFailureKey } from '../editor/attachments/upload'
+import { useHeldRights } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { EVIDENCE_ACCEPT, ItemAttachmentsView, useItemAttachments, type ItemAttachmentsState } from '../items/ItemAttachments'
 import { testBugPath, testCasePath } from '../paths'
@@ -482,7 +483,7 @@ export function ExecutionPanel({
   const alive = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)
   const evidence = useItemAttachments({ orgId, projectId, itemId: executionId, itemKey: executionId, client, targetType: 'test_execution' })
-  const canFileBugs = answer ? testsRights(answer.allowed).write : false
+  const canFileBugs = testsRights(useHeldRights(answer?.allowed ?? [])).write
   const bugList = useBugList({ client, orgId, projectId, filters: NO_BUG_FILTERS, scope: { execution: executionId }, enabled: status === 'ready' })
 
   useEffect(() => {

@@ -22,7 +22,7 @@
 .spec-steps > :is([data-state="current"], [data-state="inReview"]) > a > span:first-child { border-color: var(--product-specs); color: var(--product-specs); }
 .spec-steps > li:is([data-done], [data-open-step]) { border-bottom-color: var(--product-specs); }
 .spec-steps > li:is([data-done], [data-open-step]) > a { color: var(--foreground); }
-.spec-steps > li:is([data-done], [data-open-step]) > a > span:first-child { border-color: var(--product-specs); background: var(--product-specs); color: var(--on-product); }
+.spec-steps > li:is([data-done], [data-open-step]) > a > span:first-child { border-color: var(--product-specs); background: var(--product-specs); color: var(--on-product); forced-color-adjust: none; }
 .spec-steps > li > a[aria-current] > b { font-weight: 650; }
 
 .spec-step-more { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: .25rem; padding: 0 .5rem .625rem 2.375rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.4; overflow-wrap: anywhere; }

@@ -10,7 +10,7 @@ import { forNobody, sqlState, type OrgTx } from '@nexgile/db'
 import { STUDIO_ACCESS_LIMITS as L, type OrgRole, type StudioGroup, type StudioGroupDetail, type StudioGroupFound, type StudioGroupList, type StudioGroupPerson } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { person } from '../projects/store.ts'
-import { lastManager, record, type AccessActor, type AccessEnv } from './service.ts'
+import { lastManager, record, type AccessActor, type AccessEnv, why } from './service.ts'
 import { holdProjects, isThere, like, managersOf, nearest, peopleOfDirectoryGroup, peopleOfGroup, peopleWho, type Without } from './store.ts'
 
 /** How many projects a refusal names. */
@@ -147,28 +147,28 @@ async function projectsStayManaged(tx: OrgTx, groupId: string, without: Without)
   })
 }
 
-export async function deleteGroup(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string): Promise<void> {
+export async function deleteGroup(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, reason?: string): Promise<void> {
   await holdGroup(tx, id)
   await projectsStayManaged(tx, id, { group: id })
   const { people, projects } = await groupOf(tx, id)
   await tx.named('studio.groups.delete')`delete from org_groups where org_id = ${tx.orgId} and id = ${id}`
-  await record(env, tx, actor, 'studio.group.deleted', { type: 'org_group', id }, { people, projects })
+  await record(env, tx, actor, 'studio.group.deleted', { type: 'org_group', id }, { people, projects, ...why(reason) })
 }
 
-export async function addPerson(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, userId: string): Promise<StudioGroup> {
+export async function addPerson(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, userId: string, reason?: string): Promise<StudioGroup> {
   await holdGroup(tx, id)
   if (!(await isThere(tx, { kind: 'person', id: userId }))) throw new ApiError('not_found', 'There is no such person in the organisation.', { details: { reason: 'who_not_found' } })
   if ((await groupOf(tx, id)).people >= L.groupPeople) throw new ApiError('limit_reached', `A group can have at most ${L.groupPeople} people.`, { details: { limit: 'org_group_people', max: L.groupPeople } })
   const added = await tx.named('studio.groups.add')`
     insert into org_group_members (org_id, group_id, user_id, added_by, added_at) values (${tx.orgId}, ${id}, ${userId}, ${actor.userId}, ${new Date(env.now())}) on conflict do nothing returning 1`
-  if (added.length > 0) await record(env, tx, actor, 'studio.group.person_added', { type: 'org_group', id }, { userId })
+  if (added.length > 0) await record(env, tx, actor, 'studio.group.person_added', { type: 'org_group', id }, { userId, ...why(reason) })
   return groupOf(tx, id)
 }
 
-export async function removePerson(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, userId: string): Promise<void> {
+export async function removePerson(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, userId: string, reason?: string): Promise<void> {
   await holdGroup(tx, id)
   await projectsStayManaged(tx, id, { place: { groupId: id, userId } })
   const removed = await tx.named('studio.groups.remove')`delete from org_group_members where org_id = ${tx.orgId} and group_id = ${id} and user_id = ${userId} returning 1`
   if (removed.length === 0) throw new ApiError('not_found', 'This person is not in the group any more.', { details: { reason: 'entry_gone' } })
-  await record(env, tx, actor, 'studio.group.person_removed', { type: 'org_group', id }, { userId })
+  await record(env, tx, actor, 'studio.group.person_removed', { type: 'org_group', id }, { userId, ...why(reason) })
 }

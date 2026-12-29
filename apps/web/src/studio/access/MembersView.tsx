@@ -32,7 +32,7 @@ import { Belongs } from '../units/Belongs'
 import { aboutWho, ACCESS_FLAG, accessProblem, MAY, MEANS, nameOfWho, RIGHT, RIGHTS, ROLE, sinceWords } from './access-words'
 import { AccessStore } from './access-store'
 import { LetIn } from './LetIn'
-import { Avatar, Refused } from './parts'
+import { afterSent, Avatar, because, NextWhy, Refused } from './parts'
 import { WhoPicker } from './WhoPicker'
 
 /** Somebody else may give or take a right while the page is open. */
@@ -123,6 +123,7 @@ export default function MembersView({ project, files, onReload, client = platfor
   usePeriodicRefresh(() => { if (busy === null && asks === null) void store.read() }, REFRESH_MS)
   const [said, setSaid] = useState('')
   const [words, setWords] = useState('')
+  const [why, setWhy] = useState('')
   const [most, setMost] = useState(STEP)
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -135,14 +136,15 @@ export default function MembersView({ project, files, onReload, client = platfor
   const act = async (change: () => Promise<StudioProjectAccess | undefined>, done: string) => {
     await store.act(change)
     setSaid(done)
+    setWhy(afterSent(why))
     void onReload()
   }
   const open = (access: StudioProjectAccessKind, was: StudioProjectAccessKind) =>
-    act(() => client.call('studio.access.open', { params, body: { access, was } }), t(access === 'people' ? 'studio.access.said.shut' : 'studio.access.said.opened'))
+    act(() => client.call('studio.access.open', { params, body: { access, was, ...because(why) } }), t(access === 'people' ? 'studio.access.said.shut' : 'studio.access.said.opened'))
   const change = ({ id: entryId, who, may: was }: StudioAccessEntry, may: StudioProjectRight) =>
-    act(() => client.call('studio.access.change', { params: { ...params, entryId }, body: { may, was } }), t('studio.access.said.changed', { name: nameOfWho(who), right: t(RIGHT[may]) }))
+    act(() => client.call('studio.access.change', { params: { ...params, entryId }, body: { may, was, ...because(why) } }), t('studio.access.said.changed', { name: nameOfWho(who), right: t(RIGHT[may]) }))
   const take = ({ id: entryId, who }: StudioAccessEntry) =>
-    act(async () => { await untilGone(client.call('studio.access.remove', { params: { ...params, entryId } })); return undefined }, t('studio.access.said.taken', { name: nameOfWho(who) }))
+    act(async () => { await untilGone(client.call('studio.access.remove', { params: { ...params, entryId }, body: because(why) })); return undefined }, t('studio.access.said.taken', { name: nameOfWho(who) }))
   const isSelf = ({ who, may }: StudioAccessEntry) => who.kind === 'person' && who.id === self && may === 'manage'
 
   const entries = value?.entries ?? []
@@ -178,9 +180,10 @@ export default function MembersView({ project, files, onReload, client = platfor
                 {isShut && value.elsewhere.repository !== null && <Warning icon={GitBranch} name="repository">{t('studio.access.elsewhere.repository', { repository: value.elsewhere.repository })}</Warning>}
                 {isShut && value.elsewhere.store && <Warning icon={Store} name="store">{t('studio.access.elsewhere.store')}</Warning>}
                 {value.mayManage && entries.length < value.limit && (
-                  <Add client={client} params={params} isBusy={isBusy} onAdd={(who, may, send) => run('add', () => act(send, t('studio.access.said.added', { name: nameOfWho(who), right: t(RIGHT[may]) })))} />
+                  <Add client={client} params={params} why={why} isBusy={isBusy} onAdd={(who, may, send) => run('add', () => act(send, t('studio.access.said.added', { name: nameOfWho(who), right: t(RIGHT[may]) })))} />
                 )}
                 {value.mayManage && entries.length >= value.limit && <p className="text-label-sm" data-access-full="">{t('studio.access.refused.entries', { max: formatNumber(value.limit) })}</p>}
+                {value.mayManage && <NextWhy value={why} onChange={setWhy} />}
                 <Refused error={refused} />
                 <SaidHere>{said && refused === null && <p className="text-label-sm" data-access-said="">{said}</p>}</SaidHere>
                 {entries.length > FEW && (
@@ -251,7 +254,7 @@ export default function MembersView({ project, files, onReload, client = platfor
           onConfirm={() => press().watch((async () => {
             const { entry, may } = asks
             if (may === null && isShut) {
-              await client.call('studio.access.remove', { params: { ...params, entryId: entry.id } })
+              await client.call('studio.access.remove', { params: { ...params, entryId: entry.id }, body: because(why) })
               setAsks(null)
               navigateShell(studioPath(org.slug))
               return
@@ -268,11 +271,12 @@ export default function MembersView({ project, files, onReload, client = platfor
 interface AddProps {
   client: StudioClient
   params: { orgId: string; projectId: string }
+  why: string
   isBusy: boolean
   onAdd(who: StudioAccessWho, may: StudioProjectRight, send: () => Promise<StudioProjectAccess>): Promise<void>
 }
 
-function Add({ client, params, isBusy, onAdd }: AddProps) {
+function Add({ client, params, why, isBusy, onAdd }: AddProps) {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState<StudioAccessWho | null>(null)
   const [may, setMay] = useState<StudioProjectRight>('change')
@@ -294,7 +298,7 @@ function Add({ client, params, isBusy, onAdd }: AddProps) {
           field.current?.focus()
           return
         }
-        const body = { kind: chosen.kind, id: chosen.id, may }
+        const body = { kind: chosen.kind, id: chosen.id, may, ...because(why) }
         void onAdd(chosen, may, async () => {
           const now = await once(body, (idempotencyKey) => client.call('studio.access.add', { params, body }, { idempotencyKey }))
           setChosen(null)

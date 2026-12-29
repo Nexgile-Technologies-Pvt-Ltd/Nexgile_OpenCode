@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { type Json, questionSignal, type RunEvent } from '../../contracts/index.ts'
-import { type AgentStepRequest, runAgentStep } from '../index.ts'
+import { type AgentStepRequest, type OtherAnswer, type OtherHelper, runAgentStep, type StepHelper } from '../index.ts'
 import type { StepSources } from '../sentences-step.ts'
 import { JudgingModel, type Knows } from './judging.ts'
 import { calls, fails, KeptRecord, nothingKept, PlayedGateway, PlayedQuestions, readInvoice, says, services, stepRequest, TestContext } from './support.ts'
@@ -221,6 +221,26 @@ describe('the model that judges does not answer', () => {
     expect(model.judged).toHaveLength(0)
     expect(checked(record)[0]).toMatchObject({ without: null, output: { sentences: [{ is: 'none', missing: ['EUR 192.00'] }] } })
   })
+})
+
+test('what the agent of another package answers is a source, with the name of that agent, and what it says when it fails is none', async () => {
+  const text = 'The customer pays 12 invoices a year in time.\n\nKind regards'
+  const asks = async (answer: OtherAnswer) => {
+    const model = new JudgingModel([says('', calls(['credit-expert', { customerId: 'C-1' }])), letter(text)], { 'The customer pays': ['12'] })
+    const { agent, ...of } = request()
+    const expects = { input: { type: 'object', properties: { customerId: { type: 'string' } }, required: ['customerId'] }, output: { type: 'object', properties: { why: { type: 'string' } }, required: ['why'] } } as unknown as OtherHelper['expects']
+    const helper: StepHelper = { agentId: 'credit-check/credit-expert', name: 'credit-expert', description: 'Knows who pays.', input: expects.input as never, takes: expects.input, writes: false, handsOver: [], other: { package: 'credit-check', release: '^3.2', agent: 'credit-expert', expects } }
+    const parts = services(model, gateway())
+    const result = await runAgentStep({ ...of, agent: { ...agent, team: { helpers: [helper], atOnce: 1 } }, asksOther: async () => answer }, parts).catch(() => null)
+    return { result, events: checked(parts.record) }
+  }
+  const { result, events } = await asks({ kind: 'done', runId: 'run-2', observationIds: [], output: { why: '12 invoices a year, all paid in time.' } })
+  expect(result).toMatchObject({ kind: 'done', output: { letter: text } })
+  expect(events[0]).toMatchObject({ claims: 1, held: 1, became: 'enough' })
+  expect(events[0]!.output.sources).toEqual([{ kind: 'read', title: 'credit-check/credit-expert', tool: null, receipt: null }])
+  // nobody has told the agent that, so a person decides
+  const failed = await asks({ kind: 'failed', runId: 'run-2', observationIds: [], code: 'run_failed', message: '12 invoices.' })
+  expect(failed.events[0]).toMatchObject({ claims: 1, held: 0 })
 })
 
 test('after a stop at any place, the step goes on and asks nobody twice', async () => {

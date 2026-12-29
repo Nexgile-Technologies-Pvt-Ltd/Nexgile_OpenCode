@@ -1,5 +1,5 @@
 /** The form of a place in a file, connected with the commands: each finished change is one step for undo, with words that say what it was. */
-import { lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formAt, type FormField } from '@nexgile/agent-spec/forms'
 import type { Command, StepAt } from '@nexgile/agent-spec/edit'
@@ -64,6 +64,9 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const { t } = useTranslation()
   const { files, findings, checkedFiles, run, isLocked, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, hasScripts, hasContentRules, systems } = editing
   const { part } = partOfPath(file)!
+  // Its helpers may come from other projects
+  const { ask } = editing.others
+  useEffect(() => { if (part === 'agents') ask() }, [ask, part])
   // The path is a new list each time the page is drawn
   const place = path.join('.')
   // eslint-disable-next-line react-hooks/exhaustive-deps

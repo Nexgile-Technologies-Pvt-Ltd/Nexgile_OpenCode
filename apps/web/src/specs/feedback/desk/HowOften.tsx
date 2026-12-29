@@ -21,7 +21,7 @@ export function HowOften({ often }: { often: ThemeOften }) {
             <div key={week.from} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${formatDateTimeRange(week.from, week.to)}: ${t('specs.feedback.desk.people.all', { count: week.people, n: formatNumber(week.people) })}`} data-desk-week={week.people}>
               <span className={`pb-0.5 text-center text-caption tabular-nums ${week.people === 0 ? 'text-secondary' : ''}`}>{formatNumber(week.people)}</span>
               {/* the running week is the one to look at; the others say whether it is new */}
-              <span className={`block w-full rounded-t-[4px] ${i === weeks.length - 1 ? 'bg-accent' : 'bg-accent/35'}`} style={{ height: `${heights[i]! * 0.78}%` }} />
+              <span className={`block w-full rounded-t-[4px] ${i === weeks.length - 1 ? 'bg-accent' : 'bg-accent/35 forced-colors:bg-[CanvasText]'}`} style={{ height: `${heights[i]! * 0.78}%` }} />
             </div>
           ))}
         </div>

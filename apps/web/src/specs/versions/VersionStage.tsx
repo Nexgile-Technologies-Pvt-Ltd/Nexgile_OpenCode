@@ -25,6 +25,8 @@ export interface VersionStageProps {
   allowed: readonly string[]
   /** The document is approved (SPC-07): it is not restored until it is unlocked. */
   locked: boolean
+  /** The reader is shown no sources of the text: a guest, or somebody with a part of the project. */
+  withoutSources?: boolean
   onAnnounce(text: string): void
 }
 
@@ -32,7 +34,7 @@ export interface VersionStageProps {
 const TOP_ROOM = 64
 const SEEN_PX = 120
 
-export function VersionStage({ client, orgId, documentId, kind, view, allowed, locked, onAnnounce }: VersionStageProps) {
+export function VersionStage({ client, orgId, documentId, kind, view, allowed, locked, withoutSources, onAnnounce }: VersionStageProps) {
   const { t } = useTranslation()
   const titleOf = useVersionTitle()
   const [restoring, setRestoring] = useState<DocumentVersion | null>(null)
@@ -59,6 +61,7 @@ export function VersionStage({ client, orgId, documentId, kind, view, allowed, l
           canRestore={rights.restore}
           restoreBlocked={rights.restoreBlocked ? 'specs.versions.errors.documentLocked' : null}
           onRestore={setRestoring}
+          {...(withoutSources ? { withoutSources } : {})}
         />
       ) : (
         <CompareView client={client} orgId={orgId} documentId={documentId} from={view.from} to={view.to} initialMode={kindIsSource(kind) ? 'lines' : undefined} />
