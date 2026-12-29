@@ -8,6 +8,8 @@ import { Difference, LookedAfter } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
+import { registerHandoverJobs } from '../../handover/index.ts'
+import { HANDOVER_LEFT_JOB } from '../../handover/service.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../specs/activity.ts'
 import { createProjectDoc } from '../../specs/project-docs.ts'
 import { putMember } from '../../specs/store.ts'
@@ -28,6 +30,7 @@ beforeAll(async () => {
   }
   stop = startDifferenceWork(deps)
   registerSpecsActivityJobs(registry)
+  registerHandoverJobs(registry, () => deps)
 }, 90_000)
 afterAll(async () => {
   stop?.()
@@ -452,7 +455,10 @@ describe('somebody left', () => {
     expect(first(await one(s))?.slice(0, 2)).toEqual(['owner', 'drift_settings'])
     expect(await toldNow()).toEqual([{ who: 'owner', differences: 2, number: null }])
     const name = (await w.t.admin`select display_name from users where id = ${Q.mia.userId}`)[0].display_name
-    expect(await left()).toEqual([{ who: 'dan', payload: { projectId: s.projectId, projectKey: expect.any(String), personName: name, differences: 2, pages: 1 } }, { who: 'owner', payload: expect.objectContaining({ differences: 2, pages: 1 }) }] as never)
+    expect(await left()).toEqual([{ who: 'dan', payload: { projectId: s.projectId, projectKey: expect.any(String), personName: name, differences: 2, pages: 0 } }, { who: 'owner', payload: expect.objectContaining({ differences: 2, pages: 0 }) }] as never)
+    // the page she looked after is on the list of what nobody looks after now (SGN-9), whose message counts it: not a second time here
+    expect(await run(HANDOVER_LEFT_JOB)).toEqual([null])
+    expect(await messages('handover.left')).toMatchObject([{ who: 'dan', payload: { personName: name, count: 1 } }, { who: 'owner', payload: { personName: name, count: 1 } }])
     // the page is with nobody any more, also when she comes back
     await member(s, Q.mia, 'editor')
     await follows()
@@ -460,6 +466,17 @@ describe('somebody left', () => {
     expect((await lookedAfter(s.requirements)).why).toBe('made')
     expect(await left()).toHaveLength(2)
     expect((await audited(s)).filter((r) => r.action === 'handed_over').map((r) => [r.actor, r.details.from, r.details.to])).toEqual([[null, Q.mia.userId, P.owner.userId], [null, Q.mia.userId, P.owner.userId]])
+  })
+
+  test('a page of theirs that no list took up, as with a role that changed outside of the list of members: it is with nobody, and the message counts it', async () => {
+    const s = await scene()
+    await member(s, Q.mia, 'editor')
+    await choose(s.requirements, P.owner, Q.mia.userId)
+    await member(s, Q.mia, 'viewer')
+    await follows()
+    expect((await lookedAfter(s.requirements)).why).toBe('made')
+    expect(await left()).toMatchObject([{ who: 'owner', payload: { differences: 0, pages: 1 } }])
+    expect(await run(HANDOVER_LEFT_JOB)).toEqual([])
   })
 
   test('whom somebody had asked: the question is with who looks after it again', async () => {
