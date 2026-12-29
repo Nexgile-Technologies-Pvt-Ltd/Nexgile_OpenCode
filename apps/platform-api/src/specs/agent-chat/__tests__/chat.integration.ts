@@ -30,6 +30,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, AgentChatDetail, FEATURE_TREE_MAX_DEPTH, SentAgentChatMessage, type AgentChatApplied, type AgentChatProposal, type AgentChatQuestion, type AgentChatTarget } from '@nexgile/platform-client'
+import { getDocPageUrl } from '@nexgile/shared/docs/doc-links'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
@@ -953,6 +954,11 @@ describe('an answer that ends', () => {
     const { message } = await answered(P.editor, text, { commits: new Map([[repoFullName.toLowerCase(), COMMIT]]) })
     expect(message.text).toBe(`\`issue()\` [code:${repoFullName}/src/issue.js:6] of \`${repoFullName}/src\`, not.`)
     expect(message.citations).toMatchObject([{ kind: 'code', path: 'src/issue.js', line: 6, url: `https://github.test/${repoFullName}/blob/${COMMIT}/src/issue.js#L6` }])
+  })
+
+  test('a guide of the app that the agent names by its file is a link to its page behind Help', async () => {
+    const { message } = await answered(P.editor, 'Under **History**, see [Approvals in Specs](./specs-approvals.md) and `specs-editing.md`.')
+    expect(message.text).toBe(`Under **History**, see [Approvals in Specs](${getDocPageUrl('specs-approvals')}) and [Editing specs](${getDocPageUrl('specs-editing')}).`)
   })
 
   test("an export of a platform is cited as a file: the line is one of its words, and the file has other ones (DBR-9)", async () => {

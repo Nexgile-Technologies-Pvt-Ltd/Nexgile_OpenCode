@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
+import { getDocPageUrl } from '@nexgile/shared/docs/doc-links'
 import { render } from '../../../__tests__/fixtures'
 import { AnswerMarkdown } from '../AnswerMarkdown'
 import { AnswerWaiting } from '../AnswerWaiting'
@@ -58,6 +59,14 @@ describe('the Markdown of an answer', () => {
     expect(html).toContain('(https://docs.example/a)')
     expect(html).not.toContain('javascript:')
     expect(html).toContain('data-answer-unsafe-link="">this</span>')
+  })
+
+  test('a guide of the app that the agent names by its file is a link to its page behind Help, with its words only', () => {
+    const address = getDocPageUrl('specs-approvals')
+    expect(visibleAnswerText('See [Approvals in Specs](./specs-approvals.md#reopening).', true)).toBe(`See [Approvals in Specs](${address}#reopening).`)
+    const html = render(createElement(AnswerMarkdown, { text: `See [Approvals in Specs](${address}).`, citations: [], place }))
+    expect(html).toContain(`<a href="${address}" target="_blank" rel="noopener noreferrer"`)
+    expect(html).not.toContain(`(${address})`)
   })
 
   test('a link to a page of the app shows its words only and stays in the tab; any other address of the same site, and the same path elsewhere, do not', () => {

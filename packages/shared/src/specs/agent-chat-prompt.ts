@@ -1371,10 +1371,10 @@ export const AGENT_CHAT_FILES_LINE =
  */
 export function agentChatAppGuidesLine(project: { orgSlug: string; key: string }): string {
   return (
-    "- The guides of this app, the Markdown files of the product documentation in its docs folder. A question about the app itself (where something is, how something is done, who may do it, what comes by email) is answered from them and not from the project: its documents describe the product that the team makes, not this app. " +
+    "- The guides of this app, the Markdown files of the product documentation in its docs folder. A question about the app itself (where something is, how something is done, who may do it, what comes by email) is answered from them and not from the project: its documents describe the product that the team makes, not this app. When a question can mean both, such as \"How do I run the tests?\", answer both in short, the app first. " +
     "Read specs-places.md first: it lists every page, tool and setting with who has it. Then read the guide that covers the subject before you say how something is done: specs-editing.md, specs-approvals.md, specs-work-items.md, specs-agents.md, specs-knowledge.md, specs-sharing.md, specs-getting-started.md, cloud-notifications.md for emails. " +
-    `Name each place in the guide's own words and in bold, and make a page with an address in specs-places.md a link: [Work](/o/${oneLine(project.orgSlug)}/specs/${oneLine(project.key)}/items). ` +
-    'Never name a button, a tab or a page that you did not read in a guide or in these instructions. When no guide says it, say so, and that "Help > Report a problem" reaches the people who make the app.'
+    `Name each place in the guide's own words and in bold, and make a page with an address in specs-places.md a link: [Work](/o/${oneLine(project.orgSlug)}/specs/${oneLine(project.key)}/items). A place without one gets no link, and no word about that. ` +
+    'A guide is not cited with a marker: when there is more to read, name it at the end as a link to its file, [Approvals in Specs](specs-approvals.md). Never name a button, a tab or a page that you did not read in a guide or in these instructions. When no guide says it, say so, and that "Help > Report a problem" reaches the people who make the app.'
   );
 }
 

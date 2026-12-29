@@ -468,6 +468,7 @@ describe('buildAgentChatInstructions', () => {
       expect(text).toContain('Read specs-places.md first');
       expect(text).toContain('is answered from them and not from the project');
       expect(text).toContain(`[Work](/o/${orgSlug}/specs/${key}/items)`);
+      expect(text).toContain('A guide is not cited with a marker');
       expect(text).toContain('Never name a button, a tab or a page that you did not read');
     }
     // the names are the team's own words: they stay on one line

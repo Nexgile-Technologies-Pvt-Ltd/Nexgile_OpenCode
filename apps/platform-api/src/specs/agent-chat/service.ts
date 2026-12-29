@@ -59,6 +59,7 @@ import {
   type AgentChatRawProposal,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { furtherBlocks } from '@nexgile/spec-editor'
+import { guidesAsLinks } from '@nexgile/shared/docs/guide-links'
 import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import { agentLimit } from '../../agent-limits/limits.ts'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -1035,7 +1036,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     raw = found.proposals
   }
   // a link as a document writes it (`#[[file:…]]`) is a citation in an answer: its inner part would read as an attachment
-  text = codeReferencesAsCitations(text)
+  text = codeReferencesAsCitations(guidesAsLinks(text))
   text = await withLinksThatOpen(tx, chat.projectId, text)
   const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(withoutProposalIds(removeAgentChatMarkers(text, resolved.dropped)), message.isSummary ? AGENT_CHAT_LIMITS.summaryChars : AGENT_CHAT_LIMITS.textChars)

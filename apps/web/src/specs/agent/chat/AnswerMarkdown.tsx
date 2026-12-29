@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
+import { isGuideAddress } from '@nexgile/shared/docs/guide-links'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
 import { langOf } from '../../text-lang'
@@ -103,13 +104,13 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
             </ShellLink>
           )
         }
-        // any other: the full address shows, so nobody follows a link without seeing where it goes
+        // any other: the full address shows, so nobody follows a link without seeing where it goes; a guide of the app is behind Help too
         return p.href ? (
           <span key={i} data-answer-link="">
             <a href={p.href} target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
               {p.text}
             </a>
-            {p.text !== p.href && <span className="break-all text-foreground/65"> ({p.href})</span>}
+            {p.text !== p.href && !isGuideAddress(p.href) && <span className="break-all text-foreground/65"> ({p.href})</span>}
           </span>
         ) : (
           <span key={i} data-answer-unsafe-link="">
