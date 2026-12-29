@@ -148,8 +148,12 @@ class FakeSocket implements CollabSocket {
   }
   /** What the page said, in its order: `sync` with its step, or `awareness`. */
   readonly heard: string[] = []
+  /** How often the page spoke on a connection that was gone. */
+  intoNothing = 0
   send(data: Uint8Array): void {
-    if (this.readyState !== 1) throw new Error('send on a closed socket')
+    if (this.readyState === 0) throw new Error('send on a socket that is not open yet')
+    // a browser drops it and writes a line into the console: the page is told nothing
+    if (this.readyState !== 1) return void this.intoNothing++
     const d = decoding.createDecoder(data)
     const type = decoding.readVarUint(d)
     this.heard.push(type === COLLAB_MESSAGE.sync ? `sync ${decoding.peekVarUint(d)}` : 'awareness')
@@ -635,10 +639,36 @@ describe('offline copy', () => {
       } finally {
         give()
       }
+      await provider.whenLoaded()
       await until(() => provider.status() === 'synced', 'synced')
+      expect(server.sockets.map((s) => s.intoNothing)).toEqual([0, 0])
       expect(statuses).toEqual(['offline', 'connecting', 'connected', 'synced'])
       await until(() => md(server.doc).includes('Typed on the train.'), 'the server has it')
       expect(md(server.doc).match(/Typed on the train/g)).toHaveLength(1)
+    })
+
+    it('the connection breaks, and the person may not write or open it any more: the words are kept for them', async () => {
+      const changes: [CollabStatus, (server: FakeServer) => void][] = [
+        ['read-only', (server) => void (server.access = 'read')],
+        ['denied', (server) => void (server.ticketError = Object.assign(new Error('no'), { status: 403 }))],
+      ]
+      for (const [status, change] of changes) {
+        const server = new FakeServer()
+        const { provider, give } = await slowCopy(server)
+        try {
+          await until(() => server.open().length === 1, 'the connection')
+          await tick(20)
+          server.closeAll(1006)
+          change(server)
+        } finally {
+          give()
+        }
+        await until(() => provider.status() === status, status)
+        expect(provider.unsentText()).toContain('Typed on the train.')
+        expect(server.sockets[0]!.intoNothing).toBe(0)
+        expect(md(server.doc)).not.toContain('train')
+        provider.destroy()
+      }
     })
 
     it('whoever may not open it any more keeps the words that the server never got', async () => {

@@ -578,7 +578,11 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       const raw = ev.data
       const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw instanceof Uint8Array ? raw : null
       if (!bytes) return
+      const isHeld = held !== null
       inTurn(() => {
+        // The connection went while the text was read: an answer would go nowhere, and the words in it would count as sent. The next
+        // connection says all of it again
+        if (isHeld && s.readyState !== OPEN) return
         try {
           handleMessage(bytes)
         } catch {
