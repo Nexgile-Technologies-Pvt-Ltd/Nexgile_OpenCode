@@ -77,10 +77,10 @@ export function commentBadge(comment: Pick<SpecComment, 'source'>): string | nul
   }
 }
 
-/** The mention being typed: the `@` before the caret and what follows it, when no space or line ends it yet. */
+/** The mention being typed: the `@` before the caret and what follows it, when no space or line ends it yet. An input method writes it wide ("＠"). */
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret)
-  const at = before.lastIndexOf('@')
+  const at = Math.max(before.lastIndexOf('@'), before.lastIndexOf('＠'))
   if (at === -1) return null
   // an @ inside a word (an email address) is not a mention
   if (at > 0 && /[\w.]/.test(before[at - 1] ?? '')) return null

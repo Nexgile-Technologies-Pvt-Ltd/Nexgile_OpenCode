@@ -28,6 +28,9 @@ describe('typing a mention', () => {
     expect(mentionQuery('Ask @be  now', 12)).toBeNull()
     expect(mentionQuery('Ask @be\nnow', 11)).toBeNull()
     expect(mentionQuery('no mention', 10)).toBeNull()
+    // Japanese puts no space before it, and its input method writes a wide one
+    expect(mentionQuery('確認お願いします＠佐', 10)).toEqual({ start: 8, query: '佐' })
+    expect(insertMention({ text: '確認＠佐', named: {} }, 2, 4, { userId: 'u1', name: '佐藤 花子' }).text).toBe('確認@佐藤 花子 ')
     // only what is before the caret counts
     expect(mentionQuery('Ask @be later', 7)).toEqual({ start: 4, query: 'be' })
   })

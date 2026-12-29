@@ -102,3 +102,41 @@ for (const [role, email] of [['editor', EDITOR], ['commenter', COMMENTER]] as co
     await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toBe(text.replace('once.', 'once. Really.'))
   })
 }
+
+test('a Japanese word in a cell of a table, and a colleague is mentioned with the wide sign that the input method writes', async ({ browser, browserName, specsTeam }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can be told to compose a word')
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' })
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, '# Requirements Document\n\n| Check | Allowed |\n| --- | --- |\n| Sum of prices | 0.01 |\n')
+  const { page } = team.people[EDITOR]!
+  await openDocument(page, team, target, 'requirements')
+  const system = await page.context().newCDPSession(page)
+  await caretAtEndOf(page, 'Sum of prices')
+  await compose(system, ['ご', 'ごう', 'ごうけ'])
+  await system.send('Input.insertText', { text: '合計' })
+  await expect(editorContent(page).locator('td')).toHaveText(['Sum of prices合計', '0.01'])
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toContain('| Sum of prices合計 | 0.01 |')
+
+  await selectText(page, '0.01')
+  await page.keyboard.press('Control+Alt+KeyM')
+  const box = page.locator('[data-new-comment] textarea')
+  await box.focus()
+  await compose(system, ['か', 'かくに'])
+  await system.send('Input.insertText', { text: '確認お願いします' })
+  await compose(system, ['＠'])
+  const people = page.locator('[data-mention-picker]')
+  await expect(people).toBeVisible()
+  await compose(system, ['＠o', '＠ol'])
+  await expect(people.locator('[data-mention-option]')).toHaveCount(1)
+  // the Enter of the input method takes the word, the next one the person
+  await system.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 })
+  await expect(box).toHaveValue('確認お願いします＠ol')
+  await system.send('Input.insertText', { text: '＠ol' })
+  await expect(people.locator('[data-mention-option]')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(box).toHaveValue(/^確認お願いします@Ol[^＠]* $/)
+  await page.keyboard.press('Control+Enter')
+  const threads = async () => (await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
+  await expect.poll(async () => (await threads()).flatMap((thread) => thread.comments.map((one) => one.mentions))).toEqual([[team.owner.userId]])
+})

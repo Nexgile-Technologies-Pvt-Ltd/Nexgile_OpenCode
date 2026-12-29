@@ -288,6 +288,8 @@ test('on a phone the list comes first and a file is a page; nothing is cut at 39
     // where the focus stands in the list, it is the list that stays
     await page.setViewportSize({ width: 1280, height: 800 })
     const row = rowOf(page, 'Short.md')
+    // the list comes back a moment after the window is wide again
+    await expect(row).toBeVisible()
     await row.focus()
     await page.setViewportSize({ width: 320, height: 200 })
     await expect(page.locator('[data-document-frame][data-phone]')).toBeVisible()
