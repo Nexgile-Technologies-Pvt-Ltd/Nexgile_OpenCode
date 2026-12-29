@@ -2,7 +2,7 @@
  * Browser fixture of ../kept-place.browser.test.ts: a menu, and beside it a list whose rows come late and in parts, with a side sheet, a menu
  * that is a `<details>`, and one that unfolds a part of the page.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { closeSheet, openSheet, useSheet } from '../../../specs/components/sheet-address'
 import { useKeptPlaces } from '../../kept-place'
@@ -16,8 +16,11 @@ const [FIRST, ALL, LATER_MS] = [10, 60, 150]
 function List() {
   const [count, setCount] = useState(0)
   const [notes, setNotes] = useState(0)
+  const [gone, setGone] = useState(-1)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [])
   const sheet = useSheet()
-  Object.assign(window, { setNotes })
+  Object.assign(window, { setNotes, setGone })
   useEffect(() => {
     if (count === ALL) return
     const next = setTimeout(() => setCount(count === 0 ? FIRST : ALL), LATER_MS)
@@ -25,11 +28,11 @@ function List() {
   }, [count])
   return (
     <>
-      <h1 tabIndex={-1} ref={(at) => at?.focus({ preventScroll: true })}>Items</h1>
+      <h1 tabIndex={-1} ref={heading}>Items</h1>
       <details id="menu" style={{ position: 'relative' }}><summary>Filter</summary><div style={{ position: 'absolute', background: 'white' }}>Open ones</div></details>
       <details id="more"><summary>Why</summary><p>Because of the basket.</p></details>
       {Array.from({ length: notes }, (_, at) => <p key={at} style={{ height: 40, margin: 0 }}>Seen last: {at}</p>)}
-      {Array.from({ length: count }, (_, at) => (
+      {Array.from({ length: count }, (_, at) => at !== gone && (
         <div key={at} id={`row-${at}`} style={{ height: 40 }}>
           <ShellLink href={`${HOME}/SHOP-${at}`}>{`Item ${String.fromCharCode(65 + (at % 26))}${at}`}</ShellLink>
           <button type="button" onClick={() => openSheet({ kind: 'item', id: `SHOP-${at}` })}>Look</button>

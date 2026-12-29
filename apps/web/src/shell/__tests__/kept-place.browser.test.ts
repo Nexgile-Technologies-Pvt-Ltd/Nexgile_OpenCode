@@ -90,6 +90,18 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
     }, 0)
   }, 60_000)
 
+  test('the row goes again, such as that of what was just deleted: the keyboard goes on at the heading, not at the top of the app', async () => {
+    await atList(async (page) => {
+      await follow(page, 30)
+      await back(page)
+      await page.evaluate(() => (window as unknown as { setGone(row: number): void }).setGone(30))
+      await page.locator('#row-30').waitFor({ state: 'detached' })
+      await wait(page)
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Items')
+      expect(await down(page)).toBe(1200)
+    })
+  }, 60_000)
+
   test('whoever scrolls before the rows are there stays where they are', async () => {
     await atList(async (page) => {
       await follow(page, 30)

@@ -199,11 +199,13 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
   expect(item.key).toBe('SR-1')
   await expect.poll(async () => [...new Set((await search(team, 'lockout')).map(r => r.objectType))].sort(), { message: 'the document, the comment and the item are indexed', timeout: 30_000, intervals: [1_000, 2_000] }).toEqual(['comment', 'document', 'work_item'])
 
-  // the box, used before the project's page has its data (held back 1.5 s): the heading drawn afterwards does not
+  // the box, used before the project's page has its data (held back until it was used): the heading drawn afterwards does not
   // take the cursor out of the box. Then the comment among the results, and Enter with nothing chosen opens the page.
   const held = /\/api\/v1\/orgs\/[^/]+\/spec-projects\/by-key\/SR(\?|$)/
+  let letGo = () => {}
+  const wasUsed = new Promise<void>((resolve) => { letGo = resolve })
   await page.route(held, async (route) => {
-    await new Promise(resolve => setTimeout(resolve, 1_500))
+    await wasUsed
     // on the new screens the page has gone on to the search by then
     await route.continue().catch(() => {})
   })
@@ -215,6 +217,7 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
     const keys = (await page.evaluate(() => /mac/i.test(navigator.platform))) ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF'
     await page.keyboard.press(keys)
     await expect(page).toHaveURL(/\/specs\/search\?q=project%3ASR/)
+    letGo()
     await expect(searchPageInput(page)).toBeFocused()
     // what is typed goes on after the project, and the same keys mark all of it there
     await page.keyboard.type('lockout')
@@ -233,6 +236,7 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
     await expect(searchBox(page)).toBeVisible()
     await pressSearchShortcut(page)
     await searchBox(page).fill('lockout decided')
+    letGo()
     await expect(page.getByRole('heading', { level: 1, name: target.project.name })).toBeVisible()
     await expect(searchBox(page)).toBeFocused()
     await page.unroute(held)

@@ -17,7 +17,7 @@ import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { inItemMenu } from './support/item-screen.ts'
 import { openStill } from './support/measure.ts'
 import { pressTool } from './support/own-bar.ts'
-import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 /** Low, so that most pages have more than a window. */
 const WINDOW = { width: 1280, height: 640 }
@@ -61,7 +61,6 @@ const PAGES = (shop: BigProject): readonly string[] => [
 test('every page of a project comes back as it was left, and a new one begins at its top', async ({ browser, specsTeam }) => {
   test.setTimeout(600_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { page } = shop.team.owner
   await page.setViewportSize(WINDOW)
   const wrong: string[] = []
@@ -114,7 +113,6 @@ test('every page of a project comes back as it was left, and a new one begins at
 
 test('the list beside a side sheet stays where the person has it when the sheet closes', async ({ browser, specsTeam }) => {
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { page } = shop.team.owner
   await page.setViewportSize({ width: 1440, height: 560 })
   await open(page, `${base(shop)}/items`, false)
@@ -141,7 +139,6 @@ test('what was deleted: back in the list with its filter, never at "not found"',
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
   const { team } = shop
-  await setNewScreens(team, true)
   const { page } = team.owner
   await open(page, base(shop), false)
 
@@ -157,6 +154,8 @@ test('what was deleted: back in the list with its filter, never at "not found"',
     await expect.poll(() => address(page)).toBe(list)
     await expect(page.locator(`main a[href="${gone}"]`)).toHaveCount(0)
     await expect.poll(() => cases.count()).toBeLessThan(count)
+    // the link that was followed is gone with its row: the keyboard goes on at the name of the page
+    await expect(page.locator('main h1')).toBeFocused()
     await page.goForward()
     await expect(page).toHaveURL(/\/tests$/)
     await expect(cases.first()).toBeVisible()
@@ -194,7 +193,6 @@ test('what was deleted: back in the list with its filter, never at "not found"',
 
 test('what was made: Back leads to where the person came from, not to the form', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const { page } = team.owner
   const home = specsPaths.home(team.orgSlug)
   await open(page, home, false)

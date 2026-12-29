@@ -181,10 +181,17 @@ function bringAgain({ spots, unfolded, link, linkAt = 0 }: Kept): void {
     put()
     if (times > 0) frame = requestAnimationFrame(() => putWhileDrawn(times - 1))
   }
-  /** A page gives the focus to its heading when it comes, and once more when it was lost. Whoever comes back to a link goes on there. */
+  let wasThere = false
+  /**
+   * A page gives the focus to its heading when it comes, and once more when it was lost. Whoever comes back to a link goes on there. Its row
+   * can go again, such as that of what was just deleted, which the list still had for a moment: then they go on at the heading.
+   */
   const putFocus = () => {
     if (link === null || !(isFocusLost() || document.activeElement?.matches('h1, h2, main'))) return
-    linksTo(link)[linkAt]?.focus({ preventScroll: true })
+    const there = linksTo(link)[linkAt]
+    there?.focus({ preventScroll: true })
+    if (there) wasThere = true
+    else if (wasThere && isFocusLost()) document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
   }
   const watch = new MutationObserver(() => putWhileDrawn())
   const late = setTimeout(end, COMES_WITHIN_MS)

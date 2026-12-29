@@ -175,7 +175,7 @@ theme each take at most 20 web addresses.
 The **Themes** page lists the project's themes (`THM-3`) with their status (**Open**, **Planned**, **Live**,
 **Archived**), how many items each groups, by status (how many people asked for the same thing), and how many quotes
 back it. **Sort by** orders them by number, with the **Most quotes** first, or with the **Most items** first. A theme's
-page lists its quotes (the newest 500, each with a link to its item), its items (the newest 100; filter the inbox by
+page lists its quotes (the newest 500, each with a link to its item), its items (the newest 100; filter the feedback by
 the theme for all of them) and its links.
 
 - **Create work item** makes a work item in the project whose description lists the theme's item keys and links back
