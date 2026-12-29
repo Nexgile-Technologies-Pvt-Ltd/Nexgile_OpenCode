@@ -4,6 +4,8 @@
  */
 import { PDFiumLibrary } from '@hyzyla/pdfium'
 import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgile/agent-spec/documents'
+import { mended } from './broken-words.ts'
+import { hasRightToLeft, type LettersOfPage, readRightToLeft } from './right-to-left.ts'
 
 /** Letters that a page with a scan on it may have of its own: a stamp, a page number. */
 const SCAN_MOST_LETTERS = 200
@@ -20,7 +22,7 @@ type Library = Awaited<ReturnType<typeof PDFiumLibrary.init>>
 type Page = ReturnType<Awaited<ReturnType<Library['loadDocument']>>['getPage']>
 
 /** What is used of PDFium beyond the types of the package: an object is a number, a box four floats of its memory. */
-interface Pdfium {
+interface Pdfium extends LettersOfPage {
   _FPDFPage_GetObject(page: number, index: number): number
   _FPDFPageObj_GetType(object: number): number
   _FPDFPageObj_GetBounds(object: number, left: number, bottom: number, right: number, top: number): number
@@ -28,8 +30,6 @@ interface Pdfium {
   _FPDFFormObj_GetObject(form: number, index: number): number
   _FPDF_GetLastError(): number
   _FPDFImageObj_GetImageDataRaw(picture: number, buffer: number, length: number): number
-  wasmExports: { malloc(size: number): number; free(at: number): void }
-  HEAPU8: Uint8Array
 }
 const insideOf = (library: Library) => library['module'] as unknown as Pdfium
 
@@ -62,7 +62,7 @@ export async function countPdf(bytes: Uint8Array, { now = () => performance.now(
     const number = read + 1
     try {
       const page = document.getPage(read)
-      const text = textOf(page)
+      const text = textOf(pdfium, page)
       if (isPicture(pdfium, page, text.match(/[\p{L}\p{N}]/gu)?.length ?? 0)) pictures.push(number)
       else for (const picture of picturesOn(pdfium, page)) if (!seen.has(picture)) seen.set(picture, number)
       for (const part of text.split(/\n\s*\n/)) blocks.add({ text: part, page: number })
@@ -72,6 +72,8 @@ export async function countPdf(bytes: Uint8Array, { now = () => performance.now(
     }
   }
   document.destroy()
+  // the words of all pages say how a word is written that a line has broken
+  for (const [at, text] of mended(blocks.all.map((block) => block.text)).entries()) blocks.all[at]!.text = text
   const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()] })
   const scans = pictures.length > 0 ? { pages: pictures, of: count } : undefined
   if (blocks.all.length === 0 && scans) return all({ ...unreadable('scan'), scans })
@@ -95,8 +97,13 @@ export async function pagesOfPdf(bytes: Uint8Array): Promise<number> {
   }
 }
 
-/** PDFium writes a word that is cut at the end of a line with one of two marks. */
-const textOf = (page: Page) => plainWords(page.getText()).replaceAll('\r\n', '\n').replaceAll(/[\u0002\uFFFE]\n?/g, '')
+function textOf(pdfium: Pdfium, page: Page): string {
+  const text = page.getText()
+  return plainWords(hasRightToLeft(text) ? readRightToLeft(pdfium, page['pageIdx'], text) : text).replaceAll('\r\n', '\n')
+    .replace(/[\uF02A\uF0D3\uF0E0\uF0E3]/g, (sign) => DRAWN[sign]!).replace(/^[\uF020-\uF0FF](?=\s*\S)/gm, '•')
+}
+/** Symbol and Wingdings, the fonts of Word for signs, have no letters. One of them at the beginning of a line is the point of a list, whatever it looks like. */
+const DRAWN: Readonly<Record<string, string>> = { '\uF02A': '*', '\uF0D3': '©', '\uF0E0': '→', '\uF0E3': '©' }
 
 function isPicture(pdfium: Pdfium, page: Page, letters: number): boolean {
   if (letters > SCAN_MOST_LETTERS) return false
