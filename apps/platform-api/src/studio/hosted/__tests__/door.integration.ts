@@ -23,7 +23,7 @@ beforeEach(async () => {
   mine = await all.enter()
 })
 
-const go = (path: string, init: RequestInit & { ip?: string } = {}, at = mine) => all.front(`${at.address}${path}`, { ...init, headers: { cookie: at.cookie, ...(init.headers as Record<string, string>) } })!
+const go = (path: string, init: RequestInit & { ip?: string; isOff?: boolean } = {}, at = mine) => all.front(`${at.address}${path}`, { ...init, headers: { cookie: at.cookie, ...(init.headers as Record<string, string>) } })!
 
 describe('whoever opens it in Studio', () => {
   test('comes to the page that they wanted, and the machine hears who they are', async () => {
@@ -153,6 +153,7 @@ describe('a pass ends', () => {
     const { editor } = c.members.A
     mine = await all.enter(editor)
     expect(await works()).toBe(true)
+    expect((await go('/', { isOff: true })).status).toBe(401)
     await w.t.admin`update memberships set role = 'viewer' where org_id = ${c.orgA.id} and user_id = ${editor.userId}`
     pass5()
     expect(await works()).toBe(false)
@@ -168,6 +169,23 @@ describe('a pass ends', () => {
     await w.t.admin`update user_sessions set revoked_at = now() where user_id = ${editor.userId}`
     pass5()
     expect(await works()).toBe(false)
+  })
+
+  test('also for a page that only listens', async () => {
+    const { w, c } = all
+    const { admin } = c.members.A
+    mine = await all.enter(admin)
+    const reader = (await go('/events', { headers: { accept: 'text/event-stream' } })).body!.getReader()
+    expect((await reader.read()).done).toBe(false)
+    const over = reader.read().then(({ done }) => done, () => true)
+    expect(await Promise.race([over, Bun.sleep(300).then(() => 'listens')])).toBe('listens')
+    await w.t.admin`update memberships set role = 'viewer' where org_id = ${c.orgA.id} and user_id = ${admin.userId}`
+    try {
+      pass5()
+      expect(await Promise.race([over, Bun.sleep(5_000).then(() => 'listens')])).toBe(true)
+    } finally {
+      await w.t.admin`update memberships set role = 'admin' where org_id = ${c.orgA.id} and user_id = ${admin.userId}`
+    }
   })
 
   test('with the trial, together with everything that listens', async () => {
