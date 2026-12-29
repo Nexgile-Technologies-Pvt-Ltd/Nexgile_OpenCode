@@ -13,7 +13,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { testBugKey } from '@nexgile/platform-client'
 import { CODE_EVIDENCE_MIN_SIGNS, codeSigns } from '@nexgile/spec-model/code-evidence'
-import { holdsValue, sameCode, sameValue } from '@nexgile/spec-model/differences'
+import { differIn, holdsValue, sameCode, sidesAgree } from '@nexgile/spec-model/differences'
 import { evidenceOf } from '../../specs/open-points/behaviour-rows.ts'
 import { placesOfPoints } from '../../specs/open-points/oddity-rows.ts'
 import { rulesOfNow } from '../../specs/rule-certainty.ts'
@@ -33,14 +33,17 @@ export interface Mistake {
 }
 export const mistakeOf = (row: Pick<DifferenceRow, 'projectId'>, places: readonly PlaceRow[], right: PlaceRow | null): Mistake => ({ projectId: row.projectId, right, code: right ? otherPlacesOf(right, places, 'code') : [] })
 
-const isOneValue = (a: string | null, b: string | null): boolean => a !== null && b !== null && sameValue(a, b)
 const isOnePassage = (a: PlaceRow, b: PlaceRow): boolean => a.documentId !== null && a.documentId === b.documentId && a.anchor === b.anchor
 
 /** Whether whoever repairs the one has repaired the other. */
 export function isOneMistake(a: Mistake, b: Mistake): boolean {
-  if (!a.right || !b.right || !isOneValue(a.right.value, b.right.value)) return false
+  if (!a.right || !b.right) return false
+  const saying = (p: PlaceRow) => ({ says: '', value: p.value })
+  const about = differIn([a.right, ...a.code, b.right, ...b.code].map(saying))
+  const isOneValue = (x: PlaceRow, y: PlaceRow) => sidesAgree([saying(x), saying(y)], about) === true
+  if (!isOneValue(a.right, b.right)) return false
   const onePassage = isOnePassage(a.right, b.right)
-  return a.code.some((x) => b.code.some((y) => x.repositoryId === y.repositoryId && isOneValue(x.value, y.value) && (onePassage || (x.path === y.path && sameCode(x, y)))))
+  return a.code.some((x) => b.code.some((y) => x.repositoryId === y.repositoryId && isOneValue(x, y) && (onePassage || (x.path === y.path && sameCode(x, y)))))
 }
 
 const isOpen = (item: WorkItemRow | undefined, projectId: string): item is WorkItemRow => item !== undefined && item.projectId === projectId && item.status !== 'done' && item.status !== 'canceled'

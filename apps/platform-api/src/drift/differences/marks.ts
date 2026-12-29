@@ -23,7 +23,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { OrgTx } from '@nexgile/db'
 import { COMMENT_LIMITS, type CommentAnchor, type DifferenceState } from '@nexgile/platform-client'
-import { sidesAgree } from '@nexgile/spec-model/differences'
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
@@ -37,6 +36,7 @@ import { differenceUrl } from './address.ts'
 import type { DifferencesEnv } from './env.ts'
 import { DIFFERENCES_MARKS_JOB, MARKS_ATTEMPTS } from './queue.ts'
 import { readersOfLess } from './repositories.ts'
+import { sayTheSame } from './sides.ts'
 import { placesOf, type DifferenceRow, type PlaceRow } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -107,7 +107,7 @@ const rightOf = (d: Decided): Side | undefined => (d.state === 'code_wrong' || d
 function hasToChange(d: Decided, place: Side): boolean {
   const right = rightOf(d)
   if (!right) return mayHaveToChange(d.state)
-  const agrees = right.position === place.position || sidesAgree([right, place])
+  const agrees = right.position === place.position || sayTheSame(right, place, d.places)
   // the documents are right against the code, as far as nobody can tell otherwise
   return d.state === 'code_wrong' ? agrees === false : agrees !== true
 }
@@ -152,7 +152,7 @@ const wantsMark = (d: ToMark, place: PlaceRow) => hasToChange(d, place) && !d.be
  * more, those that are gone; and all of them when all say the same, which a check found to differ in another way.
  */
 function othersOf(d: ToMark, place: PlaceRow): PlaceRow[] {
-  const all = d.places.filter((p) => p.position !== place.position).map((p) => ({ p, agrees: sidesAgree([place, p]), isThere: p.goneAt === null }))
+  const all = d.places.filter((p) => p.position !== place.position).map((p) => ({ p, agrees: sayTheSame(place, p, d.places), isThere: p.goneAt === null }))
   const choices = [all.filter((o) => o.isThere && o.agrees === false), all.filter((o) => o.isThere && o.agrees === null), all.filter((o) => !o.isThere && o.agrees !== true), all.filter((o) => o.isThere)]
   return (choices.find((o) => o.length > 0) ?? all).map((o) => o.p)
 }

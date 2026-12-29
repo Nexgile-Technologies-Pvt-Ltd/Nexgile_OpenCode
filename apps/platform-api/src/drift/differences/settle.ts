@@ -18,7 +18,6 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPEC_PHASES, type SpecPhase } from '@nexgile/platform-client'
-import { sidesAgree } from '@nexgile/spec-model/differences'
 import { ApiError } from '../../http/errors.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -37,7 +36,7 @@ import { actionsOf, RIGHT_FOR } from './rights.ts'
 import { agree } from './follow-text.ts'
 import { AFTER_DECIDED_MS, askToFollow, askToSettle, askToTell, askToWithdraw, DIFFERENCES_SETTLE_JOB, DIFFERENCES_WITHDRAW_JOB, MARKS_ATTEMPTS } from './queue.ts'
 import { withdrawContrary } from './contrary.ts'
-import { otherPlacesOf, rightPlaceOf } from './sides.ts'
+import { otherPlacesOf, rightPlaceOf, sayTheSame } from './sides.ts'
 import { stillRightByAnswer } from './still-right.ts'
 import { answerAgain, changed, endDifference, openAgain, SYSTEM, type Answer } from './states.ts'
 import { lockRows, placesOf, readRows, type DifferenceRow, type PlaceRow } from './store.ts'
@@ -73,7 +72,7 @@ export function stillDiffers(row: Pick<DifferenceRow, 'state' | 'rightPosition' 
   if (agree(places) === false) return true
   const right = rightPlaceOf(row, places)
   if (!right) return false
-  return otherPlacesOf(right, places, row.state === 'code_wrong' ? 'code' : 'text').some((p) => sidesAgree([right, p]) === false || p.changedAt === null || (row.decidedAt !== null && p.changedAt < row.decidedAt))
+  return otherPlacesOf(right, places, row.state === 'code_wrong' ? 'code' : 'text').some((p) => sayTheSame(right, p, places) === false || p.changedAt === null || (row.decidedAt !== null && p.changedAt < row.decidedAt))
 }
 
 /** `applied`: accepted, or its place reads otherwise by now, so that a new text may still be stored. */

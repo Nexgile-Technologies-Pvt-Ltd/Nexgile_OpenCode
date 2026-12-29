@@ -390,7 +390,8 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
         if (!places.some((x) => isSamePlace(x, place) && x.path === place.path)) places.push(place)
       }
       // somebody put a document right while the check still read it
-      if (agree(places) === true && agree([...wasRead, ...places.slice(wasRead.length)]) !== true) return 'agrees_by_now'
+      const asItRead = [...wasRead, ...places.slice(wasRead.length)]
+      if (agree(places, asItRead) === true && agree(asItRead) !== true) return 'agrees_by_now'
       return { question, places, opinion: f.opinion ? { side: f.opinion.side, reason: sentence(f.opinion.reason, L.opinionChars) } : null }
     }
     const checked: Array<Checked | RecordProblem> = []

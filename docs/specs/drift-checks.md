@@ -489,6 +489,11 @@ several criteria for one constant, the places are simply fewer or more.
 61st day" are one value, "at least 60 days" and "more than 60 days" are two, and `90 days`, `ninety days` and `2160 hours` are one. What stands in
 brackets behind a value explains it and does not count. When a text gets other words, its value follows them.
 
+**A side may say more than the question asks.** "Two letters from more than 28 days late" says what "28 days" says beside code that has 35:
+the sides differ in the days, and the two texts agree in these. So they are one side of the question, nothing has to change in the one that
+says more, and only "28 days" is marked in it. When the letters are what is asked ("two letters" beside "three letters"), a side without them
+says nothing about it. "28 days" beside "the 29th day" is left to people, since nobody can tell whether the 28th day counts.
+
 **One, however often it is found.** When the check of a pull request, an automation and a person find the same difference, there is
 one record with three findings. It is recognised by its sides, not by its wording or its line numbers: code that moved to other lines or
 into a renamed file is the same place. When a check finds the same lines with the same value beside another passage, and that one asks for
@@ -532,7 +537,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 - **The question** is the heading. Above it stands for whom it waits ("Waits for you, 1 of 3"), under it since when: "The code and the
   requirement say different things since pull request 214 was merged at 16:40."
 - **A card for each side**: its place, its words, who wrote them and when, or [who changed the code](#who-changed-the-code): the pull
-  request that brought it, or the commit with what its author wrote about it. The words that differ are marked. A side that says something else than all the others is orange and says so ("Differs from both"); one that says the
+  request that brought it, or the commit with what its author wrote about it. The words that differ are marked. A side that says something else than all the others is orange and says so
+  ("Differs from both"), one that says the
   same as the requirement says that too, and so does one that was approved ("Agreed by Olivia Owner"). Pressing a card opens the place
   beside the page, with the passage in view, or with all lines of the extract and the way to them on the Git host. When somebody said the
   passage in a meeting or it was named from a document, its card says so ("It comes from these words:", with the sentence, who said it and

@@ -13,7 +13,8 @@
  *   the push; Cowork with two presses, or by asking somebody who may; the suggestions of the agent in both documents and what it would change
  *   in a test (needs runner containers: `NEXGILE_DEV_RUNNERS=provider`, with a scripted model), all accepted and all rejected; an agent that
  *   cannot; a question with the person and the words written beforehand; phone, zoom, both themes.
- * - QAL-2: one mistake of the code has one bug, whatever was decided about its lines before: another difference, or an open point.
+ * - QAL-2: one mistake of the code has one bug, whatever was decided about its lines before: another difference, or an open point. Five sides
+ *   of which four agree, each in its own words: only the code differs from them, and none of the four has to change.
  */
 import type { Browser, Page } from '@playwright/test'
 import type { Difference } from '@nexgile/platform-client'
@@ -25,7 +26,7 @@ import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { BASKET_JOB, basketDifference, basketJob, basketShop, decideDifference, DESIGN, differenceOf, found, marksOn, QUESTION, reopenDifference, REQUIREMENT, sideways, wellMade, type BasketShop, type NewDifference } from './support/differences.ts'
 import { bar, cards, chipsInText } from './support/findings.ts'
-import { editorContent, openDocument } from './support/spec-editor.ts'
+import { editorContent, openDocument, seedDocuments } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -688,6 +689,65 @@ test('QAL-2: one mistake of the code has one bug: beside a second passage it is 
     expect((await itemOf(shop, 'SHOP-1')).status).toBe('canceled')
     await expect(before(page)).toContainText('BUG-1')
     expect((await clientOf(team).call('specs.openPoints.get', { params: { ...at, number: 1 } })).point.fix?.bug).toMatchObject({ key: 'BUG-1', status: 'unresolved' })
+  })
+})
+
+test('QAL-2: five sides of which four agree in their own words: only the code differs, the design that says more has nothing to change; three things said', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const [FIRST, SECOND] = ['THE SYSTEM SHALL send a letter when a premium is more than 28 days late', 'THE SYSTEM SHALL write to the member from the 29th day on']
+  const [LETTERS_TWO, SHORT, OTHER] = ['The member gets two letters from more than 28 days late.', 'A premium is late after 28 days.', 'The office calls after 30 days.']
+  const { team, shop } = await shopWith(browser, specsTeam, fakeGithub, () => [])
+  await seedDocuments(team, [
+    { document: shop.requirements, markdown: `# Late premiums\n\n## Requirements\n\n### Requirement 1: Letters\n\n#### Acceptance Criteria\n\n1. ${FIRST}\n2. ${SECOND}\n` },
+    { document: shop.design, markdown: `# Late premiums\n\n## Letters\n\n${LETTERS_TWO}\n\n## Premiums\n\n${SHORT}\n\n## Calls\n\n${OTHER}\n` },
+  ])
+  await shop.push({ [BASKET_JOB]: basketJob(35) }, 'Letters go out later')
+  const code = [{ path: BASKET_JOB, text: basketJob(35), line: 'const KEEP_DAYS = 35', value: '35 days' }]
+  const texts = [
+    { documentId: shop.requirements, anchor: '1.1', says: FIRST, value: 'more than 28 days late' },
+    { documentId: shop.requirements, anchor: '1.2', says: SECOND, value: 'from the 29th day on' },
+    { documentId: shop.design, anchor: 'Letters', says: LETTERS_TWO, value: 'two letters from more than 28 days late' },
+    { documentId: shop.design, anchor: 'Premiums', says: SHORT, value: '28 days' },
+  ]
+  expect(await found(shop, [{ question: 'When does the member get a letter?', passages: texts, code }])).toMatchObject([{ is: 'new', number: 1 }])
+  const { page } = team.owner
+  const chips = () => page.locator('[data-difference-side]').evaluateAll((all) => all.map((one) => [one.getAttribute('data-difference-side'), ...[...one.querySelectorAll('[data-difference-chip]')].map((c) => c.textContent)]))
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  await test.step('one of five differs, and the words that differ are marked in each', async () => {
+    await openDifference(page, team, shop)
+    expect(await chips()).toEqual([['requirement'], ['requirement', 'Follows the requirement'], ['design', 'Follows the requirement'], ['design', 'Follows the requirement'], ['code', 'Differs from all the others']])
+    expect(await markedIn(page, 'design')).toEqual(['28 days', '28 days'])
+    expect(await markedIn(page, 'code')).toEqual(['35'])
+    // two answers: the documents, or the code
+    await expect(page.locator('[data-difference-press="code_wrong"], [data-difference-press="text_wrong"]')).toHaveCount(2)
+    await wellMade(page)
+    await page.setViewportSize({ width: 320, height: 700 })
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await page.setViewportSize({ width: 1440, height: 900 })
+  })
+
+  await test.step('the code is wrong: no document has to change, and no mark stays in one', async () => {
+    await expect.poll(async () => (await state(shop, shop.design)).map(([status]) => status), soon()).toEqual(['open', 'open'])
+    await press(page, 'code_wrong').click()
+    await expect(result(page)).toBeVisible()
+    const decided = await differenceOf(shop)
+    expect([decided.state, decided.changes, decided.item !== null]).toEqual(['code_wrong', null, true])
+    for (const document of [shop.requirements, shop.design]) await expect.poll(async () => (await state(shop, document)).map(([status]) => status), soon()).toEqual(['resolved', 'resolved'])
+  })
+
+  await test.step('the push that repairs the code ends it', async () => {
+    await shop.push({ [BASKET_JOB]: basketJob(28) }, 'Letters go out on time')
+    await expect.poll(async () => (await differenceOf(shop)).state, soon(60_000)).toBe('gone')
+  })
+
+  await test.step('three things are said: only those that stand alone differ from all the others', async () => {
+    await shop.push({ 'jobs/calls.ts': 'export const CALL_DAYS = 45\n' }, 'Calls')
+    const passages = [texts[0]!, texts[2]!, { documentId: shop.design, anchor: 'Calls', says: OTHER, value: '30 days' }]
+    expect(await found(shop, [{ question: 'When does the office call?', passages, code: [{ path: 'jobs/calls.ts', text: 'export const CALL_DAYS = 45\n', line: 'export const CALL_DAYS = 45', value: '45 days' }] }])).toMatchObject([{ is: 'new', number: 2 }])
+    await openDifference(page, team, shop, 2)
+    expect(await chips()).toEqual([['requirement'], ['design', 'Follows the requirement'], ['design', 'Differs from all the others'], ['code', 'Differs from all the others']])
+    await wellMade(page)
   })
 })
 

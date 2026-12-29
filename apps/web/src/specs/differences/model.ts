@@ -8,7 +8,7 @@
  */
 import type { Difference, DifferencePlace } from '@nexgile/platform-client'
 import { differingWords, type WordRange } from '@nexgile/spec-model/difference-words'
-import { sidesAgree } from '@nexgile/spec-model/differences'
+import { differIn, sidesAgree } from '@nexgile/spec-model/differences'
 import { anchorWords } from '../comments/other-place'
 
 /** A sentence of the strings file. */
@@ -43,13 +43,15 @@ const isSilent = (p: DifferencePlace) => p.readable && !p.gone && p.says === nul
 const speaks = (p: DifferencePlace) => !p.gone && !isSilent(p) && (p.readable || p.kind === 'code')
 
 /**
- * The sides that say the same, together. Of two documents whose values nobody can compare, they are one side against the code, as the
+ * The sides that say the same of what the question is about, together: "28 days" and "two letters from more than 28 days late" do beside code
+ * that has 35. Of two documents whose values nobody can compare, they are one side against the code, as the
  * server takes them; between documents alone they are two.
  */
 export function groupsOf(places: readonly DifferencePlace[]): DifferencePlace[][] {
   const saying = places.filter(speaks)
   const hasCode = saying.some((p) => p.kind === 'code')
-  const goTogether = (a: DifferencePlace, b: DifferencePlace) => sidesAgree([a, b]) ?? (hasCode && a.kind !== 'code' && b.kind !== 'code')
+  const about = differIn(saying)
+  const goTogether = (a: DifferencePlace, b: DifferencePlace) => sidesAgree([a, b], about) ?? (hasCode && a.kind !== 'code' && b.kind !== 'code')
   const groups: DifferencePlace[][] = []
   for (const place of saying) {
     const own = groups.find((g) => g.every((other) => goTogether(place, other)))
@@ -79,6 +81,7 @@ export function sidesOf(d: Pick<Difference, 'places'> & Partial<Pick<Difference,
   const groups = isSettled ? [] : groupsOf(d.places)
   const alone = aloneOf(groups)
   const saying = groups.flat().filter((p) => !isSilent(p))
+  const about = differIn(saying)
   const marks = isSettled ? [] : differingWords(d.places.map((p) => ({ kind: p.kind, says: p.gone ? null : p.says, value: p.gone ? null : p.value })))
   const requirement = saying.find((p) => p.kind === 'requirement')
   return d.places.map((place, i): SideView => {
@@ -90,7 +93,7 @@ export function sidesOf(d: Pick<Difference, 'places'> & Partial<Pick<Difference,
     const isOther = place === alone || (groups.length > 2 && groups.some((g) => g.length === 1 && g[0] === place))
     if (speaks(place) && isOther && others > 1) chips.push({ key: others === 2 ? 'specs.differences.chip.fromBoth' : 'specs.differences.chip.fromAll', tone: place === alone ? 'wait' : 'neutral' })
     else if (speaks(place) && isOther && others === 1) chips.push({ key: `specs.differences.chip.from.${saying.find((p) => p !== place)!.kind}`, tone: 'wait' })
-    else if (requirement && requirement !== place && speaks(place) && sidesAgree([requirement, place]) === true && groups.length > 1 && alone !== requirement) chips.push({ key: 'specs.differences.chip.follows', tone: 'good' })
+    else if (requirement && requirement !== place && speaks(place) && sidesAgree([requirement, place], about) === true && groups.length > 1 && alone !== requirement) chips.push({ key: 'specs.differences.chip.follows', tone: 'good' })
     return { place, marks: marks[i] ?? [], isAlone: place === alone, chips }
   })
 }

@@ -8,7 +8,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { followRememberedAnchors, sourceAnchorsOf, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model'
-import { followValue, passageNow, sidesAgree, wordsUnder } from '@nexgile/spec-model/differences'
+import { differIn, followValue, passageNow, sidesAgree, wordsUnder } from '@nexgile/spec-model/differences'
 import type { SpecsEventContext } from '../../specs/activity.ts'
 import { UNDO_KEPT_MS } from '../../specs/decision-undos.ts'
 import { AFTER_DECIDED_MS, askToMark, askToSettle, askToTell } from './queue.ts'
@@ -17,18 +17,22 @@ import { answerAgain, changed, endDifference, lastAnswerOf, openAgain } from './
 import { isShownOtherwise, lockRows, placesOf, type DifferenceRow, type PlaceRow } from './store.ts'
 import { textSide } from './words.ts'
 
+type Side = Pick<PlaceRow, 'kind' | 'says' | 'value' | 'goneAt'>
+
 /**
  * Whether every side of a difference comes to one value; null: that cannot be told. A passage that somebody took out says nothing
- * any more; code that is nowhere to be found may only have another name, and code that nobody could read may say anything.
+ * any more; code that is nowhere to be found may only have another name, and code that nobody could read may say anything. `was`: the
+ * sides before they changed, which say what the difference was about.
  */
-export const agree = (places: readonly Pick<PlaceRow, 'kind' | 'says' | 'value' | 'goneAt'>[]): boolean | null => (places.some((p) => p.kind === 'code' && (p.goneAt !== null || p.says === null)) ? null : sidesAgree(places.filter((p) => p.goneAt === null)))
+export const agree = (places: readonly Side[], was: readonly Side[] = []): boolean | null =>
+  places.some((p) => p.kind === 'code' && (p.goneAt !== null || p.says === null)) ? null : sidesAgree(places.filter((p) => p.goneAt === null), differIn(was))
 
 /**
  * What became of a difference whose places changed from `before` to `after`: they agree now, they differ again, or neither. A
  * difference whose sides came to one value from the start (a check said they differ in another way) never ends by its values.
  */
 export function outcome(difference: Pick<DifferenceRow, 'state' | 'endedWhy'>, before: readonly PlaceRow[], after: readonly PlaceRow[]): 'gone' | 'open' | null {
-  const [was, is] = [agree(before), agree(after)]
+  const [was, is] = [agree(before), agree(after, before)]
   if (difference.state === 'gone') return difference.endedWhy === 'agree' && is === false && was !== false ? 'open' : null
   // a person said that these two are no difference
   if (difference.state === 'not_a_difference') return null

@@ -70,6 +70,22 @@ describe('three sides', () => {
     expect(answersOf({ places, may: ALL }).map((a) => [a.right, a.wrong.map((p) => p.kind)])).toEqual([[1, ['code']], [3, ['requirement']]])
   })
 
+  test('five sides of which four agree, one of them in more words: only the code differs from all the others', () => {
+    const places = [
+      requirement({ value: 'more than 28 days late' }),
+      requirement({ position: 2, value: 'from the 29th day on' }),
+      design({ position: 3, says: 'The member gets two letters from more than 28 days late.', value: 'two letters from more than 28 days late' }),
+      design({ position: 4, value: '28 days' }),
+      code({ position: 5, value: '35 days' }),
+    ]
+    expect(positions(groupsOf(places))).toEqual([[1, 2, 3, 4], [5]])
+    expect(alone(places)).toEqual([false, false, false, false, true])
+    expect(chips(places)).toEqual([[], ['follows'], ['follows'], ['follows'], ['fromAll']])
+    // the design that says more is marked where the sides differ, and not in how many letters there are
+    expect(sidesOf({ places })[2]!.marks.map((m) => places[2]!.says!.slice(m.from, m.to))).toEqual(['28 days'])
+    expect(answersOf({ places, may: ALL }).map((a) => [a.answer, a.right, a.wrong.map((p) => p.position)])).toEqual([['code_wrong', 1, [5]], ['text_wrong', 5, [1, 2, 3, 4]]])
+  })
+
   test('two ways to say one limit are one side: more than 60 days late, and from the 61st day; the code alone differs', () => {
     const places = [
       requirement({ says: 'A contract is lapsed when it is more than 60 days late.', value: 'More than 60 days late' }),
