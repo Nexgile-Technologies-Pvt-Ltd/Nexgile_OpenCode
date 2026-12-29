@@ -13,7 +13,7 @@
  *   a sensitive type's email data is encrypted with the organisation's key (PLT-09, AAD `email-outbox:<id>`);
  * - `pg_notify('notifications', '<userId>:<notificationId>')` in the same transaction: PostgreSQL delivers it only
  *   on commit, with ids only (the live stream of M3 re-reads the row);
- * - `dedupeKey` is unique per recipient: a retried producer notifies nobody twice.
+ * - `dedupeKey` is unique per recipient: a retried producer notifies nobody twice, unless it says that the message `renews` the one before.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { Authorizer, ResourceRef } from '../authz/authorize.ts'
@@ -39,6 +39,11 @@ export interface NotifyInput<T extends NotificationType> {
   actorId?: string | null
   /** Unique per recipient: the same key again notifies nobody (a retried producer, a runner event sent twice). */
   dedupeKey?: string
+  /**
+   * With a `dedupeKey`: this message says all that the one before with this key says, and more. The person has it in the app in its place, unread
+   * and at the top, and the one before is archived. They get no second email.
+   */
+  renews?: boolean
 }
 
 export interface NotifyResult {
@@ -133,6 +138,10 @@ export function createNotifier(options: NotifierOptions): Notifier {
         const notificationIds: string[] = []
         if (channelEnabled(input.type, 'in_app', tx.orgId, prefs.filter((p) => p.userId === userId))) {
           const id = Bun.randomUUIDv7()
+          if (input.renews && input.dedupeKey) {
+            await tx.named('notifications.renew')`
+              update notifications set dedupe_key = null, read_at = coalesce(read_at, ${at}), archived_at = coalesce(archived_at, ${at}) where org_id = ${tx.orgId} and user_id = ${userId} and dedupe_key = ${input.dedupeKey}`
+          }
           const inserted = await tx.named('notifications.insert')`
             insert into notifications (id, org_id, user_id, type, payload, resource_type, resource_id, actor_id, actor_name, dedupe_key, created_at)
             values (${id}, ${tx.orgId}, ${userId}, ${input.type}, ${payload}::jsonb, ${resource?.type ?? null}, ${resource?.id ?? null},

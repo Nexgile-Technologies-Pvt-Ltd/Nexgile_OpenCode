@@ -139,8 +139,12 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
     return d ? { id: d.id, kind: d.kind, name: d.name, title: d.title, specSlug: d.specSlug, specTitle: d.specTitle } : null
   }
   const placeFor = (p: PlaceRow): z.input<typeof DifferencePlace> => {
-    const by = p.byUserId ? person(p.byUserId) : p.byName ? { userId: null, name: p.byName } : null
-    const own = { kind: p.kind, position: p.position, readable: true, says: p.says, value: p.value, since: p.since ? iso(p.since) : null, by }
+    const change = p.kind === 'code' && p.goneAt === null ? (p.change ?? null) : null
+    // a commit that came without a pull request says itself who wrote it, and when
+    const isPushed = change !== null && !p.byUserId && !p.byName
+    const by = p.byUserId ? person(p.byUserId) : p.byName ? { userId: null, name: p.byName } : isPushed && change.author ? { userId: null, name: change.author } : null
+    const since = isPushed && change.at ? new Date(change.at) : p.since
+    const own = { kind: p.kind, position: p.position, readable: true, says: p.says, value: p.value, since: since ? iso(since) : null, by }
     if (p.kind !== 'code') {
       const document = documentOf(p.documentId)
       return { ...own, gone: p.goneAt !== null || document === null, document, anchor: p.anchor, heading: p.anchorText, code: null, agreed: (document && agreed.get(document.id)) ?? null, ...(named.get(p) ? { named: named.get(p) } : {}) }
@@ -155,7 +159,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       anchor: null,
       heading: null,
       agreed: null,
-      code: { repositoryId: p.repositoryId, repository: repo?.fullName ?? null, provider: repo?.provider ?? null, commit: at.commit, path: at.path, lineFrom: at.from, lineTo: at.to, url: repo ? filePage(repo, at) : null, unread: repo?.isConnected ? unreadJson(repo) : null },
+      code: { ...(change ? { change: { commit: change.commit, url: repo ? commitPage(repo, change.commit) : null, words: change.words } } : {}), repositoryId: p.repositoryId, repository: repo?.fullName ?? null, provider: repo?.provider ?? null, commit: at.commit, path: at.path, lineFrom: at.from, lineTo: at.to, url: repo ? filePage(repo, at) : null, unread: repo?.isConnected ? unreadJson(repo) : null },
     }
   }
 

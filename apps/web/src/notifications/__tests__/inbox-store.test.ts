@@ -229,6 +229,30 @@ describe('following the stream and the other tabs', () => {
     expect(one.inbox.snapshot().unread).toBe(4)
   })
 
+  test('a message that takes the place of the one before: the older one leaves the list, one of another type or organisation stays', async () => {
+    const type = 'specs.drift.differences_waiting'
+    const payload = (differences: number) => ({ projectId: itemId(900), projectKey: 'NEX', differences, number: null })
+    const waits = (n: number, differences: number, orgId = ORG_A) => ({ ...item(n), orgId, type, payload: payload(differences) }) as ReturnType<typeof item>
+    let round = 0
+    const { inbox, center, client } = store({ orgId: null }, {
+      'me.notifications.list': () => (round === 0 ? page([waits(3, 2), item(2), waits(1, 5, ORG_B)]) : page([waits(4, 3), item(2), waits(1, 5, ORG_B)])),
+      'me.notifications.unreadCount': () => ({ count: 3 }),
+    })
+    await inbox.ensureLoaded()
+    const lists = () => client.calls.filter(c => c.id === 'me.notifications.list').length
+    // another type: added, and nothing is read again
+    center.send({ kind: 'notification', item: item(5), fresh: true })
+    await settle(10)
+    expect([lists(), inbox.snapshot().items.length]).toEqual([1, 4])
+    round = 1
+    center.send({ kind: 'notification', item: waits(4, 3), fresh: true })
+    // it is there at once
+    expect(inbox.snapshot().items.some(i => i.id === itemId(4))).toBe(true)
+    await settle(10)
+    expect(inbox.snapshot().items.map(i => i.id)).toEqual([itemId(4), itemId(2), itemId(1)])
+    expect([lists(), inbox.snapshot().unread]).toEqual([2, 3])
+  })
+
   test('resync reads the first page and the count again', async () => {
     let round = 0
     const { inbox, center, client } = store({ orgId: ORG_A }, {

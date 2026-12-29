@@ -3,7 +3,8 @@
  * organisation) and by "unread only". A store loads its first page (25 items) and its unread
  * count the first time it is used, then follows the notification center (`stream.ts`):
  *
- * - `notification` adds the item at its place (newest first) unless the store holds that id;
+ * - `notification` adds the item at its place (newest first) unless the store holds that id; one of a type whose message of the day is
+ *   renewed (the one before is archived on the server) reads the list again when the store holds another one of the organisation;
  * - `unread` (PLT-12 counts every organisation) sets the count of an all-organisations store and
  *   makes an organisation's store read its own count again;
  * - `resync` reads the list and the count again: as many items as the store shows (the first page at least, 100 a
@@ -59,6 +60,9 @@ export interface InboxStoreDeps {
   failed(kind: InboxFailure, error: unknown): void
   now?: () => Date
 }
+
+/** Types of which a newer message takes the place of the one before on the same day (`renews` of the server's `notify`). */
+const RENEWED_TYPES: ReadonlySet<string> = new Set(['specs.drift.differences_waiting'])
 
 /** The same notification with nothing changed (its read time is what changes). */
 const sameItem = (a: InboxItem, b: InboxItem) => a.readAt === b.readAt && JSON.stringify(a) === JSON.stringify(b)
@@ -288,6 +292,7 @@ export class InboxStore {
         const last = this.snap.items[this.snap.items.length - 1]
         const kept = this.snap.hasMore && last && byNewest(event.item, last) > 0 ? this.snap.items : items
         this.set({ items: kept, unread: event.item.readAt === null && this.snap.unread !== null ? this.snap.unread + 1 : this.snap.unread })
+        if (RENEWED_TYPES.has(event.item.type) && items.some(item => item.id !== event.item.id && item.type === event.item.type && item.orgId === event.item.orgId)) void this.reload()
         return
       }
       case 'unread':

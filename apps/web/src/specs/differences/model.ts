@@ -194,6 +194,9 @@ export function differingSides(d: Pick<Difference, 'places'>): DifferencePlace[]
   return [news[0]!, others[0]!]
 }
 
+/** Whether a commit after the merge gave the code of a side other words: it is no longer what the pull request brought. */
+export const isAfterMerge = (place: Pick<DifferencePlace, 'since'>, pr: Pick<NonNullable<Difference['pullRequest']>, 'mergedAt'>): boolean => pr.mergedAt !== null && place.since !== null && place.since > pr.mergedAt
+
 // ── what the agent thinks ───────────────────────────────────────────────────
 
 /** The side that the agent thinks is right, as a name; null when it cannot tell. */

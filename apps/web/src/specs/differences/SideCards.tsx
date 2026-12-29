@@ -13,7 +13,7 @@ import { SheetLink } from '../components/SideSheet'
 import type { SheetRef } from '../components/sheet-address'
 import { SPECS_LINK } from '../components/specs-styles'
 import { knowledgeFileHref } from '../paths'
-import { placeWords, shownOf, sidesOf, type SideView } from './model'
+import { isAfterMerge, placeWords, shownOf, sidesOf, type SideView } from './model'
 
 export const DIFFERENCE_PLACE = 'difference-place'
 /** The place of a side in the side sheet: `?sheet=difference-place:12/3`. */
@@ -154,14 +154,16 @@ function Named({ named: { name, quote, at, fileId } }: { named: NonNullable<Diff
   )
 }
 
-/** "Written by Adam Admin, 9 Dec 2026", or the pull request that the code came with. */
+/** "Written by Adam Admin, 9 Dec 2026", the pull request that the code came with, or the commit that changed it with its author's own words. */
 function By({ place, d }: { place: DifferencePlace; d: Difference }) {
   const { t } = useTranslation()
   const pr = d.pullRequest
   if (!place.readable) return null
   const date = place.since && formatDate(place.since)
   const line = 'mt-auto pt-1 text-label-sm wrap-anywhere text-foreground/70'
-  if (place.kind === 'code' && pr) {
+  // a commit after the merge gave the lines other words: then the pull request no longer says whose they are
+  const change = place.code?.change
+  if (place.kind === 'code' && pr && !(change && isAfterMerge(place, pr))) {
     const words = t('specs.differences.sides.pullRequest', { number: pr.number })
     const name = place.by?.name ?? pr.author
     return (
@@ -173,6 +175,15 @@ function By({ place, d }: { place: DifferencePlace; d: Difference }) {
     )
   }
   const name = place.by?.name
+  if (change) {
+    const words = change.words ? t('specs.differences.sides.commitWords', { words: change.words }) : t('specs.differences.sides.commit', { commit: change.commit.slice(0, 7) })
+    return (
+      <p className={line} data-difference-by="" data-difference-change={change.commit}>
+        {name && date ? t('specs.differences.sides.changedByOn', { name, date }) : name ? t('specs.differences.sides.changedBy', { name }) : date ? t('specs.differences.sides.changedOn', { date }) : t('specs.differences.sides.changed')}{' '}
+        {change.url ? <a href={change.url} target="_blank" rel="noopener noreferrer nofollow" className={`relative z-[1] ${SPECS_LINK}`}><span dir="auto">{words}</span><span className="sr-only"> {t('specs.sources.newTab')}</span></a> : <span dir="auto">{words}</span>}
+      </p>
+    )
+  }
   if (!name && !date) return null
   return (
     <p className={line} data-difference-by="">

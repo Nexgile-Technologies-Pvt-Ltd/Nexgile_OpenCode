@@ -177,12 +177,15 @@ export interface PlaceRow {
   byName: string | null
   changedAt: Date | null
   goneAt: Date | null
+  /** The commit that gave its lines of code the words of now (who-changed.ts); null, or absent for a place that is being written: not known. */
+  change?: { commit: string; author: string | null; words: string | null; at: string | null } | null
 }
 
 const PLACE_COLUMNS = (tx: OrgTx) => tx.fragment`
   x.difference_id as "differenceId", x.position, x.kind, x.document_id as "documentId", (select t.spec_id from spec_documents t where t.org_id = x.org_id and t.id = x.document_id) as "specId",
   x.anchor, x.anchor_text as "anchorText", x.repository_id as "repositoryId", x.commit_sha as commit, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.names, x.shapes, x.says, x.value,
-  x.since, x.by_user_id as "byUserId", x.by_name as "byName", x.changed_at as "changedAt", x.gone_at as "goneAt"`
+  x.since, x.by_user_id as "byUserId", x.by_name as "byName", x.changed_at as "changedAt", x.gone_at as "goneAt",
+  case when x.change_commit is not null and x.change_for = md5(x.says) then json_build_object('commit', x.change_commit, 'author', x.change_author, 'words', x.change_words, 'at', x.change_at) end as change`
 
 /** The places of these differences, in their order. */
 export async function placesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, PlaceRow[]>> {

@@ -522,8 +522,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 
 - **The question** is the heading. Above it stands for whom it waits ("Waits for you, 1 of 3"), under it since when: "The code and the
   requirement say different things since pull request 214 was merged at 16:40."
-- **A card for each side**: its place, its words, who wrote them and when, or the pull request that brought the code. The words that
-  differ are marked. A side that says something else than all the others is orange and says so ("Differs from both"); one that says the
+- **A card for each side**: its place, its words, who wrote them and when, or [who changed the code](#who-changed-the-code): the pull
+  request that brought it, or the commit with what its author wrote about it. The words that differ are marked. A side that says something else than all the others is orange and says so ("Differs from both"); one that says the
   same as the requirement says that too, and so does one that was approved ("Agreed by Olivia Owner"). Pressing a card opens the place
   beside the page, with the passage in view, or with all lines of the extract and the way to them on the Git host. When somebody said the
   passage in a meeting or it was named from a document, its card says so ("It comes from these words:", with the sentence, who said it and
@@ -617,6 +617,21 @@ GitHub, GitLab, Azure DevOps and Bitbucket.
 - Nexgile hears of a merge from the Git host's webhook. It reads every pull request with open differences once a day too, for what no
   webhook told it. Without access to the repository it changes nothing and asks again the next day.
 
+### Who changed the code
+
+The card of the code says who made it say this, when, and what they wrote about it: "Changed by Ana Perez, 12 Dec: "Baskets after two
+weeks"", with the way to the commit on the Git host. The person who has to answer knows whom to ask. After a pull request it is the
+pull request's author; the commit is looked up for every other difference that a person can still act on.
+
+- **Where it comes from.** After a push or a check, Nexgile goes back through the commits that changed the file, on GitHub, GitLab,
+  Azure DevOps and Bitbucket alike, up to the one before which the same lines said something else or were not there. Lines that only
+  moved, and a file that got another name, are nobody's change.
+- **Up to 10 commits of a file are gone through.** What is older, or what the Git host does not say, is not known: the card then names
+  the place and the words only. It never says somebody "probably" changed it.
+- **It belongs to the words.** When a later push gives the lines other words, it is looked up again, and until then nothing is said.
+- The name is the one in the commit. Nobody is told or asked because of it: [Who is asked](#who-is-asked) goes by who looks after the
+  document. Whoever may not see the repository does not see the commit or its author either.
+
 ### The mark on a document
 
 A difference that waits for a person has a mark on every passage of a document that it is about: a [comment](comments.md) of the kind
@@ -670,14 +685,15 @@ Public holidays count as working days. For a difference that is found on a Satur
 working morning. The days begin again when somebody else is asked instead, when the difference is opened again, and when a pull
 request that brings it is merged. The page says what comes next: "After 3 working days without an answer, Adam is asked too."
 
-**One message a day.** Each person gets at most one message on a day of an organisation, in the app, by email and in Slack or
-Teams as their [notification settings](../cloud/notifications.md) say. It counts all that waits for them, a few minutes after the
-merge that brought it, so twelve differences of one merge are one message. It leads to the difference, or to the list with what
-[waits for them](#the-list) when there are several. What comes later on the same day is on their list at
-once and in the message of the next working morning. Second persons, Owners and Admins, and what is left of the day before, are
-told only from 8 to 18 o'clock on a working day of the project. Nobody is told what they did themselves, nor of a difference that
-was answered in the meantime. While the mail server cannot be reached, the line on the home and the message in the app are there
-all the same, and the email is sent again later.
+**One message a day.** Each person gets at most one message on a day of an organisation, in the app and by email, as their
+[notification settings](../cloud/notifications.md) say. It counts all that waits for them, a few minutes after the merge that
+brought it, so twelve differences of one merge are one message. It leads to the difference, or to the list with what [waits for
+them](#the-list) when there are several. What comes later on the same day is on their list at once, and the message in the app
+is new again and counts it too; it takes the place of the one before, so there is one of the day. By email it comes with the
+message of the next working morning. Second persons, Owners and Admins, and what is left of the day before, are told only from 8
+to 18 o'clock on a working day of the project. Nobody is told what they did themselves, nor of a difference that was answered in
+the meantime. While the mail server cannot be reached, the line on the home and the message in the app are there all the same,
+and the email is sent again later.
 
 **When somebody leaves** the project or may not decide any more, the next of the list has their differences at once, and the
 project's Owners and Admins are told once who that was and how many there were. What a deputy or a second person was asked too

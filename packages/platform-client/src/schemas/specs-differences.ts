@@ -170,6 +170,8 @@ export const DifferencePlace = z.strictObject({
       url: Url,
       /** Why its repository cannot be read now: what stands here is from the last time that it could. Null while it can; absent from an older server. */
       unread: RepositoryUnread.nullable().optional(),
+      /** The commit that gave the lines these words, and what its author said about it in one line. Absent when nobody knows, and from an older server. */
+      change: z.strictObject({ commit: Commit, url: Url, words: z.string().max(300).nullable() }).optional(),
     })
     .nullable(),
   /** Since when it says so, and who wrote it, as far as that is known. */

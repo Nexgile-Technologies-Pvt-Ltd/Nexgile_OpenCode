@@ -182,6 +182,62 @@ describe('the producer', () => {
     }
   })
 
+  const withoutJoined = async () => {
+    for (const table of ['notification_preferences', 'notifications']) await w.t.admin.unsafe(`delete from ${table} where type = 'member.joined'`)
+    await w.t.admin`delete from email_outbox where template = 'member.joined'`
+  }
+  test('a message that renews the one before with its key takes its place in the app: unread, at the top, one in the list, and no second email', async () => {
+    const [m, B] = [ctx.members.A, ctx.members.B]
+    const key = `renews-${Bun.randomUUIDv7()}`
+    const joined = (name: string | null, recipients: Person[], renews?: boolean) =>
+      w.t.db.withOrg(A(), (tx) =>
+        notifier.notify(tx, { type: 'member.joined', orgId: A(), recipients: recipients.map((p) => p.userId), payload: { memberId: m.editor.userId, memberName: name, role: 'editor' }, dedupeKey: key, ...(renews === undefined ? {} : { renews }) }),
+      )
+    const kept = async (person: Person) => [
+      ...((await w.t.admin`select id::text, payload->>'memberName' as name, dedupe_key is not null as "hasKey", read_at is not null as "isRead", archived_at is not null as "isArchived" from notifications
+        where user_id = ${person.userId} and type = 'member.joined' and payload->>'memberName' like 'renews %' order by created_at, id`) as Array<{ id: string; name: string; hasKey: boolean; isRead: boolean; isArchived: boolean }>),
+    ]
+    await w.t.admin`insert into notification_preferences (org_id, user_id, type, channel, enabled) select ${A()}, u, 'member.joined', 'email', true from unnest(${`{${m.owner.userId},${m.admin.userId}}`}::uuid[]) u`
+    expect(await joined('renews 1', [m.owner, m.admin])).toEqual({ created: 2, queuedEmails: 2 })
+    // the same again without it notifies nobody
+    expect(await joined('renews 2', [m.owner, m.admin])).toEqual({ created: 0, queuedEmails: 0 })
+    const [first] = await kept(m.owner)
+    await w.t.admin`update notifications set read_at = now() - interval '1 hour' where id = ${first!.id}`
+    const [{ readAt }] = (await w.t.admin`select read_at as "readAt" from notifications where id = ${first!.id}`) as [{ readAt: Date }]
+    w.clock.now += 60_000
+    expect(await joined('renews 3', [m.owner], true)).toEqual({ created: 1, queuedEmails: 0 })
+    const rows = await kept(m.owner)
+    expect(rows).toMatchObject([
+      { name: 'renews 1', hasKey: false, isRead: true, isArchived: true },
+      { name: 'renews 3', hasKey: true, isRead: false, isArchived: false },
+    ])
+    expect(rows[1]!.id > rows[0]!.id).toBe(true)
+    // it keeps the time at which it was read, and nobody else's is touched
+    expect(await w.t.admin`select read_at as "readAt" from notifications where id = ${first!.id}`).toEqual([{ readAt }] as never)
+    expect(await kept(m.admin)).toMatchObject([{ name: 'renews 1', hasKey: true, isRead: false, isArchived: false }])
+    expect(await outboxOf(key)).toHaveLength(2)
+    // once more: still one of them in the list. The first message of a key may ask for it as well, and one of another organisation reaches nobody.
+    expect(await joined('renews 4', [m.owner], true)).toEqual({ created: 1, queuedEmails: 0 })
+    expect((await kept(m.owner)).filter((r) => !r.isArchived).map((r) => r.name)).toEqual(['renews 4'])
+    expect(await joined('renews 5', [B.owner], true)).toEqual({ created: 0, queuedEmails: 0 })
+    await withoutJoined()
+  })
+
+  test('renewed for somebody who has no messages in the app: nothing, and no second email', async () => {
+    const m = ctx.members.A
+    const key = `renews-${Bun.randomUUIDv7()}`
+    await w.t.admin`insert into notification_preferences (org_id, user_id, type, channel, enabled) values (${A()}, ${m.owner.userId}, 'member.joined', 'in_app', false), (${A()}, ${m.owner.userId}, 'member.joined', 'email', true)`
+    try {
+      const joined = (renews: boolean) =>
+        w.t.db.withOrg(A(), (tx) => notifier.notify(tx, { type: 'member.joined', orgId: A(), recipients: [m.owner.userId], payload: { memberId: m.editor.userId, memberName: null, role: 'editor' }, dedupeKey: key, renews }))
+      expect(await joined(false)).toEqual({ created: 0, queuedEmails: 1 })
+      expect(await joined(true)).toEqual({ created: 0, queuedEmails: 0 })
+      expect([await rowsOf(key), (await outboxOf(key)).length]).toEqual([[], 1])
+    } finally {
+      await withoutJoined()
+    }
+  })
+
   test('a failed workspace tells its owner and the organisation’s owners and admins', async () => {
     const m = ctx.members.A
     const ws = await workspace(m.editor)

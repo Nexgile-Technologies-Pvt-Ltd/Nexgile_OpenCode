@@ -126,7 +126,10 @@ event does. In that transaction it:
 4. tells listeners with `pg_notify('notifications', '<user id>:<notification id>')` when the transaction commits.
 
 The `dedupeKey` makes a repeat a no-op: a runner that sends the same event twice, or a retried request, notifies once
-(`unique (user_id, dedupe_key)` on `notifications`, and on the outbox per address and template).
+(`unique (user_id, dedupe_key)` on `notifications`, and on the outbox per address and template). With `renews: true` a message with a
+key that was used says all that the one before says, and more ("3 differences wait for you" after "2 …"): it takes that one's place in the
+app, unread and at the top, and the one before is archived. It sends no second email. The web app then reads its list again
+(`RENEWED_TYPES` in `apps/web/src/notifications/inbox-store.ts`: a type that renews belongs there too).
 
 Sensitive data (an invitation's accept link) is encrypted in the outbox with the organisation's key (PLT-08,
 `encryptForOrg`, additional data `email-outbox` and the outbox row's id); the rest of the outbox row holds no secret.
