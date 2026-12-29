@@ -6,6 +6,7 @@
  */
 import type { SQL } from 'bun'
 import { mapDbError } from './errors.ts'
+import { wholeJson, wholeValue } from './whole-text.ts'
 
 export type Row = Record<string, unknown>
 
@@ -51,49 +52,11 @@ export interface QueryWatch {
   answered(): void
 }
 
-const isPlain = (value: object) => {
-  const proto: unknown = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
-}
-
-/** Whether a text in it holds half of an emoji. Only what Bun sends as JSON is looked through: lists and plain objects. */
-function hasHalf(value: unknown): boolean {
-  if (typeof value === 'string') return !value.isWellFormed()
-  if (value === null || typeof value !== 'object') return false
-  if (Array.isArray(value)) return value.some(hasHalf)
-  if (!isPlain(value)) return false
-  for (const key in value) if (!key.isWellFormed() || hasHalf((value as Row)[key])) return true
-  return false
-}
-
-function whole(value: unknown): unknown {
-  if (typeof value === 'string') return value.toWellFormed()
-  if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return value.map(whole)
-  return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key.toWellFormed(), whole(inner)])) : value
-}
-
-/**
- * Half of an emoji becomes U+FFFD. A text that was cut to a length ends with one (`title.slice(0, 200)`), and so do
- * texts of other programs. PostgreSQL's `text` gets U+FFFD for it anyway, but its `jsonb` refuses the whole value, and
- * with it everything that the transaction did.
- */
-const storable = (value: unknown): unknown => (hasHalf(value) ? whole(value) : value)
-
 const TO_JSON = /^::(?:text::)?jsonb?\b/
-const HALF_IN_JSON = /\\u[dD][89a-fA-F]/
-/** Each escape of a JSON text, so that `\\ud83d` (a backslash and five letters) is not taken for one; a whole pair is one. */
-const JSON_ESCAPES = /\\(?:u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[^])/g
-const LONE_HALF = /^\\u[dD][89a-fA-F][0-9a-fA-F]{2}$/
 
-/**
- * The same for a value that the query's author made a JSON text of (`${JSON.stringify(v)}::text::jsonb`):
- * `JSON.stringify` writes the half as an escape, so the text itself is whole, and only the cast refuses it.
- */
-function storableAt(strings: TemplateStringsArray, i: number, value: unknown): unknown {
-  if (typeof value !== 'string' || !HALF_IN_JSON.test(value) || !TO_JSON.test(strings[i + 1] as string)) return storable(value)
-  return value.toWellFormed().replace(JSON_ESCAPES, (escape) => (LONE_HALF.test(escape) ? '\ufffd' : escape))
-}
+/** A value as it is bound: no text in it ends with half of an emoji (whole-text.ts), also in a JSON text that the query casts (`${JSON.stringify(v)}::text::jsonb`). */
+const storableAt = (strings: TemplateStringsArray, i: number, value: unknown): unknown =>
+  typeof value === 'string' && TO_JSON.test(strings[i + 1] as string) ? wholeJson(value) : wholeValue(value)
 
 /** Wrap a Bun connection or transaction in a named tag. */
 export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, watch?: QueryWatch): SqlTag {
@@ -121,7 +84,7 @@ export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, w
     }
     if (first === null || typeof first !== 'object') throw new TypeError('db: the helper form takes an object, an array of rows or a list')
     for (const c of rest) if (typeof c !== 'string') throw new TypeError('db: helper column names must be strings')
-    return (raw as unknown as (h: object, ...c: string[]) => SqlFragment)(storable(first) as object, ...(rest as string[]))
+    return (raw as unknown as (h: object, ...c: string[]) => SqlFragment)(wholeValue(first) as object, ...(rest as string[]))
   }
   return tag as SqlTag
 }

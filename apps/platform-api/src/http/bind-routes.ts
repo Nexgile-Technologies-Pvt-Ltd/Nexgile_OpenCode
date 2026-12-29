@@ -26,7 +26,7 @@
  * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
  * writes the audit event `authz.denied` (action, reason).
  */
-import { asReader, isDbUnavailable, type OrgTx } from '@nexgile/db'
+import { asReader, isDbUnavailable, wholeJson, wholeText, type OrgTx } from '@nexgile/db'
 import {
   type FlagKey,
   UNSAFE_METHODS,
@@ -532,14 +532,14 @@ const HOLDS_NOTHING_SEEN = /"\s*(?!\ufeff)[\p{Default_Ignorable_Code_Point}\u280
 const NO_JSON: ParsedJson = { value: undefined, hasOdd: false }
 
 /**
- * Half of an emoji becomes U+FFFD, in every text of the body: a client that cuts a text to a length leaves such a half
- * at its end. PostgreSQL's `text` stores U+FFFD for it anyway, and its `jsonb` refuses the whole value.
+ * Half of an emoji goes, or becomes U+FFFD (`wholeText`), in every text of the body: a client that cuts a text to a length
+ * leaves such a half at its end. PostgreSQL's `jsonb` would refuse the whole value.
  *
  * A text in which nothing can be seen, such as a zero-width space that came along with what was copied, is an empty one:
  * as the name of something it would be a row in a list that nobody can read or press.
  */
 function wellFormed(value: unknown): unknown {
-  if (typeof value === 'string') return NOTHING_SEEN.test(value) ? '' : value.toWellFormed()
+  if (typeof value === 'string') return NOTHING_SEEN.test(value) ? '' : wholeText(value)
   if (Array.isArray(value)) return value.map(wellFormed)
   if (value === null || typeof value !== 'object') return value
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key.toWellFormed(), wellFormed(inner)]))
@@ -779,7 +779,8 @@ function buildResponse(
       if (status === 204) return sent(new Response(null, { status, headers }), null)
       let json: string
       try {
-        json = JSON.stringify(value)
+        // a name that was cut to a length for this answer may end with half of an emoji
+        json = value === undefined ? JSON.stringify(value) : wholeJson(JSON.stringify(value))
       } catch (err) {
         ctx.log.error('Response is not serialisable', { event: 'response_invalid', route: route.id, err })
         throw new ApiError('internal', undefined, { cause: err })

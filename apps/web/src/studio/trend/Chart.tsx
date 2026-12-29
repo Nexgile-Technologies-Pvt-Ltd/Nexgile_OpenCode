@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { StudioTrendReport } from '@nexgile/platform-client'
 import { Mark, ONE_LINE, type Look } from './looks'
 import { namesThatFit, piecesOf, type Scale, type TrendLine } from './values'
+import { shortText } from '../../short-text'
 
 const HEIGHT = 232
 const TOP = 14
@@ -153,7 +154,7 @@ export function Chart({ label, points, lines, scale, say, wordsOf, fellWords, on
             {released.map(({ index, name }, place) => (
               <g key={index} data-trend-release={name}>
                 <path d={`M${xOf(index)} ${floor + 24}l4.5 7h-9Z`} fill="var(--text)" />
-                {releases.has(place) && <text x={xOf(index)} y={floor + 43} textAnchor="middle" fill="var(--text)">{name.length > 12 ? `${name.slice(0, 11)}…` : name}</text>}
+                {releases.has(place) && <text x={xOf(index)} y={floor + 43} textAnchor="middle" fill="var(--text)">{shortText(name, 12)}</text>}
               </g>
             ))}
           </svg>

@@ -6,6 +6,7 @@ import type { ExprType, Json } from '@nexgile/agent-spec/expr'
 import { FOCUS_INSIDE } from '../changes/parts'
 import { valueWords } from '../tests/values'
 import { amountWords } from '../words'
+import { shortText } from '../../short-text'
 
 /** More of them would not be read here: the page of the next try has all. */
 const [MOST_ITEMS, MOST_COLUMNS] = [5, 24]
@@ -15,7 +16,7 @@ const ONE_LINE = 40
 
 type Item = Readonly<Record<string, Json>>
 const isItem = (value: Json | undefined): value is Item => typeof value === 'object' && value !== null && !Array.isArray(value)
-const short = (text: string): string => (text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text)
+const short = (text: string): string => shortText(text, LONGEST)
 
 /** The names of the columns: first those of the shape, then what else the items have. */
 export function columnsOf(type: ExprType | null, items: readonly Item[]): string[] {

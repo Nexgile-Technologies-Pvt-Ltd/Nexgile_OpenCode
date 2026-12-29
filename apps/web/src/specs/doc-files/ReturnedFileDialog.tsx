@@ -14,12 +14,13 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { addBatch, batchesOf, choiceOf, FAILURE_KEYS, firstChoice, KIND_KEYS, outcomeOf, readReturnedFile, refusedReturnedFile, returnedProblem, type Batch, type Outcome } from './returned-model'
+import { shortText } from '../../short-text'
 
 type Client = Pick<PlatformClient, 'call'>
 type Translate = ReturnType<typeof useTranslation>['t']
 
 const SHOWN_CHARS = 1000
-const shown = (text: string) => (text.length > SHOWN_CHARS ? `${text.slice(0, SHOWN_CHARS)}…` : text)
+const shown = (text: string) => shortText(text, SHOWN_CHARS)
 
 const writtenBy = (by: { author: string; at: string | null }, t: Translate): string =>
   [by.author || t('specs.docFiles.returned.noName'), by.at ? formatDateTime(by.at, { timeZone: 'UTC' }) : ''].filter(Boolean).join(' · ')

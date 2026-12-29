@@ -17,6 +17,7 @@ import {
   type AuditExportRequest,
   type AuditListFilters,
 } from '@nexgile/platform-client'
+import { shortText } from '../short-text'
 
 const DAY_MS = 86_400_000
 
@@ -198,5 +199,5 @@ export function detailsPreview(details: Record<string, unknown>, max = 160): str
     text = ''
   }
   if (text === '{}') return ''
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+  return shortText(text, max)
 }

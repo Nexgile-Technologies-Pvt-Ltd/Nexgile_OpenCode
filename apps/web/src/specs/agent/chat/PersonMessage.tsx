@@ -14,6 +14,7 @@ import type { AskAgentViewProps } from './AskAgentPanel'
 import { waitingProblemKey } from './model'
 import { attachmentFileHref, messageRefHref, messageRefKind, messageRefLabels, referenceKindKey } from './references'
 import { skillTitles } from './skill-menu'
+import { shortText } from '../../../short-text'
 
 type PersonMessageProps = Pick<AskAgentViewProps, 'state' | 'place' | 'locale' | 'orgId' | 'onFollow' | 'onRemoveQueued'>
 
@@ -68,8 +69,7 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: Perso
 
 /** AGT-9: a message's text on one line, at most 60 characters (the Remove button's name). */
 function oneLineOf(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > 60 ? `${line.slice(0, 59)}…` : line
+  return shortText(text.replace(/\s+/g, ' ').trim(), 60)
 }
 
 /** From here on a message is folded: a button of the app writes a request that is longer than anybody reads before the answer. */

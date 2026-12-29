@@ -5,6 +5,7 @@
  */
 import { unreadMermaidStatement } from '@nexgile/shared/utils/mermaid-source'
 import { utf8Length } from '@nexgile/spec-editor/kinds'
+import { shortText } from '../../short-text'
 
 export const MERMAID_PREVIEW_MAX_BYTES = 50 * 1024
 /** The preview is drawn this long after the last keystroke. */
@@ -41,8 +42,7 @@ export function diagramType(source: string): string | null {
 
 /** On one line, without the stack, and short enough to stand under a drawing. */
 function oneLine(text: string): string {
-  const first = text.split('\n').map(l => l.trim()).find(Boolean) ?? ''
-  return first.length > 240 ? `${first.slice(0, 239)}…` : first
+  return shortText(text.split('\n').map(l => l.trim()).find(Boolean) ?? '', 240)
 }
 
 /** What can be said before anything is drawn; null when it has to be tried. */

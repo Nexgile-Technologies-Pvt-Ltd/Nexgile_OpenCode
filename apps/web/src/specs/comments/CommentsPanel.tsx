@@ -70,6 +70,7 @@ import { isUnderWay, leftToAsk } from './walk/model'
 import { useWalk } from './walk/useWalk'
 import { WalkPanel } from './walk/WalkPanel'
 import { WalkStart, type WalkStartProps } from './walk/WalkStart'
+import { shortText } from '../../short-text'
 
 /** A body as one line of plain text (mentions as names, no Markdown), for the list. */
 export function plainSnippet(body: string, max = 140): string {
@@ -78,7 +79,7 @@ export function plainSnippet(body: string, max = 140): string {
     .join('')
     .replace(/\s+/g, ' ')
     .trim()
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+  return shortText(text, max)
 }
 
 export interface CommentsPanelViewProps {

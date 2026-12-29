@@ -20,6 +20,7 @@ import type { Translate } from './model'
 import { createOfferDesk, type OfferDesk, type OfferedChange, type OfferPick, type OfferStep } from './offers'
 import { otherHref } from './other-place'
 import type { CommentStore } from './store'
+import { shortText } from '../../short-text'
 
 const desks = new WeakMap<CommentStore, OfferDesk>()
 
@@ -105,7 +106,7 @@ async function goBackTo(answer: Promise<readonly string[]>): Promise<void> {
 }
 
 const MAX_QUOTED = 500
-const quoted = (text: string) => (text.length > MAX_QUOTED ? `${text.slice(0, MAX_QUOTED)}…` : text)
+const quoted = (text: string) => shortText(text, MAX_QUOTED)
 
 /** What the agent is asked for one finding whose change does not fit any more. */
 export function againRequest(finding: SpecCommentThread, change: OfferedChange, now: string | null, t: Translate): string {

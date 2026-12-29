@@ -11,6 +11,7 @@ import { problemWords } from '../given/words'
 import type { Wrong } from './input'
 import type { NotReady } from './start'
 import type { StepName } from './steps'
+import { shortText } from '../../short-text'
 
 export const TRY_STATES: Readonly<Record<StudioTryState, string>> = {
   waiting: 'studio.try.state.waiting', running: 'studio.try.state.running', done: 'studio.try.state.done', failed: 'studio.try.state.failed', overdue: 'studio.try.state.overdue',
@@ -101,7 +102,7 @@ export function wrongWords(t: TFunction, wrong: Wrong, type?: string): string {
 }
 
 const LONGEST_LINE = 160
-const shorten = (text: string): string => (text.length > LONGEST_LINE ? `${text.slice(0, LONGEST_LINE - 1)}…` : text)
+const shorten = (text: string): string => shortText(text, LONGEST_LINE)
 const isGroup = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** One for each item, and nothing in any of them: what a step for each of the papers leaves, when it only puts them away. */

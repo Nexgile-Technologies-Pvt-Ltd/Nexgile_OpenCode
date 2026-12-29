@@ -14,6 +14,7 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { DAY_FAULT_KEYS, dayFault, latestUntil, ownerWords, proposedUntil, standardsProblem, utcDay, type StandardsProblem } from './model'
 import { RuleLine, useDay } from './parts'
+import { shortText } from '../../short-text'
 
 const AREA = 'rounded-md border border-[color:var(--border-control)] bg-background p-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -88,7 +89,7 @@ export function AskExceptionDialog({ client, orgId, projectId, rules, document, 
           <label htmlFor={`${id}-rule`} className="text-label-sm font-medium">{t('specs.standards.ask.rule')}</label>
           <select id={`${id}-rule`} value={ruleId} disabled={busy} onChange={(event) => setRuleId(event.target.value)} className={SPECS_FIELD} data-exception-rule="">
             {rules.map((r) => (
-              <option key={r.id} value={r.id}>{t('specs.standards.ask.ruleOption', { number: r.number, file: r.standard, text: r.text.length > 80 ? `${r.text.slice(0, 79)}…` : r.text })}</option>
+              <option key={r.id} value={r.id}>{t('specs.standards.ask.ruleOption', { number: r.number, file: r.standard, text: shortText(r.text, 80) })}</option>
             ))}
           </select>
         </div>
