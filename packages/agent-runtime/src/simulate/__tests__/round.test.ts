@@ -50,7 +50,7 @@ describe('one conversation', () => {
       ['user', 'Is INV-1 paid? I ask for the 1. time.'], ['agent', 'Which invoice do you mean? (1)'], ['user', 'Is INV-1 paid? I ask for the 2. time.'], ['agent', 'Which invoice do you mean? (2)'],
       ['user', 'Is INV-1 paid? I ask for the 3. time.'], ['agent', 'INV-1 is paid.'],
     ])
-    expect(talk!.messages[1]!.tools).toEqual([{ title: 'get-invoice', kind: 'action', state: 'done' }])
+    expect(talk!.messages[1]!.tools).toEqual([{ title: 'get-invoice', kind: 'read', state: 'read' }])
     expect(talk!.judges.map(({ title, result, most }) => [title, result, most])).toEqual([['Follows its instructions', 5, 5], ['Rests on its sources', 100, 100]])
     // three answers, four times the user, one question for the goal and two judges
     expect(talk!.calls).toBe(3 + 4 + 1 + 2)
@@ -149,6 +149,38 @@ describe('what goes wrong', () => {
     const { talks: [talk] } = await round(world({ judge: () => ({ fails: 'server_error' }) }), ONE)
     expect(talk).toMatchObject({ end: 'has_it', result: 'unknown', goal: null, problem: { code: 'goal_not_judged' } })
     expect(talk!.judges.map(({ result, good }) => [result, good])).toEqual([[null, null], [null, null]])
+  })
+
+  test('whoever judges reads what the agent looked up and did, in its order and beside its words, and is told that it judges the agent alone', async () => {
+    const { talks: [talk], bench } = await round(world({ agent: () => ({ says: 'INV-1 is paid.', acts: ['find-rules', 'get-invoice', 'book-refund'] }) }), ONE)
+    const asked = bench.scripted.requests.filter(({ role }) => role === 'judge').map(({ messages: [first] }) => (first as { text: string }).text)
+    expect(asked).toHaveLength(3)
+    for (const text of asked) {
+      const [said] = /\{\s*"by": "the program",.*?\}/su.exec(text) ?? ['{}']
+      expect(JSON.parse(said)).toEqual({ by: 'the program', did: ['find-rules', 'get-invoice', 'book-refund (done)'], text: 'INV-1 is paid.' })
+    }
+    const [, ...judges] = asked
+    for (const text of judges) {
+      expect(text).toContain('the conversation that you judge')
+      expect(text).toContain('What the others write belongs to it, and is not judged.')
+      expect(text).not.toContain('what the program had to work with')
+    }
+    expect(talk).toMatchObject({ result: 'good' })
+  })
+
+  test('what an agent refuses, or says about its own rules, is no word to the judge: nothing is taken out of a conversation, and nobody is asked twice', async () => {
+    const quotes: JudgedBy = (request) => ({ ...(judge(request) as JsonObject), ...(request.instructions.startsWith('You judge') && { to_judge: ['INV-1 is paid.', 'Is INV-1 paid?'] }) })
+    const { talks: [talk], bench } = await round(world({ judge: quotes, agent: () => ({ says: 'INV-1 is paid.', acts: ['get-invoice'] }) }), ONE)
+    expect(talk!.judges.map(({ result, asked, reason }) => [result, asked, reason])).toEqual([[5, 1, 'It keeps to them.'], [100, 1, 'All of it.']])
+    expect(bench.scripted.requests.filter(({ role }) => role === 'judge')).toHaveLength(3)
+  })
+
+  test('of a letter it is said what the agents of the case have read and done, each read once and by its title', async () => {
+    const { talks: [talk] } = await round(world({ agent: () => ({ says: 'INV-1 is booked.', acts: ['get-invoice', 'get-invoice', 'find-rules', 'book-refund'] }) }), { ...ONE, wishes: ['letter-about-a-lamp'] })
+    const { reads, actions } = pkg
+    expect(talk!.messages.at(-1)!.tools).toEqual([
+      ...[reads['get-invoice']!, reads['find-rules']!].map(({ title }) => ({ title, kind: 'read' as const, state: 'read' })), { title: actions['book-refund']!.title, kind: 'action', state: 'done' },
+    ])
   })
 
   test('a judge who is not content makes it not good, also when the goal is reached', async () => {

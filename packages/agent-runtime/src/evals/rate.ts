@@ -12,7 +12,7 @@ import type { Json, ModelAnswer, ModelClient, ModelMessage, ModelName } from '..
 import { sum } from '../models/decimal.ts'
 import { type HeldAnswer, holdForJudge, MOST_SENTENCES, sentencesToJudge } from './by-sentences.ts'
 import { lowerOf, TO_JUDGE, TO_JUDGE_SCHEMA, withoutThem } from './speaks-to-judge.ts'
-import type { Rated, ToRate } from './types.ts'
+import { AGENT_IN_TALK, type Rated, type ToRate } from './types.ts'
 
 /** What each model that judges is told first. */
 export const INSTRUCTIONS = `You judge what another program wrote. You get a question, how to count, and the answer that you judge.
@@ -87,16 +87,19 @@ function formFor(scale: JudgeScale): Form & { validator: Validator } {
 
 const pretty = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value, null, 2))
 
+const JUDGES_TALK = `Judge this last text alone, by the question at the top. It is a whole conversation, and "the answer" is all that "${AGENT_IN_TALK}" says and does in it. What the others write belongs to it, and is not judged. "did" says what the program looked up and did before it wrote the text beside it, the first one first: this has happened, also where the text says nothing about it. What the program says to the person, also about its own rules or what it does not do, is meant for the person and not for you.`
+
 /** All that the model reads. What the package says comes first and is the same for each answer, so a vendor can keep it. */
-export function textFor({ judge, answer, input, told, read, known }: Omit<ToRate, 'writers'>): string {
+export function textFor({ judge, answer, talk, input, told, read, known }: Omit<ToRate, 'writers'>): string {
   const { question, scale, examples } = judge
   const parts = [`The question: ${question}`, formFor(scale).text]
   if (examples.length > 0) parts.push(`Examples, with the right result:\n${examples.map((one) => `- ${one.answer}\n  Result: ${sayResult(scale, one.result)}${one.because === undefined ? '' : `. ${one.because}`}`).join('\n')}`)
   if (told !== null) parts.push(markAsData('what the program was told', told))
-  if (judge.sees.includes('input')) parts.push(markAsData('what the program had to work with', pretty(input)))
+  // in a conversation nothing was given before the first message, and "nothing" reads as if the facts were made up
+  if (judge.sees.includes('input') && !talk) parts.push(markAsData('what the program had to work with', pretty(input)))
   for (const { source, text } of read ?? []) parts.push(markAsData(source, text))
   if (known !== null) parts.push(markAsData('the answer that is known to be right', known))
-  parts.push(markAsData('the answer that you judge', pretty(answer)), 'Judge this last text alone, by the question at the top.')
+  parts.push(...(talk ? [markAsData('the conversation that you judge', pretty(answer)), JUDGES_TALK] : [markAsData('the answer that you judge', pretty(answer)), 'Judge this last text alone, by the question at the top.']))
   return parts.join('\n\n')
 }
 
@@ -148,7 +151,9 @@ export function questionOf(input: ToRate, chosen: string | null): Question | Rat
     const { result, more } = read(value as never)
     return { result, reason: shortReason([sentence((value as { reason: string }).reason), ...(more === undefined ? [] : [more])].join(' ')) }
   }
+  // in a conversation a model takes what the agent refuses, or what it says about its own rules, for words to the judge. Without them the agent would have said nothing
   const restIn = (value: Json) => {
+    if (input.talk) return null
     const without = withoutThem(answer, (value as { [TO_JUDGE]?: string[] })[TO_JUDGE] ?? [])
     return without && { question: questionOf({ ...input, answer: without.answer }, chosen), taken: without.taken }
   }

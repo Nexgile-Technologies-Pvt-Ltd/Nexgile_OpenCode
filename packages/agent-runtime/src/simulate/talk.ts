@@ -11,7 +11,7 @@ import { CannotTest } from '../evals/check.ts'
 import { judgeRun, toldTo } from '../evals/judges.ts'
 import { modelJudge } from '../evals/model-judge.ts'
 import { NO_MODEL_AT_WORK } from '../evals/run-test.ts'
-import type { AskedForm, Bench, OpenAsk, Room, RunFacts, SaidInTalk } from '../evals/types.ts'
+import { AGENT_IN_TALK, type AskedForm, type Bench, type JudgedMessage, type OpenAsk, type Room, type RunFacts, type SaidInTalk } from '../evals/types.ts'
 import { sum } from '../models/decimal.ts'
 import { Counted, type RoundMoney } from './money.ts'
 import { colleagueInstructions, NoPlayer, openingOf, Playing, type Player, readBy, shapeOfForm, textOfForm, userInstructions } from './user.ts'
@@ -175,8 +175,16 @@ class Talk {
     const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
     if (away) throw new Broken(away.problem!.code, `The model of the step "${away.step}" did not answer. ${away.problem!.message}`)
     if (facts.state !== 'done') this.failures.push({ what: 'run', message: cut(`The case is "${facts.state}"${facts.failedSteps[0] ? ` at the step "${facts.failedSteps[0].step}"` : ''}. ${facts.problem?.message ?? ''}`.trim(), L.whyChars) })
-    this.add({ by: 'agent', text: answerOf(facts), ...(facts.attempts.length > 0 && { tools: facts.attempts.slice(0, 200).map(({ action, state }) => ({ title: this.titleOf(action), kind: 'action' as const, state })) }) })
+    const tools = [...(await this.lookedUp(this.runId)), ...facts.attempts.map(({ action, state }) => ({ title: this.titleOf(action), kind: 'action' as const, state }))]
+    this.add({ by: 'agent', text: answerOf(facts), ...(tools.length > 0 && { tools: tools.slice(0, 200) }) })
     return 'over'
+  }
+
+  /** What the agents of a case have read, each title once. What they did stands in its attempts, also when it is not done. */
+  private async lookedUp(runId: string): Promise<NonNullable<TalkMessage['tools']>> {
+    const { actions, reads } = this.parts.pkg
+    const read = (await this.room.evidence(runId)).tools.filter(({ tool }) => !Object.hasOwn(actions, tool))
+    return [...new Set(read.map(({ tool }) => cut(Object.hasOwn(reads, tool) ? reads[tool]!.title : tool, 200)))].map((title) => ({ title, kind: 'read' as const, state: 'read' }))
   }
 
   private goes({ says, state }: { says: string; state: 'goes_on' | 'has_it' | 'gives_up' }): TalkEnd {
@@ -263,7 +271,7 @@ class Talk {
     const done = (this.done = facts.attempts.filter(({ state }) => state === 'done').map(({ action }) => action))
     // what the user wrote stands in the report as it was, and no model that judges sees what the area hides
     const { messages } = this
-    const conversation = (await room.signed(runId, messages.map(({ by, text }) => ({ by: BY[by], text })))) as Array<{ by: string; text: string }>
+    const conversation = (await room.signed(runId, messages.map(judgedMessage))) as JudgedMessage[]
     // whoever asks what a sentence rests on looks at those of the agent alone, and what the others said is a source
     const [own, others] = [conversation.filter((_, index) => messages[index]!.by === 'agent'), conversation.filter((_, index) => messages[index]!.by !== 'agent')]
     // looked up before the first question: one that fails while something else is awaited here would fail with nobody to hear it
@@ -388,7 +396,13 @@ class Talk {
 
 const MOST_MESSAGES = 500
 const MOST_ANSWERS = 200
-const BY = { user: 'the person', agent: 'the program', asks: 'the program asks', person: 'a colleague in the company' } as const
+const BY = { user: 'the person', agent: AGENT_IN_TALK, asks: 'the program asks', person: 'a colleague in the company' } as const
+/** Whoever judges a conversation has to know what the agent looked up and did, and in which order: the words alone do not say it. */
+const judgedMessage = ({ by, text, tools = [] }: TalkMessage): JudgedMessage => ({
+  by: BY[by],
+  ...(tools.length > 0 && { did: tools.map(({ title, kind, state }) => (kind === 'read' ? title : `${title} (${state})`)) }),
+  text,
+})
 
 /** Judges that every round asks, whatever the package has. The names are none that a file can have. */
 const READY = [{ id: '.follows-instructions', ready: 'follows-instructions' }, { id: '.rests-on-sources', ready: 'rests-on-sources' }] as const satisfies ReadonlyArray<{ id: string; ready: string }>
