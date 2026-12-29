@@ -15,6 +15,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { type AddMember, expect, type FakeGithubHelpers, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
+import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
@@ -79,6 +80,15 @@ async function byKeys(page: Page, target: Locator): Promise<void> {
   expect(seen, `the focus on ${target} can be seen`).toBe(true)
   await page.keyboard.press(await target.evaluate((element) => element.matches('input[type="checkbox"], input[type="radio"]')) ? 'Space' : 'Enter')
 }
+/** One of a list of choices. With the keyboard the arrow and Enter lead to it. */
+async function choose(way: Way, page: Page, list: Locator, value: string): Promise<void> {
+  if (way.press !== byKeys) return void (await list.selectOption(value))
+  // the choices can come later than the list
+  await expect(list.locator(`option[value="${value}"]`)).toBeAttached()
+  await tabInto(page, list)
+  for (let taken = 0; taken < 20 && (await list.inputValue()) !== value; taken++) await pickWithArrow(list, 'ArrowDown')
+  await expect(list).toHaveValue(value)
+}
 const WAYS: Way[] = [
   { name: 'with the mouse', width: 1440, height: 900, language: 'en', press: byMouse },
   { name: 'on a phone', width: 390, height: 844, language: 'de', press: byMouse },
@@ -121,7 +131,7 @@ async function story({ page: signedIn, org, addMember, browser, fakeGithub }: { 
     await press(adam, adam.locator('[data-studio-skills-link]'))
     await press(adam, adam.locator('[data-skill-git]'))
     const window = adam.locator('[data-settings-dialog="studio-skill-git"]')
-    await window.locator('select').selectOption(repositoryId)
+    await choose(way, adam, window.locator('select'), repositoryId)
     await window.getByLabel(en('studio.git.form.folder'), { exact: true }).fill('skills')
     await press(adam, window.locator('[data-git-look]'))
     await expect(adam.locator(`[data-git-commit="${commit}"]`)).toBeVisible()
@@ -235,10 +245,12 @@ async function story({ page: signedIn, org, addMember, browser, fakeGithub }: { 
     await expect(hers.locator('[data-text-choose="shift-notes"]')).toBeVisible()
     await expect(hers.locator('[data-text-choose="quick-help"]')).toHaveCount(0)
     await press(hers, hers.locator('[data-text-choose="shift-notes"]'))
-    await press(hers, hers.locator('[data-text-reader="reason-finder"]'))
+    await choose(way, hers, hers.locator('[data-text-reader="reason-finder"]'), 'when_needed')
     await press(hers, hers.locator('[data-text-take="ask"]'))
     await expect(hers.locator('[data-text-said]')).toBeVisible()
     await shot(hers, '10-skill-taken')
+    const agent = (await filesOf(hers.request, org, project)).files.find(({ path }) => path === 'agents/reason-finder.yaml')!.content
+    expect(agent, 'the agent has the skill, and opens it when it needs it').toMatch(/^skills:\s*(\[shift-notes\]|\n\s*- shift-notes)$/m)
 
     // ── all tests of the project run in the Runtime of the company
     await as(ADMIN, (admin) => approveAll(org, project, [admin, page.request]))
@@ -265,9 +277,13 @@ async function story({ page: signedIn, org, addMember, browser, fakeGithub }: { 
 
     // ── it works in the press shop. The message came back twice, so a mechanic comes
     await place.tell('install', { package: PACKAGE, version: '1.0.0' })
+    await place.tell('skillsRead')
     const run = async (id: string) => place.tell<{ state: string }>('run', { id })
     const [alone, again] = [await place.tell<string>('stop', { test: 'a-normal-case', stopId: 'h-1' }), await place.tell<string>('stop', { test: 'comes-back', stopId: 'h-2', again: 2 })]
     for (const id of [alone, again]) await expect.poll(async () => (await run(id)).state, SOON).toBe('waiting')
+    const read = await place.tell<string[]>('skillsRead')
+    expect(read, 'in both cases the agent read the skill and its example').toHaveLength(4)
+    for (const at of [0, 2]) expect(read.slice(at, at + 2)).toEqual([expect.stringContaining('Say first what the machine did'), expect.stringContaining('The light barrier was dusty.')])
     /** Somebody opens in the Console what waits for them, reads it and answers. */
     const answers = async (name: string, task: string, reads: readonly RegExp[], choice: string, note: string | null, picture: string) => {
       const theirs = await openConsole(browser, place, name)

@@ -112,7 +112,7 @@ async function takeInto(page: Page, org: StudioOrg, project: { id: string }): Pr
   await page.locator('[data-project-action="texts"]').click()
   await expect(dialog(page)).toBeVisible()
   await page.locator('[data-text-choose="refund-letters"]').click()
-  await page.locator('[data-text-reader="request-reader"]').check()
+  await page.locator('[data-text-reader="request-reader"]').selectOption('when_needed')
   await page.locator('[data-text-take="ask"]').click()
   await expect(page.locator('[data-text-said]')).toBeVisible()
 }

@@ -13,7 +13,7 @@ import { filesOfReady } from '@nexgile/agent-spec/app-store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { sayingWhatAGoodModelSays, saysOf } from '../package-tests/__tests__/ready-says.ts'
-import { type Script, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
+import { type Script, startScriptedModel, type ToolCall } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { readSettings } from '../settings.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
@@ -36,7 +36,17 @@ const judges: Script = ({ asked }) => {
   const yes = /keep people away/.test(read) ? read.includes('Do not go under the press') : /first step/.test(read) && /"steps":\s*\[\s*"Switch the press off/.test(read)
   return { says: { reason: yes ? 'The steps say so.' : 'The steps do not say so.', yes } }
 }
-model.script = (asked) => (asked.system.startsWith('You check the work') ? judges(asked) : answers(asked))
+/** What agents read in a skill that their company gave them. */
+const skillsRead: string[] = []
+/** An agent with a skill opens it, then a file of it, and only then does its work. */
+const OPENS: ToolCall[] = [{ tool: 'read-skill', input: { name: 'shift-notes' } }, { tool: 'read-skill', input: { name: 'shift-notes', file: 'examples/good.md' } }]
+const works: Script = (asked) => {
+  if (!asked.tools.includes('read-skill')) return answers(asked)
+  if (asked.answers.length < OPENS.length) return OPENS[asked.answers.length]!
+  if (asked.answers.length === OPENS.length) skillsRead.push(...asked.answers)
+  return answers({ ...asked, answers: asked.answers.slice(OPENS.length) })
+}
+model.script = (asked) => (asked.system.startsWith('You check the work') ? judges(asked) : works(asked))
 const signIn = await startFakeSignIn({
   clientId: 'agents', clientSecret: 'hidden-word', license: null,
   users: [['owner', 'Olivia Owner'], ['admin', 'Adam Admin'], ['editor', 'Eddie Editor'], ['member', 'Mia Member'], ['viewer', 'Victor Viewer']].map(([who, name]) => ({ email: `${who}@acme.test`, name: name! })),
@@ -104,6 +114,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return (await ask('POST', '/workflows/stop/runs', { input: { ...read.package.model.tests[test]!.input as object, ...more } })).runId
   },
   run: ({ id }: { id: string }) => ask('GET', `/runs/${id}`),
+  /** What the agents read in their skills since the last time that somebody asked. */
+  skillsRead: async () => skillsRead.splice(0),
   /** Studio hears now what the agents did, and not only within the hour. */
   tell: async () => program.runtime.studio!.tellAgents(),
   ask: ({ method, path, body }: { method: string; path: string; body?: unknown }) => ask(method, path, body),
