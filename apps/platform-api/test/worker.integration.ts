@@ -94,6 +94,7 @@ describe('worker processes', () => {
     expect(events.indexOf('shutdown_done')).toBeGreaterThan(events.indexOf('worker_stopped'))
     // the late job runs on the next worker
     const next = worker()
+    await next.waitForListening()
     await next.waitFor((e) => e.event === 'test_job_done' && e.job_id === late, 10_000)
     next.kill('SIGTERM')
     expect(await next.exited).toBe(0)
