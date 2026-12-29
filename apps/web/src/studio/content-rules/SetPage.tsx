@@ -19,7 +19,8 @@ import { LINK, Problem } from '../changes/parts'
 import { BADGE, Switch } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
 import { LABEL, useStep, WordsField } from '../release/parts'
-import { Card, type CardProps, ChangeDialog, Refused, SMALL_BUTTON } from './parts'
+import { useUnsentFields } from '../unsent'
+import { Card, type CardProps, ChangeDialog, placeOf, Refused, SMALL_BUTTON } from './parts'
 import { type Rules, withAnswer, withLawyer } from './rules'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
@@ -175,14 +176,14 @@ function AnswerDialog({ id, rule, question, was, edit, onClose }: { id: LawSetId
   const { t } = useTranslation()
   const group = useId()
   const [says, setSays] = useState<SetAnswerWord | null>(was?.says ?? null)
-  const [words, setWords] = useState(was?.words ?? '')
+  const { fields: { words }, type, forget } = useUnsentFields(placeOf(edit, 'answer', `${id}.${rule}`), { words: was?.words ?? '' })
   const [isMissing, setMissing] = useState(false)
   const change = () => {
     setMissing(says === null)
     return says && withAnswer(id, rule, { says, ...(words.trim() !== '' && { words: words.trim() }) })
   }
   return (
-    <ChangeDialog name="answer" title={t('studio.contentRules.sets.answerTitle')} about={<p className="wrap-anywhere">{question}</p>} save={edit.save} change={change} onClose={onClose}>
+    <ChangeDialog name="answer" title={t('studio.contentRules.sets.answerTitle')} about={<p className="wrap-anywhere">{question}</p>} save={edit.save} change={change} forget={forget} onClose={onClose}>
       <fieldset className="flex min-w-0 flex-col gap-1" aria-describedby={isMissing && says === null ? `${group}-missing` : undefined}>
         <legend className={`${LABEL} mb-1`}>{t('studio.contentRules.sets.answer')}</legend>
         {SET_ANSWERS.map((one) => (
@@ -192,7 +193,7 @@ function AnswerDialog({ id, rule, question, was, edit, onClose }: { id: LawSetId
         ))}
         {isMissing && says === null && <p id={`${group}-missing`} role="alert" className="text-label-sm text-destructive" data-rules-problem="">{t('studio.contentRules.sets.answerMissing')}</p>}
       </fieldset>
-      <WordsField name="answer" label={t('studio.contentRules.sets.answerWords')} hint={t('studio.contentRules.sets.answerHint')} value={words} onChange={setWords} disabled={false} maxLength={SET_LIMITS.words} />
+      <WordsField name="answer" label={t('studio.contentRules.sets.answerWords')} hint={t('studio.contentRules.sets.answerHint')} value={words} onChange={(text) => type('words', text)} disabled={false} maxLength={SET_LIMITS.words} />
     </ChangeDialog>
   )
 }
@@ -274,8 +275,7 @@ function Lawyer({ id, rules, edit, page, sets, asOf }: Pick<SetPageProps, 'id' |
 function LawyerDialog({ id, was, edit, onClose }: { id: LawSetId; was: { name: string; on: string } | undefined; edit: NonNullable<CardProps['edit']>; onClose(): void }) {
   const { t } = useTranslation()
   const field = useId()
-  const [name, setName] = useState(was?.name ?? '')
-  const [on, setOn] = useState(was?.on ?? '')
+  const { fields: { name, on }, type, forget } = useUnsentFields(placeOf(edit, 'lawyer', id), { name: was?.name ?? '', on: was?.on ?? '' })
   const [isTried, setTried] = useState(false)
   const today = new Date(serverNow()).toISOString().slice(0, 10)
   // both empty takes it out
@@ -288,9 +288,9 @@ function LawyerDialog({ id, was, edit, onClose }: { id: LawSetId; was: { name: s
   }
   const shown = (problem: string | null) => (isTried && problem ? { error: problem } : {})
   return (
-    <ChangeDialog name="lawyer" title={t('studio.contentRules.sets.lawyer.title')} about={<p>{t('studio.contentRules.sets.lawyer.about')}</p>} save={edit.save} change={change} onClose={onClose}>
-      <TextField id={`${field}-name`} label={t('studio.contentRules.sets.lawyer.name')} value={name} onChange={(event) => setName(event.target.value)} maxLength={SET_LIMITS.name} {...shown(nameProblem)} />
-      <TextField id={`${field}-on`} type="date" label={t('studio.contentRules.sets.lawyer.day')} value={on} onChange={(event) => setOn(event.target.value)} max={today} {...shown(onProblem)} />
+    <ChangeDialog name="lawyer" title={t('studio.contentRules.sets.lawyer.title')} about={<p>{t('studio.contentRules.sets.lawyer.about')}</p>} save={edit.save} change={change} forget={forget} onClose={onClose}>
+      <TextField id={`${field}-name`} label={t('studio.contentRules.sets.lawyer.name')} value={name} onChange={(event) => type('name', event.target.value)} maxLength={SET_LIMITS.name} {...shown(nameProblem)} />
+      <TextField id={`${field}-on`} type="date" label={t('studio.contentRules.sets.lawyer.day')} value={on} onChange={(event) => type('on', event.target.value)} max={today} {...shown(onProblem)} />
     </ChangeDialog>
   )
 }

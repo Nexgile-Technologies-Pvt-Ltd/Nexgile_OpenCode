@@ -20,7 +20,7 @@ export const SMALL_BUTTON = 'h-8 shrink-0 text-label-sm max-md:h-11'
 export interface CardProps {
   rules: Rules
   /** Null: the person only reads, or the version waits for somebody else. */
-  edit: Pick<RulesPage, 'choose' | 'save'> | null
+  edit: (Pick<RulesPage, 'choose' | 'save'> & { orgId: string }) | null
 }
 
 export function Card({ title, name, aside, children }: { title: string; name: string; aside?: ReactNode; children: ReactNode }) {
@@ -46,18 +46,22 @@ export function Refused({ error, problemOf = rulesProblem, stays = false }: { er
   return stays ? <Notice><p data-rules-refused="">{t(problem.key, problem.values)}</p></Notice> : <RequestError problem={problem} />
 }
 
-/** A dialog that changes one part of the draft. `change`: null when something is wrong with it, and then the dialog has said so. */
-export function ChangeDialog({ name, title, about, wide = 'lg', save, change, onClose, children }: { name: string; title: string; about?: ReactNode; wide?: boolean | 'lg' | 'xl'; save: RulesPage['save']; change(): Change | null; onClose(): void; children: ReactNode }) {
+/** Where the texts of a dialog are kept until they are sent (`unsent.ts`): a sign-in that ends in the middle of a sentence takes nothing away. */
+export const placeOf = (edit: NonNullable<CardProps['edit']>, name: string, of = ''): string => `rules.${name}.${edit.orgId}.${of}`
+
+/** A dialog that changes one part of the draft. `change`: null when something is wrong with it, and then the dialog has said so. `forget`: of its texts, when they are saved or taken back. */
+export function ChangeDialog({ name, title, about, wide = 'lg', save, change, forget, onClose, children }: { name: string; title: string; about?: ReactNode; wide?: boolean | 'lg' | 'xl'; save: RulesPage['save']; change(): Change | null; forget?(): void; onClose(): void; children: ReactNode }) {
   const { t } = useTranslation()
   const { busy, error, run } = useStep(undefined, rulesProblem)
+  const close = () => { forget?.(); onClose() }
   return (
     <SettingsDialog
-      name={`rules-${name}`} title={title} {...(about !== undefined && { description: about })} wide={wide} busy={busy !== null} onClose={onClose}
+      name={`rules-${name}`} title={title} {...(about !== undefined && { description: about })} wide={wide} busy={busy !== null} onClose={close}
       onSubmit={() => {
         const next = change()
-        if (next) void run('save', async () => { await save(next); onClose() })
+        if (next) void run('save', async () => { await save(next); close() })
       }}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null} data-rules-save="">{t(busy ? 'studio.contentRules.saving' : 'studio.contentRules.saveInDraft')}</PrimaryButton></>}
+      actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null} data-rules-save="">{t(busy ? 'studio.contentRules.saving' : 'studio.contentRules.saveInDraft')}</PrimaryButton></>}
     >
       {children}
       <Refused error={error} />

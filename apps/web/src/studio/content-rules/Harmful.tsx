@@ -9,7 +9,8 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatLanguageName, formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FIELD, LABEL, SUMMARY } from '../release/parts'
-import { Card, type CardProps, ChangeDialog, Choice, SMALL_BUTTON } from './parts'
+import { useUnsentFields } from '../unsent'
+import { Card, type CardProps, ChangeDialog, Choice, placeOf, SMALL_BUTTON } from './parts'
 import { harmOf, harmToChange, type Rules, withHarmSetting } from './rules'
 import { levelsWord } from './words'
 
@@ -98,10 +99,10 @@ function HarmDialog({ rules, edit, onClose }: CardProps & { edit: NonNullable<Ca
   const [levels, setLevels] = useState<Partial<Record<ContentHarm, NonNullable<ReturnType<typeof levelsOfHarm>>>>>({})
   const [tell, setTell] = useState<readonly string[]>(was.tell)
   const [away, setAway] = useState(was.away)
-  const [says, setSays] = useState<ReadonlyMap<Say, string>>(new Map())
   const [isTouched, setTouched] = useState(false)
-  const textOf = (answer: HarmAnswer, language: string): string => says.get(`${answer} ${language}`) ?? was.says[answer]?.[language] ?? ''
   const languagesOf = (answer: HarmAnswer): string[] => [...LANGUAGES, ...Object.keys(was.says[answer] ?? {}).filter((one) => !(LANGUAGES as readonly string[]).includes(one))]
+  const { first, fields: says, type, forget } = useUnsentFields<Say>(placeOf(edit, 'harm'), Object.fromEntries(HARM_ANSWERS.flatMap((answer) => languagesOf(answer).map((language) => [`${answer} ${language}`, was.says[answer]?.[language] ?? '']))) as Record<Say, string>)
+  const textOf = (answer: HarmAnswer, language: string): string => says[`${answer} ${language}`]
   const problemOf = (answer: HarmAnswer, language: string) => (textOf(answer, language).trim() === '' ? null : harmAnswerProblem(textOf(answer, language)))
   const isWrong = tell.length === 0 || HARM_ANSWERS.some((answer) => languagesOf(answer).some((language) => problemOf(answer, language) !== null))
   const roles = [...ROLES, ...was.tell.filter((role) => !(ROLES as readonly string[]).includes(role))]
@@ -111,9 +112,10 @@ function HarmDialog({ rules, edit, onClose }: CardProps & { edit: NonNullable<Ca
     const answers = Object.fromEntries(HARM_ANSWERS.map((answer) => {
       const texts = { ...now.says[answer] }
       for (const language of languagesOf(answer)) {
-        const typed = says.get(`${answer} ${language}`)?.trim()
+        const typed = textOf(answer, language).trim()
+        if (textOf(answer, language) === first[`${answer} ${language}`]) continue
         if (typed === '') delete texts[language]
-        else if (typed !== undefined) texts[language] = typed
+        else texts[language] = typed
       }
       return [answer, texts]
     }))
@@ -121,7 +123,7 @@ function HarmDialog({ rules, edit, onClose }: CardProps & { edit: NonNullable<Ca
   }
   return (
     <ChangeDialog
-      name="harm" title={t('studio.contentRules.harm.dialog')} about={<p>{t('studio.contentRules.harm.how')}</p>} wide="xl" save={edit.save} onClose={onClose}
+      name="harm" title={t('studio.contentRules.harm.dialog')} about={<p>{t('studio.contentRules.harm.how')}</p>} wide="xl" save={edit.save} forget={forget} onClose={onClose}
       change={() => {
         setTouched(true)
         return isWrong ? null : withHarmSetting(next)
@@ -171,7 +173,7 @@ function HarmDialog({ rules, edit, onClose }: CardProps & { edit: NonNullable<Ca
                 <label htmlFor={field} className="text-label-sm">{language === 'any' ? t('studio.contentRules.harm.says.any') : formatLanguageName(language)}</label>
                 <textarea
                   id={field} rows={2} dir="auto" lang={language === 'any' ? undefined : language} value={textOf(answer, language)} aria-invalid={isTouched && problem !== null ? true : undefined} aria-describedby={problem ? `${field}-problem` : undefined}
-                  onChange={(event) => setSays(new Map(says).set(`${answer} ${language}`, event.target.value))} className={`${FIELD} w-full py-1.5 text-label-sm`} data-rules-says={`${answer} ${language}`}
+                  onChange={(event) => type(`${answer} ${language}`, event.target.value)} className={`${FIELD} w-full py-1.5 text-label-sm`} data-rules-says={`${answer} ${language}`}
                 />
                 {problem && isTouched && <p id={`${field}-problem`} role="alert" className="text-label-sm text-destructive" data-rules-problem="">{t(`studio.contentRules.harm.says.${problem}`, { max: formatNumber(LONGEST_HARM_ANSWER) })}</p>}
               </div>

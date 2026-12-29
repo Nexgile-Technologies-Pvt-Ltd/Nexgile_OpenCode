@@ -35,7 +35,7 @@ const page = (rules: Rules, more: object = {}) => StudioContentRulesPage.parse({
   newest: null, runtimes: [], key: null, approvers: 1, mayNotReview: null, isPersonal: false, mayWrite: true,
   draft: { version: { id: IDS.acme, number: 9, state: 'draft', revision: 1, backTo: null, writers: [], changed: { by: OLIVIA, at }, asked: null, refused: null, approved: null, signed: null }, rules, hasHidden: false, since: null, changes: [], moreChanges: 0 }, ...more,
 })
-const EDIT = { save: async () => {}, choose: () => {} }
+const EDIT = { save: async () => {}, choose: () => {}, orgId: IDS.acme }
 const row = (shown: string, id: string) => shown.split('<li').find((part) => part.includes(`data-rules-set="${id}"`))!
 const rule = (shown: string, id: string) => shown.split('data-set-rule="').find((part) => part.startsWith(`${id}"`))!
 const setPage = (id: ComponentProps<typeof SetPage>['id'], rules: Rules, sets = NOBODY, edit: ComponentProps<typeof SetPage>['edit'] = EDIT, more: object = {}) =>

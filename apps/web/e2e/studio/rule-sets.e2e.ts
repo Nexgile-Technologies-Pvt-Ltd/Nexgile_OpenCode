@@ -5,6 +5,7 @@
  *   record of a Runtime holds. With the keyboard, with axe in both themes, on a phone and at 200 %.
  * - Who may do what: an editor and a viewer read and change nothing, and another company gets nothing.
  * - Two sets that want something different, a project without a word about groups, two people who answer at the same time, and a lost answer.
+ * - A sign-in that ends while somebody types, a server that is away or slow, and Cancel: what was typed is there again, or was taken back.
  * - A thousand areas of Runtimes.
  */
 import { readFile } from 'node:fs/promises'
@@ -17,7 +18,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { approveRules, askForRules, rulesNow, rulesPath, RulesRuntime, signedRules, writeRules } from './support/content-rules.ts'
-import { loseAnswers } from './support/lost-answers.ts'
+import { loseAnswers, serverAway, slowAnswer } from './support/lost-answers.ts'
 import { ADMIN, as as withRequest, EDITOR, makeKey } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -316,6 +317,103 @@ test('two people answer at the same time, one switches the set off meanwhile, an
     }, { timeout: 20_000 }).toBe(0)
     expect((await written(page, org)).sets).toBeUndefined()
   })
+})
+
+test('what must not get lost: a sign-in that ends in the middle of an answer, a server that is away or slow, and Cancel', async ({ page, org, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/status of (?:401|502)/)
+  await writeRules(page.request, org, withSet('gdpr'))
+  // A sign-in of its own, so that its end is not the end of the one that the other tests use
+  const context = await browser.newContext()
+  try {
+    const his = await context.newPage()
+    const [form, topics] = [rulesPath(org, '?set=gdpr'), rulesPath(org)]
+    const signIn = async (path: string) => {
+      await signInAs(his, org.owner.email, path, { fresh: true })
+      await his.goto(path)
+      await ready(his)
+    }
+    const kept = () => his.evaluate(() => Object.entries(window.sessionStorage).filter(([name]) => name.includes('.rules.')).map(([, words]) => String(words)).join('\n'))
+    const words = dialog(his).locator('textarea')
+    await signIn(form)
+    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await dialog(his).locator('[data-set-says="yes"]').check()
+    await words.fill('Only health data of our own staff.\nThe agreement is in folder 12.')
+    await context.clearCookies()
+    await dialog(his).locator('[data-rules-save]').click()
+    await expect(his).toHaveURL(/\/sign-in/)
+    await signIn(form)
+    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await expect(words).toHaveValue('Only health data of our own staff.\nThe agreement is in folder 12.')
+    await dialog(his).locator('[data-set-says="yes"]').check()
+
+    // The server is away: it is said, and what was typed stays until it is back
+    const away = await serverAway(his, /content-rules\/draft$/)
+    await dialog(his).locator('[data-rules-save]').click()
+    await expect(dialog(his).locator('[data-rules-save]')).toBeEnabled()
+    await expect(words).toHaveValue('Only health data of our own staff.\nThe agreement is in folder 12.')
+    await away.back()
+    // The server takes its time: the button says so, and a second press does nothing
+    const slow = await slowAnswer(his, /content-rules\/draft$/, { method: 'PUT' })
+    await dialog(his).locator('[data-rules-save]').click()
+    await slow.reached
+    await expect(dialog(his).locator('[data-rules-save]')).toBeDisabled()
+    await expect(dialog(his).locator('[data-rules-save]')).toHaveText(en('studio.contentRules.saving'))
+    await slow.arrive()
+    await expect(dialog(his)).toHaveCount(0)
+    await expect(rule(his, 'special')).toHaveAttribute('data-state', 'kept')
+    expect(await kept(), 'it is saved').toBe('')
+
+    // Cancel takes back what was typed
+    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await words.fill('No.')
+    expect(await kept()).toContain('No.')
+    await his.keyboard.press('Escape')
+    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await expect(words).toHaveValue('Only health data of our own staff.\nThe agreement is in folder 12.')
+    // Somebody else writes another answer while his words wait in the tab: they do not go over it
+    await words.fill('Typed before Olivia wrote.')
+    await writeRules(page.request, org, withSet('gdpr', { answers: { special: { says: 'no', words: 'Olivia wrote this.' } } }))
+    await his.reload()
+    await ready(his)
+    await rule(his, 'special').locator('[data-set-give-answer]').click()
+    await expect(words).toHaveValue('Olivia wrote this.')
+    await his.keyboard.press('Escape')
+
+    // The other forms of these rules do the same, and secret words do not stay in the browser
+    await his.goto(topics)
+    await ready(his)
+    await his.locator('[data-rules-add="topic"]').click()
+    await dialog(his).locator('[data-rules-name]').fill('Legal advice')
+    await dialog(his).locator('textarea').fill('What a contract means for somebody.')
+    await his.reload()
+    await ready(his)
+    await his.locator('[data-rules-add="topic"]').click()
+    await expect(dialog(his).locator('[data-rules-name]')).toHaveValue('Legal advice')
+    await expect(dialog(his).locator('textarea')).toHaveValue('What a contract means for somebody.')
+    await his.keyboard.press('Escape')
+    await his.locator('[data-rules-add="own"]').click()
+    await dialog(his).locator('[data-rules-lines="words"]').fill('Falkenhorst')
+    expect(await kept()).toContain('Falkenhorst')
+    await dialog(his).locator('[data-rules-make-secret]').check()
+    await expect.poll(kept).toBe('')
+    await dialog(his).locator('[data-rules-lines="words"]').fill('Falkenhorst\nFalcon')
+    expect(await kept()).toBe('')
+  } finally {
+    await context.close()
+  }
+
+  // What the Runtimes tell cannot be read: the rules stand there all the same, with one sentence and a way to try again
+  const away = await serverAway(page, /content-rules\/sets$/)
+  await open(page, org, '?set=gdpr')
+  await expect(page.locator('[data-set-rule]')).toHaveCount(9)
+  const again = page.locator('[data-rules-set-page]').getByRole('button', { name: en('common.retry') })
+  await expect(again).toBeVisible({ timeout: 20_000 })
+  await expectAccessible(page)
+  await away.back()
+  await again.click()
+  await expect(again).toHaveCount(0)
+  await expect(page.locator('[data-rules-set-page][data-seen]')).toBeVisible()
 })
 
 test('a project whose tests compare no groups: only a person knows whether it decides about people', async ({ page, org }) => {

@@ -3,12 +3,14 @@
  * refuses does. In a browser: apps/web/e2e/studio/unsent.e2e.ts.
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { clearWorkspaceDataFromBrowser, STUDIO_UNSENT_PREFIX } from '../../security/clear-browser-data'
 import { sessionStore } from '../../shell/session'
 import { keepUnsentDocuments, keepUnsentText, unsentDocuments, unsentText } from '../assistant/unsent'
 import { mayStay } from '../release/KeyPage'
 import { isKeptInput, isToKeep } from '../try/input'
-import { isGroup, isText, isTyped, keepUnsent, unsentOf } from '../unsent'
+import { isGroup, isText, isTyped, keepUnsent, unsentOf, useUnsentFields } from '../unsent'
 
 const kept = new Map<string, string>()
 let room = Number.POSITIVE_INFINITY
@@ -82,6 +84,60 @@ describe('unsent words', () => {
     expect([unsentText('p', null), unsentDocuments('p', null).length, kept.has('something-else')]).toEqual(['Raise the limit', 1, false])
     await clearWorkspaceDataFromBrowser({ local: null, session: storage, caches: null, drafts: null })
     expect(kept.size).toBe(0)
+  })
+})
+
+describe('the fields of one form (#2040)', () => {
+  type Form = ReturnType<typeof useUnsentFields<'name' | 'about'>>
+  /** The form as somebody finds it who opens it. */
+  const open = (was: { name: string; about: string }, isKept = true): Form => {
+    let form: Form | null = null
+    const Opened = () => {
+      form = useUnsentFields('rules.topic.acme.Legal', was, isKept)
+      return null
+    }
+    renderToStaticMarkup(createElement(Opened))
+    return form!
+  }
+  const WAS = { name: 'Legal', about: 'Advice about a lawsuit.' }
+
+  test('are there again, each with what was typed, until they are sent or taken back', () => {
+    open(WAS).type('about', 'What a contract means.')
+    expect(open(WAS).fields).toEqual({ name: 'Legal', about: 'What a contract means.' })
+    expect(open(WAS).first).toEqual(WAS)
+    const again = open(WAS)
+    again.type('name', 'Law')
+    again.type('about', WAS.about)
+    expect(open(WAS).fields).toEqual({ name: 'Law', about: WAS.about })
+    open(WAS).forget()
+    expect([open(WAS).fields, kept.size]).toEqual([WAS, 0])
+  })
+
+  test('typed and taken back by hand, nothing is kept', () => {
+    const form = open(WAS)
+    form.type('name', 'Law')
+    expect(kept.size).toBe(1)
+    form.type('name', 'Legal')
+    expect(kept.size).toBe(0)
+  })
+
+  test('do not come back over what somebody else wrote meanwhile', () => {
+    open(WAS).type('about', 'What a contract means.')
+    const theirs = { ...WAS, about: 'Olivia wrote this.' }
+    expect(open(theirs).fields).toEqual(theirs)
+    open(WAS).type('about', 'What a contract means.')
+    expect(open({ ...WAS, name: 'Law' }).fields).toEqual({ ...WAS, name: 'Law' })
+  })
+
+  test('of what not everybody may read are neither kept nor read, and what another page left there is no form', () => {
+    open(WAS, false).type('about', 'Falkenhorst')
+    expect(kept.size).toBe(0)
+    open(WAS).type('about', 'Falkenhorst')
+    expect(open(WAS, false).fields).toEqual(WAS)
+    for (const other of ['text', { was: WAS }, { was: WAS, is: { name: 1 } }]) {
+      keepUnsent('rules.topic.acme.Legal', other)
+      expect(open(WAS).fields).toEqual(WAS)
+    }
   })
 })
 

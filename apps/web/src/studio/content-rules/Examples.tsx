@@ -14,6 +14,7 @@ import { codeOf, detailsOf } from '../../shell/errors'
 import { MoreButton } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { FIELD, LABEL, useStep } from '../release/parts'
+import { useUnsentFields } from '../unsent'
 import { Card, Choice, Refused, SMALL_BUTTON } from './parts'
 import { exampleProblems, faultWords, hiddenLines, shortText, tryProblem } from './try-words'
 import { Mark } from './TriedText'
@@ -159,21 +160,20 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
   const id = useId()
   /** The example that this form writes over: another one after somebody else was faster. */
   const [over, setOver] = useState(kept)
-  const [text, setText] = useState(first.text)
+  const { fields: { text, lines, note }, type, forget } = useUnsentFields(`rules.example.${orgId}.${kept?.id ?? ''}`, { text: first.text, lines: first.hidden.join('\n'), note: first.note })
   const [place, setPlace] = useState(first.place)
-  const [lines, setLines] = useState(first.hidden.join('\n'))
   const [then, setThen] = useState(first.then)
   const [waits, setWaits] = useState(first.waits)
-  const [note, setNote] = useState(first.note)
   const [isTouched, setTouched] = useState(false)
   const [isDeleting, setDeleting] = useState(false)
   const [there, setThere] = useState<StudioRuleExampleConflict | null>(null)
   const { busy, error, run } = useStep(undefined, tryProblem)
+  const close = () => { forget(); onClose() }
   const hidden = hiddenLines(lines)
   const problems = exampleProblems(t, text, hidden)
   const wrong = isTouched ? problems : {}
   const show = (example: StudioRuleExampleText) => {
-    setText(example.text); setPlace(example.place); setLines(example.hidden.join('\n')); setThen(example.then); setWaits(example.waits); setNote(example.note)
+    type('text', example.text); type('lines', example.hidden.join('\n')); type('note', example.note); setPlace(example.place); setThen(example.then); setWaits(example.waits)
   }
   const save = () => run('save', async () => {
     const example: StudioRuleExampleText = { place, text, then, waits, hidden, note: note.trim() }
@@ -188,6 +188,7 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
       setOver(data.example)
       return
     }
+    forget()
     onDone(t(kept ? 'studio.contentRules.example.done.changed' : 'studio.contentRules.example.done.kept'))
   })
   const remove = () => run('delete', async () => {
@@ -197,6 +198,7 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
       // somebody was faster, or it is the second press after a line that broke off
       if (codeOf(caught) !== 'not_found') throw caught
     }
+    forget()
     onDone(t('studio.contentRules.example.done.deleted'))
   })
   if (isDeleting) {
@@ -211,7 +213,7 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
   }
   return (
     <SettingsDialog
-      key="write" name="rules-example" title={t(kept ? 'studio.contentRules.example.change' : 'studio.contentRules.example.keep')} description={<p>{t('studio.contentRules.example.formAbout')}</p>} wide="lg" busy={busy !== null} onClose={onClose}
+      key="write" name="rules-example" title={t(kept ? 'studio.contentRules.example.change' : 'studio.contentRules.example.keep')} description={<p>{t('studio.contentRules.example.formAbout')}</p>} wide="lg" busy={busy !== null} onClose={close}
       onSubmit={() => {
         setTouched(true)
         if (!problems.text && !problems.hidden) void save()
@@ -219,7 +221,7 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
       actions={(
         <>
           {kept && <DangerButton onClick={() => setDeleting(true)} disabled={busy !== null} className="me-auto" data-rules-delete-example="">{t('studio.contentRules.example.delete.open')}</DangerButton>}
-          <SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton>
+          <SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton>
           <PrimaryButton type="submit" disabled={busy !== null} data-rules-save-example="">{t(busy === 'save' ? 'studio.contentRules.saving' : there ? 'studio.contentRules.example.saveOver' : 'studio.contentRules.example.save')}</PrimaryButton>
         </>
       )}
@@ -233,15 +235,15 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
           </div>
         </Notice>
       )}
-      <Area id={`${id}-text`} name="text" label={t('studio.contentRules.try.text.title')} value={text} rows={4} problem={wrong.text} onChange={setText} />
+      <Area id={`${id}-text`} name="text" label={t('studio.contentRules.try.text.title')} value={text} rows={4} problem={wrong.text} onChange={(value) => type('text', value)} />
       <Choice<ContentPlace> name="example-place" label={t('studio.contentRules.try.place')} value={place} options={CONTENT_PLACES.map((one) => [one, t(`studio.contentRules.try.at.${one}`)] as const)} onChange={setPlace} />
-      <Area id={`${id}-hidden`} name="hidden" label={t('studio.contentRules.example.hidden.label')} hint={t('studio.contentRules.example.hidden.hint')} value={lines} rows={3} problem={wrong.hidden} onChange={setLines} />
+      <Area id={`${id}-hidden`} name="hidden" label={t('studio.contentRules.example.hidden.label')} hint={t('studio.contentRules.example.hidden.hint')} value={lines} rows={3} problem={wrong.hidden} onChange={(value) => type('lines', value)} />
       <Choice<StudioRuleExampleText['then']> name="example-then" label={t('studio.contentRules.example.then.label')} value={then} options={(['pass', 'ask', 'refuse'] as const).map((one) => [one, t(`studio.contentRules.example.then.${one}`)] as const)} onChange={setThen} />
       <label className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 text-label-sm max-md:min-h-11">
         <input type="checkbox" checked={waits} onChange={(event) => setWaits(event.target.checked)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-rules-example-waits="" />
         <span>{t('studio.contentRules.example.waits')}</span>
       </label>
-      <Area id={`${id}-note`} name="note" label={t('studio.contentRules.example.note')} hint={t('studio.contentRules.example.noteHint')} value={note} rows={2} maxLength={L.note} onChange={setNote} />
+      <Area id={`${id}-note`} name="note" label={t('studio.contentRules.example.note')} hint={t('studio.contentRules.example.noteHint')} value={note} rows={2} maxLength={L.note} onChange={(value) => type('note', value)} />
       <Refused error={error} problemOf={tryProblem} />
     </SettingsDialog>
   )
