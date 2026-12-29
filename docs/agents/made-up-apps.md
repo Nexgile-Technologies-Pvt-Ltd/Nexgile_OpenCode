@@ -1040,6 +1040,45 @@ It follows these documents, read on 2026-12-29: [developer.atlassian.com/cloud/t
 | `POST /_dev/trello/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/trello/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### ClickUp
+
+`clickup`, at `/api.clickup.com`, `/app.clickup.com`, `/t9010000001.p.clickup-attachments.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No token, or a wrong one | 400 OAUTH_017 and 401 OAUTH_025 | [developer.clickup.com](https://developer.clickup.com/docs/common_errors) |
+| Another workspace, a private space, and a task or a list that is not there | 401 OAUTH_027 "Team not authorized" | [developer.clickup.com](https://developer.clickup.com/docs/common_errors) |
+| A task that was deleted | 404 ITEM_013 | [developer.clickup.com](https://developer.clickup.com/reference/gettask) |
+| A change by somebody who only looks, and somebody else's comment | 401 | [developer.clickup.com](https://developer.clickup.com/reference/updatetask) |
+| A sign-in of an unknown program, or a code that was used before | a page that says so, and 400 | [developer.clickup.com](https://developer.clickup.com/docs/authentication) |
+| A task without a name, a state that the list does not have, a priority of 5 | 400 | [developer.clickup.com](https://developer.clickup.com/reference/createtask) |
+| A subtask in another list than its task | 400 | [developer.clickup.com](https://developer.clickup.com/reference/createtask) |
+| A body that is no JSON, and a field or a filter that is not known | 400, the second one only here | [developer.clickup.com](https://developer.clickup.com/docs/faq) |
+| A value of an own field that is of the wrong kind, and a field that the list does not have | 400 | [developer.clickup.com](https://developer.clickup.com/docs/customfields) |
+| Moving a subtask, and moving a task to a list without its state and without saying which one it gets | 400 | [developer.clickup.com](https://developer.clickup.com/docs/move-a-task-to-a-new-list) |
+| A comment with a look that comments do not have, or with nobody behind a tag | 400 | [developer.clickup.com](https://developer.clickup.com/docs/comment-formatting) |
+| "start" of a page of comments without "start_id" | 400 | [developer.clickup.com](https://developer.clickup.com/docs/task-comments-pagination) |
+| How long tasks have their state, when the workspace has that switched off | 400 | [developer.clickup.com](https://developer.clickup.com/reference/getbulktaskstimeinstatus) |
+| A second webhook with the same address | 400 OAUTH_171 | [developer.clickup.com](https://developer.clickup.com/docs/common_errors) |
+| More than 100 calls in a minute of one token | 429 APP_002 with X-RateLimit-Reset | [developer.clickup.com](https://developer.clickup.com/docs/rate-limits) |
+| A sign-in beside the link to a file | 400, only here | [developer.clickup.com](https://developer.clickup.com/docs/attachments) |
+
+It does not play: Docs, Chat, goals, views, time and guests; Making spaces, folders, lists and fields; Tasks in more than one list, dependencies and other kinds of tasks; Fields that belong to a folder or to the whole workspace; Webhooks of a folder or of one task, and what becomes of one that fails too often; The limits of a plan, such as 60 uses of own fields.
+
+It follows these documents, read on 2026-12-29: [developer.clickup.com/docs/authentication](https://developer.clickup.com/docs/authentication), [developer.clickup.com/docs/tasks](https://developer.clickup.com/docs/tasks), [developer.clickup.com/docs/customfields](https://developer.clickup.com/docs/customfields), [developer.clickup.com/docs/comment-formatting](https://developer.clickup.com/docs/comment-formatting), [developer.clickup.com/docs/task-comments-pagination](https://developer.clickup.com/docs/task-comments-pagination), [developer.clickup.com/docs/move-a-task-to-a-new-list](https://developer.clickup.com/docs/move-a-task-to-a-new-list), [developer.clickup.com/docs/webhooks](https://developer.clickup.com/docs/webhooks), [developer.clickup.com/docs/webhooksignature](https://developer.clickup.com/docs/webhooksignature), [developer.clickup.com/docs/webhooktaskpayloads](https://developer.clickup.com/docs/webhooktaskpayloads), [developer.clickup.com/docs/rate-limits](https://developer.clickup.com/docs/rate-limits), [developer.clickup.com/docs/common_errors](https://developer.clickup.com/docs/common_errors), [developer.clickup.com/reference/gettasks](https://developer.clickup.com/reference/gettasks), [developer.clickup.com/reference/getfilteredteamtasks](https://developer.clickup.com/reference/getfilteredteamtasks), [developer.clickup.com/reference/movetask](https://developer.clickup.com/reference/movetask).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/clickup/task` | `{ "name": "…", "person"?: "mia", "list"?: "Shop", "space"?: "Product", "text"?, "assignees"?: ["eddie"], "tags"?: ["urgent"], "status"?, "due"?: "2027-04-30T10:00:00Z", "parent"?: "a task" }` makes a task as a person |
+| `POST /_dev/clickup/change` | `{ "task": "its number or name", "person"?: "mia", "name"?, "text"?, "status"?: "in review", "priority"?: 1, "due"?: "…" or null, "assignees"?: ["mia"], "tags"?: ["urgent"], "archived"?: true, "area"?: "Blog" }` changes a task as a person |
+| `POST /_dev/clickup/move` | `{ "task": "its number or name", "list": "Ideas", "space"?: "Product", "person"?: "mia" }` moves a task to another list |
+| `POST /_dev/clickup/comment` | `{ "task": "its number or name", "text": "…", "person"?: "mia", "answerTo"?: "the number of a comment" }` comments on a task as a person |
+| `POST /_dev/clickup/delete` | `{ "task": "its number or name" }` puts a task into the trash |
+| `POST /_dev/clickup/times` | `{ "on": false }` switches off that ClickUp says how long a task has its state |
+| `POST /_dev/clickup/webhook` | { "request_url": "http://127.0.0.1:…", "secret": "…", "list"?: "Shop", "space"?: "Product", "events"?: ["taskCreated"] }: a webhook with this secret, without a list for the whole workspace. An empty address: there is none any more |
+| `POST /_dev/clickup/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/clickup/expire_tokens` | nothing: every token of a sign-in ends now. Personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

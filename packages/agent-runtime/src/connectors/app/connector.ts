@@ -236,7 +236,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   /** What a function of the catalogue gets beside its way to ask. */
   function partsFor(system: System, call: Asker, { input, run }: Given, own: ObjectData['properties'], notes: Set<string>): Omit<PrepareParts, 'ask'> {
-    return { input, run, now, own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names), me: () => numberOf(system) }
+    return { input, run, settings: system.settings.fields, now, own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, readsOnly(system, { input: {}, run: {} }), names), me: () => numberOf(system) }
   }
   /** Whose account it is, for a function that asks again and again what this account has done. */
   async function numberOf(system: System): Promise<string> {

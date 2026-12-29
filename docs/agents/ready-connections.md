@@ -369,6 +369,7 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | What it gets | What it is for |
 | --- | --- |
 | `input`, `run`, `limit` | The input with the signs of the system, our key and our numbers, and how many entries of a list are enough. One entry more says that there are more |
+| `settings` | What the connection says about this installation, by the names in `settings` of the description: the number of a workspace that a link or an answer names. Never a secret |
 | `ask(request, values, how)` | One request, written as in a description. `${input.x}` is a field of `values`, or of the input when there are none |
 | `file(id)` | A file that the input names: its name, type, size, checksum and bytes. `wholeOf` gives them at once, `inParts` in parts of one size |
 | `keep({ name, type, bytes })` | Keeps a file that has come. What it gives stands in the answer, in a field with `format: file` |

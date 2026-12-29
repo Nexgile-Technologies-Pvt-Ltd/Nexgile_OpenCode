@@ -1,7 +1,7 @@
-/** What a function gets beside its input, for one that works with no file and writes nothing down. */
+/** What a function gets beside its input, for one that works with no file, writes nothing down and does not look at the settings. */
 import type { FunctionParts } from '../index.ts'
 
 const none = (): never => {
   throw new Error('This function works with no file and writes nothing down.')
 }
-export const NO_FILES = { limit: 100, known: null, file: none, keep: none, writeDown: none, me: none } satisfies Partial<FunctionParts>
+export const NO_FILES = { limit: 100, settings: {}, known: null, file: none, keep: none, writeDown: none, me: none } satisfies Partial<FunctionParts>

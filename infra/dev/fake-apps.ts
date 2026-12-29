@@ -44,6 +44,7 @@ import { createSlack } from './fake-apps/slack.ts'
 import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
 import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
+import { createClickup } from './fake-apps/clickup.ts'
 import { createConfluence, createConfluenceDataCenter } from './fake-apps/confluence.ts'
 import { createGithub } from './fake-apps/github.ts'
 import { createLinear } from './fake-apps/linear.ts'
@@ -68,6 +69,7 @@ export { cardProblem, DEV_TEAMS_BOT, teamsUser } from './fake-apps/teams.ts'
 export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
 export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.ts'
 export { DEV_JIRA, JIRA_FIELDS, jiraSignature, jiraToken } from './fake-apps/atlassian.ts'
+export { CLICKUP_OTHER_WORKSPACE, CLICKUP_WORKSPACE, clickupSignature, clickupToken, DEV_CLICKUP } from './fake-apps/clickup.ts'
 export { confluenceToken, DEV_CONFLUENCE } from './fake-apps/confluence.ts'
 export { DEV_GITHUB, githubSignature, githubToken } from './fake-apps/github.ts'
 export { asanaToken, DEV_ASANA } from './fake-apps/asana.ts'
@@ -87,7 +89,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
