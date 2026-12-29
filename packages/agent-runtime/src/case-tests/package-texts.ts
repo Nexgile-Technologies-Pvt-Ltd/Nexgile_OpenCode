@@ -57,9 +57,14 @@ export class PackageTexts {
   /** Whether the package writes this word, without its accents, in small letters. */
   readonly hasWord = (word: string): boolean => this.words.has(word)
 
+  /** Whether an expression adds months or years to a date, or takes the first or the last day of a month. */
+  get countsInMonths(): boolean {
+    return this.others.some((text) => /\bmonth_(?:start|end)\s*\(|(["'])(?:months|years)\1/.test(text))
+  }
+
   /** Every day that the package names, with those of its documents and without them. */
   days(order: Order, near: Day): { all: number[]; withoutDocuments: number[] } {
-    const daysOf = (texts: readonly string[]) => texts.flatMap((text) => datesIn(text, { order, near }).map(({ day }) => dayNumber(day)))
+    const daysOf = (texts: readonly string[]) => texts.flatMap((text) => datesIn(text, { order, near }).filter(({ isYear }) => !isYear).map(({ day }) => dayNumber(day)))
     const withoutDocuments = daysOf(this.others)
     return { all: [...withoutDocuments, ...daysOf(this.documents)], withoutDocuments }
   }

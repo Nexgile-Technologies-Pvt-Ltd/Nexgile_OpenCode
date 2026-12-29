@@ -16,14 +16,14 @@ interface Said { asks?: ToolCall[]; when_reads?: string; [field: string]: unknow
 export type Says = Record<string, Record<string, Said | Said[]>>
 
 const stringsIn = (value: unknown): string[] => (typeof value === 'string' ? [value] : value !== null && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [])
-/** Which test an agent works for: the one of which it reads the longest texts that no other test has, those of the agents before it among them. A test
+/** Which test an agent works for: the one of which it reads the longest texts that no other test has, unless the agent says the same there, those of the agents before it among them. A test
  * of the agent alone: the one with exactly this input. Where nothing of any test stands in it, it is the test that has no texts of its own. */
 export function sayingWhatAGoodModelSays(pkg: AgentPackage, says: Says): Script {
   const agents = Object.values(pkg.agents)
-  const textsOf = (id: string, but: string): string[] => [...new Set([...stringsIn(pkg.tests[id]!.input), ...Object.entries(says[id]!).flatMap(([agent, said]) => (agent === but ? [] : stringsIn(said)))])].filter((text) => text.length > 3)
+  const textsOf = (id: string, but: string): string[] => [...new Set([...stringsIn([pkg.tests[id]!.input, pkg.tests[id]!.start]), ...Object.entries(says[id]!).flatMap(([agent, said]) => (agent === but ? [] : stringsIn(said)))])].filter((text) => text.length > 3)
   const byAgent = new Map(agents.map(({ id: agent }) => {
     const tests = Object.keys(says).filter((id) => says[id]![agent]).map((id) => ({ id, texts: textsOf(id, agent), all: [says[id]![agent]!].flat() }))
-    return [agent, tests.map(({ texts, ...one }) => ({ ...one, own: texts.filter((text) => !tests.some(({ id, texts: others }) => id !== one.id && others.includes(text))) }))]
+    return [agent, tests.map(({ texts, ...one }) => ({ ...one, own: texts.filter((text) => !tests.some(({ texts: others, all }) => others.includes(text) && !isDeepStrictEqual(all, one.all))) }))]
   }))
   return ({ system, input, answers }) => {
     const agent = agents.find(({ role, instructions }) => system.startsWith(role.trim()) && system.includes(instructions.trim()))
@@ -37,7 +37,7 @@ export function sayingWhatAGoodModelSays(pkg: AgentPackage, says: Says): Script 
     })
     const most = Math.max(0, ...fits.map(({ much }) => much))
     const best = fits.filter(({ much, isBare }) => much === most && (much > 0 || isBare || alone !== undefined))
-    if (best.length !== 1) throw new Error(`${pkg.manifest.name}, ${agent.id}: ${best.length} answers fit: ${best.map(({ id }) => id).join(', ')}. It reads: ${read.slice(0, 300)}`)
+    if (best.length === 0 || best.some(({ said }) => !isDeepStrictEqual(said, best[0]!.said))) throw new Error(`${pkg.manifest.name}, ${agent.id}: ${best.length} answers fit: ${best.map(({ id }) => id).join(', ')}. It reads: ${read.slice(0, 300)}`)
     const { asks = [], when_reads: _, ...answer } = best[0]!.said
     return answers.length < asks.length ? asks[answers.length]! : { says: answer as JsonObject }
   }

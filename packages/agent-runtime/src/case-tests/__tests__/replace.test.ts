@@ -259,6 +259,12 @@ describe('numbers', () => {
   })
 })
 
+test('a small number that nothing says more of is a count and stays, and one of a customer or of this case does not', async () => {
+  const out = await replaced({ points: [{ point: 'renewal', number: 24 }, { point: 'payment', number: 30 }], customers: [{ number: 47 }], order: { orderNo: 63 }, answer: { number: 63 }, letter: { number: 88231 } })
+  expect(out.points).toEqual([{ point: 'renewal', number: 24 }, { point: 'payment', number: 30 }])
+  expect([out.customers[0]!.number === 47, out.order.orderNo === 63, out.answer.number === out.order.orderNo, out.letter.number === 88231]).toEqual([false, false, true, false])
+})
+
 describe('what a person types who looks at the made-up case', () => {
   const real = { name: 'Petra Haferkamp', order: { orderNo: '7712034' }, letter: 'I wrote on 3 November 2026. Petra Haferkamp', phone: '+49 221 9930417' }
   const typed = async (text: string) => {

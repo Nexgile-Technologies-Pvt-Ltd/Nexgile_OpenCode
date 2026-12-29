@@ -1,0 +1,28 @@
+hidden-order:
+  message-reader: { about: delay, part: seal S-9, new_day: 2027-02-03 }
+  who-is-touched: &seal
+    asks: [{ tool: look-up-facts, input: { about: S-9 } }, { tool: look-up-facts, input: { about: "7003" } }]
+    orders: [{ order: "7003", customer: Harbour Works }]
+in-german:
+  message-reader: { about: delay, part: Ventil V-7, new_day: 2027-02-05 }
+  who-is-touched: &valve
+    asks: [{ tool: look-up-facts, input: { about: V-7 } }, { tool: look-up-facts, input: { about: "7001" } }, { tool: look-up-facts, input: { about: "7002" } }]
+    orders: [{ order: "7001", customer: Harbour Works }, { order: "7002", customer: Northern Mills }]
+no-new-day: { message-reader: { about: no-day, part: valve V-7, new_day: 2027-02-01 } }
+nobody-decides:
+  message-reader: { about: delay, part: motor M-3, new_day: 2027-02-15 }
+  who-is-touched: &motor
+    asks: [{ tool: look-up-facts, input: { about: M-3 } }, { tool: look-up-facts, input: { about: "7001" } }]
+    orders: [{ order: "7001", customer: Harbour Works }]
+nobody-needs-it:
+  message-reader: { about: delay, part: gear G-12, new_day: 2027-03-20 }
+  who-is-touched: { asks: [{ tool: look-up-facts, input: { about: G-12 } }], orders: [] }
+planner-waits:
+  message-reader: { about: delay, part: motor M-3, new_day: 2027-02-15 }
+  who-is-touched: *motor
+small-delay:
+  message-reader: { about: delay, part: seal S-9, new_day: 2027-02-04 }
+  who-is-touched: *seal
+two-orders-wait:
+  message-reader: { about: delay, part: valves V-7, new_day: 2027-02-22 }
+  who-is-touched: *valve

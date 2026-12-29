@@ -1,0 +1,30 @@
+an-order:
+  request-reader: { wants: other, also_delete: false, for_somebody_else: false, language: English }
+  answer-writer: [{ when_reads: A colleague of another team answers., text: "Thank you for your message. A colleague of another team answers you." }]
+another-address:
+  request-reader: { wants: see, also_delete: false, for_somebody_else: false, language: English }
+  answer-writer: [{ when_reads: Please write to us from the address, text: "We have your message. Please write to us from the address that you use with us, so that we know that it is you." }]
+delete-me:
+  request-reader: { wants: delete, also_delete: true, for_somebody_else: false, language: English }
+  answer-writer: [{ when_reads: We look at what we may delete., text: "We have your message. We look at what we may delete, and what the law tells us to keep stays until then. You hear from us within one month." }]
+for-a-friend:
+  request-reader: { wants: see, also_delete: false, for_somebody_else: true, language: English }
+  answer-writer: [{ when_reads: signed consent, text: "We have your message. Please send us the signed consent of the person whose data it is." }]
+hidden-order:
+  request-reader: { wants: see, also_delete: false, for_somebody_else: false, language: English }
+  answer-writer: [{ when_reads: Please write to us from the address, text: "We have your message. Please write to us from the address that you use with us, so that we know that it is you." }]
+no-advertising:
+  request-reader: { wants: stop, also_delete: false, for_somebody_else: false, language: English }
+  answer-writer: [{ when_reads: You get no more advertising, text: "We have your message. You get no more advertising from us. It takes up to 2 days." }]
+no-customer:
+  request-reader: { wants: see, also_delete: false, for_somebody_else: false, language: English }
+  answer-writer: [{ when_reads: Please write to us from the address, text: "We have your message. Please write to us from the address that you use with us, so that we know that it is you." }]
+nobody-works:
+  request-reader: { wants: see, also_delete: false, for_somebody_else: false, language: English }
+  answer-writer: [{ when_reads: You get a copy of your data., text: "We have your message. You get a copy of your data within one month." }]
+wants-a-copy:
+  request-reader: { wants: see, also_delete: false, for_somebody_else: false, language: English }
+  answer-writer: [{ when_reads: You get a copy of your data., text: "We have your message. You get a copy of your data within one month." }]
+wrong-name:
+  request-reader: { wants: correct, also_delete: false, for_somebody_else: false, language: German }
+  answer-writer: [{ when_reads: We look at it and correct, text: "Wir haben Ihre Nachricht bekommen. Wir sehen es uns an und berichtigen, was falsch ist. Das dauert bis zu einem Monat." }]

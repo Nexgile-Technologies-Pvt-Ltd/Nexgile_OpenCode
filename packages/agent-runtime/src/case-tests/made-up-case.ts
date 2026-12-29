@@ -37,16 +37,18 @@ export async function makeUp(pkg: AgentPackage, seen: SeenCase, { shape, data }:
   const began = seen.runs[0].startedAt
   const near: Day = { y: began.getUTCFullYear(), m: began.getUTCMonth() + 1, d: began.getUTCDate() }
   const timeZone = Object.hasOwn(pkg.workflows, shape.workflow) ? pkg.workflows[shape.workflow]!.time_zone : 'UTC'
-  const all: string[] = []
-  mapTexts(data, (text) => (all.push(text), text))
-  const order = orderIn(all) ?? (US_ZONE.test(timeZone) ? 'month_first' : 'day_first')
+  const written: string[] = []
+  mapTexts(data, (text) => (written.push(text), text))
+  const order = orderIn(written) ?? (US_ZONE.test(timeZone) ? 'month_first' : 'day_first')
 
   const oldest = dayNumber({ ...near, y: near.y - YEARS_OF_A_CASE })
-  const days = all.flatMap((text) => datesIn(text, { order, near }).map(({ day }) => dayNumber(day))).filter((day) => day > oldest)
+  const dates = written.flatMap((text) => datesIn(text, { order, near }).map(({ day, isMonth, isYear }) => ({ number: dayNumber(day), isMonth: isMonth ?? isYear ?? false }))).filter(({ number }) => number > oldest)
+  const [months, days] = [true, false].map((which) => dates.filter(({ isMonth }) => isMonth === which).map(({ number }) => number)) as [number[], number[]]
   const moments = seen.runs.flatMap(({ startedAt, asks }) => [startedAt, ...asks.flatMap(({ askedAt, endedAt }) => (endedAt ? [askedAt, endedAt] : [askedAt]))])
   const named = texts.days(order, near)
   // the day on which a document of the package begins to hold matters less than that the dates move
-  const move = daysToMove({ days, moments, timeZone, fixed: named.all, random }) ?? daysToMove({ days, moments, timeZone, fixed: named.withoutDocuments, random })
+  const all = { days, months, countsInMonths: texts.countsInMonths, moments, timeZone, random }
+  const move = daysToMove({ ...all, fixed: named.all }) ?? daysToMove({ ...all, fixed: named.withoutDocuments })
 
   const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days: move, order, near })
   const marked = await replacer.replace(data, [...people, ...knownOf(seen)], signal)

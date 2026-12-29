@@ -20,9 +20,17 @@ describe('dates in texts', () => {
     ['28-Dec-2026', '29-Dec-2025'],
     ['DECEMBER 28, 2026', 'DECEMBER 29, 2025'],
     ['am 28.12. und', 'am 29.12. und'],
+    ['road at lindenweg 14 in 2026-11', 'road at lindenweg 14 in 2025-11'],
+    ['2026-11 to 2026-12, 2026/11, 2026-11_report.csv', '2025-11 to 2025-12, 2025/11, 2025-11_report.csv'],
+    ['11/2026, 1/2027, 11/2026-01/2027, Miete 11.2026', '11/2025, 1/2026, 11/2025-01/2026, Miete 11.2025'],
+    // the keys that a package writes, so that something is done once in a month or on a day
+    ['meter-2026-11, customer-104-2026-11', 'meter-2025-11, customer-104-2025-11'],
+    ['meter-2026-12-28, customer-104-2026-12-28', 'meter-2025-12-29, customer-104-2025-12-29'],
+    ['my leave of 2026, für das Jahr 2027, Q4 2026, customer since 2019', 'my leave of 2025, für das Jahr 2026, Q4 2025, customer since 2018'],
+    ['2026-12-28-2026-12-30', '2025-12-29-2025-12-31'],
   ])('%s', (text, as) => expect(moved(text)).toBe(as))
 
-  test.each(['Version 2026.12.28.1', 'chapter 2.1.3', '1.234.567,89 EUR', 'INV-2026-12-28-1', 'you may 5 times', '99.99.2026', '31.02.2026', '12:30', 'no date at all'])('no date: %s', (text) => expect(moved(text)).toBe(text))
+  test.each(['Version 2026.12.28.1', 'chapter 2.1.3', '1.234.567,89 EUR', 'INV-2026-12-28-1', 'you may 5 times', '99.99.2026', '31.02.2026', '12:30', 'no date at all', '11.2026', '2026-13', '2026-1104', 'Office 2026', 'ISO 9001:2015', 'a sum of 2026 euros', 'for 2026.50', '3f2a1b4c-2026-4111-9c11-2026111011aa'])('no date: %s', (text) => expect(moved(text)).toBe(text))
 
   test('which number is the day says the case', () => {
     expect(orderIn(['05/06/2026', '12/28/2026'])).toBe('month_first')
@@ -53,6 +61,40 @@ describe('by how many days they move', () => {
     const fixed = ['2026-01-01', '2026-12-31', '2027-07-01'].map(day)
     const side = (at: number) => fixed.filter((bound) => bound <= at).length
     for (const shift of every(['2026-01-01', '2026-12-31', '2027-07-01'])) for (const at of ['2026-11-03', '2026-12-28', '2026-12-30'].map(day)) expect(side(at + shift!)).toBe(side(at))
+  })
+  test('a month alone comes to the same month as the days in it', () => {
+    const monthsOf = (texts: string[]) => texts.map((text) => ({ text, day: day(text.length === 7 ? `${text}-15` : text) }))
+    const all = (days: string[], months: string[]) => Array.from({ length: 50 }, (_, n) => {
+      const shift = daysToMove({ days: days.map(day), months: monthsOf(months).map((one) => one.day), moments, timeZone: 'Europe/Berlin', fixed: [], random: () => n / 50 })!
+      return { shift, month: (text: string) => new Date((day(text.length === 7 ? `${text}-15` : text) + shift) * 86_400_000).toISOString().slice(0, 7) }
+    })
+    for (const { month } of all(['2026-11-01'], ['2026-11'])) expect(month('2026-11')).toBe(month('2026-11-01'))
+    for (const { month } of all(['2026-11-30', '2026-11-29'], ['2026-11'])) expect([month('2026-11-30'), month('2026-11-29')]).toEqual([month('2026-11'), month('2026-11')])
+    // of the days of this case, the 28th and the 30th of December are its own
+    for (const { month } of all(['2024-02-29'], ['2026-12'])) expect([month('2026-12-28'), month('2026-12-30')]).toEqual([month('2026-12'), month('2026-12')])
+    // a last day that a package has counted three months ahead: its month alone stands there, and no day in it
+    for (const { shift } of all(['2026-11-10'], ['2027-02'])) {
+      const by = (text: string) => { const [from, to] = [new Date(text), new Date(Date.parse(text) + shift * 86_400_000)]; return (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth() }
+      expect(by('2027-02-15')).toBe(by('2026-11-10'))
+    }
+    // and there is more than one way still
+    expect(new Set(all(['2026-11-10'], ['2026-11']).map(({ shift }) => shift)).size).toBeGreaterThanOrEqual(4)
+  })
+  test('where a package adds months to a date, it comes to the same date again', () => {
+    const later = (at: number, months: number): number => {
+      const [from, to] = [new Date(at * 86_400_000), new Date(at * 86_400_000)]
+      to.setUTCDate(1)
+      to.setUTCMonth(from.getUTCMonth() + months)
+      to.setUTCDate(Math.min(from.getUTCDate(), new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth() + 1, 0)).getUTCDate()))
+      return to.getTime() / 86_400_000
+    }
+    const near2026 = [new Date('2026-12-14T08:30:00Z')]
+    for (const [text, months] of [['2026-12-14', 1], ['2027-12-31', 12], ['2026-08-21', 1], ['2026-12-01', 3]] as const) {
+      const days = [day(text), later(day(text), months)]
+      const shifts = Array.from({ length: 50 }, (_, n) => daysToMove({ days, countsInMonths: true, moments: near2026, timeZone: 'Europe/Berlin', fixed: [], random: () => n / 50 })!)
+      expect([text, shifts.filter((shift) => later(days[0]! + shift, months) !== days[1]! + shift)]).toEqual([text, []])
+      expect(new Set(shifts).size).toBeGreaterThanOrEqual(4)
+    }
   })
   test('they stay where there is no room', () => expect(new Set(every(['2026-12-27', '2026-12-31']))).toEqual(new Set([null])))
   test('a day of the package itself does not move behind its last day', () => {

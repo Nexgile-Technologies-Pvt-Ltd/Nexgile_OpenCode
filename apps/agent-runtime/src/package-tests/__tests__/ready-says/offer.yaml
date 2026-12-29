@@ -1,0 +1,34 @@
+hidden-order:
+  request-reader: { lines: [{ goods: chair, count: 2 }] }
+  offer-writer: &english
+    opening: "Dear customer, thank you for your message. Here is our offer for you."
+    word_sum: Sum of the goods
+    word_discount: Discount
+    word_pays: You pay
+    word_days: The offer holds for (days)
+    closing: Just answer this letter when you want to order. Kind regards
+how-many: { request-reader: { lines: [{ goods: shelf, count: 0 }] } }
+in-german:
+  request-reader: { lines: [{ goods: shelf, count: 4 }, { goods: lamp, count: 2 }] }
+  offer-writer:
+    opening: "Guten Tag, vielen Dank für Ihre Anfrage. Hier ist unser Angebot über die Regale und die Schreibtischlampen."
+    word_sum: Summe der Waren
+    word_discount: Rabatt
+    word_pays: Sie zahlen
+    word_days: Das Angebot gilt (Tage)
+    closing: Antworten Sie einfach auf diesen Brief, wenn Sie bestellen möchten. Mit freundlichen Grüßen
+known-customer:
+  request-reader: { lines: [{ goods: chair, count: 10 }] }
+  offer-writer: *english
+large-no: { request-reader: { lines: [{ goods: desk, count: 40 }] } }
+large-nobody: { request-reader: { lines: [{ goods: desk, count: 40 }] } }
+large-yes:
+  request-reader: { lines: [{ goods: desk-electric, count: 25 }, { goods: chair, count: 25 }] }
+  offer-writer: *english
+new-customer:
+  request-reader: { lines: [{ goods: chair, count: 10 }] }
+  offer-writer: *english
+not-in-the-list: { request-reader: { lines: [{ goods: chair, count: 4 }, { goods: other, count: 2 }] } }
+small-offer:
+  request-reader: { lines: [{ goods: desk, count: 3 }, { goods: lamp, count: 3 }] }
+  offer-writer: *english

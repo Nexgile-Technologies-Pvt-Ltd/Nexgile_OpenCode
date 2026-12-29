@@ -31,6 +31,9 @@ export function isNumberField(fields: readonly string[], value: string): boolean
   return NUMBER_FIELD.test(last) || (THING_FIELD.test(last) && /\d{2}/.test(value))
 }
 
+/** `{ point: renewal, number: 24 }` are 24 months: a small number in a field that says nothing more than this is as often how many there are. */
+export const isPerhapsCount = (fields: readonly string[], value: number): boolean => value < 100 && /^(?:number|nummer|numero|num|nr|no)$/.test(wordsOfField(fields.at(-1) ?? '').join(' ')) && !wordsOfField(fields.at(-2) ?? '').some((word) => THING_FIELD.test(word.replace(/s$/, '')))
+
 const NUMBER = String.raw`(?:\p{Lu}{1,6}[-/_. ]?)?(?:\d[\d\p{Lu}]*[-/_.]){0,5}\d[\d\p{Lu}]*(?:\x20\d{3,}){0,4}`
 const IS = String.raw`(?:\s{0,2}(?:[:=#]|ist|lautet|is|was|est(?: le)?|es(?: el)?|è(?: il)?|—|-)){0,2}\s{0,2}[#(]?`
 const NO = String.raw`(?:number|numbers|no\.?|nr\.?|nummer|num\.?|id|ref\.?|reference|#|n°|nº|n\.º|numéro|número|numero)`

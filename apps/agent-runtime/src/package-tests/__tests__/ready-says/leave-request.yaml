@@ -1,0 +1,11 @@
+begins-tomorrow: { request-reader: { kind: holiday, from: 2027-05-04, to: 2027-05-05, note: A holiday of two days that begins tomorrow. } }
+hidden-order: { request-reader: { kind: holiday, from: 2027-07-05, to: 2027-07-30, note: A holiday in July. } }
+ill: { request-reader: { kind: sick, from: 2027-05-03, to: 2027-05-04, note: Ill. } }
+in-german: { request-reader: { kind: holiday, from: 2027-08-02, to: 2027-08-06, note: A holiday in August. } }
+last-thursday: { request-reader: { kind: holiday, from: 2027-05-27, to: 2027-05-27, note: One day off. } }
+no-days: { request-reader: { kind: unclear, from: 2027-05-03, to: 2027-05-03, note: The person would like a holiday this summer and names no days. } }
+one-week: { request-reader: { kind: holiday, from: 2027-07-05, to: 2027-07-11, note: One week of holiday. } }
+over-new-year: { request-reader: { kind: holiday, from: 2027-12-27, to: 2028-01-03, note: Away over the turn of the year. } }
+too-long-no: { request-reader: { kind: holiday, from: 2027-07-01, to: 2027-07-21, note: A long journey. } }
+too-many-yes: { request-reader: { kind: holiday, from: 2027-07-05, to: 2027-07-11, note: One week of holiday. } }
+words-for-days: { request-reader: { kind: holiday, from: 2027-05-14, to: 2027-05-14, note: One day off. } }

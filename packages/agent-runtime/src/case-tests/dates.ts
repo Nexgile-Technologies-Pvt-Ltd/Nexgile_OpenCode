@@ -14,8 +14,10 @@ export interface DateFound {
   start: number
   end: number
   day: Day
-  /** A month alone, as in `December 2026`. */
+  /** A month alone, as in `December 2026` and `2026-12`. */
   isMonth?: true
+  /** A year alone, as in `my leave of 2026`. */
+  isYear?: true
   write(day: Day): string
 }
 
@@ -24,6 +26,10 @@ const numberOf = ({ y, m, d }: Day): number => Math.round(Date.UTC(y, m - 1, d) 
 const dayFrom = (number: number): Day => {
   const at = new Date(number * DAY_MS)
   return { y: at.getUTCFullYear(), m: at.getUTCMonth() + 1, d: at.getUTCDate() }
+}
+const monthOf = (number: number): number => {
+  const { y, m } = dayFrom(number)
+  return y * 12 + m
 }
 export const movedBy = (day: Day, days: number): Day => dayFrom(numberOf(day) + days)
 export const dayNumber = numberOf
@@ -72,12 +78,19 @@ const endAs = (day: number, like: string): string => (/^(?:st|nd|rd|th)$/i.test(
 
 const BEGIN = '(?<![\\p{L}\\p{N}.,/:-])'
 const END = '(?![\\p{L}\\p{N}]|[.,/:-]\\p{N})'
-const ISO = new RegExp(`(?<![\\p{N}-])(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(?=T\\d|_|${END})`, 'gu')
+/** Behind another number only in its longest form, as in the key `customer-104-2026-11-10` that a package writes. */
+const ISO = new RegExp(`(?:(?<![\\p{N}-])(?=\\d{4}[-/.])|(?<=-)(?=\\d{4}-\\d\\d-))(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(?=T\\d|_|-\\d{4}-\\d\\d-|${END})`, 'gu')
+/** `2026-11`, and `11/2026` as people write it. */
+const MONTH_LAST = new RegExp(`(?:(?<![\\p{N}.,/:-])|(?<=[\\p{L}\\p{N}]-))((?:19|20)\\d\\d)([-/])(0[1-9]|1[0-2])(?=_|-\\d{4}-\\d\\d(?!\\d)|${END})`, 'gu')
+const MONTH_THEN_YEAR = new RegExp(`(?:${BEGIN}|(?<=/\\d{4}-))(0?[1-9]|1[0-2])([-/]|(?<=\\p{L} {1,2}\\d\\d)\\.)((?:19|20)\\d\\d)(?=-\\d{1,2}/\\d{4}|${END})`, 'gu')
 const NUMBERS = new RegExp(`${BEGIN}(\\d{1,2})(\\. ?|[-/])(\\d{1,2})\\2(\\d{4}|\\d{2})${END}`, 'gu')
 const TOGETHER = /(?<![\p{L}\p{N}.,-])(20\d{2}|19\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?![\p{L}\p{N}]|[.,]\d)/gu
 const DAY_FIRST = new RegExp(`(?<![\\p{L}\\p{N}])(\\d{1,2})(st|nd|rd|th|er|º|°)?(-|\\.? {0,2}(?:of |de |do )?)(${MONTH_WORD})(?!\\p{L})(-|\\.?,? {0,2}(?:de |del |do )?)(\\d{4}(?!\\p{N})|'?\\d{2}(?![\\p{N}:.]))?`, 'giu')
 const MONTH_FIRST = new RegExp(`(?<!\\p{L})(${MONTH_WORD})(\\.? {1,2})(\\d{1,2})(st|nd|rd|th)?(?![\\p{N}:])(,? {1,2})?(\\d{4})?(?!\\p{N})`, 'giu')
 const MONTH_ALONE = new RegExp(`(?<!\\p{L})(${MONTH_WORD})(\\.? {1,2}(?:de |del |do )?)(\\d{4})(?!\\p{N})`, 'giu')
+/** Only behind a word that says so, because `Office 2026` and `ISO 9001:2015` are names. */
+const YEAR_WORD = 'in|im|for|für|of|from|since|until|till|by|and|year|the year|jahr|jahre|jahres|von|seit|bis|ab|und|quarter|quartal|en|de|del|du|pour|depuis|nel|dal|van|sinds|em|desde|w|od|do'
+const YEAR_ALONE = new RegExp(`(?<=(?<!\\p{L})(?:${YEAR_WORD}) |(?<!\\p{L})Q[1-4][ /-]?)(20\\d\\d)(?![\\p{L}\\p{N}]|[.,/:-]\\p{N}| ?(?:%|€|\\$|euros?\\b|eur\\b|pieces\\b|stück\\b|people\\b|units\\b))`, 'giu')
 /** `am 28.12.`: only behind a word that says so, because `2.1.` can be the number of a chapter. */
 const SHORT = /(?<=(?<!\p{L})(?:am|vom|zum|bis|ab|seit|den|dem|der|on|until|from|since|until the) )(\d{1,2})\.( ?)(\d{1,2})\.(?!\d)/giu
 
@@ -101,9 +114,9 @@ export function orderIn(texts: Iterable<string>): Order | null {
 export function datesIn(text: string, { order, near }: { order: Order; near: Day }): DateFound[] {
   if (!/\d/.test(text)) return []
   const found: DateFound[] = []
-  const add = (match: RegExpExecArray | RegExpMatchArray, day: Day, write: DateFound['write'], more: { isMonth?: true; end?: number } = {}) => {
+  const add = (match: RegExpExecArray | RegExpMatchArray, day: Day, write: DateFound['write'], more: { isMonth?: true; isYear?: true; end?: number } = {}) => {
     const start = match.index!
-    if (isDay(day)) found.push({ start, end: more.end ?? start + match[0].length, day, write, ...(more.isMonth && { isMonth: true }) })
+    if (isDay(day)) found.push({ start, end: more.end ?? start + match[0].length, day, write, ...(more.isMonth && { isMonth: true }), ...(more.isYear && { isYear: true }) })
   }
   /** The year that lies nearest to the case. */
   const yearOf = (m: number, d: number): number => [near.y - 1, near.y, near.y + 1].toSorted((a, b) => Math.abs(numberOf({ y: a, m, d }) - numberOf(near)) - Math.abs(numberOf({ y: b, m, d }) - numberOf(near)))[0]!
@@ -119,6 +132,16 @@ export function datesIn(text: string, { order, near }: { order: Order; near: Day
     add(match, { y: fullYear(y), m: Number(m), d: Number(d) }, (to) => (isMonthFirst ? `${padded(to.m, m)}${by}${padded(to.d, d)}${by}${yearAs(to.y, y)}` : `${padded(to.d, d)}${by}${padded(to.m, m)}${by}${yearAs(to.y, y)}`))
   }
   for (const match of text.matchAll(TOGETHER)) add(match, { y: Number(match[1]), m: Number(match[2]), d: Number(match[3]) }, (to) => `${to.y}${String(to.m).padStart(2, '0')}${String(to.d).padStart(2, '0')}`)
+  // the middle of a month stands for it, and the middle of a year for that
+  for (const match of text.matchAll(MONTH_LAST)) {
+    const [, y, by, m] = match as unknown as [string, string, string, string]
+    add(match, { y: Number(y), m: Number(m), d: 15 }, (to) => `${to.y}${by}${padded(to.m, m)}`, { isMonth: true })
+  }
+  for (const match of text.matchAll(MONTH_THEN_YEAR)) {
+    const [, m, by, y] = match as unknown as [string, string, string, string]
+    add(match, { y: Number(y), m: Number(m), d: 15 }, (to) => `${padded(to.m, m)}${by}${to.y}`, { isMonth: true })
+  }
+  for (const match of text.matchAll(YEAR_ALONE)) add(match, { y: Number(match[1]), m: 7, d: 15 }, (to) => String(to.y), { isYear: true })
   if (/\p{L}{3}/u.test(text)) {
     for (const match of text.matchAll(DAY_FIRST)) {
       const [all, d, end = '', between, name, then, y] = match as unknown as [string, string, string | undefined, string, string, string, string | undefined]
@@ -154,6 +177,10 @@ export function datesIn(text: string, { order, near }: { order: Order; near: Day
 export interface DatesToMove {
   /** Every day that the case names, also those of its own steps. Birthdays do not count: they are on no side of anything. */
   days: Iterable<number>
+  /** The months and years that it names alone, by their middle. */
+  months?: Iterable<number>
+  /** The package adds months to a date, or looks for the last day of one. */
+  countsInMonths?: boolean
   /** The moments at which something happened in the runs, and the time zone in which the package counts. */
   moments: readonly Date[]
   timeZone: string
@@ -168,15 +195,52 @@ const offsetAt = (zone: string) => {
   const say = new Intl.DateTimeFormat('en', { timeZone: zone, timeZoneName: 'longOffset' })
   return (at: number): string => say.formatToParts(at).find(({ type }) => type === 'timeZoneName')!.value
 }
+/** The day on which it is, where the package counts. */
+const dayIn = (zone: string) => {
+  const say = new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' })
+  return (at: Date): number => {
+    const [y, m, d] = (['year', 'month', 'day'] as const).map((part) => Number(say.formatToParts(at).find(({ type }) => type === part)!.value)) as [number, number, number]
+    return numberOf({ y, m, d })
+  }
+}
+
+/** With fewer ways than these, somebody could try them all. */
+const ENOUGH = 4
+/**
+ * The shifts after which months are still right. A package that writes `2026-11` for the 10th, or adds a month to it, comes to the made-up date again when every date of the case moves by as many
+ * months, and by as many days in its month. Null: there are none.
+ */
+function inMonths(ways: readonly number[][], months: readonly number[], days: readonly number[], isExact: boolean): number[] | null {
+  const all = [...months, ...days]
+  const named = new Set(months.map(monthOf))
+  const by = (day: number, shift: number): number => monthOf(day + shift) - monthOf(day)
+  const byDay = (day: number, shift: number): number => dayFrom(day + shift).d - dayFrom(day).d
+  const together = (of: readonly number[], shift: number, how = by): boolean => of.every((day) => how(day, shift) === how(of[0]!, shift))
+  const right: Array<(shift: number) => boolean> = [
+    ...(isExact ? [(shift: number) => together(all, shift) && together(all, shift, byDay)] : []),
+    (shift) => together(all, shift),
+    // too far apart for that: at least those in a month that stands there alone
+    ...(named.size > 0 ? [(shift: number) => together([...months, ...days.filter((day) => named.has(monthOf(day)))], shift)] : []),
+  ]
+  // `for November` stays right too when it is the same month of another year
+  const isSameMonth = (shift: number): boolean => by(all[0]!, shift) % 12 === 0
+  for (const isRight of right) {
+    const found = ways.map((way) => way.filter(isRight)).flatMap((way) => [way.filter(isSameMonth), way])
+    const most = found.reduce((a, b) => (b.length > a.length ? b : a), [])
+    if (most.length > 0) return found.find((way) => way.length >= ENOUGH) ?? most
+  }
+  return null
+}
 
 /**
  * By how many days all dates move: whole weeks, and no date comes to the other side of one that the package names. About a year, so that the time
  * of the year stays, when there is room for it. Null: there is no room at all, and the dates stay.
  */
-export function daysToMove({ days, moments, timeZone, fixed, random }: DatesToMove): number | null {
+export function daysToMove({ days, months: named = [], countsInMonths = false, moments, timeZone, fixed, random }: DatesToMove): number | null {
   const bounds = [...new Set(fixed)].sort((a, b) => a - b)
+  const [months, own] = [[...new Set(named)], [...new Set(days)]]
   let [least, most] = [-MOST_WEEKS * 7, MOST_WEEKS * 7]
-  for (const day of new Set([...days, ...moments.map((at) => Math.floor(at.getTime() / DAY_MS))])) {
+  for (const day of new Set([...own, ...months, ...moments.map((at) => Math.floor(at.getTime() / DAY_MS))])) {
     let [low, high] = [0, bounds.length]
     while (low < high) {
       const middle = (low + high) >> 1
@@ -197,6 +261,6 @@ export function daysToMove({ days, moments, timeZone, fixed, random }: DatesToMo
   const good = same.length > 0 ? same : room
   const away = (shift: number): number => Math.min(...[1, 2, 3].map((years) => Math.abs(Math.abs(shift) - years * 364)))
   const nearest = good.filter((shift) => away(shift) <= 28)
-  const chosen = nearest.length > 0 ? nearest : good
+  const chosen = (countsInMonths || months.length > 0 ? inMonths([nearest, good], months, [...own, ...moments.map(dayIn(timeZone))], countsInMonths) : null) ?? (nearest.length > 0 ? nearest : good)
   return chosen[Math.floor(random() * chosen.length)]!
 }

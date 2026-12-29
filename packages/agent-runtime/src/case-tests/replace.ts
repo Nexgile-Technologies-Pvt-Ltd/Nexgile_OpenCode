@@ -11,7 +11,7 @@ import { cardLike, ibanLike, ipLike, macLike, madeHouse, madeStreet, madePhone, 
 import { mapTexts, type Piece, type Place, placesOf, plainText, type ReplacedKind, withPlaces } from './marks.ts'
 import { casedAs, DESKS, MadeUpNames, nameInMailbox, wordsOfName } from './names.ts'
 import { asRead } from './as-read.ts'
-import { isNumberField, isSecretField, isWordForThing, numbersIn, passwordsIn, phonesIn, wordsOfField } from './numbers.ts'
+import { isNumberField, isPerhapsCount, isSecretField, isWordForThing, numbersIn, passwordsIn, phonesIn, wordsOfField } from './numbers.ts'
 import { type ValueAt, valuesIn } from './written.ts'
 import { compactOf, domainPattern, emailPattern, fold, numberPattern, phoneOf, phonePattern, quoted, wordPattern } from './spelling.ts'
 
@@ -363,7 +363,7 @@ export class CaseReplacer {
       if (WHOLE.test(text) && !this.inOrder.has(text) && isNumberField(fields, text) && isOpen(text)) found.add(text)
       return text
     }
-    mapTexts(value, (text, fields, isKey) => (isKey ? text : look(text, fields)), (n, fields) => (n >= 10 && look(String(n), fields), n))
+    mapTexts(value, (text, fields, isKey) => (isKey ? text : look(text, fields)), (n, fields) => (n >= 10 && !isPerhapsCount(fields, n) && look(String(n), fields), n))
     for (const same of Map.groupBy(found, (one) => `${one.length} ${one.startsWith('0')}`).values()) {
       const { length } = same[0]!
       const least = same[0]!.startsWith('0') ? 0 : 10 ** (length - 1)
@@ -398,7 +398,7 @@ export class CaseReplacer {
     }, (n, fields) => {
       const text = String(n)
       if (isSecretField(fields)) return withPlaces(text, [{ start: 0, end: text.length, piece: this.piece('secret', text) }])
-      return Number.isSafeInteger(n) && n >= 10 && isNumberField(fields, text) && isOpen(text) ? withPlaces(text, [{ start: 0, end: text.length, piece: this.piece('id', text, true) }]) : n
+      return Number.isSafeInteger(n) && n >= 10 && (!isPerhapsCount(fields, n) || this.inOrder.has(text)) && isNumberField(fields, text) && isOpen(text) ? withPlaces(text, [{ start: 0, end: text.length, piece: this.piece('id', text, true) }]) : n
     })
   }
 
@@ -620,7 +620,8 @@ export class CaseReplacer {
     return mapTexts(value, (text, _, isKey) => {
       if (isKey && this.options.isInPackage(text)) return text
       const { real, places } = placesOf(text, this.pieces)
-      const found = datesIn(real, this.options).filter(({ start, end, day }) => !places.some((place) => place.start < end && start < place.end) && isReal(real.slice(start, end), day))
+      // a year that the package names is one of its own
+      const found = datesIn(real, this.options).filter(({ start, end, day, isYear }) => !(isYear && this.options.isInPackage(String(day.y))) && !places.some((place) => place.start < end && start < place.end) && isReal(real.slice(start, end), day))
       if (found.length === 0) return text
       for (const { start, end, day, write } of found) places.push({ start, end, piece: this.pieceOf('date', real.slice(start, end), () => write(movedBy(day, days))) })
       return withPlaces(real, places.toSorted((a, b) => a.start - b.start))
