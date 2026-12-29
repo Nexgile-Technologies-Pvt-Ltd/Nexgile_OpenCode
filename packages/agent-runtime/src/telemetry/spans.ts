@@ -62,13 +62,14 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
   const before = (holds: (event: RunEventRow) => boolean) => past.last(end.number, holds)
   const stepStart = async (step: string | undefined): Promise<RunEventRow | null> => {
     if (step === undefined) return null
-    // An agent that begins anew after an error has a name of its own within the step
-    const names = [step, step.replace(/\/attempt-\d+$/, '')]
-    return before((event) => isType(event, 'step.started') && names.includes(saidOf<'step.started'>(event).step ?? ''))
+    // An agent that begins anew after an error has a name of its own within the step, and so has one that writes a plan or puts its results together
+    const own = step.replace(/\/attempt-\d+$/, '')
+    const names = [step, own, own.replace(/\/(plan|together)-\d+$/, '')]
+    return before((event) => (isType(event, 'step.started') && names.includes(saidOf<'step.started'>(event).step ?? '')) || (isType(event, 'job.asked') && saidOf<'job.asked'>(event).step === own))
   }
   /** Who asked the agent of an event, when it works as a helper. */
   const calledBy = ({ actor }: RunEventRow): string | null => (actor.kind === 'agent' ? plain(actor.calledBy) : null)
-  const stepSpan = (start: RunEventRow | null): string | null => (start ? ids.part(runId, 'step', start.key.replace(/^step\.started:/, '')) : null)
+  const stepSpan = (start: RunEventRow | null): string | null => (start ? ids.part(runId, 'step', start.key.replace(/^(step\.started|job\.asked):/, '')) : null)
   const inRun = async (): Promise<string> => {
     const step = await before((event) => isType(event, 'step.started', 'step.retried'))
     return ids.run(runId, step && isType(step, 'step.started') ? retriesOf(step.key) : '0')
@@ -137,6 +138,20 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
           start,
           error: problem?.code ?? null,
           attributes: { [AI.operation]: AI_OPERATIONS.helper, [AI.agent]: helper, [OUR.calledBy]: calledBy(end), [OUR.step]: plain(step), [OUR.stepKind]: 'helper', [OUR.result]: result },
+          hasOutput: true,
+        })
+      }
+      const job = /\/workers\/\d+$/.test(id) ? await before((event) => event.key === `job.asked:${id}`) : null
+      if (job) {
+        // a worker of a plan is a step within the step that plans: `offer/workers/12` within `offer`
+        const worker = plain('id' in end.actor ? end.actor.id : null)
+        return make({
+          id: ids.part(runId, 'step', id),
+          parent: stepSpan(await stepStart(saidOf<'job.asked'>(job).plan)) ?? (await inRun()),
+          name: `${AI_OPERATIONS.helper} ${worker ?? ''}`.trim(),
+          start: job,
+          error: problem?.code ?? null,
+          attributes: { [AI.operation]: AI_OPERATIONS.helper, [AI.agent]: worker, [OUR.step]: plain(step), [OUR.stepKind]: 'worker', [OUR.result]: result },
           hasOutput: true,
         })
       }
