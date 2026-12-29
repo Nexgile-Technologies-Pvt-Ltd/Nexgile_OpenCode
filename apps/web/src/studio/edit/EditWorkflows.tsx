@@ -35,13 +35,12 @@ import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
-import { studioProjectPath, studioRuntimesPath } from '../paths'
+import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
 import { usePinMarks } from '../try/Pins'
 import { usePins } from '../try/use-pins'
 import type { ProjectViewProps } from '../project/views'
-import type { Company } from '../ready/company-fields'
 import { ownIn } from '../ready/own-choice'
 import { headFor, takeAction, takeStart } from '../ready/take'
 import type { Adding } from '../ready/TakeIn'
@@ -265,8 +264,6 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; forWhat?: TemplateFor; problem: string | null } | null>(null)
   /** What of a ready connection is taken into the project (`../ready`). */
   const [taking, setTaking] = useState<{ wanted: Wanted; first?: What; use?: (id: string) => void; problem: string | null } | null>(null)
-  /** What Runtimes have said about the fields of the company stays as long as this page. */
-  const company = useMemo<Company>(() => ({ client, params, runtimesHref: studioRuntimesPath(org.slug), kept: new Map() }), [client, params, org.slug])
   const ownFields = useMemo(() => (thing && (thing.part === 'reads' || thing.part === 'actions') ? ownIn(files, valueOfThing(files, thing), editing.systems) : null), [files, thing, editing.systems])
   const [owning, setOwning] = useState<{ thing: Thing; problem: string | null } | null>(null)
   // The assistant proposed it, or the page for services led here
@@ -526,13 +523,13 @@ export default function EditWorkflows({ project, version, files: saved, findings
           ))}
       {taking && (
         <Suspense>
-          <ReadyDialog files={files} company={company} wanted={taking.wanted} first={taking.first} hasWorkflow={shown !== undefined} problem={taking.problem} onAdd={take} onClose={() => setTaking(null)} />
+          <ReadyDialog files={files} company={editing.company} wanted={taking.wanted} first={taking.first} hasWorkflow={shown !== undefined} problem={taking.problem} onAdd={take} onClose={() => setTaking(null)} />
         </Suspense>
       )}
       {owning && ownFields && sameThing(owning.thing, thing) && (
         <Suspense>
           <OwnFieldsDialog
-            company={company} file={placeOfThing(owning.thing).file} value={valueOfThing(files, owning.thing)} title={titleOfThing(files, owning.thing)} about={ownFields} problem={owning.problem} onClose={() => setOwning(null)}
+            company={editing.company} file={placeOfThing(owning.thing).file} value={valueOfThing(files, owning.thing)} title={titleOfThing(files, owning.thing)} about={ownFields} problem={owning.problem} onClose={() => setOwning(null)}
             onChange={(commands) => {
               const done = attempt(commands, t('studio.edit.did.changed', { field: t('studio.ready.own.title'), title: titleOfThing(files, owning.thing) }))
               setOwning(done.ok ? null : { ...owning, problem: done.problem.message })

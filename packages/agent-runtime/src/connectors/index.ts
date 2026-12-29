@@ -99,6 +99,8 @@ export interface Connectors {
   /** For whoever builds an agent: which kinds of records a ready connection has, and the fields of one, as its account sees them. No record is read. */
   kindsOf: AppConnector['kinds']
   fieldsOf: AppConnector['fields']
+  /** The same for what a company has set up there: its projects, the states of one. */
+  choicesOf: AppConnector['choices']
   /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
   happened: AppConnector['happened']
   /** For the watch: all tools that a server offers now, or the skills on the card of another agent. */
@@ -260,6 +262,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     accountOf: app.account,
     kindsOf: app.kinds,
     fieldsOf: app.fields,
+    choicesOf: app.choices,
     happened: app.happened,
     async lookAtTools(areaId, connection, signal, prompts) {
       const row = await rowOf(areaId, connection)

@@ -10,6 +10,7 @@
  * It shows also what is not in the file yet (`value` undefined), and what this version does not know (`isUnknown`), so that nothing is lost
  * without a word. A form decides nothing: whether a value is right is said by the check, at the same path.
  */
+export { choiceAt, type ChoiceHere } from './choices.ts'
 export { formAt, valueInWay, type FormField, type Input, type Named, type Takes, type TextForm } from './form.ts'
 export { isComplete, isSettled, isWord } from './complete.ts'
 export { newEntry, textOfValue, valueOfText, waysOfEntry } from './entries.ts'

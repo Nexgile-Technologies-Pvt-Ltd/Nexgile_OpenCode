@@ -9,6 +9,7 @@ This page says how an administrator connects each system in which teams plan and
 - **Nobody overwrites a colleague.** When a change follows a read, it carries the version that was read. When somebody was faster, nothing is changed, and the step says so.
 - **What somebody writes stays a value.** Quotes, wildcards and words of the search language in a field are looked for as they stand there. They are never a command.
 - **The fields that your company has added** come in the field `more`, by their names. A package gets those that it names. How it names them: [fields that a company has added](ready-connections.md#fields-that-a-company-has-added). A choice that does not exist is refused before anything leaves, with the choices that do.
+- **Projects, states, labels and lists are chosen in Studio.** With a [connected Runtime](connect-studio.md#the-fields-of-the-company) the field has a button, "Choose from Jira", with what the company has there. [How it works](ready-connections.md#choosing-it-in-studio).
 - **A start leaves out what the connection did itself.** Otherwise a workflow that writes a comment would start itself. `alsoOwn: true` takes those too.
 
 ## Jira

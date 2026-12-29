@@ -1,5 +1,144 @@
 # Written from the strict made-up GitHub (infra/dev/fake-apps/github.ts): what it answers, without what no action reads.
 settings: {}
+choices:
+  repo:
+    - asks:
+        - request: { method: GET, path: /user/repos, query: { sort: pushed, per_page: "100", page: "1" } }
+          answer:
+            - id: 1
+              name: shop
+              full_name: acme/shop
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/shop
+              has_issues: true
+              pushed_at: 2026-11-30T11:00:01Z
+              updated_at: 2026-11-30T11:00:01Z
+              permissions: { admin: false, push: true, triage: true, pull: true }
+            - id: 1
+              name: handbook
+              full_name: acme/handbook
+              private: true
+              owner: { login: acme, type: Organization }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/acme/handbook
+              has_issues: true
+              pushed_at: 2026-09-11T11:00:01Z
+              updated_at: 2026-09-11T11:00:01Z
+              permissions: { admin: false, push: true, triage: true, pull: true }
+            - id: 1
+              name: notes
+              full_name: mia/notes
+              private: true
+              owner: { login: mia, type: User }
+              description: null
+              archived: false
+              language: null
+              default_branch: main
+              html_url: https://github.com/mia/notes
+              has_issues: true
+              pushed_at: null
+              updated_at: 1970-01-01T00:00:00Z
+              permissions: { admin: false, push: true, triage: true, pull: true }
+      gives: [ { value: acme/shop, title: acme/shop }, { value: acme/handbook, title: acme/handbook }, { value: mia/notes, title: mia/notes } ]
+  kind:
+    - within: { repo: acme/shop }
+      asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: |-
+                query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+                  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+                  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+                  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+              variables: { owner: acme, name: shop, after: null }
+          answer: &answer1
+            data:
+              repository:
+                nameWithOwner: acme/shop
+                description: null
+                isPrivate: true
+                hasIssuesEnabled: true
+                viewerPermission: WRITE
+                defaultBranchRef: { name: main }
+                labels: { nodes: [ { name: bug }, { name: checkout }, { name: urgent }, { name: good first issue }, { name: "needs: answer" } ], pageInfo: { hasNextPage: false, endCursor: NA== } }
+                milestones: { nodes: [ { number: 1, title: Spring }, { number: 2, title: Summer } ] }
+                issueTypes: { nodes: [ { name: Bug, isEnabled: true }, { name: Feature, isEnabled: true }, { name: Task, isEnabled: true } ] }
+                planningStatuses: { nodes: [ { name: Backlog }, { name: Todo }, { name: In progress }, { name: In review }, { name: Done }, { name: Not planned }, { name: Duplicate } ] }
+                issueFields:
+                  nodes:
+                    - { __typename: IssueFieldSingleSelect, fullDatabaseId: "501", name: Severity, description: null, options: [ { name: Low }, { name: High }, { name: Critical } ] }
+                    - { __typename: IssueFieldText, fullDatabaseId: "502", name: Customer, description: null }
+                    - { __typename: IssueFieldNumber, fullDatabaseId: "503", name: Points, description: null }
+                    - { __typename: IssueFieldDate, fullDatabaseId: "504", name: Due, description: null }
+                    - { __typename: IssueFieldMultiSelect, fullDatabaseId: "505", name: Regions, description: null, options: [ { name: Nord }, { name: Süd }, { name: West } ] }
+      gives: [ { value: Bug, title: Bug }, { value: Feature, title: Feature }, { value: Task, title: Task } ]
+  status:
+    - within: { repo: acme/shop }
+      asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: |-
+                query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+                  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+                  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+                  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+              variables: { owner: acme, name: shop, after: null }
+          answer: *answer1
+      gives:
+        - { value: Backlog, title: Backlog }
+        - { value: Todo, title: Todo }
+        - { value: In progress, title: In progress }
+        - { value: In review, title: In review }
+        - { value: Done, title: Done }
+        - { value: Not planned, title: Not planned }
+        - { value: Duplicate, title: Duplicate }
+  label:
+    - within: { repo: acme/shop }
+      asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: |-
+                query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+                  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+                  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+                  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+              variables: { owner: acme, name: shop, after: null }
+          answer: *answer1
+      gives:
+        - { value: bug, title: bug }
+        - { value: checkout, title: checkout }
+        - { value: urgent, title: urgent }
+        - { value: good first issue, title: good first issue }
+        - { value: "needs: answer", title: "needs: answer" }
+  milestone:
+    - within: { repo: acme/shop }
+      asks:
+        - request:
+            method: POST
+            path: /graphql
+            body:
+              query: |-
+                query ($owner: String!, $name: String!, $after: String) { repository(owner: $owner, name: $name) {
+                  nameWithOwner description isPrivate hasIssuesEnabled viewerPermission defaultBranchRef { name }
+                  labels(first: 100, after: $after) { nodes { name } pageInfo { hasNextPage endCursor } } milestones(first: 100, states: [OPEN]) { nodes { number title } }
+                  issueTypes(first: 100) { nodes { name isEnabled } } planningStatuses(first: 100) { nodes { name } } issueFields(first: 100) { nodes { __typename ... on IssueFieldSingleSelect { fullDatabaseId name description options { name } } ... on IssueFieldMultiSelect { fullDatabaseId name description options { name } } ... on IssueFieldText { fullDatabaseId name description } ... on IssueFieldNumber { fullDatabaseId name description } ... on IssueFieldDate { fullDatabaseId name description } } } } }
+              variables: { owner: acme, name: shop, after: null }
+          answer: *answer1
+      gives: [ { value: Spring, title: Spring }, { value: Summer, title: Summer } ]
 account: { request: { method: POST, path: /graphql, body: { query: "{ viewer { login id } }" } }, answer: { data: { viewer: { login: eddie, id: U_1003 } } }, name: eddie, id: U_1003 }
 fields_of:
   kind: issue

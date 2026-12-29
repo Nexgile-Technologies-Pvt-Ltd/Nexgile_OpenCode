@@ -165,6 +165,8 @@ Nobody has to write these lines. On the picture of a workflow, **All parts**, **
 
 **Add to the project** writes all of it as one change, so one undo takes it away. A read is ready then. An action is a draft: how much it may do, who approves it, which record it is about and how one sees that it has happened are decisions, so nobody fills them in, and the check asks for them. A start goes to the workflow on the page.
 
+**Choose from Jira.** Where a value names something that your company has set up in the system, such as a project, a state, a label, a board or a database, the field has a button with the name of the system. A [connected Runtime](connect-studio.md#the-fields-of-the-company) asks what there is, and you choose from the list. The button stands beside a value of the call, of a step and of a start, and beside the values that an input may have. What the value belongs to, such as the project of a state, comes from the package. When the package leaves it open, the list asks for it first, and it does not go into the package. The package keeps the name. When two have the same name, or when the system only takes a number, it keeps the number. What the system does not name any more stays in the field until you take it out. Without a Runtime you write the name yourself, as before.
+
 A step gets one in the same way: **New…** in its list of reads or actions, then **Take one from a ready connection**.
 
 The forms and [the editor](code-editor.md) know what the systems of the project can do. They offer its actions, its starts and their fields. The form writes the newest version beside the action, and never changes it afterwards by itself.
@@ -429,6 +431,29 @@ actions:
 - **A field that the account may not see is never empty.** The Runtime knows from `fields_of` which fields there are for this account. One that is there without a value is `null`. One that is not there is left out, and the step says that it is missing and that this does not mean that it is empty.
 - A day or a time that the system counts in seconds comes as a day or a time. The day is the one in UTC.
 - The Runtime keeps what `fields_of` says for a day, for each connection and each person, and asks again when a name is missing, at most once a minute. When the system refuses a call that carries such fields, somebody may have taken one away over there. The Runtime then asks for the list anew, when its own is older than a minute, and makes the call once more.
+
+### Choices for whoever builds an agent
+
+Which projects, states, labels and lists there are is different in each company, and a word with a typing mistake is only found when the system refuses it. `choices` of the system names what somebody can choose from, and `choices` of an action or a start says which field takes which of them:
+
+```yaml
+choices:                           # the functions are in CHOICES of src/run/<system>.ts
+  project: { title: { en: Project, de: Projekt }, docs: "https://developer.example.com/projects", right: tickets:read }
+  state:
+    title: { en: State, de: Status }
+    docs: https://developer.example.com/states
+    right: tickets:read
+    within: { project: needed }    # needed: it cannot be asked for without a project. optional: with one, the list is shorter
+actions:
+  move-ticket:
+    choices: { to: state }         # a field of the input that takes a text or a list of texts
+```
+
+- **The value of a choice is what the action takes**: the name where that is clear, because people can read the package then, and the number where two have the same name. `nameOrNumber` and `eachOnce` in `src/run/choices.ts` do this.
+- **Only what a company sets up**, and never a person, a customer or a ticket. Those would go to Studio.
+- `choices` in `examples.yaml` holds what each function asks, with the answer from the vendor's documents, and what it gives. The common list plays it as it plays an action, and looks at refusals, an ended token and pages.
+- `within` names the field by the choice that it takes. The same action says where the project of its state stands: `choices: { project: project, to: state }`.
+- The table of rights in the guide of a system says "Choosing in Studio" beside a right that nothing else needs.
 
 ### When a system refuses
 

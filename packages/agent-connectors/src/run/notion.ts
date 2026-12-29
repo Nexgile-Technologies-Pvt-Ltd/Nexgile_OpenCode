@@ -13,6 +13,7 @@ import { inlineOf, partOf as markOf, plainOf, type Block } from '@nexgile/agent-
 import { BadInput, ChangedThere } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
+import { type ChoicesOf, eachOnce, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText } from './common.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, AskedAnswer, AskHow, FieldReader, FunctionParts } from './index.ts'
@@ -891,6 +892,18 @@ const newComments: AppFunction = async (parts) => {
   if (found.length === 0) return { comments: [] }
   const page = await pageAt(parts, id)
   return { comments: (await commentsFrom(parts, found)).map((comment) => ({ ...comment, page: id, title: pageTitle(page), link: String(page.url) })) }
+}
+
+/** What a company has set up: its databases, and what stands in the field of one that holds a choice. */
+const kindWithin = async (parts: Parameters<ChoicesOf[string]>[0]): Promise<RecordKind> => kindFrom(await sourceAt(parts, databaseIn({ database: withinOne(parts, 'database') })))
+export const CHOICES: ChoicesOf = {
+  // two can have the same name, and an action finds one by its number
+  database: async (parts) => (await FIELDS.kinds!(parts)).map(({ kind, title }) => ({ value: kind, title })),
+  field: async (parts) => (await kindWithin(parts)).fields.filter(({ type }) => ['choice', 'choices', 'boolean'].includes(type)).map(({ name, title }) => ({ value: name, title })),
+  async value(parts) {
+    const { type, choices = [] } = fieldIn(await kindWithin(parts), withinOne(parts, 'field'))
+    return type === 'boolean' ? [{ value: 'true', title: 'Yes' }, { value: 'false', title: 'No' }] : eachOnce(choices.map(({ value }) => ({ name: value })))
+  },
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {

@@ -61,6 +61,12 @@ fields_of:
   right: "read:board:trello"
   kinds: { card: { en: Card, de: Karte } }
 
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  board: { title: { en: Board, de: Board }, docs: "https://developer.atlassian.com/cloud/trello/rest/api-group-members/#api-members-id-boards-get", right: "read:board:trello" }
+  list: { title: { en: List, de: Liste }, docs: "https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-get", right: "read:board:trello", within: { board: needed } }
+  label: { title: { en: Label, de: Label }, docs: "https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-get", right: "read:board:trello", within: { board: needed } }
+
 actions:
   find-cards:
     version: "1"
@@ -74,6 +80,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-cards-filter-get
     changes: false
     right: &look [&see "read:board:trello", &me "read:member:trello"]
+    choices: { board: board, list: list, label: label }
     input:
       type: object
       properties:
@@ -219,6 +226,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-get
     changes: false
     right: [*see]
+    choices: { board: board }
     input: { type: object, properties: { board: &this_board { type: string, title: "Board: its name, its number, or the address of its page", minLength: 1, maxLength: 500 } }, required: [board] }
     output:
       type: object
@@ -246,6 +254,7 @@ actions:
     undo: delete-card
     repeat: look
     right: &change [&write "write:board:trello", *see, *me]
+    choices: { board: board, list: list, labels: label }
     input:
       type: object
       properties:
@@ -278,6 +287,7 @@ actions:
     undo: null
     repeat: look
     right: *change
+    choices: { labels: label, addLabels: label, removeLabels: label }
     input:
       type: object
       properties:
@@ -316,6 +326,7 @@ actions:
     undo: null
     repeat: look
     right: *change
+    choices: { board: board, list: list }
     input: { type: object, properties: { card: *card, board: { type: string, title: "Board, when it is another one: its name, its number, or the address of its page", maxLength: 500 }, list: *list, position: *position }, required: [card, list] }
     output: { type: object, properties: { card: *number, boardBefore: { type: string, title: Number of the board where it was }, listBefore: { type: string, title: Number of the list where it was } }, required: [card, boardBefore, listBefore] }
     bounds: { board: { of: values }, list: { of: values } }
@@ -549,6 +560,7 @@ starts:
       de: [wenn eine Karte angelegt wird, Karte erstellt, neue Anfrage auf dem Board, neue Karte in einer Liste]
     docs: &deeds https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-boardid-actions-get
     right: *look
+    choices: { board: board, list: list }
     input:
       type: object
       properties:
@@ -576,6 +588,7 @@ starts:
       de: [wenn eine Karte erledigt ist, Karte abgeschlossen, Karte archiviert, jemand kam dazu, Fälligkeit geändert]
     docs: *deeds
     right: *look
+    choices: { board: board }
     input:
       type: object
       properties:
@@ -610,6 +623,7 @@ starts:
       de: [wenn eine Karte verschoben wird, nächste Spalte, Liste geändert, Karte in Erledigt, Arbeit hat begonnen]
     docs: *deeds
     right: *look
+    choices: { board: board, list: list }
     input:
       type: object
       properties:
@@ -643,6 +657,7 @@ starts:
       de: [neuer Kommentar, wenn jemand antwortet, Antwort in der Karte]
     docs: *deeds
     right: *look
+    choices: { board: board }
     input: { type: object, properties: { board: *this_board, alsoOwn: *alsoOwn }, required: [board] }
     output: { type: object, properties: { card: *number, title: { type: string, title: Title of the card }, <<: *comment, link: *link }, required: [card, title, comment, text, at, link] }
     fields: *comment_from

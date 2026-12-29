@@ -15,7 +15,7 @@ const cell = (text: string): string => text.replaceAll('|', '\\|')
 const code = (name: string): string => `\`${name}\``
 
 /** Each right, what it opens, its name for a program, and what needs it. */
-export function rightsTable(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of' | 'acts_for' | 'sign_in'>): string {
+export function rightsTable(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of' | 'choices' | 'acts_for' | 'sign_in'>): string {
   const programs = app.sign_in.program !== undefined || app.sign_in.certificate !== undefined
   const mailbox = app.acts_for?.field
   const all: Array<Pick<ActionDescription, 'title' | 'right' | 'right_with' | 'person_only'>> = [...Object.values(app.actions), ...Object.values(app.starts ?? {})]
@@ -30,6 +30,8 @@ export function rightsTable(app: Pick<AppDescription, 'rights' | 'actions' | 'st
       ...(always.length > 0 ? [always.map((one) => `${one.title.en}${programs && name !== null && !isOwn && isForPeopleOnly(app, one) ? ' (only a person)' : ''}`).join(', ')] : []),
       ...fields.map((field) => `With ${code(field)}: ${only.filter((one) => one.field === field).map((one) => one.title).join(', ')}`),
       ...(app.fields_of && rightsOf(app.fields_of).includes(right) ? ['The names of own fields'] : []),
+      // where an action needs it too, nobody has to know
+      ...(always.length === 0 && Object.values(app.choices ?? {}).some((one) => rightsOf(one).includes(right)) ? ['Choosing in Studio'] : []),
     ].join('. ')
     return `| ${code(right)} | ${cell(title.en)}${by_administrator ? '. An administrator has to agree, also for the account of a person' : ''} | ${programs ? `${program} | ` : ''}${cell(needs)} |`
   })

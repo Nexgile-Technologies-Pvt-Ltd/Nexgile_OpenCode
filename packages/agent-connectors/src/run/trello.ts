@@ -13,6 +13,7 @@
 import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
+import { type ChoicesOf, nameOrNumber, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText } from './common.ts'
 import { type FieldType, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, AskedAnswer, AskHow, FieldReader, FunctionParts } from './index.ts'
@@ -750,6 +751,18 @@ const movedCards: AppFunction = async (parts) => {
 const newComments: AppFunction = async (parts) => {
   const { deeds } = await deedsOn(parts, 'commentCard')
   return { comments: deeds.map((deed) => { const { card, title, link } = eventFrom(deed); return { card: card!, title: title!, ...commentFrom(deed), link: link! } }) }
+}
+
+/** What a company has set up. Every board has lists and labels of its own. */
+const boardOf = async (parts: Parameters<ChoicesOf[string]>[0]): Promise<Board> => boardAt(parts, await boardIn(parts, withinOne(parts, 'board')))
+export const CHOICES: ChoicesOf = {
+  board: async (parts) => nameOrNumber((await boardsOf(parts, 'name')).map((each) => ({ id: idOf(each), name: nameIn(each) ?? '' }))),
+  list: async (parts) => nameOrNumber((await boardOf(parts)).lists.filter(({ closed }) => closed !== true).sort((a, b) => Number(a.pos) - Number(b.pos)).map((each) => ({ id: idOf(each), name: nameIn(each) ?? '' }))),
+  async label(parts) {
+    const all = (await boardOf(parts)).labels
+    const isTwice = (label: JsonObject) => all.filter((one) => isLike(labelName(one), labelName(label))).length > 1
+    return all.map((label) => { const name = isTwice(label) ? `${labelName(label)} (${String(label.color)})` : labelName(label); return { value: name, title: name, ...(nameIn(label) !== null && isText(label.color) && { about: label.color }) } })
+  },
 }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {

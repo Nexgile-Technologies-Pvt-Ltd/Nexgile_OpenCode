@@ -50,6 +50,8 @@ export interface FormContext {
   isHidden?(path: StepPath, field: FormField): boolean
   /** What the page shows below a field, such as how somebody will read it. */
   below?(path: StepPath, field: FormField): ReactNode
+  /** Another way to a value than writing it, which the page has for this field: what a company has set up in one of its systems (CNX-7). */
+  offers?(field: FormField, label: string, set: (value: Json | undefined) => void): ReactNode
   /** The form has a button of its own that saves. A text is taken with each sign then: a word about it that goes when the person leaves the field would move that button away from under their press. */
   asTyped?: boolean
 }
@@ -232,7 +234,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
 
 function Value({ field, label, id, first, last, opened, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
   const { t } = useTranslation()
-  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections, hasBases, hasFiles, systems } = useForm()
+  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections, hasBases, hasFiles, systems, offers } = useForm()
   const { input, value, path, takes } = field
   // Below the choice of a form, and in a file that is one text, no label stands beside the control
   const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled, asTyped }
@@ -286,6 +288,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
           )
         : <AnyInput {...control} value={value} onCommit={set} />}
       {choose}
+      {!disabled && offers?.(field, label, set)}
     </>
   )
 }
@@ -412,7 +415,7 @@ function Entry({ title, about, isOpen, onOpen, buttons, children, path }: { titl
 
 function List({ field, input, label }: { field: FormField; input: Extract<FormField['input'], { kind: 'list' }>; label: string }) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet, hasConnections, hasFiles, isHidden } = useForm()
+  const { files, file, disabled, onSet, hasConnections, hasFiles, isHidden, offers } = useForm()
   const keyOf = useKeyOf()
   const { root, focusOn } = useFocusOn()
   const { path } = field
@@ -480,6 +483,7 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
             : <button type="button" className={CHIP} aria-label={t('studio.form.addTo', { name: label })} onClick={once(() => (isOfGroups ? add() : (setIsAdding(true), focusOn(next))))} data-add=""><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.form.addShort')}</button>}
         </div>
       )}
+      {!disabled && !isOfGroups && offers?.(field, label, (value) => onSet(path, value, label))}
     </div>
   )
 }

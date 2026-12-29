@@ -96482,6 +96482,12 @@
                           "app": {
                             "type": "string"
                           },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "isThere": {
                             "type": "boolean"
                           }
@@ -96492,6 +96498,7 @@
                           "area",
                           "connection",
                           "app",
+                          "choices",
                           "isThere"
                         ],
                         "additionalProperties": false
@@ -96543,6 +96550,9 @@
                       "area": "finance",
                       "connection": "refund",
                       "app": "refund",
+                      "choices": [
+                        "refund"
+                      ],
                       "isThere": true
                     }
                   ],
@@ -96635,13 +96645,36 @@
                       "type": "string",
                       "enum": [
                         "kinds",
-                        "fields"
+                        "fields",
+                        "choices"
                       ]
                     },
                     "kind": {
                       "type": [
                         "string",
                         "null"
+                      ]
+                    },
+                    "of": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "within": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "runtimeId": {
@@ -96747,6 +96780,8 @@
                     "id",
                     "do",
                     "kind",
+                    "of",
+                    "within",
                     "runtimeId",
                     "runtime",
                     "area",
@@ -96764,6 +96799,10 @@
                   "id": "01a2b3c4-7a10-7000-8000-000000000000",
                   "do": "kinds",
                   "kind": "refund",
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "within": {
+                    "amount": "1200.00"
+                  },
                   "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
                   "runtime": "Finance",
                   "area": "finance",
@@ -96877,6 +96916,59 @@
                       "kind"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "do": {
+                        "type": "string",
+                        "const": "choices"
+                      },
+                      "runtimeId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "area": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "connection": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "of": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[a-z0-9][a-z0-9-]*$"
+                      },
+                      "within": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[a-z0-9][a-z0-9-]*$"
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      }
+                    },
+                    "required": [
+                      "do",
+                      "runtimeId",
+                      "area",
+                      "connection",
+                      "of",
+                      "within"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               },
@@ -96958,13 +97050,36 @@
                       "type": "string",
                       "enum": [
                         "kinds",
-                        "fields"
+                        "fields",
+                        "choices"
                       ]
                     },
                     "kind": {
                       "type": [
                         "string",
                         "null"
+                      ]
+                    },
+                    "of": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "within": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "runtimeId": {
@@ -97070,6 +97185,8 @@
                     "id",
                     "do",
                     "kind",
+                    "of",
+                    "within",
                     "runtimeId",
                     "runtime",
                     "area",
@@ -97087,6 +97204,10 @@
                   "id": "01a2b3c4-7a10-7000-8000-000000000000",
                   "do": "kinds",
                   "kind": "refund",
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "within": {
+                    "amount": "1200.00"
+                  },
                   "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
                   "runtime": "Finance",
                   "area": "finance",
@@ -97195,13 +97316,36 @@
                       "type": "string",
                       "enum": [
                         "kinds",
-                        "fields"
+                        "fields",
+                        "choices"
                       ]
                     },
                     "kind": {
                       "type": [
                         "string",
                         "null"
+                      ]
+                    },
+                    "of": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "within": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "runtimeId": {
@@ -97307,6 +97451,8 @@
                     "id",
                     "do",
                     "kind",
+                    "of",
+                    "within",
                     "runtimeId",
                     "runtime",
                     "area",
@@ -97324,6 +97470,10 @@
                   "id": "01a2b3c4-7a10-7000-8000-000000000000",
                   "do": "kinds",
                   "kind": "refund",
+                  "of": "sha256:3f1c8a5b7d2e9046c1a8f53b6e0d7294a5c38b1f6e92d07458ab3c61f0e7d294",
+                  "within": {
+                    "amount": "1200.00"
+                  },
                   "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
                   "runtime": "Finance",
                   "area": "finance",

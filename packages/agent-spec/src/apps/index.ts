@@ -23,6 +23,8 @@ export interface AppActionFacts {
   output: DataSchema
   /** Fields that a company has added over there: the package names them by itself. */
   own?: OwnFieldsFacts
+  /** Which `choices` of the system a field of the input takes: a state, a project. */
+  choices?: Readonly<Record<string, string>>
   rights: Array<{ name: string; title: string }>
 }
 
@@ -47,7 +49,17 @@ export interface AppStartFacts {
   input: ObjectData
   /** What is known of each thing that has happened. */
   output: ObjectData
+  /** As at an action. */
+  choices?: Readonly<Record<string, string>>
   rights: Array<{ name: string; title: string }>
+}
+
+/** What a company has set up over there and what an input names, such as the states of a project. A connected Runtime can say which there are. */
+export interface AppChoiceFacts {
+  /** What one of them is called: "State". */
+  title: string
+  /** Of which other choices they are, and whether nobody can say them without. */
+  within?: Readonly<Record<string, 'needed' | 'optional'>>
 }
 
 export interface AppFacts {
@@ -58,6 +70,7 @@ export interface AppFacts {
   /** By id, the newest version first. */
   actions: Readonly<Record<string, readonly AppActionFacts[]>>
   starts: Readonly<Record<string, readonly AppStartFacts[]>>
+  choices?: Readonly<Record<string, AppChoiceFacts>>
 }
 
 /** The facts by the id of the system: what `app` in `connections.yaml` names. */

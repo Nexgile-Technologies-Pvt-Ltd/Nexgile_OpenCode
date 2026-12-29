@@ -16,6 +16,7 @@ const actionFacts = (action: ActionDescription, { rights, fields_of: reader }: A
   input: action.input,
   output: action.output,
   ...(action.own_fields && { own: ownFacts(action.own_fields, reader?.by_name === true) }),
+  ...(action.choices && { choices: action.choices }),
   rights: rightsOf(action).map((right) => ({ name: right, title: rights[right]?.title.en ?? right })),
 })
 const startFacts = (start: StartDescription, rights: AppDescription['rights']): AppStartFacts => ({
@@ -23,12 +24,14 @@ const startFacts = (start: StartDescription, rights: AppDescription['rights']): 
   title: start.title.en,
   input: start.input,
   output: start.output,
+  ...(start.choices && { choices: start.choices }),
   rights: rightsOf(start).map((right) => ({ name: right, title: rights[right]?.title.en ?? right })),
 })
 
 export const factsOf = (app: AppDescription): AppFacts => ({
   name: app.name,
   access: app.sign_in.consent ? ['itself', 'person'] : ['itself'],
+  ...(app.choices && { choices: Object.fromEntries(Object.entries(app.choices).map(([id, { title, within }]) => [id, { title: title.en, ...(within && { within }) }])) }),
   actions: Object.fromEntries(Object.entries(app.actions).map(([id, action]) => [id, [action, ...(app.older?.[id] ?? [])].map((one) => actionFacts(one, app))])),
   starts: Object.fromEntries(Object.entries(app.starts ?? {}).map(([id, start]) => [id, [start, ...(app.older_starts?.[id] ?? [])].map((one) => startFacts(one, app.rights))])),
 })

@@ -9,6 +9,7 @@ import { isError, pictureOf } from '@nexgile/agent-picture'
 import { titlesOf } from '../canvas/facts'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
 import { fieldOfKind, isOfBases, isOfContentRules, isOfFiles, isOfOtherKind } from '../form/labels'
+import { ChooseFrom } from '../ready/ChooseFrom'
 import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { CalculateRow } from './CalculateRow'
@@ -62,7 +63,7 @@ const isStarting = ({ value }: FormField): boolean => kindIn(value) === 'agent'
 
 export function ThingForm({ editing, file, path, step, stepDepth = path.length, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden, asksWay }: ThingFormProps) {
   const { t } = useTranslation()
-  const { files, findings, checkedFiles, run, isLocked, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, hasScripts, hasContentRules, systems } = editing
+  const { files, findings, checkedFiles, run, isLocked, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, hasScripts, hasContentRules, systems, company } = editing
   const { part } = partOfPath(file)!
   // Its helpers may come from other projects
   const { ask } = editing.others
@@ -168,6 +169,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
       // What the package has shows in any case: it holds, whatever is offered here
       isHidden={(at, one) => (isHidden?.(at, one) ?? false) || hasOwnRow(at) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (!hasBases && isOfBases(part, at, call)) || (!hasContentRules && isOfContentRules(part, at)) || (!hasFiles && isOfFiles(part, at)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
       below={(at, one) => (writesFile(at, one) ? placesBelow(at) : rowsBelow(at) || (one.value !== undefined && hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />))}
+      offers={systems && ((one, label, set) => <ChooseFrom company={company} files={files} file={file} path={one.path} systems={systems} value={one.value as Json | undefined} label={label} onSet={set} />)}
       problemAt={(at) => (at.length > path.length && !isJustGiven(at) ? (problems.get(at.join('.')) ?? null) : null)}
     />
   )

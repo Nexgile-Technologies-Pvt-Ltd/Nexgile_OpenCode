@@ -36,6 +36,13 @@ function withOwnFields(a: Record<string, any>): void {
   a.actions['read-task'].output.properties.own = { type: 'object', title: 'Own fields', properties: {} }
   a.actions['read-task'].own_fields = { of: { kind: 'task' }, output: 'own' }
 }
+/** What a company has set up there: its projects, and the sections of one. */
+function withChoices(a: Record<string, any>): void {
+  const about = (en: string) => ({ title: { en, de: en }, docs: 'https://docs.example.com/projects', right: 'data:read' })
+  a.choices = { project: about('Project'), section: { ...about('Section'), within: { project: 'needed' } } }
+  Object.assign(a.actions['read-task'].input.properties, { project: { type: 'string', title: 'Project' }, sections: { type: 'array', title: 'Sections', items: { type: 'string' } }, most: { type: 'integer', title: 'Most' } })
+  a.actions['read-task'].choices = { project: 'project', sections: 'section' }
+}
 /** An action with a file in its input. */
 const fileIn = (app: Record<string, any>): Record<string, any> => {
   const action = app.actions['finish-task']
@@ -120,6 +127,15 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a refusal that means something of its own', (a) => { a.refusals = { code: 'code', codes: { X: 'tea_time' } } }, 'refusals.codes.X'],
   ['a status that is no refusal', (a) => { a.refusals = { code: 'code', codes: { X: 'not_found' }, statuses: { '200': 'not_found' } } }, 'refusals.statuses'],
   ['fields that need a right nobody explains', (a) => { withOwnFields(a); a.fields_of.right = 'fields' }, '"rights" does not say what "fields" is.'],
+  ['a choice for a field that is not there', (a) => { withChoices(a); a.actions['read-task'].choices.other = 'project' }, '"other" has to be a field of the input, with a text or a list of texts.'],
+  ['a choice for a number', (a) => { withChoices(a); a.actions['read-task'].choices.most = 'project' }, '"most" has to be a field of the input, with a text or a list of texts.'],
+  ['a choice that the system does not have', (a) => { withChoices(a); a.actions['read-task'].choices.project = 'board' }, '"choices" of the system has no "board".'],
+  ['a choice of a start that the system does not have', (a) => { withChoices(a); a.starts['task-finished'].choices = { project: 'board' } }, '"choices" of the system has no "board".'],
+  ['a choice that no field takes', (a) => { withChoices(a); delete a.actions['read-task'].choices.sections }, 'No action and no start has a field for it.'],
+  ['a choice within something that is not there', (a) => { withChoices(a); a.choices.section.within = { board: 'needed' } }, 'There is no other choice "board".'],
+  ['a choice within itself', (a) => { withChoices(a); a.choices.section.within = { section: 'optional' } }, 'There is no other choice "section".'],
+  ['two choices within each other', (a) => { withChoices(a); a.choices.project.within = { section: 'optional' } }, 'is within'],
+  ['a choice that needs a right nobody explains', (a) => { withChoices(a); a.choices.project.right = 'projects' }, '"rights" does not say what "projects" is.'],
   ['a meaning that nobody knows', (a) => { a.refusals = { code: 'error', codes: { X: 'too_late' } } }, 'refusals.codes.X'],
   ['a mark without a look', (a) => { a.actions['finish-task'].repeat = 'look'; a.actions['finish-task'].request.body = { mark: '${run.attempt}' } }, 'Beside "repeat: look" stands "look"'],
   ['a field that the input does not have', (a) => { a.actions['finish-task'].request.body.commands[0].args.id = '${input.taks}' }, 'Nothing here has the name "input.taks".'],
@@ -244,6 +260,7 @@ const TAKEN: Array<[string, Change]> = [
   ['a mark among others', (a) => { withLook(a); a.actions['finish-task'].look.mark = 'labels' }],
   ['a record that gets its number from us', (a) => { withLook(a); a.actions['finish-task'].request.body = { id: '${run.uuid}' }; a.actions['finish-task'].look.request = { method: 'GET', path: '/tasks', query: { id: '${run.uuid}' } } }],
   ['fields that a company has added', withOwnFields],
+  ['what a company has set up, one within another', withChoices],
   ['a function that makes a question', (a) => { a.actions['read-task'].prepare = 'question'; a.actions['read-task'].request = { method: 'POST', path: '/search', body: '${made.question}', as: 'text' } }],
   ['codes that say more than the status', (a) => { a.refusals = { code: ['*', 'code'], codes: { X: 'day_used_up' } } }],
   ['refusals told apart by their words and by their status, with the words that say more', (a) => { a.refusals = { code: [0, 'code'], codes: { X: 'day_used_up' }, unless: [{ code: 'X', says: 'at once', means: 'too_many_calls' }], statuses: { '409': 'still_running' }, details: [{ at: [0, 'errors', '*'], says: '{field}: {message}' }] } }],

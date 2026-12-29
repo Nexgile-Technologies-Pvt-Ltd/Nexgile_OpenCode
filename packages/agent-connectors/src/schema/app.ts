@@ -217,6 +217,8 @@ export type OwnFields = z.infer<typeof OwnFieldsSchema>
 export const REPEATS = ['key', 'look', 'never'] as const
 export type Repeat = (typeof REPEATS)[number]
 
+const ChosenSchema = z.record(FieldNameSchema, IdSchema).describe('A field of the input, and which of the "choices" of the system it takes: { project: project, state: state }.')
+
 export const ActionDescriptionSchema = z
   .strictObject({
     version: z.string().regex(/^[1-9][0-9]{0,3}$/, { error: 'A version is a whole number in quotes: "1".' }),
@@ -238,6 +240,7 @@ export const ActionDescriptionSchema = z
     record: line(500).describe('Names the record that it reads or changes: "task/{task}". A read and a change with the same name are about the same record, and the change is refused when somebody else was faster.').optional(),
     holds_version: z.literal(true).describe('The system takes no version with a change. The function in "prepare" or "code" reads the record right before it and holds it against ${run.version}, as the request would say it elsewhere.').optional(),
     own_fields: OwnFieldsSchema.describe('Fields that a company has added over there.').optional(),
+    choices: ChosenSchema.optional(),
     prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request. It may read something first.').optional(),
     request: RequestSchema.optional(),
     code: IdSchema.describe('The function in src/run/<app>.ts that does it, when one request cannot.').optional(),
@@ -325,6 +328,7 @@ export const StartDescriptionSchema = z
     output: ObjectDataSchema.describe('What the workflow gets.'),
     codes: CodesSchema.optional(),
     fields: FieldsSchema.optional(),
+    choices: ChosenSchema.optional(),
     only: z.record(FieldNameSchema, FieldNameSchema).describe('A field of the input, and the field of the output that has to be the same when it is given.').optional(),
     event: EventSchema.describe('The system tells us by itself.').optional(),
     ask: z
@@ -435,6 +439,21 @@ export const AppDescriptionSchema = z
       })
       .refine(({ kinds, by_name: byName }) => kinds === undefined || byName === undefined, { error: 'Where the kinds are listed, nobody has to write one. Say "kinds" or "by_name".' })
       .describe('The system says which fields its records have in this company, and what can be chosen there. The functions are in src/run/<app>.ts.')
+      .optional(),
+    choices: z
+      .record(
+        IdSchema,
+        z.strictObject({
+          title: WordsSchema.describe('What one of them is called: "State".'),
+          docs: link,
+          right: NeededSchema.describe('What an account has to be allowed so that somebody can choose.'),
+          within: z
+            .record(IdSchema, z.enum(['needed', 'optional']))
+            .describe('Of which other choice they are: the lists of one board. "needed": without it, nobody can say them. "optional": without it, they are those of all.')
+            .optional(),
+        }),
+      )
+      .describe('What a company has set up over there and what the input of an action names: its projects, its states. Whoever builds an agent chooses among them in place of typing a word. Never people, and never records. The functions are in src/run/<app>.ts.')
       .optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),
     older: z.record(IdSchema, z.array(ActionDescriptionSchema).min(1)).describe('Versions before, for releases that name them.').optional(),
@@ -549,6 +568,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
     rights(path, start.right)
     rightsWith(path, start)
+    choicesAreThere(path, start)
     requests(path, [start.ask, start.fields])
     if (referencesIn([start.fields, start.ask.answer]).some(([root]) => root === 'made') && (start.ask.prepare === undefined || start.event)) say([...path, 'fields'], 'Only a start that asks can name ${made.…} in a place, and "prepare" has to make it.')
     const { event, ask } = start
@@ -561,10 +581,21 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (event?.token && !Object.hasOwn(app.settings ?? {}, event.token.email)) say([...path, 'event', 'token', 'email'], `"settings" has no field "${event.token.email}".`)
   }
   if (app.fields_of) rights(['fields_of'], app.fields_of.right)
+  const offered = new Set<string>()
+  const choicesAreThere = (path: Array<string | number>, { choices = {}, input }: Pick<ActionDescription, 'choices' | 'input'>) => {
+    for (const [field, choice] of Object.entries(choices)) {
+      offered.add(choice)
+      const shape = Object.hasOwn(input.properties, field) ? input.properties[field] : undefined
+      const one = shape?.type === 'array' ? shape.items : shape
+      if (one?.type !== 'string') say([...path, 'choices', field], `"${field}" has to be a field of the input, with a text or a list of texts.`)
+      if (!Object.hasOwn(app.choices ?? {}, choice)) say([...path, 'choices', field], `"choices" of the system has no "${choice}".`)
+    }
+  }
   for (const [id, action] of Object.entries(app.actions)) {
     const path = ['actions', id]
     rights(path, action.right)
     rightsWith(path, action)
+    choicesAreThere(path, action)
     if (action.own_fields && !app.fields_of) say([...path, 'own_fields'], 'Nobody can say which fields there are. Write "fields_of".')
     if (action.own_fields && 'kind' in action.own_fields.of && app.fields_of?.kinds && !Object.hasOwn(app.fields_of.kinds, action.own_fields.of.kind)) say([...path, 'own_fields', 'of'], `"fields_of" has no kind "${action.own_fields.of.kind}".`)
     requests(path, [action.request, action.answer, action.look])
@@ -581,7 +612,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   for (const [id, olds] of Object.entries(app.older ?? {})) {
     const versions = [app.actions[id]?.version, ...olds.map(({ version }) => version)]
     if (new Set(versions).size !== versions.length) say(['older', id], 'Two of its versions have the same number.')
-    olds.forEach((action, index) => { rights(['older', id, index], action.right); rightsWith(['older', id, index], action); requests(['older', id, index], [action.request, action.answer, action.look]) })
+    olds.forEach((action, index) => { rights(['older', id, index], action.right); rightsWith(['older', id, index], action); choicesAreThere(['older', id, index], action); requests(['older', id, index], [action.request, action.answer, action.look]) })
   }
   for (const [id, start] of Object.entries(app.starts ?? {})) {
     startIsRight(['starts', id], start)
@@ -593,6 +624,16 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (new Set(versions).size !== versions.length) say(['older_starts', id], 'Two of its versions have the same number.')
     olds.forEach((start, index) => startIsRight(['older_starts', id, index], start))
   }
+  for (const [id, { right, within = {} }] of Object.entries(app.choices ?? {})) {
+    rights(['choices', id], right)
+    for (const other of Object.keys(within)) {
+      if (!Object.hasOwn(app.choices!, other) || other === id) say(['choices', id, 'within', other], `There is no other choice "${other}".`)
+      // what a choice is within has to be asked for before it, so there is an end
+      else if (Object.hasOwn(app.choices![other]!.within ?? {}, id)) say(['choices', id, 'within', other], `"${other}" is within "${id}" already.`)
+      offered.add(other)
+    }
+  }
+  for (const id of Object.keys(app.choices ?? {})) if (!offered.has(id)) say(['choices', id], 'No action and no start has a field for it.')
   const { person } = app.sign_in.service_account ?? {}
   const older = (all: Record<string, Array<ActionDescription | StartDescription>> | undefined, from: string) => Object.entries(all ?? {}).flatMap(([id, olds]) => olds.map((one, index) => [[from, id, index], one] as const))
   const all = [...Object.entries(app.actions).map(([id, one]) => [['actions', id], one] as const), ...Object.entries(app.starts ?? {}).map(([id, one]) => [['starts', id], one] as const), ...older(app.older, 'older'), ...older(app.older_starts, 'older_starts')]

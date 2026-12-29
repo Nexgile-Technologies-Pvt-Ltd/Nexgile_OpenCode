@@ -16,6 +16,7 @@ import { BadInput, ChangedThere, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { ADF, allOrMore, isFileNamed, isInTime, minutesSince, numberIn, oneOrMore, ownQuestion, plainWords, quoted, type TextWay, textsIn, WIKI } from './atlassian.ts'
+import { type ChoicesOf, eachOnce, mayBeWithin, MOST_CHOICES, withinOne } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText, isTooEarly, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
@@ -678,9 +679,44 @@ async function projectsOf(way: Way, { ask }: Asks, words: string | null, most: n
 const findProjects = (way: Way): AppFunction => async ({ input: { words }, limit, ask }) => ({
   projects: (await projectsOf(way, { ask }, isText(words) ? words.trim() : null, limit + 1)).map(({ key, name, projectTypeKey }) => ({ project: key, name, isService: projectTypeKey === 'service_desk' })),
 })
+interface KindWithStates { name: string; subtask: boolean; statuses: Array<{ name: string }> }
+const kindsIn = async ({ ask }: Asks, project: string): Promise<KindWithStates[]> => (await ask({ method: 'GET', path: '/project/{project}/statuses' }, { project })).value as unknown as KindWithStates[]
 const readProject: AppFunction = async ({ input, ask }) => {
-  const { value } = await ask({ method: 'GET', path: '/project/{project}/statuses' }, { project: projectIn(input) })
-  return { project: input.project!, kinds: (value as unknown as Array<{ name: string; subtask: boolean; statuses: Array<{ name: string }> }>).map(({ name, subtask, statuses }) => ({ kind: name, isPart: subtask, states: statuses.map((one) => one.name) })) }
+  const kinds = await kindsIn({ ask }, projectIn(input))
+  return { project: input.project!, kinds: kinds.map(({ name, subtask, statuses }) => ({ kind: name, isPart: subtask, states: statuses.map((one) => one.name) })) }
+}
+
+/** What a company has set up. Types and states can be other ones in each project, and without one they are those of all. */
+const offeredBy = (way: Way): ChoicesOf => ({
+  project: async ({ ask }) => (await projectsOf(way, { ask }, null, MOST_CHOICES)).map(({ key, name }) => ({ value: key, title: name })),
+  async kind(parts) {
+    const project = mayBeWithin(parts, 'project')
+    return eachOnce(project === null ? ((await parts.ask({ method: 'GET', path: '/issuetype' })).value as unknown as Array<{ name: string }>).map(({ name }) => ({ name })) : (await kindsIn(parts, project)).map(({ name }) => ({ name })))
+  },
+  async state(parts) {
+    const project = mayBeWithin(parts, 'project')
+    const states = project === null ? ((await parts.ask({ method: 'GET', path: '/status' })).value as unknown as Array<{ name: string }>) : (await kindsIn(parts, project)).flatMap(({ statuses }) => statuses)
+    return eachOnce(states.map(({ name }) => ({ name })))
+  },
+  // the newer list in pages wants the right to manage Jira, to read these names
+  priority: async ({ ask }) => eachOnce(((await ask({ method: 'GET', path: '/priority' })).value as unknown as Array<{ name: string }>).map(({ name }) => ({ name }))),
+  async component(parts) {
+    const { value } = await parts.ask({ method: 'GET', path: '/project/{project}/components' }, { project: withinOne(parts, 'project') })
+    return eachOnce((value as unknown as Array<{ name: string }>).map(({ name }) => ({ name })))
+  },
+  // only the cloud can say which there are
+  ...(way.isCloud && { label: async ({ ask }) => eachOnce((await namesAt({ ask }, '/label')).map((name) => ({ name }))) }),
+})
+/** A list of names of the cloud that comes in pages. */
+async function namesAt({ ask }: Asks, path: string): Promise<string[]> {
+  const all: string[] = []
+  while (all.length < MOST_CHOICES) {
+    const { value } = await ask({ method: 'GET', path, query: { startAt: all.length, maxResults: 100 } })
+    const { values, isLast } = value as unknown as { values: string[]; isLast: boolean }
+    all.push(...values)
+    if (isLast || values.length === 0) break
+  }
+  return all
 }
 
 // ── What has happened ─────────────────────────────────────────────────────────────
@@ -769,5 +805,5 @@ const functionsOf = (way: Way): Readonly<Record<string, AppFunction>> => ({
 })
 const preparesOf = (way: Way): Readonly<Record<string, Prepare>> => ({ 'new-issue': newIssue(way), 'changed-issue': changedIssue(way), 'moved-issue': moved(way), comment: comment(way, false), note: comment(way, true) })
 
-export const [RUN, PREPARE, FIELDS] = [functionsOf(CLOUD_WAY), preparesOf(CLOUD_WAY), fieldReader(CLOUD_WAY)]
-export const [OWN_RUN, OWN_PREPARE, OWN_FIELDS] = [functionsOf(OWN_WAY), preparesOf(OWN_WAY), fieldReader(OWN_WAY)]
+export const [RUN, PREPARE, FIELDS, CHOICES] = [functionsOf(CLOUD_WAY), preparesOf(CLOUD_WAY), fieldReader(CLOUD_WAY), offeredBy(CLOUD_WAY)]
+export const [OWN_RUN, OWN_PREPARE, OWN_FIELDS, OWN_CHOICES] = [functionsOf(OWN_WAY), preparesOf(OWN_WAY), fieldReader(OWN_WAY), offeredBy(OWN_WAY)]

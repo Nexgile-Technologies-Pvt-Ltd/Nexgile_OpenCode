@@ -62,6 +62,12 @@ fields_of:
   right: []
   kinds: { task: { en: Task, de: Aufgabe } }
 
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  list: { title: { en: List, de: Liste }, docs: "https://developer.clickup.com/reference/getfolderlesslists", right: [] }
+  state: { title: { en: State, de: Status }, docs: "https://developer.clickup.com/reference/getlist", right: [], within: { list: needed } }
+  tag: { title: { en: Tag, de: Schlagwort }, docs: "https://developer.clickup.com/reference/getspacetags", right: [], within: { list: needed } }
+
 actions:
   find-tasks:
     version: "1"
@@ -75,6 +81,7 @@ actions:
     docs: https://developer.clickup.com/reference/getfilteredteamtasks
     changes: false
     right: &free []
+    choices: { list: list, state: state, tag: tag }
     input:
       type: object
       properties:
@@ -243,6 +250,7 @@ actions:
     docs: https://developer.clickup.com/reference/getlist
     changes: false
     right: *free
+    choices: { list: list }
     input: { type: object, properties: { list: *list }, required: [list] }
     output:
       type: object
@@ -268,6 +276,7 @@ actions:
     undo: delete-task
     repeat: look
     right: *free
+    choices: { list: list, state: state, tags: tag }
     input:
       type: object
       properties:
@@ -304,6 +313,7 @@ actions:
     undo: null
     repeat: look
     right: *free
+    choices: { state: state }
     input:
       type: object
       properties:
@@ -338,6 +348,7 @@ actions:
     undo: null
     repeat: look
     right: *free
+    choices: { list: list, state: state }
     input: { type: object, properties: { task: *task, list: *list, state: { type: string, title: "State that it gets there", minLength: 1, maxLength: 100 } }, required: [task, list] }
     output: { type: object, properties: { task: *number, listBefore: { type: string, title: Number of the list where it was }, stateBefore: { type: string, title: State that it had } }, required: [task, listBefore, stateBefore] }
     record: task/{task}
@@ -378,6 +389,7 @@ actions:
     undo: remove-tag
     repeat: look
     right: *free
+    choices: { tag: tag }
     input: &one_tag { type: object, properties: { task: *task, tag: { type: string, title: Tag, minLength: 1, maxLength: 100 } }, required: [task, tag] }
     output: &tagged { type: object, properties: { task: *number, tag: { type: string, title: Tag } }, required: [task, tag] }
     record: task/{task}
@@ -396,6 +408,7 @@ actions:
     undo: add-tag
     repeat: look
     right: *free
+    choices: { tag: tag }
     input: *one_tag
     output: *tagged
     record: task/{task}
@@ -504,6 +517,7 @@ starts:
       de: [wenn eine Aufgabe angelegt wird, Aufgabe erstellt, neue Anfrage auf der Liste, neue Unteraufgabe]
     docs: &hooks https://developer.clickup.com/docs/webhooks
     right: *free
+    choices: { list: list }
     input:
       type: object
       properties:
@@ -531,6 +545,7 @@ starts:
       de: [wenn eine Aufgabe geändert wird, jemand wurde zugewiesen, Tag hinzugefügt, Fälligkeit geändert, Text bearbeitet]
     docs: *hooks
     right: *free
+    choices: { list: list }
     input: { type: object, properties: { list: *only_list } }
     output: { type: object, properties: { <<: *fields, change: { type: string, title: Number of the change } }, required: [task, title, state, isDone, list, people, tags, isArchived, madeAt, changedAt, link, change] }
     fields: *from
@@ -546,6 +561,7 @@ starts:
       de: [wenn eine Aufgabe erledigt ist, Status geändert, Aufgabe geschlossen, Aufgabe wieder geöffnet, Arbeit hat begonnen]
     docs: https://developer.clickup.com/reference/getbulktaskstimeinstatus
     right: *free
+    choices: { list: list, state: state }
     input: { type: object, properties: { list: *only_list, state: { type: string, title: "Only into this state, such as complete", minLength: 1, maxLength: 100 } } }
     output:
       type: object
@@ -574,6 +590,7 @@ starts:
       de: [neuer Kommentar, wenn jemand antwortet, Antwort in der Aufgabe]
     docs: *comments
     right: *free
+    choices: { list: list }
     input: { type: object, properties: { list: *only_list, task: { type: string, title: "Only at this task: its number, or the address of its page", minLength: 1, maxLength: 500 }, alsoOwn: *alsoOwn } }
     output: { type: object, properties: { task: *number, title: { type: string, title: Title of the task }, <<: *comment, link: *link }, required: [task, title, comment, text, at, link] }
     fields: *comment_from

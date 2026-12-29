@@ -595,19 +595,19 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     }
   })
 
+  const answering = (all: readonly { request: SentExample; status?: number; answer?: Json }[]): Play => (seen) => {
+    const one = all.find((asked) => isAsked(seen, asked))
+    return one ? { status: one.status, body: one.answer } : { status: 400, body: { message: `Nobody expects ${seen.method} ${seen.path} here.` } }
+  }
+  const withoutToken = (seen: readonly Seen[]) => seen.filter(({ body }) => !body?.includes('grant_type=client_credentials'))
   const { fields_of: example } = examples
   if (app.fields_of && example) {
     describe('the fields that a company has', () => {
       const [read, readKinds] = [(connector: AppConnector) => connector.fields('office', 'mine', forPerson, example.kind), (connector: AppConnector) => connector.kinds('office', 'mine', forPerson)]
-      const answering = (all: readonly { request: SentExample; status?: number; answer?: Json }[]): Play => (seen) => {
-        const one = all.find((asked) => isAsked(seen, asked))
-        return one ? { status: one.status, body: one.answer } : { status: 400, body: { message: `Nobody expects ${seen.method} ${seen.path} here.` } }
-      }
-
       test.concurrent('are read with their names, their kinds and what can be chosen', async () => {
         const { connector, seen } = connected(answering(example.asks))
         expect(await read(connector)).toEqual({ ok: true, found: { kind: example.kind, title: expect.any(String), fields: example.gives, ...example.names } } as never)
-        expect(seen.filter(({ body }) => !body?.includes('grant_type=client_credentials')).length).toBe(example.asks.length)
+        expect(withoutToken(seen).length).toBe(example.asks.length)
         for (const { name } of example.gives) expect(fieldNameOf(name as string)).toBe(name as string)
       })
       test.concurrent('the kinds are those of the description, or those that the system names. Where only an address leads to one, there are none', async () => {
@@ -624,6 +624,36 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       }, 60_000)
     })
   } else if (app.fields_of) throw new Error('Write "fields_of" into the examples.')
+
+  for (const [of, { within: others = {} }] of Object.entries(app.choices ?? {})) {
+    describe(`to choose: ${of}`, () => {
+      const played = examples.choices?.[of]
+      if (!played) throw new Error(`Write "choices.${of}" into the examples.`)
+      const asking = (connector: AppConnector, within: Record<string, string> = played[0]!.within ?? {}) => connector.choices('office', 'mine', forPerson, { of, within })
+
+      test.concurrent.each(played)('what the company has there, and nothing of a record', async ({ within, asks, gives }) => {
+        const { connector, seen } = connected(answering(asks))
+        expect(await asking(connector, within ?? {})).toEqual({ ok: true, found: gives } as never)
+        for (const asked of asks) expect(seen.some((one) => isAsked(one, asked))).toBe(true)
+        // nobody could tell two of them apart
+        expect(new Set(gives.map(({ value }) => value)).size).toBe(gives.length)
+        for (const { method, body } of withoutToken(seen)) expect(method === 'GET' || (method === 'POST' && !body?.includes('mutation'))).toBe(true)
+      })
+      test.concurrent('what it is within is said first, where nobody can say it without', async () => {
+        const needed = Object.keys(others).filter((other) => others[other] === 'needed')
+        for (const other of needed) {
+          const { connector, seen } = connected(answering(played.flatMap(({ asks }) => asks)))
+          expect(await asking(connector, Object.fromEntries(Object.entries(played[0]!.within ?? {}).filter(([name]) => name !== other)))).toMatchObject({ ok: false, code: 'bad_input' })
+          expect(seen.length).toBe(0)
+        }
+      })
+      test.concurrent('a refusal, a failure and an answer of another form say what they are', async () => {
+        for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect({ status, ...(await asking(connected(() => ({ status: Number(status) })).connector)) }).toMatchObject({ status, ok: false, code })
+        for (const body of ['<html>', '{}', 'null', '7', '"text"']) expect({ body, ...(await asking(connected(() => ({ body })).connector)) }).toMatchObject({ body, ok: false })
+      }, 60_000)
+    })
+  }
+  if (Object.keys(examples.choices ?? {}).some((of) => !Object.hasOwn(app.choices ?? {}, of))) throw new Error('The examples play a choice that the description does not have.')
 
   // a start works for the area, and no person is there whose account it could have
   const forArea: StartScene['connected'] = (play, given, hasEvents) => connected(play, given, forPerson === null ? way : { area: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }, hasEvents)

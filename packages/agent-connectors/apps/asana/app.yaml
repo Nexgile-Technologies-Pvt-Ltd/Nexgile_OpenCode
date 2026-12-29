@@ -66,6 +66,12 @@ fields_of:
   right: "custom_fields:read"
   kinds: { task: { en: Task, de: Aufgabe } }
 
+# What a company has set up, for whoever builds an agent and chooses in place of typing a word.
+choices:
+  project: { title: { en: Project, de: Projekt }, docs: "https://developers.asana.com/reference/getprojects", right: "projects:read" }
+  section: { title: { en: Section, de: Abschnitt }, docs: "https://developers.asana.com/reference/getsectionsforproject", right: "projects:read", within: { project: needed } }
+  tag: { title: { en: Tag, de: Schlagwort }, docs: "https://developers.asana.com/reference/typeaheadforworkspace", right: "workspaces.typeahead:read" }
+
 actions:
   find-tasks:
     version: "1"
@@ -79,6 +85,7 @@ actions:
     docs: https://developers.asana.com/reference/searchtasksforworkspace
     changes: false
     right: &look [&tasks "tasks:read", &projects "projects:read", &people "users:read", &names "workspaces.typeahead:read"]
+    choices: { project: project, section: section, tag: tag }
     input:
       type: object
       properties:
@@ -239,6 +246,7 @@ actions:
     docs: https://developers.asana.com/reference/getproject
     changes: false
     right: [*projects, *names]
+    choices: { project: project }
     input: { type: object, properties: { project: { <<: *project, minLength: 1 } }, required: [project] }
     output:
       type: object
@@ -267,6 +275,7 @@ actions:
     undo: delete-task
     repeat: look
     right: &change [&write "tasks:write", *tasks, *projects, *people, *names]
+    choices: { project: project, section: section, tags: tag }
     input:
       type: object
       properties:
@@ -337,6 +346,7 @@ actions:
     undo: null
     repeat: look
     right: *change
+    choices: { project: project, section: section }
     input: { type: object, properties: { task: *task, project: &to_project { type: string, title: "Project: its name, its number, or the address of its page", minLength: 1, maxLength: 500 }, section: *section }, required: [task, project] }
     output: &placed { type: object, properties: { task: *number, project: *project_number, section: { type: string, title: Section, nullable: true } }, required: [task, project] }
     bounds: { project: { of: values }, section: { of: values } }
@@ -356,6 +366,7 @@ actions:
     undo: move-task
     repeat: look
     right: *change
+    choices: { project: project }
     input: { type: object, properties: { task: *task, project: *to_project }, required: [task, project] }
     output: *placed
     bounds: { project: { of: values } }
@@ -375,6 +386,7 @@ actions:
     undo: untag-task
     repeat: look
     right: *change
+    choices: { tag: tag }
     input: &tagged { type: object, properties: { task: *task, tag: { type: string, title: "Tag: its name or its number", minLength: 1, maxLength: 300 } }, required: [task, tag] }
     output: &nothing { type: object, properties: {} }
     bounds: { tag: { of: values } }
@@ -393,6 +405,7 @@ actions:
     undo: tag-task
     repeat: look
     right: *change
+    choices: { tag: tag }
     input: *tagged
     output: *nothing
     bounds: { tag: { of: values } }
@@ -502,6 +515,7 @@ starts:
       de: [wenn eine Aufgabe angelegt wird, Aufgabe erstellt, neue Anfrage auf dem Board, neue Arbeit für mich]
     docs: &since https://developers.asana.com/reference/gettasks
     right: *look
+    choices: { project: project }
     input: &which
       type: object
       properties:
@@ -520,6 +534,7 @@ starts:
       de: [wenn eine Aufgabe erledigt ist, Aufgabe abgeschlossen, mir zugewiesen, Fälligkeit geändert, Feld geändert]
     docs: &stories_doc https://developers.asana.com/reference/getstoriesfortask
     right: &follow [*tasks, *projects, *people, *names, *stories]
+    choices: { project: project }
     input:
       type: object
       properties:
@@ -554,6 +569,7 @@ starts:
       de: [wenn eine Aufgabe verschoben wird, nächste Spalte, Abschnitt geändert, dem Projekt hinzugefügt, Arbeit hat begonnen]
     docs: *stories_doc
     right: *follow
+    choices: { project: project, section: section }
     input:
       type: object
       properties:
@@ -587,6 +603,7 @@ starts:
       de: [neuer Kommentar, wenn jemand antwortet, Antwort in der Aufgabe]
     docs: *stories_doc
     right: *follow
+    choices: { project: project }
     input: *which
     output: { type: object, properties: { task: *number, title: { type: string, title: Title of the task }, <<: *comment, link: *link }, required: [task, title, comment, isAnswer, text, at, link] }
     fields: *comment_from

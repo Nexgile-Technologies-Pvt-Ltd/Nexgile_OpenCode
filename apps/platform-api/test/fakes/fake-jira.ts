@@ -1131,6 +1131,27 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
       return { status: 200, body: { self: at(startAt), ...(next === null ? {} : { nextPage: at(next) }), maxResults, startAt, total: found.length, isLast: next === null, values: page.map((p) => ({ ...projectOf(p), ...(listOf(q.get('expand')).includes('issueTypes') ? { issueTypes: p.types.map(typeOf) } : {}) })) } }
     }
     if (path === '/project') return { status: 200, body: seen().map(projectOf) }
+    /** A list of the cloud that comes in pages, and in no other way. */
+    const inPages = (all: readonly unknown[], most: number) => {
+      const [startAt, maxResults] = [countOf(q.get('startAt'), 0, Number.MAX_SAFE_INTEGER, 0), countOf(q.get('maxResults'), 50, most)]
+      const { page, next } = pageOf([...all], startAt, maxResults)
+      return { status: 200, body: { self: self(`${path}?startAt=${startAt}&maxResults=${maxResults}`), maxResults, startAt, total: all.length, isLast: next === null, values: page } }
+    }
+    if (path === '/issuetype') return { status: 200, body: [...new Set(seen().flatMap((p) => p.types))].map(typeOf) }
+    if (path === '/priority') return { status: 200, body: choices('priority', priorities).map((each) => ({ ...each, description: '', statusColor: '#ffab00' })) }
+    if (path === '/label' && cloud) {
+      const text = q.get('query')?.toLowerCase() ?? ''
+      return inPages([...new Set([...tickets.values()].flatMap((t) => t.labels))].sort().filter((label) => label.toLowerCase().includes(text)), 1_000)
+    }
+    const partsOf = /^\/project\/([^/]+)\/components$/.exec(path)
+    if (partsOf) {
+      const id = decodeURIComponent(partsOf[1]!)
+      const project = projects.get(id) ?? [...projects.values()].find((p) => p.id === id)
+      if (!project || !sees(project, who)) return errors(404, `No project could be found with ${/^\d+$/.test(id) ? 'id' : 'key'} '${id}'.`)
+      // those that a screen of the project offers, and those that a ticket has
+      const names = [...(screens.get(project.key) ?? []).filter((f) => f.id === 'components').flatMap((f) => f.options ?? []).map((o) => (typeof o === 'string' ? o : o.name)), ...[...tickets.values()].filter((t) => t.project === project).flatMap((t) => t.components)]
+      return { status: 200, body: [...new Set(names)].map((name) => ({ ...named('component', name), assigneeType: 'PROJECT_DEFAULT', isAssigneeTypeValid: true, project: project.key, projectId: Number(project.id) })) }
+    }
     const one = /^\/project\/([^/]+)(\/statuses)?$/.exec(path)
     if (one) {
       const id = decodeURIComponent(one[1]!)

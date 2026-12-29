@@ -20,7 +20,10 @@ const FIELDS = {
   system: 'Salesforce', kind: 'Machine__c', title: 'Machine', more: 1,
   fields: [{ name: 'Name', title: 'Name', type: 'text', most: 80, isNeeded: true }, { name: 'Level__c', title: 'Contract level', type: 'choice', choices: [{ value: 'gold', title: 'Gold' }], about: 'What the customer pays for' }],
 }
-const AREA = { ...TEST_AREA, systems: [{ connection: 'salesforce', app: 'salesforce' }, { connection: 'service-desk', app: 'zendesk' }] }
+// the first two come from a program that knows only fields
+const AREA = { ...TEST_AREA, systems: [{ connection: 'salesforce', app: 'salesforce' }, { connection: 'service-desk', app: 'zendesk', choices: 7 }, { connection: 'tracker', app: 'jira', choices: ['project', 'state'] }] }
+const STATES = { system: 'Jira', of: 'state', within: { project: 'PAY' }, choices: [{ value: 'To Do', title: 'To Do' }, { value: '17', title: 'In progress', about: 'Shop' }], more: 2 }
+const STATES_OF = { do: 'choices', of: 'state', within: { project: 'PAY' } } as const
 
 let m: MapWorld
 let A: MapWorld['c']['members']['A']
@@ -74,7 +77,7 @@ describe('which systems can be asked', () => {
     const shy = await runtime('Shy', { takes: ['releases', 'tables'] })
     const bare = await runtime('Bare', { areas: [{ ...REAL_AREA, systems: AREA.systems }, TEST_AREA] })
     const { systems, others } = await places(id, A.viewer)
-    expect(systems).toEqual(['salesforce', 'service-desk'].map((connection, n) => ({ ...at(), connection, app: ['salesforce', 'zendesk'][n]!, runtime: 'Plant Nürnberg', isThere: true })))
+    expect(systems).toEqual(['salesforce', 'service-desk', 'tracker'].map((connection, n) => ({ ...at(), connection, app: ['salesforce', 'zendesk', 'jira'][n]!, choices: n === 2 ? ['project', 'state'] : [], runtime: 'Plant Nürnberg', isThere: true })))
     expect(others).toEqual([{ runtimeId: bare.id, runtime: 'Bare', why: 'no_system' }, { runtimeId: old.id, runtime: 'Old', why: 'too_old' }, { runtimeId: shy.id, runtime: 'Shy', why: 'not_taken' }])
     // the page of the Runtimes says that it takes this
     const list = await m.w.call(A.viewer, 'GET', `/api/v1/orgs/${m.c.orgA.id}/studio/runtimes`)
@@ -84,8 +87,8 @@ describe('which systems can be asked', () => {
     expect(await m.w.call(A.editor, 'POST', url(id, '/work'), { do: 'kinds', ...at() })).toMatchObject({ status: 409, body: { error: { details: { reason: 'runtime_silent' } } } })
   })
 
-  test('the limit of the page is that of the message', () => {
-    expect(STUDIO_SYSTEMS_LIMITS.name).toBe(FIELDS_LIMITS.name)
+  test('the limits of the page are those of the message', () => {
+    expect([STUDIO_SYSTEMS_LIMITS.name, STUDIO_SYSTEMS_LIMITS.value, STUDIO_SYSTEMS_LIMITS.within]).toEqual([FIELDS_LIMITS.name, FIELDS_LIMITS.value, FIELDS_LIMITS.within])
   })
 })
 
@@ -93,7 +96,7 @@ describe('the kinds of records and their fields', () => {
   test('are asked for, taken by the Runtime, and come back to everybody of the project, and nothing else that it sends', async () => {
     const id = await m.project([])
     const asked = await ask(id, { do: 'kinds', ...at() })
-    expect(asked).toMatchObject({ do: 'kinds', kind: null, state: 'waiting', runtime: 'Plant Nürnberg', connection: 'salesforce', startedBy: { id: A.editor.userId }, message: null, result: null })
+    expect(asked).toMatchObject({ do: 'kinds', kind: null, of: null, within: null, state: 'waiting', runtime: 'Plant Nürnberg', connection: 'salesforce', startedBy: { id: A.editor.userId }, message: null, result: null })
     expect(await taken()).toEqual({ do: 'fields', id: asked.id, link: 10, area: AREA.id, connection: 'salesforce', work: { do: 'kinds' } })
     expect((await work(id, asked.id)).state).toBe('running')
     expect((await crm.answer(asked.id, { result: { ...KINDS, records: [{ Name: 'a customer' }] } })).status).toBe(200)
@@ -148,6 +151,53 @@ describe('the kinds of records and their fields', () => {
     expect([one.status, two.body.id]).toEqual([201, one.body.id])
     await taken()
     await m.w.call(A.editor, 'POST', url(id, `/work/${one.body.id}/stop`), {})
+  })
+})
+
+describe('what a company has set up there', () => {
+  const tracker = () => ({ ...at(), connection: 'tracker' })
+  test('is asked for within what is known, and comes back with names and numbers, and nothing else that the Runtime sends', async () => {
+    const id = await m.project([])
+    const asked = await ask(id, { ...STATES_OF, ...tracker() })
+    expect(asked).toMatchObject({ ...STATES_OF, kind: null, state: 'waiting', connection: 'tracker', result: null })
+    expect(await taken()).toEqual({ do: 'fields', id: asked.id, link: 10, area: AREA.id, connection: 'tracker', work: STATES_OF })
+    expect((await crm.answer(asked.id, { result: { ...STATES, issues: ['a customer'], choices: STATES.choices.map((one) => ({ ...one, lead: 'a customer' })) } })).status).toBe(200)
+    const done = await work(id, asked.id)
+    expect(done).toMatchObject({ ...STATES_OF, state: 'done', result: STATES })
+    expect(JSON.stringify(done)).not.toContain('a customer')
+    // without anything that it is within
+    const all = await ask(id, { do: 'choices', of: 'project', within: {}, ...tracker() })
+    expect((await taken()).work).toEqual({ do: 'choices', of: 'project', within: {} })
+    await crm.answer(all.id, { result: { system: 'Jira', of: 'project', within: {}, choices: [], more: 0 } })
+    expect((await work(id, all.id)).result).toEqual({ system: 'Jira', of: 'project', within: {}, choices: [], more: 0 })
+  })
+
+  test('is not ordered from a program or a system that cannot say it', async () => {
+    const id = await m.project([])
+    const seen = [
+      await refused(id, { ...STATES_OF, ...tracker(), of: 'board', within: {} }), await refused(id, { ...STATES_OF, ...at() }), await refused(id, { ...STATES_OF, ...at(), connection: 'service-desk' }),
+      await refused(id, { ...STATES_OF, ...tracker(), connection: 'ledger' }),
+    ]
+    expect(seen.map(([status, , reason]) => `${status} ${reason}`)).toEqual(['409 choice_unknown', '409 choice_unknown', '409 choice_unknown', '409 no_system'])
+    expect((await m.w.call(A.viewer, 'POST', url(id, '/work'), { ...STATES_OF, ...tracker() })).status).toBe(403)
+    expect((await crm.news()).orders).toEqual([])
+  })
+
+  test('is no longer than the message allows, and a request of another form is refused before anything happens', async () => {
+    const id = await m.project([])
+    const many = Object.fromEntries(Array.from({ length: FIELDS_LIMITS.within + 1 }, (_, n) => [`w${n}`, 'x']))
+    const bad = [{ of: '' }, { of: 'State' }, { of: 7 }, { within: undefined }, { within: 'PAY' }, { within: { project: '' } }, { within: { project: 7 } }, { within: { Project: 'PAY' } }, { within: { project: 'x'.repeat(FIELDS_LIMITS.value + 1) } }, { within: many }, { kind: 'Case' }]
+    for (const wrong of bad) expect([JSON.stringify(wrong).slice(0, 80), (await refused(id, { ...STATES_OF, ...tracker(), ...wrong }))[0]]).toEqual([JSON.stringify(wrong).slice(0, 80), 400])
+    const project = `<b>"PAY' or 1=1 🌍${'ü'.repeat(FIELDS_LIMITS.value - 30)}`
+    const one = await ask(id, { ...STATES_OF, ...tracker(), within: { project } })
+    expect((await taken()).work).toEqual({ ...STATES_OF, within: { project } })
+    const choices = Array.from({ length: FIELDS_LIMITS.listed + 1 }, (_, n) => ({ value: `v${n}`, title: `Title ${n}` }))
+    await crm.answer(one.id, { result: { ...STATES, within: { project }, choices } })
+    expect(await work(id, one.id)).toMatchObject({ state: 'failed', message: expect.stringContaining('sent no result that Studio can read') })
+    const two = await ask(id, { ...STATES_OF, ...tracker() })
+    await taken()
+    await crm.answer(two.id, { result: { ...STATES, choices: choices.slice(1) } })
+    expect(((await work(id, two.id)).result as { choices: unknown[] }).choices).toHaveLength(FIELDS_LIMITS.listed)
   })
 })
 

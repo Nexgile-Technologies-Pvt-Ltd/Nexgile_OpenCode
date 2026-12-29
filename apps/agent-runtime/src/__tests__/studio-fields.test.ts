@@ -1,7 +1,7 @@
 /** What of the fields of a company leaves its network (CNX-8): names, kinds and choices, each within its limit, and nothing that a system adds later. */
 import { describe, expect, test } from 'bun:test'
-import { CompanyFields, CompanyKinds, FIELDS_LIMITS as L } from '@nexgile/agent-spec/studio-link'
-import { fieldsFor, kindsFor, systemsForStudio } from '../studio-fields.ts'
+import { CompanyChoices, CompanyFields, CompanyKinds, FIELDS_LIMITS as L } from '@nexgile/agent-spec/studio-link'
+import { choicesFor, fieldsFor, kindsFor, systemsForStudio } from '../studio-fields.ts'
 
 const list = <T>(count: number, make: (n: number) => T): T[] => Array.from({ length: count }, (_, n) => make(n))
 const kind = (fields: Parameters<typeof fieldsFor>[1]['fields']) => fieldsFor('Desk', { kind: 'Case', title: 'Case', number: 'Id', page: 'cases', fields })
@@ -41,6 +41,18 @@ test('the kinds of records are cut to what has room, and none is cut in its name
   expect([CompanyKinds.safeParse(found).success, found.kinds.length, found.more, found.kinds[0]]).toEqual([true, L.kinds, 2, { kind: 'k0', title: 'k0' }])
 })
 
+test('what a company has set up is cut to what has room, and says how much is missing', () => {
+  const asked = { of: 'state', within: { project: 'PAY' } }
+  const all = [
+    { value: 'x'.repeat(L.value + 1), title: 'Long' }, { value: '', title: 'Empty' }, { value: '17', title: ' In \n progress ', about: ' Shop\nWebsite ' }, { value: 'Done', title: ' ', about: ' ' },
+    ...list(L.listed, (n) => ({ value: `v${n}`, title: 'ü'.repeat(L.name + 1), about: 'z'.repeat(L.about + 1), color: 'red' })),
+  ]
+  const found = choicesFor('Tracker', asked, all)
+  expect([CompanyChoices.safeParse(found).success, found.choices.length, found.more, found.of, found.within]).toEqual([true, L.listed, 2, 'state', { project: 'PAY' }])
+  expect(found.choices.slice(0, 2)).toEqual([{ value: '17', title: 'In progress', about: 'Shop Website' }, { value: 'Done', title: 'Done' }])
+  expect([Object.keys(found.choices[2]!), found.choices[2]!.title.length, found.choices[2]!.about!.length]).toEqual([['value', 'title', 'about'], L.name, L.about])
+})
+
 test('only ready connections that sign in by themselves are named, and only in an area for tests', () => {
   const settings = (app: string, sign_in: unknown = 'key', fields = {}) => ({ app, sign_in, ...fields })
   const all = [
@@ -48,6 +60,6 @@ test('only ready connections that sign in by themselves are named, and only in a
     { name: 'to-dos', kind: 'app', settings: settings('todoist') }, { name: 'gone', kind: 'app', settings: settings('nobody-knows-it') }, { name: 'shop', kind: 'http', settings: { url: 'https://shop.example.com' } },
   ]
   const now = { of: () => ({ all }) } as never
-  expect(systemsForStudio(now, { id: 'sales', forTests: true })).toEqual([{ connection: 'desk', app: 'intercom' }, { connection: 'sales', app: 'hubspot' }])
+  expect(systemsForStudio(now, { id: 'sales', forTests: true })).toEqual([{ connection: 'desk', app: 'intercom', choices: [] }, { connection: 'sales', app: 'hubspot', choices: [] }])
   expect(systemsForStudio(now, { id: 'sales', forTests: false })).toEqual([])
 })
