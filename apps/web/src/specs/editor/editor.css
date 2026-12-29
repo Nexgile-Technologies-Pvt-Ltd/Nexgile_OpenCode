@@ -485,6 +485,9 @@
 .spec-editor .spec-comment-marker:focus-visible::before {
   box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--accent-solid);
 }
+@media (forced-colors: active) {
+  .spec-editor .spec-comment-marker:focus-visible::before { outline: 2px solid Highlight; outline-offset: 2px; }
+}
 
 /* SPC-17: images of the document, and the placeholder of an image being uploaded (seen by its uploader only) */
 .spec-editor .spec-editor-content .spec-image {
@@ -689,6 +692,7 @@
   background: var(--accent-solid);
   border-color: var(--accent-solid);
   color: var(--on-accent);
+  forced-color-adjust: none;
 }
 
 .spec-editor .spec-editor-content .spec-embed__button:focus-visible,

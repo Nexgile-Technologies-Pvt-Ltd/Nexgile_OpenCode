@@ -36,6 +36,7 @@
 .spec-bars { display: flex; max-width: 14rem; gap: .25rem; }
 .spec-bars i { height: .25rem; flex: 1; border-radius: 999px; background: color-mix(in srgb, var(--border-control) 45%, transparent); }
 .spec-bars i[data-done] { background: var(--area); }
+@media (forced-colors: active) { .spec-bars i { outline: 1px solid CanvasText; } }
 .spec-rows-more { padding-block: .5rem .75rem; font-size: var(--fs-label); }
 
 @media (max-width: 43rem) {

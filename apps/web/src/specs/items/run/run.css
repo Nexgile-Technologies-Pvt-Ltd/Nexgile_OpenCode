@@ -315,6 +315,7 @@ video ~ .run-film-says { position: absolute; inset: 0; justify-content: center; 
   border-radius: 50%;
   background: var(--accent-solid);
   color: var(--on-accent);
+  forced-color-adjust: none;
   cursor: pointer;
 
   &:focus-visible { outline: 3px solid var(--film-text); outline-offset: 3px; }

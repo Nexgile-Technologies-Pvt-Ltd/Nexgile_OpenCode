@@ -29,3 +29,43 @@ test('every token that it sets is one of tokens.css, and every colour is one of 
   expect(colors.length).toBeGreaterThan(40)
   expect(colors.filter((value) => !SYSTEM.test(value))).toEqual([])
 })
+
+/**
+ * The browser takes the fill of a button away and leaves its words in the colour for that fill, on a box in the colour of the page: black on
+ * black. Whoever writes words in such a colour says with `forced-color-adjust: none` that the fill stays (the tokens are system colours there).
+ */
+test('words in the colour that belongs on a filled area keep that area', async () => {
+  /** The rule stands by itself in a block for contrast themes. */
+  const OTHERWISE = ['[data-sonner-toast][data-type="error"]']
+  const lost: string[] = []
+  let count = 0
+  for await (const file of new Bun.Glob('{apps,packages}/*/src/**/*.css').scan(ROOT)) {
+    if (file.includes('node_modules') || file.replaceAll('\\', '/') === FILE) continue
+    const css = (await read(file)).replaceAll(/\/\*[\s\S]*?\*\//g, '')
+    for (const found of css.matchAll(/(?<![-\w])color:\s*var\(--(?:on-[a-z]+|background|surface-floating)\)/g)) {
+      const start = opens(css, found.index)
+      const selector = css.slice(Math.max(css.lastIndexOf('}', start), css.lastIndexOf(';', start), css.lastIndexOf('{', start - 1)) + 1, start).trim()
+      if (OTHERWISE.includes(selector)) continue
+      count++
+      if (!/forced-color-adjust:\s*none/.test(css.slice(start, closes(css, found.index)))) lost.push(`${file}: ${selector}`)
+    }
+  }
+  expect(count).toBeGreaterThan(20)
+  expect(lost).toEqual([])
+})
+
+/** Where the block that a place stands in begins, and where it ends. */
+function opens(css: string, at: number): number {
+  for (let i = at - 1, inner = 0; i >= 0; i--) {
+    if (css[i] === '}') inner++
+    else if (css[i] === '{' && inner-- === 0) return i
+  }
+  return 0
+}
+function closes(css: string, at: number): number {
+  for (let i = at, inner = 0; i < css.length; i++) {
+    if (css[i] === '{') inner++
+    else if (css[i] === '}' && inner-- === 0) return i
+  }
+  return css.length
+}

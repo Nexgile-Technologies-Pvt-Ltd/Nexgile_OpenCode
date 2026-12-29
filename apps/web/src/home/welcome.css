@@ -30,6 +30,7 @@
   border-radius: .75rem;
   background: var(--area);
   color: var(--on-product);
+  forced-color-adjust: none;
   font-weight: 600;
   text-align: center;
   text-decoration: none;

@@ -124,6 +124,7 @@
   border-radius: .4375rem;
   background: var(--foreground);
   color: var(--background);
+  forced-color-adjust: none;
   font: 500 var(--fs-label-sm)/1.25rem var(--font-sans);
   overflow-wrap: anywhere;
   pointer-events: none;
@@ -174,6 +175,7 @@
   border-radius: .375rem;
   background: var(--foreground);
   color: var(--background);
+  forced-color-adjust: none;
   font-size: .625rem;
   font-weight: 700;
   letter-spacing: -.02em;

@@ -6,7 +6,7 @@
 .studio-steps b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .studio-steps a:hover { color: var(--foreground); }
 .studio-steps [data-done='true'] a { border-bottom-color: var(--product-studio); color: var(--foreground); }
-.studio-steps [data-done='true'] a > span:first-child, .studio-steps a[aria-current] > span:first-child { border-color: var(--product-studio); background: var(--product-studio); color: var(--on-product); }
+.studio-steps [data-done='true'] a > span:first-child, .studio-steps a[aria-current] > span:first-child { border-color: var(--product-studio); background: var(--product-studio); color: var(--on-product); forced-color-adjust: none; }
 .studio-steps a[aria-current] { border-bottom-color: var(--product-studio); color: var(--foreground); }
 .studio-steps a[aria-current] b { font-weight: 650; }
 .studio-steps a:focus-visible { border-radius: .375rem; outline: 2px solid var(--product-studio); outline-offset: 2px; }
