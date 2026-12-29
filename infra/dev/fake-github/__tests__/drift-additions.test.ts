@@ -141,10 +141,53 @@ describe('_dev/pulls/…/rerequest', () => {
     const run = (await res.json()) as { id: number }
     const sent = await post(`/_dev/pulls/acme-dev/specs-demo/${n}/rerequest`)
     expect(sent.status).toBe(200)
-    expect(last()).toMatchObject({
+    expect(received.find((r) => r.body.action === 'rerequested')).toMatchObject({
       event: 'check_run',
       body: { action: 'rerequested', check_run: { id: run.id, name: 'Nexgile drift check', head_sha: head, external_id: '01a2273d-97a2-7000-9e62-0000000000e1', pull_requests: [{ number: n, base: { repo: { id: 4002 } } }] }, repository: { id: 4002 } },
     })
+  })
+})
+
+describe('a check run that an App writes through the REST API', () => {
+  const api = async (method: string, path: string, body: object) => {
+    const res = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/${path}`, { method, headers: { authorization: `token ${await token()}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    return { status: res.status, body: (await res.json()) as { id: number } }
+  }
+  const told = () => received.filter((r) => r.event === 'check_run').map((r) => [r.body.action, r.body.check_run.name, r.body.check_run.pull_requests.map((p: { number: number }) => p.number)])
+  const until = async (n: number) => {
+    for (const end = Date.now() + 5_000; told().length < n && Date.now() < end; ) await Bun.sleep(5)
+    await Bun.sleep(50)
+  }
+
+  it('is told to the App itself when it is made and when it ends, with the open pull request of its commit', async () => {
+    const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-11 Told', head: 'nex-11-told' })
+    const n = opened.body.number as number
+    const head_sha = revParse('acme-dev/specs-demo', `refs/pull/${n}/head`)!
+    const run = await api('POST', 'check-runs', { name: 'Slow check', head_sha, status: 'in_progress' })
+    expect(run.status).toBe(201)
+    await until(1)
+    expect(told()).toEqual([['created', 'Slow check', [n]]])
+    // new words on the page of a run that goes on are no news
+    await api('PATCH', `check-runs/${run.body.id}`, { output: { title: 'Half', summary: 'Half of it' } })
+    await api('PATCH', `check-runs/${run.body.id}`, { status: 'completed', conclusion: 'success' })
+    await until(2)
+    expect(told()).toEqual([['created', 'Slow check', [n]], ['completed', 'Slow check', [n]]])
+    expect(last().body).toMatchObject({ check_run: { id: run.body.id, status: 'completed', conclusion: 'success', head_sha }, repository: { full_name: 'acme-dev/specs-demo' }, installation: { id: 1001 } })
+    // over is over: what is written on it later is told to nobody
+    await api('PATCH', `check-runs/${run.body.id}`, { conclusion: 'failure' })
+    await api('POST', 'check-runs', { name: 'Quick check', head_sha, conclusion: 'neutral' })
+    await until(4)
+    expect(told().slice(2)).toEqual([['created', 'Quick check', [n]], ['completed', 'Quick check', [n]]])
+  })
+
+  it('of a pull request that is closed is told to nobody', async () => {
+    const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-12 Closed', head: 'nex-12-closed' })
+    const n = opened.body.number as number
+    const head_sha = revParse('acme-dev/specs-demo', `refs/pull/${n}/head`)!
+    await post(`/_dev/pulls/acme-dev/specs-demo/${n}/close`)
+    expect((await api('POST', 'check-runs', { name: 'Late check', head_sha, conclusion: 'success' })).status).toBe(201)
+    await until(1)
+    expect(told()).toEqual([])
   })
 })
 

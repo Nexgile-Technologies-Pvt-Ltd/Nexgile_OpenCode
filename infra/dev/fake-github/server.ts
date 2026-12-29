@@ -23,7 +23,7 @@ import type { Server } from 'bun'
 import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
-import { devPullsRoute, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
+import { checkRunPayload, devPullsRoute, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
 import { changeTextsRoute, devIssuesRoute } from './issues.ts'
 import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
@@ -32,7 +32,7 @@ import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
 import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
-import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
+import { FakeGitHubError, FakeState, tokenSecret, type Actor, type CheckRun, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { deliveryJson, SentWebhooks } from './deliveries.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
@@ -316,6 +316,17 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     for (const { p, action } of changed) void sendWebhook('pull_request', pullRequestPayload(state, p, action, by.b, by.sender))
   }
   tellPulls()
+
+  /**
+   * After an App made a check run or ended one through the REST API: as on GitHub, `check_run` `created` and `completed`, also to the App that did it,
+   * naming the open pull requests of that commit. Whoever read a pull request while a check of their own ran learns this way that it is over.
+   * The `_dev` routes send their own webhook.
+   */
+  const tellCheckRun = async (run: CheckRun, actions: Array<'created' | 'completed'>, by: { sender: string; b: Bases }): Promise<void> => {
+    if (!opts.webhookTarget) return
+    const pulls = state.pulls.filter(p => p.repo === run.repo && p.state === 'open' && state.headSha(p) === run.headSha)
+    for (const p of pulls) for (const action of actions) await sendWebhook('check_run', checkRunPayload(state, p, run, action, by.b, by.sender))
+  }
 
   const webhookPayload = (name: string, o: { repo?: string; installation?: number; branch?: string; before?: string; number?: number } = {}, b: Bases = { api: apiUrl, web: webUrl }): unknown => {
     const { event, action } = splitEvent(name)
@@ -804,7 +815,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
           const denied = write('checks')
           if (denied) return denied
           const body = await req.json().catch(() => ({})) as Parameters<FakeState['createCheckRun']>[1]
-          return json(checkRunJson(state, state.createCheckRun(fullName, body), b), 201)
+          const made = state.createCheckRun(fullName, body)
+          void tellCheckRun(made, made.status === 'completed' ? ['created', 'completed'] : ['created'], { sender: state.actorLogin(actor), b })
+          return json(checkRunJson(state, made, b), 201)
         }
         const run = state.checkRuns.find(c => c.id === Number(rest[1]) && c.repo === repo.fullName)
         if (!run) return notFound()
@@ -812,7 +825,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
           const denied = write('checks')
           if (denied) return denied
           const body = await req.json().catch(() => ({})) as Parameters<FakeState['updateCheckRun']>[1]
-          return json(checkRunJson(state, state.updateCheckRun(run, body), b))
+          const before = run.status
+          state.updateCheckRun(run, body)
+          if (before !== 'completed' && run.status === 'completed') void tellCheckRun(run, ['completed'], { sender: state.actorLogin(actor), b })
+          return json(checkRunJson(state, run, b))
         }
         if (method === 'GET' && rest.length === 2) return json(checkRunJson(state, run, b))
       }

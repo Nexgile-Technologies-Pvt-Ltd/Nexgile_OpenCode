@@ -202,7 +202,8 @@ beforeAll(async () => {
     },
   })
   gh = await startFakeGitHub({ port: 0, fixtures: testFixtures(), lazyRepos: true, webhookTarget: `http://127.0.0.1:${forwarder.port}/` })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  // the clock of the world stands still, so the 200 deliveries of one second are those of the whole file
+  w = await orgsWorld({ config: { github: githubConfigOf(gh), rateLimitFactor: 1000 } })
   c = await twoOrgs(w, 'drift')
   A = c.orgA.id
   P.owner = c.members.A.owner
