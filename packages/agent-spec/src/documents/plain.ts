@@ -1,8 +1,9 @@
 /** Files that are text already: how their signs are written, and where the headings of Markdown and the first line of a table are. */
+import { csvRows, SEPARATORS } from '../expr/csv-text.ts'
 import { Blocks, unreadable, type Converted } from './blocks.ts'
 import { fences } from './fences.ts'
 import { plainWords, struck } from './struck.ts'
-import { MOST_HEAD as MOST_NAMES } from './table-parts.ts'
+import { isHeadOfTable, MOST_HEAD as MOST_NAMES } from './table-parts.ts'
 
 /** The first line of a table stands before each part of it, so a longer one is cut there. */
 export const MOST_HEAD = 1_600
@@ -46,6 +47,8 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
     const [first = { text: '', line: 1 }, ...rows] = rowsOf(lines)
     const hasRows = rows.length > 0
     const isLong = first.text.length > MOST_HEAD
+    const wide = isLong && hasRows ? wideTable(text, notes) : null
+    if (wide) return wide
     // cut in front of the parts, it stands whole among them
     if (!hasRows || isLong) blocks.add(first)
     for (const row of rows) blocks.add(row)
@@ -92,6 +95,38 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
   }
   flush()
   return blocks.result([...notes])
+}
+
+/** One row in ten can have more or fewer cells than there are names. With more of them it is another kind of text. */
+const ODD_PART = 0.1
+
+/** A table with more names of columns than can stand before each part: with its cells, so that each part has some of the columns. Null when it is none. */
+function wideTable(text: string, notes: readonly string[]): Converted | null {
+  const [first = ''] = /^[^\r\n]*/.exec(text.trimStart()) ?? []
+  const separator = SEPARATORS.map((sign) => ({ sign, count: first.split(sign).length })).reduce((best, one) => (one.count > best.count ? one : best)).sign
+  const rows = csvRows(plainWords(text), separator)
+  const names = rows.next()
+  if (names.done) return null
+  const width = names.value.cells.length
+  const rowOf = (cells: readonly string[]): string => `| ${cells.map((cell) => cell.replace(/\s+/g, ' ').trim().replaceAll('|', '\\|')).join(' | ')} |`
+  const head = rowOf(names.value.cells)
+  if (width < 3 || !isHeadOfTable(head)) return null
+  const blocks = new Blocks()
+  const table = blocks.addTable()
+  blocks.setHead(table, head)
+  blocks.add({ text: head, line: names.value.line, table, isHead: true })
+  let [count, odd] = [0, 0]
+  for (let row = rows.next(); !blocks.isFull; row = rows.next()) {
+    if (row.done) {
+      if (row.value !== null) return null
+      break
+    }
+    const { cells, line } = row.value
+    count++
+    if (cells.length !== width) odd++
+    blocks.add({ text: rowOf([...cells, ...Array.from({ length: Math.max(0, width - cells.length) }, () => '')]), line, table })
+  }
+  return odd > count * ODD_PART ? null : blocks.result([...notes])
 }
 
 /** A cell in quotation marks goes on in the next line. Without its end in so many lines or characters, its first mark was only a sign. */

@@ -111,6 +111,37 @@ describe('a table with very many columns', () => {
   })
 })
 
+describe('a file of values with very many columns', () => {
+  const cellIn = (value: string, separator: string) => (new RegExp(`["\n${separator}]`).test(value) ? `"${value.replaceAll('"', '""')}"` : value)
+  const fileOf = (rows: string[][], separator: string) => rows.map((row) => row.map((cell) => cellIn(cell, separator)).join(separator)).join('\r\n')
+  const NAMES = ['code', 'area', ...numbered(250, (n) => `relief_${n}_total`)]
+  const ROWS = numbered(5, String).map((row) => [`E0${row}`, `Town ${row}, "old" | new`, ...numbered(250, (n) => `${row}${String(n).padStart(3, '0')}`)])
+  const partsOfFile = (text: string) => {
+    const read = convertText(text, 'table')
+    if (read.kind !== 'text') throw new Error(read.why)
+    return { notes: read.notes, parts: partsOf(read) }
+  }
+
+  test.each([[','], [';'], ['\t']])('has each value below its name, separated by %j', (separator) => {
+    const { parts, notes } = partsOfFile(fileOf([NAMES, ...ROWS], separator))
+    expect(notes).toEqual([])
+    const all = parts.filter(({ text }) => text.includes('\n')).flatMap(({ text }) => namedIn({ place: '', text: text.replaceAll('\\|', '/') }))
+    // the first columns stand in every part
+    const values = new Set(all.filter(([name]) => name.startsWith('relief_')).map((one) => one.join(' ')))
+    expect(values.size).toBe(1_250)
+    for (const [name, value] of [...values].map((one) => one.split(' ') as [string, string])) expect(name).toBe(`relief_${Number(value.slice(1))}_total`)
+    expect(all).toContainEqual(['area', 'Town 3, "old" / new'])
+  })
+
+  test('a row with fewer cells has nothing in the last ones, and a text that only looks like a table stays what it was', () => {
+    const cutRow = [...ROWS.flatMap((row) => [row, row]), ...ROWS.slice(0, 1).map((row) => row.slice(0, 40))]
+    expect(partsOfFile(fileOf([NAMES, ...cutRow], ',')).notes).toEqual([])
+    for (const text of [fileOf([NAMES, ['a'], ['b'], ROWS[0]!], ','), `${fileOf([NAMES, ROWS[0]!], ',')}\r\n"without an end`, `${'one word after the other '.repeat(100)}\nand another line`]) {
+      expect(partsOfFile(text).notes).toEqual([expect.stringMatching(/^The first line of the table is very long/)])
+    }
+  })
+})
+
 describe('a row that is longer than a part', () => {
   const words = (name: string, count: number) => numbered(count, (n) => `${name} sentence ${n} of it.`).join(' ')
   const ROW = ['7', 'REQ-7', words('Text', 130), 'must', words('Remark', 40), words('Answer', 40)]
