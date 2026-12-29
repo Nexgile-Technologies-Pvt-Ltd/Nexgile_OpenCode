@@ -195,6 +195,21 @@ describe('what a Runtime keeps back', () => {
     expect(s.line(await s.page(), 'Shy', 'finance').costUsd).toEqual(known('5'))
   })
 
+  test('what is kept back from now on is not stored here any more, whichever number it is', async () => {
+    const program = await s.connect('Shy', [AREA])
+    const day = { started: 5, done: 3, failed: 1, canceled: 1, overdue: 1, costUsd: '2', quality: { judged: 1, sum: '4' } }
+    const stored = async () => (await s.w.t.admin`select started, done, failed, canceled, overdue, cost_usd::float8 as cost, judged from studio_runtime_numbers where runtime_id = ${program.id}`)[0]
+    ok(await program.numbers(day))
+    const all = { started: 5, done: 3, failed: 1, canceled: 1, overdue: 1, cost: 2, judged: 1 }
+    expect(await stored()).toEqual(all)
+    ok(await program.now([{ id: 'finance' }], ['failed']))
+    expect(await stored()).toEqual({ ...all, failed: 0 })
+    ok(await program.now([{ id: 'finance' }], ['failed', 'runs']))
+    expect(await stored()).toEqual({ started: 0, done: 0, failed: 0, canceled: 0, overdue: 0, cost: 2, judged: 1 })
+    ok(await program.now([{ id: 'finance' }], ['failed', 'runs', 'cost', 'quality']))
+    expect(await stored()).toEqual({ started: 0, done: 0, failed: 0, canceled: 0, overdue: 0, cost: 0, judged: null })
+  })
+
   test('runs and failed ones alone; without the runs there is no share of the failed ones', async () => {
     const program = await s.connect('Shy', [AREA])
     ok(await program.now([{ id: 'finance' }], ['runs']))
@@ -276,6 +291,43 @@ describe('who answers, and what is behind', () => {
       lastRelease: { version: '1.10.0', at: expect.any(String), by: { id: editor.userId, name: expect.any(String) }, hasLeft: false } as never,
     }])
     expect(page.behind).toEqual([{ project: { id: refunds.id, title: 'Refunds' }, package: refunds.package, newest: '1.10.0', newestAt: expect.any(String) as never, places: [{ runtime: expect.objectContaining({ name: 'North' }) as never, area: 'finance', version: '1.9.0' }], morePlaces: 0 }])
+  })
+
+  test('nobody has to answer for an agent that does no real work: a draft, and one that is only in an area for tests', async () => {
+    const draft = await s.agents('Drafts', ['reader'])
+    const tried = await s.agents('Tried', ['payer'])
+    await s.connect('North', [{ id: 'finance' }, { id: 'try-out', isTest: true, active: [await s.sign(tried, '1.0.0', { forTests: true })] }])
+    const page = await s.page()
+    expect([page.nobody, page.moreNobody]).toEqual([[], 0])
+    // the same agent, once it is released and works
+    await s.connect('South', [{ id: 'finance', active: [await s.sign(draft, '1.0.0')] }])
+    expect((await s.page()).nobody.map(({ project, id }) => [project.title, id])).toEqual([['Drafts', 'reader']])
+  })
+
+  test('a release that somebody made without Studio is behind when its number is lower, and not when it is higher', async () => {
+    const refunds = await s.agents('Refunds', ['reader'])
+    await s.sign(refunds, '1.10.0')
+    const own = (version: string, digit: string) => ({ package: refunds.package, version, digest: digit.repeat(64) })
+    await s.connect('North', [{ id: 'old', active: [own('1.9.0', 'a')] }, { id: 'new', active: [own('1.11.0', 'b')] }])
+    expect((await s.page()).behind.map(({ newest, places }) => [newest, places.map(({ area, version }) => [area, version])])).toEqual([['1.10.0', [['old', '1.9.0']]]])
+  })
+
+  test('the Runtimes in which the newest content rules do not hold are named with the version that they have', async () => {
+    const { admin } = s.w.t
+    const { userId } = s.c.members.A.owner
+    const [key, rules] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await s.connect('North', [AREA])
+    expect((await s.page()).rulesBehind).toBeNull()
+    await admin`insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_by, created_at) values (${key}, ${s.A}, 'Key of the rules', 'a public key', ${'c'.repeat(64)}, ${userId}, now())`
+    try {
+      await admin`
+        insert into studio_content_rules (org_id, id, number, state, revision, rules_encrypted, written_by, changed_by, changed_at, asked_by, asked_at, asked_words, approved_by, approved_at, approved_words, file_encrypted, signed_by, signed_at, signed_with, digest, file_bytes)
+        values (${s.A}, ${rules}, 3, 'signed', 1, ${Buffer.from('x')}, array[${userId}]::uuid[], ${userId}, now(), ${userId}, now(), ${Buffer.from('x')}, ${userId}, now(), ${Buffer.from('x')}, ${Buffer.from('x')}, ${userId}, now(), ${key}, ${'d'.repeat(64)}, 9)`
+      expect((await s.page()).rulesBehind).toEqual({ newest: 3, runtimes: [{ id: expect.any(String) as never, name: 'North', number: null }], more: 0 })
+    } finally {
+      await admin`delete from studio_content_rules where org_id = ${s.A}`
+      await admin`delete from studio_signing_keys where id = ${key}`
+    }
   })
 
   test('whoever signed last and left is still named, and the page says that they left', async () => {
