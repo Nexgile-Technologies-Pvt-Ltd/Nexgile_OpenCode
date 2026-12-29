@@ -503,6 +503,83 @@ test.describe('with the library, an agent reads some texts always', () => {
     await expect(page.locator('[data-more-field="always_read"]')).toHaveCount(0)
   })
 
+  test('a slow answer, a broken one, two people at once, and a sign-in that ended: nothing of the order is lost or there twice', async ({ page, org, consoleGuard, context }) => {
+    test.slow()
+    consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|status of (401|409|500)/)
+    const project = await makeProject(page.request, org, 'Help desk', helpdesk('always_read: [how-we-write, what-we-never-say]\nskills: [our-returns]\n', NAMES.map((name) => fileOf(name, WORDS[name].body))))
+    const isSave = (url: URL) => /^\/api\/.*\/studio\/projects\/[^/]+\/(versions|files)/.test(url.pathname)
+    const state = page.locator('[data-save-state]')
+    let writes = 0
+    page.on('request', (request) => { if (request.method() !== 'GET' && isSave(new URL(request.url()))) writes++ })
+    await openAgent(page, org, project)
+
+    // Five seconds until the answer comes: the page says that it is not saved yet, and goes on
+    await page.route(isSave, async (route) => {
+      if (route.request().method() !== 'GET') await new Promise((done) => setTimeout(done, 5_000))
+      await route.continue()
+    })
+    await when(page, 'what-we-never-say').selectOption({ label: 'Always, first' })
+    await expect(state).not.toHaveAttribute('data-save-state', 'saved')
+    await expect.poll(() => order(page)).toEqual(['1 what-we-never-say', '2 how-we-write', 'opened our-returns'])
+    await isSaved(page)
+    await page.unroute(isSave)
+    expect(writes).toBe(1)
+    expect((await filesOf(page.request, org, project)).version).toBe(2)
+
+    // The service fails: it is kept here, and goes there by itself or with the next press
+    await page.route(isSave, (route) => (route.request().method() === 'GET' ? route.continue() : route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })))
+    await when(page, 'our-returns').selectOption({ label: 'Always, third' })
+    await expect(state).toHaveAttribute('data-save-state', 'waiting')
+    await expect(page.locator('[data-waiting]')).toBeVisible()
+    await shot(page, 'broken')
+    await expectAccessible(page)
+
+    // Meanwhile somebody else changes the same line. This person decides, and nothing is overwritten in silence
+    await save(page.request, org, project, (now) => now.map((file) => (file.path === AGENT ? { ...file, content: file.content.replace(/always_read: .*/, 'always_read: [how-we-write]') } : file)))
+    await page.unroute(isSave)
+    await page.reload()
+    const goOn = page.locator('[data-kept-draft]').getByRole('button', { name: en('studio.code.kept.goOn'), exact: true })
+    await goOn.click()
+    const choice = page.locator('[data-to-decide]')
+    await expect(choice).toBeVisible({ timeout: 30_000 })
+    await shot(page, 'decide')
+    expect((await filesOf(page.request, org, project)).version).toBe(3)
+    await choice.locator('[data-keep-mine]').first().click()
+    await expect(choice).toHaveCount(0)
+    await isSaved(page)
+    await expect.poll(() => order(page)).toEqual(['1 what-we-never-say', '2 how-we-write', '3 our-returns'])
+
+    // The same page in a second tab shows it, and a change there comes here
+    const second = await context.newPage()
+    await openAgent(second, org, project)
+    await when(second, 'our-returns').selectOption('opened')
+    await isSaved(second)
+    await expect.poll(() => order(page), { timeout: 30_000 }).toEqual(['1 what-we-never-say', '2 how-we-write', 'opened our-returns'])
+    await second.close()
+
+    // The sign-in ends while a change waits: it is still there after signing in again
+    await page.route(isSave, (route) => (route.request().method() === 'GET' ? route.continue() : route.abort('internetdisconnected')))
+    await when(page, 'how-we-write').selectOption('opened')
+    await expect(state).toHaveAttribute('data-save-state', 'waiting')
+    await context.clearCookies()
+    await page.unroute(isSave)
+    await page.reload()
+    await page.waitForURL(/sign-in/)
+    await signInAs(page, org.owner.email, projectPath(org, project, { thing: 'agents/refunds' }), { fresh: true })
+    await goOn.click()
+    await expect.poll(() => order(page), { timeout: 30_000 }).toContain('opened how-we-write')
+    await isSaved(page)
+    const file = await agentFile(page, org, project)
+    expect(file).toContain('always_read: [what-we-never-say]')
+    expect(file.match(/how-we-write/g)).toHaveLength(1)
+
+    for (const [width, height] of [[1440, 900], [1280, 800], [720, 450]] as const) {
+      await page.setViewportSize({ width, height })
+      await known(page).scrollIntoViewIfNeeded()
+      await expectNoSidewaysScroll(page, `${width} px`)
+    }
+  })
+
   test('proposed for new projects: whoever makes one sees them, leaves one out, and hears of a newer version', async ({ page, org, addMember, browser, consoleGuard }) => {
     test.slow()
     const ids = await library(page, org, addMember, browser)
