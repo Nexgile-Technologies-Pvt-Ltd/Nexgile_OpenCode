@@ -57,6 +57,21 @@ describe('one build file after the other', () => {
       ['application Desk', 'service Shop API', 'job Invoicing', 'store PostgreSQL', 'piece Domain'],
     ],
     ['Rust', { 'Cargo.toml': '[workspace]\nmembers = ["gateway"]\n', 'gateway/Cargo.toml': '[package]\nname = "gateway"\ndescription = "Lets others in."\n[dependencies]\naxum = "0.8"\n', 'gateway/src/main.rs': '' }, ['service Gateway']],
+    [
+      'Delphi: the programs of one folder, each by itself, with the database that their data unit opens',
+      {
+        'Graves.dpr': "program Graves;\n// uses Nothing;\nuses\n  Forms,\n  uDb in 'src\\uDb.pas', // the database\n  uLease in 'src\\uLease.pas';\n{$R *.res}\nbegin\n  Application.Run;\nend.\n",
+        'GravesNight.dpr': "program GravesNight;\r\n{$APPTYPE CONSOLE}\r\nuses SysUtils, uDb in 'src\\uDb.pas';\r\nbegin\r\nend.\r\n",
+        'server/GravesServer.dpr': 'program GravesServer;\nuses Vcl.SvcMgr, uMain;\nbegin\nend.\n',
+        'tools/GravesPrint.dpr': 'library GravesPrint;\nuses Classes;\nbegin\nend.\n',
+        'src/uDb.pas': 'unit uDb;\ninterface\nuses Classes, IBDatabase, IBQuery;\nimplementation\nend.\n',
+        'src/uLease.pas': 'unit uLease;\ninterface\nuses FireDAC.Phys.PG;\nimplementation\nend.\n',
+      },
+      ['application Graves', 'service Graves server', 'job Graves night', 'store Firebird'],
+    ],
+    ['Lazarus', { 'shop.lpr': "program shop;\nuses Interfaces, Forms, dmMain;\nbegin end.", 'dmMain.pas': 'unit dmMain;\ninterface\nuses sqldb, PQConnection;\nimplementation\nend.' }, ['application Shop', 'store PostgreSQL']],
+    ['a data unit without a project of Delphi', { 'src/uDb.pas': 'unit uDb;\ninterface\nuses IBDatabase;\nimplementation\nend.' }, []],
+    ['Visual Basic 6', { 'Till.vbp': 'Type=Exe\r\nForm=frmTill.frm\r\nName="Till"\r\nVersionFileDescription="Sells at the desk."\r\n', 'lib/Money.vbp': 'Type=OleDll\r\nName="Money"\r\n', 'x/Broken.vbp': '' }, ['application Till']],
     ['a Go program of one command', { 'go.mod': 'module example.test/acme/quotes\n', 'main.go': '' }, ['service Quotes']],
     ['an Electron application', { 'package.json': '{"name":"desk","main":"dist/main.js","scripts":{"start":"electron ."},"devDependencies":{"electron":"39"}}' }, ['application Desk']],
     ['a server without a framework', { 'package.json': '{"name":"hooks","scripts":{"start":"node server.js"}}', 'server.js': '' }, ['service Hooks']],
@@ -65,6 +80,17 @@ describe('one build file after the other', () => {
     ['a page and its server in one folder', { 'package.json': '{"name":"shop","scripts":{"start":"next start"},"dependencies":{"next":"16","react":"19","express":"5"}}' }, ['application Shop']],
   ]
   for (const [title, files, expected] of cases) test(title, () => expect(said(find(files))).toEqual(expected))
+})
+
+test('Delphi: a program uses the database of its own unit only, and its box leads to the project file', () => {
+  const found = find({
+    'Graves.dpr': "program Graves;\nuses uDb in 'src\\uDb.pas';\nbegin end.",
+    'Viewer.dpr': 'program Viewer;\nuses Forms;\nbegin end.',
+    'src/uDb.pas': 'unit uDb;\ninterface\nuses IBDatabase;\nimplementation\nend.',
+  })
+  expect(found.map((p) => [p.name, p.uses, p.seenIn])).toEqual([['Graves', ['firebird'], ['acme/shop//Graves.dpr']], ['Viewer', [], ['acme/shop//Viewer.dpr']], ['Firebird', [], ['acme/shop//Graves.dpr']]])
+  expect(filesToRead(['Graves.dpr', 'src/uDb.pas', 'src/uLease.pas', 'src/uDebt.pas'])).toEqual(['Graves.dpr', 'src/uDb.pas'])
+  expect(filesToRead(['src/uDb.pas'])).toEqual([])
 })
 
 describe('what must not disturb it', () => {
