@@ -16606,7 +16606,7 @@
   "specs.designMap.fromCode.more": "There is more. Answer these suggestions first, then update again.",
   "specs.designMap.fromCode.noRepository": "This project has no repository yet, so there is no code to read.",
   "specs.designMap.fromCode.notRead": "Could not be read: {{names}}",
-  "specs.designMap.fromCode.nothing": "Nothing in the code says how a part starts, such as a compose file, a package.json or a project of Delphi. Draft a design from a requirement instead: the agent reads the code for it.",
+  "specs.designMap.fromCode.nothing": "Nothing in the code says how a part starts, such as a compose file, a package.json, a project of Delphi or a job of a mainframe. Draft a design from a requirement instead: the agent reads the code for it.",
   "specs.designMap.fromCode.partly_one": "The map has {{count}} of the parts that were found in the code.",
   "specs.designMap.fromCode.partly_other": "The map has {{count}} of the parts that were found in the code.",
   "specs.designMap.fromCode.read_one": "Read the suggestion in “{{title}}”",

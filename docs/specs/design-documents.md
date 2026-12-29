@@ -205,11 +205,18 @@ model is asked: it goes by rules, and the same code gives the same parts.
 - **It reads the newest commit** of the default branch at the moment of the press: a push of a second ago counts.
 - **It reads** compose files, Kubernetes manifests (a Helm template is none yet), Procfiles, the manifests of packages
   and modules, the projects of Delphi, Lazarus and Visual Basic 6 (`.dpr`, `.lpr`, `.vbp`), and environment files that are written to be copied (`.env.example`). At most 300 files a repository, the ones
-  nearest its root first, of at most 256 KB each. Never an environment file with real values, and no other file of the code.
+  nearest its root first, of at most 256 KB each. Never an environment file with real values. Of the code itself it reads only
+  the jobs and programs of a mainframe: at most 200 files of JCL and 300 of COBOL and PL/I more.
 - **A part** is what starts: a service of a compose file or a manifest, or a folder with a framework for pages or a server.
   Stores and systems of others come from images, libraries and the names of settings. A package that two parts or more
   use is a piece. Tests, examples, migrations and tools for watching are left out: rather one part too few than one that is
   wrong.
+- **On a mainframe** each job of JCL is a part, with the programs that its steps run and what only these call. Programs that
+  put screens on a terminal are an application, and a main program that no job in the repository runs is a job that says so.
+  A program that two parts call is a piece. Db2, IMS, IBM MQ, and a file that two parts name are stores. More than 15 jobs,
+  or more than 15 programs without one, are one box for each area, which is the folder they stand in.
+- **Java or Kotlin without its build file** is a part when a class that answers requests, or the folder of a web
+  application, says that it runs.
 - **Each part is a suggestion of its own**, in the overview's section for its kind, so that somebody takes one and leaves
   another. Its note names the files that show it. A part that is described already gets the arrows, the folder and the
   kind that its block or document does not say, and what people wrote in the block stays as it is. Nothing is on the map

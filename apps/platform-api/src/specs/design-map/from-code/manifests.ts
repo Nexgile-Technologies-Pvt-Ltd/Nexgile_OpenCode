@@ -4,6 +4,7 @@
  * something that runs. Pure: the texts are given. A file that does not read is no module; nothing is run.
  */
 import { withoutNotes } from '@nexgile/shared/codebase-index/pascal-symbols'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { JOB_FRAMEWORKS, JOB_NAME, PAGE_FRAMEWORKS, PAGE_LIBRARIES, SERVICE_FRAMEWORKS } from './known.ts'
 
 export type ModuleKind = 'application' | 'service' | 'job' | 'library'
@@ -29,6 +30,9 @@ export interface RepositoryFiles {
   paths: ReadonlySet<string>
   texts: ReadonlyMap<string, string>
 }
+
+/** Folders that are no part of the product. */
+export const LEFT_OUT = /(^|\/)(node_modules|vendor|third[_-]?party|dist|out|target|\.git|\.github|\.devcontainer|examples?|samples?|demos?|fixtures?|templates?|playgrounds?|benchmarks?|docs?|documentation|e2e|storybook|\.storybook|website-old)(\/|$)/i
 
 export const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -266,6 +270,32 @@ const READERS: ReadonlyArray<[RegExp, Reader]> = [
 
 export const isManifest = (path: string): boolean => READERS.some(([name]) => name.test(nameOf(path)))
 
+/** Folder names that say what a program is made of, not what it is for. */
+const PLAIN_PACKAGE = /^(com|org|net|io|de|fr|uk|co|eu|main|app|application|web|webapp|site|src|impl|api|rest|core|common|server|backend|controllers?|services?|java|kotlin)$/i
+/**
+ * Java and Kotlin without a build file, as systems are handed over whose build stayed on somebody's machine: a source folder
+ * is a module when a class that answers requests, or the folder of a web application, says that it runs.
+ */
+function withoutBuildFile(files: RepositoryFiles, known: ReadonlyMap<string, CodeModule>): CodeModule[] {
+  const sources = new Map<string, string[]>()
+  for (const path of files.paths) {
+    const at = /^(?:(.*)\/)?(?:src\/main\/(?:java|kotlin)\/.+\.(?:java|kt)|(?:WebContent|src\/main\/webapp|WebRoot)\/WEB-INF\/web\.xml)$/.exec(path)
+    if (at && !LEFT_OUT.test(path) && !isTestPath(path)) sources.set(at[1] ?? '', [...(sources.get(at[1] ?? '') ?? []), path])
+  }
+  return [...sources].flatMap(([folder, paths]) => {
+    if ([...known.keys()].some((f) => f === '' || folder === f || folder.startsWith(`${f}/`) || f.startsWith(folder === '' ? '' : `${folder}/`))) return []
+    const web = paths.find((p) => p.endsWith('/web.xml'))
+    const answers = paths.filter((p) => /(Controller|Resource|Servlet|Endpoint)\.(java|kt)$/.test(p)).sort()[0]
+    const file = web ?? answers
+    if (file === undefined) return []
+    // the packages that all classes share
+    const packages = paths.filter((p) => p !== web).map((p) => folderOf(p).split('/'))
+    const shared = (packages[0] ?? []).filter((step, i) => packages.every((p) => p[i] === step))
+    const about = shared.slice(folder === '' ? 3 : folder.split('/').length + 3).findLast((step) => !PLAIN_PACKAGE.test(step)) ?? (PLAIN_PACKAGE.test(nameOf(folder)) ? '' : nameOf(folder))
+    return [{ folder, names: about === '' ? [] : [about], kind: web ? ('application' as const) : ('service' as const), title: about, line: null, libraries: new Set<string>(), modules: new Set<string>(), file }]
+  })
+}
+
 /** Every module of the repository, by its folder; of two build files in one folder the one that runs something. */
 export function modulesOf(files: RepositoryFiles): CodeModule[] {
   const found = new Map<string, CodeModule>()
@@ -290,5 +320,6 @@ export function modulesOf(files: RepositoryFiles): CodeModule[] {
       }
     }
   }
+  for (const m of withoutBuildFile(files, found)) found.set(m.folder, m)
   return [...found.values()].sort((a, b) => (a.folder < b.folder ? -1 : 1))
 }

@@ -4,7 +4,8 @@
  * of pages or a server and a start command, a `main` that is no tool. A library is a piece when two parts or more use it.
  *
  * Arrows are what a part waits for or is told to reach (`depends_on`, an address in its settings), the libraries that speak to a
- * known store or system of others, and the packages of the repository it uses.
+ * known store or system of others, and the packages of the repository it uses. A mainframe has none of these: mainframe.ts
+ * reads its jobs and programs.
  *
  * Rather one too few than one that is wrong: tests, examples, tools for building and watching, and migrations are left out.
  */
@@ -13,7 +14,8 @@ import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { nameKey } from '../build.ts'
 import { containersOf, isCompose, isManifestFolder, isProcfile, type Container } from './containers.ts'
 import { JOB_COMMAND, JOB_NAME, ONE_SHOT, ONE_SHOT_COMMAND, STAND_IN, SYSTEMS, TOOL_IMAGES, type KnownSystem } from './known.ts'
-import { folderOf, isDataUnit, isDelphi, isManifest, join, modulesOf, nameOf, type CodeModule, type RepositoryFiles } from './manifests.ts'
+import { isJobSource, isMainframeSource, mainframeParts } from './mainframe.ts'
+import { folderOf, isDataUnit, isDelphi, isManifest, join, LEFT_OUT, modulesOf, nameOf, type CodeModule, type RepositoryFiles } from './manifests.ts'
 
 export interface FoundPart {
   /** What it is called, and by what key others are compared with it. */
@@ -31,21 +33,24 @@ export interface FoundPart {
 
 /** Build files of one repository that are read, and characters of one. */
 export const FILES_READ = 300
+/** Jobs and programs of a mainframe that are read besides. */
+export const MAINFRAME_FILES_READ = { jobs: 200, programs: 300 } as const
 export const FILE_BYTES = 256 * 1024
 /** Environment files that are written to be copied: they hold no secret. */
 const SETTINGS_FILE = /^\.?(env|environment)[.-](example|sample|template|dist)$/
-/** Folders that are no part of the product. */
-const LEFT_OUT = /(^|\/)(node_modules|vendor|third[_-]?party|dist|out|target|\.git|\.github|\.devcontainer|examples?|samples?|demos?|fixtures?|templates?|playgrounds?|benchmarks?|docs?|documentation|e2e|storybook|\.storybook|website-old)(\/|$)/i
 
-/** The files of a repository that are read, the ones nearest its root first. */
+/** The files of a repository that are read: the ones that build and start it, then the jobs and programs of a mainframe; of each the ones nearest its root first. */
 export function filesToRead(paths: Iterable<string>): string[] {
   const depth = (p: string) => p.split('/').length
-  const all = [...paths]
+  const nearest = (a: string, b: string) => depth(a) - depth(b) || (a < b ? -1 : 1)
+  const all = [...paths].filter((p) => !LEFT_OUT.test(p) && !isTestPath(p))
   const hasDelphi = all.some(isDelphi)
-  return all
-    .filter((p) => !LEFT_OUT.test(p) && !isTestPath(p) && ((hasDelphi && isDataUnit(p)) || isManifest(p) || isCompose(p) || isProcfile(p) || isManifestFolder(p) || SETTINGS_FILE.test(nameOf(p))))
-    .sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1))
+  const mainframe = all.filter(isMainframeSource).sort(nearest)
+  const builds = all
+    .filter((p) => ((hasDelphi && isDataUnit(p)) || isManifest(p) || isCompose(p) || isProcfile(p) || isManifestFolder(p) || SETTINGS_FILE.test(nameOf(p))))
+    .sort(nearest)
     .slice(0, FILES_READ)
+  return [...builds, ...mainframe.filter(isJobSource).slice(0, MAINFRAME_FILES_READ.jobs), ...mainframe.filter((p) => !isJobSource(p)).slice(0, MAINFRAME_FILES_READ.programs)]
 }
 
 const SHORT = new Set(['api', 'ui', 'db', 'crm', 'erp', 'cms', 'sms', 'pdf', 'sso', 'cdn', 'bff', 'cli', 'sdk', 'etl', 'ai', 'hr', 'pos', 'qa', 'sap', 'gui', 'mcp', 'iam', 'it'])
@@ -220,7 +225,7 @@ export function partsOfRepository(repository: string, files: RepositoryFiles): F
     }
     for (const o of others) d.part.uses.push(o.part.key)
   }
-  return drafts.map((d) => d.part)
+  return [...drafts.map((d) => d.part), ...mainframeParts(repository, files)]
 }
 
 const ORDER: readonly DesignMapKind[] = ['person', 'application', 'service', 'job', 'store', 'outside', 'piece']
