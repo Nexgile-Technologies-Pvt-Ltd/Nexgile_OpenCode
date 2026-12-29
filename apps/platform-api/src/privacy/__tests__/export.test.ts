@@ -12,7 +12,7 @@ import { REDACTED_VALUE } from '@nexgile/shared/utils/redaction'
 import { validateBundle } from '@nexgile/shared/sessions'
 import { unzipSync, strFromU8 } from 'fflate'
 import { credentialKey, entryName, ExportArchive, redactExportValue, redactSessionBundle, safeSegment } from '../export-archive.ts'
-import { exportFileName, PENDING_PARTS, registerExportPart } from '../export-job.ts'
+import { countsOfRow, exportFileName, PENDING_PARTS, registerExportPart } from '../export-job.ts'
 import { EXPORTED_COLUMNS, OPENED_COLUMNS, TABLE_FILES } from '../export-tables.ts'
 
 // Credential-shaped test values, built from parts so the repository holds none.
@@ -283,6 +283,19 @@ describe('exportFileName', () => {
     expect(exportFileName('org', 'acme', at)).toBe('nexgile-export-acme-2026-12-01.zip')
     expect(exportFileName('org', 'a/b c', at)).toBe('nexgile-export-a_b_c-2026-12-01.zip')
     expect(exportFileName('personal', null, at)).toBe('nexgile-export-personal-2026-12-01.zip')
+  })
+})
+
+describe('countsOfRow', () => {
+  test('keeps the counts of the parts, and of the table files how many they are and their rows together', () => {
+    expect(countsOfRow({ members: 3, 'tables.spec_apis': 2, 'tables.word_changes': 0, objects: 0, 'tables.test_cases': 100_000 })).toEqual({ members: 3, objects: 0, tables: 3, tableRows: 100_002 })
+    // a person's own export has no table files
+    expect(countsOfRow({ memberships: 2, code_words: 5 })).toEqual({ memberships: 2, code_words: 5 })
+  })
+
+  test('is as small for ten times the tables of today: the row of an export takes 16 KB', () => {
+    const many = Object.fromEntries(Array.from({ length: 10 * Object.keys(TABLE_FILES).length }, (_, n) => [`tables.a_table_with_a_long_name_${n}`, 9_999_999]))
+    expect(JSON.stringify(countsOfRow({ ...many, members: 3 })).length).toBeLessThan(200)
   })
 })
 

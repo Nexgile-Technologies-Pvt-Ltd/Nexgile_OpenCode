@@ -58,7 +58,7 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { ObjectStoreUnavailableError } from '../modules/storage/object-store.ts'
 import type { Logger } from '../observability/logger.ts'
 import { ExportArchive, redactExportValue, redactSessionBundle, safeSegment } from './export-archive.ts'
-import { asWhoAsked, tablesPart } from './export-tables.ts'
+import { asWhoAsked, TABLE_COUNT, tablesPart } from './export-tables.ts'
 import { EXPORT_JOB, EXPORT_JOB_ATTEMPTS, exportById, markFailed, markReady, markRunning, type ExportKind, type ExportRow } from './exports.ts'
 import type { PrivacyMetrics } from './metrics.ts'
 import { DAY_MS } from './requests.ts'
@@ -726,6 +726,19 @@ async function projectsOf(ctx: ExportPartContext): Promise<Set<string>> {
   return new Set((await withoutPrivateArea(() => ctx.db.withOrg(ctx.orgId!, read, { name: 'privacy.export_projects', ...asWhoAsked(ctx) }))).map((p) => p.id))
 }
 
+/**
+ * The numbers that are kept in the row of the export and logged: those of the parts, and of the table files how many there are and their
+ * rows together. A number for each of some 400 tables would not fit in the row (`data_exports_counts_check`, 16 KB); `manifest.json` has them.
+ */
+export function countsOfRow(counts: Readonly<Record<string, number>>): Record<string, number> {
+  const all = Object.entries(counts)
+  const tables = all.filter(([name]) => name.startsWith(TABLE_COUNT))
+  return {
+    ...Object.fromEntries(all.filter(([name]) => !name.startsWith(TABLE_COUNT))),
+    ...(tables.length > 0 ? { tables: tables.length, tableRows: tables.reduce((sum, [, n]) => sum + n, 0) } : {}),
+  }
+}
+
 /** Builds and stores one export. Throws to be retried (the attempts are not all used yet); else marks it failed. */
 export async function runExport(deps: ExportDeps, rawPayload: Record<string, unknown>, job: Pick<JobContext, 'orgId' | 'attempt' | 'maxAttempts' | 'log' | 'signal'>): Promise<ExportRunResult> {
   const payload = payloadOf(rawPayload)
@@ -812,15 +825,16 @@ export async function runExport(deps: ExportDeps, rawPayload: Record<string, unk
       ownerRef: `data_export:${row.id}`,
     })
     const finishedAt = new Date(deps.now())
+    const kept = countsOfRow(counts)
     const expiresAt = object.expiresAt ?? new Date(object.createdAt.getTime() + OBJECT_RETENTION_DAYS * DAY_MS)
     const marked = await inScope(deps.db, scope, 'privacy.export_ready', (tx) =>
-      markReady(tx, row.id, { objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts, at: finishedAt, expiresAt }),
+      markReady(tx, row.id, { objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts: kept, at: finishedAt, expiresAt }),
     )
     const seconds = (deps.now() - started) / 1000
     deps.metrics.exportSeconds.observe({ kind: row.kind }, seconds)
     deps.metrics.exports.inc({ kind: row.kind, result: 'ready' })
-    log.info('Export ready', { event: 'privacy.export.ready', size_bytes: object.sizeBytes, entries: done.entries, duration_seconds: Math.round(seconds), counts, object_id: object.id, marked })
-    return { status: 'ready', row: { ...row, status: 'ready', objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts, finishedAt, expiresAt } }
+    log.info('Export ready', { event: 'privacy.export.ready', size_bytes: object.sizeBytes, entries: done.entries, duration_seconds: Math.round(seconds), counts: kept, object_id: object.id, marked })
+    return { status: 'ready', row: { ...row, status: 'ready', objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts: kept, finishedAt, expiresAt } }
   } catch (err) {
     const last = err instanceof ExportRefused || job.attempt >= job.maxAttempts
     log.warn(last ? 'Export failed' : 'Export attempt failed; the job tries again', {

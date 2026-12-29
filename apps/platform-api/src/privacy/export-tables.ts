@@ -45,6 +45,9 @@ export interface TableFile {
   exact?: readonly string[]
 }
 
+/** What the count of a file `tables/<table>.jsonl` begins with, in `manifest.json`. */
+export const TABLE_COUNT = 'tables.'
+
 const afterId = (after: Row | null, key = 'id') => (after ? (after[key] as string) : null)
 
 /** The organisation's tables written as `tables/<table>.jsonl`, in this order. */
@@ -780,7 +783,7 @@ async function noteLimitedLists(ctx: ExportPartContext): Promise<void> {
 export async function tablesPart(ctx: ExportPartContext): Promise<void> {
   for (const [table, file] of Object.entries(TABLE_FILES)) {
     if (ctx.signal.aborted) throw new Error('the job was taken over')
-    ctx.count(`tables.${table}`, await writeTableFile(ctx, table, file))
+    ctx.count(`${TABLE_COUNT}${table}`, await writeTableFile(ctx, table, file))
   }
   await noteShutProjects(ctx)
   await noteLimitedLists(ctx)

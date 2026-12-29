@@ -398,6 +398,13 @@ describe('an organisation export', () => {
       // The archive's own object was made after its table files.
       objects: await count(w.t.admin`select count(*)::int as n from objects where org_id = ${org} and id <> ${acmeExport.objectId}`),
     }
+    // The row of the export has their sum alone: a number for each table does not fit in it.
+    const perTable = Object.entries(manifest.counts as Record<string, number>).filter(([name]) => name.startsWith('tables.'))
+    expect(perTable).toHaveLength(Object.keys(TABLE_FILES).length)
+    const [kept] = await w.t.admin`select counts, pg_column_size(counts) as bytes from data_exports where id = ${acmeExport.id}`
+    expect(kept).toMatchObject({ counts: { members: manifest.counts.members, tables: perTable.length, tableRows: perTable.reduce((sum, [, n]) => sum + n, 0) } })
+    expect(Object.keys(kept.counts).filter((name) => name.startsWith('tables.'))).toEqual([])
+    expect(kept.bytes).toBeLessThan(2000)
     expect(tableCounts.api_tokens).toBe(1)
     expect(tableCounts.secrets).toBe(1)
     expect(tableCounts.repositories).toBe(2)

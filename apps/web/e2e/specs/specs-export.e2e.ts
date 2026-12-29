@@ -33,8 +33,11 @@ const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOStri
 
 /** Presses the button of `section`, waits for the archive and opens it. */
 async function exported(page: Page, section: Locator): Promise<Archive> {
+  // the list may have the copies of earlier runs, so the row is the one that this press made
+  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && /\/exports?$/.test(new URL(r.url()).pathname))
   await section.locator('[data-export-start]').click()
-  const row = section.locator('[data-export-row]').first()
+  const { exportId } = (await (await asked).json()) as { exportId: string }
+  const row = section.locator(`[data-export-row="${exportId}"]`)
   await expect(row).toHaveAttribute('data-export-status', 'ready', { timeout: 180_000 })
   const saved = page.waitForEvent('download')
   await row.locator('[data-export-download]').click()
@@ -83,9 +86,13 @@ test('Export data has the tests, results, bugs and work items as they were writt
   const { execution } = await editors.call('specs.testExecutions.get', { params: { ...org, executionId: one!.id } })
   await editors.call('specs.testExecutions.update', { params: { ...org, executionId: one!.id }, body: { version: execution.version, result: 'fail', comment: 'The voucher was taken twice.' } })
   await editors.call('specs.testBugs.create', { params: at, body: { title: 'A voucher counts twice', description: 'Line one.\nLine two, "in quotes".', executionId: one!.id } })
-  await editors.call('specs.workItems.create', { params: at, body: { title: 'Refuse a voucher that was used' } })
+  const item = await editors.call('specs.workItems.create', { params: at, body: { title: 'Refuse a voucher that was used' } })
+  await editors.call('specs.workItems.comment', { params: { ...org, key: item.key }, body: { body: 'Ask the shops in “Köln” first.' } }, once())
+  const { point } = await editors.call('specs.openPoints.create', { params: at, body: { kind: 'assumption', title: 'A voucher counts once', assumed: 'Once', howToCheck: 'Ask Sales', ifWrong: 'The check changes', links: [] } }, once())
+  await editors.call('specs.openPoints.comment', { params: { ...at, number: point.number }, body: { body: 'Sales said so on Tuesday.' } }, once())
   // and the Owner
   await owners.call('specs.testCases.comment', { params: { ...org, caseId: testCase.id }, body: { body: 'The sale begins on Monday.' } })
+  await owners.call('specs.workItems.comment', { params: { ...org, key: item.key }, body: { body: 'The shops know already.' } }, once())
   await realOrders(team, page, customer)
 
   await page.goto(`/o/${team.orgSlug}/settings/data`)
@@ -96,6 +103,7 @@ test('Export data has the tests, results, bugs and work items as they were writt
   expect(zip.rows('test_executions')).toMatchObject([{ ...mine, result: 'fail', comment: 'The voucher was taken twice.' }])
   expect(zip.rows('test_bugs')).toMatchObject([{ ...mine, title: 'A voucher counts twice', description: 'Line one.\nLine two, "in quotes".' }])
   expect(zip.rows('work_items').map((w) => w.title)).toEqual(['Refuse a voucher that was used'])
+  expect(zip.rows('work_item_comments').map((c) => String(c.body)).sort()).toEqual(['Ask the shops in “Köln” first.', 'The shops know already.'])
   const comments = zip.rows('test_comments').map((c) => String(c.body))
   expect(comments.sort()).toEqual(['Sign in first, then try.', 'The sale begins on Monday.'])
   // of the real test data: that it is there and why, and none of its rows
@@ -112,5 +120,9 @@ test('Export data has the tests, results, bugs and work items as they were writt
   expect(personal.json<Row[]>('test-results.json')).toMatchObject([{ result: 'fail', comment: 'The voucher was taken twice.' }])
   expect(personal.json<Row[]>('test-bugs.json')).toMatchObject([{ title: 'A voucher counts twice' }])
   expect(personal.json<Row[]>('test-comments.json')).toMatchObject([{ body: 'Sign in first, then try.' }])
-  for (const word of ['The sale begins on Monday.', 'The payment provider only takes', customer]) expect(personal.having(word), word).toEqual([])
+  // the person is in other organisations too
+  const words = personal.json<Array<{ orgId: string } & Record<string, Row[]>>>('project-words.json').find((o) => o.orgId === team.orgId)
+  expect(words!.workItemComments).toMatchObject([{ projectId: project.id, body: 'Ask the shops in “Köln” first.' }])
+  expect(words!.openPoints).toMatchObject([{ projectId: project.id, event: 'comment', body: 'Sales said so on Tuesday.' }])
+  for (const word of ['The sale begins on Monday.', 'The shops know already.', 'The payment provider only takes', customer]) expect(personal.having(word), word).toEqual([])
 })
