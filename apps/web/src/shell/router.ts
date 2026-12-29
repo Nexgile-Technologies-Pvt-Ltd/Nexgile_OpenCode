@@ -127,7 +127,8 @@ export function currentPath(): string {
  * `asked`: the person has said already what becomes of these words, so the page does not ask again. `byLink`: the person pressed a way to
  * another page; without it the page goes on by itself, such as a form that was sent.
  * `isGone`: what this page showed is not there any more, such as after the person deleted it, so Back must not lead to it. Its entry becomes
- * `path`; whoever came from `path` is back there, with the choices and the place that they had in it.
+ * `path`; whoever came from `path` is back there, with the choices and the place that they had in it. A function says of an address with the
+ * path of `path` whether it is that page with a choice, where a query can also name another page, as a folder of Knowledge.
  */
 export function navigateShell(path: string, opts: MoveOptions = {}): void {
   path = canonicalChatUrl(path)
@@ -206,17 +207,17 @@ interface MoveOptions {
   state?: Record<string, unknown>
   asked?: boolean
   byLink?: boolean
-  isGone?: boolean
+  isGone?: boolean | ((before: string) => boolean)
 }
 
 /**
  * Whether the entry before this one is the page `path`: with the same address, or with choices of its own when this one is another page. An
  * entry made here keeps the address of the one before. Beside a list with an open sheet may stand what is gone.
  */
-const isBefore = (path: string): boolean => {
+const isBefore = (path: string, isChoice: true | ((before: string) => boolean)): boolean => {
   const from = (window.history.state as { cameFrom?: unknown } | null)?.cameFrom
   if (typeof from !== 'string' || /[?&]sheet=/.test(from)) return false
-  return from === path || (normalisePath(from) === normalisePath(path) && normalisePath(path) !== currentPath())
+  return from === path || (normalisePath(from) === normalisePath(path) && normalisePath(path) !== currentPath() && (isChoice === true || isChoice(from)))
 }
 /** A browser that has no entry before (it forgot the history of the tab) says nothing at all. */
 const BACK_WITHIN_MS = 1_000
@@ -247,7 +248,7 @@ function move(path: string, opts: MoveOptions): void {
     return
   }
   workspaceVisibility.rememberLocation()
-  if (opts.isGone && isBefore(path)) return goBackTo(path)
+  if (opts.isGone && isBefore(path, opts.isGone)) return goBackTo(path)
   if (opts.replace || opts.isGone || path === `${pathname}${search}${hash}`) window.history.replaceState(window.history.state, '', path)
   else {
     places?.leave()

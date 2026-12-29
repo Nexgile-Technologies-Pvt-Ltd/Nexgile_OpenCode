@@ -37,8 +37,7 @@ export interface DevPullsContext {
   state: FakeState
   /** The login PRs and reviews of these routes are made by (the first fixture user). */
   author: string
-  sendWebhook(event: string, payload: unknown): Promise<Response>
-  lastDeliveryId(): string | undefined
+  deliver(event: string, payload: unknown): Promise<{ res: Response; delivery: { id: string } }>
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } })
@@ -162,9 +161,9 @@ export function reviewPayload(s: FakeState, p: Pull, review: { id: number; state
 const labelsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string' && l !== '') : [])
 
 async function send(ctx: DevPullsContext, event: string, payload: unknown, number: number): Promise<Response> {
-  const res = await ctx.sendWebhook(event, payload)
+  const { res, delivery } = await ctx.deliver(event, payload)
   const text = await res.text().catch(() => '')
-  return json({ number, delivery: ctx.lastDeliveryId() ?? null, status: res.status, response: text.slice(0, 300) }, res.ok ? 200 : 502)
+  return json({ number, delivery: delivery.id, status: res.status, response: text.slice(0, 300) }, res.ok ? 200 : 502)
 }
 
 /** The `_dev/pulls` routes; null when the path is not one of them. */

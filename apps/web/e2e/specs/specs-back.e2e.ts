@@ -15,6 +15,7 @@ import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { inItemMenu } from './support/item-screen.ts'
+import { barAction } from './support/knowledge-shop.ts'
 import { openStill } from './support/measure.ts'
 import { pressTool } from './support/own-bar.ts'
 import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
@@ -188,6 +189,31 @@ test('what was deleted: back in the list with its filter, never at "not found"',
     await page.goForward()
     await expect(page).toHaveURL(/\/items$/)
     await expect(notFound(page)).toHaveCount(0)
+  })
+
+  await test.step('a page of Knowledge: where it stood, not another folder that was open before; what was found stays found', async () => {
+    const knowledge = `${base(shop)}/knowledge`
+    const { items: files } = await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId: shop.project.id }, query: { limit: 100 } })
+    const file = files.find((one) => one.folderId !== null)!
+    const other = files.find((one) => one.folderId !== null && one.folderId !== file.folderId)!
+    const erase = async () => {
+      await barAction(page, 'Delete')
+      await page.locator('[data-knowledge-delete-confirm]').click()
+    }
+    await open(page, `${knowledge}?folder=${other.folderId}`)
+    await open(page, `${knowledge}/${file.id}`)
+    await erase()
+    await expect.poll(() => address(page)).toBe(`${knowledge}?folder=${file.folderId}`)
+    await page.goBack()
+    await expect.poll(() => address(page)).toBe(`${knowledge}?folder=${other.folderId}`)
+    await open(page, `${knowledge}?q=basket`)
+    const hit = page.locator('[data-knowledge-hit-open]').first()
+    const found = new URL((await hit.getAttribute('href'))!, page.url()).pathname
+    await hit.click()
+    await expect(page).toHaveURL(new RegExp(found))
+    await erase()
+    await expect.poll(() => address(page)).toBe(`${knowledge}?q=basket`)
+    await expect(page.locator(`[data-knowledge-hit-open][href*="${found}"]`)).toHaveCount(0)
   })
 })
 

@@ -309,6 +309,19 @@ describe('navigateShell', () => {
       expect(fake.entries).toEqual(['/', '/o/acme/specs/SHOP/parity', '/o/acme/specs/SHOP/parity?plan=a', '/o/acme/specs/SHOP/parity'])
       expect(fake.location).toMatchObject({ pathname: '/o/acme/specs/SHOP/parity', search: '' })
     })
+    test('where a query can name another page: back to the one with a choice, and not to the other', async () => {
+      const START = '/o/acme/specs/SHOP/knowledge'
+      const isSearch = (before: string) => before.includes('?q=')
+      navigateShell(`${START}?folder=other`)
+      navigateShell(`${START}/files/1`)
+      navigateShell(START, { isGone: isSearch })
+      expect(fake.entries).toEqual(['/', `${START}?folder=other`, START])
+      expect(fake.location).toMatchObject({ pathname: START, search: '' })
+      navigateShell(`${START}?q=basket`)
+      navigateShell(`${START}/files/2`)
+      navigateShell(START, { isGone: isSearch })
+      expect(fake.location).toMatchObject({ pathname: START, search: '?q=basket' })
+    })
     test('a browser that has forgotten the entry before shows the list all the same', async () => {
       navigateShell(LIST)
       navigateShell(CASE)

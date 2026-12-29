@@ -261,7 +261,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
   }
   const actorOf = (auth: Auth): Actor | null => auth.kind === 'installation' ? { kind: 'installation', token: auth.token } : auth.kind === 'user' ? { kind: 'user', user: auth.user } : null
 
-  const sendWebhook = async (event: string, payload: unknown): Promise<Response> => {
+  /** Sends one webhook, with what became of it: several tests send theirs at the same time. */
+  const deliver = async (event: string, payload: unknown): Promise<{ res: Response; delivery: WebhookDelivery }> => {
     const target = opts.webhookTarget
     const body = JSON.stringify(payload)
     const headers = webhookHeaders(splitEvent(event).event, body, webhookSecret, fixtures.app)
@@ -269,19 +270,20 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     deliveries.push(delivery)
     if (!target) {
       delivery.error = 'no webhook target is set'
-      return json({ message: delivery.error }, 502)
+      return { res: json({ message: delivery.error }, 502), delivery }
     }
     try {
       const res = await fetch(target, { method: 'POST', headers, body, redirect: 'manual' })
       delivery.status = res.status
       log(`webhook ${event} ${delivery.id} -> ${target}: ${res.status}`)
-      return res
+      return { res, delivery }
     } catch (error) {
       delivery.error = error instanceof Error ? error.message : String(error)
       log(`webhook ${event} ${delivery.id} -> ${target}: ${delivery.error}`)
-      return json({ message: `could not reach ${target}: ${delivery.error}` }, 502)
+      return { res: json({ message: `could not reach ${target}: ${delivery.error}` }, 502), delivery }
     }
   }
+  const sendWebhook = async (event: string, payload: unknown): Promise<Response> => (await deliver(event, payload)).res
 
   /** Each pull request as GitHub last told it: closed (merged or not), a draft, or ready for review. */
   const toldPulls = new Map<string, 'closed' | 'draft' | 'ready'>()
@@ -579,8 +581,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (error instanceof FakeGitHubError) return json({ message: error.message }, error.status)
         throw error
       }
-      const res = await sendWebhook(seg[2]!, payload)
-      const delivery = deliveries.at(-1)!
+      const { res, delivery } = await deliver(seg[2]!, payload)
       const text = await res.text().catch(() => '')
       return json({ event: delivery.event, delivery: delivery.id, target: delivery.target, status: delivery.status, error: delivery.error, response: text.slice(0, 500) }, res.ok ? 200 : 502)
     }
@@ -617,7 +618,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     // SPC-12 step 9: pull requests changed by hand, each with its signed webhook (dev-pulls.ts)
     if (seg[0] === '_dev' && seg[1] === 'pulls') {
       const author = fixtures.users[0]?.login ?? state.botLogin
-      const answered = await devPullsRoute({ state, author, sendWebhook, lastDeliveryId: () => deliveries.at(-1)?.id }, req, seg, b)
+      const answered = await devPullsRoute({ state, author, deliver }, req, seg, b)
       if (answered) return answered
     }
 

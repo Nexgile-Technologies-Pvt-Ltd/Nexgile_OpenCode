@@ -89,6 +89,8 @@ export default function KnowledgeScreen({ projectKey, fileId = null, drawingId, 
 }
 
 const START: KnowledgeAddress = { is: 'start' }
+/** Whoever deletes what they found is back at what they found. Any other query of this page names a page of its own, such as another folder. */
+const isSearch = (before: string): boolean => knowledgeAddressOf(before.split('?')[1] ?? '').is === 'search'
 const NO_FILES: readonly KnowledgeFile[] = []
 const NO_FOLDERS: readonly KnowledgeFolder[] = []
 
@@ -212,7 +214,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     if (isWindowOpen.current) after.current = go
     else go()
   }
-  const goAfterWindow = (path: string, options: { isGone?: boolean } = {}) =>
+  const goAfterWindow = (path: string, options: { isGone?: typeof isSearch } = {}) =>
     afterWindow(() => {
       focusNext()
       navigateShell(path, options)
@@ -230,7 +232,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     if (isFocusLost()) focusHere()
   }, [open, isMine, focusHere])
   const folderHref = ({ isPrivate, folderId: id }: NewPlace) => (id === null ? start : (isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, id))
-  const leave = (from: NewPlace) => goAfterWindow(folderHref(from), { isGone: true })
+  const leave = (from: NewPlace) => goAfterWindow(folderHref(from), { isGone: isSearch })
   /** What stands around the open file. */
   const around = (shown: KnowledgeFile): NewPlace => ({ isPrivate: isMine, folderId: standsIn(foldersOf(isMine), shown) })
   const dropFiles = (fileIds: readonly string[]) => {
@@ -289,7 +291,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       added.drop([id])
       refresh()
       if (path === null) leave(here)
-      else goAfterWindow(path, { isGone: true })
+      else goAfterWindow(path, { isGone: isSearch })
     },
   })
 
