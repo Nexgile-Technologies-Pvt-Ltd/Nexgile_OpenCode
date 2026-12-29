@@ -48,6 +48,11 @@ describe('the words of a box', () => {
     expect(say('code', { state: 'gone', fact: { code: 'lines', from: 4, to: 40 } })).toBe('Code, no longer in the repository')
     expect(say('criterion', { state: 'proved', fact: { code: 'tests', total: 2, done: 2 } })).toBe('Criterion, 2 of 2 passed')
     expect(say('criterion', { state: 'failed', fact: { code: 'tests', total: 2, done: 1 } })).toBe('Criterion, failed')
+    // drafts beside a place without a test are not passed over
+    expect(say('criterion', { state: 'no_test' })).toBe('Criterion, no test')
+    expect(say('criterion', { state: 'no_test', fact: { code: 'tests', total: 0, done: 0, drafts: 3 } })).toBe('Criterion, no test yet, 3 drafts')
+    expect(say('criterion', { state: 'proved', fact: { code: 'tests', total: 2, done: 2, drafts: 1 } })).toBe('Criterion, 2 of 2 passed')
+    expect(say('test', { state: 'draft' })).toBe('Test, still a draft')
     expect(say('criterion', { state: 'no_test' })).toBe('Criterion, no test')
     expect(say('spec', { state: 'open', fact: { code: 'items', total: 3, done: 1 } })).toBe('Spec, 1 of 3 done')
     expect(say('design', { state: 'open' })).toBe('Design')

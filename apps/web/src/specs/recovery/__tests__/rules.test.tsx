@@ -1,12 +1,13 @@
 /** OLD-3 in the web app: the rules that a run read beside their code: words, numbers, rows with their buttons, reading page by page, and a run that only checks rules. */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { CODE_VERDICTS, PlatformApiError, RULE_VERDICT_REASONS, RULE_VERDICT_STATES, type RecoveryRun, type RuleVerdictCounts, type RuleVerdictView } from '@nexgile/platform-client'
+import { CODE_VERDICTS, PlatformApiError, RULE_VERDICT_REASONS, RULE_VERDICT_STATES, type RecoveryRun, type RuleCodeError, type RuleVerdictCode, type RuleVerdictCounts, type RuleVerdictView } from '@nexgile/platform-client'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
 import { isCheckingRules, isComparing, readRecoveryQuery, recoverySearch, RULE_SHOWN, withoutPrice } from '../model'
 import { Runs } from '../RecoveryPage'
 import { RuleNumbers, RuleRow } from '../RulesChecked'
+import { RuleLinesView } from '../RuleLines'
 import { chosenKey, countOf, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, ruleReasonKey, ruleStateKey, rulesChecked, rulesProblem, stateQuery, verdictKey } from '../rules-model'
 import { RunFacts, useStateText } from '../RunView'
 import { readRules } from '../useRuleList'
@@ -42,7 +43,7 @@ const rule = (over: Partial<RuleVerdictView> = {}): RuleVerdictView => ({
   ...over,
 })
 const PLACE = { orgSlug: 'acme-dev', projectKey: 'POL' }
-const row = (over: Partial<RuleVerdictView> = {}, props: Partial<Parameters<typeof RuleRow>[0]> = {}) => render(<RuleRow rule={rule(over)} place={PLACE} mayDecide busy={false} onChoose={nothing} {...props} />)
+const row = (over: Partial<RuleVerdictView> = {}, props: Partial<Parameters<typeof RuleRow>[0]> = {}) => render(<RuleRow rule={rule(over)} place={PLACE} mayDecide busy={false} onChoose={nothing} readLines={() => new Promise(() => {})} {...props} />)
 const presses = (html: string) => [...html.matchAll(/data-rule-choose="(\d+)"/g)].map((m) => Number(m[1]))
 const links = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -116,6 +117,31 @@ describe('a rule', () => {
     // a line without an address is text
     expect(links(html)).toEqual(['/o/acme-dev/specs/POL/features/reminders?place=REQ-REM-002', 'https://github.com/acme/policy/blob/aaaa/cobol/PRMDUE01.cbl#L40-L44'])
     expect(html).toContain('rel="noopener noreferrer nofollow"')
+  })
+  test('shows the lines of code themselves, and says why it cannot show some', () => {
+    const at = (path: string, lineFrom: number, lineTo: number) => ({ repository: 'acme/policy', path, lineFrom, lineTo, url: `https://github.com/acme/policy/blob/aaaa/${path}` })
+    const code = [at('a.cbl', 40, 42), at('b.cbl', 1, 100), at('c.cbl', 5, 5), at('d.cbl', 5, 5), at('e.cbl', 5, 5), at('f.cbl', 5, 5)]
+    const place = (lineFrom: number, text: string | null, error: RuleCodeError | null = null, more = 0) => ({ lineFrom, text, more, error })
+    const show = (lines: RuleVerdictCode['places'] | null, problem: string | null = null) => render(<RuleLinesView rule={{ code }} lines={lines} problem={problem} label="Lines" />)
+    const html = show([place(40, '           IF DAYS > 28\n             ADD 5.00\n           END-IF'), place(1, EVIL, null, 20), place(5, null, 'hidden'), place(5, null, 'not_yours'), place(5, null, 'host'), place(5, null, 'gone')])
+    // the depth that all lines have is left out; the rest stays as it is written
+    expect(html).toContain('>IF DAYS &gt; 28\n  ADD 5.00\nEND-IF</pre>')
+    expect(html).toContain('aria-label="The code at a.cbl, lines 40 to 42"')
+    expect(html).not.toContain('<img')
+    const text = textOf(html)
+    for (const words of ['20 more lines follow in the file.', 'The file .nexgileignore keeps this code out of Nexgile', 'You may not read the code of this repository', 'the Git host did not answer', 'These lines cannot be found in the repository any more.']) expect(text).toContain(words)
+    // the way to the host stays at each, also at those that cannot be shown
+    expect(links(html)).toHaveLength(6)
+    expect(html).not.toContain('Loading the code')
+
+    // while they are read, each place keeps the room that its lines will need, and a failed read takes it away
+    const waits = show(null)
+    expect(waits.match(/data-rule-lines="loading"/g)).toHaveLength(6)
+    expect([...waits.matchAll(/calc\((\d+) \* 1lh/g)].map((m) => Number(m[1]))).toEqual([3, 80, 1, 1, 1, 1])
+    expect(show(null, 'It did not work.')).not.toContain('Loading the code')
+    expect(show(null, 'It did not work.')).toContain('It did not work.')
+    // more places than are read keep their link and say nothing
+    expect(show(code.slice(1).map((c) => place(c.lineFrom, 'X'))).match(/data-rule-lines=/g)).toHaveLength(5)
   })
   test('has no button for who may only read, and none while its open point asks', () => {
     expect(presses(row({}, { mayDecide: false }))).toEqual([])

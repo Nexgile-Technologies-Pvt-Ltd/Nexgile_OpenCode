@@ -34,7 +34,7 @@ const BOX = `${SPECS_PANEL} flex min-w-0 flex-col items-start gap-3 p-4 sm:p-5`
 /** What became of the last answer, and the way back to it. */
 function LastAnswer({ last, place, onChange }: { last: LastGrade; place: UsesPlace; onChange: (() => void) | null }) {
   const { t } = useTranslation()
-  const more = effectKey({ answer: last.body.answer, effect: last.effect })
+  const more = effectKey({ answer: last.body.answer, effect: last.effect, nobodyKnows: last.nobodyKnows })
   return (
     <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-grade-last={last.body.answer} data-grade-effect={last.effect}>
       <p className="min-w-0 wrap-anywhere"><span className="font-medium">{t('specs.ruleChecks.last.answer', { answer: t(GRADED_KEYS[last.body.answer]) })}</span> <span className="text-foreground/70" dir="auto">{ruleWords(last.text)}</span></p>

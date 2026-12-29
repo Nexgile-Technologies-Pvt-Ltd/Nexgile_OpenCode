@@ -5632,6 +5632,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.rechecks.settle': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
   'specs.rechecks.takeLines': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
   'specs.ruleVerdicts.list': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.ruleVerdicts.code': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, verdictId: p.verdictId } })),
   'specs.ruleVerdicts.decide': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, verdictId: p.verdictId }, body: { version: 1 } })),
   'specs.ruleSamples.get': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { system: p.systemId } })),
   'specs.ruleSamples.plan': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { system: p.systemId, share: '0.97', within: '0.03' } })),

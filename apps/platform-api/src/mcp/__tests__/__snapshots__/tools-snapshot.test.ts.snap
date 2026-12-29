@@ -23408,6 +23408,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "minimum": 0,
                                     "type": "integer",
                                   },
+                                  "drafts": {
+                                    "minimum": 1,
+                                    "type": "integer",
+                                  },
                                   "total": {
                                     "minimum": 0,
                                     "type": "integer",

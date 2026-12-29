@@ -1282,6 +1282,7 @@ stop a run of the kind `check`, too.
 | Method and path | Route id | Action |
 |---|---|---|
 | `GET /spec-projects/:projectId/recovery-runs/:runId/rules` | `specs.ruleVerdicts.list` | `specs.document.read` |
+| `GET …/rules/:verdictId/code` | `specs.ruleVerdicts.code` | `specs.document.read` |
 | `POST …/rules/:verdictId/decision` | `specs.ruleVerdicts.decide` | `specs.document.edit` |
 
 - **How a rule goes on** is pure, in `packages/spec-model/src/rule-verdicts.ts`, with the prompts and how an answer is read; `course.ts` puts

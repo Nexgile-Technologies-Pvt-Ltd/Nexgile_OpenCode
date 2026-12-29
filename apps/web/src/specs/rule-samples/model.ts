@@ -60,7 +60,7 @@ const STAND_KEYS = {
 } as const satisfies Record<RuleSampleStand, string>
 
 /** What became of an answer, for the person who gave it. */
-export function effectKey({ answer, effect }: { answer: RuleGrade; effect: GradedRule['effect'] }): string | null {
+export function effectKey({ answer, effect, nobodyKnows = false }: { answer: RuleGrade; effect: GradedRule['effect']; nobodyKnows?: boolean | undefined }): string | null {
   switch (effect) {
     case 'confirmed':
       return 'specs.ruleSamples.did.confirmed'
@@ -71,7 +71,7 @@ export function effectKey({ answer, effect }: { answer: RuleGrade; effect: Grade
     case 'marked':
       return answer === 'right' ? 'specs.ruleSamples.did.needsAnother' : 'specs.ruleSamples.did.marked'
     case 'none':
-      return answer === 'unknown' ? 'specs.ruleSamples.did.unknown' : 'specs.ruleSamples.did.none'
+      return answer !== 'unknown' ? 'specs.ruleSamples.did.none' : nobodyKnows ? 'specs.ruleSamples.did.nobodyKnows' : 'specs.ruleSamples.did.unknown'
   }
 }
 

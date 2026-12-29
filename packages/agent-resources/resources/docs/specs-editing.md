@@ -12,7 +12,7 @@ Everyone who has a document open sees each other's typing within a moment, and e
 Nobody has to save: the page says **Saving…** and then **Saved**.
 
 Every kind of document has the same places. At the left stands the tree of everything written in the project, with a
-search. Over the text stands one bar: the name, the state, **Connections**, **Share**, and the three dots, **More
+search. Over the text stands one bar: the name, the state, **Connection map**, **Share**, and the three dots, **More
 actions**, with everything else. A spec has its steps below the bar: **Requirements**, **Design**, **Tasks** and
 **Build**.
 

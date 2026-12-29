@@ -17,11 +17,11 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { featurePath, openPointPath, placeHref } from '../paths'
 import { ProgressBar } from '../rule-checks/ProgressBar'
-import { codeHost } from '../sources/model'
 import type { RunParams } from './dialogs'
 import { isOver, RULE_SHOWN, type RuleShown } from './model'
 import { usePersonName } from './parts'
 import { chosenKey, countOf, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, rulesChecked, rulesProblem, ruleReasonKey, ruleStateKey, verdictKey } from './rules-model'
+import { RuleLines, type ReadLines } from './RuleLines'
 import { useRuleList } from './useRuleList'
 
 /** Where the pages of the project are. */
@@ -32,31 +32,6 @@ export interface RulePlace {
 
 const BADGE = 'inline-flex w-fit shrink-0 items-center rounded border px-1.5 py-0.5 text-label-sm'
 const LOOK = { open: 'border-border text-foreground/80', agrees: 'border-border bg-accent-tint', person: 'border-info/50 bg-info-tint', decided: 'border-border', skipped: 'border-border text-foreground/80' } as const satisfies Record<RuleVerdictView['state'], string>
-
-/** The lines of code that a rule rests on, each a way to its Git host. */
-function CodeLines({ rule }: { rule: Pick<RuleVerdictView, 'code'> }) {
-  const { t } = useTranslation()
-  if (rule.code.length === 0) return null
-  return (
-    <ul className="flex min-w-0 flex-col gap-0.5 text-label-sm" aria-label={t('specs.recovery.rules.code')} data-rule-code-lines={rule.code.length}>
-      {rule.code.map((c) => {
-        const place = `${c.path}, ${c.lineTo > c.lineFrom ? t('specs.sources.code.lines', { from: c.lineFrom, to: c.lineTo }) : t('specs.sources.code.line', { line: c.lineFrom })}`
-        const host = c.url === null ? null : codeHost(c.url)
-        return (
-          <li key={`${c.repository}:${c.path}:${c.lineFrom}:${c.lineTo}`} className="min-w-0 break-all font-mono">
-            {c.url === null ? place : (
-              <a href={c.url} target="_blank" rel="noopener noreferrer nofollow" className={SPECS_LINK}>
-                {place}
-                <span className="sr-only"> {host === null ? t('specs.sources.code.openHere') : t('specs.sources.code.openOn', { host })} {t('specs.sources.newTab')}</span>
-              </a>
-            )}{' '}
-            <span className="text-foreground/70">{c.repository}</span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
 
 /** Each text that the rule had, with what was said of it; `choose`: a person takes one of them. */
 function Versions({ rule, busy, choose }: { rule: RuleVerdictView; busy: boolean; choose: ((version: number) => void) | null }) {
@@ -105,7 +80,7 @@ function Facts({ rule, place }: { rule: RuleVerdictView; place: RulePlace }) {
 
 export const ruleRowId = (id: string) => `recovery-rule-${id}`
 
-export function RuleRow({ rule, place, mayDecide, busy, onChoose }: { rule: RuleVerdictView; place: RulePlace; mayDecide: boolean; busy: boolean; onChoose(rule: RuleVerdictView, version: number): void }) {
+export function RuleRow({ rule, place, mayDecide, busy, onChoose, readLines }: { rule: RuleVerdictView; place: RulePlace; mayDecide: boolean; readLines: ReadLines; busy: boolean; onChoose(rule: RuleVerdictView, version: number): void }) {
   const { t } = useTranslation()
   const id = useId()
   // whoever has to decide sees all of it at once
@@ -130,7 +105,7 @@ export function RuleRow({ rule, place, mayDecide, busy, onChoose }: { rule: Rule
       <div id={`${id}-more`} hidden={!open} className="min-w-0">
         {open && (
           <div className="flex min-w-0 flex-col gap-2">
-            <CodeLines rule={rule} />
+            <RuleLines rule={rule} read={readLines} />
             <Versions rule={rule} busy={busy} choose={mayDecide && mayChoose(rule) ? (version) => onChoose(rule, version) : null} />
           </div>
         )}
@@ -192,6 +167,7 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
     }
     if (!stays || show === 'all') pressed.current = null
   }, [list, show])
+  const readLines: ReadLines = (verdictId) => client.call('specs.ruleVerdicts.code', { params: { ...params, verdictId } })
   const choose = (rule: RuleVerdictView, version: number) =>
     void send(async () => {
       setSaid('')
@@ -220,7 +196,7 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
       {list?.items.length === 0 && <p className="border-t border-border px-4 py-3 text-label-sm text-foreground/70" data-recovery-rules-none="">{t(show === 'person' ? 'specs.recovery.rules.none.person' : 'specs.recovery.rules.none.shown')}</p>}
       {list && list.items.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
-          {list.items.map((rule) => <RuleRow key={`${rule.id}:${rule.state}`} rule={rule} place={place} mayDecide={list.mayDecide} busy={busy} onChoose={choose} />)}
+          {list.items.map((rule) => <RuleRow key={`${rule.id}:${rule.state}`} rule={rule} place={place} mayDecide={list.mayDecide} busy={busy} onChoose={choose} readLines={readLines} />)}
         </ul>
       )}
       {list?.next && (

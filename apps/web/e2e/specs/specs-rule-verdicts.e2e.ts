@@ -57,6 +57,11 @@ const dialog = (page: Page) => page.locator('dialog[open]')
 const press = (page: Page, button: string) => page.locator(`[data-recovery-press="${button}"]`)
 const run = (page: Page, state: string) => page.locator(`[data-recovery-run-state="${state}"]`)
 const rule = (page: Page, ref: string) => page.locator(`[data-recovery-rule="${ref}"]`)
+/** The lines of code of a rule: they are read when they come into sight. */
+const shownLines = async (page: Page, ref: string) => {
+  await rule(page, ref).locator('[data-rule-code-lines]').scrollIntoViewIfNeeded()
+  return rule(page, ref).locator('pre[data-rule-lines="shown"]')
+}
 const show = (page: Page) => page.locator('[data-recovery-rules-show]')
 const said = (page: Page) => page.locator('[data-recovery-rules-said]')
 const fits = (page: Page, what: string) => expect.poll(() => sideways(page), { message: `${what} fits` }).toEqual([])
@@ -129,6 +134,8 @@ test('OLD-3: a run that checks the rules, by keyboard: nothing to check, its rul
   await rule(editor, FEE.ref).locator('[data-rule-more]').focus()
   await editor.keyboard.press('Enter')
   await expect(rule(editor, FEE.ref).locator('[data-rule-code-lines="1"] a')).toHaveAttribute('href', new RegExp(`/${PROGRAM}#L${FEE.code.lineFrom}-L${FEE.code.lineTo}$`))
+  // and the lines themselves, to see which of two texts is right
+  await expect(await shownLines(editor, FEE.ref)).toContainText('5.00')
   await expectNoSeriousViolations(editor, { include: 'main' })
   await fitsNarrow(editor, 'the plan')
 
@@ -194,6 +201,8 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   await expect(editor.locator('[data-recovery-rule-numbers="0/0/4"]')).toContainText(w('person_other', { number: 4 }))
   await expect(rule(editor, FEE.ref).locator('[data-rule-version]')).toHaveCount(2)
   await expect(rule(editor, FEE.ref)).toContainText('The amount is another one.')
+  // the lines that they speak of are there, so that a person can say which text is right
+  for (const line of FEE.code.quote.split('\n')) await expect(await shownLines(editor, FEE.ref)).toContainText(line.trim())
   for (const scheme of ['light', 'dark'] as const) {
     await editor.emulateMedia({ colorScheme: scheme })
     await expectNoSeriousViolations(editor, { include: '[data-recovery-rules]' })
@@ -202,6 +211,28 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   await fitsNarrow(editor, 'the rules')
   await openShown(viewer, team, `${home(team)}?run=${runId}`, rule(viewer, FEE.ref))
   await expect(viewer.locator('[data-rule-choose]')).toHaveCount(0)
+  await expect(await shownLines(viewer, FEE.ref)).toContainText('5.00')
+  // the Git host does not answer, and then Nexgile does not: said, and nobody is kept from choosing
+  await editor.route('**/rules/*/code', (route) => route.fulfill({ status: 200, json: { places: [{ lineFrom: 1, text: null, more: 0, error: 'host' }] } }))
+  await reloadShown(editor, team, rule(editor, FEE.ref))
+  await rule(editor, FEE.ref).locator('[data-rule-code-lines]').scrollIntoViewIfNeeded()
+  await expect(rule(editor, FEE.ref).locator('[data-rule-lines="host"]')).toHaveText(en('specs.codeSort.codeNoHost'))
+  await expect(rule(editor, FEE.ref).locator('[data-rule-choose]')).toHaveCount(2)
+  await editor.unrouteAll({ behavior: 'ignoreErrors' })
+  await editor.route('**/rules/*/code', (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'x', requestId: 'r' } } }))
+  await reloadShown(editor, team, rule(editor, FEE.ref))
+  await rule(editor, FEE.ref).locator('[data-rule-code-lines]').scrollIntoViewIfNeeded()
+  const failed = rule(editor, FEE.ref).locator('[data-specs-problem]')
+  await expect(failed).toBeVisible()
+  await expect(rule(editor, FEE.ref).locator('[data-rule-choose]')).toHaveCount(2)
+  await editor.unrouteAll({ behavior: 'ignoreErrors' })
+  // with Retry, or by itself once the server has answered something else
+  await expect(async () => {
+    const retry = failed.getByRole('button')
+    if (await retry.isVisible()) await retry.click({ timeout: 1_000 })
+    await expect(await shownLines(editor, FEE.ref)).toContainText('5.00', { timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(failed).toHaveCount(0)
 
   // kept as it was: the rule goes from the list, and the focus is on the one that follows
   await rule(editor, FIRST.ref).locator('[data-rule-choose="0"]').focus()

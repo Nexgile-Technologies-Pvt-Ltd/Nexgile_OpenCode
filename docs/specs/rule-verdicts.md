@@ -46,8 +46,9 @@ rule stays as it is". Nobody is asked about that rule again until its words or i
 ## Where you see it
 
 - **On the page of a run**, under "Rules and their code": how many rules agree, how many of these were written again before, and how many wait
-  for a person. The rules that wait are listed first and are open: every text, what a reader said of it, and the lines of code with a link to your Git
-  host. "Keep the rule as it was" and "Take this text" decide. The list "Show" has the others: those that agree, are being checked, were decided,
+  for a person. The rules that wait are listed first and are open: the lines of code themselves, with a link to your Git host, then every text and what a
+  reader said of it, so that you can say which text is right. The lines are read at your Git host when the rule comes into sight. When they cannot
+  be shown (your Git host does not answer, you may not open the repository, `.nexgileignore` keeps the file out, or they are gone), it says why. "Keep the rule as it was" and "Take this text" decide. The list "Show" has the others: those that agree, are being checked, were decided,
   or were left out, with the reason. The address keeps what you chose.
 - **At each rule in the section Rules of its document**: whether it agrees with the code, what the code says otherwise, whether new words wait as a
   suggestion, and when it was read, at which commit. Once the lines of code are others, it says only that the code changed since. The mark is no
@@ -100,6 +101,7 @@ connection.
 | --- | --- | --- |
 | `POST …/spec-projects/:projectId/recovery-runs` with `{ "kind": "check" }` | `specs.document.edit` | a run that checks the rules that nobody read as they are; 409 `recovery_no_rules` when there are none |
 | `GET …/recovery-runs/:runId/rules?state=&after=&limit=` | `specs.document.read` | the rules of a run with every text and what was said of it, and how many there are in each state |
+| `GET …/recovery-runs/:runId/rules/:verdictId/code` | `specs.document.read` | the lines of code that the rule rests on, at the commit it was read at: at most 6 places of 80 lines, with what looks like a secret covered, or why a place cannot be shown (`not_yours`, `hidden`, `host`, `gone`) |
 | `POST …/recovery-runs/:runId/rules/:verdictId/decision` with `{ "version": 0 }` | `specs.document.edit` | the text that the rule keeps: 0 is the first one |
 
 `?state=` is what people see: a rule whose open point was decided counts as `decided`. `feature` is the name of the document that has the rule, null while

@@ -70,7 +70,7 @@ export interface TestDetails {
   status: string
   last: LastResult | null
 }
-/** An active test of a criterion of one of the specs, or of a rule of one of the features. */
+/** A test of a criterion of one of the specs, or of a rule of one of the features: an active one, or a draft of one. */
 export interface ProofRow {
   /** The spec with `id` a criterion, or the feature with `id` a rule. */
   of: string
@@ -81,6 +81,8 @@ export interface ProofRow {
   /** False when the rule says something else since. */
   fits: boolean
   last: LastResult | null
+  /** It is still a draft: nobody runs it, and it proves nothing. */
+  isDraft: boolean
 }
 /** A comment, or a file of a chat, that a source names. */
 export interface SaidDetails {
@@ -187,12 +189,12 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
     from test_cases c where c.org_id = ${org} and c.project_id = ${reader.projectId} and c.deleted_at is null and c.id = any(${uuids(tests)}::uuid[])`)
   // the proof of each place, also of one whose tests are further away than the answer goes
   arm('tests', placeDocuments, tx.fragment`
-    select 'proof', c.id::text, jsonb_build_object('of', cc.spec_id, 'id', cc.criterion_id, 'testId', c.id, 'key', cc.criterion_key, 'fits', true, 'last', ${lastTelling(tx)})
-    from spec_documents pd join test_case_criteria cc on cc.org_id = pd.org_id and cc.spec_id = pd.spec_id join test_cases c on c.org_id = cc.org_id and c.id = cc.case_id and c.deleted_at is null and c.status = 'active'
+    select 'proof', c.id::text, jsonb_build_object('of', cc.spec_id, 'id', cc.criterion_id, 'testId', c.id, 'key', cc.criterion_key, 'fits', true, 'last', ${lastTelling(tx)}, 'isDraft', c.status = 'draft')
+    from spec_documents pd join test_case_criteria cc on cc.org_id = pd.org_id and cc.spec_id = pd.spec_id join test_cases c on c.org_id = cc.org_id and c.id = cc.case_id and c.deleted_at is null and c.status in ('active', 'draft')
     where pd.org_id = ${org} and pd.id = any(${uuids(placeDocuments)}::uuid[])`)
   arm('tests', placeDocuments, tx.fragment`
-    select 'proof', c.id::text, jsonb_build_object('of', f.document_id, 'id', f.ref, 'testId', c.id, 'key', null, 'fits', ${FITS(tx)}, 'last', ${lastTelling(tx)})
-    from ${ACCEPTED_LINKS(tx, { retired: true })} where l.org_id = ${org} and f.document_id = any(${uuids(placeDocuments)}::uuid[]) and f.ref is not null and c.status = 'active'`)
+    select 'proof', c.id::text, jsonb_build_object('of', f.document_id, 'id', f.ref, 'testId', c.id, 'key', null, 'fits', ${FITS(tx)}, 'last', ${lastTelling(tx)}, 'isDraft', c.status = 'draft')
+    from ${ACCEPTED_LINKS(tx, { retired: true })} where l.org_id = ${org} and f.document_id = any(${uuids(placeDocuments)}::uuid[]) and f.ref is not null and c.status in ('active', 'draft')`)
 
   arm('sources', q.said, tx.fragment`
     select 'said', r.id::text, jsonb_build_object('author', u.display_name, 'body', left(m.body, ${COMMENT_CHARS + 1}), 'at', m.created_at, 'isThere', h.id is not null or a.id is not null)

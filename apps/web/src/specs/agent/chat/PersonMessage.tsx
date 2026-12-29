@@ -3,6 +3,7 @@
  * waits for the answer being written, or could not start, **Remove** (AGT-4.3, AGT-9).
  */
 import type { AgentChatMessage } from '@nexgile/platform-client'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatBytes } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
@@ -70,6 +71,30 @@ function oneLineOf(text: string): string {
   return line.length > 60 ? `${line.slice(0, 59)}…` : line
 }
 
+/** From here on a message is folded: a button of the app writes a request that is longer than anybody reads before the answer. */
+export const FOLDED_FROM = { chars: 500, lines: 8 }
+export const isLongMessage = (text: string): boolean => text.length > FOLDED_FROM.chars || text.split('\n').length > FOLDED_FROM.lines
+
+/** What was asked; of a long one the beginning, with the way to all of it. */
+function SentText({ text }: { text: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [isOpen, setOpen] = useState(false)
+  const isLong = isLongMessage(text)
+  return (
+    <>
+      <p id={id} className={`whitespace-pre-wrap break-words text-label-sm ${isLong && !isOpen ? 'line-clamp-4' : ''}`} data-chat-asked={isLong ? (isOpen ? 'all' : 'folded') : undefined}>
+        {text}
+      </p>
+      {isLong && (
+        <button type="button" className="w-fit self-start text-label-sm text-foreground/70 underline underline-offset-2 hover:text-foreground" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(!isOpen)} data-chat-asked-all="">
+          {t(isOpen ? 'specs.agent.chat.asked.less' : 'specs.agent.chat.asked.all')}
+        </button>
+      )}
+    </>
+  )
+}
+
 export function PersonMessage({ message, props }: { message: AgentChatMessage; props: PersonMessageProps }) {
   const { t } = useTranslation()
   // GRN-2: answers to a card show above, in the card; here only what was sent
@@ -77,6 +102,8 @@ export function PersonMessage({ message, props }: { message: AgentChatMessage; p
   // AGT-9: a message that waits for the answer (greyed), one that could not start, and a steer the answer read
   const waiting = message.status === 'queued'
   const notAsked = waitingProblemKey(message)
+  // the chat that an automation started begins with what the automation says, not with something that the person wrote
+  const isOfAutomation = Boolean(props.state.current?.id === message.chatId && props.state.current.automation) && props.state.messages.find((m) => m.role === 'person')?.id === message.id
   return (
     <li
       className={`flex min-w-0 max-w-full flex-col gap-0.5 self-end rounded-md px-2 py-1.5 ${waiting ? 'border border-dashed border-border bg-muted/40 text-foreground/80' : 'bg-accent/10'}`}
@@ -85,7 +112,7 @@ export function PersonMessage({ message, props }: { message: AgentChatMessage; p
       {...(message.delivery ? { 'data-chat-delivery': message.delivery } : {})}
       {...(waiting ? { 'data-chat-waiting': '' } : {})}
     >
-      <span className="sr-only">{t('specs.agent.chat.you')}</span>
+      <span className="sr-only">{t(isOfAutomation ? 'specs.agent.chat.automationAsks' : 'specs.agent.chat.you')}</span>
       {message.steeredInto && (
         <span className="text-label-sm text-foreground/70" data-chat-steered="">
           {t('specs.agent.chat.queue.steered')}
@@ -96,15 +123,17 @@ export function PersonMessage({ message, props }: { message: AgentChatMessage; p
           {t('specs.agent.chat.planFirst.sent')}
         </span>
       )}
-      <p className="whitespace-pre-wrap break-words text-label-sm">
-        {!answers
-          ? message.text
-          : answers.skipped
+      {!answers ? (
+        <SentText text={message.text} />
+      ) : (
+        <p className="whitespace-pre-wrap break-words text-label-sm">
+          {answers.skipped
             ? t('specs.agent.chat.questions.sentSkip')
             : answers.answers.length > 0
               ? t('specs.agent.chat.questions.sentAnswers', { count: answers.answers.length })
               : t('specs.agent.chat.questions.sentNote')}
-      </p>
+        </p>
+      )}
       <SentChips message={message} props={props} />
       {message.skills && message.skills.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-chat-message-skill="">

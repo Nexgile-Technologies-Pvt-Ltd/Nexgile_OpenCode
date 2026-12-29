@@ -103,6 +103,32 @@ describe('the page of a rule that looks wrong', () => {
     expect(textOf(many)).toContain(`Show ${OPEN_POINT_LIMITS.ruleEvidence - CODE_SHOWN} more places in the code`)
   })
 
+  test('each answer stands beside what it does, and none of them stands out', () => {
+    const does = (markup: string) => Object.fromEntries([...markup.matchAll(/<p id="([^"]+)"[^>]*data-point-does="([a-z]+)">([^<]*)</g)].map((m) => {
+      // read out with its button
+      expect(markup).toMatch(new RegExp(`<button[^>]*aria-describedby="${m[1]}"[^>]*data-point-action="${m[2]}"`))
+      return [m[2], m[3]]
+    }))
+    const ofRule = show(point())
+    expect(does(ofRule)).toEqual({
+      keep: 'The product stays as it is, and so does the document. The reason stands beside the rule, so that nobody takes it for a mistake again.',
+      fix: 'A bug is filed with this rule, its lines of code and what is right. The document keeps saying what the product does today, until the code has changed.',
+      unknown: 'The point stays open. Name who finds out, and until when.',
+    })
+    const looks = [...ofRule.matchAll(/<button[^>]*class="([^"]*)"[^>]*data-point-action="(?:keep|fix|unknown)"/g)].map((m) => m[1])
+    expect([looks.length, new Set(looks).size]).toEqual([3, 1])
+    // a bug that is open is told, and without bugs none is promised
+    expect(does(show(point({ fix: { stage: 'bug', bug: bug() } }))).fix).toStartWith('BUG-31 is told what is right.')
+    expect(does(show(point(), { bugsOn: false })).fix).toStartWith('Bugs are turned off right now, so none is filed.')
+    // one difference is not "each"
+    const old = does(show(point({ state: 'proposed', source: 'agent' }), { comparisonHref: '/o/acme-dev/specs/NEX/old-specs/1' }))
+    expect(Object.keys(old)).toEqual(['code', 'handbook', 'expert'])
+    expect(old.handbook).toBe('A bug is filed: the code should do what the handbook says. The rule in the document stays until the code is changed.')
+    expect(old.code).toStartWith('The rule stays as it is.')
+    // who may not decide, and what is decided, has no choices
+    for (const none of [show(point(), { rights: viewer }), show(kept()), show(point({ kind: 'contradiction' }))]) expect(none).not.toContain('data-point-choices')
+  })
+
   test('who decides: an editor; a commenter, a viewer and everybody while it is turned off do not', () => {
     expect(actions(show(point()))).toEqual(['keep', 'fix', 'unknown', 'dismiss', 'edit', 'link'])
     expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['accept', 'dismiss', 'edit', 'link'])

@@ -138,7 +138,7 @@ test('DFT-5: who looks after a page is asked first and says who is next; given o
   expect([await waitingFor(shop, eddie), await waitingFor(shop, mia), await waitingFor(shop, olivia)]).toEqual([1, 1, 0])
   await openInbox(eddie, team)
   await expect(eddie.getByText('SHOP: code and documents say different things in 1 place')).toBeVisible()
-  await eddie.getByRole('link', { name: 'A difference waits for you' }).click()
+  await eddie.getByRole('link', { name: 'You were asked which is right: the code or the document' }).click()
   await expect(eddie.locator('[data-difference-page]')).toBeVisible()
   await expect(eddie).toHaveURL(/\/specs\/SHOP\/differences\/1$/)
 

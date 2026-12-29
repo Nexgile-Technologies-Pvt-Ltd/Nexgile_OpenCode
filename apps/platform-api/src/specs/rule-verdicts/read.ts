@@ -1,15 +1,21 @@
 /** OLD-3: what people see of the checks: the rules of a run with every text, what the last check says of a rule in its document, and a person's word. */
 import type { OrgTx } from '@nexgile/db'
-import { RULE_VERDICT_LIMITS, type RuleVerdictView, type RuleVerdictList, type RuleVerdictsQuery } from '@nexgile/platform-client'
+import { RULE_VERDICT_LIMITS, type RuleCodeError, type RuleVerdictCode, type RuleVerdictView, type RuleVerdictList, type RuleVerdictsQuery } from '@nexgile/platform-client'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ApiError } from '../../http/errors.ts'
+import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
+import { projectRepositories } from '../design-docs/project-repositories.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { said } from '../recovery/service.ts'
 import { enqueueWork } from '../recovery/work-store.ts'
 import { readRun, type RunRow } from '../recovery/store.ts'
+import { hostFailureOf } from '../repo-sync/host-errors.ts'
+import { codeRepositories } from '../rule-evidence/check.ts'
 import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { RuleCodeFiles } from './code.ts'
 import { withDecision } from './course.ts'
 import type { RuleVerdictsEnv } from './env.ts'
 import { placeVerdicts } from './place.ts'
@@ -91,6 +97,44 @@ export async function ruleCheckList(tx: OrgTx, run: Pick<RunRow, 'id'>, query: R
   const rows = await listVerdicts(tx, run.id, { state: query.state ?? null, after: query.after ?? null, limit: limit + 1 })
   const items = rows.slice(0, limit)
   return { items: await checksJson(tx, items), next: rows.length > limit ? items.at(-1)!.id : null, counts: (await countVerdicts(tx, [run.id])).get(run.id) ?? NO_RULES, mayDecide }
+}
+
+/** The lines that a rule rests on, for a person who has to say which of its texts is right: read at the host now, and kept nowhere. */
+export async function codeOfRule(env: RuleVerdictsEnv, orgId: string, userId: string, o: { projectId: string; runId: string; verdictId: string }): Promise<RuleVerdictCode> {
+  const { row, repositories, connected } = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      await runOfProject(tx, o.projectId, o.runId)
+      const [row] = await verdictsByIds(tx, [o.verdictId])
+      if (!row || row.runId !== o.runId) throw new ApiError('not_found', 'The run has no such rule.')
+      return { row, repositories: await codeRepositories(tx, o.projectId), connected: await projectRepositories(tx, o.projectId) }
+    },
+    { userId, name: 'specs.rule_verdicts.code' },
+  )
+  const asked = row.code.slice(0, L.codePlaces)
+  const { access } = env.evidence
+  const git = [...new Set(asked.flatMap((c) => repositories.find((r) => r.id === c.repositoryId)?.gitRepositoryId ?? []))]
+  const readable = access ? new Set((await Promise.all(git.map(async (id) => ((await repositoryNotRead(access, { orgId, userId, repositoryId: id })) ? [] : [id.toLowerCase()])))).flat()) : null
+  const files = new RuleCodeFiles(env, orgId, repositories, connected, readable)
+  const without = (lineFrom: number, error: RuleCodeError) => ({ lineFrom, text: null, more: 0, error })
+  return {
+    places: await Promise.all(
+      asked.map(async (c) => {
+        try {
+          const text = await files.text(c)
+          if (text === 'no_access') return without(c.from, 'not_yours')
+          if (text === 'hidden') return without(c.from, 'hidden')
+          const lines = text === 'code_gone' ? [] : text.split('\n').slice(c.from - 1, c.to)
+          if (lines.length === 0) return without(c.from, 'gone')
+          const shown = lines.slice(0, L.codeLines)
+          return { lineFrom: c.from, text: redactSecretsInText(shown.map((line) => line.replace(/\r$/, '')).join('\n')), more: lines.length - shown.length, error: null }
+        } catch (err) {
+          env.logger.warn('The lines of a rule could not be shown', { event: 'specs.rule_verdicts.code_failed', verdict_id: row.id, github_status: hostFailureOf(err)?.status ?? null })
+          return without(c.from, 'host')
+        }
+      }),
+    ),
+  }
 }
 
 const refused = (reason: 'rule_verdict_state' | 'rule_verdict_point' | 'rule_verdict_waits_in_document' | 'rule_verdict_not_placed', message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })

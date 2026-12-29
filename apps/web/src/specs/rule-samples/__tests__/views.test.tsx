@@ -97,7 +97,10 @@ describe('one rule', () => {
     const html = card()
     const text = textOf(html)
     expect(text).toStartWith('Rule REQ-POL-117, for you to grade 12 of 40 Premiums · Reminders A policy that was unpaid for 61 days ends. In the code')
-    expect(text).toEndWith('1 Right 2 Nearly, let me correct it 3 Wrong 4 The handbook is right 5 I do not know')
+    expect(text).toEndWith('1 Right 2 Nearly, let me correct it 3 Wrong 4 The handbook is right 5 I do not know “Right” also counts as your confirmation of the rule in its document.')
+    // read out with the button that does it
+    const does = /<p id="([^"]+)"[^>]*data-grade-does/.exec(html)![1]!
+    expect(html).toMatch(new RegExp(`aria-describedby="${does}"[^>]*data-grade="right"`))
     expect([...html.matchAll(/aria-keyshortcuts="(\d)"[^>]*data-grade="(\w+)"/g)].map((m) => [m[1], m[2]])).toEqual([['1', 'right'], ['2', 'nearly'], ['3', 'wrong'], ['4', 'handbook'], ['5', 'unknown']])
     expect(text).not.toMatch(RAW_KEY)
   })
@@ -108,6 +111,9 @@ describe('one rule', () => {
     const text = textOf(card({ rule: rule({ now: 'words', nowText: 'A policy that was unpaid for 90 days ends.' }) }))
     expect(text).toContain('A policy that was unpaid for 61 days ends. The rule was changed after it was drawn. Grade the words above: the sample is about them. Now it says: A policy that was unpaid for 90 days ends.')
     expect(textOf(card({ rule: rule({ now: 'code' }) }))).toContain('The code was changed after the rule was drawn. These are the lines of today.')
+    // the document says something else by now: a grade confirms nothing there
+    expect(text).not.toContain('confirmation')
+    expect(textOf(card({ rule: rule({ now: 'code' }) }))).toContain('counts as your confirmation')
     const gone = textOf(card({ rule: rule({ now: 'gone', ruleId: null, feature: null, ref: null, heading: null }) }))
     expect(gone).toStartWith('A rule for you to grade 12 of 40 Premiums A policy that was unpaid for 61 days ends. The rule is no longer in the document. Grade the words above: the sample is about them.')
   })

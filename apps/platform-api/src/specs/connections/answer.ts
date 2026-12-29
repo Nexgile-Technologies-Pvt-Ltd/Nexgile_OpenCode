@@ -93,19 +93,21 @@ const hasSameWords = (texts: Texts, specId: string, criterion: string, key: stri
 
 const resultFact = (last: LastResult | null): ConnectionFact | null => (last ? { code: 'result', result: last.result, at: new Date(last.at).toISOString() } : null)
 
-/** The state of a place, and how many tests it has. */
-function placeProof(walk: Walk, texts: Texts, documentId: string, anchor: string): { state: ProofState | null; tests: { total: number; done: number } } {
-  if (walk.closed.has('tests') || walk.missing.has('tests')) return { state: null, tests: { total: 0, done: 0 } }
+/** The state of a place, how many tests it has, and how many drafts of tests, which prove nothing yet. */
+function placeProof(walk: Walk, texts: Texts, documentId: string, anchor: string): { state: ProofState | null; tests: { total: number; done: number }; drafts: number } {
+  if (walk.closed.has('tests') || walk.missing.has('tests')) return { state: null, tests: { total: 0, done: 0 }, drafts: 0 }
   const document = walk.details.texts.get(documentId)
   const { written, children } = numbersOf(anchor)
   const ofCriterion = (proofs: readonly ProofRow[]) => proofs.map((p) => testProof(p.last, p.fits && (document?.specId ? hasSameWords(texts, document.specId, p.id, p.key) : true)))
-  const mine = walk.details.proofs.filter((p) => (document?.specId ? p.of === document.specId : p.of === documentId) && (p.id === written || (children !== null && p.id.startsWith(children))))
+  const linked = walk.details.proofs.filter((p) => (document?.specId ? p.of === document.specId : p.of === documentId) && (p.id === written || (children !== null && p.id.startsWith(children))))
+  const mine = linked.filter((p) => !p.isDraft)
+  const drafts = new Set(linked.flatMap((p) => (p.isDraft ? [p.testId] : []))).size
   const byTest = new Map(mine.map((p) => [p.testId, p]))
   const tests = { total: byTest.size, done: [...byTest.values()].filter((p) => p.last?.result === 'pass').length }
   // a requirement of a spec holds when all its criteria do; a rule of a feature has its tests itself
   const criteria = document?.specId && children !== null ? (texts.of(documentId) ?? []).filter((a) => a.kind === 'criterion' && a.id.startsWith(children)) : []
-  if (criteria.length === 0) return { state: proofOf(ofCriterion(mine)), tests }
-  return { state: weakestProof([...new Set(criteria.map((a) => writtenAnchorId(a.id).id))].map((id) => proofOf(ofCriterion(mine.filter((p) => p.id === id || p.id === written))))), tests }
+  if (criteria.length === 0) return { state: proofOf(ofCriterion(mine)), tests, drafts }
+  return { state: weakestProof([...new Set(criteria.map((a) => writtenAnchorId(a.id).id))].map((id) => proofOf(ofCriterion(mine.filter((p) => p.id === id || p.id === written))))), tests, drafts }
 }
 
 /** Where a document of the project opens. */
@@ -233,8 +235,8 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
         const d = details.texts.get(documentId)
         if (!d) return null
         const text = texts.of(documentId)?.find((a) => a.id === anchor || writtenAnchorId(a.id).id === anchor)?.text ?? ''
-        const { state, tests } = placeProof(walk, texts, documentId, anchor)
-        return { ref, kind, key: anchor, title: cut(text, TITLE_CHARS), state, fact: tests.total > 0 ? { code: 'tests', ...tests } : null, place: { ...pageOf(documentId, d), anchor, page: d.specTitle ?? d.title } }
+        const { state, tests, drafts } = placeProof(walk, texts, documentId, anchor)
+        return { ref, kind, key: anchor, title: cut(text, TITLE_CHARS), state, fact: tests.total + drafts > 0 ? { code: 'tests', ...tests, ...(drafts > 0 ? { drafts } : {}) } : null, place: { ...pageOf(documentId, d), anchor, page: d.specTitle ?? d.title } }
       }
       case 'knowledge': {
         const file = walk.files.get(id)
@@ -262,7 +264,7 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
         if (!t) return null
         const links = [...(rowsTo.get(ref) ?? []), ...(ref === walk.start ? walk.rows.filter((r) => r.f === ref) : [])]
         const sameWords = links.every((r) => r.x?.fits !== false && (field(r.x, 'spec') === null || hasSameWords(texts, field(r.x, 'spec')!, field(r.x, 'criterion')!, field(r.x, 'key'))))
-        return { ref, kind, key: `TC-${t.number}`, title: t.title, state: testProof(t.last, sameWords), fact: resultFact(t.last), place: {} }
+        return { ref, kind, key: `TC-${t.number}`, title: t.title, state: t.status === 'draft' ? 'draft' : testProof(t.last, sameWords), fact: resultFact(t.last), place: {} }
       }
       case 'pull_request': {
         const x = (rowsTo.get(ref) ?? walk.rows.filter((r) => r.f === ref)).find((r) => r.x?.url)?.x

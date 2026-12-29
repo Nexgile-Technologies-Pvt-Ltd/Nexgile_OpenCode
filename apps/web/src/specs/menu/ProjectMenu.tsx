@@ -7,7 +7,8 @@
  *   with the names as tips. The person folds it (`menu-choices.ts`), and it folds by itself while the agent's panel is open in a window
  *   under 1280 pixels: that is not kept, and pressing the button opens it all the same.
  * - On a phone it is a line with a button at the top of the page, which opens the same menu as a drawer.
- * - A tool that is open and not pinned stands in its group as long as it is open, so that the menu always says where the person is.
+ * - A tool that is open and not pinned stands in its group, so that the menu always says where the person is, and stays there until they
+ *   open another one: whoever goes to a document from it finds the way back.
  * - Get started opens the six steps to the first change that is built (`first-steps/`), and goes when they are done.
  * - Somebody with a part of the project, and a guest, have few tools: those stand in the menu, and there is no All tools.
  */
@@ -30,7 +31,7 @@ import { doneOf } from '../first-steps/first-steps'
 import { FIRST_STEPS_ID, type FirstSteps } from '../first-steps/use-first-steps'
 import { seesLess } from '../permissions'
 import { useLetterKeys } from './letter-keys'
-import { useLetterKeysOn, useMenuFolded, usePins } from './menu-choices'
+import { useLastTool, useLetterKeysOn, useMenuFolded, usePins } from './menu-choices'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { ShortcutsDialog, useQuestionMark } from './ShortcutsDialog'
 import { useMenuCounts } from './use-menu-counts'
@@ -131,10 +132,10 @@ function SideMenu(parts: Parts) {
   )
 }
 
-/** The groups that stand in the menu: the eight places, then the tools that are pinned or open. */
-export function menuGroups(places: readonly Place[], pins: readonly PlaceId[], current: PlaceId | null, seesFew: boolean) {
+/** The groups that stand in the menu: the eight places, then the tools that are pinned, and the one that is or was open. */
+export function menuGroups(places: readonly Place[], pins: readonly PlaceId[], lastTool: PlaceId | null, seesFew: boolean) {
   const tools = groupsOf(TOOL_GROUPS, places)
-    .map(group => ({ ...group, places: seesFew ? group.places : group.places.filter(place => pins.includes(place.id) || place.id === current) }))
+    .map(group => ({ ...group, places: seesFew ? group.places : group.places.filter(place => pins.includes(place.id) || place.id === lastTool) }))
     .filter(group => group.places.length > 0)
   return [...groupsOf(MENU_GROUPS, places), ...tools]
 }
@@ -143,6 +144,7 @@ function MenuBody({ org, project, current, places, counts, userId, firstSteps, o
   const { t } = useTranslation()
   const has = useCallback((id: PlaceId) => places.some(place => place.id === id), [places])
   const pins = usePins({ userId, orgId: org.orgId, projectId: project.id }, has)
+  const lastTool = useLastTool({ userId, orgId: org.orgId, projectId: project.id }, current, pins.shown)
   const seesFew = seesLess(project)
   const list = useRef<HTMLDivElement>(null)
   useShown(list, current)
@@ -163,7 +165,7 @@ function MenuBody({ org, project, current, places, counts, userId, firstSteps, o
           {row(byId('home'))}
           {row(byId('programme'))}
         </ul>
-        {menuGroups(places, pins.shown, current, seesFew).map(group => (
+        {menuGroups(places, pins.shown, lastTool, seesFew).map(group => (
           <section key={group.id} data-menu-group={group.id}>
             <h2>{t(group.name)}</h2>
             <ul>{group.places.map(place => row(place))}</ul>

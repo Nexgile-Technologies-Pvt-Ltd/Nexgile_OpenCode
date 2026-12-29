@@ -45,7 +45,7 @@ describe('the groups of the menu', () => {
     expect(shown([], 'items')).toEqual(EIGHT)
   })
 
-  test('then the pinned tools under the groups of All tools, and the tool that is open', () => {
+  test('then the pinned tools under the groups of All tools, and the tool that is or was open', () => {
     expect(shown(['history', 'releases'], 'home')).toEqual([...EIGHT, ['planning', ['releases']], ['history', ['history']]])
     expect(shown(['releases'], 'scope')).toEqual([...EIGHT, ['planning', ['releases', 'scope']]])
     expect(shown(['releases'], 'releases')).toEqual([...EIGHT, ['planning', ['releases']]])

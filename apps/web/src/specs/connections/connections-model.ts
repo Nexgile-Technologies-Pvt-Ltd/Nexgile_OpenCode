@@ -79,6 +79,7 @@ const STATE_KEYS: Readonly<Record<string, string>> = {
   was_proved: 'specs.connections.state.wasProved',
   not_run: 'specs.connections.state.notRun',
   no_test: 'specs.connections.state.noTest',
+  draft: 'specs.connections.state.draft',
   approved: 'specs.connections.state.approved',
   empty: 'specs.connections.state.empty',
   retired: 'specs.connections.state.retired',
@@ -154,6 +155,7 @@ export function factWords(node: OpenConnectionNode, at: WordsAt): string | null 
     case 'result':
       return t(RESULT_KEYS[fact.result], { day: dayWords(fact.at, at) })
     case 'tests':
+      if (fact.total === 0) return fact.drafts === undefined ? stateWords(node, at) : t('specs.connections.fact.drafts', { count: fact.drafts, number: formatNumber(fact.drafts, { locale }) })
       // that one failed is said, not only how many passed
       return state === 'failed' ? stateWords(node, at) : t('specs.connections.fact.tests', { done: formatNumber(fact.done, { locale }), count: fact.total })
     case 'items':

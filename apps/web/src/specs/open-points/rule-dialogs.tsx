@@ -16,6 +16,7 @@ import { useAnswered } from './AlikePoints'
 import { Shell, TextArea, tooLong, useSend, type AnswerProps, type DialogProps, type Outcome } from './dialogs'
 import { dueFault, today } from './model'
 import { FIELD, OwnerOptions, type Members } from './parts'
+import { fixDoes } from './PointChoices'
 import { isAheadOfCode, ruleHeading, RuleWords } from './RuleOfPoint'
 import { serverNow } from '../../server-clock'
 
@@ -124,12 +125,12 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, alike, start 
     right: right.trim() === '' ? t('specs.openPoints.fixRule.rightMissing') : !ahead && ruleKey(right) === ruleKey(oddity ? point.title : now) ? t(oddity ? 'specs.oddities.fix.same' : 'specs.openPoints.fixRule.same') : tooLong(right, L.decisionChars) ? t('specs.sources.add.tooLong', { max: L.decisionChars }) : null,
     reason: reason.trim() === '' ? t('specs.openPoints.reasonMissing') : tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null,
   }
-  const open = point.fix?.bug && (point.fix.bug.status === 'unresolved' || point.fix.bug.status === 'planned') ? point.fix.bug : null
+  const fix = fixDoes(point, bugsOn)
   return (
     <Shell
       name="fix-rule"
       title={t(oddity ? 'specs.oddities.fix.title' : 'specs.openPoints.fixRule.title', { key: point.key })}
-      intro={open ? t(oddity ? 'specs.oddities.fix.introBug' : ahead ? 'specs.openPoints.fixRule.introAheadBug' : 'specs.openPoints.fixRule.introBug', { bug: open.key }) : t(oddity ? (bugsOn ? 'specs.oddities.fix.intro' : 'specs.oddities.fix.introNoBugs') : bugsOn ? (ahead ? 'specs.openPoints.fixRule.introAhead' : 'specs.openPoints.fixRule.intro') : ahead ? 'specs.openPoints.fixRule.introAheadNoBugs' : 'specs.openPoints.fixRule.introNoBugs')}
+      intro={t(fix.does, fix.values)}
       submit={too.submit(t('specs.openPoints.fixRule.submit'))}
       busy={busy}
       problem={problem}

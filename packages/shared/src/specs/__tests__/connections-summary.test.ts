@@ -87,5 +87,8 @@ describe('the sentence', () => {
     expect(only('proved')).toBe('Its test passed.')
     expect(only('proved', 'proved', 'proved')).toBe('All 3 tests passed.')
     expect(only('failed', 'proved', 'was_proved', 'not_run', 'not_run')).toBe('One test failed, one test passed, one test to run again, 2 tests still to run.')
+    // a draft is no test that waits for somebody to run it
+    expect(only('draft', 'draft', 'draft')).toBe('3 tests still drafts.')
+    expect(only('proved', 'draft')).toBe('One test passed, one test still a draft.')
   })
 })

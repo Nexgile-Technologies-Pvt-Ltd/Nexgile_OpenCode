@@ -60,6 +60,8 @@ describe('what became of an answer', () => {
     expect(say('wrong', 'marked')).toBe('It stands beside the rule, for those who look after the document.')
     expect(say('handbook', 'point')).toBe('An open point says that the code does it another way.')
     expect(say('unknown', 'none')).toBe('Somebody else gets this rule.')
+    // nobody else grades: there is nobody who gets it
+    expect(en(effectKey({ answer: 'unknown', effect: 'none', nobodyKnows: true })!)).toStartWith('Nobody else is left to grade this rule.')
     expect(say('right', 'none')).toBe('It counts for the sample. The rule in the document stays as it is.')
   })
 })

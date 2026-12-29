@@ -214,7 +214,13 @@ export type RuleSampleNext = z.infer<typeof RuleSampleNext>
 export const RULE_GRADE_EFFECTS = ['confirmed', 'suggested', 'point', 'marked', 'none'] as const
 export type RuleGradeEffect = (typeof RULE_GRADE_EFFECTS)[number]
 
-export const GradedRule = RuleSampleNext.extend({ effect: z.enum(RULE_GRADE_EFFECTS), /** The open point (`OP-<n>`). */ point: z.number().int().min(1).nullable() })
+export const GradedRule = RuleSampleNext.extend({
+  effect: z.enum(RULE_GRADE_EFFECTS),
+  /** The open point (`OP-<n>`). */
+  point: z.number().int().min(1).nullable(),
+  /** With `unknown`: nobody of those who grade knows the rule, so nobody else gets it. */
+  nobodyKnows: z.boolean().optional(),
+})
 export type GradedRule = z.infer<typeof GradedRule>
 
 export const RuleSampleRules = z.strictObject({ items: z.array(RuleToGrade).max(L.page), nextCursor: z.number().int().min(1).nullable(), total: Count })

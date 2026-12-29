@@ -8,13 +8,17 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from '../http.ts'
 import { ruleVerdictsEnv } from './env.ts'
-import { decideCheck, ruleCheckList, runOfProject } from './read.ts'
+import { codeOfRule, decideCheck, ruleCheckList, runOfProject } from './read.ts'
 import { RULE_VERDICTS_FLAG } from './work.ts'
 
 type R = typeof SPECS_RULE_VERDICT_ROUTES
+
+/** Each asks the Git host. */
+const CODE_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 
 export function ruleVerdictsHandlers(deps: AppDeps): Handlers<R> {
   return {
@@ -31,6 +35,13 @@ export function ruleVerdictsHandlers(deps: AppDeps): Handlers<R> {
         const run = await runOfProject(tx, params.projectId, params.runId)
         return ruleCheckList(tx, run, query, allowed.includes('document.edit') && deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }))
       },
+    },
+    // the lines are read at the Git host, outside of the transaction
+    'specs.ruleVerdicts.code': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: CODE_READS,
+      audit: null,
+      handle: (ctx, { params }) => codeOfRule(ruleVerdictsEnv(deps), params.orgId, actorOf(ctx).userId, params),
     },
     // the words go into a document in transactions of their own: this one decides who may
     'specs.ruleVerdicts.decide': {

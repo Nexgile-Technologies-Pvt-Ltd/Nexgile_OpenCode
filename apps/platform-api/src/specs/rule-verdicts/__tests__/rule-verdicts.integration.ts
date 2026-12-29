@@ -17,7 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
-import { FeatureRuleList, OldSystemView, OpenPointList, RecoveryRun, RecoveryRunList, RequirementSourceList, RuleVerdictList, RuleVerdictView, type CodeVerdict, type OldSystemStepOf, type RuleVerdictState } from '@nexgile/platform-client'
+import { FeatureRuleList, OldSystemView, OpenPointList, RecoveryRun, RecoveryRunList, RequirementSourceList, RuleVerdictList, RuleVerdictCode, RuleVerdictView, type CodeVerdict, type OldSystemStepOf, type RuleVerdictState } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
@@ -478,6 +478,7 @@ async function verdicts(s: Scene, runId: string, state?: RuleVerdictState, who =
   return ok(await app.call(who, 'GET', `${s.runs}/${runId}/rules${state ? `?state=${state}` : ''}`), RuleVerdictList).items
 }
 const decide = (s: Scene, runId: string, id: string, version: number, who: Person | null = P.editor, via = app) => via.call(who, 'POST', `${s.runs}/${runId}/rules/${id}/decision`, { version })
+const codeOf = (s: Scene, runId: string, id: string, who: Person | null = P.editor) => app.call(who, 'GET', `${s.runs}/${runId}/rules/${id}/code`)
 const numbers = (s: Scene, ...documentIds: string[]) => inOrg((tx) => countChecked(tx, s.projectId, documentIds))
 const placeErrorOf = async (id: string) => ((await w.t.admin`select place_error as error from rule_verdicts where id = ${id}`) as Array<{ error: string | null }>)[0]!.error
 /** `state reason` of each rule by its words of the beginning. */
@@ -606,6 +607,18 @@ describe('the rules of a project', () => {
     expect(answered(await createCheck(s))).toEqual([409, 'conflict', 'recovery_no_rules'])
 
     expect(await numbers(s, f.id)).toMatchObject({ withCode: 2, agree: 0, person: 2, decided: 0, left: 0 })
+
+    // whoever chooses sees the lines themselves, and so does everybody who reads the project
+    for (const who of [P.editor, P.viewer]) expect(ok(await codeOf(s, run.id, fee!.id, who), RuleVerdictCode)).toEqual({ places: [{ lineFrom: lineOf(PROGRAM, 'MOVE 5.00'), text: expect.stringContaining('MOVE 5.00 TO FEE'), more: 0, error: null }] })
+    const twoLines = ok(await codeOf(s, run.id, reminder!.id), RuleVerdictCode).places[0]!
+    expect([twoLines.lineFrom, twoLines.text!.split('\n').length]).toEqual([reminder!.code[0]!.lineFrom, reminder!.code[0]!.lineTo - reminder!.code[0]!.lineFrom + 1])
+    for (const [who, status] of [[P.outsider, 404], [null, 401]] as const) expect((await codeOf(s, run.id, fee!.id, who)).status).toBe(status)
+    expect((await codeOf(s, run.id, Bun.randomUUIDv7())).status).toBe(404)
+    expect((await codeOf(await scene(), run.id, fee!.id)).status).toBe(404)
+    // the host does not answer: that is said, and the rule can be decided all the same
+    gh.fault({ path: /\/repos\/octo-org\/policy\/contents\//, status: 502, body: { message: 'Bad Gateway' } })
+    expect(ok(await codeOf(s, run.id, fee!.id), RuleVerdictCode).places).toMatchObject([{ text: null, error: 'host' }])
+    gh.clearFaults()
 
     // the first words stay: nothing is written
     for (const [who, status] of [[P.viewer, 403], [P.outsider, 404], [null, 401]] as const) expect((await decide(s, run.id, fee!.id, 0, who)).status).toBe(status)
@@ -1050,6 +1063,9 @@ describe('the code of a rule', () => {
     expect(run).toMatchObject({ state: 'done', rules: { agree: 1, skipped: 1, person: 1 } })
     for (const r of requests) expect(r.prompt).not.toContain('HIDDEN.cbl')
     expect(await numbers(s, f.id)).toMatchObject({ withCode: 3, agree: 1, person: 1, hidden: 1, left: 0 })
+    const all = await verdicts(s, run.id)
+    const errorOf = async (text: string) => ok(await codeOf(s, run.id, all.find((v) => v.text.includes(text))!.id), RuleVerdictCode).places.map((p) => [p.text, p.error])
+    expect([await errorOf('hidden customer'), await errorOf('gone customer')]).toEqual([[[null, 'hidden']], [[null, 'gone']]])
     // a person says what becomes of the one without code, and nobody asks about it again
     const [gone] = await verdicts(s, run.id, 'person')
     expect(ok(await decide(s, run.id, gone!.id, 0), RuleVerdictView).state).toBe('decided')
@@ -1065,6 +1081,9 @@ describe('the code of a rule', () => {
       const mine = await checked(t)
       expect(says(await verdicts(t, mine.id, undefined, P.owner))).toEqual({ 'The late fee is 5.00 euros.': 'skipped no_access' })
       expect([mine.state, requests.length - from]).toEqual(['done', 0])
+      // nor are the lines shown to somebody who may not open the repository
+      const [hidden] = await verdicts(t, mine.id, undefined, P.owner)
+      expect(ok(await codeOf(t, mine.id, hidden!.id, P.owner), RuleVerdictCode).places).toMatchObject([{ text: null, error: 'not_yours' }])
     } finally {
       await w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
       clearPersonAccessCache()
