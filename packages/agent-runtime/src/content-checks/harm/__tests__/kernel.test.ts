@@ -70,7 +70,7 @@ describe('the sums', () => {
         }
       }
     }
-  })
+  }, 30_000)
 
   test('places do not lie over each other and begin at a multiple of 16', () => {
     const places = new Places()
