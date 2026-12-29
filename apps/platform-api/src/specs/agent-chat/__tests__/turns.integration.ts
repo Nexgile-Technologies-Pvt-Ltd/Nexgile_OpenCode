@@ -3987,6 +3987,43 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
   })
 })
 
+describe('QAL: a project with more documents than the prompt names', () => {
+  const NAMES = 'wide-'
+
+  beforeAll(async () => {
+    await w.t.admin`
+      insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+      select gen_random_uuid(), ${A}, ${projectId}, kind, ${NAMES} || replace(kind, '_', '-') || '-' || n, 'Wide ' || kind || ' ' || n, '# ' || n, repeat('0', 64), 4
+      from (values ('feature', 260), ('system_design', 150), ('product', 1)) k (kind, many), generate_series(1, k.many) n`
+  })
+  afterAll(async () => {
+    await w.t.admin`delete from spec_documents where project_id = ${projectId} and name like ${`${NAMES}%`}`
+  })
+
+  test('it names 200, some of each kind with the product document among them, and says how many of what are not there', async () => {
+    const [all] = await w.t.admin`
+      select count(*) filter (where kind = 'feature')::int as features, count(*) filter (where spec_id is null and kind in ('product', 'steering', 'system_design', 'contract'))::int as project, count(*) filter (where spec_id is not null)::int as specs
+      from spec_documents d where project_id = ${projectId} and deleted_at is null and retired_at is null and kind not in ('knowledge', 'skill')
+        and (spec_id is null or exists (select 1 from specs s where s.id = d.spec_id and s.deleted_at is null))`
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'What does our product do?')
+    const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    await ended(s.messageId)
+    const section = req!.prompt.slice(req!.prompt.indexOf("## The project's documents"))
+    const kinds = [...section.matchAll(/<untrusted_document id="[^"]+" kind="([^"]+)" title="[^"]*"( spec=)?/g)].map((m) => (m[2] ? 'spec' : m[1]!))
+    expect(kinds).toHaveLength(200)
+    const n = (kind: string) => kinds.filter((k) => k === kind).length
+    expect(section).toContain('title="Wide product 1"')
+    expect(n('feature')).toBeGreaterThan(60)
+    expect(n('system_design')).toBeGreaterThan(50)
+    expect(n('spec')).toBe(all!.specs as number)
+    const left = [`${(all!.features as number) - n('feature')} feature documents`, `${(all!.project as number) - (200 - n('feature') - n('spec'))} other documents of the project`]
+    expect(section).toContain(`This list is not whole. Not in it: ${left.join(' and ')}. list_spec_documents names them`)
+    // without the tools it says so too
+    expect(req!.promptWithoutTools).toContain('This list is not whole. Not in it: ')
+  })
+})
+
 describe('GRN-5.1: the feature tree in the prompt', () => {
   const F = { checkout: '', saved: '', search: '' }
 

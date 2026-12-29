@@ -64,6 +64,7 @@ import {
   agentChatReferenceLines,
   type AgentChatPromptContext,
   type AgentChatPromptDocument,
+  type AgentChatPromptDocumentsLeft,
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
   agentChatLanguageLines,
@@ -147,6 +148,7 @@ import { promptTerms, textsIn } from '../terms.ts'
 import { isAboutNewChange, newChangeLines } from './new-change.ts'
 import { proposalStates } from './proposals.ts'
 import { recoveryPrompt } from './recovery-turn.ts'
+import { promptDocumentsChosen } from './prompt-documents.ts'
 import { summaryTurn } from './summary-turn.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
@@ -157,8 +159,6 @@ export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 export const TURN_GRACE_MS = 30_000
 /** An answer that waits longer than this for the project's code says so. */
 export const WAIT_SHOWN_AFTER_MS = 6_000
-/** Documents the prompt names at most (the context document first). */
-export const PROMPT_DOCUMENTS_MAX = 200
 /** How long `specs:agentChatSend` may take: the runner checks `/mcp` (5 s) and makes the session first. */
 const SEND_CALL_TIMEOUT_MS = 60_000
 /** Where the prompt says that the turn has the tool a button asks for. */
@@ -301,7 +301,8 @@ interface DocumentRow {
   title: string
   specId: string | null
   specName: string | null
-  chars: number
+  /** QAL: when something last changed in its spec. */
+  specUpdatedAt: Date | null
   /** GRN-5.1: a feature document's name, parent (`parent_id`) and order key among its siblings (`position`). */
   name: string
   parentId: string | null
@@ -318,27 +319,37 @@ interface DocumentRow {
  * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
  * IMP-11: a retired feature is no part of today's product, so it is not in the list; the one the person has open is, with
  * the day it was retired.
+ * QAL: a project with more documents than the prompt names gets some of each kind, and the prompt says what is not there
+ * (prompt-documents.ts).
  */
-async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null, ruleStates: boolean): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
-  const listed = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
-    select d.id, d.kind, d.title, d.spec_id as "specId", s.title as "specName", char_length(d.markdown) as chars,
+async function promptDocuments(
+  tx: OrgTx,
+  projectId: string,
+  contextId: string | null,
+  ruleStates: boolean,
+): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[]; left: AgentChatPromptDocumentsLeft | null }> {
+  const all = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
+    select d.id, d.kind, d.title, d.spec_id as "specId", s.title as "specName", s.updated_at as "specUpdatedAt",
            d.name, d.parent_id as "parentId", d.position, d.updated_at as "updatedAt", d.retired_at as "retiredAt"
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge' and (d.retired_at is null or d.id = ${contextId}::uuid)
-    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
-    limit ${PROMPT_DOCUMENTS_MAX}`
+    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id`
+  const { chosen: listed, left } = promptDocumentsChosen(all, contextId)
   // the context document stays first (its text first within the budget), with its place in the tree
   const arranged = inTreeOrder(listed)
   const rows = [...arranged.filter((r) => r.id === contextId), ...arranged.filter((r) => r.id !== contextId)]
   // text only for what the prompt can carry: the context document first, then the others in order
   // ids of documents only (uuids), so the array literal needs no quoting
+  const lengths = await tx.named('specs.agent_chat.prompt_lengths')<{ id: string; chars: number }>`
+    select id, char_length(markdown) as chars from spec_documents where org_id = ${tx.orgId} and id = any(${`{${rows.map((r) => r.id).join(',')}}`}::uuid[])`
+  const charsOf = new Map(lengths.map((l) => [l.id, l.chars]))
   const withText: string[] = []
   let budget = AGENT_CHAT_PROMPT_DOCUMENT_CHARS
   for (const r of rows) {
     if (budget <= 0) break
     withText.push(r.id)
-    budget -= r.chars
+    budget -= charsOf.get(r.id) ?? 0
   }
   const texts = new Map<string, string>()
   if (withText.length > 0) {
@@ -359,7 +370,7 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
     markdown: texts.get(r.id) ?? null,
   })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined
-  return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
+  return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf), left }
 }
 
 /** The prompt's context from what `promptContextOf` read: a document with the text `promptDocuments` read for it. */
@@ -538,7 +549,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }), ownArea: true }
       const asked = question.context === undefined ? chat.context : question.context
       const loaded = asked ? await promptContextOf(tx, reader, asked) : null
-      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null, deps.toolFlag('specs.rule_states', { orgId: turn.orgId, userId: turn.userId })) : { context: null, others: [] }
+      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null, deps.toolFlag('specs.rule_states', { orgId: turn.orgId, userId: turn.userId })) : { context: null, others: [], left: null }
       const context = promptContext(loaded, docs.context)
       // a session that holds the chat gets what the person looks at now when it changed since their last question, or
       // when they may no longer read it
@@ -630,6 +641,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         timeZone: today.timeZone,
         context,
         documents: docs.others,
+        ...(docs.left ? { documentsLeft: docs.left } : {}),
         repositories: facts.repositoryNames,
         ...(facts.notRead.length > 0 ? { repositoriesNotRead: facts.notRead.map((n) => n.fullName) } : {}),
         // RPO-5.1: opened with a tool of the turn, so without the tools they cannot be read

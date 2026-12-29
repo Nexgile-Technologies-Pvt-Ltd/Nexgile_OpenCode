@@ -273,7 +273,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "assignee": {
-          "description": "me (the default), unassigned or anyone",
+          "description": "me without it",
           "enum": [
             "me",
             "unassigned",
@@ -2012,13 +2012,36 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "List spec documents",
     },
-    "description": "The specs of a project and their documents (requirements, design, tasks, and API contracts by their file names) with each document's id and revision.",
+    "description": "A page of a project's specs with their documents, then of its own ones: product, steering, system_design and, as a tree, feature. Ids and revisions.",
     "execution": {
       "taskSupport": "forbidden",
     },
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "cursor": {
+          "maxLength": 6,
+          "type": "string",
+        },
+        "kind": {
+          "enum": [
+            "requirements",
+            "bugfix",
+            "design",
+            "tasks",
+            "contract",
+            "feature",
+            "product",
+            "steering",
+            "system_design",
+          ],
+          "type": "string",
+        },
+        "limit": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer",
+        },
         "organisation": {
           "description": "Its slug (whoami); without it, all of yours",
           "type": "string",
@@ -2026,6 +2049,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "project": {
           "description": "Its key (NEX) or id",
           "maxLength": 100,
+          "type": "string",
+        },
+        "query": {
+          "description": "Words of a title",
+          "maxLength": 200,
           "type": "string",
         },
         "spec": {
@@ -2046,6 +2074,88 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         {
           "additionalProperties": false,
           "properties": {
+            "documents": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "approved": {
+                    "type": "boolean",
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "kind": {
+                    "enum": [
+                      "requirements",
+                      "bugfix",
+                      "design",
+                      "tasks",
+                      "product",
+                      "steering",
+                      "system_design",
+                      "skill",
+                      "knowledge",
+                      "feature",
+                      "contract",
+                    ],
+                    "type": "string",
+                  },
+                  "name": {
+                    "maxLength": 300,
+                    "type": "string",
+                  },
+                  "parent": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "revision": {
+                    "minimum": 1,
+                    "type": "integer",
+                  },
+                  "title": {
+                    "maxLength": 300,
+                    "type": "string",
+                  },
+                  "updatedAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "name",
+                  "title",
+                  "parent",
+                  "revision",
+                  "approved",
+                  "updatedAt",
+                ],
+                "type": "object",
+              },
+              "maxItems": 200,
+              "type": "array",
+            },
+            "nextCursor": {
+              "anyOf": [
+                {
+                  "maxLength": 9,
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
             "specs": {
               "items": {
                 "additionalProperties": false,
@@ -2138,6 +2248,24 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "maxItems": 1000,
               "type": "array",
+            },
+            "total": {
+              "additionalProperties": false,
+              "properties": {
+                "documents": {
+                  "minimum": 0,
+                  "type": "integer",
+                },
+                "specs": {
+                  "minimum": 0,
+                  "type": "integer",
+                },
+              },
+              "required": [
+                "specs",
+                "documents",
+              ],
+              "type": "object",
             },
           },
           "required": [
@@ -3797,7 +3925,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "limit": {
-          "description": "Results, 1 to 50, default 10",
+          "description": "1 to 50, default 10",
           "maximum": 50,
           "minimum": 1,
           "type": "integer",
@@ -3822,7 +3950,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "type": {
-          "description": "Only documents, comments or work items",
+          "description": "Only these",
           "enum": [
             "document",
             "comment",
@@ -17360,7 +17488,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "limit": {
-          "description": "Threads, 1 to 100, default 50",
+          "description": "1 to 100, default 50",
           "maximum": 100,
           "minimum": 1,
           "type": "integer",
@@ -17370,7 +17498,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "status": {
-          "description": "open (the default), resolved or all",
+          "description": "open without it",
           "enum": [
             "open",
             "resolved",
@@ -17979,7 +18107,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "limit": {
-          "description": "At most this many cases (50 without it)",
+          "description": "1 to 100, default 50",
           "maximum": 100,
           "minimum": 1,
           "type": "integer",
@@ -18003,7 +18131,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "status": {
-          "description": "Every status without it",
           "enum": [
             "draft",
             "active",
@@ -34134,7 +34261,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "All of it, in the shape of this workflow",
         },
         "workflow": {
-          "description": "get_started: from an idea to the first specs and work items; reverse_engineering: documents from the code of an existing product",
           "enum": [
             "get_started",
             "reverse_engineering",

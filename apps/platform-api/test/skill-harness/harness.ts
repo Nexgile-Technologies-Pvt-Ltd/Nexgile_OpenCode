@@ -1582,7 +1582,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           specs.set(d.spec.slug, entry)
         }
         if (str('spec') !== undefined && specs.size === 0) throw new Refusal('not_found', `The spec ${str('spec')} was not found in the project.`)
-        return { specs: [...specs.values()] }
+        // the project's own documents after them, as the server names them (all on one page: a fixture is small)
+        const kind = str('kind')
+        const own = str('spec') !== undefined ? [] : docs().filter((d) => !d.spec && ['product', 'steering', 'system_design', 'feature'].includes(d.kind) && (kind === undefined || d.kind === kind))
+        return {
+          specs: kind === undefined ? [...specs.values()] : [...specs.values()].map((s) => ({ ...s, documents: s.documents.filter((d) => (d as { kind: string }).kind === kind) })).filter((s) => s.documents.length > 0),
+          documents: own.map((d) => ({ id: d.id, kind: d.kind, name: d.name ?? '', title: d.title, parent: d.parentId ?? null, revision: d.revision, approved: store.approved.has(d.id), updatedAt: STAMP })),
+        }
       }
       case 'read_spec_document': {
         let doc: FixtureDocument

@@ -2747,6 +2747,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A question to Ask the agent | message | 4,000 characters | — | 400 `validation_failed` | SAG-09 |
 | Items a question to Ask the agent points at (the @ picker, Add to chat) | message | 30 | — | 400 `validation_failed` | AGT-4 |
 | Passages a question to Ask the agent adds (Add to chat), in all | message | 65,536 bytes | — | 400 `validation_failed` | AGT-4 |
+| Documents of the project that a question to Ask the agent names to the agent | turn | 200 | — | some of each kind; the agent is told how many are missing, and lists or searches them | QAL |
+| Specs and documents on a page of `list_spec_documents` | page | 200 (100 unless asked) | — | the next page (`nextCursor`) | QAL |
 | Text of a question's references and files in the agent's prompt, in all | turn | 200,000 characters | — | the longest are cut; the agent reads the rest with its tools | AGT-4 |
 | Files a question to Ask the agent sends | message | 20 | — | 400 `validation_failed` | AGT-4.2 |
 | Files attached to an Ask the agent chat that no question took yet (refused and failed ones do not count) | chat | 20 | at once | 422 `limit_reached` (`details.limit`: `attachments_per_message`) | AGT-4.2 |

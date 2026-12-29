@@ -17,6 +17,7 @@ import type { OrgTx, SpecDocumentKindName, SpecRow } from '@nexgile/db'
 import type { OrgRole, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { viewableProjectCondition } from '../specs/authz.ts'
+import { inTreeOrder, type TreeFeatureRow } from '../specs/feature-tree.ts'
 
 export interface McpItemRow {
   id: string
@@ -119,8 +120,31 @@ export interface McpSpecDocuments {
   documents: Array<{ id: string; kind: SpecDocumentKindName; name: string | null; revision: number; approved: boolean; updatedAt: Date }>
 }
 
-/** A project's live specs (most recently changed first) with their live documents in workflow order. */
-export async function specDocumentsOf(tx: OrgTx, projectId: string, specId: string | null, maxSpecs: number): Promise<McpSpecDocuments[]> {
+/** Which specs and documents `list_spec_documents` names. */
+export interface McpDocumentFilter {
+  specId?: string | null
+  kind?: string | undefined
+  /** Lower case; each is in the title or the name. */
+  words?: readonly string[]
+}
+
+const literal = (texts: readonly string[]) => `{${texts.map((t) => `"${t.replace(/["\\]/g, '\\$&')}"`).join(',')}}`
+
+/** The live specs a filter names, without their documents: with `kind`, those that have one. */
+const specsNamed = (tx: OrgTx, projectId: string, f: McpDocumentFilter) => tx.fragment`
+  s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null and (${f.specId ?? null}::uuid is null or s.id = ${f.specId ?? null}::uuid)
+  and not exists (select 1 from unnest(${literal(f.words ?? [])}::text[]) w where position(w in lower(s.title || ' ' || s.slug)) = 0)
+  and (${f.kind ?? null}::text is null or exists (
+    select 1 from spec_documents k where k.org_id = s.org_id and k.spec_id = s.id and k.deleted_at is null and k.kind = ${f.kind ?? null}::text))`
+
+/** How many live specs a filter names. */
+export async function countSpecsNamed(tx: OrgTx, projectId: string, f: McpDocumentFilter): Promise<number> {
+  const rows = await tx.named('mcp.spec_documents.count')<{ n: number }>`select count(*)::int as n from specs s where ${specsNamed(tx, projectId, f)}`
+  return rows[0]!.n
+}
+
+/** A page of a project's live specs (most recently changed first) with their live documents in workflow order. */
+export async function specDocumentsOf(tx: OrgTx, projectId: string, f: McpDocumentFilter, page: { offset: number; limit: number }): Promise<McpSpecDocuments[]> {
   const rows = await tx.named('mcp.spec_documents')<{
     specId: string
     slug: string
@@ -134,10 +158,10 @@ export async function specDocumentsOf(tx: OrgTx, projectId: string, specId: stri
     updatedAt: Date | null
   }>`
     select s.id as "specId", s.slug, s.title, s.type, d.id, d.kind, case when d.kind = 'contract' then d.name end as name, d.revision::float8 as revision, d.lock, d.updated_at as "updatedAt"
-    from (select id, slug, title, type, updated_at from specs
-          where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and (${specId}::uuid is null or id = ${specId}::uuid)
-          order by updated_at desc, id desc limit ${maxSpecs}) s
-    left join spec_documents d on d.spec_id = s.id and d.org_id = ${tx.orgId} and d.deleted_at is null
+    from (select s.id, s.slug, s.title, s.type, s.updated_at from specs s
+          where ${specsNamed(tx, projectId, f)}
+          order by s.updated_at desc, s.id desc offset ${page.offset} limit ${page.limit}) s
+    left join spec_documents d on d.spec_id = s.id and d.org_id = ${tx.orgId} and d.deleted_at is null and (${f.kind ?? null}::text is null or d.kind = ${f.kind ?? null}::text)
     order by s.updated_at desc, s.id desc, array_position(array['requirements', 'bugfix', 'design', 'tasks', 'contract']::text[], d.kind), lower(d.name), d.id`
   const out: McpSpecDocuments[] = []
   for (const r of rows) {
@@ -149,6 +173,34 @@ export async function specDocumentsOf(tx: OrgTx, projectId: string, specId: stri
     if (r.id && r.kind && r.revision !== null && r.updatedAt) entry.documents.push({ id: r.id, kind: r.kind, name: r.name, revision: r.revision, approved: r.lock === 'approved', updatedAt: r.updatedAt })
   }
   return out
+}
+
+/** The project's own documents, as `list_spec_documents` names them after the specs. */
+export const PROJECT_DOCUMENT_KINDS = ['product', 'steering', 'system_design', 'feature'] as const
+
+export interface McpProjectDocument {
+  id: string
+  kind: (typeof PROJECT_DOCUMENT_KINDS)[number]
+  name: string
+  title: string
+  /** The feature it sits under, as the tree shows it. */
+  parentId: string | null
+  revision: number
+  approved: boolean
+  updatedAt: Date
+}
+
+/** All of them that a filter names (a project has 1,000 documents at most), by kind and title; the features in the order of their tree, without retired ones. */
+export async function projectDocumentsOf(tx: OrgTx, projectId: string, f: McpDocumentFilter): Promise<McpProjectDocument[]> {
+  const rows = await tx.named('mcp.project_documents')<TreeFeatureRow & { kind: McpProjectDocument['kind']; revision: number; lock: string }>`
+    select id, kind, name, title, parent_id as "parentId", position, revision::float8 as revision, lock, updated_at as "updatedAt" from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and deleted_at is null and retired_at is null
+      and kind = any(${literal(PROJECT_DOCUMENT_KINDS)}::text[]) and (${f.kind ?? null}::text is null or kind = ${f.kind ?? null}::text)
+    order by array_position(${literal(PROJECT_DOCUMENT_KINDS)}::text[], kind), lower(title), id`
+  const words = f.words ?? []
+  return inTreeOrder(rows)
+    .filter((r) => words.every((w) => `${r.title} ${r.name}`.toLowerCase().includes(w)))
+    .map((r) => ({ id: r.id, kind: r.kind, name: r.name, title: r.title, parentId: r.treeParentId, revision: r.revision, approved: r.lock === 'approved', updatedAt: r.updatedAt }))
 }
 
 export interface McpDoneItemRow {

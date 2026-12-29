@@ -536,6 +536,19 @@ describe('buildAgentChatInstructions', () => {
     for (const none of [null, undefined, '', ' \n ']) expect(of(none)).not.toContain('untrusted_project_description');
   });
 
+  it('QAL: a list of documents that is not whole says so, what is not in it, and how to find it', () => {
+    const of = (documentsLeft: AgentChatPromptInput['documentsLeft'], over: Partial<AgentChatPromptInput> = {}) => buildAgentChatInstructions(input({ documents: [{ id: DOC, kind: 'product', title: 'Product', markdown: null }], ...(documentsLeft ? { documentsLeft } : {}), ...over }));
+    expect(of({ features: 334, project: 26, specs: 414 })).toContain('This list is not whole. Not in it: 414 documents of specs, 334 feature documents and 26 other documents of the project. list_spec_documents names them a page at a time');
+    expect(of({ features: 1, project: 0, specs: 1 })).toContain('Not in it: 1 document of a spec and 1 feature document. ');
+    expect(of({ features: 0, project: 1, specs: 0 })).toContain('Not in it: 1 other document of the project. ');
+    expect(of({ features: 9, project: 0, specs: 0 }).indexOf('This list is not whole')).toBeGreaterThan(of({ features: 9, project: 0, specs: 0 }).indexOf(`id="${DOC}"`));
+    expect(of(undefined)).not.toContain('This list is not whole');
+    // without the tools it says so, and names none
+    const without = of({ features: 9, project: 0, specs: 0 }, { toolsAvailable: false });
+    expect(without).toContain('Not in it: 9 feature documents. Say so when your answer would need them.');
+    expect(without).not.toContain('list_spec_documents names');
+  });
+
   it('GRN-5.1: lists each feature document with its name and parent, and says how to read the tree, only when there is a feature', () => {
     const top = '0193a1b2-0000-7000-8000-0000000000f1';
     const sub = '0193a1b2-0000-7000-8000-0000000000f2';
@@ -2236,6 +2249,8 @@ describe('LIV-3: what a helper of an answer is told', () => {
     expect(named).toBeGreaterThan(100);
     expect(p).toContain(`and ${5_000 - named} more: list_spec_documents names them.`);
     expect(buildAgentChatHelperInstructions(input({ documents: [] }))).not.toContain("The project's documents");
+    // QAL: with those that the prompt of the question leaves out
+    expect(buildAgentChatHelperInstructions(input({ documents, documentsLeft: { features: 300, project: 30, specs: 1 } }))).toContain(`and ${5_331 - named} more: list_spec_documents names them.`);
   });
 });
 

@@ -504,7 +504,7 @@ function withoutKnown<T>(value: T, name?: string): T {
  * Arguments that mean the same in every tool, up to thirty times each: what they are stands in the first tool of a turn's
  * list that takes them. One that a tool describes otherwise keeps its own words.
  */
-const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec', 'document', 'item', 'prefix', 'suffix', 'plan', 'theme', 'reason', 'repository', 'ticket', 'tracker', 'comment', 'rule', 'exact'])
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec', 'document', 'item', 'prefix', 'suffix', 'plan', 'theme', 'reason', 'repository', 'ticket', 'tracker', 'comment', 'rule', 'exact', 'workflow'])
 
 /** Arguments with a long shape that two tools take in the same way (what a text rests on): the second one keeps the shape and names the first for the words. */
 const EXPLAINED_ONCE_A_LIST: ReadonlySet<string> = new Set(['sources', 'evidence', 'states'])
@@ -521,6 +521,12 @@ function sameAsBefore(name: string, definition: unknown, { words }: SaidInList):
   if (!SAID_ONCE_A_LIST.has(name) || typeof (definition as { type?: unknown } | null)?.type !== 'string') return false
   const whole = JSON.stringify([name, 'whole', definition])
   return words.has(whole) || !words.add(whole)
+}
+
+/** What a tool says of an argument that one before it describes: its type, and the values it can have. */
+function typeOnly(definition: unknown): Record<string, unknown> {
+  const { type, enum: values } = definition as { type?: unknown; enum?: unknown }
+  return { type, ...(values === undefined ? {} : { enum: values }) }
 }
 
 /** The shape of an argument that a tool before this one explains, with that tool's name; null for the first. */
@@ -543,7 +549,7 @@ function undescribed(value: unknown): unknown {
  * The arguments with each description once: one of the same name that has the same words further down goes without them
  * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`). `inList` has what the tools
  * before this one said of the arguments of `SAID_ONCE_A_LIST` (1,500 tokens): one that is the same as there has its type
- * only, without the least and the largest length (400 more), and one of `EXPLAINED_ONCE_A_LIST` its shape (700 more).
+ * and its values only, without the least and the largest length (400 more), and one of `EXPLAINED_ONCE_A_LIST` its shape (700 more).
  */
 function describedOnce<T>(value: T, inList: SaidInList, said = new Set<string>(), name?: string): T {
   if (Array.isArray(value)) return value.map((v) => describedOnce(v, inList, said)) as T
@@ -557,7 +563,7 @@ function describedOnce<T>(value: T, inList: SaidInList, said = new Set<string>()
         before.add(words)
       }
       // under `properties` a key is an argument's own name
-      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, sameAsBefore(n, p, inList) ? { type: (p as { type?: unknown }).type } : (explainedBefore(n, p, inList) ?? describedOnce(p, inList, said, n))]))]]
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, sameAsBefore(n, p, inList) ? typeOnly(p) : (explainedBefore(n, p, inList) ?? describedOnce(p, inList, said, n))]))]]
       return [[k, describedOnce(v, inList, said)]]
     }),
   ) as T

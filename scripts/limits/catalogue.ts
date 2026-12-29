@@ -272,6 +272,7 @@ import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile
 import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
 import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
+import { PROMPT_DOCUMENTS_MAX } from '../../apps/platform-api/src/specs/agent-chat/prompt-documents.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { JOBS_AT_ONCE } from '../../apps/platform-api/src/specs/code-sorts/work.ts'
 import { RULES_PER_RUN } from '../../apps/platform-api/src/specs/rule-verdicts/collect.ts'
@@ -2677,6 +2678,8 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'A question to Ask the agent', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.messageChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SAG-09' },
     { what: 'Items a question to Ask the agent points at (the @ picker, Add to chat)', key: 'message', limit: num(AGENT_CHAT_LIMITS.referencesPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
     { what: 'Passages a question to Ask the agent adds (Add to chat), in all', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.passageBytes)} bytes`, window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
+    { what: 'Documents of the project that a question to Ask the agent names to the agent', key: 'turn', limit: num(PROMPT_DOCUMENTS_MAX), window: '—', over: 'some of each kind; the agent is told how many are missing, and lists or searches them', owner: 'QAL' },
+    { what: 'Specs and documents on a page of `list_spec_documents`', key: 'page', limit: `${num(SPECS_MCP_LIMITS.documentsPageMax)} (${num(SPECS_MCP_LIMITS.documentsPageDefault)} unless asked)`, window: '—', over: 'the next page (`nextCursor`)', owner: 'QAL' },
     { what: "Text of a question's references and files in the agent's prompt, in all", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SOURCE_CHARS)} characters`, window: '—', over: 'the longest are cut; the agent reads the rest with its tools', owner: 'AGT-4' },
     // AGT-4.2: files attached to a question
     { what: 'Files a question to Ask the agent sends', key: 'message', limit: num(AGENT_CHAT_LIMITS.attachmentsPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4.2' },

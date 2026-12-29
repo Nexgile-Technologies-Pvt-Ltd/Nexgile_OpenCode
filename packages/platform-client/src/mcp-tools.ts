@@ -242,6 +242,9 @@ export const SPECS_MCP_LIMITS = {
   longRunFiles: 500,
   /** `list_spec_documents`: the specs listed. */
   specs: 1000,
+  /** `list_spec_documents`: specs and documents of the project on one page. */
+  documentsPageDefault: 100,
+  documentsPageMax: 200,
   /** `read_spec_index` (DOC-7): the parts of one answer, and the documents whose headings one answer holds. */
   indexParts: 600,
   indexHeadingDocuments: SPEC_CONTENTS_LIMITS.headingDocuments,
@@ -582,7 +585,7 @@ const ListProjectsInput = z.strictObject({
 const ListWorkItemsInput = z.strictObject({
   organisation: Organisation.optional(),
   project: ProjectRef.optional(),
-  assignee: z.enum(SPECS_MCP_ASSIGNEE_FILTERS).optional().describe('me (the default), unassigned or anyone'),
+  assignee: z.enum(SPECS_MCP_ASSIGNEE_FILTERS).optional().describe('me without it'),
   status: z
     .array(z.enum(WORK_ITEM_STATUSES))
     .min(1)
@@ -657,7 +660,21 @@ const GetWorkItemInput = z.strictObject({
   wholeStory: z.boolean().optional().describe('true: the brief is for all tasks of its story'),
 })
 
-const ListSpecDocumentsInput = z.strictObject({ organisation: Organisation.optional(), project: ProjectRef, spec: SpecRef.optional() })
+/** What `list_spec_documents` lists: knowledge files and skills have tools of their own. */
+export const LISTED_DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks', 'contract', 'feature', 'product', 'steering', 'system_design'] as const
+
+const ListSpecDocumentsInput = z
+  .strictObject({
+    organisation: Organisation.optional(),
+    project: ProjectRef,
+    spec: SpecRef.optional(),
+    kind: z.enum(LISTED_DOCUMENT_KINDS).optional(),
+    query: z.string().trim().min(1).max(SPECS_MCP_LIMITS.searchQueryChars).optional().describe('Words of a title'),
+    /** Specs and documents on a page, default 100. */
+    limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.documentsPageMax).optional(),
+    /** `nextCursor` of the previous page. */
+    cursor: z.string().max(6).refine((v) => /^\d+$/.test(v), { message: 'is not a nextCursor of list_spec_documents' }).optional(),
+  })
 
 /** DOC-7: the index of a project's specification, or of one folder of it. */
 const ReadSpecIndexInput = z.strictObject({
@@ -698,9 +715,9 @@ const SearchSpecsInput = z.strictObject({
     .describe(
       'Words to find, as in a web search: every word must match; "a phrase" in quotes, or between alternatives, -word to leave out. Filters: in:documents|comments|items, project:KEY, spec:slug, kind:requirements|design|tasks|bugfix|product|steering|system_design, status:<item status>, assignee:me, is:open|resolved',
     ),
-  type: SpecsSearchObjectTypeSchema.optional().describe('Only documents, comments or work items'),
+  type: SpecsSearchObjectTypeSchema.optional().describe('Only these'),
   place: z.string().trim().min(1).max(PLACE_LIMITS.nameChars).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('With project: a place such as France, for the state of features there'),
-  limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.searchResultsMax).optional().describe('Results, 1 to 50, default 10'),
+  limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.searchResultsMax).optional().describe('1 to 50, default 10'),
 })
 
 const SearchKnowledgeInput = z.strictObject({
@@ -1950,9 +1967,9 @@ const CommentOnDocumentInput = z.strictObject({
 const ListDocumentCommentsInput = z.strictObject({
   organisation: Organisation.optional(),
   document: DocumentId,
-  status: z.enum([...COMMENT_THREAD_STATUSES, 'all']).optional().describe('open (the default), resolved or all'),
+  status: z.enum([...COMMENT_THREAD_STATUSES, 'all']).optional().describe('open without it'),
   kind: z.enum([...FINDING_KINDS, 'none']).optional().describe('Findings of this kind only; none: comments without one'),
-  limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.commentThreadsPageMax).optional().describe('Threads, 1 to 100, default 50'),
+  limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.commentThreadsPageMax).optional().describe('1 to 100, default 50'),
   cursor: z.string().min(1).max(512).optional().describe('nextCursor of the previous page'),
 })
 
@@ -2345,12 +2362,12 @@ const ListTestCasesInput = z.strictObject({
   organisation: Organisation.optional(),
   project: ProjectRef,
   query: z.string().trim().min(1).max(TEST_LIMITS.queryChars).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Words of the title, or a key such as TC-12'),
-  status: z.enum(TEST_CASE_STATUSES).optional().describe('Every status without it'),
+  status: z.enum(TEST_CASE_STATUSES).optional(),
   workItem: ItemRef.optional().describe('Only cases linked to this work item (NEX-12)'),
   criterion: z.string().max(100).regex(CRITERION_REF_PATTERN, { message: 'is not a criterion such as cart:2.3' }).optional().describe('Only cases checking this acceptance criterion, as <spec slug>:<criterion id> (cart:2.3)'),
   noRule: z.boolean().optional().describe('Only cases no rule or criterion is named for'),
   feature: Id.optional().describe('Only cases testing a rule of this feature document'),
-  limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.testCasesPageMax).optional().describe('At most this many cases (50 without it)'),
+  limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.testCasesPageMax).optional().describe('1 to 100, default 50'),
   cursor: z.string().min(1).max(512).optional().describe('nextCursor of the previous page'),
 })
 
@@ -3437,6 +3454,26 @@ const ListSpecDocumentsOutput = z.strictObject({
       }),
     )
     .max(SPECS_MCP_LIMITS.specs),
+  /** The project's own documents (features, product, steering and system design), after the specs. */
+  documents: z
+    .array(
+      z.strictObject({
+        id: Id,
+        kind: SpecDocumentKindSchema,
+        name: z.string().max(300),
+        title: z.string().max(300),
+        /** The feature that a feature sits under; null at the top, and for the other kinds. */
+        parent: Id.nullable(),
+        revision: z.number().int().min(1),
+        approved: z.boolean(),
+        updatedAt: Timestamp,
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.documentsPageMax)
+    .optional(),
+  /** How many there are in all, on every page together. */
+  total: z.strictObject({ specs: z.number().int().min(0), documents: z.number().int().min(0) }).optional(),
+  nextCursor: z.string().max(9).nullable().optional(),
 })
 
 /** IMP-3: which rules of a document do not hold as it (or a spec) says: planned rules are not in the code yet. */
@@ -6234,7 +6271,7 @@ export const SPECS_MCP_TOOLS = {
   list_spec_documents: tool({
     access: 'read',
     title: 'List spec documents',
-    description: "The specs of a project and their documents (requirements, design, tasks, and API contracts by their file names) with each document's id and revision.",
+    description: "A page of a project's specs with their documents, then of its own ones: product, steering, system_design and, as a tree, feature. Ids and revisions.",
     input: ListSpecDocumentsInput,
     output: ListSpecDocumentsOutput,
   }),

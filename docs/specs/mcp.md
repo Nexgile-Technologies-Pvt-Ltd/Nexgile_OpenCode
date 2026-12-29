@@ -222,9 +222,14 @@ the project's `repositories`, the item's `url` and its `version` (for `expectedV
 
 ### `list_spec_documents`
 
-Read. The specs of a `project` (or one `spec`) and their documents: `id`, `kind` (requirements, design, tasks,
-bugfix…), `revision`, `approved` and `updatedAt`, at most 1,000 specs. A spec's API contracts (DSI-1) follow its other
-documents, each with its file name (`name`). Its text ends with the address of a document's
+Read. `specs`: the specs of a `project` (or one `spec`), the last changed first, and their documents: `id`, `kind` (requirements,
+design, tasks, bugfix…), `revision`, `approved` and `updatedAt`. A spec's API contracts (DSI-1) follow its other documents, each with
+its file name (`name`). After them `documents`: the project's own ones, first product, steering and system design documents, then the
+features in the order of their tree, each with its `name`, its `title` and the feature it sits under (`parent`); retired features are not
+there. `kind` keeps one kind of document, `query` those with these words in their title or name.
+
+A page has 100 specs and documents (`limit`, up to 200); `total` counts all, and `nextCursor` is the `cursor` of the next page, null on the
+last one. The text says so too, so an agent does not take the first page of a large project for all of it. Its text ends with the address of a document's
 page, `…/o/<organisation>/specs/<project key>/s/<spec>/<kind>`, and one of the list's as an example, for an agent to
 copy into a link (GRN-4.1: models linked a document id or an address of their own). Errors: `not_found`,
 `ambiguous_item`.

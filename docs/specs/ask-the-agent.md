@@ -226,7 +226,9 @@ the question box's **Model**, beside **Ask**:
 - The project's other documents you read come with the question too, so the agent can answer even when its tools are
   not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…"). The
   project's own documents and the specs' come first, and the project's skills last, so the skills' text never leaves
-  out a steering document's or a spec's.
+  out a steering document's or a spec's. A project with more than 200 documents sends some of each kind: its product,
+  steering and design documents, its features from the top of their tree down, and the specs that changed last. The agent is
+  told how many are not among them and lists or searches the rest itself.
 - **Confidentiality labels** can keep a knowledge file from the AI model that answers
   ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)). The answer then says how many files were left out, and never which.
   When a rule gets stricter, or the chat goes on with another connection that may not get what the last one got, the agent no

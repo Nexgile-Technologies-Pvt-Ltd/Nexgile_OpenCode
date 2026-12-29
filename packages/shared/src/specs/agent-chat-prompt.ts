@@ -741,6 +741,13 @@ export const AGENT_CHAT_PROMPT_CONTEXT_CHARS = 30_000;
 /** Feedback items of a theme the context lists at most (the newest). */
 export const AGENT_CHAT_PROMPT_THEME_ITEMS = 20;
 
+/** QAL: the documents that the list of a large project leaves out: features, the project's other own documents, and those of its specs. */
+export interface AgentChatPromptDocumentsLeft {
+  features: number;
+  project: number;
+  specs: number;
+}
+
 export interface AgentChatPromptInput {
   /**
    * `orgSlug`: the tools name an organisation by its slug, never its id. `description`: what the team wrote about the
@@ -760,6 +767,8 @@ export interface AgentChatPromptInput {
   contextDocument?: AgentChatPromptDocument | null;
   /** The project's other documents: ids and titles, and their text when the tools are not reachable. */
   documents: AgentChatPromptDocument[];
+  /** QAL: how many documents of the project `documents` leaves out. Absent: none. */
+  documentsLeft?: AgentChatPromptDocumentsLeft;
   /** `<owner>/<repo>` of the repositories the agent's working folder holds (read only). */
   repositories: string[];
   /**
@@ -1859,8 +1868,28 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (features) lines.push(AGENT_CHAT_FEATURE_TREE_NOTE, '');
     if (planned) lines.push(AGENT_CHAT_PLANNED_NOTE, '');
     lines.push(...docs, '');
+    if (input.documentsLeft) lines.push(documentsLeftLine(input.documentsLeft, input.toolsAvailable), '');
   }
   return `${lines.join('\n')}\n`;
+}
+
+const leftInAll = (left: AgentChatPromptDocumentsLeft | undefined) => (left ? left.features + left.project + left.specs : 0);
+
+/**
+ * QAL: said after the list of documents of a project that has more of them than it names. Without it the list looks whole, and
+ * the agent said of a feature or a spec that was not in it that the project has none.
+ */
+function documentsLeftLine(left: AgentChatPromptDocumentsLeft, toolsAvailable: boolean): string {
+  const counted = (n: number, one: string, more: string) => (n === 0 ? [] : [`${n} ${n === 1 ? one : more}`]);
+  const parts = [
+    ...counted(left.specs, 'document of a spec', 'documents of specs'),
+    ...counted(left.features, 'feature document', 'feature documents'),
+    ...counted(left.project, 'other document of the project', 'other documents of the project'),
+  ];
+  const found = toolsAvailable
+    ? 'list_spec_documents names them a page at a time (with kind, only the features or another kind; with query, those with these words in their title), and search_specs finds one by its text. Look there before you say that the project has nothing about a matter.'
+    : 'Say so when your answer would need them.';
+  return `This list is not whole. Not in it: ${parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`}. ${found}`;
 }
 
 /** LIV-3: the most characters of the list of documents that a helper is given; the tools name the others. */
@@ -1909,7 +1938,7 @@ export function buildAgentChatHelperInstructions(input: AgentChatPromptInput, pa
     named.push(tag);
   }
   if (named.length > 0) {
-    const more = documents.length - named.length;
+    const more = documents.length - named.length + leftInAll(input.documentsLeft);
     lines.push('', "## The project's documents (read them with read_spec_document)", '', ...named, ...(more > 0 ? [`and ${more} more: list_spec_documents names them.`] : []));
   }
   return `${lines.join('\n')}\n`;
