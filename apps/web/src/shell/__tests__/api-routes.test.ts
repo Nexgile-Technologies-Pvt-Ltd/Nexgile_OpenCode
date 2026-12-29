@@ -1,10 +1,10 @@
 /**
  * What the first JavaScript of every page brings of platform-api's route table (WEB-12's budget): the modules that load
  * at once (`main.tsx` and what it imports statically) call no route that `SHELL_API_ROUTES` lacks, which would put a
- * second request before the first page, and none of them brings the whole table with it.
+ * second request before the first page, and none of them brings the whole table with it, nor the schemas of whole areas.
  */
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { ROUTES } from '@nexgile/platform-client'
 import { SHELL_API_ROUTES } from '../api-routes'
@@ -46,6 +46,23 @@ describe('the routes the shell starts with', () => {
     const whole = [...modules].filter(([, code]) =>
       [...code.matchAll(/^import\s+(?!type\b)\{([^}]*)\}\s+from\s+'@nexgile\/platform-client(?:\/routes)?'/gm)].some((match) => /\b(?:ROUTES|createPlatformClient)\b/.test(match[1]!)))
     expect(whole.map(([name]) => name)).toEqual([])
+  })
+
+  test('their schemas bring few others: one import between two areas put those of everything a requirement is connected with before every page', () => {
+    const SCHEMAS = resolve(SRC, '../../../packages/platform-client/src/schemas')
+    const code = new Map(readdirSync(SCHEMAS).filter((name) => name.endsWith('.ts')).map((name) => [name, readFileSync(resolve(SCHEMAS, name), 'utf8')]))
+    const groups = [...modules.get('shell/api-routes.ts')!.matchAll(/\b[A-Z_]+_ROUTES\b(?=[^']*from '@nexgile\/platform-client')/g)].map(([name]) => name)
+    expect(groups).toContain('GUEST_ROUTES')
+    const brought = new Set<string>()
+    const stack = groups.map((group) => [...code].find(([, text]) => text.includes(`export const ${group} = {`))![0])
+    while (stack.length > 0) {
+      const name = stack.pop()!
+      if (brought.has(name)) continue
+      brought.add(name)
+      for (const [, found] of code.get(name)!.matchAll(/^(?:import|export)\s+(?!type\b)[^'";]*?\sfrom\s+'\.\/([\w-]+\.ts)'/gm)) stack.push(found!)
+    }
+    // 24 on 29 December 2026, before that 71: 85 KB (compressed) more
+    expect(brought.size, [...brought].sort().join(' ')).toBeLessThanOrEqual(32)
   })
 
   test('the client knows them at once, and the whole table after the first call of another route', async () => {
