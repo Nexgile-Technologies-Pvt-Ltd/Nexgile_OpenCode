@@ -49,6 +49,8 @@ export interface ExamplesCardProps {
   /** Null: they are being read. */
   list: StudioRuleExamples | null
   runs: ExampleRuns
+  /** The page looks at a text already, and looks at one at a time. */
+  isBusy: boolean
   /** Each time it is kept, changed or deleted. */
   onChanged(): void
   /** The text of the page as an example. It resolves with what the form shows first, or null when the page says why there is none. */
@@ -59,7 +61,7 @@ export interface ExamplesCardProps {
 
 type Open = { is: 'all' } | { is: 'one'; example: StudioRuleExample | null; first: StudioRuleExampleText; back: boolean }
 
-export function ExamplesCard({ client, orgId, list, runs, onChanged, onKeep, onTry, onSay }: ExamplesCardProps) {
+export function ExamplesCard({ client, orgId, list, runs, isBusy, onChanged, onKeep, onTry, onSay }: ExamplesCardProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Open | null>(null)
   const [isPreparing, setPreparing] = useState(false)
@@ -93,7 +95,7 @@ export function ExamplesCard({ client, orgId, list, runs, onChanged, onKeep, onT
       )}
       <Refused error={error} problemOf={tryProblem} stays />
       <div className="flex min-w-0 flex-wrap gap-2">
-        {mayWrite && <SecondaryButton onClick={() => void keep()} disabled={isPreparing} className={SMALL_BUTTON} data-rules-keep="">{t('studio.contentRules.example.keep')}</SecondaryButton>}
+        {mayWrite && <SecondaryButton onClick={() => void keep()} disabled={isPreparing || isBusy} className={SMALL_BUTTON} data-rules-keep="">{t('studio.contentRules.example.keep')}</SecondaryButton>}
         {(examples.length > 0 || (counts?.of ?? 0) > 0) && <SecondaryButton onClick={again} disabled={isRunning} className={SMALL_BUTTON} data-rules-run-all="">{t(isRunning ? 'studio.contentRules.example.running' : 'studio.contentRules.example.runAll')}</SecondaryButton>}
         {examples.length > 0 && maySee && <SecondaryButton onClick={() => setOpen({ is: 'all' })} className={SMALL_BUTTON} data-rules-all-examples="">{t('studio.contentRules.example.see')}</SecondaryButton>}
       </div>

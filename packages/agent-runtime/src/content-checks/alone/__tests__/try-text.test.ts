@@ -1,9 +1,9 @@
 /** SAF-2: a text that somebody tries: what a model reads of it, and what was found, word for word. */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { TRIED_LIMITS, type TriedFind, TriedTextSchema, type TriedText } from '@nexgile/agent-spec/content-rules'
+import { exampleOf, judgeExample, RuleExampleSchema, TRIED_LIMITS, type TriedFind, TriedTextSchema, type TriedText } from '@nexgile/agent-spec/content-rules'
 import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { MadeUpHarms } from '../../../testing/made-up-harms.ts'
-import { CONTENT_PLACES, type ContentPlace } from '../../../contracts/index.ts'
+import { CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace } from '../../../contracts/index.ts'
 import { peopleTexts } from '../../__tests__/people-texts.ts'
 import { randomFrom, testSet } from '../../__tests__/test-set.ts'
 import { createContentChecks, MemoryHiddenValues, type OutsideCheck } from '../../index.ts'
@@ -187,3 +187,22 @@ test('200 made-up texts in every place: the same as the checks of a run say, and
   }
   expect(hides).toBeGreaterThan(300)
 }, 120_000)
+
+test('what somebody keeps as an example is one, and is right with the same rules', async () => {
+  const random = randomFrom(20345)
+  const all = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'hide' as const]))
+  const policy = rulesForText({ organization: { content: { places: { input: all, from_outside: all, to_model: all, to_system: all } } } })
+  // two in one, so that a name can be the beginning of another word
+  const texts = [...testSet(), ...peopleTexts()].map(({ text }) => text).toSorted(() => random() - 0.5)
+  let hides = 0
+  for (let at = 0; at + 1 < 400; at += 2) {
+    const text = `${texts[at]!}\nDie Annahme, die Bergstraße und die Evaluation sind offen.\n${texts[at + 1]!}`
+    const place = CONTENT_PLACES[(at / 2) % CONTENT_PLACES.length]!
+    const now = await tryText({ text, place }, { policy, meanings })
+    const example = exampleOf({ text, place }, now)!
+    expect(RuleExampleSchema.safeParse(example).error, text).toBeUndefined()
+    expect(judgeExample(example, now), text).toEqual({ state: 'right' })
+    hides += example.hidden.length
+  }
+  expect(hides).toBeGreaterThan(300)
+}, 60_000)

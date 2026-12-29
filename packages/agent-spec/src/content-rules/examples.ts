@@ -58,6 +58,17 @@ export type ExampleResult = { state: 'right' } | { state: 'broken'; faults: Exam
 const HIDES: ReadonlySet<string> = new Set(['hide', 'ask'])
 const withoutEnd = (words: string): string => words.replace(/…$/, '')
 const hiddenIn = ({ found }: TriedText): string[] => [...new Set(found.flatMap((find) => (find.what === 'value' && HIDES.has(find.then) ? [inOneLine(withoutEnd(find.words))] : [])))]
+const escaped = (words: string): string => words.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+/**
+ * Whether somebody can read these words in `reads`. "Anna" stands in "Anna is here", and in "Annas Brief", but not in "Annahme": there it is another
+ * word, and no rule should hide it. Words that stand only inside of a longer one in the example itself are looked for as they are.
+ */
+function canBeRead(words: string, reads: string, text: string): boolean {
+  if (!reads.includes(words)) return false
+  const [before, after] = [/^[\p{L}\p{N}]/u.test(words) ? '(?<![\\p{L}\\p{N}])' : '', /\p{L}$/u.test(words) ? "(?=['’]?s?(?![\\p{L}\\p{N}]))" : /\p{N}$/u.test(words) ? '(?![\\p{L}\\p{N}])' : '']
+  const alone = new RegExp(`${before}${escaped(words)}${after}`, 'u')
+  return alone.test(reads) || !alone.test(text)
+}
 const isEnd = (verdict: TriedText['verdict']): verdict is ExampleEnd => verdict !== 'wait'
 
 /** Whether this text still ends as it should. `tried`: what became of it, without what only a Runtime can look for. */
@@ -68,7 +79,8 @@ export function judgeExample(example: RuleExample, tried: TriedText): ExampleRes
   if (tried.verdict !== 'refuse' && example.then !== 'refuse') {
     const reads = inOneLine(tried.reads.map((part) => (typeof part === 'string' ? part : '\u0000')).join(''))
     const wanted = example.hidden.map(inOneLine)
-    for (const words of wanted) if (reads.includes(words)) faults.push({ what: 'readable', words })
+    const text = inOneLine(example.text)
+    for (const words of wanted) if (canBeRead(words, reads, text)) faults.push({ what: 'readable', words })
     // where a value ends is a matter of taste: "Jonas Weber" is right where "Weber" was asked for
     for (const words of hiddenIn(tried)) if (!wanted.some((one) => one.includes(words) || words.includes(one))) faults.push({ what: 'hidden', words })
   }

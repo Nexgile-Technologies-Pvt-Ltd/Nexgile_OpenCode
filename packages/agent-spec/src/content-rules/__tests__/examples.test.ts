@@ -25,6 +25,18 @@ describe('an example', () => {
     expect(judgeExample(example({ hidden: ['Jonas Weber', '4711 of 4 May'] }), tried())).toEqual({ state: 'broken', faults: [{ what: 'readable', words: '4711 of 4 May' }] })
     expect(judgeExample(example(), tried({ reads: [TEXT], found: [{ ...name, then: 'note' }] }))).toEqual({ state: 'broken', faults: [{ what: 'readable', words: 'Jonas Weber' }] })
   })
+  test('is not broken because its words begin another word', () => {
+    const now = (text: string, reads: TriedText['reads'], words = 'Anna') => judgeExample(example({ text, hidden: [words] }), tried({ reads, found: [{ ...name, words }] }))
+    const sign = { kind: 'name', number: '1' }
+    expect(now('Anna, die Annahme ist offen.', [sign, ', die Annahme ist offen.'])).toEqual({ state: 'right' })
+    expect(now('Frau Berg wohnt in der Bergstraße.', ['Frau ', sign, ' wohnt in der Bergstraße.'], 'Berg')).toEqual({ state: 'right' })
+    expect(now('Order 47 of 4711', ['Order ', sign, ' of 4711'], '47')).toEqual({ state: 'right' })
+    // it still stands there, also with an ending, and with the signs of a pattern
+    for (const rest of ['Anna ist da', 'Annas Brief', "Anna's letter", 'Anna’s letter', '(Anna)', 'Hans-Anna']) expect(now(`Anna, ${rest}`, [sign, `, ${rest}`]), rest).toEqual({ state: 'broken', faults: [{ what: 'readable', words: 'Anna' }] })
+    expect(now('K+1 (a) and K+1 (a)', [sign, ' and K+1 (a)'], 'K+1 (a)')).toEqual({ state: 'broken', faults: [{ what: 'readable', words: 'K+1 (a)' }] })
+    // somebody has named a part of a word: then this part counts
+    expect(now('Kundennummer4711', ['Kundennummer4711'], '4711')).toEqual({ state: 'broken', faults: [{ what: 'readable', words: '4711' }] })
+  })
   test('ends as it should, and the next action waits or does not', () => {
     expect(judgeExample(example(), tried({ verdict: 'ask' }))).toEqual({ state: 'broken', faults: [{ what: 'then', is: 'ask' }] })
     expect(judgeExample(example({ then: 'refuse' }), tried())).toEqual({ state: 'broken', faults: [{ what: 'then', is: 'pass' }] })
