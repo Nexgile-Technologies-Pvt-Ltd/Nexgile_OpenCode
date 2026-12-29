@@ -17,7 +17,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_LINK } from '../components/specs-styles'
 import type { SheetRef } from '../components/sheet-address'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { differencePath, releasePath, specPath, workItemPath } from '../paths'
+import { differencePath, oldSpecsPath, releasePath, specPath, workItemPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { askOf, RESULT_SHEET } from './model'
 
@@ -70,6 +70,7 @@ export function ResultSheet({ place, sheet, number, period, results, points, cli
             <p className={said.hasValue ? 'text-title font-semibold tabular-nums' : 'text-label font-medium wrap-anywhere'}>{said.value}</p>
             {said.from && <p className="text-label-sm wrap-anywhere">{said.from}</p>}
             <p className="text-label-sm wrap-anywhere text-muted-foreground">{said.how}</p>
+            {number === 'differences' && n && n.leftOut > 0 && <ShellLink href={oldSpecsPath(place.orgSlug, place.projectKey)} className={`w-fit text-label-sm ${SPECS_LINK}`} data-result-old="">{t('specs.results.differences.oldLink')}</ShellLink>}
           </section>
         )}
         {number === 'cost' && about && about.work.length > 0 && (

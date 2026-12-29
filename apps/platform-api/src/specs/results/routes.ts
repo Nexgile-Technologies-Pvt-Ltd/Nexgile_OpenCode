@@ -21,6 +21,7 @@ import { pdfOf } from '../doc-files/one-pdf.ts'
 import { translator } from '../doc-files/words.ts'
 import { actorOf, projectResource, traceProject } from '../http.ts'
 import { assertNoSecrets } from '../repo-sync/export.ts'
+import { OLD_SPECS_FLAG } from '../old-specs/events.ts'
 import { PROJECTS_ON_PAGE, resultsFile, type ResultsOf } from './document.ts'
 import { resultRows } from './rows.ts'
 import { askedPeriod, orgResults, projectResults, wholeProject, type ResultsEnv } from './service.ts'
@@ -32,7 +33,7 @@ const FILES: RateLimitRule = { key: 'user', limit: RESULT_LIMITS.filesPerMinute,
 export function resultHandlers(deps: AppDeps): Handlers<typeof SPECS_RESULT_ROUTES> {
   const project = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' } as const
   const org = { action: 'org.read', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
-  const envOf = (ctx: RequestContext): ResultsEnv => ({ db: deps.db, now: deps.now, logger: ctx.log })
+  const envOf = (ctx: RequestContext): ResultsEnv => ({ db: deps.db, now: deps.now, logger: ctx.log, oldDocuments: deps.flags.isEnabled(OLD_SPECS_FLAG, { orgId: ctx.org?.id, userId: actorOf(ctx).userId }) })
   const roleOf = (ctx: RequestContext) => {
     if (!ctx.org || ctx.org.projectGuest) throw new ApiError('not_found')
     return ctx.org.role

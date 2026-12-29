@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, PERSONAL_DATA_KINDS, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState } from '@nexgile/platform-client'
+import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asReader } from '@nexgile/db'
@@ -28,10 +28,11 @@ import { syncFeatureRules } from '../../feature-rules.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { insertRepositories as insertSortRepositories, insertSort, writeFiles as writeSortFiles, writePieces } from '../../code-sorts/store.ts'
 import { findRulesKind } from '../rules-kind.ts'
+import { projectResults } from '../../results/service.ts'
 import { forgetOldSpec } from '../store.ts'
 import { OLD_SPECS_WORK_JOB } from '../work.ts'
 import { featureOf, filesSearched, handbook, insurance, isRulesPrompt, pages, reader, refOf, RULES, rulesAsked, rulesReply, SAYS, type RuleName, type SaidName } from './policies.ts'
-import { A, add, answered, app, B, change, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
+import { A, add, answered, app, B, change, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scene, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
 
 setDefaultTimeout(180_000)
 useOldSpecsWorld()
@@ -1413,6 +1414,55 @@ describe('the file of evidence of a rule', () => {
   })
 })
 
+/** The number "Differences found before release" of the project's Results, and how many of old documents it says are open. */
+async function inResults(s: Scene, who = P.viewer): Promise<[string, number]> {
+  const res = await app.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/results?period=month`)
+  expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+  const { state, leftOut } = ProjectResults.parse(res.body).numbers.differences
+  return [state, leftOut]
+}
+
+describe('the results of the project', () => {
+  test('do not say that nothing was found while differences from an old handbook wait: they have their number, each once, until somebody decides', async () => {
+    const s = await compared()
+    const open = (await differences(s, s.id)).length
+    expect(open).toBe(11)
+    expect(await inResults(s)).toEqual(['none_found', open])
+    // a second comparison, of another folder, finds some of the same again
+    const other = { ...s, folderId: await folder(s.projectId, 'The archive') }
+    await add(other, 'handbook-2005.docx', handbook('An older handbook', ['age', 'bonus', 'letters', 'loan']))
+    const second = await differences(s, (await whole(other)).id)
+    const all = new Set([...(await differences(s, s.id)), ...second].map((d) => JSON.stringify([d.kind, d.handbook?.quote, d.today.text]))).size
+    expect(all).toBeLessThan(open + second.length)
+    expect(await inResults(s)).toEqual(['none_found', all])
+    // decided, and handed to an expert: neither waits for whoever reads this
+    await decided(s, s.id, { outcome: 'code', differences: [(await about(s, s.id, 'fee')).id], reason: 'It is old.' })
+    await decided(s, s.id, { outcome: 'expert', differences: [(await about(s, s.id, 'loan')).id], personId: P.editor.userId })
+    expect(await inResults(s)).toEqual(['none_found', all - 2])
+    // who may not open the handbook learns how many there are, as in the list, and no word
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    expect(await inResults(s)).toEqual(['none_found', all - 2])
+    on['specs.old_specs'] = false
+    try {
+      expect(await inResults(s)).toEqual(['none_found', 0])
+    } finally {
+      delete on['specs.old_specs']
+    }
+  })
+
+  test('that they could not be counted is said, and not that there are none; a project without a comparison has none', async () => {
+    const s = await compared()
+    const env = (oldDocuments: boolean, beforeNumber?: (name: string) => Promise<void>) => ({ db: w.t.db, now: () => w.clock.now, logger: w.deps.logger, oldDocuments, ...(beforeNumber ? { beforeNumber } : {}) })
+    const of = async (projectId: string, e: ReturnType<typeof env>) => (await projectResults(e, A, { userId: P.viewer.userId }, projectId, { period: 'month' })).results.numbers.differences
+    const broken = env(true, async (name) => {
+      if (name === 'oldDocuments') throw new Error('the database went away')
+    })
+    expect(await of(s.projectId, broken)).toMatchObject({ state: 'failed', value: null, leftOut: 0 })
+    expect(await of(s.projectId, env(false, async (name) => expect(name).not.toBe('oldDocuments')))).toMatchObject({ state: 'none_found', leftOut: 0 })
+    expect(await of((await scene()).projectId, env(true))).toMatchObject({ state: 'none_found', leftOut: 0 })
+  })
+})
+
 describe('many', () => {
   test('2,000 rules, 1,500 differences and 1,000 decisions: the numbers, a page and a decision of 100 in good time', async () => {
     const s = await compared()
@@ -1459,13 +1509,15 @@ describe('many', () => {
     }
     const list = await time(() => page(s, s.id))
     const whole = await time(() => read(s, s.id))
+    const results = await time(() => inResults(s))
+    expect(results).toBeLessThan(2_000)
     const ids = (await differences(s, s.id)).slice(0, 100).map((d) => d.id)
     const from = performance.now()
     await decided(s, s.id, { outcome: 'code', differences: ids, reason: 'All of them.' })
     const said = Math.round(performance.now() - from)
     const back = performance.now()
     await decided(s, s.id, { outcome: 'open', differences: ids })
-    console.log(`2,000 rules: a page of differences ${list} ms, the plan ${whole} ms, 100 decided ${said} ms, taken back ${Math.round(performance.now() - back)} ms`)
+    console.log(`2,000 rules: a page of differences ${list} ms, the plan ${whole} ms, the results ${results} ms, 100 decided ${said} ms, taken back ${Math.round(performance.now() - back)} ms`)
     expect(list).toBeLessThan(1_000)
     expect(whole).toBeLessThan(1_000)
     expect(said).toBeLessThan(10_000)
