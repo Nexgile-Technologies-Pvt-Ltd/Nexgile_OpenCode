@@ -16,7 +16,6 @@
  * RVW-5: below the cards is the way into the questions, one for each finding (`walk/`), which stand in the place of all this while the person goes
  * through them.
  */
-import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +31,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { useNow } from '../../shell/use-now'
 import { DotsMenu } from '../feedback/desk/parts'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
 import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
@@ -280,7 +280,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; files?: { name: string; key: string }[]; retryable?: boolean; existing?: string | null; retry: () => void } | null>(null)
   const [copied, setCopied] = useState<boolean | 'byHand'>(false)
-  const [now, setNow] = useState(serverNow)
+  const [now] = useNow()
   const [fromWord, setFromWord] = useState(false)
   const [said, setSaid] = useState<keyof typeof SAID | null>(null)
   // no file is made from a knowledge note (`documentFileShown`), so none comes back; a guest has no files (SGN-2.2)
@@ -296,10 +296,6 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   useEffect(() => {
     if (!store.loaded()) void store.refresh()
   }, [store])
-  useEffect(() => {
-    const timer = setInterval(() => setNow(serverNow()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
 
   const threads = store.list()
   const people = useMemo(() => withAuthors(readers.mention, threads), [readers, threads])

@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import type { Member, SpecProjectDetail, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
 import { peopleOf } from './areas/model'
+import { changesPeople, useChoicesRound } from './hooks/use-choices'
 import type { SpecsClient } from './hooks/useSpecsProject'
 import { loadOrgPeople } from './org-people'
 import { roleThatCounts, WORK_ITEM_EDITORS } from './permissions'
@@ -26,6 +27,8 @@ export interface ProjectPeople {
   assignees: readonly ProjectPerson[]
   /** The lists were read, so an empty one means nobody. */
   isRead?: true
+  /** Not everybody could be read. */
+  isPart?: true
 }
 
 const NOBODY: ProjectPeople = { people: [], assignees: [] }
@@ -60,7 +63,11 @@ type OfProject = Pick<SpecProjectDetail, 'id' | 'guest'>
 
 export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, orgId: string, { id: projectId, guest }: OfProject): Promise<ProjectPeople> {
   // a guest of the project (SGN-10) does not see who is in the organisation, so nothing asks for it: the project's own people then
-  const orgPeople = guest ? Promise.resolve([]) : loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
+  let isPart = false
+  const orgPeople = guest ? Promise.resolve([]) : loadOrgPeople(client, orgId).then((answer) => answer.people, () => {
+    isPart = true
+    return []
+  })
   const people: ProjectPerson[] = []
   const editors: ProjectPerson[] = []
   let cursor: string | undefined
@@ -74,9 +81,22 @@ export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, org
     }
   } catch {
     // the choices stay as read; an item still shows its own assignee
+    isPart = true
   }
   const all = await orgPeople
-  return { people: withOrgAdmins(people, all), assignees: withOrgAdmins(editors, all) }
+  return { people: withOrgAdmins(people, all), assignees: withOrgAdmins(editors, all), ...(isPart ? { isPart } : {}) }
+}
+
+async function loadMembers(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): Promise<SpecProjectMember[]> {
+  const members: SpecProjectMember[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < PAGES_MAX; page++) {
+    const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    members.push(...answer.items)
+    if (!answer.nextCursor || answer.nextCursor === cursor) break
+    cursor = answer.nextCursor
+  }
+  return members
 }
 
 /** Their names, for somebody who has to ask one of them; none while they are not read. */
@@ -97,15 +117,36 @@ export function useManagerNames(client: SpecsClient, orgId: string, { id: projec
 }
 
 export function useProjectPeople(client: SpecsClient, orgId: string, { id, guest }: OfProject): ProjectPeople {
-  const [value, setValue] = useState<ProjectPeople>(NOBODY)
+  const [read, setRead] = useState<{ id: string; value: ProjectPeople }>({ id, value: NOBODY })
+  const round = useChoicesRound(orgId, id, changesPeople)
   useEffect(() => {
     let live = true
     void loadPeopleOfProject(client, orgId, { id, guest }).then((people) => {
-      if (live) setValue({ ...people, isRead: true })
+      // read again, a list that lacks somebody takes nobody out of the one that stands there
+      if (live) setRead((now) => (people.isPart && now.id === id && now.value.isRead && !now.value.isPart ? now : { id, value: { ...people, isRead: true } }))
     })
     return () => {
       live = false
     }
-  }, [client, orgId, id, guest])
-  return value
+  }, [client, orgId, id, guest, round])
+  return read.id === id ? read.value : NOBODY
+}
+
+const NO_MEMBERS: readonly SpecProjectMember[] = []
+
+/** Everybody with a role in the project, for a list to choose from: each page of them, and again when somebody comes, leaves or gets another role. */
+export function useProjectMembers(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): readonly SpecProjectMember[] {
+  const [read, setRead] = useState({ projectId, members: NO_MEMBERS })
+  const round = useChoicesRound(orgId, projectId, changesPeople)
+  useEffect(() => {
+    let live = true
+    // what was read before stays when it cannot be read now
+    void loadMembers(client, orgId, projectId).then((members) => {
+      if (live) setRead({ projectId, members })
+    }, () => undefined)
+    return () => {
+      live = false
+    }
+  }, [client, orgId, projectId, round])
+  return read.projectId === projectId ? read.members : NO_MEMBERS
 }

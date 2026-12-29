@@ -12,10 +12,9 @@
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
+import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
-import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -27,6 +26,7 @@ import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath } from '../paths'
 import { roleThatCounts } from '../permissions'
+import { useProjectMembers } from '../project-people'
 import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
 import { bugFiltersOf, bugFiltersSearch, type BugFilters } from './bugs-model'
 import { testsRights } from './model'
@@ -38,11 +38,9 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const newScreens = useNewScreens()
   const [filters, setFilters] = useInAddress(bugFiltersOf, (one) => bugFiltersSearch(one))
   const [creating, setCreating] = useState(false)
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
-  const everyone = useMemo(() => members.items.map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
-  const writers = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const members = useProjectMembers(client, org.orgId, project.id)
+  const everyone = useMemo(() => members.map((m) => ({ userId: m.userId, displayName: m.displayName })), [members])
+  const writers = useMemo(() => members.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members])
   const { list, reload, more } = useBugList({ client, orgId: org.orgId, projectId: project.id, filters })
   const rights = testsRights(list.allowed)
 

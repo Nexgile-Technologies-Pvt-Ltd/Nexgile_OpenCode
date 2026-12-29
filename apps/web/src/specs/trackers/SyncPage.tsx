@@ -15,6 +15,7 @@ import { TRACKER_SYNC_LIMITS, WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, t
 import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { useNow } from '../../shell/use-now'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -56,7 +57,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
   /** The question before the webhook, or the sign-in that may write, goes. */
   const [askingToEnd, setAskingToEnd] = useState<'webhook' | 'writer' | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const [followUntil, setFollowUntil] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const told = useRef<HTMLParagraphElement>(null)
@@ -73,7 +74,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
       setDraft(drafts.get(trackerId) ?? draftOf(sync))
       setNow(serverNow())
     },
-    [trackerId],
+    [trackerId, setNow],
   )
   const read = useCallback(async () => {
     const mine = ++turn.current

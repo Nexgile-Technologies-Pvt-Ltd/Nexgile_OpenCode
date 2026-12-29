@@ -47,6 +47,7 @@ import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { useNow } from '../../shell/use-now'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -351,6 +352,8 @@ export function WithProject({ projectKey, client = platform, render }: { project
   const page = useContext(SpecsPageContext)
   const publish = useContext(PublishFrame)
   const { state, reload, look, replace } = useSpecsProject(org.orgId, projectKey, client)
+  // each page says of times how long ago they were: it is drawn again each minute
+  useNow()
   const isLiveText = page !== null && LIVE_TEXT_PAGES.has(page)
   const rights = useOwnRights({ orgId: org.orgId, project: state.status === 'ready' ? state.project : null, look, replace, isLiveText })
   useProjectAccess(org.orgId, state.status === 'ready' && !isLiveText ? state.project.id : null, () => void rights.check())

@@ -7,7 +7,6 @@
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Activity, History } from 'lucide-react'
-import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +14,7 @@ import type { ActivitySummary, Workspace } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { useNow } from '../../shell/use-now'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
@@ -45,7 +45,7 @@ export default function ActivityPage() {
   const id = useId()
   const [workspaceId, setWorkspaceId] = useState('')
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
-  const [now, setNow] = useState(serverNow)
+  const [now] = useNow()
 
   const [snapshot, list] = usePagedList<ActivitySummary>(`activity:${org.orgId}:${workspaceId}`, cursor =>
     platform.call('activity.list', { params: { orgId: org.orgId }, query: { limit: 25, ...(workspaceId ? { workspaceId } : {}), ...(cursor ? { cursor } : {}) } }),
@@ -65,12 +65,6 @@ export default function ActivityPage() {
       live = false
     }
   }, [org.orgId])
-
-  // The relative times move on while the page is open
-  useEffect(() => {
-    const timer = setInterval(() => setNow(serverNow()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
 
   const openable = useMemo(() => new Set(workspaces.map(ws => ws.id)), [workspaces])
   const workspaceName = useMemo(() => new Map(workspaces.map(ws => [ws.id, ws.name])), [workspaces])

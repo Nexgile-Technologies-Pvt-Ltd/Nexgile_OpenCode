@@ -11,6 +11,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { formatList } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { useNow } from '../../shell/use-now'
 import { SpecsProblemNotice } from '../components/parts'
 import { SideSheet, type SheetContent } from '../components/SideSheet'
 import { backInSheet, cameFromInside, closeSheet, openSheet, passTo, useSheet, type SheetRef } from '../components/sheet-address'
@@ -70,8 +71,8 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
   const { t, i18n } = useTranslation()
   const read = useConnections(client, { orgId: org.orgId, projectId: project.id }, place.of, place.open)
   const { answer } = read
-  const [now, setNow] = useState(serverNow)
-  useEffect(() => setNow(serverNow()), [answer])
+  const [now, setNow] = useNow()
+  useEffect(() => setNow(serverNow()), [answer, setNow])
   const words = useWords(now)
   const shown = useMemo(() => (answer ? shownConnections(answer, place.open) : null), [answer, place.open])
 

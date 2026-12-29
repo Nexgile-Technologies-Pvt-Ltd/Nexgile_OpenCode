@@ -89,6 +89,7 @@ import { useSession } from '../../shell/session'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { askPath } from '../paths'
 import { serverNow } from '../../server-clock'
+import { useNow } from '../../shell/use-now'
 import { slideThere } from '@nexgile/ui/reduced-motion'
 
 /** How many decided and outdated suggestions the Decided list shows (newest first). */
@@ -586,7 +587,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const [reopening, setReopening] = useState<{ id: string } | null>(null)
   const [error, setError] = useState<{ key: string; ids: readonly string[]; retry: () => void } | null>(null)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -615,7 +616,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       setLoaded(true)
       setNow(serverNow())
     }
-  }, [loadDecided, records])
+  }, [loadDecided, records, setNow])
 
   useEffect(() => {
     void reload()

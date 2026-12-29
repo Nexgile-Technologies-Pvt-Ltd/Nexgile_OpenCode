@@ -1,12 +1,11 @@
 /** Pieces the pages of open points share (REG-1): the state, the date, the sides beside each other, what a point concerns. */
 import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
 import { useTranslation } from 'react-i18next'
-import type { OpenPoint, OpenPointKind, OpenPointLink, OpenPointSide, OpenPointState, SpecProjectMember } from '@nexgile/platform-client'
+import type { OpenPoint, OpenPointKind, OpenPointLink, OpenPointSide, OpenPointState } from '@nexgile/platform-client'
 import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { documentPath } from '../agent/chat/answer-changes'
@@ -15,6 +14,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { fileAt, OpenAtSource } from '../knowledge/OpenAtSource'
 import { openPointPath, specPath } from '../paths'
+import { useProjectMembers } from '../project-people'
 import { placeName, TARGET_KIND_KEYS } from '../sources/model'
 import { workItemHref } from '../sources/SourceList'
 import { useVersionTimes } from '../versions/parts'
@@ -194,10 +194,7 @@ export type Members = ReadonlyArray<{ userId: string; displayName: string | null
 
 /** The project's members, for the owner of a point. */
 export function useMembers(org: CurrentOrg, projectId: string, client: SpecsClient): Members {
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${projectId}`, (cursor) =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
-  return members.items
+  return useProjectMembers(client, org.orgId, projectId)
 }
 
 /** Who has a point settled. A person who may not assign others can take it or leave it. */

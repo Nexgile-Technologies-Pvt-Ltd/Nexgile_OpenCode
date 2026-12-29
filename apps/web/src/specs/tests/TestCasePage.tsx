@@ -30,7 +30,6 @@ import {
   TEST_CASE_STATUSES,
   TEST_LIMITS,
   type SpecProjectDetail,
-  type SpecProjectMember,
   type TestCase,
   type TestCaseEvent,
   type TestCaseOrigin,
@@ -75,6 +74,7 @@ import { useProjectVariants } from '../variants/project-variants'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
+import { useProjectMembers } from '../project-people'
 import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
@@ -858,9 +858,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const [comments, commentList] = usePagedList<TestComment>(`test-case-comments:${org.orgId}:${caseId ?? key}`, (cursor) =>
     caseId ? client.call('specs.testCases.comments', { params: { orgId: org.orgId, caseId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
+  const members = useProjectMembers(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
   const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
   const alive = useRef(true)
@@ -1004,7 +1002,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           allowed={state.allowed}
           events={events.items}
           comments={comments.items}
-          people={members.items.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
+          people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
           specs={specs.items.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
           now={serverNow()}
           saving={saving}

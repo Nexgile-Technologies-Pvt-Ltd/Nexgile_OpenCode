@@ -54,6 +54,7 @@ import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { serverNow } from '../../server-clock'
+import { useNow } from '../../shell/use-now'
 
 export interface FeedbackItemViewProps {
   orgSlug: string
@@ -265,7 +266,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [conflict, setConflict] = useState(false)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const [quoteBusy, setQuoteBusy] = useState<string | null>(null)
   const [quoteFailure, setQuoteFailure] = useState<FeedbackProblem | null>(null)
   const [quoted, setQuoted] = useState<string | null>(null)
@@ -285,7 +286,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
       const found = feedbackProblem(error)
       setLoad(found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found })
     }
-  }, [client, itemKey, org.orgId, project.id])
+  }, [client, itemKey, org.orgId, project.id, setNow])
 
   useEffect(() => {
     void read()

@@ -21,16 +21,16 @@ import { type ChangeEvent, type ReactNode, useCallback, useEffect, useId, useMem
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListFilters, type TestCasePage as TestCasePageAnswer, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
+import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type TestCaseGroupCount, type TestCaseListFilters, type TestCasePage as TestCasePageAnswer, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton, DangerButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
-import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
+import { useNow } from '../../shell/use-now'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -48,6 +48,7 @@ import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
 import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
+import { useProjectMembers } from '../project-people'
 import { VariantSelects } from '../variants/fields'
 import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
@@ -541,15 +542,13 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [drafting, setDrafting] = useState(false)
   const [importing, setImporting] = useState(false)
   const [created, setCreated] = useState<{ key: string; number: number } | null>(null)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const labels = useRef(new Map<string, string>())
   const read = useRef(0)
   const newButton = useRef<HTMLElement | null>(null)
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
+  const members = useProjectMembers(client, org.orgId, project.id)
   const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
-  const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const people = useMemo(() => members.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members])
   // the list's answer says what the person may do (nothing to change before it, or when it failed)
   const rights = testsRights(list.allowed)
   // TST-2.2: Draft from requirements, while Ask the agent, its writes, the Tests tab and drafting test cases are on
@@ -590,7 +589,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
         setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
       }
     },
-    [client, org.orgId, project.id],
+    [client, org.orgId, project.id, setNow],
   )
 
   // the address follows the filters (no history entry); the search waits until typing settles

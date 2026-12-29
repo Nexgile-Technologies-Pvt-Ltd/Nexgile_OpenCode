@@ -7,6 +7,7 @@ import { Waypoints } from 'lucide-react'
 import type { ConnectionKind, OpenConnectionNode, SpecProjectDetail } from '@nexgile/platform-client'
 import { serverNow } from '../../server-clock'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useNow } from '../../shell/use-now'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { openSheet } from '../components/sheet-address'
@@ -32,8 +33,8 @@ const NO_GAPS = { makerOf: () => null, busy: null }
 export function ConnectedHere({ org, project, client, of }: ConnectedHereProps) {
   const [opened, setOpened] = useState<readonly ConnectionKind[]>([])
   const { answer, problem, isGone, isReading, reload } = useConnections(client, { orgId: org.orgId, projectId: project.id }, of, opened)
-  const [now, setNow] = useState(serverNow)
-  useEffect(() => setNow(serverNow()), [answer])
+  const [now, setNow] = useNow()
+  useEffect(() => setNow(serverNow()), [answer, setNow])
   const words = useWords(now)
   const { t } = words
   const shown = useMemo(() => (answer ? { ...shownConnections(answer, opened), gaps: [] } : null), [answer, opened])

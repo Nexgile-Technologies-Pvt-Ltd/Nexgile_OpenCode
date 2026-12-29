@@ -14,6 +14,7 @@ import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { navigateShell } from '../../../shell/router'
 import { isBusyElsewhere } from '../../../shell/page-heading'
 import { serverNow } from '../../../server-clock'
+import { useNow } from '../../../shell/use-now'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_SECTION } from '../../components/specs-styles'
@@ -123,7 +124,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   const { load, read, change, view } = useThemeWork({ org, project, themeKey, client, withLists: false })
   const theme = view?.theme ?? null
   const themeId = theme?.id ?? null
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
   const [giving, setGiving] = useState<ThemeVerdictAnswerKind | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [wasDecided, setWasDecided] = useState(false)
@@ -153,7 +154,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   const refresh = useCallback(async () => {
     await Promise.all([read(), reportList.refresh()])
     setNow(serverNow())
-  }, [read, reportList])
+  }, [read, reportList, setNow])
   // a work item that was finished, a new message, a decision in another window
   useProjectEvents(org.orgId, project.id, () => void refresh())
   usePeriodicRefresh(() => {

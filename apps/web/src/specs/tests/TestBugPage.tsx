@@ -32,7 +32,6 @@ import {
   TEST_BUG_STATUSES,
   TEST_LIMITS,
   type SpecProjectDetail,
-  type SpecProjectMember,
   type TestBugAnswer,
   type TestBugEvent,
   type TestBugStatus,
@@ -70,6 +69,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
 import { roleThatCounts } from '../permissions'
+import { useProjectMembers } from '../project-people'
 import { BugStatusBadge } from './bug-parts'
 import { BUG_STATUS_KEYS, BUG_STATUS_TONES, bugFaults, bugHistoryLine, fieldMax } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -754,9 +754,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const [comments, commentList] = usePagedList<TestComment>(`test-bug-comments:${org.orgId}:${bugId ?? key}`, (cursor) =>
     bugId ? client.call('specs.testBugs.comments', { params: { orgId: org.orgId, bugId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
+  const members = useProjectMembers(client, org.orgId, project.id)
   const alive = useRef(true)
   const linking = useRef(false)
   const regressing = useRef(false)
@@ -972,7 +970,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           answer={answer}
           events={events.items}
           comments={comments.items}
-          people={members.items.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
+          people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
           now={serverNow()}
           saving={saving}
           problem={problem}

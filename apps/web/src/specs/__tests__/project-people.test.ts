@@ -45,8 +45,11 @@ describe('the people of a project', () => {
     expect(managersOf(MEMBERS.slice(1), [])).toEqual([])
   })
 
-  test('without the list of the organisation the people of the project are there', async () => {
-    expect(names((await loadPeopleOfProject(client('refused'), ORG_ID, { id: uuid('0a00', 1) })).assignees)).toEqual(['Eddie', 'Olivia', 'Paula'])
+  test('without the list of the organisation the people of the project are there, and it says that somebody may be missing', async () => {
+    const { assignees, isPart } = await loadPeopleOfProject(client('refused'), ORG_ID, { id: uuid('0a00', 1) })
+    expect(names(assignees)).toEqual(['Eddie', 'Olivia', 'Paula'])
+    expect(isPart).toBe(true)
+    expect(await loadPeopleOfProject(client('readable'), ORG_ID, { id: uuid('0a00', 1) })).not.toHaveProperty('isPart')
   })
 
   test('a page of a guest does not ask for the people of the organisation: the project\'s own are the answer', async () => {

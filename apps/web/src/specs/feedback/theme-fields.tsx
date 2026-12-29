@@ -34,6 +34,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
+import { changesDocuments, changesPeople, useChoicesRound } from '../hooks/use-choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
 import { loadOrgPeople } from '../org-people'
@@ -64,16 +65,19 @@ export interface ThemeChoices {
 }
 
 /**
- * The selects' choices; each list stays empty when it cannot be read (the theme's own values still show). A new `round`
- * reads them again (after a refused feature or assignee, which the lists may still offer).
+ * The selects' choices; each list stays empty when it cannot be read (the theme's own values still show). They are read again
+ * when people or features of the project change, and with a new `round` (after a refused feature or assignee, which the lists
+ * may still offer).
  */
 export function useThemeChoices(client: SpecsClient, orgId: string, projectId: string, round = 0): ThemeChoices {
   const [people, setPeople] = useState<readonly ThemePerson[]>([])
   const [features, setFeatures] = useState<readonly FeatureTreeNode[]>([])
+  const changed = useChoicesRound(orgId, projectId, (event) => changesPeople(event) || changesDocuments(event))
   useEffect(() => {
     let live = true
     void (async () => {
       const out: ThemePerson[] = []
+      let isPart = false
       // a guest of the project does not see who is in the organisation: the project's own members then
       const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
       let cursor: string | undefined
@@ -86,9 +90,10 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
         }
       } catch {
         // the choices stay as read
+        isPart = true
       }
       const everybody = withOrgAdmins(out, await orgPeople)
-      if (live) setPeople(everybody)
+      if (live) setPeople((now) => (isPart && now.length > 0 ? now : everybody))
     })()
     void client.call('specs.features.tree', { params: { orgId, projectId } }).then(
       (answer) => {
@@ -99,7 +104,7 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
     return () => {
       live = false
     }
-  }, [client, orgId, projectId, round])
+  }, [client, orgId, projectId, round, changed])
   return { people, features }
 }
 

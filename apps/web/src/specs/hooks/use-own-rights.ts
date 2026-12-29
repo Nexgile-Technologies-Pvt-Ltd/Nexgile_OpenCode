@@ -143,8 +143,14 @@ export function useOwnRights({ orgId, project, look, replace, isLiveText, renewS
     return next !== null
   }
   const renew = async (staysOpen?: boolean) => void (await readAgain(staysOpen))
+  /** Beside an open text, which hears by itself what the reader may do: the page takes over what else changed, such as the project's name. */
+  const follow = async () => {
+    const now = await look(true)
+    const before = latest.current
+    if (now && before && now.id === before.id && !isSameProject(before, now) && newsOf(before, now, false) === null) replace(now)
+  }
   useProjectEventsOf(orgId, typeof (globalThis as { EventSource?: unknown }).EventSource === 'function' ? project?.id ?? null : null, (event) => concernsReader(event), () => {
-    if (!isLiveText || liveTexts === 0) void renew()
+    void (isLiveText && liveTexts > 0 ? follow() : renew())
   })
   const shown = news && news.project.id === project?.id ? news : null
   return {

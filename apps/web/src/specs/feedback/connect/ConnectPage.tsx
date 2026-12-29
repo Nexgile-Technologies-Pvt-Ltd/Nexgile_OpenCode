@@ -26,6 +26,7 @@ import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
+import { useNow } from '../../../shell/use-now'
 import { PageBar } from '../../components/PageBar'
 import { SkeletonRows } from '../../components/parts'
 import { ProjectFrame } from '../../components/ProjectFrame'
@@ -60,13 +61,13 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
   const isOn = useFlag('specs.feedback_button', org.orgId)
   const [store] = useState(() => new SendersStore(client, { orgId: org.orgId, projectId: project.id }))
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
-  const [now, setNow] = useState(serverNow)
+  const [now, setNow] = useNow()
 
   const address = useShellSearch()
   const place = useMemo(() => placeOfSearch(address), [address])
   const go = useCallback((next: Partial<ConnectPlace>) => navigateShell(feedbackConnectPath(org.slug, project.key, searchOfPlace({ ...placeOfSearch(window.location.search), ...next })), { replace: true }), [org.slug, project.key])
 
-  const refresh = useCallback(() => void store.refresh().then(() => setNow(serverNow())), [store])
+  const refresh = useCallback(() => void store.refresh().then(() => setNow(serverNow())), [store, setNow])
   useEffect(refresh, [refresh])
   usePeriodicRefresh(refresh, HEARD_REFRESH_MS)
   useProjectEvents(org.orgId, project.id, refresh)

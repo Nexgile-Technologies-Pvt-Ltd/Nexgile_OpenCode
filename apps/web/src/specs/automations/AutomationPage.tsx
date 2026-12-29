@@ -42,6 +42,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
+import { useChoicesRound } from '../hooks/use-choices'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -243,6 +244,10 @@ export function RunHistory(p: RunHistoryProps) {
 const ALL_RUNS = { runs: '' } as const
 type Loaded = { status: 'loading' } | { status: 'ready'; automation: Automation | null; orgPause: AutomationsPause } | { status: 'error'; error: unknown }
 
+const CHOICES: ReadonlySet<string> = new Set(['member', 'spec', 'phase', 'repository', 'release', 'knowledge_folder'])
+/** Of the files only that one came: while they are read there are many events. */
+const changesChoices = ({ objectType, verb }: { objectType: string; verb: string }) => CHOICES.has(objectType) || verb === 'specs.knowledge.file_added'
+
 function useProjectChoices(client: SpecsClient, orgId: string, projectId: string, releases: boolean) {
   const [members, setMembers] = useState<FormPerson[]>([])
   const [specs, setSpecs] = useState<Array<{ id: string; title: string }>>([])
@@ -255,6 +260,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   const [skills, setSkills] = useState<AutomationSkill[] | null>(null)
   // SYNC-5: the knowledge files an agent prompt may check against (null until read, and when they cannot be)
   const [knowledgeFiles, setKnowledgeFiles] = useState<KnowledgeFileOption[] | null>(null)
+  const round = useChoicesRound(orgId, projectId, changesChoices)
   useEffect(() => {
     let live = true
     const params = { orgId, projectId }
@@ -288,7 +294,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
     return () => {
       live = false
     }
-  }, [client, orgId, projectId, releases])
+  }, [client, orgId, projectId, releases, round])
   return { members, specs, phases, repositories, releaseBranches, skills, knowledgeFiles }
 }
 
@@ -330,7 +336,10 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const savedRef = useRef<HTMLParagraphElement>(null)
   const entryId = automation?.recommended?.entryId ?? null
 
-  const load = useCallback(async () => {
+  const reads = useRef(0)
+  /** `again`: the page shows the automation already, and goes on showing it when the server cannot be asked. */
+  const load = useCallback(async (again = false) => {
+    const turn = ++reads.current
     if (automationId === null) {
       try {
         const state = await client.call('specs.automations.pauseState', { params: { orgId: org.orgId } })
@@ -343,9 +352,10 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     try {
       const answer = await client.call('specs.automations.get', { params: { orgId: org.orgId, automationId } })
       if (answer.automation.projectId !== project.id) throw Object.assign(new Error('not found'), { status: 404, code: 'not_found' })
-      setLoaded({ status: 'ready', automation: answer.automation, orgPause: answer.orgPause })
+      if (turn === reads.current) setLoaded({ status: 'ready', automation: answer.automation, orgPause: answer.orgPause })
     } catch (error) {
-      setLoaded({ status: 'error', error })
+      if (turn !== reads.current) return
+      setLoaded((now) => (again && now.status === 'ready' && specsProblem(error).retryable === true ? now : { status: 'error', error }))
     }
   }, [automationId, client, org.orgId, project.id])
 
@@ -422,12 +432,15 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     if (!going) return
     const timer = setInterval(() => {
       void loadRuns(null, true).catch(() => undefined)
-      void load()
+      void load(true)
     }, AUTOMATIONS_POLL_MS)
     return () => clearInterval(timer)
   }, [going, load, loadRuns])
+  // somebody else may have changed the automation since; what was typed here stays
   usePeriodicRefresh(() => {
-    if (!going) void loadRuns(null, true).catch(() => undefined)
+    if (going || busy) return
+    void loadRuns(null, true).catch(() => undefined)
+    if (automationId !== null) void load(true)
   }, AUTOMATIONS_REFRESH_MS)
 
   const act = async (op: () => Promise<void>, from: 'page' | 'form' = 'page') => {
@@ -448,7 +461,11 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     }
   }
 
-  const replace = (a: Automation, orgPause: AutomationsPause) => setLoaded({ status: 'ready', automation: a, orgPause })
+  const replace = (a: Automation, orgPause: AutomationsPause) => {
+    // an answer that is still on its way is older
+    reads.current++
+    setLoaded({ status: 'ready', automation: a, orgPause })
+  }
   // after a save or an update: the form shows what the automation is now
   const refill = (a: Automation, orgPause: AutomationsPause) => {
     setForm(filledForm(a, me, browserTimezone()))
