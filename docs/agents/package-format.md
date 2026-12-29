@@ -412,9 +412,12 @@ required: [query]
 
 **`format: openapi`** takes a document of OpenAPI 3.0, 3.1 or 3.2 as YAML or JSON.
 
-- Every object and field of the standard is looked at, and what the published schemas do not see: a reference that leads nowhere, a part of a path
-  without its parameter, an operation id that stands there twice, a way to sign in that is nowhere described. A reference into
-  another file is not followed.
+- Every object and field of the standard is looked at, and what the published schemas do not see: a reference that leads nowhere, or to a parameter
+  where a schema belongs. A part of a path or of a server without its parameter or its values. An operation id, a tag or a name of JSON that
+  stands there twice. A way to sign in that is nowhere described. A reference into another file is not followed.
+- A schema that names another kind of JSON Schema (`$schema`, `jsonSchemaDialect`) is not looked at, only its references are.
+- Not said: whether an example fits its schema, and whether a scope or a field in `required` is described.
+- Tried with 311 documents of others, and held against the published schemas and another reader.
 - Swagger 2.0 is wrong. At most 500,000 characters of YAML, or 5,000,000 of JSON.
 
 A value that [the area hides](content-checks.md) stands in such a text as a sign, for example `'[email 1 kfzqt]'`. The check takes the sign for a
