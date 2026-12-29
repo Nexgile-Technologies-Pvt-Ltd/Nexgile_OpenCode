@@ -13,10 +13,11 @@
  * Any number of programs may do this at the same time, and one that is stopped in the middle leaves nothing behind that the next one does not find.
  */
 import { pause } from '../clock/index.ts'
+import { inboxLink } from '../people/index.ts'
 import { openSecret, sealSecret, SecretUnreadable, type SealedSecret } from '../secrets/index.ts'
 import {
   addChannelMessage, addTrouble, askedChannelEvent, changeIsSeenTo, completeChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, dropChannelTalk, endChannelEvent, findHeldEvent, getArea, getAsked, getChannelMessage, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent, personOfChannel,
-  holdNewEvent, holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, rewriteNewEvent, seeChannelPerson, sha256, takeChannelEvent,
+  holdNewEvent, holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listLinksBeforeEnd, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, rewriteNewEvent, seeChannelPerson, sha256, takeChannelEvent,
   type AreaTx, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
 } from '../store/index.ts'
 import type { Asks } from './asks.ts'
@@ -93,6 +94,8 @@ export interface ChannelDeskDeps extends OutboxDeps {
   look?(): Promise<void>
   /** Where people open the Runtime, `https://agents.example.com`. */
   address: string
+  /** After so many days without a sign-in, people lose the roles that they have through their groups. Without it, they keep them. */
+  rolesEndAfterDays?: number
   /** For the page that some chat programs have for each person. Without it, nothing waits for anybody. */
   waitsFor?(areaId: string, person: PersonInArea, most: number): Promise<WaitsForPerson>
 }
@@ -101,6 +104,9 @@ export interface ChannelDeskDeps extends OutboxDeps {
 export type TakenEvent = { kind: 'not_proven' } | { kind: 'kept' | 'repeated' | 'nothing' } | ({ kind: 'answer' } & AtOnce)
 
 export type TestSent = 'sent' | 'not_linked' | 'no_channel'
+
+/** So many days before they lose the roles of their groups, people who are only in a chat program hear it there: once, and once more when it is near. */
+const TELL_END_DAYS = [3, 14] as const
 
 /** Where a person shows who they are. */
 export const linkAddress = (address: string, areaId: string, token: string): string => `${address.replace(/\/+$/, '')}/channel-link?${new URLSearchParams({ area: areaId, link: token })}`
@@ -344,10 +350,41 @@ export class ChannelDesk {
       for (const [id, { seenAt }] of this.grown) if (now - seenAt > FORGET_MS) this.grown.delete(id)
       if (now - (this.cleanedAt.get(areaId) ?? -Infinity) < HOUR) return
       await this.links.round(areaId)
+      await this.tellRolesEnd(areaId)
       await this.deps.store.inArea(areaId, (tx) => deleteOldChannelRows(tx, new Date(now - KEEP_MS)), 'channels.clean')
       this.cleanedAt.set(areaId, now)
     } catch (error) {
       this.deps.log.warn('channels.not_cleaned', { area: areaId, error: nameOf(error) })
+    }
+  }
+
+  /**
+   * Whoever approves and asks in a chat program alone never opens the Console, and would lose their roles without a word: nothing that they do there
+   * shows whether they are still in their groups. Those who cannot be told now are looked at again after an hour.
+   */
+  private async tellRolesEnd(areaId: string): Promise<void> {
+    const { store, clock, rolesEndAfterDays: days } = this.deps
+    if (days === undefined) return
+    const now = clock.now().getTime()
+    const { area, links } = await store.inArea(areaId, async (tx) => ({ area: (await getArea(tx))!, links: await listLinksBeforeEnd(tx, new Date(now - (days - TELL_END_DAYS.at(-1)!) * DAY)) }), 'channels.roles_end')
+    for (const { id, kind, seenAt } of links) {
+      const of = this.of(areaId, kind)
+      const person = of && (await store.inArea(areaId, (tx) => getChannelPerson(tx, id), 'channels.roles_end'))
+      if (!of || !person?.personId) continue
+      const until = new Date(seenAt.getTime() + days * DAY)
+      const near = TELL_END_DAYS.find((one) => until.getTime() - now <= one * DAY)!
+      const key = `roles_end:${id}:${seenAt.getTime()}:${near}`
+      if (await store.inArea(areaId, (tx) => getChannelMessage(tx, key), 'channels.roles_end')) continue
+      try {
+        const place = await this.chatWith(areaId, of.channel, person)
+        if (place === null) continue
+        const language = person.language ?? 'en'
+        const day = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone: area.timeZone, dateStyle: 'long' })
+        const text = say(language, 'roles_end', { area: area.name, seen: day.format(seenAt), days: String(days), until: day.format(Math.max(until.getTime(), now)) })
+        await this.write(areaId, (tx) => this.out(tx, areaId, { kind, channelPersonId: id }, key, place, { text, buttons: [{ label: say(language, 'sign_in_button'), link: inboxLink(this.deps.address, areaId) }] }, true), 'channels.roles_end')
+      } catch (error) {
+        this.deps.log.warn('channels.roles_end_not_told', { area: areaId, channel: kind, error: nameOf(error) })
+      }
     }
   }
 

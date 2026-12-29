@@ -72,6 +72,19 @@ export async function countKnownReaders(tx: AreaTx, kind: 'groups' | 'emails' | 
   return row!.count
 }
 
+/**
+ * Which of these addresses, all in small letters, are of somebody who has left: their account is closed, or somebody took the last role they had in
+ * the area. Whoever was only not here for long, and lost the roles of their groups by that, still reads their emails.
+ */
+export async function addressesOfLeft(tx: AreaTx, addresses: readonly string[]): Promise<Set<string>> {
+  const rows = await sqlOf(tx)<{ address: string }>`
+    select lower(p.email) as address from people p where lower(p.email) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb)))
+      and (p.deactivated_at is not null or (not exists (select 1 from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id)
+        and (select not e.details ? 'away' from area_events e where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken') and e.details ->> 'person' = p.id
+          order by e.number desc limit 1)))`
+  return new Set(rows.map(({ address }) => address))
+}
+
 /** The one whom the directory of the company knows under this number (`people.directory_id`). Null: nobody, or several, whose accounts come from different sign-in services. */
 export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Promise<PersonInArea | null> {
   const rows = await sqlOf(tx)<RawPerson>`
@@ -857,14 +870,28 @@ export async function hurryNotices(tx: AreaTx, now: Date, later: Date): Promise<
     returning id`).length
 }
 
+/** To whom each of these messages went. One of which nothing is kept any more is not there. */
+export async function listNoticeReaders(tx: AreaTx, messageIds: readonly string[]): Promise<Map<string, string[]>> {
+  const rows = await sqlOf(tx)<{ id: string; people: string }>`
+    select about_id as id, to_jsonb(array_agg(distinct person_id))::text as people from notices
+    where area_id = ${tx.area} and about_id = any(array(select jsonb_array_elements_text(${JSON.stringify(messageIds)}::text::jsonb))) group by about_id`
+  return new Map(rows.map(({ id, people }) => [id, JSON.parse(people) as string[]]))
+}
+
 /**
- * Notices that are done go after a while; the record keeps who was asked. Those of what still waits stay, or people would hear it again. `offset 0`:
- * what a notice is about is looked up. Without it, PostgreSQL can hold each notice against all that is open.
+ * Notices that are done go after a while; the record keeps who was asked. Those of what still waits stay, or people would hear it again, and whoever
+ * follows somebody would never hear it. `offset 0`: what a notice is about is looked up. Without it, PostgreSQL can hold each notice against all that is open.
  */
 export async function deleteOldNotices(tx: AreaTx, before: Date): Promise<number> {
   return (await sqlOf(tx)`
     delete from notices n where area_id = ${tx.area} and ended_at < ${before}
       and not exists (select 1 from approvals a where a.area_id = n.area_id and a.id = n.about_id and a.state = 'open' offset 0)
       and not exists (select 1 from questions q where q.area_id = n.area_id and q.id = n.about_id and q.state = 'open' offset 0)
+      and (n.about not in ('map', 'page', 'base') or n.about_id not in (
+        select message_id from entry_findings where area_id = ${tx.area} and message_id is not null
+        union all select message_id from answers_not_right where area_id = ${tx.area} and message_id is not null and seen_at is null
+        union all select message_id from approved_pages where area_id = ${tx.area} and message_id is not null
+        union all select message_id from knowledge_bases where area_id = ${tx.area} and message_id is not null and told is not null
+        union all select message_id::text from knowledge_sources where area_id = ${tx.area} and message_id is not null))
     returning id`).length
 }

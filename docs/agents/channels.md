@@ -131,6 +131,8 @@ Events that did not show who sent them are counted under the state. A few after 
 
 Whoever has no role in the area any more, or a closed account, gets no answer from the next message on, in every channel. The bot says that they have no role, and nothing else. An answer that was on its way does not go out. Once an hour their link is ended, and the record of the area says so.
 
+What people do in a chat program is no sign-in, so nothing there shows whether they are still in their groups. Whoever approves and asks there alone, and never opens the Console, would lose the roles of their groups [after 90 days](runtime.md#when-somebody-leaves). The bot tells them so in their own chat 14 days before, and once more 3 days before, with the day and a button to sign in. Signing in once is enough, and nothing else changes. A role that an administrator gave by hand does not end like this.
+
 ### When something fails
 
 | What | What happens |

@@ -124,17 +124,18 @@ describe('what somebody answers for', () => {
     expect((await about(erik)).units.items.map(({ isAlone }) => isAlone)).toEqual([false, false, false])
   })
 
-  test('agents, agents from elsewhere, skills and tests name their project, and one that was deleted is not there', async () => {
+  test('agents, agents from elsewhere, skills, decision tables and tests name their project, and one that was deleted is not there', async () => {
     const [id, gone] = [await s.project('Refunds'), await s.project('Deleted')]
     const { admin } = s.w.t
     for (const [project, agent] of [[id, 'clerk'], [gone, 'old-clerk']] as const) await admin`insert into studio_registry_notes (org_id, project_id, agent, owner_id, changed_at) values (${s.A}, ${project}, ${agent}, ${erik.userId}, now())`
     await admin`insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, owner_id, created_at, changed_at) values (gen_random_uuid(), ${s.A}, 'Travel helper', 'Made elsewhere', 'Books', 'acts', 'Names', ${erik.userId}, now(), now())`
     await admin`insert into studio_texts (id, org_id, name, version, owner_id) values (gen_random_uuid(), ${s.A}, 'polite-letters', 1, ${erik.userId})`
+    await admin`insert into studio_decision_tables (id, org_id, name, version, owner_id) values (gen_random_uuid(), ${s.A}, 'delay-points', 1, ${erik.userId})`
     await admin`insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret) values (gen_random_uuid(), ${s.A}, ${id}, 'Last year', 'rule', 'refund-allowed', ${erik.userId}, ${'s'.repeat(64)})`
     await s.ok(eddie, 'DELETE', `/projects/${gone}`)
     const { items, total } = (await about(erik)).answersFor
-    expect(items.map(({ kind, name, project }) => [kind, name, project?.name ?? null])).toEqual([['agent', 'clerk', 'Refunds'], ['outside', 'Travel helper', null], ['skill', 'polite-letters', null], ['tests', 'Last year', 'Refunds']])
-    expect([total, (await about(fiona)).answersFor.total]).toEqual([4, 0])
+    expect(items.map(({ kind, name, project }) => [kind, name, project?.name ?? null])).toEqual([['agent', 'clerk', 'Refunds'], ['outside', 'Travel helper', null], ['skill', 'polite-letters', null], ['table', 'delay-points', null], ['tests', 'Last year', 'Refunds']])
+    expect([total, (await about(fiona)).answersFor.total]).toEqual([5, 0])
   })
 
   test('projects that nobody else manages: a group with only them in it, somebody who left and somebody who may only look do not count', async () => {

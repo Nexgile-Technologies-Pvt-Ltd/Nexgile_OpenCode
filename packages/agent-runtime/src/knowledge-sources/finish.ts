@@ -1,7 +1,7 @@
 /** The end of a reading: everything that is new comes into the base with one change, in the transaction that writes the report. So a program that is killed has done both or nothing. */
 import type { Clock, Json } from '../contracts/index.ts'
 import { NOBODY } from '../knowledge-bases/rights.ts'
-import { peopleNamed } from '../people/index.ts'
+import { missedBy, peopleNamed } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   addChange, addNotices, type AreaTx, type BaseRow, dropUnusedReaders, endReading, getBase, getOpenReading, getSource, holdReading, type HeldReading, type KnownPage, lastOf, type MadeBy, type NewItem, noteSourceTold, type PageResult, pagesBesideBase, reportPages, rightsFrom, setAddresses, type SourceAbout, type SourceRow, type Store,
@@ -153,9 +153,10 @@ async function take(tx: AreaTx, { source, base, number, all, isWhole }: { source
 
 async function tellOwner(tx: AreaTx, id: string, owner: string, now: Date): Promise<void> {
   const { failures, messageId } = (await getSource(tx, id))!
-  if (failures < TELL_AFTER || messageId !== null) return
+  if (failures < TELL_AFTER) return
   const people = await peopleNamed(tx, [owner])
-  if (people.length === 0) return
+  // told once, and once more when somebody else is the owner now
+  if (people.length === 0 || (messageId !== null && (await missedBy(tx, people, [messageId])).size === 0)) return
   const message = Bun.randomUUIDv7()
   await noteSourceTold(tx, id, message)
   await addNotices(tx, { about: 'base', id: message }, 'changed', people.map((person) => person.id), now)

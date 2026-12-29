@@ -338,7 +338,7 @@ Close their account at the sign-in service, or take them out of its groups. What
 | --- | --- |
 | The service says that the account is closed. Keycloak and Microsoft Entra ID do, when the person is signed in at that time | Within 15 minutes they count as gone, everywhere. With their next sign-in, everything is as before |
 | The person is in no group any more, and signed in at that time | Within 15 minutes they lose these roles. Those that were given by hand stay |
-| Only that the sign-in has ended (a deleted account at Keycloak, most other services), or nothing, because they were not signed in | They cannot sign in any more. Their roles stay for 90 days after they were here for the last time, because nobody can tell them from somebody on leave who wants to hear what waits |
+| Only that the sign-in has ended (a deleted account at Keycloak, most other services), or nothing, because they were not signed in | They cannot sign in any more. Their roles stay for 90 days after they were here for the last time, because nobody can tell them from somebody on leave who wants to hear what waits. Whoever works in a [chat program](channels.md#when-somebody-leaves) alone hears it there before they end |
 
 So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group. The page then names the other areas that you look after and in which the person still has a role, with the way there. An area that you do not look after is not named: ask its administrator.
 
@@ -347,7 +347,10 @@ Whoever has no role any more, or a closed account:
 - decides nothing and gets no email. When too few people are left for something that waits, the operators [hear it](approvals.md#time);
 - answers for no agent any more. The operators are told, and the agent works on for [14 days](identities.md#when-somebody-leaves-and-when-the-time-is-over);
 - has no [access of their own](person-access.md#when-it-ends) to business systems any more: a call for them is refused at once, and what was kept is deleted within an hour;
-- gets no answer in a [chat program](channels.md#when-somebody-leaves) any more.
+- gets no answer in a [chat program](channels.md#when-somebody-leaves) any more;
+- looks after no [alert](alerts.md) any more: one that they took and that still lasts is told again at once, and the record says so (`alert.given_back` with `hasLeft`). An alert that goes to addresses leaves theirs out.
+
+What was told to the owner of something, and still waits, is told once more to whoever follows them in this role: entries of the [business map](map-watch.md) and answers that were not right within a minute, [approved documents](knowledge.md) and [knowledge bases](knowledge-bases.md) within an hour, and a source of a knowledge base that cannot be read when it is tried the next time. While nobody has the role, the operators read it on the page [Problems](console.md#problems).
 
 What they have decided before counts, and the record names them. [Access keys](#access-keys) that they made go on, because programs use them: look at the list, and end those that only they used.
 

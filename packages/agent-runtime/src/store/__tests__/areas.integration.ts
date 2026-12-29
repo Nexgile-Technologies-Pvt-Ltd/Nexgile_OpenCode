@@ -252,7 +252,7 @@ const BASE_SHELF = '01950000-0000-7000-8000-000000000004'
 const RULE = '01950000-0000-7000-8000-000000000005'
 const BASE_MESSAGE = '01950000-0000-7000-8000-000000000006'
 const BY_PERSON: store.MadeBy = { kind: 'person', id: PERSON }
-const BASE: store.BaseRow = { id: 'rules', title: 'Rules', about: '', owner: 'builder', editors: [], searchers: [], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365, told: null, startsAfter: 0, shelf: BASE_SHELF, latest: 1, inUse: 1, madeBy: BY_PERSON, madeAt: at, changedAt: at, settings: null }
+const BASE: store.BaseRow = { id: 'rules', title: 'Rules', about: '', owner: 'builder', editors: [], searchers: [], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365, told: null, messageId: null, startsAfter: 0, shelf: BASE_SHELF, latest: 1, inUse: 1, madeBy: BY_PERSON, madeAt: at, changedAt: at, settings: null }
 /** Parts of 800 letters: the document of version 1 is being read once more for it. */
 const SHORT: store.SearchSettings = { by: 'both', meaning: 0.6, limit: 5, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 800, shared: 0 }
 const REBUILD: store.RebuildRow = { base: 'rules', settings: SHORT, madeBy: BY_PERSON, madeAt: at, answers: true }
@@ -899,6 +899,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteTold: { call: (tx) => store.noteTold(tx, 'sam-there', at), answer: undefined },
   linkChannelPerson: { call: (tx) => store.linkChannelPerson(tx, 'lee-there', PERSON, at), answer: false },
   unlinkChannelPerson: { call: (tx) => store.unlinkChannelPerson(tx, 'sam-there', at), answer: null },
+  listLinksBeforeEnd: { call: (tx) => store.listLinksBeforeEnd(tx, new Date('2100-01-01')), answer: [] },
   listLinksOfGone: { call: (tx) => store.listLinksOfGone(tx), answer: [] },
   listWhoIsWho: { call: (tx) => Promise.all([store.listWhoIsWho(tx, { kinds: ['teams'] }), store.listWhoIsWho(tx, { kinds: ['teams'], personId: PERSON, search: 'sam' })]), answer: [[], []] },
   addChannelOffer: { call: (tx) => store.addChannelOffer(tx, { id: 'new', channelPersonId: 'lee-there', tokenHash: 'mine', at, endsAt: new Date('2030-01-01') }), answer: 'refused' },
@@ -1025,6 +1026,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putFinding: { call: (tx) => store.putFinding(tx, { ...FINDING, title: 'mine' }), answer: undefined },
   stopFinding: { call: (tx) => store.stopFinding(tx, FINDING), answer: undefined },
   tellFindings: { call: (tx) => store.tellFindings(tx, [FINDING], 'mine', at), answer: undefined },
+  listFindingsTold: { call: (tx) => store.listFindingsTold(tx), answer: [] },
+  untellFindings: { call: (tx) => store.untellFindings(tx, [{ owner: FINDING.owner, messageId: 'there' }]), answer: undefined },
   deleteFinding: { call: (tx) => store.deleteFinding(tx, FINDING), answer: false },
   // stops.ts
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
@@ -1384,6 +1387,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdAlertRound: { call: (tx) => store.holdAlertRound(tx, new Date('2020-01-01')), answer: true },
   hasAlertWork: { call: (tx) => store.hasAlertWork(tx), answer: false },
   listAlertTimesNow: { call: (tx) => store.listAlertTimesNow(tx), answer: [] },
+  listTakenByNobody: { call: (tx) => store.listTakenByNobody(tx), answer: new Set() },
   putAlertTime: { call: (tx) => store.putAlertTime(tx, { ...ALERT, overAt: at, overWhy: 'fine' }), answer: undefined },
   wasAlertOver: { call: (tx) => store.wasAlertOver(tx, { ...ALERT, alert: 'over-there' }, new Date('2020-01-01')), answer: false },
   dropAlertTimes: { call: (tx) => store.dropAlertTimes(tx, ['near-there']), answer: undefined },
@@ -1548,6 +1552,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putNotRight: { call: (tx, ids) => store.putNotRight(tx, { runId: ids.runId, personId: PERSON, wrong: 'time', entries: [], at }), answer: [] },
   forgetNotRight: { call: (tx, ids) => store.forgetNotRight(tx, ids.runId, PERSON), answer: undefined },
   listNotRight: { call: (tx) => store.listNotRight(tx, { limit: 10 }), answer: [] },
+  listNotRightTold: { call: (tx) => store.listNotRightTold(tx), answer: [] },
+  tellNotRightIn: { call: (tx) => store.tellNotRightIn(tx, [{ owner: 'approver', messageId: null }], 'mine'), answer: undefined },
   setNotRightSeen: { call: (tx) => store.setNotRightSeen(tx, { package: 'refunds', entry: 'number/turnover', owners: ['approver'], upTo: at, personId: PERSON, at }), answer: 0 },
   compareMarks: { call: (tx) => store.compareMarks(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), answer: { both: 0, same: 0 } },
   forgetScores: { call: (tx, ids) => store.forgetScores(tx, [ids.runId, ids.goneId]), answer: undefined },
@@ -1754,6 +1760,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   delayNotices: { call: (tx) => store.delayNotices(tx, ['notice'], at), answer: undefined },
   hurryNotices: { call: (tx) => store.hurryNotices(tx, at, at), answer: 0 },
   addManyNotices: { call: (tx) => store.addManyNotices(tx, [{ about: 'approval', id: 'approval', kind: 'remind', person: PERSON }], at), answer: undefined },
+  listNoticeReaders: { call: (tx) => store.listNoticeReaders(tx, ['approval']), answer: new Map() },
+  addressesOfLeft: { call: (tx) => store.addressesOfLeft(tx, ['lee@example.com']), answer: new Set() },
   deleteOldNotices: { call: (tx) => store.deleteOldNotices(tx, new Date('2030-01-01')), answer: 0 },
   // open-asked.ts
   rolesMark: { call: (tx) => store.rolesMark(tx), answer: '' },
@@ -2133,6 +2141,7 @@ beforeAll(async () => {
     await store.claimSourceLook(tx, { ...ERP, entries: 'one', at, leaseUntil: at })
     await store.putEntryFacts(tx, ERP, [{ ...INVOICE, digest: 'd', facts: {}, accepted: [] }], at)
     await store.putFinding(tx, FINDING)
+    await store.tellFindings(tx, [FINDING], 'there', at)
     await store.putApprovedPage(tx, PAGE)
     await store.putSourceAnswer(tx, ANSWER)
     await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-1'], tryCase: null }, 'memory-of-sales')
@@ -2185,6 +2194,7 @@ beforeAll(async () => {
     await store.takeWriting(tx, (await store.holdTurnOfRun(tx, runId))!, 'writer', at)
     await store.stopTurns(tx, TALK.id, { turn: 2, at })
     await store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at })
+    await store.appendAreaEvent(tx, () => ({ at, type: 'role.taken', v: 1, actor: { kind: 'system' }, details: { person: GONE, role: 'operator' }, digest: 'f'.repeat(64) }))
     await store.addApproval(tx, approvalIn(runId, 'approval'))
     await store.addApproval(tx, approvalIn(runId, 'given'))
     await store.addDecision(tx, decisionOn('given', 'decision', 'yes'))
@@ -2259,7 +2269,7 @@ beforeAll(async () => {
     // an alert that somebody has taken, one that is over, one that has not lasted long enough, a message, a secret and the connection that is asked for it
     await store.holdAlertRound(tx, at)
     for (const time of [ALERT, { ...ALERT, id: 'over-there', alert: 'over-there', overAt: at, overWhy: 'fine' as const, endTold: true }, { ...ALERT, id: 'near-there', alert: 'near-there', openedAt: null }]) await store.putAlertTime(tx, time)
-    await store.takeAlert(tx, ALERT.id, { by: PERSON, at })
+    await store.takeAlert(tx, ALERT.id, { by: GONE, at })
     await store.addAlertMessages(tx, [ALERT_MESSAGE])
     await store.putAlertSecret(tx, { ...ALERT_SECRET, number: 1, sealed: SEALED, by: PERSON, at, oldUntil: null })
     await store.takeAlertLook(tx, TESTED.connection, { now: at, next: at })
@@ -2532,8 +2542,10 @@ describe('no function reaches a row of another area', () => {
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx), await store.listRunEvents(tx, ids.runId)].map((list) => list.length)).toEqual([2, 1, 4])
       expect((await store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }])).size).toBe(1)
-      expect(await store.listAreaEvents(tx)).toHaveLength(3)
-      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(7)
+      expect(await store.listAreaEvents(tx)).toHaveLength(4)
+      expect([await store.listTakenByNobody(tx), await store.addressesOfLeft(tx, ['lee@example.com', 'sam@example.com']), await store.listFindingsTold(tx), await store.listNoticeReaders(tx, ['approval'])])
+        .toEqual([new Set([ALERT.id]), new Set(['lee@example.com']), [{ owner: FINDING.owner, messageId: 'there' }], new Map([['approval', [PERSON]]])])
+      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(8)
       expect(await store.listEventCounts(tx)).toEqual([COUNT])
       expect([await store.listAskedRuns(tx, ids.runId, 'read/credit-check.expert/1'), await store.askedFor(tx, OF_OTHERS), await store.getOthersOfRun(tx, OF_OTHERS), await store.getRunsAbove(tx, OF_OTHERS), await store.packagesOfRuns(tx, [OF_OTHERS])]).toMatchObject([
         [{ runId: OF_OTHERS }], 'read/credit-check.expert/1', { uses: [{ package: 'credit-check' }], calledBy: { package: 'refunds', agent: 'reader' } }, { callers: ['credit-check', 'refunds'] }, new Map([[OF_OTHERS, 'credit-check']]),
@@ -2550,7 +2562,7 @@ describe('no function reaches a row of another area', () => {
       expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([7, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
       expect([await store.hasAlertWork(tx), (await store.listAlertTimesNow(tx)).map(({ id }) => id).toSorted(), await store.wasAlertOver(tx, { ...ALERT, alert: 'over-there' }, new Date('2020-01-01'))]).toEqual([true, [ALERT.id, 'near-there'], true])
       expect([(await store.listToldAlerts(tx, { id: ALERT.id })).map(({ takenBy, messages }) => [takenBy, messages.length]), [...(await store.listLastAlerts(tx)).keys()].toSorted(), (await store.listAlertMessages(tx, [ALERT.id])).length]).toEqual([
-        [[PERSON, 1]], [ALERT.alert, 'over-there'], 1])
+        [[GONE, 1]], [ALERT.alert, 'over-there'], 1])
       expect([(await store.listRunQuestions(tx, ASKED_RUNS)).map(({ id, ciphertext }) => [id, ciphertext]), await store.questionCostOf(tx, ASKED_RUNS.day), (await store.groupsOfRuns(tx, {}, 'workflow')).length > 0, (await store.topRuns(tx, {}, 'dearest', 10)).length > 0]).toEqual([
         [[ASKED_RUNS.id, SEALED.ciphertext]], { usd: '1', calls: 1 }, true, true])
       expect([await store.nextAlertSecret(tx, ALERT_SECRET.alert, ALERT_SECRET.way), (await store.getAlertSecrets(tx, ALERT_SECRET.alert, ALERT_SECRET.way, at)).length, await store.listAlertSecrets(tx, at)]).toMatchObject([2, 1, [{ ...ALERT_SECRET, changedBy: PERSON }]])
@@ -2756,8 +2768,8 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts`, `build-indexes.ts` and `count-tables.ts` belong to the migration. `knowledge-rows.ts` and `vectors.ts` have parts of queries and no whole one, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'build-indexes.ts', 'count-tables.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'vectors.ts', 'area-events.ts'].includes(name))) {
+    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts`, `build-indexes.ts`, `count-tables.ts` and `letters.ts` belong to the migration. `knowledge-rows.ts` and `vectors.ts` have parts of queries and no whole one, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'build-indexes.ts', 'count-tables.ts', 'letters.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'vectors.ts', 'area-events.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])

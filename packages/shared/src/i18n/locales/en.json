@@ -46676,6 +46676,7 @@
   "studio.person.answers.agent": "Agent in the project {{project}}",
   "studio.person.answers.outside": "Agent that was built elsewhere",
   "studio.person.answers.skill": "Skill",
+  "studio.person.answers.table": "Decision table of the library",
   "studio.person.answers.tests": "Set of tests in the project {{project}}",
   "studio.person.approver": "may approve releases",
   "studio.person.find.label": "Name or address",

@@ -1,6 +1,6 @@
 /** The daily look at a real database, a service and a folder of documents, with a clock that the test moves. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { endToolChange, noteTrouble, putIdentity, putToolChange, setEntryState } from '../../store/index.ts'
+import { deleteOldNotices, endToolChange, noteTrouble, putIdentity, putToolChange, setEntryState } from '../../store/index.ts'
 import { confirmEntry, SourceWatch, type Confirmation } from '../index.ts'
 import { settleEntry } from '../states.ts'
 import { openShop, SECRET } from '../../connectors/sql/__tests__/world.ts'
@@ -715,6 +715,57 @@ test('two documents that change are one email and two troubles', async () => {
   expect(await w.round()).toMatchObject({ stopped: 2, told: 2 })
   expect(w.mails).toHaveLength(1)
   expect((await w.troubles()).map(({ about }) => about.source).toSorted()).toEqual(['notes.md', 'refund-policy.pdf'])
+})
+
+describe('an owner who was told and leaves', () => {
+  const leaves = (person: string) => w.sql`delete from area_roles where person_id = ${person}`
+  /** One entry is not used any more, and for another one its owner is asked. */
+  const waits = async () => {
+    w.packages = [withEntries(financePackage(), { rules: { 'another-rule': { title: 'Letters', source: { kind: 'document', ref: 'notes.md', quote: 'Every refund has a letter.' } } } })]
+    await w.document('notes.md', 'Every refund has a letter.')
+    await w.round()
+    await alter('alter table finance.invoices drop column total')
+    await w.document('notes.md', 'Every refund has a letter. And a stamp.')
+    w.clock.forward(DAY)
+    await w.round()
+    expect(w.mails.map(({ to }) => to)).toEqual(['cora@acme.test'])
+    return w.mails[0]!.text
+  }
+
+  test('whoever follows them hears the same, once, and the operators nothing new', async () => {
+    const text = await waits()
+    await leaves('cora')
+    await w.give('dana', 'finance-head')
+    await w.round()
+    expect(w.mails.slice(1).map((mail) => [mail.to, mail.text])).toEqual([['dana@acme.test', text]])
+    await w.round()
+    // somebody who comes to them is one more who may answer, and nobody whom it has to be told
+    await w.give('cora', 'finance-head')
+    await w.round()
+    expect([w.mails.length, (await w.troubles()).map(({ code, times }) => [code, times])]).toEqual([2, [['map.stopped', 1]]])
+  })
+  test('with nobody after them, the operators read it once, and whoever comes later hears it', async () => {
+    const text = await waits()
+    await leaves('cora')
+    for (let round = 0; round < 3; round++) await w.round()
+    expect(w.mails).toHaveLength(1)
+    expect((await w.troubles()).map(({ code, about, times }) => [code, about.owner ?? '', times]).toSorted()).toEqual([['map.nobody', 'finance-head', 1], ['map.stopped', '', 1]])
+    w.clock.forward(40 * DAY)
+    await w.give('dana', 'finance-head')
+    await w.round()
+    expect(w.mails.slice(1).map(({ to }) => to)).toEqual(['dana@acme.test'])
+    expect(w.mails[1]!.text.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(text.split('\n').filter((line) => line.startsWith('- ')).length)
+  })
+  test('who was told more than 30 days ago is not forgotten while it still waits', async () => {
+    await waits()
+    w.clock.forward(60 * DAY)
+    await w.t.store.inArea('finance', (tx) => deleteOldNotices(tx, new Date(w.clock.at - 30 * DAY)))
+    await w.watch.round('finance')
+    await leaves('cora')
+    await w.give('dana', 'finance-head')
+    await w.round()
+    expect(w.mails.at(-1)!.to).toBe('dana@acme.test')
+  })
 })
 
 test('nobody has the role of the owner: the operators read it in their list', async () => {

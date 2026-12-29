@@ -2,8 +2,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { MailDelayed, MailRefused } from '../../people/mail/mailer.ts'
 import { isSigned } from '../../programs/testing/index.ts'
+import { addAreaEvent } from '../../record/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, takeAlertMessages, takeRole } from '../../store/index.ts'
+import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
 import { ALERT_TIMES, type AlertDesk, type AlertWay, NOT_SENT, wayKey, writeAlert } from '../index.ts'
 import { AlertsWorld, DAY, HOUR, KEYS, MINUTE, SECOND, SECRET } from './world.ts'
 
@@ -36,6 +37,12 @@ async function away({ tell = [hook()], ...more }: { tell?: object[]; againMinute
   await w.connection('orders-old', 'away')
 }
 const back = (name = 'orders-old') => void w.connections.set(name, 'yes')
+/** Somebody loses every role. `away`: because they were not here for long. */
+const leaves = async (person: string, { away: wasAway = false } = {}): Promise<void> =>
+  void (await w.inFinance(async (tx) => {
+    for (const { role } of (await takeEveryRole(tx, person)) as EndedRole[]) await addAreaEvent(tx, w.clock, { type: 'role.taken', v: 1, actor: { kind: 'system' }, details: { person, role, ...(wasAway ? { away: true } : { hasLeft: true }) } })
+  }))
+const comesBack = async (person: string, role: string): Promise<unknown> => await w.inFinance((tx) => giveRole(tx, { personId: person, role, by: 'ann', at: w.clock.now() }))
 const openOne = async () => (await w.times()).find(({ openedAt, overAt }) => openedAt !== null && overAt === null)!
 
 describe('one trouble', () => {
@@ -467,7 +474,65 @@ describe('whoever takes it', () => {
   })
 })
 
+describe('whoever has taken it and leaves', () => {
+  for (const againMinutes of [60, null]) {
+    test(`has given it back: it is told again at once${againMinutes === null ? ', also when it is told only once' : ''}, and the record says so`, async () => {
+      await away({ forMinutes: 1, againMinutes })
+      await w.goOn(desk, 5 * MINUTE)
+      const { id } = await openOne()
+      expect(await desk.take('finance', id, w.person('otto'))).toEqual({ by: 'otto', isNew: true })
+      await w.goOn(desk, 30 * MINUTE)
+      expect(w.receiver.said).toEqual(['alert.open'])
+      try {
+        await leaves('otto')
+        await w.goOn(desk, 2 * MINUTE)
+        expect(w.receiver.said).toEqual(['alert.open', 'alert.again'])
+        expect((await openOne()).takenBy).toBeNull()
+        expect((await events()).filter(({ type }) => type === 'alert.given_back').map(({ actor, details }) => [actor, details])).toEqual([[{ kind: 'system' }, { id, takenBy: 'otto', hasLeft: true }]] as never)
+        // from here on it goes as with every other one
+        await w.goOn(desk, 70 * MINUTE, 5 * MINUTE)
+        expect(w.receiver.said).toEqual(['alert.open', 'alert.again', ...(againMinutes === null ? [] : ['alert.again'])])
+        expect(await desk.take('finance', id, w.person('fia'))).toEqual({ by: 'fia', isNew: true })
+      } finally {
+        await comesBack('otto', 'operator')
+      }
+    })
+  }
+
+  test('in quiet times: it is told when they are over', async () => {
+    await away({ forMinutes: 1, quiet: { from: '09:30', to: '11:00' } })
+    await w.goOn(desk, 5 * MINUTE)
+    const { id } = await openOne()
+    await desk.take('finance', id, w.person('otto'))
+    await w.goOn(desk, 30 * MINUTE)
+    try {
+      await leaves('otto')
+      await w.goOn(desk, 30 * MINUTE)
+      expect([w.receiver.said, (await openOne()).takenBy]).toEqual([['alert.open'], 'otto'])
+      await w.goOn(desk, 60 * MINUTE)
+      expect([w.receiver.said, (await openOne()).takenBy]).toEqual([['alert.open', 'alert.again'], null])
+    } finally {
+      await comesBack('otto', 'operator')
+    }
+  })
+})
+
 describe('an email', () => {
+  test('to an address is not sent once somebody has left who reads there', async () => {
+    const people = { by: 'email', people: ['otto@acme.test', 'fia@acme.test', 'desk@acme.test'] }
+    await away({ tell: [people], forMinutes: 1 })
+    try {
+      await leaves('otto')
+      // whoever was not here for long lost the roles of their groups, and reads their emails as before
+      await leaves('fia', { away: true })
+      await w.goOn(desk, 3 * MINUTE)
+      expect(w.mails.map(({ to }) => to).toSorted()).toEqual(['desk@acme.test', 'fia@acme.test'])
+    } finally {
+      await comesBack('otto', 'operator')
+      await comesBack('fia', 'finance-lead')
+    }
+  })
+
   test('goes to the roles, the owner of the agent, the group of the approval and to addresses, once to each', async () => {
     w.rule('waits', { when: { kind: 'approval_waits' }, forMinutes: 60, tell: [{ by: 'email', group: true, roles: ['operator'], people: ['Otto@acme.test', 'desk@acme.test'] }] })
     w.rule('ends', { when: { kind: 'ends_soon', days: 14 }, tell: [{ by: 'email', owner: true }], againMinutes: null })

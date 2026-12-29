@@ -160,6 +160,15 @@ export async function listLinksOfGone(tx: AreaTx): Promise<Array<{ id: string; k
     order by c.id limit 500`)
 }
 
+/** Those who lose roles of their groups next, because they have not signed in since before `seenBefore`. What they do in a chat program is no sign-in: only there the groups are asked. */
+export async function listLinksBeforeEnd(tx: AreaTx, seenBefore: Date): Promise<Array<{ id: string; kind: string; seenAt: Date }>> {
+  return all(await sqlOf(tx)<{ id: string; kind: string; seenAt: Date }>`
+    select c.id, c.kind, coalesce(p.last_seen_at, p.created_at) as "seenAt" from channel_people c join people p on p.id = c.person_id
+    where c.area_id = ${tx.area} and p.deactivated_at is null and coalesce(p.last_seen_at, p.created_at) < ${seenBefore}
+      and exists (select 1 from area_roles r where r.area_id = c.area_id and r.person_id = p.id and r.source = 'group')
+    order by c.id limit 500`)
+}
+
 export interface WhoIsWho {
   id: string
   kind: string

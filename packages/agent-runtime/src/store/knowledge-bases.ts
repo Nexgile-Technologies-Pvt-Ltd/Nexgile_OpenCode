@@ -86,8 +86,9 @@ export interface BaseRow {
   madeBy: MadeBy
   madeAt: Date
   changedAt: Date
-  /** What its owner has heard last. */
+  /** What its owner has heard last, in the emails with this number. */
   told: BaseNeed | null
+  messageId: string | null
   /** Of its newest version, and for what is read from now on. Null: from before there were any, and it is searched as it was then. */
   settings: SearchSettings | null
 }
@@ -110,7 +111,7 @@ const toBase = ({ editors, searchers, agents, madeAs, maker, settings, ...row }:
 })
 const baseColumns = (tx: AreaTx) => partOf(tx)`
   b.id, b.title, b.about, b.owner, to_jsonb(b.editors)::text as editors, to_jsonb(b.searchers)::text as searchers, to_jsonb(b.agents)::text as agents, b.needs_approval as "needsApproval", b.for_tests as "forTests",
-  b.keep_days as "keepDays", b.shelf_id::text as shelf, b.starts_after as "startsAfter", b.latest, b.in_use as "inUse", b.made_as as "madeAs", b.made_by as maker, b.made_at as "madeAt", b.changed_at as "changedAt", b.told, b.settings::text as settings`
+  b.keep_days as "keepDays", b.shelf_id::text as shelf, b.starts_after as "startsAfter", b.latest, b.in_use as "inUse", b.made_as as "madeAs", b.made_by as maker, b.made_at as "madeAt", b.changed_at as "changedAt", b.told, b.message_id as "messageId", b.settings::text as settings`
 const ids = (tx: AreaTx, list: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb)::uuid)`
 
 export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'needsApproval' | 'forTests' | 'keepDays'>

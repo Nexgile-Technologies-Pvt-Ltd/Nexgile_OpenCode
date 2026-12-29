@@ -52,7 +52,7 @@ describe('what they really may do', () => {
 test('each thing leads to the page where somebody else gets it, and the page of a person has an address', () => {
   const project = { id: OTHER, name: 'Refunds' }
   expect(STUDIO_ANSWERS_FOR.map((kind) => answersPath('acme', { kind, id: kind === 'agent' ? 'clerk one' : ID, name: 'x', project }))).toEqual([
-    `/o/acme/studio/agents/${OTHER}/clerk%20one`, `/o/acme/studio/agents/outside/${ID}`, `/o/acme/studio/skills/${ID}`, `/o/acme/studio/projects/${OTHER}/tests`,
+    `/o/acme/studio/agents/${OTHER}/clerk%20one`, `/o/acme/studio/agents/outside/${ID}`, `/o/acme/studio/skills/${ID}`, `/o/acme/studio/decision-tables/${ID}`, `/o/acme/studio/projects/${OTHER}/tests`,
   ])
   for (const kind of STUDIO_ANSWERS_FOR) expect(t(ANSWERS_FOR[kind], { project: 'Refunds' })).not.toMatch(/studio\.|\{\{/)
   const rest = (path: string) => path.replace('/o/acme/studio/', '')

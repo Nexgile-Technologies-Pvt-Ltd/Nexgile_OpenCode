@@ -1,7 +1,7 @@
 /** Answers out of tables that somebody found wrong, one line for each number and table of the business map that they rested on (DAT-6, #2008). */
 import { all, sqlOf, type AreaTx } from './internal.ts'
 import { saveableJson } from './saveable.ts'
-import type { EntryName } from './sources.ts'
+import type { EntryName, Told } from './sources.ts'
 
 /** What was wrong: the number itself, the time that it is about, or which rows count. */
 export const WRONG_ANSWERS = ['number', 'time', 'rows'] as const
@@ -30,6 +30,21 @@ export async function putNotRight(tx: AreaTx, { runId, personId, wrong, entries,
     from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (package text, entry text, title text, owner text, message text)
     on conflict do nothing returning case when message_id is not null then owner end as owner`)
   return [...new Set(told.flatMap(({ owner }) => owner ?? []))].map((owner) => ({ owner, messageId: messages.get(owner)! }))
+}
+
+/** What no owner has looked at yet, by the email that said it. Without one there was nobody to tell. */
+export async function listNotRightTold(tx: AreaTx): Promise<Told[]> {
+  return all(await sqlOf(tx)<Told>`
+    select distinct owner, max(message_id) as "messageId" from answers_not_right where area_id = ${tx.area} and seen_at is null group by package, entry, owner order by owner, "messageId"`)
+}
+
+/** All that these emails said is in this one now. Null: nobody is there who could read it. */
+export async function tellNotRightIn(tx: AreaTx, told: readonly Told[], messageId: string | null): Promise<void> {
+  await sqlOf(tx)`
+    update answers_not_right n set message_id = ${messageId}
+    from (select package, entry, owner, max(message_id) as message from answers_not_right where area_id = ${tx.area} and seen_at is null group by package, entry, owner) o,
+      jsonb_to_recordset(${saveableJson(told)}::text::jsonb) as w (owner text, "messageId" text)
+    where n.area_id = ${tx.area} and n.seen_at is null and (n.package, n.entry, n.owner) = (o.package, o.entry, o.owner) and o.owner = w.owner and o.message is not distinct from w."messageId"`
 }
 
 export async function forgetNotRight(tx: AreaTx, runId: string, personId: string): Promise<void> {

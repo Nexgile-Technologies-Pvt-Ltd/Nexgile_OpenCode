@@ -11,6 +11,7 @@ import { changesFor, databaseEvidence, DescribedService, documentEvidence, nameO
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf, END_NOTICE_DAYS, endOfDay } from '../ledger/index.ts'
+import { tellNotRightAgain } from '../quality/not-right.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   addTrouble, claimSourceLook, deleteFinding, deleteSourceLook, endSourceLook, getArea, holdEntryStates, hurrySourceLook, listAccounts, listEntryFacts, listFindings, listSourceLooks, putEntryFacts, putFinding, stopFinding,
@@ -99,7 +100,11 @@ export class SourceWatch {
       }
     }
     // after all sources, so that a new version of a business system with its database, its service and its documents is one email
-    result.told = await this.deps.store.inArea(areaId, (tx) => tellOwners(tx, this.deps.clock), 'map.tell')
+    result.told = await this.deps.store.inArea(areaId, async (tx) => {
+      const told = await tellOwners(tx, this.deps.clock)
+      await tellNotRightAgain(tx, this.deps.clock.now())
+      return told
+    }, 'map.tell')
     return result
   }
 

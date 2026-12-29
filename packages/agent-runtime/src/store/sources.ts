@@ -148,6 +148,8 @@ export interface FindingFilter {
   limit?: number
 }
 
+export interface Told { owner: string; messageId: string | null }
+
 type RawFinding = Omit<FindingRow, 'changes' | 'usedBy'> & { changes: string; usedBy: string }
 
 /** The newest first; those of the same moment by their package and their name. */
@@ -192,6 +194,21 @@ export async function stopFinding(tx: AreaTx, { package: name, entry, kind, sour
 
 export async function deleteFinding(tx: AreaTx, { package: name, entry, kind, source }: Pick<FindingRow, 'package' | 'entry' | 'kind' | 'source'>): Promise<boolean> {
   return (await sqlOf(tx)`delete from entry_findings where area_id = ${tx.area} and package = ${name} and entry = ${entry} and kind = ${kind} and source = ${source} returning entry`).length > 0
+}
+
+/** What the owners have been told and what still waits for them, by the email that said it. Without one there was nobody to tell. */
+export async function listFindingsTold(tx: AreaTx): Promise<Told[]> {
+  return all(await sqlOf(tx)<Told>`
+    select distinct owner, message_id as "messageId" from entry_findings where area_id = ${tx.area} and state in ('asked', 'stopped') and told_at is not null order by owner, "messageId"`)
+}
+
+/** Nobody has heard of what these emails said. */
+export async function untellFindings(tx: AreaTx, told: readonly Told[]): Promise<void> {
+  if (told.length === 0) return
+  await sqlOf(tx)`
+    update entry_findings f set told_at = null, message_id = null
+    from jsonb_to_recordset(${saveableJson(told)}::text::jsonb) as w (owner text, "messageId" text)
+    where f.area_id = ${tx.area} and f.told_at is not null and f.owner = w.owner and f.message_id is not distinct from w."messageId"`
 }
 
 /** The email with this id says these findings. Null: nobody could be told. */

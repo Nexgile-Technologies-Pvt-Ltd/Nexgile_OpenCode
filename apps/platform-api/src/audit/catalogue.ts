@@ -7590,9 +7590,9 @@ export const AUDIT_ACTIONS = {
   },
   'studio.registry.owner_left': {
     targetType: 'studio_registry',
-    details: z.strictObject({ userId: Uuid, agents: Count }),
-    description: 'A person who answered for agents is no member any more, so nobody answers for these agents now.',
-    sample: { userId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', agents: 4 },
+    details: z.strictObject({ userId: Uuid, agents: Count, skills: Count.optional(), tables: Count.optional() }),
+    description: 'A person who answered for agents, or for skills and decision tables of the library, is no member any more, so nobody answers for these now.',
+    sample: { userId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', agents: 4, skills: 2, tables: 1 },
   },
   'studio.registry.settings_changed': {
     targetType: 'studio_registry',

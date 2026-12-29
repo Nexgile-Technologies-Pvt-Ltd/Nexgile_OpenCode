@@ -11,6 +11,7 @@ import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '.
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
 import { docxFile, oldWord, paragraph as docxParagraph, pdfFile } from '../../testing/made-up-documents.ts'
 import { type Asker, BaseRefused, type GivenDocument, MOST_IN_A_CHANGE } from '../index.ts'
+import { tellBaseOwners } from '../owners.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, BRITTA, DAY, EDDIE, NILS, OLGA, ROBOT, RULES, SVEN } from './world.ts'
 
 let w: BasesWorld
@@ -757,6 +758,26 @@ describe('The owner', () => {
     await w.bases.set(AREA, ADA, base, { owner: 'finance-head' })
     expect(await problems()).toEqual([])
     expect(await told()).toEqual([{ kind: 'changed', person: 'olga', told: 'waits' }])
+  })
+
+  test('who heard it and left is followed by somebody who hears it too, once', async () => {
+    await make({ needsApproval: true })
+    await change([text('limits', 'We refund 80 euros.')])
+    const before = await count()
+    await w.sql`update area_roles set role = 'was-finance-head' where area_id = ${AREA} and person_id = 'olga' and role = 'finance-head'`
+    await w.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, 'sven', 'finance-head', 'hand', 'test', now())`
+    try {
+      const again = () => w.t.store.inArea(AREA, (tx) => tellBaseOwners(tx, w.clock.now()))
+      await again()
+      expect(await told()).toEqual([{ kind: 'changed', person: 'sven', told: 'waits' }])
+      const after = await count()
+      expect(after).toBeGreaterThan(before)
+      await again()
+      expect(await count()).toBe(after)
+    } finally {
+      await w.sql`delete from area_roles where area_id = ${AREA} and person_id = 'sven' and role = 'finance-head'`
+      await w.sql`update area_roles set role = 'finance-head' where area_id = ${AREA} and person_id = 'olga' and role = 'was-finance-head'`
+    }
   })
 
   test('hears before the last day of an approval, and after it', async () => {

@@ -425,6 +425,12 @@ describe('the owner', () => {
     await readAgain(w, id)
     await readAgain(w, id)
     expect((await told()).map(({ person }) => person)).toEqual(['olga'])
+    // whoever follows the owner hears it too, once
+    await w.sql`update area_roles set person_id = 'sven' where area_id = ${AREA} and person_id = 'olga' and role = 'finance-head'`
+    await readAgain(w, id)
+    await readAgain(w, id)
+    expect((await told()).map(({ person }) => person)).toEqual(['olga', 'sven'])
+    await w.sql`update area_roles set person_id = 'olga' where area_id = ${AREA} and person_id = 'sven' and role = 'finance-head'`
     expect(await w.documents()).toEqual(before)
     expect((await w.report(id)).new).toEqual(before)
     w.site.pages.set('/', helpSite({ guides: 6, isOdd: false }).get('/')!)

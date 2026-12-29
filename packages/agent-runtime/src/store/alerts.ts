@@ -107,6 +107,14 @@ export async function giveAlertBack(tx: AreaTx, id: string, againAt: Date | null
   return row.by
 }
 
+/** Of those that somebody has taken: whose taker is not here any more, because they have no role in the area or their account is closed. */
+export async function listTakenByNobody(tx: AreaTx): Promise<Set<string>> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select t.id from alert_times t where t.area_id = ${tx.area} and t.taken_by is not null and t.over_at is null
+      and not exists (select 1 from people p join area_roles r on r.person_id = p.id and r.area_id = t.area_id where p.id = t.taken_by and p.deactivated_at is null)`
+  return new Set(rows.map(({ id }) => id))
+}
+
 // --- What was told ----------------------------------------------------------------------------------------------------------------------------
 
 export type AlertMessageKind = 'open' | 'again' | 'over'
