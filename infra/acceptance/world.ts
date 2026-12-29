@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
 /**
- * The three made-up companies of the acceptance (SHP-6, docs/agents/acceptance.md) and everything around their agents: the finance system
+ * The four made-up companies of the acceptance (SHP-6, docs/agents/acceptance.md) and everything around their agents: the finance system
  * Ledgerly, the warehouse database Stockly, a sign-in with the test people, a model that needs no key, and the Runtime itself, each on a
  * free port of this machine.
  *
  *   bun infra/acceptance/world.ts                       company B, which has no Studio
  *   bun infra/acceptance/world.ts --studio <address>    company A. The Runtime reaches Studio over a line that the test can cut
  *   bun infra/acceptance/world.ts --handbook            company C, whose agent decides from the pages of its SharePoint
+ *   bun infra/acceptance/world.ts --claims              company D, whose work begins with photos and archives and ends with a letter
  *
  * It prints one line, `{"address":…,"control":…}`, and ends when its input ends.
  *
@@ -14,6 +15,7 @@
  * sources of this repository, or from the image that `NEXGILE_ACCEPTANCE_IMAGE` names.
  */
 import { SQL } from 'bun'
+import { zipSync } from 'fflate'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,12 +29,13 @@ import { startStackFakeLlm } from '../dev/fake-llm.ts'
 import { startFakeSignIn } from '../dev/fake-sign-in.ts'
 import { playMadeUpAgents } from '../dev/made-up-agents.ts'
 import { atTerminal } from '../dev/terminal.ts'
+import { CLAIMS_SECRETS, claimsArea, daysGoBy, playReader } from './claims.ts'
 import { installDevices, openHandbook, playAdviser } from './handbook.ts'
 import { startLine } from './line.ts'
 
 const REPOSITORY = resolve(import.meta.dir, '../..')
 const IMAGE = process.env.NEXGILE_ACCEPTANCE_IMAGE || null
-const { studio: STUDIO, handbook: HAS_HANDBOOK } = parseArgs({ args: Bun.argv.slice(2), options: { studio: { type: 'string' }, handbook: { type: 'boolean' } } }).values
+const { studio: STUDIO, handbook: HAS_HANDBOOK, claims: HAS_CLAIMS } = parseArgs({ args: Bun.argv.slice(2), options: { studio: { type: 'string' }, handbook: { type: 'boolean' }, claims: { type: 'boolean' } } }).values
 const CLIENT = { id: 'acceptance', secret: crypto.randomUUID() }
 
 const admin = process.env.TEST_DATABASE_URL ?? ''
@@ -57,7 +60,7 @@ const model = await startStackFakeLlm({
   port: 0,
   play: (body, ...rest) => {
     asked.push(JSON.stringify(body))
-    return playAdviser(body, ...rest) ?? playMadeUpAgents(body, ...rest)
+    return playAdviser(body, ...rest) ?? playReader(body, ...rest) ?? playMadeUpAgents(body, ...rest)
   },
 })
 after.push(() => model.close())
@@ -145,13 +148,14 @@ if (handbook) {
   finance.pageOwners = ['it-lead', 'finance-lead']
   Object.assign(finance.roles, { builder: { people: ['admin@acme.test'] }, employee: { people: ['member@acme.test', 'editor@acme.test'] }, 'it-lead': { people: ['editor@acme.test'] }, 'finance-lead': { people: ['owner@acme.test'] } })
 }
+if (HAS_CLAIMS) Object.assign(finance, claimsArea(business.url))
 writeFileSync(settingsFile, Bun.YAML.stringify(settings, null, 2))
 writeFileSync(join(folder, RUNTIME_KEY_FILE), Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), { mode: 0o600 })
 for (const area of DEV_AREAS) mkdirSync(join(folder, RELEASES_FOLDER, area), { recursive: true })
 
 /** The same login, at another database of the server. */
 const on = (database: string, url: string): string => Object.assign(new URL(url), { pathname: `/${database}` }).href
-const secrets: Record<string, string> = { ...CONNECTION_SECRETS, [RUNTIME_DATABASE_VARIABLE]: programUrl, [RUNTIME_DATABASE_OWNER_VARIABLE]: own.url, [SIGN_IN_SECRET_VARIABLE]: CLIENT.secret, [TESTS_DATABASE]: on('postgres', programUrl), [TESTS_DATABASE_OWNER]: admin, ...handbook?.secrets }
+const secrets: Record<string, string> = { ...CONNECTION_SECRETS, ...(HAS_CLAIMS && CLAIMS_SECRETS), [RUNTIME_DATABASE_VARIABLE]: programUrl, [RUNTIME_DATABASE_OWNER_VARIABLE]: own.url, [SIGN_IN_SECRET_VARIABLE]: CLIENT.secret, [TESTS_DATABASE]: on('postgres', programUrl), [TESTS_DATABASE_OWNER]: admin, ...handbook?.secrets }
 const logFile = join(folder, 'runtime.log')
 const container = `nexgile-acceptance-${runtimePort}`
 let runtime: Bun.Subprocess | null = null
@@ -216,6 +220,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown> | unknown> = {
   async aDayLater() {
     const inside = new SQL(own.url, { max: 1 })
     await inside`update source_looks set next_at = now()`.finally(() => inside.close())
+  },
+  /** `{ files }`, each by its name and in Base64: somebody packs them into an archive. */
+  zip: ({ files }) => ({ base64: Buffer.from(zipSync(Object.fromEntries(Object.entries(files as Record<string, string>).map(([name, base64]) => [name, new Uint8Array(Buffer.from(base64, 'base64'))])))).toString('base64') }),
+  /** `{ days }`: so many days go by while the Runtime stands still. Then it begins again. */
+  async daysGoBy({ days }) {
+    await stop()
+    await daysGoBy(own.url, days as number)
+    await start()
   },
   /** `{ command, cwd, asks, answers }`: a person at a terminal. */
   terminal: ({ command, cwd, asks, answers }) => atTerminal(command, { cwd, asks: new RegExp(asks), answers }),

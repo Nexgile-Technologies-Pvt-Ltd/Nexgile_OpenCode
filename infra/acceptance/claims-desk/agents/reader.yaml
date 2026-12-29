@@ -1,0 +1,47 @@
+id: reader
+title: Reads the papers of a delivery
+role: You read the papers of a delivery for the goods desk.
+instructions: |
+  Say who delivered, for which order and on which day, and for each part how many were ordered and how many came. The price of a part stands in the list of the order.
+  Write only what stands there. A number that is not sure counts as it was read, and its part gets the note "not sure".
+  Name every paper that nobody could read under "unread".
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    papers: { type: array, title: The papers, items: { type: string, format: file }, minItems: 1, maxItems: 30 }
+  required: [papers]
+output:
+  type: object
+  properties:
+    supplier:
+      type: object
+      title: Supplier
+      properties:
+        name: { type: string, title: Name, minLength: 1, maxLength: 200 }
+        street: { type: string, title: Street, maxLength: 200 }
+        city: { type: string, title: Town, minLength: 1, maxLength: 200 }
+        contact: { type: string, title: Who the letter speaks to, maxLength: 200 }
+      required: [name, city]
+    order: { type: string, title: Number of the order, minLength: 1, maxLength: 40 }
+    delivered: { type: string, title: Day of the delivery, format: date }
+    lines:
+      type: array
+      title: The parts
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          part: { type: string, title: Number of the part, minLength: 1, maxLength: 40 }
+          name: { type: string, title: Name, minLength: 1, maxLength: 200 }
+          ordered: { type: integer, title: Ordered, minimum: 0 }
+          came: { type: integer, title: Came, minimum: 0 }
+          price: { type: string, title: Price of one, format: decimal, currency: EUR }
+          note: { type: string, title: Note, maxLength: 200 }
+        required: [part, name, ordered, came, price]
+    unread: { type: array, title: Papers that nobody could read, items: { type: string, maxLength: 200 }, maxItems: 30 }
+  required: [supplier, order, delivered, lines, unread]
+budget: { money: { amount: "0.50", currency: EUR } }
+max_model_calls: 4

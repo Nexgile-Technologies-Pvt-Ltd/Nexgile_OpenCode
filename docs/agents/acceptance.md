@@ -1,22 +1,24 @@
-# The acceptance: three made-up companies
+# The acceptance: four made-up companies
 
-Many finished parts are not yet a product. So three made-up companies go the whole way with it, from their documents and tables to decided cases, and each way is a test that stays (SHP-6, [#1442](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1442)).
+Many finished parts are not yet a product. So four made-up companies go the whole way with it, from their documents and tables to decided cases, and each way is a test that stays (SHP-6, [#1442](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1442)).
 
 | | Who | What they start with | The test |
 | --- | --- | --- | --- |
 | [Company A](#company-a) | An expert who writes no code | A written procedure for refunds | `apps/web/e2e/studio/journey.e2e.ts` |
 | [Company B](#company-b) | An engineer who writes code | A database and a finance system | `apps/agent-console/e2e/journey.e2e.ts` |
 | [Company C](#company-c) | Employees who ask, and the owners of the rules | A handbook in SharePoint, a list of devices and a service desk | `apps/agent-console/e2e/journey-handbook.e2e.ts` |
+| [Company D](#company-d) | A goods desk that counts what a supplier has sent | A crooked photo of a delivery note, a list, and an archive with a broken paper | `apps/agent-console/e2e/journey-claims.e2e.ts` |
 
 ## Run it
 
-**The companies B and C** need Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`. Company C also needs `openssl`, for the certificate of its proxy.
+**The companies B, C and D** need Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`. Company C also needs `openssl`, for the certificate of its proxy.
 
 ```sh
 bun run --cwd apps/agent-console build
 cd apps/agent-console
 bun run test:e2e journey.e2e --project=chromium             # company B
 bun run test:e2e journey-handbook --project=chromium        # company C
+bun run test:e2e journey-claims --project=chromium          # company D
 ```
 
 **Company A** needs Studio as well, so it needs Docker: [the local stack](../cloud/local-stack.md) with runner containers, because Studio's assistant works in one. Without `TEST_DATABASE_URL` it takes the PostgreSQL of that stack.
@@ -33,7 +35,7 @@ Each test starts a company of its own on free ports (`infra/acceptance/world.ts`
 
 Who did what, and how long it took, is written to `journey-times.md` beside the results of the test.
 
-**What is made up:** the models (a few rules: `infra/dev/made-up-agents.ts` and `infra/acceptance/handbook.ts` for the agents, `apps/web/e2e/studio/support/refund-desk.ts` for Studio's assistant), the finance system, the service desk, Microsoft with its sign-in and its SharePoint, the data of the warehouse and the people. **What is real:** Studio with its assistant, its checks and its signature, the command line, the kit, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
+**What is made up:** the models (a few rules: `infra/dev/made-up-agents.ts`, `infra/acceptance/handbook.ts` and `infra/acceptance/claims.ts` for the agents, `apps/web/e2e/studio/support/refund-desk.ts` for Studio's assistant), the finance system, the service desk, Microsoft with its sign-in and its SharePoint, the data of the warehouse and the people. **What is real:** Studio with its assistant, its checks and its signature, the command line, the kit, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
 
 **In Firefox and in WebKit,** Safari's engine: `--project=firefox` or `--project=webkit`. Where these browsers cannot be installed, they run in Playwright's own container, and the tests on the machine as always. The image has the version of `node_modules/playwright-core`. Whoever knows the address can start programs in the container, so it has a random path and only this machine reaches it.
 
@@ -48,7 +50,7 @@ docker rm -f pw-browsers   # when you are done
 
 **Several companies at the same moment** need room in PostgreSQL: each Runtime opens up to 21 connections, and the tests of a draft as many again. The server of the local stack has 100 in all, and Studio uses 40 of them.
 
-In CI, company A runs in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B and C in `agents-e2e.yml`, in three browsers.
+In CI, company A runs in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B, C and D in `agents-e2e.yml`, in three browsers.
 
 ## What was played
 
@@ -63,6 +65,7 @@ On 25 December 2026, and company C on 26 December, on one Linux machine with 4 p
 | Company B, slow network, two people at once | 3 of 3 (3.1 minutes) | | |
 | Company C | 2 of 2 (0.9 minutes) | 1 of 1 (1.1 minutes) | 1 of 1 (1.1 minutes) |
 | Company C, slow network | 1 of 1 (2.7 minutes) | | |
+| Company D, on 29 December from the sources | 1 of 1 (1.8 minutes) | | |
 
 The image was built from b17e59b7a, and for company C from d86a2bb13. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder; company C had two steps fewer then. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
 
@@ -205,3 +208,37 @@ Mia and Eddie have only roles that the package names, as nearly everybody in a c
 **What the auditor reads in step 27** stands in the record of the run: both pages with their owners, their versions and the last day of their approval, which one says what, and that Olivia Owner has said which one is right. In the run of step 22 there is nothing of a page, for nobody.
 
 Microsoft is made up, with its sign-in, its search and its rights (`apps/platform-api/test/fakes`). The Runtime reaches it under the real names, through a proxy that opens the encryption as the proxies of companies do. A real SharePoint is on the list of what a person outside the team has to check ([#1445](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1445)).
+
+## Company D
+
+A supplier sends pumps, rings and hoses, and not all of them come. The goods desk takes a photo of the delivery note. The program reads it, compares it with the list of the order, and writes a letter to the supplier about what is missing. The package is `infra/acceptance/claims-desk`, and its area has the features `files` and `memory`. Files stay [one day](files.md#how-long-files-stay) after the end of a case.
+
+| Step | Who | What | Seconds |
+| --- | --- | --- | --- |
+| 1 | Adam, engineer | tests the package, and signs it | 15.4 |
+| 2 | Olivia, administrator | trusts the key of the engineer and starts the Runtime | 4.0 |
+| 3 | Olivia, Adam and Mia | sign in | 1.7 |
+| 4 | Adam, operator | installs the release on the page, and activates it | 2.7 |
+| 5 | Olivia, administrator | says who answers for the workflow | 1.4 |
+| 6 | Adam, operator | begins a claim with a crooked photo and the list of the order | 1.7 |
+| 7 | Mia, goods desk | is asked for the numbers, sees that one is not sure, and puts it right on the photo | 10.5 |
+| 8 | Mia, goods desk | reads that two pumps are missing, and says yes | 3.9 |
+| 9 | Mia, goods desk | reads the letter, and sends it back with a sentence | 5.7 |
+| 10 | Mia, goods desk | sees what is new in the second letter, and takes it | 5.6 |
+| 11 | Olivia, finance lead | sees the letter with its amount, and says yes | 4.3 |
+| 12 | Adam, operator | begins another claim with an archive of five papers, one of which is broken | 1.4 |
+| 13 | Mia, goods desk | reads which paper nobody could read, puts the number right in the photo out of the archive, and takes the letter | 22.2 |
+| 14 | Adam, operator | holds the first case for a court | 1.5 |
+| 15 | Adam, operator | looks again two days later: only the files of the case for the court are there | 7.6 |
+| 16 | Eddie, who has nothing to do with it | finds no file, no run and no page of it, not even with the addresses | 2.5 |
+| 17 | Adam and Mia, on a phone, in German, with the keyboard alone | begin a claim and answer for its numbers | 12.6 |
+
+**In step 7** the photo is crooked, and a drop of water lies on the number of the pumps that came. The program reads a 3 and says that it is not sure. The question names the photo, so Mia looks at it on the same page, sees the 10, and puts it right. The agent reads the papers again, and now 2 pumps are missing and not 9.
+
+**In step 13** one of the five papers in the archive says that it is a Word file and is none. The other four are read, and the question names the broken one.
+
+**In step 15** everything that the Runtime has written down gets two days older while it stands still, as if the time had gone by. The test looks into the object store: only the four files of the case that is held are there, and nobody can open the others any more, also not with their address. Both cases keep their record.
+
+**In step 16** Eddie, who has only the role of an employee, tries 11 addresses of files, pages, pictures, runs and lists, and two that would change something. Each says that there is nothing, or that it is not for this person.
+
+The papers are made up, and so are the archive to which the letter goes and the model that says what stands in the papers. The recognition of the text, the reader of archives, the program that writes and draws the letter, and the store are the real ones.

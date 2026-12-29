@@ -1,0 +1,33 @@
+id: two-pumps
+title: Two pumps are missing, the goods desk wants a sentence more, and the second letter goes out
+workflow: claim-delivery
+input:
+  delivery: "4711"
+  papers:
+    - name: delivery-note.txt
+      text: |
+        Nordwerk GmbH
+        Lindenallee 7, 20457 Hamburg
+        Delivery note 4711
+        Date: 21 December 2026
+        Order: PO-88213
+        Pump P-20 | 12 | 10
+        Seal ring 40 mm | 40 | 40
+    - name: order.txt
+      text: |
+        P-20 | Pump P-20 | 95.00
+        P-40 | Seal ring 40 mm | 2.50
+answers:
+  - { step: numbers, by: role:goods-desk, value: { answer: right } }
+  - { step: look, by: role:goods-desk, value: { answer: again, sentence: Our line stands still without them. } }
+  - { step: look, by: role:goods-desk, value: { answer: send } }
+  - { step: send, by: role:finance-lead, answer: "yes" }
+expect:
+  result: claimed
+  output:
+    - ${output.total} == 190.00
+    - not is_missing(${output.letter})
+  actions:
+    - { action: send-letter, times: 1, with: { delivery: "4711", total: "190.00" } }
+  kept:
+    - { name: sentence, key: "${run.caseId}", is: Our line stands still without them. }

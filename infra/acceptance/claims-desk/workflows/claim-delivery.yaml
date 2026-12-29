@@ -1,0 +1,113 @@
+id: claim-delivery
+title: Claim what is missing
+description: Begins with the papers of a delivery. The supplier gets a letter about every part that did not come.
+time_zone: Europe/Berlin
+case: { key: "${input.delivery}", keep: 365d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    delivery: { type: string, title: Number of the delivery, minLength: 1, maxLength: 40 }
+    papers: { type: array, title: The papers, items: { type: string, title: Paper, format: file }, minItems: 1, maxItems: 30 }
+  required: [delivery, papers]
+kept:
+  sentence:
+    description: What the letter has to say as well, until it is written again.
+    schema: { type: string, maxLength: 1000 }
+    key: ${run.caseId}
+    keep: 30d
+steps:
+  - id: until-it-is-read
+    title: Read the papers until the numbers are right
+    kind: repeat
+    until: ${steps.numbers.output.answer} == 'right'
+    max: 5
+    steps:
+      - id: read
+        title: Read the papers
+        kind: agent
+        agent: reader
+        with: { papers: "${input.papers}" }
+      - id: count
+        title: Compare what came with the order
+        kind: data
+        results:
+          counted:
+            each: ${steps.read.output.lines}
+            fields: { missing: "${item.ordered} - ${item.came}", value: "(${item.ordered} - ${item.came}) * ${item.price}" }
+          short: 'where(${steps.count.output.counted}, "missing", ">", 0)'
+          total: 'sum(${steps.count.output.short}, "value")'
+          parts: len(${steps.count.output.short})
+          lost: join(${steps.read.output.unread}, ", ")
+          papers: join(${input.papers}, ", ")
+      - id: numbers
+        title: Are the numbers right?
+        kind: ask
+        to: role:goods-desk
+        question: |-
+          ${steps.read.output.supplier.name}, order ${steps.read.output.order}. Parts of which some are missing: ${steps.count.output.parts}, worth ${steps.count.output.total} euros.
+          Papers that nobody could read: ${steps.count.output.lost}
+          Are the numbers right? They stand in ${steps.count.output.papers}.
+        form:
+          - { id: answer, label: Are the numbers right?, kind: choice, required: true, options: [{ value: right, label: "Yes" }, { value: again, label: "No, read them again. I have put a word right" }] }
+        deadline: 2d
+        stand_in: role:purchasing-lead
+    output: { read: "${steps.read.output}", short: "${steps.count.output.short}", total: "${steps.count.output.total}" }
+
+  - { id: complete, title: Nothing is missing, kind: end, when: "len(${steps.until-it-is-read.output.short}) == 0", result: complete, message: "Everything of the order ${steps.until-it-is-read.output.read.order} came." }
+
+  - id: days
+    title: Until when the supplier has time
+    kind: data
+    results:
+      today: today()
+      answer_by: date_add(${steps.days.output.today}, 10, "working_days")
+
+  - id: until-it-is-written
+    title: Write the letter until it is right
+    kind: repeat
+    until: ${steps.look.output.answer} == 'send'
+    max: 5
+    steps:
+      - { id: sentence, title: Does the letter have to say something as well?, kind: remember, name: sentence, look: true }
+      - id: letter
+        title: Write the letter
+        kind: write-file
+        name: Letter to ${steps.until-it-is-read.output.read.supplier.name}
+        template: claim.docx
+        language: en
+        with:
+          order: ${steps.until-it-is-read.output.read.order}
+          day: ${steps.days.output.today}
+          delivered: ${steps.until-it-is-read.output.read.delivered}
+          supplier: ${steps.until-it-is-read.output.read.supplier}
+          lines: ${steps.until-it-is-read.output.short}
+          total: ${steps.until-it-is-read.output.total}
+          answer_by: ${steps.days.output.answer_by}
+          wish: ${steps.sentence.output.value}
+      - id: look
+        title: Is this letter right?
+        kind: ask
+        to: role:goods-desk
+        question: "Is this letter right? ${steps.letter.output.file}"
+        form:
+          - { id: answer, label: Is it right?, kind: choice, required: true, options: [{ value: send, label: "Yes, send it" }, { value: again, label: "No, it has to say something else as well" }] }
+          - { id: sentence, label: What it has to say as well, kind: text, max_length: 1000 }
+        deadline: 2d
+        stand_in: role:purchasing-lead
+      - { id: keep-sentence, title: Keep the sentence for the next letter, kind: remember, when: "not is_missing(${steps.look.output.sentence})", name: sentence, set: "${steps.look.output.sentence}" }
+    output: { letter: "${steps.letter.output.file}", version: "${steps.letter.output.version}" }
+
+  - id: send
+    title: Put the letter into the archive, which sends it
+    kind: action
+    action: send-letter
+    with: { delivery: "${input.delivery}", total: "${steps.until-it-is-read.output.total}", letter: "${steps.until-it-is-written.output.letter}" }
+    on_failure: stop
+
+  - { id: claimed, title: The letter is out, kind: end, result: claimed, message: "${steps.until-it-is-read.output.read.supplier.name} has the letter." }
+output:
+  total: ${steps.until-it-is-read.output.total}
+  letter: ${steps.until-it-is-written.output.letter}
+deadline: 30d

@@ -1,0 +1,7 @@
+format: nexgile.agents/v1
+name: claims-desk
+version: "0.1.0"
+title: Claims desk
+description: Somebody hands in the papers of a delivery, as photos, tables or an archive. An agent reads what came and what was ordered, a person looks at it, and the supplier gets a letter.
+owner: role:purchasing-lead
+keep_files: 1d
