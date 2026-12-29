@@ -48,10 +48,20 @@ export interface FoundIn {
   kind: 'file' | 'folder'
 }
 
+/**
+ * What stands between the backticks of code: as many are taken from the end as from the start. They are counted, because the expression that
+ * asks for the same number at both ends holds the server for seconds on a line of some thousand backticks.
+ */
+export function insideBackticks(label: string): string {
+  const most = Math.floor(label.length / 2)
+  let count = 0
+  while (count < most && label[count] === '`' && label[label.length - 1 - count] === '`') count++
+  return label.slice(count, label.length - count)
+}
+
 /** The text of a link that only spells its path: the reference takes its place. Any other text stays before it. */
 function spellsPath(label: string, target: string, href: string): boolean {
-  const inner = label.replace(/^(`+)([\s\S]*)\1$/, '$2')
-  const said = unescape(inner).trim().replace(/\/$/, '')
+  const said = unescape(insideBackticks(label)).trim().replace(/\/$/, '')
   return [target, `/${target}`, path.posix.basename(target), href.replace(/[?#].*$/, '').replace(/\/$/, '')].includes(said)
 }
 
