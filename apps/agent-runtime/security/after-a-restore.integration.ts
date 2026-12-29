@@ -77,7 +77,7 @@ async function signsIn(who: TestCaller): Promise<void> {
   Object.assign(who.headers, { cookie: `${cookieName(address)}=${token}`, origin: address.origin })
 }
 
-test('a chat, webhooks, events, other agents, people outside, files, a memory and boxes, after the database came back from a copy: each works, and nothing is done or sent twice', async () => {
+test('D5 a chat, webhooks, events, other agents, people outside, files, a memory and boxes, after the database came back from a copy: each works, and nothing is done or sent twice', async () => {
   const d = await w.area()
   await d.chats({ mia: d.mia, olivia: d.lena })
   await d.servesOthers(d.partner)
