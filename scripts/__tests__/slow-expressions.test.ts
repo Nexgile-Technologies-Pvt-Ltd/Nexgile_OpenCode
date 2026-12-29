@@ -78,9 +78,9 @@ function slowOn(literal: string): { ms: number; size: number; before: string; si
         // a short one first: the worst ones would not come back from the longer one
         for (const size of [120, 600]) {
           const text = before + sign.repeat(Math.ceil(size / sign.length)).slice(0, size) + after
-          // the fastest of three: another program on the machine does not count
-          if (time(text) < TOO_LONG_MS || time(text) < TOO_LONG_MS) continue
-          const ms = time(text)
+          let ms = time(text)
+          // the fastest of twelve: beside other programs three in a row can take twice their time. One that is slow for certain is not asked again
+          for (let more = 0; more < 11 && ms >= TOO_LONG_MS && ms < TOO_LONG_MS * 20; more++) ms = Math.min(ms, time(text))
           // of 600: 360,000 looks where each sign looks at all others, 216 million where each pair of them does
           if (ms >= TOO_LONG_MS) return { ms, size, before, sign }
         }
