@@ -5986,6 +5986,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sourceQuestions.ask': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { question: 'Asked by B' } })),
   'specs.sourceQuestions.list': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
   'specs.sourceQuestions.takeReply': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), commentId: c.commentId } })),
+  'specs.differences.fromSource': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { words: 'Written down by B' } })),
   'specs.sources.toCheck': changedSourceFixture,
   // TRC-7: the requirements of A's project that have no source
   'specs.sources.without': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),

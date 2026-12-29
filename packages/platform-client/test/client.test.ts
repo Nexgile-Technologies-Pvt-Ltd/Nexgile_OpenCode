@@ -4,7 +4,7 @@ import { apiError, json, mockFetch, ORG, THING, TEST_ROUTES, type MockAnswer, ty
 
 const BASE = 'https://api.example.test'
 
-function client(answer: (call: RecordedCall, n: number) => MockAnswer | Promise<MockAnswer>, extra: Partial<Parameters<typeof createPlatformClient<typeof TEST_ROUTES>>[0]> = {}) {
+function client(answer: (call: RecordedCall, n: number) => MockAnswer | Promise<MockAnswer>, extra: Partial<Parameters<typeof createPlatformClient<typeof TEST_ROUTES>>[0]> & { samePress?: boolean } = {}) {
   const m = mockFetch(answer)
   const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, routes: TEST_ROUTES, retryDelaysMs: [1, 1], ...extra })
   return { c, calls: m.calls }
