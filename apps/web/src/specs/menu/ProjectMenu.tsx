@@ -25,6 +25,7 @@ import { DRAWER_BESIDE_MIN_PX, useAgentDrawer } from '../agent/chat/drawer-state
 import { CountChip } from '../components/CountChip'
 import { ShellLink } from '../components/parts'
 import { groupsOf, MENU_GROUPS, TOOL_GROUPS, type Place, type PlaceCounter, type PlaceId } from '../components/project-places'
+import { windowUnder } from '../components/text-scale'
 import { useProjectPlaces } from '../components/use-project-places'
 import { useMedia } from '../hooks/use-media'
 import { doneOf } from '../first-steps/first-steps'
@@ -102,7 +103,7 @@ function SideMenu(parts: Parts) {
   const nav = useRef<HTMLElement>(null)
   const [keptFolded, keepFolded] = useMenuFolded(parts.userId)
   const drawer = useAgentDrawer()
-  const isNarrow = useMedia(`(max-width: ${DRAWER_BESIDE_MIN_PX - 0.02}px)`)
+  const isNarrow = useMedia(windowUnder(DRAWER_BESIDE_MIN_PX))
   /** The agent's panel takes the room that the menu had. */
   const isTight = isNarrow && drawer.open && drawer.project !== null
   const [openAnyway, setOpenAnyway] = useState(false)

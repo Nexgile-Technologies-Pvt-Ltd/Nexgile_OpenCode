@@ -109,7 +109,7 @@
   color: var(--text-secondary);
   font-size: .75rem;
 
-  & > svg { width: 14px; height: 14px; flex: none; }
+  & > svg { width: .875rem; height: .875rem; flex: none; }
   & > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 

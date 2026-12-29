@@ -33,7 +33,7 @@ import { useAgentWorks, WorkingAgentIcon } from '../agent/chat/AgentWorks'
 import { agentShortcutLabel, closeAgentDrawer, DRAWER_WITH_STEPS_MIN_PX, drawerAskedFrom, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { GoesOn } from '../agent/chat/TodoCard'
 import { RingAround } from '../components/RingAround'
-import { textScale } from '../components/text-scale'
+import { roomIn, roomInWindow, textScale } from '../components/text-scale'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext } from './document-menu'
@@ -114,10 +114,10 @@ let treeTop = 0
 /** Before the page was measured, and on the server. */
 const PAGE_AT_FIRST = 1440
 /** With letters twice as large a page holds half as much: it is measured in pixels of letters of 16. */
-const widthOf = (frame: HTMLElement | null): number => (frame ? frame.clientWidth / textScale() : PAGE_AT_FIRST)
+const widthOf = (frame: HTMLElement | null): number => (frame ? roomIn(frame) : PAGE_AT_FIRST)
 /** The same for something that is asked for in the panel: Get started, where it stands beside the page and has no room next to the panel, goes for it. */
 function widthForPanel(frame: HTMLElement | null): number {
-  const steps = window.innerWidth < DRAWER_WITH_STEPS_MIN_PX ? document.querySelector<HTMLElement>('[data-first-steps]') : null
+  const steps = roomInWindow() < DRAWER_WITH_STEPS_MIN_PX ? document.querySelector<HTMLElement>('[data-first-steps]') : null
   return widthOf(frame) + (steps && getComputedStyle(steps).position !== 'fixed' ? steps.offsetWidth / textScale() : 0)
 }
 

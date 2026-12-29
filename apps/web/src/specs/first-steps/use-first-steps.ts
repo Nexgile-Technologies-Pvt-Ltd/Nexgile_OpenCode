@@ -24,6 +24,7 @@ import { useSession } from '../../shell/session'
 import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
 import { holdPanel, isRoomForSteps, useFrameChoice, usePanelRoom, type PanelOfPage } from '../editor/document-frame'
 import { useMedia } from '../hooks/use-media'
+import { roomInWindow, windowFrom } from '../components/text-scale'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStepsChoice } from '../menu/menu-choices'
 import { atMostEvery } from '../menu/use-menu-counts'
@@ -70,7 +71,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   // ── the room ────────────────────────────────────────────────────────────────
   const drawer = useAgentDrawer()
   const isAgentShown = drawer.project !== null && drawer.open && !drawer.folded
-  const fitsAgent = useMedia(`(min-width: ${DRAWER_WITH_STEPS_MIN_PX}px)`)
+  const fitsAgent = useMedia(windowFrom(DRAWER_WITH_STEPS_MIN_PX))
   const frame = useFrameChoice(session?.user.id ?? null)
   const hasRoom = isRoomForSteps(panel, frame, usePanelRoom())
   const isOpen = mine !== null && choice === 'open' && (fitsAgent || (!isAgentShown && hasRoom)) && !drawer.sheet
@@ -137,7 +138,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const open = useCallback((from: Element | null = null) => {
     openedFrom.current = from instanceof HTMLElement ? from : null
     choose('open')
-    if (window.innerWidth < DRAWER_WITH_STEPS_MIN_PX) {
+    if (roomInWindow() < DRAWER_WITH_STEPS_MIN_PX) {
       makeRoomForSteps()
       if (hasPanel) holdPanel(true)
     }
@@ -156,7 +157,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
     const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage') })
     if (!to) return
     // Over the page it would hide what it leads to
-    if (window.innerWidth < DRAWER_BESIDE_MIN_PX) choose('closed')
+    if (roomInWindow() < DRAWER_BESIDE_MIN_PX) choose('closed')
     if (to.ask) {
       const request = t(to.ask.key, { title: to.ask.title })
       const watch = watchDrawerClose()

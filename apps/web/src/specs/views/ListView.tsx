@@ -18,6 +18,7 @@ import { usePrinting } from '../../printing'
 import { BoardPointerSensor } from '../components/board-pointer'
 import type { RowAction } from '../components/ListRow'
 import { useListInPage } from '../components/long-list'
+import { inLetters, roomIn, textScale } from '../components/text-scale'
 import { CellActionsContext, type CellActions } from './cells'
 import { FinishedLine, GroupLine, ItemRow, LinePlace, listWidth, NewLine, type StopOf, type Written } from './ListRows'
 import { FINISHED, groupBeside, type ListGroup, type ListLine } from './model/by-phase'
@@ -310,7 +311,7 @@ export function ListView(props: ListViewProps) {
   useBeforePaint(() => {
     const element = list.current
     if (!element) return
-    const measure = () => setWidth(element.clientWidth)
+    const measure = () => setWidth(roomIn(element))
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
@@ -319,10 +320,11 @@ export function ListView(props: ListViewProps) {
   const fieldsWidth = fields.reduce((sum, c) => sum + listWidth(c), 0)
   const isNarrow = width !== null && width < TITLE_ROOM + fieldsWidth
   const newAt = writing ? lines.findIndex((l) => l.kind === 'new' && l.section.id === writing.sectionId) : -1
+  const letters = textScale()
   const heightOf = (index: number) => {
     const line = lines[index]!
     const isApart = index > 0 && (line.kind === 'group' || line.kind === 'finished')
-    return (isApart ? 12 : 0) + (isNarrow && line.kind === 'item' && fields.length > 0 ? 62 : 37)
+    return ((isApart ? 12 : 0) + (isNarrow && line.kind === 'item' && fields.length > 0 ? 62 : 37)) * letters
   }
   const window_ = useVirtualizer<HTMLElement, HTMLDivElement>({
     count: lines.length,
@@ -463,7 +465,7 @@ export function ListView(props: ListViewProps) {
                   const { sort, labelKey } = COLUMNS[c.id]
                   const how = sort ? ariaSort(props.sort, sort) : undefined
                   return (
-                    <span key={c.id} role="columnheader" aria-sort={how} className="truncate px-2" style={{ width: listWidth(c) }} data-list-column={c.id}>
+                    <span key={c.id} role="columnheader" aria-sort={how} className="truncate px-2" style={{ width: inLetters(listWidth(c)) }} data-list-column={c.id}>
                       {sort ? <button type="button" className="max-w-full truncate rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent" onClick={() => props.onSort(c.id)} data-sort-column={c.id}>{t(labelKey)}<span aria-hidden="true">{how === 'ascending' ? ' ↑' : how === 'descending' ? ' ↓' : ''}</span></button> : t(labelKey)}
                     </span>
                   )

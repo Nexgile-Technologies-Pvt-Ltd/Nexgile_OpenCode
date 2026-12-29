@@ -33,6 +33,7 @@ import { PlaceEmpty } from '../../help/PlaceEmpty'
 import { PageBar, type PageBarGroup } from '../../components/PageBar'
 import { ShellLink } from '../../components/parts'
 import { ProjectFrame } from '../../components/ProjectFrame'
+import { roomIn } from '../../components/text-scale'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
@@ -61,9 +62,9 @@ function useHasRoom(place: RefObject<HTMLElement>): boolean | null {
   useBeforePaint(() => {
     const element = place.current
     if (!element) return
-    setWidth(element.clientWidth)
+    setWidth(roomIn(element))
     if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width))
+    const observer = new ResizeObserver(() => setWidth(roomIn(element)))
     observer.observe(element)
     return () => observer.disconnect()
   }, [place])

@@ -8,6 +8,7 @@ import { formatDay, formatLongDay } from '../../format'
 import { nameProps, shortName } from '../../shell/display'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { SheetLink } from '../components/SideSheet'
+import { inLetters } from '../components/text-scale'
 import { initialsOf, assigneeWords, setInJira } from '../items/model'
 import { workItemPath } from '../paths'
 import { Cell, CellActionsContext, projectKeyOf } from './cells'
@@ -290,7 +291,7 @@ export const ItemRow = memo(function ItemRow(props: ItemRowProps) {
               key={column.id}
               role="gridcell"
               className="work-field"
-              style={{ width: listWidth(column) }}
+              style={{ width: inLetters(listWidth(column)) }}
               data-cell={column.id}
               data-editable={isEditable || undefined}
               data-editing={isEditing || undefined}

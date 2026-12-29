@@ -30,7 +30,8 @@ of the panel beside a document. The shortcut and the button put the focus in the
   page's right side; below 768 px it fills the screen, and closes when you follow a
   link in it, so that you see where the link leads. Drag its left edge, or use the arrow keys on it (Home for the
   widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
-  browser.
+  browser. These widths are for the usual size of letters: whoever has set larger letters in the browser gets a wider drawer, and it
+  stands beside the page only in a window that is larger by as much.
 - **Beside a document** it is the tab **Agent** of the [panel](editing.md#the-four-tabs-beside-the-text). There the
   question box stands at the lower end of the panel from the first question on, with the suggested skills of a new chat as small buttons
   over it: it is in sight whatever the chat holds.

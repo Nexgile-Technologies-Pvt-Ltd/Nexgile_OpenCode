@@ -21,6 +21,8 @@
  *   and edges stand in the place of the drawer's own.
  * - SHL-6: on a phone the drawer fills the screen, so no page begins behind it: it is closed when the app starts there
  *   (`beginsOpen`), and goes with the page it was opened on (a link in it, Back, or leaving the page of a document).
+ * - All of these widths are for letters of 16 pixels. Whoever has set larger ones in the browser has room for less (`text-scale.ts`), as in the
+ *   style, whose widths are in `rem`.
  * - `openAgentDrawer` remembers where the focus was, so Escape and the close button give it back.
  *
  * The shortcut is Alt+J (⌥J on a Mac), which no browser of the policy keeps (docs/cloud/supported-browsers.md).
@@ -28,6 +30,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { AgentChatCitation, AgentChatContextPage, AgentChatMessageContext, SkillCategoryName } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { roomInWindow } from '../../components/text-scale'
 
 /** The project whose agent the drawer talks to. */
 export interface AgentProject {
@@ -85,7 +88,7 @@ export interface AgentDrawerState {
   sheet: boolean
   /** PGE-1: where it lies in the panel of a document's page; `hidden` while that panel shows something else. Null: it stands on its own. */
   seat: AgentSeat | 'hidden' | null
-  /** In CSS pixels, for screens 768 px and wider. */
+  /** In CSS pixels at letters of 16, for screens 768 px and wider. */
   width: number
   /** Raised each time the drawer should put the focus in its question box. */
   focusRequest: number
@@ -171,7 +174,7 @@ export function contextKey(context: AgentChatMessageContext | null | undefined):
 }
 
 /** On a phone it lies over the whole page. */
-const fillsScreen = (): boolean => typeof window !== 'undefined' && window.innerWidth < DRAWER_SHEET_MAX_PX
+const fillsScreen = (): boolean => typeof window !== 'undefined' && roomInWindow() < DRAWER_SHEET_MAX_PX
 
 /** SHL-6: whether the drawer that was open last time is open from the start. */
 const beginsOpen = (wasOpen: boolean): boolean => wasOpen && !fillsScreen()
@@ -310,7 +313,7 @@ export function useAgentDrawerOpenHere(here: boolean | null, from: number = DRAW
   const taken = useRef(isRoomTaken)
   taken.current = isRoomTaken
   useEffect(() => {
-    if (here !== null) openForPage(here && !(taken.current && window.innerWidth < DRAWER_WITH_STEPS_MIN_PX), window.innerWidth, hasChosen(), from)
+    if (here !== null) openForPage(here && !(taken.current && roomInWindow() < DRAWER_WITH_STEPS_MIN_PX), roomInWindow(), hasChosen(), from)
   }, [here, from])
 }
 

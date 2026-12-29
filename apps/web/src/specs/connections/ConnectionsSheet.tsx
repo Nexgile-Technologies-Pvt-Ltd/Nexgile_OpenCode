@@ -14,6 +14,7 @@ import { serverNow } from '../../server-clock'
 import { useNow } from '../../shell/use-now'
 import { SpecsProblemNotice } from '../components/parts'
 import { SideSheet, type SheetContent } from '../components/SideSheet'
+import { roomIn } from '../components/text-scale'
 import { backInSheet, cameFromInside, closeSheet, openSheet, passTo, useSheet, type SheetRef } from '../components/sheet-address'
 import { openChatWithSkill, requestTitle } from '../tests/draft-with-agent'
 import { boxHash, connectionsPlace, connectionsSheet, documentOfRef, refOfPlace, type ConnectionsPlace, type ConnectionsView } from './connections-address'
@@ -82,7 +83,7 @@ function Opened({ org, project, client, mayAsk, sheet, place }: ConnectionsSheet
   const body = useCallback((element: HTMLElement | null) => {
     watched.current?.disconnect()
     if (!element) return
-    const measure = () => setWidth(element.clientWidth)
+    const measure = () => setWidth(roomIn(element))
     measure()
     watched.current = new ResizeObserver(measure)
     watched.current.observe(element)

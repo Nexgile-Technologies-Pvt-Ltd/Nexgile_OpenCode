@@ -217,6 +217,10 @@ kept in the browser; `startWidth` counts before the first choice. Where the page
 under 640 it is a page with an arrow back. While the page is covered nobody can reach what is behind. The agent's drawer
 stands beside the sheet in a window from 1440 pixels on; in a smaller one it is folded to its edge until the sheet closes.
 
+**Pixels and letters.** All of these widths are for letters of 16 pixels. The style's widths are in `rem`, which follow the size that a person
+has set in the browser. What a page measures itself has to follow it too: `roomIn`, `roomInWindow`, `windowFrom` and `inLetters` of
+`components/text-scale.ts` do that.
+
 **Beside a text.** With `makesRoom` the page gets narrower instead of being covered, so a text can be read, scrolled and written beside
 the sheet. The panels of the text (outline, comments, sources) are hidden meanwhile; whoever asks for one of them
 (`showSpecSidePanel`) closes the sheet. The agent's drawer is folded in a window of less than 1800 pixels.

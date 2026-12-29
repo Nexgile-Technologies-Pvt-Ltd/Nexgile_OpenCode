@@ -24,6 +24,7 @@
  * - GRN-1.3: under its title, the progress strip of the project's Get started run while it is under way (`GetStarted.tsx`).
  */
 import { SpecsIcon } from '../../components/SpecsIcon'
+import { inLetters, roomInWindow, textScale } from '../../components/text-scale'
 import { useNewScreens } from '../../hooks/useNewScreens'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -258,7 +259,7 @@ function ResizeEdge({ width }: { width: number }) {
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!drag.current) return
     // the edge is on the left: moving it left widens the drawer
-    setAgentDrawerWidth(drag.current.width + (drag.current.x - e.clientX))
+    setAgentDrawerWidth(drag.current.width + (drag.current.x - e.clientX) / textScale())
   }
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     drag.current = null
@@ -286,7 +287,7 @@ function ResizeEdge({ width }: { width: number }) {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onKeyDown={onKeyDown}
-      className="absolute inset-y-0 -left-1 hidden w-2 cursor-col-resize touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent md:block"
+      className="absolute inset-y-0 -left-1 z-10 hidden w-2 cursor-col-resize touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent md:block"
       data-agent-drawer-resize=""
     />
   )
@@ -347,7 +348,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       orgId: project.orgId,
       projectId: project.projectId,
       onFollow: () => {
-        if (typeof window !== 'undefined' && window.innerWidth < DRAWER_BESIDE_MIN_PX) closeAgentDrawer({ restoreFocus: false })
+        if (typeof window !== 'undefined' && roomInWindow() < DRAWER_BESIDE_MIN_PX) closeAgentDrawer({ restoreFocus: false })
       },
     }),
     [client, project.orgId, project.projectId],
@@ -452,7 +453,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       onClick={e => {
         if (e.defaultPrevented && e.target instanceof Element && e.target.closest('a[href]')) agentPageLeft()
       }}
-      style={s.seat === null ? ({ '--agent-drawer-w': `${s.width}px` } as CSSProperties) : s.seat === 'hidden' ? undefined : s.seat}
+      style={s.seat === null ? ({ '--agent-drawer-w': inLetters(s.width) } as CSSProperties) : s.seat === 'hidden' ? undefined : s.seat}
       className={`${s.seat === null ? STANDING : 'agent-drawer-seated'} ${isNew ? 'specs-thumb' : ''}`}
       data-agent-drawer=""
     >
