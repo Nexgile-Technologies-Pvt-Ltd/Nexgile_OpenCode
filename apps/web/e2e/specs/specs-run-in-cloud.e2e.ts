@@ -217,7 +217,9 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
       const { runs: [run] } = await client.call('specs.cloudRuns.list', { params: { orgId: org.id, key: `${KEY}-1` }, query: { limit: 1 } })
       expect(run!.steps.find(s => s.step === 'check')).toMatchObject({ state: 'not_possible', reason: 'not_checked' })
       expect(run!.steps.find(s => s.step === 'try')).toMatchObject({ state: 'not_possible', reason: 'not_started' })
-      expect(run!.left).toMatchObject({ notChecked: 'no_answer', lines: [] })
+      // the repository has no tests: the run says so to the person, and to whoever reads only the pull request
+      expect(run!.left).toMatchObject({ notChecked: 'no_answer', lines: [{ weight: 'note', text: expect.stringContaining('No test ran for this change') }] })
+      expect((await body()).match(/^- \[ \] To know: No test ran for this change/gm)).toHaveLength(1)
       expect(checksAsked).toBe(8)
     }
     await runToDone(page, testInfo, { org, client, fake: fakeGithub, workspaceId: workspace.id, repo: repo.fullName, key: `${KEY}-1`, title: 'Add a health check', prTimeoutMs: 300_000, notStarted: true, beforeMerge: notChecked })

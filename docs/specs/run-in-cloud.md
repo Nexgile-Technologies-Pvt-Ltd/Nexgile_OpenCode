@@ -132,7 +132,7 @@ A step that cannot be done says why, and the run goes on with the next one:
 | What the checks may cost was used up. | They cost at most a quarter of the run's budget. |
 | 1 thing that stops the change is left. | The second agent looked three times, and still found it. It stands under **Left for you**. |
 | The code was changed after the second agent read it. | It had looked as often as it may. |
-| No test ran. | Mostly: the repository has no tests. |
+| No test ran. | Mostly: the repository has no tests. That the agent says something else does not count. It stands under **Left for you** and in the pull request too, because nothing shows then whether the change broke something else. |
 | Tests ran, but how many passed could not be read. | The test program prints its result in a way that is not known here. |
 | 2 of 22 tests failed. | Also when the agent says that they failed before its change. |
 | The code was changed after the tests ran. | They have to run again before anybody can rely on them. |

@@ -4,7 +4,8 @@
  * Covers: what the API answers, and when (not while the round is worked on, not before a later round has its own, not without the switch of
  * the steps, for a run that a person stopped); masked words; reports from elsewhere; the pull request: under "Left for you" and in its first line
  * when nobody checked the change, once for each report, both parts at once with how it was tried out, two jobs at the same moment, an
- * attempt that broke off after it had written, a host that takes little text, one that is merged, and a run without a pull request.
+ * attempt that broke off after it had written, a host that takes little text, one that is merged, and a run without a pull request. And that no
+ * test ran, which stands there too: beside what the checks left, without a check, and not once tests have run.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -12,7 +13,7 @@ import type { CloudRunLeft, CloudRunStepName } from '@nexgile/platform-client'
 import { TRY_LINES_BEGIN, TRY_LINES_END } from '@nexgile/shared/threads/try-out'
 import { tellPullRequest } from '../src/handoff/pull-request-text.ts'
 import { DISPATCH_JOB } from '../src/handoff/service.ts'
-import type { RunRow } from '../src/handoff/store.ts'
+import { NO_TEST_RAN, type RunRow } from '../src/handoff/store.ts'
 import { TRIED_JOB } from '../src/handoff/tries.ts'
 import { HostRequestError } from '../src/specs/repo-sync/host-error-types.ts'
 import { handoffWorld, type HandoffWorld, type StepsEvent } from './helpers/handoff-world.ts'
@@ -139,6 +140,59 @@ describe('what the API answers', () => {
     await report(unchecked, { lines: [GONE] })
     expect((await answered(unchecked.id)).left).toBeNull()
     expect(await h.w.t.admin`select 1 from work_item_run_steps where run_id = ${unchecked.id} and left_over is not null`).toHaveLength(0)
+  })
+})
+
+/** The steps of a round in which no test ran, whatever the building agent says of it. */
+const untested = (all: Told[]): Told[] => all.map((s) => (s.step === 'tests' ? step('tests', 'not_possible', { reason: 'no_tests', summary: 'All tests pass.' }) : s))
+const NO_TEST = { weight: 'note', text: NO_TEST_RAN } as const
+const NO_TEST_ROW = `- [ ] To know: ${NO_TEST_RAN}`
+
+describe('no test ran', () => {
+  test('that is left for the person too, after what the checks left; not before the check is over, and not once tests ran', async () => {
+    const run = await runOf()
+    const told = (check: Told, left?: Left) => h.steps(run, { steps: untested(steps(check)), spentUsd: 0, ...(left && { left: { at: new Date(h.w.clock.now + ++clock * 1000).toISOString(), ...left } }) })
+    await told(step('check', 'running'))
+    expect((await answered(run.id)).left).toBeNull()
+    await told(checked({ lines: [GONE] }), { lines: [GONE] })
+    expect((await answered(run.id)).left).toEqual({ at: expect.any(String), lines: [GONE, NO_TEST] })
+    await told(checked({ notChecked: 'budget', lines: [] }), { notChecked: 'budget', lines: [] })
+    expect((await answered(run.id)).left).toEqual({ at: expect.any(String), notChecked: 'budget', lines: [NO_TEST] })
+    // twenty lines are shown at most
+    const many = Array.from({ length: 20 }, () => ({ ...NAME }))
+    await told(checked({ lines: many }), { lines: many, more: 2 })
+    expect((await answered(run.id)).left).toEqual({ at: expect.any(String), lines: many, more: 3 })
+    await report(run, { lines: [GONE] })
+    expect((await answered(run.id)).left).toEqual({ at: expect.any(String), lines: [GONE] })
+  })
+
+  test('without a second agent it is the one thing that is left; a run that changed nothing, or whose tests failed, does not say it', async () => {
+    h.flags['specs.run_check'] = false
+    const run = await runOf()
+    const all = untested(steps(step('check', 'not_possible', { reason: 'not_set_up' })))
+    await h.steps(run, { steps: all, spentUsd: 0 })
+    expect((await answered(run.id)).left).toEqual({ at: expect.any(String), lines: [NO_TEST] })
+    await h.steps(run, { steps: all.map((s) => (s.step === 'build' ? step('build', 'not_possible', { reason: 'nothing_changed' }) : s)), spentUsd: 0 })
+    expect((await answered(run.id)).left).toBeNull()
+    await h.steps(run, { steps: all.map((s) => (s.step === 'tests' ? step('tests', 'failed', { reason: 'tests_failed', numbers: { passed: 1, failed: 1, total: 2 } }) : s)), spentUsd: 0 })
+    expect((await answered(run.id)).left).toBeNull()
+  })
+
+  test('the pull request says it, also when it is known only after what the checks left; and no longer once tests ran', async () => {
+    const run = await runOf()
+    const n = await withPull(run)
+    await report(run, { lines: [LAMP] })
+    await jobs()
+    const lamp = '- [ ] To know: The text of the note beside a lamp that is no longer sold.'
+    expect(bodyOf(n)).toBe(`${BODY}\n\n${LEFT(lamp)}`)
+    await h.steps(run, { steps: untested(steps(checked({ lines: [LAMP] }))), spentUsd: 0 })
+    await jobs()
+    expect(bodyOf(n)).toBe(`${BODY}\n\n${LEFT(lamp, NO_TEST_ROW)}`)
+    expect((await h.change(h.P.dana, run.id, 'Write a test.')).status).toBe(202)
+    await h.jobs(DISPATCH_JOB, run.id)
+    await report(run, { lines: [] }, { round: 2 })
+    await jobs()
+    expect(bodyOf(n)).toBe(BODY)
   })
 })
 
