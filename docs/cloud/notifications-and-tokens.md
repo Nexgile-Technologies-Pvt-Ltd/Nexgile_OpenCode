@@ -96,9 +96,10 @@ curl -s -H "Authorization: Bearer $TOKEN" https://<host>/api/v1/orgs/<organisati
 `/account/privacy` (OPS-07, `apps/web/src/account/PrivacyTab.tsx`):
 
 - **Download my data**: **Request a copy** makes a zip file of your profile, your memberships and what you wrote in
-  every organisation you belong to (comments, suggestions, saved views, uploaded attachments), never another person's.
-  It is ready in a few minutes; the page shows its state and then **Download**. You can ask for 5 copies a day, a
-  download link works for 24 hours, and each copy is deleted after 7 days.
+  every organisation you belong to: comments, suggestions, answers, reasons and notes, chats with the agent, saved views and
+  uploaded attachments ([every file of it](../runbooks/privacy-requests.md#what-do-you-hold-about-me)), never another
+  person's. It is ready in a few minutes; the page shows its state and then **Download**. You can ask for 5 copies a day,
+  a download link works for 24 hours, and each copy is deleted after 7 days.
 - **Error reports**: when something breaks, the web app can send a report to Nexgile's error tracker, without names,
   email addresses, organisation names or what you typed. Reports are off until you turn on **Send error reports from
   this browser**; the choice is kept in this browser only, and an organisation's admin cannot turn it on for you.
