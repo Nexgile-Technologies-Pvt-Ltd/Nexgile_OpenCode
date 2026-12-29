@@ -11,13 +11,14 @@
 import { createInterface } from 'node:readline'
 import { startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
-import { SYSTEM_SECRETS, systemsOf } from './studio-fields-systems.ts'
+import { openSite, SYSTEM_SECRETS, systemsOf } from './studio-fields-systems.ts'
 import { createInstallation } from './test-program.ts'
 
 const [address, code] = process.argv.slice(2)
 if (!address || !code) throw new Error('Needed: the address of Studio and a pairing code.')
 
 const apps = await startFakeApps({ port: 0 })
+await openSite(apps)
 const t = await createInstallation((text) => `${text.slice(0, text.indexOf('studio:'))}studio:
   address: ${address}
   orders: [releases, fields]

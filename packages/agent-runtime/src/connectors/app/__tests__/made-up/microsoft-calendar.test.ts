@@ -216,6 +216,10 @@ describe('a new event', () => {
     expect(await w.broken('make-event', async () => ({ ...meeting, rooms: [BERLIN], isMeeting: true }), (output, where) => {
       expect([there('mia').length, there('eddie').length, mails('eddie').length, output.title, output.meeting !== null], where).toEqual([1, 1, 1, 'Planning', true])
     })).toBe(2)
+    // the next try looks first, and does not ask for it again: nobody knows how long Outlook remembers the number of a call
+    let asked = 0
+    expect(await w.lost('make-event', { ...meeting, title: 'Looked up' }, async () => { asked = w.asked.length })).toMatchObject({ kind: 'done', output: { title: 'Looked up' } })
+    expect(w.asked.slice(asked).filter((one) => one.startsWith('POST'))).toEqual([])
   }, 30_000)
   test('that Outlook says is there already is looked up, and one that somebody has deleted meanwhile is not made again by itself', async () => {
     let isThere = true
@@ -284,7 +288,9 @@ describe('a change of an event', () => {
     await w.out('change-event', { event, title: 'Of somebody else' })
     expect(await w.ask('change-event', { event, title: 'Mine' }, { expectVersion: version })).toMatchObject({ kind: 'refused', code: 'version_changed' })
     let isFirst = true
-    w.onTheWay(async ([method], send) => {
+    const versions: Array<string | null> = []
+    w.onTheWay(async ([method, , init], send) => {
+      if (method === 'PATCH') versions.push(new Headers(init.headers).get('if-match'))
       if (method === 'PATCH' && isFirst) {
         isFirst = false
         return Response.json({ error: { code: 'ErrorIrresolvableConflict', message: 'The change key does not match.' } }, { status: 412 })
@@ -292,6 +298,7 @@ describe('a change of an event', () => {
       return send()
     })
     expect((await w.out('change-event', { event, title: 'Mine' })).title).toBe('Mine')
+    expect(versions).toEqual([expect.stringMatching(/^W\/"/), expect.stringMatching(/^W\/"/)])
     w.onTheWay(async ([method], send) => (method === 'PATCH' ? Response.json({ error: { code: 'ErrorIrresolvableConflict', message: 'The change key does not match.' } }, { status: 412 }) : send()))
     expect(await w.ask('change-event', { event, title: 'Again' })).toMatchObject({ kind: 'refused', code: 'version_changed' })
   })
