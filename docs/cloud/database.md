@@ -2156,6 +2156,12 @@ await db.withOrg(orgId, async (tx) => {
   own condition, as `with … as materialized`, and join those (`CODE_OF_RULES` in `specs/rule-certainty.ts`: 1 second in place
   of more than 60). `lateStatistics` in `packages/db/src/testing.ts` holds a test database in that minute, so that a test shows it
   every time and not now and then.
+- Two more guesses go wrong however long the rows are there. A table with a policy has no statistics for `like`: `path like 'agents/%'` counts as one
+  row where there are thousands, and a join behind it reads the other table again for each. And after some requests a connection keeps one plan
+  for all values, which knows nothing of how much this project or organisation has. So begin with the small side and look up the other one for each
+  row (`cross join lateral (… offset 0)`, `newestAgents` in `studio/agents/store.ts`), and write a set to leave out as `not in (select …)` of a column that is
+  never null, which is read once (`changedBy` in `studio/releases/store.ts`: 11 ms in place of 2.6 seconds with 3,000 versions). To see the
+  second kind, set `plan_cache_mode` to `force_generic_plan` in the transaction, as the test of `changedBy` does.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.

@@ -27,11 +27,12 @@ export function listOfProjects(tx: OrgTx): Promise<ProjectOfAgents[]> {
     select id, title, description, version, updated_at as "updatedAt" from studio_projects where org_id = ${tx.orgId} and deleted_at is null order by updated_at desc, id`
 }
 
-/** The agents in the newest version of each project. */
+/** The agents in the newest version of each project. The projects come first and each one looks up its files (`offset 0`), whatever the database guesses about how many there are. */
 export function newestAgents(tx: OrgTx, limit: number): Promise<AgentFile[]> {
   return tx.named('studio.agents.newest')<AgentFile>`
     select f.project_id as "projectId", f.path, f.from_version as "fromVersion", f.sha256, f.size_bytes as "sizeBytes"
-    from studio_projects p join studio_files f on f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and f.path like ${FILES}
+    from studio_projects p cross join lateral (select n.* from studio_files n
+      where n.org_id = p.org_id and n.project_id = p.id and n.to_version is null and n.path >= 'agents/' and n.path < 'agents0' and n.path like ${FILES} offset 0) f
     where p.org_id = ${tx.orgId} and p.deleted_at is null order by p.updated_at desc, p.id, f.path limit ${limit}`
 }
 

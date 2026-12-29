@@ -288,7 +288,8 @@ export async function archiveForRuntimes(tx: OrgTx, runtimeId: string, digest: s
 
 /**
  * Every version up to this one, but those that changed only notes on the pictures (FLW-8): a release has no note, so whoever answered a question on a
- * picture may still approve it.
+ * picture may still approve it. `not in`: those are read once, also in the plan that PostgreSQL keeps for all projects and that knows nothing of how
+ * many versions this one has.
  */
 export function changedBy(tx: OrgTx, projectId: string, upTo: number): Promise<ChangedBy[]> {
   return tx.named('studio.releases.changed_by')<ChangedBy>`
@@ -298,7 +299,7 @@ export function changedBy(tx: OrgTx, projectId: string, upTo: number): Promise<C
         union all select to_version, path from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and to_version is not null) f
       group by version having bool_and(path like 'notes/%'))
     select v.version, v.made_by as "madeBy", v.created_by as "userId", to_jsonb(v.written_by) as "writtenBy", v.restored_from as "restoredFrom" from studio_versions v
-    where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version <= ${upTo} and not exists (select 1 from only_notes n where n.version = v.version) order by v.version`
+    where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version <= ${upTo} and v.version not in (select version from only_notes) order by v.version`
 }
 
 /** The entries of the map that an approval brought in again after they had been in the package before: their file has a gap between two versions. */
