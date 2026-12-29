@@ -15,7 +15,7 @@ import type { Difference } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { platformClient } from '../support/platform.ts'
-import { basketDifference, basketShop, differenceOf, found, remindAt, waitingFor, type BasketShop } from './support/differences.ts'
+import { BASKET_JOB, basketDifference, basketJob, basketShop, differenceOf, found, remindAt, waitingFor, type BasketShop } from './support/differences.ts'
 import { openFacts } from './support/facts.ts'
 import { openDocument } from './support/spec-editor.ts'
 import { clientOf, expect, openInbox, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
@@ -54,6 +54,8 @@ async function shopOf(browser: Browser, build: SpecsTeamBuilder, fakeGithub: Fak
   const shop = await basketShop(team, fakeGithub, ROLES)
   return { team, shop, olivia: team.owner.page, eddie: team.people[EDITOR]!.page, mia: team.people[MEMBER]!.page, victor: team.people[VIEWER]!.page }
 }
+const handTo = (shop: BasketShop, number: number, email: string) =>
+  clientOf(shop.team).call('specs.differences.handOver', { params: { orgId: shop.team.orgId, projectId: shop.project.id, number: String(number) }, body: { userId: userIdOf(shop.team, email) } })
 const chosen = (shop: BasketShop, documentId: string, email: string | null) =>
   clientOf(shop.team).call('specs.differences.lookAfter', { params: { orgId: shop.team.orgId, documentId }, body: { userId: email && userIdOf(shop.team, email) } })
 
@@ -362,4 +364,41 @@ test('DFT-5: on a phone, in a narrow window, enlarged, in the dark and with the 
   await expect(page.locator('[data-looks-after-form]')).toBeVisible()
   expect(await sideways(page)).toBeLessThanOrEqual(0)
   await expectNoSeriousViolations(page)
+})
+
+test('QAL-2: the page names who changed the program and with which words, and a second difference of the day is one new message under the open bell', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [...TEAM])
+  const shop = await basketShop(team, fakeGithub, ROLES)
+  const [page, eddie] = [team.owner.page, team.people[EDITOR]!.page]
+  await found(shop, [basketDifference(shop), basketDifference(shop, { question: 'Is a basket deleted by day or by hour?', code: [{ path: BASKET_JOB, text: basketJob(60), line: basketJob(60).split('\n')[7]!, value: 'by day' }] })])
+
+  // nobody opened a pull request: the commit says who and why
+  await openDifference(page, team, shop)
+  const by = page.locator('[data-difference-change]')
+  await expect(by).toContainText('Smaller basket table')
+  await expect(by).toHaveText(/^Changed by .+: "Smaller basket table"/)
+  await expect(by.getByRole('link')).toHaveAttribute('href', new RegExp(`/commit/${shop.commit}$`))
+
+  // the next push gives the lines other words: the open page has them, and whose they are
+  const second = await shop.push({ [BASKET_JOB]: basketJob(45) }, 'Baskets go after 45 days\n\nThe disk was full on 24 December.')
+  await expect(by).toContainText('"Baskets go after 45 days"', { timeout: 60_000 })
+  await expect(by).toHaveAttribute('data-difference-change', second)
+  await expect(by).not.toContainText('The disk was full')
+  await expectNoSeriousViolations(page)
+
+  // Eddie is given one, looks under the bell, and is given another one while the bell is open
+  await handTo(shop, 1, EDITOR)
+  await openShown(eddie, team, specsPaths.home(team.orgSlug), eddie.locator('main'))
+  const badge = eddie.locator('[data-notification-badge]').first()
+  await badge.locator('xpath=ancestor::button').click()
+  const items = eddie.locator('[data-notification-item]').filter({ hasText: 'code and documents say different things' })
+  await expect(items).toHaveCount(1, { timeout: 60_000 })
+  const unread = await badge.textContent()
+  const before = await items.first().getAttribute('data-notification-item')
+  await handTo(shop, 2, EDITOR)
+  await expect.poll(() => items.evaluateAll((all) => all.map((e) => e.getAttribute('data-notification-item'))), soon(60_000)).not.toContain(before)
+  await expect(items).toHaveCount(1)
+  await expect(items.first()).toContainText('2 places')
+  await expect(badge).toHaveText(unread!)
 })

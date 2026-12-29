@@ -51858,6 +51858,8 @@
   "web.notifications.categories.organization_personalSpace": "Invitations",
   "web.notifications.categories.security": "Security",
   "web.notifications.categories.specs": "Specs",
+  "web.notifications.differencesInProjects_one": "{{projectKey}}: code and documents say different things in {{count}} place. Places in other projects: {{elsewhere}}",
+  "web.notifications.differencesInProjects_other": "{{projectKey}}: code and documents say different things in {{count}} places. Places in other projects: {{elsewhere}}",
   "web.notifications.email.ai.connection_failing.action": "Open the AI settings",
   "web.notifications.email.ai.connection_failing.billing": "The provider no longer answers “{{name}}” because of a billing problem on the account, for example no credit left. Put that right at the provider. Nothing has to be changed in Nexgile.",
   "web.notifications.email.ai.connection_failing.key": "The provider refused the key of “{{name}}”: it expired, it was taken back, or it was entered wrongly. Enter a new key in the AI settings.",

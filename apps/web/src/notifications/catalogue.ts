@@ -408,7 +408,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   },
   'specs.source.changed': counting('web.notifications.email.specs.source.changed.subject'),
   'specs.controls.went_back': counting('web.notifications.email.specs.controls.went_back.subject'),
-  'specs.drift.differences_waiting': counting('web.notifications.email.specs.drift.differences_waiting.subject', 'differences'),
+  // one message counts what waits in all projects of the organisation, and names the one that it came from
+  'specs.drift.differences_waiting': (payload, words) => {
+    const here = counting('web.notifications.email.specs.drift.differences_waiting.subject', 'differences')(payload, words)
+    return here && typeof payload.elsewhere === 'number' && payload.elsewhere > 0 ? { key: 'web.notifications.differencesInProjects', values: { ...here.values, elsewhere: payload.elsewhere } } : here
+  },
   'specs.drift.person_left': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.drift.person_left.subject', values: { name: personName(payload.personName, somebody), projectKey: textOf(payload, 'projectKey') ?? '' } }),
   'specs.repositories.unread': counting('web.notifications.email.specs.repositories.unread.subject', 'repositories'),
   'specs.release_fixes.missing': counting('web.notifications.email.specs.release_fixes.missing.subject', 'fixes'),

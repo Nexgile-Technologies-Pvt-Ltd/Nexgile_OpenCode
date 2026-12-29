@@ -269,6 +269,18 @@ describe('detailOf (SGN-8)', () => {
   })
 })
 
+describe('a difference waits (DFT-5): what the line under the bell counts', () => {
+  const said = (payload: unknown) => detailOf({ type: 'specs.drift.differences_waiting', payload }, WORDS)
+  const here = 'web.notifications.email.specs.drift.differences_waiting.subject'
+
+  test('those of the project; with others elsewhere it says so, because this one took the place of the message that named them', () => {
+    expect(said({ projectKey: 'NEX', differences: 2, number: null })).toMatchObject({ key: here, values: { count: 2, projectKey: 'NEX' } })
+    expect(said({ projectKey: 'NEX', differences: 1, number: 7, elsewhere: 3 })).toMatchObject({ key: 'web.notifications.differencesInProjects', values: { count: 1, projectKey: 'NEX', elsewhere: 3 } })
+    for (const elsewhere of [0, null, '3']) expect(said({ projectKey: 'NEX', differences: 1, elsewhere })!.key).toBe(here)
+    for (const payload of [null, {}, { projectKey: 'NEX', elsewhere: 3 }]) expect(said(payload)).toBeNull()
+  })
+})
+
 describe("a version of a skill in the organisation's library (#1308)", () => {
   test('the skill, and who did what with which version', () => {
     const said = (type: string, more: object = {}) => {
