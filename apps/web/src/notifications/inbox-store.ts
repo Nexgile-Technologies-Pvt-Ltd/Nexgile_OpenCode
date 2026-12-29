@@ -69,8 +69,12 @@ const sameItem = (a: InboxItem, b: InboxItem) => a.readAt === b.readAt && JSON.s
 
 const byNewest = (a: InboxItem, b: InboxItem) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
-/** Whether the new message takes the place of an older one of the list, which then has to be read again. */
-const takesPlace = (items: readonly InboxItem[], item: InboxItem) => RENEWED_TYPES.has(item.type) && items.some(other => other.id !== item.id && other.type === item.type && other.orgId === item.orgId)
+const isOfComment = (item: InboxItem) => item.type.startsWith('specs.comment.')
+
+/** Whether the new message takes the place of an older one of the list, which then has to be read again. For comments: an unread one of the same thread. */
+const takesPlace = (items: readonly InboxItem[], item: InboxItem) =>
+  (RENEWED_TYPES.has(item.type) && items.some(other => other.id !== item.id && other.type === item.type && other.orgId === item.orgId)) ||
+  (isOfComment(item) && items.some(other => other.id !== item.id && isOfComment(other) && other.payload.threadId === item.payload.threadId))
 
 /** The list with the new item in its place; one that is older than the last item loaded belongs to a page that is not loaded yet. */
 function withItem(items: InboxItem[], item: InboxItem, hasMore: boolean): InboxItem[] {

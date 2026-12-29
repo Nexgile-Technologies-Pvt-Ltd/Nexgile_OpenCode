@@ -11,10 +11,10 @@ import type { PlatformClient } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { slideThere } from '@nexgile/ui/reduced-motion'
+import { onLinkWithin } from '../../shell/router'
 import { showSpecSidePanel } from '../editor/registries'
 import { showPlace } from '../editor/reveal'
 import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
-import { onSearchJump } from '../search/jump'
 import { threadOfSearch, type Translate } from './model'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
 import { walkStoreFor } from './walk/useWalk'
@@ -121,16 +121,18 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
   }
   const unsubscribe = store.subscribe(() => openLinked())
   readLinked()
-  // a search result's thread in this document, chosen while it is open (SPC-14): the address changed, the page did not
-  const stopJumps = onSearchJump((jump) => {
-    if (jump.documentId !== options.documentId || !jump.threadId) return
-    pending = jump.threadId
+  // a thread of this document that a notice, a search result (SPC-14) or an answer of the agent leads to while it is open
+  const stopLinks = onLinkWithin(() => {
+    const thread = threadOfSearch(window.location.search)
+    if (!thread) return
+    pending = thread
     opened = false
     readLinked()
+    focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(thread)}"] h3`))
   })
   return () => {
     pending = null
-    stopJumps()
+    stopLinks()
     unsubscribe()
     stopWatching()
     off()

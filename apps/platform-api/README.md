@@ -3176,12 +3176,14 @@ authenticated caller (`CommentActor`), never from a body.
 - **Edit and delete.** An edit is the author's within 7 days (403 `edit_window_closed` after); it tells only the
   people it newly mentions. Deleting overwrites `body` and `mentions` in the database (the row keeps its author and
   time, so the thread reads "Comment deleted"); nothing of the text is kept.
-- **Unread.** A thread is `unread` for a person when someone else wrote in it after they last opened it (`…/read`).
+- **Unread.** A thread is `unread` for a person when someone else wrote in it after they last opened it (`…/read`); `newFrom` is then the
+  first of these comments.
 - **Notifications** (PLT-12, in the comment's transaction, ids only: `projectKey`, `specSlug`, `documentKind`,
   `documentId`, `threadId`, `actorName`): `specs.comment.mentioned` to the people a comment mentions,
   `specs.comment.replied` to the others who wrote in the thread (batched in email), `specs.comment.resolved` to the
-  thread's author. One per person per thread per 5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), never
-  about one's own comment; PLT-12 leaves out anyone who cannot read the document.
+  thread's author. One per person per thread per 5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), and a new
+  one within that time when the one before was read or was no mention (`renews`); an unread `replied` or `resolved` of the
+  same thread is archived for it (`outdates`). Never about one's own comment; PLT-12 leaves out anyone who cannot read the document.
 - **Activity and audit.** `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|orphaned` with ids,
   source, the anchor's type, the body's length and the number of mentions, never the text. The project event stream
   carries them as `comment.changed`.

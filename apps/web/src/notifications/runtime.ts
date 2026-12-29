@@ -25,6 +25,7 @@ import { isEmailOnly, lineWords, linesOf, notificationTypeInfo, titleKeyOf } fro
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
 import { pausedUntil } from './paused'
+import { isThreadInView } from '../specs/comments/read-event'
 // SPC-16: the `specs.` links register here too, so the inbox and alerts have them before the Specs area ever loaded
 import '../specs/notification-links'
 // #1580: and those of Studio
@@ -169,6 +170,9 @@ export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
   return { title: i18n.t(titleKeyOf(item.type, item.payload), wordingOfSpace(session?.memberships, item.orgId)), subject: alertSubject(words, space, window.location.pathname, current), link: itemLink(item) }
 }
 
+/** About a comment thread that the person has open: they see the comment itself. */
+const isInOpenThread = (item: InboxItem): boolean => item.type.startsWith('specs.comment.') && typeof item.payload.threadId === 'string' && isThreadInView(item.payload.threadId)
+
 let alertsOff: (() => void) | null = null
 
 /** Starts the stream and the alerts (signed in). */
@@ -188,7 +192,7 @@ export function startNotifications(): void {
         return !info || !isEmailOnly(info)
       },
       describe: describeItem,
-      isOnScreen: (type, link) => document.visibilityState === 'visible' && document.hasFocus() && isSaidOn(type, link, window.location),
+      isOnScreen: (item, link) => document.visibilityState === 'visible' && document.hasFocus() && (isSaidOn(item.type, link, window.location) || isInOpenThread(item)),
       markRead: item => void markItemRead(item),
       toast: alert =>
         withToast(toast =>

@@ -109,7 +109,7 @@ describe('alertOf', () => {
     const at = { pathname: '/o/acme/agents/w/ws-1', search: '?route=projects%2Fproject%2Fshop&ws=cloud' }
     const link = (slug: string) => `/o/acme/agents/w/ws-1?route=${encodeURIComponent(`projects/project/${slug}`)}`
     const watching = (slug: string, overrides: Partial<AlertDeps> = {}) =>
-      deps({ describe: () => ({ title: 'The coordinator posted', subject: slug, link: link(slug) }), isOnScreen: (type, l) => isSaidOn(type, l, at), ...overrides })
+      deps({ describe: () => ({ title: 'The coordinator posted', subject: slug, link: link(slug) }), isOnScreen: (i, l) => isSaidOn(i.type, l, at), ...overrides })
 
     for (const isLeader of [() => true, () => false]) {
       const shop = watching('shop', { isLeader })
@@ -130,7 +130,7 @@ describe('alertOf', () => {
 
   test('a feedback theme that is live or came back alerts nobody whose page of it is open, and is read; every other page and type alerts', () => {
     const link = '/o/acme/specs/SHOP/feedback/themes/THM-4'
-    const on = (pathname: string) => deps({ describe: () => ({ title: 'Live', subject: 'SHOP · THM-4', link }), isOnScreen: (type, l) => isSaidOn(type, l, { pathname, search: '?tab=1' }) })
+    const on = (pathname: string) => deps({ describe: () => ({ title: 'Live', subject: 'SHOP · THM-4', link }), isOnScreen: (i, l) => isSaidOn(i.type, l, { pathname, search: '?tab=1' }) })
     for (const type of ['specs.theme_live.ready', 'specs.theme_live.back']) {
       const open = on(link)
       const event = fresh(4, { type })

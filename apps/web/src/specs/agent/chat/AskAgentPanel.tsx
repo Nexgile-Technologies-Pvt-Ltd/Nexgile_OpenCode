@@ -67,7 +67,6 @@ import { automationRunPath, workItemPath } from '../../paths'
 import { CommentMarkdown } from '../../comments/markdown'
 import { askForDraft } from '../../new-change/ask-agent'
 import { isChange } from '../../new-change/change-card'
-import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { driftCardAnswer, useDriftOffer } from '../../automations/drift-offer'
 import { DriftOfferCard } from '../../automations/DriftOffer'
@@ -93,7 +92,7 @@ import { askAgain } from './ask-again'
 import { useAssigneesApart } from './assignees-apart'
 import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
-import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
+import { changeCounts, changeHref, changeLabel, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
@@ -866,8 +865,6 @@ function AnswerChanges({ message, place, onFollow }: { message: AgentChatMessage
                   onClick={(event) => {
                     if (!plainClick(event)) return
                     onFollow?.()
-                    const thread = changeThread(c)
-                    if (thread) announceThreadJump(c.documentId, thread)
                   }}
                   data-answer-change-link=""
                 >

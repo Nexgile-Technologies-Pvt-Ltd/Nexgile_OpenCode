@@ -29,6 +29,8 @@ export const NOTIFICATIONS_CHANNEL = 'notifications'
 export const NOTIFICATIONS_READ = 'read'
 /** Batched types wait this long, so every item of the window goes into one digest (M2). */
 export const DIGEST_WAIT_MS = 10 * 60_000
+/** `outdates` looks back this far: what somebody left unread for longer is not looked for in all that they ever got. */
+const OUTDATES_BACK_MS = 30 * 86_400_000
 
 export type Recipients = readonly string[] | { email: string } | { resource: ResourceRef }
 
@@ -43,9 +45,11 @@ export interface NotifyInput<T extends NotificationType> {
   dedupeKey?: string
   /**
    * With a `dedupeKey`: this message says all that the one before with this key says, and more. The person has it in the app in its place, unread
-   * and at the top, and the one before is archived. They get no second email.
+   * and at the top, and the one before is archived. They get no second email of the same type. As a function: whether it does, by the one before.
    */
-  renews?: boolean
+  renews?: boolean | ((before: { type: string; isRead: boolean }) => boolean)
+  /** What the person has not read yet of these types, with this value in its payload, is said by this one: it is archived. An email that waits is still sent. */
+  outdates?: { types: readonly NotificationType[]; field: string; value: string }
 }
 
 export interface NotifyResult {
@@ -151,7 +155,7 @@ export function createNotifier(options: NotifierOptions): Notifier {
       const notificationIds: string[] = []
       if (channelEnabled(input.type, 'in_app', tx.orgId, prefs.filter((p) => p.userId === userId))) {
         const id = Bun.randomUUIDv7()
-        if (input.renews && input.dedupeKey) {
+        if (input.dedupeKey && (typeof input.renews === 'function' ? await renewsOne(tx, userId, input.dedupeKey, input.renews) : input.renews)) {
           await tx.named('notifications.renew')`
             update notifications set dedupe_key = null, read_at = coalesce(read_at, ${at}), archived_at = coalesce(archived_at, ${at}) where org_id = ${tx.orgId} and user_id = ${userId} and dedupe_key = ${input.dedupeKey}`
         }
@@ -163,6 +167,13 @@ export function createNotifier(options: NotifierOptions): Notifier {
         if (inserted.length === 0) continue // sent before (the same dedupe key): no email either
         notificationIds.push(id)
         result.created++
+        if (input.outdates) {
+          const { types, field, value } = input.outdates
+          await tx.named('notifications.outdate')`
+            update notifications set read_at = ${at}, archived_at = ${at}
+            where org_id = ${tx.orgId} and user_id = ${userId} and id <> ${id} and archived_at is null and read_at is null
+              and created_at > ${new Date(at.getTime() - OUTDATES_BACK_MS)} and type = any(${`{${types.join(',')}}`}::text[]) and payload->>${field}::text = ${value}`
+        }
         options.created?.inc({ type: input.type })
         await tx.named('notifications.pg_notify')`select pg_notify(${NOTIFICATIONS_CHANNEL}, ${`${userId}:${id}`})`
       }
@@ -175,6 +186,13 @@ export function createNotifier(options: NotifierOptions): Notifier {
       }
     }
     return result
+  }
+
+  /** Whether there is a message with this key that the new one stands for. */
+  async function renewsOne(tx: OrgTx, userId: string, dedupeKey: string, renews: (before: { type: string; isRead: boolean }) => boolean): Promise<boolean> {
+    const [before] = await tx.named('notifications.before')<{ type: string; isRead: boolean }>`
+      select type, read_at is not null or archived_at is not null as "isRead" from notifications where org_id = ${tx.orgId} and user_id = ${userId} and dedupe_key = ${dedupeKey}`
+    return before !== undefined && renews(before)
   }
 
   /** One outbox row; false when the dedupe key already queued this email. */

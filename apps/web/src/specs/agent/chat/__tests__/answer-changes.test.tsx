@@ -9,7 +9,6 @@ import type { AgentChat, AgentChatMessage, AgentChatTurnChange } from '@nexgile/
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { addressOfChat, chatToOpen } from '../AskAgentPage'
 import { AskAgentView } from '../AskAgentPanel'
-import { announceThreadJump, onSearchJump, type SearchJump } from '../../../search/jump'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from '../answer-changes'
 
 const CHAT = '01a2273d-97a2-7000-9e62-0000000000a1'
@@ -84,15 +83,6 @@ describe('following a link within the app', () => {
     expect(plainClick({ ...click, ctrlKey: true })).toBe(false)
     expect(plainClick({ ...click, shiftKey: true })).toBe(false)
     expect(plainClick({ ...click, altKey: true })).toBe(false)
-  })
-
-  test("a thread link tells the open document's comments which thread to open, and nothing else", () => {
-    const heard: SearchJump[] = []
-    const stop = onSearchJump((jump) => heard.push(jump))
-    announceThreadJump(DOC, THREAD)
-    stop()
-    announceThreadJump(DOC, THREAD)
-    expect(heard).toEqual([{ documentId: DOC, block: null, threadId: THREAD, words: [] }])
   })
 })
 

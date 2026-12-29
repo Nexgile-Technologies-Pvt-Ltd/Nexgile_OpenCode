@@ -321,10 +321,15 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   // a comment shows who wrote it: a guest who signed up by email has no name yet
   const { named, dialog: nameDialog } = useNameFirst('web.guest.name.comment', client)
 
+  // what is new in a thread stays marked as long as it is open, though it counts as read from the first moment
+  const [news, setNews] = useState<{ thread: string; from: string | null } | null>(null)
+  const fresh = selected?.newFrom && selected.newFrom !== selected.comments[0]?.id ? selected.newFrom : null
+  if (selected?.id !== news?.thread || (news?.from === null && fresh !== null)) setNews(selected ? { thread: selected.id, from: fresh } : null)
+
   // opening a thread clears its dot, on the server too
   useEffect(() => {
     if (!selected?.unread) return
-    store.upsert({ ...selected, unread: false })
+    store.upsert({ ...selected, unread: false, newFrom: undefined })
     void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).then(() => commentRead(selected.id), () => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
   }, [selected?.id, selected?.unread])
@@ -421,6 +426,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
         placed: placed.has(selected.id),
         textNow: placedMap.get(selected.id)?.textNow,
+        newFrom: news?.thread === selected.id ? news.from : null,
         people: selected.membersOnly ? members : people,
         guestsRead: readers.guestsRead,
         ...(selected.membersOnly || (readers.guestsRead && !selected.comments.some((c) => c.authorUserId !== null && readers.guests.has(c.authorUserId)))
@@ -494,6 +500,9 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         onClose: () => {
           setError(null)
           store.select(null)
+          // back to where the thread was opened: its line in the list, or its mark in the text
+          const at = CSS.escape(selected.id)
+          focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-item="${at}"] button`) ?? document.querySelector<HTMLElement>(`[data-comment-marker="${at}"], [data-finding-chip="${at}"]`))
         },
         onRetry: () => error?.retry(),
         sendAgain,

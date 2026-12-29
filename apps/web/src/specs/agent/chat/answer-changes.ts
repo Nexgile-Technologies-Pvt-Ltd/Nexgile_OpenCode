@@ -2,9 +2,8 @@
  * AGT-2.4: the list under an answer of what it changed, per document (`AgentChatMessage.changes`): each document's
  * name, how many suggestions and comments the answer made there, and a link to it. The link opens the document with
  * the chat's suggestions alone in its Suggestions panel (EDT-1's `?chat=<id>`), or with the answer's first comment
- * thread open (SPC-05's `?thread=<id>`) when it only commented there. The links move within the app: a thread link
- * to the document open beside the drawer tells its comments (`announceThreadJump`), whose address changes only in its
- * query.
+ * thread open (SPC-05's `?thread=<id>`) when it only commented there. The links move within the app: the comments of
+ * the document open beside the drawer hear of it themselves (`onLinkWithin`), as the address changes only in its query.
  */
 import type { AgentChatTurnChange } from '@nexgile/platform-client'
 import { isDocumentKind, knowledgeNotePath, ownDocPath, specPartPath } from '../../paths'

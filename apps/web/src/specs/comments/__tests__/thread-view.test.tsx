@@ -359,6 +359,32 @@ describe('a thread', () => {
     expect(textOf(whole)).toContain('On the whole document')
   })
 
+  describe('a long discussion', () => {
+    const many = (n: number) => thread({ comments: Array.from({ length: n }, (_, i) => comment({ body: `Answer ${i}.` })) })
+    const shown = (markup: string) => [...markup.matchAll(/Answer (\d+)\./g)].map((m) => Number(m[1]))
+    const drawn = (on: SpecCommentThread, extra: Partial<ThreadViewProps> = {}) => render(createElement(ThreadView, props({ thread: on, ...extra })))
+
+    test('opens with its first comment and its last ones, and a button for those between', () => {
+      const long = drawn(many(60))
+      expect(shown(long)).toEqual([0, 56, 57, 58, 59])
+      expect(textOf(long)).toContain('Show 55 earlier replies')
+      expect(shown(drawn(many(8)))).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+      expect(drawn(many(8))).not.toContain('data-comment-show-earlier')
+    })
+
+    test('what is new to the person is all there, with the one before it, and says so', () => {
+      const long = many(60)
+      const markup = drawn(long, { newFrom: long.comments[50]!.id })
+      expect(shown(markup)).toEqual([0, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59])
+      expect(textOf(markup).match(/New since you last looked/g)).toHaveLength(1)
+      expect(markup).toMatch(new RegExp(`data-comment-id="${long.comments[50]!.id}"[^>]*><p[^>]*data-comment-new-from`))
+      // only the last one is new: a few before it are there all the same; nearly all of them are: no button for two
+      expect(shown(drawn(long, { newFrom: long.comments[59]!.id }))).toEqual([0, 56, 57, 58, 59])
+      expect(shown(drawn(long, { newFrom: long.comments[4]!.id }))).toHaveLength(60)
+      expect(textOf(drawn(long))).not.toContain('New since')
+    })
+  })
+
   test('where somebody changed its text since, it leads to what stands there now and says what it was', () => {
     const markup = render(createElement(ThreadView, props({ thread: thread(), textNow: 'warn the person' })))
     expect(textOf(markup)).toMatch(/Show in the document: ?warn the person.*The text has changed since this comment\. It was: ?lock the account/)

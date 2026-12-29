@@ -269,17 +269,20 @@ async function commentsOf(tx: OrgTx, threadIds: readonly string[]): Promise<Map<
   return out
 }
 
-/** Which of these threads someone else wrote in since `userId` last opened them; the agent's answer to the person's own question is news to them too. */
-async function unreadOf(tx: OrgTx, userId: string, threadIds: readonly string[]): Promise<Set<string>> {
-  if (threadIds.length === 0) return new Set()
-  const rows = await tx.named('specs.comments.unread')<{ threadId: string }>`
-    select c.thread_id as "threadId"
+/**
+ * The threads among these that someone else wrote in since `userId` last opened them, each with the first of those comments; the agent's answer to
+ * the person's own question is news to them too.
+ */
+async function unreadOf(tx: OrgTx, userId: string, threadIds: readonly string[]): Promise<Map<string, string>> {
+  if (threadIds.length === 0) return new Map()
+  const rows = await tx.named('specs.comments.unread')<{ threadId: string; from: string }>`
+    select c.thread_id as "threadId", (array_agg(c.id order by c.seq))[1] as "from"
     from spec_comments c
     left join spec_comment_reads r on r.org_id = c.org_id and r.thread_id = c.thread_id and r.user_id = ${userId}
     where c.org_id = ${tx.orgId} and c.thread_id = any(${uuidArray(threadIds)}::uuid[]) and c.deleted_at is null
       and (c.author_user_id is distinct from ${userId}::uuid or c.verdict is not null) and c.created_at > coalesce(r.last_read_at, '-infinity'::timestamptz)
     group by c.thread_id`
-  return new Set(rows.map((r) => r.threadId))
+  return new Map(rows.map((r) => [r.threadId, r.from]))
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
@@ -312,7 +315,8 @@ export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | und
 
 /** What a thread shows besides its own row and its comments, as the reader may see it. */
 interface ThreadDetails {
-  unread: boolean
+  /** The first comment that is new to the reader (`unreadOf`). */
+  newFrom?: string | undefined
   question?: ThreadQuestion | undefined
   /** Its other place (`placesOf`). */
   place?: CommentPlace | undefined
@@ -324,7 +328,7 @@ interface ThreadDetails {
   checks?: ReadonlyMap<string, CommentCheck>
 }
 
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { unread, question, place, difference, suggestion, asked, checks }: ThreadDetails) {
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { newFrom, question, place, difference, suggestion, asked, checks }: ThreadDetails) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -344,7 +348,8 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { unre
     ratedBy: t.ratedBy,
     ratedByName: t.ratedByName,
     ratedAt: iso(t.ratedAt),
-    unread,
+    unread: newFrom !== undefined,
+    ...(newFrom === undefined ? {} : { newFrom }),
     ...(t.membersOnly ? { membersOnly: true as const } : {}),
     ...(question ? { question } : {}),
     ...(difference ? { difference } : {}),
@@ -372,7 +377,7 @@ async function viewsOf(tx: OrgTx, userId: string, rows: readonly ThreadRow[]): P
   const asked = await askedOf(tx, ids)
   const checks = await checksOf(tx, userId, rows)
   return rows.map((t) =>
-    threadJson(t, comments.get(t.id) ?? [], { unread: unread.has(t.id), question: questions.get(t.id), place: places.get(t.id), difference: differences.get(t.id), suggestion: changes.get(t.id), asked: asked.get(t.id), checks }),
+    threadJson(t, comments.get(t.id) ?? [], { newFrom: unread.get(t.id), question: questions.get(t.id), place: places.get(t.id), difference: differences.get(t.id), suggestion: changes.get(t.id), asked: asked.get(t.id), checks }),
   )
 }
 
@@ -513,7 +518,8 @@ export async function anchorOf(env: CommentsEnv, orgId: string, documentId: stri
 type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | 'specs.comment.resolved'
 
 /**
- * Tells each recipient once per thread per 5-minute window (the dedupe key holds the person), mentions first. Never
+ * Tells each recipient once per thread per 5-minute window (the dedupe key holds the person), mentions first; again within
+ * it when they had read the message before, for they think that they know it all, or when they are mentioned now. Never
  * the actor, nor a guest of a thread for members only; PLT-12 leaves out anyone who cannot read the document.
  */
 async function notify(env: Pick<CommentsEnv, 'notifier' | 'now'>, tx: OrgTx, actor: CommentActor, thread: Pick<ThreadRow, 'id' | 'documentId' | 'membersOnly'>, notices: ReadonlyArray<{ type: CommentNoticeType; to: readonly string[] }>): Promise<void> {
@@ -541,6 +547,9 @@ async function notify(env: Pick<CommentsEnv, 'notifier' | 'now'>, tx: OrgTx, act
       payload: { ...link, threadId: thread.id, actorName },
       actorId: actor.userId,
       dedupeKey: `comment:${thread.id}:${s.userId}:${window}`,
+      renews: (before) => before.isRead || (s.type === 'specs.comment.mentioned' && before.type !== s.type),
+      // a long discussion is one line in the inbox, not one for each 5 minutes; that somebody waits for the person's answer stays
+      outdates: { types: ['specs.comment.replied', 'specs.comment.resolved'], field: 'threadId', value: thread.id },
     })
   }
 }

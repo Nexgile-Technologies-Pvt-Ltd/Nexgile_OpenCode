@@ -133,7 +133,10 @@ The `dedupeKey` makes a repeat a no-op: a runner that sends the same event twice
 (`unique (user_id, dedupe_key)` on `notifications`, and on the outbox per address and template). With `renews: true` a message with a
 key that was used says all that the one before says, and more ("3 differences wait for you" after "2 …"): it takes that one's place in the
 app, unread and at the top, and the one before is archived. It sends no second email. The web app then reads its list again
-(`RENEWED_TYPES` in `apps/web/src/notifications/inbox-store.ts`: a type that renews belongs there too).
+(`RENEWED_TYPES` in `apps/web/src/notifications/inbox-store.ts`: a type that renews belongs there too). As a function, `renews` decides by the
+type of the one before and whether it was read: a second answer to a comment within 5 minutes is told of again when the person has read the first.
+`outdates` names what the new message makes old whatever its key: the unread ones of some types with the same value in their payload are archived,
+so a comment thread has one line in the inbox.
 
 Sensitive data (an invitation's accept link) is encrypted in the outbox with the organisation's key (PLT-08,
 `encryptForOrg`, additional data `email-outbox` and the outbox row's id); the rest of the outbox row holds no secret.
@@ -185,7 +188,11 @@ the person's own rights. Whoever sees a part of a project only, and a guest, get
 
 **Read by opening the page.** The web app marks a notice read once the page that its link opens was in front of the person for
 1.5 seconds, however they came there; one about a comment, once its thread was opened (`apps/web/src/notifications/visited.ts`).
-A notice that comes while its page is on the screen stays unread.
+A notice that comes while its page is on the screen stays unread. One about a comment thread that the person has open as far as its last
+comment is read at once and shows no toast (`isThreadInView` in `apps/web/src/specs/comments/read-event.ts`).
+
+**The page is open already.** A link to the page that the person is on changes only the query of the address, so nothing is drawn anew. What goes
+to a place that an address names (a comment thread, a suggestion) hears of such a link with `onLinkWithin()` of the web app's router.
 
 **Several things at once.** A bulk edit sends through `tellTogether()` (`together.ts`): each person hears of the same news once,
 with the first thing and `more`, the number of the others.

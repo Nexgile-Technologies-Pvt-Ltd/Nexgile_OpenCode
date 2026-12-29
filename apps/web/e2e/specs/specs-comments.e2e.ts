@@ -337,6 +337,69 @@ test('somebody answers a comment in the text: it stays on the new words and says
   expect((await threads(team, documentId))[0]).toMatchObject({ orphanedAt: null, anchor: { quote: { exact: '15 minutes' } } })
 })
 
+test('a long discussion opens with its first and its newest answers; a notice leads to what is new in the open document, and says nothing of what the person has before them', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const page = team.owner.page
+  const [owner, editor, asker] = [clientOf(team), clientOf(team, team.people[EDITOR]!), clientOf(team, team.people[COMMENTER]!)]
+  const made = await asker.call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: '15 minutes', prefix: 'lock the account for ', suffix: '' } }, body: 'Why so long?' },
+  })
+  const answer = (by: typeof owner, body: string) => by.call('specs.comments.reply', { params: { orgId: team.orgId, threadId: made.id }, body: { body } })
+  for (let n = 1; n <= 12; n++) await answer([owner, editor, asker][n % 3]!, `Answer ${n}`)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openDocument(page, team, target, 'requirements')
+  await openPanel(page, 'comments')
+  const line = page.locator(`[data-comment-thread-item="${made.id}"] button`)
+  const comments = threadView(page).locator('[data-comment-id]')
+  const news = threadView(page).locator('[data-comment-new-from]')
+  const toasts = page.locator('[data-sonner-toast]')
+
+  // the first one and the last ones; the others come for a button, and the keyboard goes on at the first of them
+  await line.press('Enter')
+  await expect(comments).toHaveCount(5)
+  await expect(comments.nth(0)).toContainText('Why so long?')
+  await expect(comments.nth(1)).toContainText('Answer 9')
+  await expect(news).toHaveCount(0)
+  const earlier = threadView(page).locator('[data-comment-show-earlier]')
+  await expect(earlier).toHaveText(en('specs.comments.thread.showEarlier_other').replace('{{formatted}}', '8'))
+  await earlier.press('Enter')
+  await expect(comments).toHaveCount(13)
+  await expect(comments.nth(1)).toBeFocused()
+  await expect(comments.nth(1)).toContainText('Answer 1')
+  // closed with the keyboard: back at its line of the list
+  await threadView(page).locator('[data-comment-close]').press('Enter')
+  await expect(threadView(page)).toHaveCount(0)
+  await expect(line).toBeFocused()
+
+  // two more: the notice leads to the thread, though the document was open all the time
+  await expect.poll(async () => (await threads(team, documentId))[0]!.unread, soon()).toBe(false)
+  await answer(editor, 'New one')
+  await answer(asker, 'New two')
+  await toasts.getByRole('button', { name: en('web.notifications.toast.view') }).first().click()
+  await expect(news).toHaveText(en('specs.comments.thread.newSince'))
+  await expect(comments.filter({ has: page.locator('[data-comment-new-from]') })).toContainText('New one')
+  await expect(comments).toHaveCount(5)
+  await expect(comments.last()).toContainText('New two')
+  await expect(toasts).toHaveCount(0)
+
+  // one that comes while the person writes theirs: it stands in the thread, so no notice covers it, and their box stays in sight
+  const box = threadView(page).locator('textarea')
+  await box.click()
+  await page.keyboard.type('I will ask')
+  await answer(editor, 'New three')
+  await expect(comments.last()).toContainText('New three')
+  await expect(box).toBeFocused()
+  await expect(box).toHaveValue('I will ask')
+  await expect(box).toBeInViewport({ ratio: 1 })
+  // it is read as well: nothing waits in the inbox
+  await expect.poll(async () => (await owner.call('me.notifications.list', { query: { unreadOnly: 'true' } })).items.filter((i: NotificationItem) => i.type.startsWith('specs.comment.')).length, soon()).toBe(0)
+  await expect(toasts).toHaveCount(0)
+  await expect(news).toHaveCount(1)
+})
+
 test('AC9, AC12, AC5: Copy link opens the thread for another member, and a link to one that is gone says so; unsafe Markdown shows as text with no dialog; a Viewer only reads; lost access gives the not-found page', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' })

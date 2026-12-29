@@ -315,6 +315,25 @@ describe('following the stream and the other tabs', () => {
     expect([lists(), inbox.snapshot().unread]).toEqual([2, 3])
   })
 
+  test('a comment takes the place of the one before in its thread; one of another thread changes nothing', async () => {
+    const comment = (n: number, threadId: string) => item(n, { type: 'specs.comment.replied', payload: { projectKey: 'NEX', threadId } } as Parameters<typeof item>[1])
+    let round = 0
+    const { inbox, center, client } = store({ orgId: null }, {
+      'me.notifications.list': () => page(round === 0 ? [comment(1, 'a')] : [comment(3, 'a'), comment(2, 'b')]),
+      'me.notifications.unreadCount': () => ({ count: round + 1 }),
+    })
+    await inbox.ensureLoaded()
+    const lists = () => client.calls.filter(c => c.id === 'me.notifications.list').length
+    center.send({ kind: 'notification', item: comment(2, 'b'), fresh: true })
+    await settle(10)
+    expect([lists(), inbox.snapshot().items.length]).toEqual([1, 2])
+    round = 1
+    center.send({ kind: 'notification', item: comment(3, 'a'), fresh: true })
+    await settle(10)
+    expect(inbox.snapshot().items.map(i => i.id)).toEqual([itemId(3), itemId(2)])
+    expect([lists(), inbox.snapshot().unread]).toEqual([2, 2])
+  })
+
   test('resync reads the first page and the count again', async () => {
     let round = 0
     const { inbox, center, client } = store({ orgId: ORG_A }, {

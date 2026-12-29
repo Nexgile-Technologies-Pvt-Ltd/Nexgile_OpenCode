@@ -62,6 +62,22 @@ export function inDocumentOrder<T extends Pick<SpecCommentThread, 'id' | 'create
   })
 }
 
+/** Up to this many comments a thread is shown whole when it opens; of a longer one, these last ones are. */
+const WHOLE_UP_TO = 8
+const LAST_ONES = 4
+
+/**
+ * A long thread opens with its first comment, a button for what follows, and the last ones: from the one before the first that is new to the
+ * person (`newFrom`), or the last few. Answers the comment behind that button; null: all of it is shown.
+ */
+export function firstAfterGap(comments: ReadonlyArray<Pick<SpecComment, 'id'>>, newFrom: string | null): string | null {
+  if (comments.length <= WHOLE_UP_TO) return null
+  const fresh = comments.findIndex((c) => c.id === newFrom)
+  const at = Math.min(fresh === -1 ? comments.length : fresh - 1, comments.length - LAST_ONES)
+  // a button for one or two of them is not worth a press
+  return at > 3 ? comments[at]!.id : null
+}
+
 /** Who wrote a comment, in words. */
 export { commentAuthor } from '@nexgile/shared/specs/comment-author'
 

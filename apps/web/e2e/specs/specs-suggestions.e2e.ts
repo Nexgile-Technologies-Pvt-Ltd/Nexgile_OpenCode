@@ -702,6 +702,13 @@ test('the owner rejects a suggestion and says why, and accepts one that takes an
   await line(says('overtaken_one')).locator('[data-inbox-link]').click()
   await expect(decided(commenter, inside.id)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
   await expect(decided(commenter, inside.id)).toContainText(en('specs.suggestions.panel.outdated'))
+
+  // the document is open all the time: the notice of the next one leads to it there
+  const later = await suggest(COMMENTER, { kind: 'replace', exact: '15 minutes', text: '20 minutes' })
+  await clientOf(team).call('specs.suggestions.reject', { params: { orgId: team.orgId, suggestionId: later.id }, body: { note: 'Not this year.' } })
+  await commenter.locator('[data-sonner-toast]').getByRole('button', { name: en('web.notifications.toast.view') }).first().click()
+  await expect(decided(commenter, later.id)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
+  await expect(decided(commenter, later.id)).toContainText('Not this year.')
 })
 
 test('bulk: "Accept all from" one author accepts only theirs; a bulk that cannot be applied shows notApplied with Retry, and Retry accepts them (AC8, AC15)', async ({ page, browser, specsTeam, consoleGuard }) => {

@@ -271,6 +271,18 @@ function move(path: string, opts: MoveOptions): void {
   }
   drawn = next
   window.dispatchEvent(new Event(PATH_CHANGE))
+  if (opts.byLink && next === here) for (const tell of [...onLinks]) tell()
+}
+
+const onLinks = new Set<() => void>()
+/**
+ * Tells of each link that the person followed to the page that they are on, such as a notice about a comment of the document in front of them.
+ * Only the query of the address is another one then, and not even that where they follow the same link again: the page is not drawn anew, and
+ * goes itself to what the address names. The end of it is given back.
+ */
+export function onLinkWithin(tell: () => void): () => void {
+  onLinks.add(tell)
+  return () => onLinks.delete(tell)
 }
 
 type OnLeaving = (page: string) => void

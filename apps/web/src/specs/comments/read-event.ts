@@ -17,3 +17,11 @@ export function onCommentRead(handler: (threadId: string) => void): () => void {
   window.addEventListener(COMMENT_READ_EVENT, heard)
   return () => window.removeEventListener(COMMENT_READ_EVENT, heard)
 }
+
+/** Whether the person has this thread in front of them, as far as its last comment: the next one is drawn there before their eyes. */
+export function isThreadInView(threadId: string): boolean {
+  const comments = document.querySelector(`[data-comment-thread-view="${CSS.escape(threadId)}"] [data-comment-list]`)
+  if (!comments) return false
+  const { height, bottom } = comments.getBoundingClientRect()
+  return height > 0 && bottom > 0 && bottom < window.innerHeight
+}

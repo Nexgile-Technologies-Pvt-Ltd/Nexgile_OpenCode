@@ -3,7 +3,7 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
+import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, onLinkWithin, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
 
 test('old Cowork bookmarks resolve to the same chat without an intermediate page', () => {
@@ -264,6 +264,23 @@ describe('navigateShell', () => {
     navigateShell('/o/acme/studio?tab=tests')
     navigateShell('/o/acme/studio')
     expect(fake.entries).toEqual(['/', '/o/acme/studio', '/o/acme/studio?tab=tests', '/o/acme/studio'])
+  })
+
+  test('a link to the page that the person is on is told of, also the same one again; no other move is', () => {
+    const told: string[] = []
+    const DOC = '/o/acme/specs/SHOP/s/sign-in/requirements'
+    const stop = onLinkWithin(() => told.push(fake.location.search))
+    navigateShell(DOC, { byLink: true })
+    expect(told).toEqual([])
+    navigateShell(`${DOC}?thread=1`, { byLink: true })
+    navigateShell(`${DOC}?thread=1`, { byLink: true })
+    // the page keeps its own choices in the address
+    navigateShell(`${DOC}?thread=1&view=list`)
+    navigateShell('/o/acme/specs/SHOP/s/sign-in/design?thread=2', { byLink: true })
+    expect(told).toEqual(['?thread=1', '?thread=1'])
+    stop()
+    navigateShell('/o/acme/specs/SHOP/s/sign-in/design?thread=3', { byLink: true })
+    expect(told).toHaveLength(2)
   })
 
   test('an entry can keep something of its own, which a change of its address leaves alone (UIK-2)', () => {

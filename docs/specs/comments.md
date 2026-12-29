@@ -45,6 +45,9 @@ It is one of the four tabs of every document, and holds the suggestions too. The
 - Filters: **Open**, **Resolved**, **Mine** (open threads you started or wrote in) and **Mentions me** (open threads
   that mention you), each with its count.
 - A dot marks a thread someone else wrote in since you last opened it. Opening the thread clears it, on every device.
+- In the thread, "New since you last looked" stands above the first comment that is new to you.
+- A thread of more than eight comments opens with its first comment and the last ones: from the one before the first that is new to you, and
+  at least four. "Show 55 earlier replies" shows the others.
 - Opening a thread scrolls the document to its text, which is drawn stronger while the thread is open.
 - **Members only** marks a thread that no [guest](guests.md) reads.
 - Everyone who has the document open sees new threads, replies and changes within a moment, without reloading.
@@ -330,7 +333,11 @@ members only.
 
 - You are told (in the inbox, and by email unless you turned it off) when someone mentions you, replies in a thread you
   wrote in, or resolves a thread you started. Nobody is told about their own comment.
-- At most one notification per person per thread every 5 minutes: three mentions in quick succession are one.
+- At most one notification per person per thread every 5 minutes: three mentions in quick succession are one. There is a new one within
+  that time when you have read the one before, and when a comment mentions you and the one before did not.
+- A thread has one line in your inbox, the newest. A comment that mentions you keeps its own line until you read it.
+- A comment in the thread that you have open tells you nothing else: you see it there. While you write your answer, the box stays where you see it.
+- The link of a notification goes to the thread also when the document is open already.
 - Editing a comment to add a mention tells only the people newly mentioned.
 - Notifications and emails name the document, never the comment's text. Their link opens the thread.
 

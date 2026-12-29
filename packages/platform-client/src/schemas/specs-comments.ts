@@ -296,6 +296,8 @@ export const SpecCommentThread = z.strictObject({
   membersOnly: z.literal(true).optional(),
   /** Someone else wrote in it since the caller last opened it. */
   unread: z.boolean(),
+  /** The first comment that is new to the caller. Absent when nothing is. */
+  newFrom: Id.optional(),
   /** TRC-5: it asks about a source of a requirement. Absent for any other thread. */
   question: ThreadQuestion.optional(),
   /** DFT-2: the difference between code and documents that it marks, for people of the project. Absent for any other thread. */

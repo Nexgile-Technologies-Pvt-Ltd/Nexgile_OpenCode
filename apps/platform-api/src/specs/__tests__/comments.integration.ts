@@ -887,16 +887,79 @@ describe('EDT-8: the ratings per skill and month', () => {
   })
 })
 
+describe('who hears the next answer within the same 5 minutes', () => {
+  const waiting = async (person: Person, threadId: string) =>
+    (await w.t.admin<Array<{ type: string }>>`select type from notifications where user_id = ${person.userId} and payload->>'threadId' = ${threadId} and read_at is null and archived_at is null order by created_at`).map((n) => n.type)
+  const seen = (person: Person, threadId: string) => w.t.admin`update notifications set read_at = now() where user_id = ${person.userId} and payload->>'threadId' = ${threadId}`
+
+  test('one message while it waits to be read; a new one after it was read, and when the next comment names the person', async () => {
+    const doc = await newDoc('A quick talk.')
+    const t = await newThread(P.ana, doc, 'Why ten minutes?')
+    await reply(P.ben, t.body.id, 'Let me look.')
+    await reply(P.ben, t.body.id, 'Because of the old one.')
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.replied'])
+    // she read it and went away: what Ben writes a minute later is news again
+    await seen(P.ana, t.body.id)
+    await reply(P.ben, t.body.id, 'No: because of the audit.')
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.replied'])
+    // not read yet, and now somebody waits for her: the message says so, in place of the other
+    await reply(P.chen, t.body.id, `Please decide, ${commentMention(P.ana.userId, 'Ana')}`)
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.mentioned'])
+    // which no later answer takes the place of
+    await reply(P.ben, t.body.id, 'Agreed.')
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.mentioned'])
+    // and the end of it is heard by whoever read all that
+    await seen(P.ana, t.body.id)
+    expect((await w.call(P.editor, 'POST', `${threadPath(t.body.id)}/resolve`)).status).toBe(200)
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.resolved'])
+    // one email of each type, however often she read
+    const emails = await w.t.admin<Array<{ template: string }>>`select template from email_outbox where user_id = ${P.ana.userId} and dedupe_key like ${`comment:${t.body.id}:%`} order by template`
+    expect(emails.map((e) => e.template)).toEqual([...new Set(emails.map((e) => e.template))])
+  })
+})
+
+describe('a long discussion in the inbox', () => {
+  test('one line for a thread, however long it goes on; that somebody asked the person stays beside it; other threads and people keep theirs', async () => {
+    const doc = await newDoc('A long talk.')
+    const [t, other] = [await newThread(P.ana, doc, 'Why ten minutes?'), await newThread(P.ana, doc, 'And why five?')]
+    const lines = async (person: Person) =>
+      (await w.t.admin<Array<{ type: string; threadId: string }>>`
+        select type, payload->>'threadId' as "threadId" from notifications where user_id = ${person.userId} and payload->>'documentId' = ${doc.id} and read_at is null and archived_at is null order by created_at, id`)
+        .map((n) => [n.type.split('.').at(-1), n.threadId === t.body.id ? 'long' : 'other'].join(' '))
+    const later = () => (w.clock.now += 6 * 60_000)
+    await reply(P.ben, other.body.id, 'Because.')
+    for (let n = 1; n <= 3; n++) {
+      later()
+      await reply(P.ben, t.body.id, `Answer ${n}`)
+      await reply(P.chen, t.body.id, `And ${n}`)
+    }
+    expect(await lines(P.ana)).toEqual(['replied other', 'replied long'])
+    expect(await lines(P.ben)).toEqual(['replied long'])
+    later()
+    await reply(P.chen, t.body.id, `What do you say, ${commentMention(P.ana.userId, 'Ana')}?`)
+    expect(await lines(P.ana)).toEqual(['replied other', 'mentioned long'])
+    later()
+    await reply(P.ben, t.body.id, 'I say five.')
+    expect(await lines(P.ana)).toEqual(['replied other', 'mentioned long', 'replied long'])
+    later()
+    expect((await w.call(P.editor, 'POST', `${threadPath(t.body.id)}/resolve`)).status).toBe(200)
+    expect(await lines(P.ana)).toEqual(['replied other', 'mentioned long', 'resolved long'])
+    // none is gone: what gave way is archived
+    expect((await noticesOf(t.body.id)).filter((n) => n.userId === P.ana.userId)).toHaveLength(6)
+  })
+})
+
 describe('unread markers', () => {
   test('a reply by someone else marks the thread unread; opening it clears the dot, which stays cleared (AC10)', async () => {
     const doc = await newDoc('Unread dots.')
     const t = await newThread(P.ana, doc, 'Mine')
     expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
-    await reply(P.ben, t.body.id, 'A reply')
-    expect((await one(P.ana, doc, t.body.id)).unread).toBe(true)
+    const first = await reply(P.ben, t.body.id, 'A reply')
+    await reply(P.chen, t.body.id, 'Another one')
+    expect(await one(P.ana, doc, t.body.id)).toMatchObject({ unread: true, newFrom: first.body.comments.at(-1).id })
     expect((await w.call(P.ana, 'POST', `${threadPath(t.body.id)}/read`)).status).toBe(204)
     expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
-    expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
+    expect((await one(P.ana, doc, t.body.id)).newFrom).toBeUndefined()
     // Ben's own reply is not unread to Ben
     expect((await one(P.ben, doc, t.body.id)).unread).toBe(true)
     await w.call(P.ben, 'POST', `${threadPath(t.body.id)}/read`)

@@ -7,7 +7,7 @@
  * - `followSearchBlock` (`jump-in-text.ts`) is called by the editor of each document, which goes to the block and
  *   highlights it. It is a file of its own: the search box is on every page, and the editor's code is not.
  * - A result of the document already open changes only the address's query, so the page does not open again: the
- *   open editor (`onSearchJump`) and its comments (`attach.ts`) are told instead.
+ *   open editor is told instead (`onSearchJump`). Its comments hear of each link to them (`onLinkWithin`).
  */
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { navigateShell } from '../../shell/router'
@@ -53,15 +53,6 @@ export function takeSearchWords(url: string): string[] {
   const { words } = remembered.jump
   remembered = null
   return words
-}
-
-/**
- * AGT-2.4: a link to a comment thread (`?thread=`) followed within the app, such as an agent answer's: the document open
- * beside the drawer is told, since its address changes only in its query. Another document's page ignores it.
- */
-export function announceThreadJump(documentId: string, threadId: string): void {
-  const jump: SearchJump = { documentId, block: null, threadId, words: [] }
-  for (const listener of [...listeners]) listener(jump)
 }
 
 /** Calls `fn` for each result opened while it is subscribed; returns the stop. */
