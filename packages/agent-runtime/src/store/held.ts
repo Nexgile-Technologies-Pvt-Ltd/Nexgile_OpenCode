@@ -90,7 +90,7 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       select 'answer', d.id, jsonb_build_array(d.reason, d.own_reason, d.wanted, d.saw), '[]'
         from asked a join decisions d on d.area_id = ${tx.area} and ((a.held = 'approval' and d.approval_id = a.id) or (a.held = 'question' and d.question_id = a.id))
       union all
-      select 'file', f.id, to_jsonb(f.name), '[]' from asked a join question_files f on a.held = 'question' and f.area_id = ${tx.area} and f.question_id = a.id
+      select 'file', f.id, to_jsonb(f.name), '[]' from asked a join question_files f on a.held = 'question' and f.area_id = ${tx.area} and f.question_id = a.id and f.state <> 'gone'
       union all
       select 'tag', (row_number() over (order by tag collate "C"))::text, to_jsonb(tag), '[]' from run_tags where area_id = ${tx.area} and run_id = ${runId}
       union all
@@ -134,6 +134,6 @@ export async function listFilesOfCase(tx: AreaTx, caseId: string): Promise<Array
     await sqlOf(tx)<QuestionFile & { runId: string }>`
       select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt", q.run_id as "runId"
       from runs r join questions q on q.area_id = r.area_id and q.run_id = r.id join question_files f on f.area_id = q.area_id and f.question_id = q.id
-      where r.area_id = ${tx.area} and r.case_id = ${caseId} order by f.added_at, f.id`,
+      where r.area_id = ${tx.area} and r.case_id = ${caseId} and f.state <> 'gone' order by f.added_at, f.id`,
   )
 }

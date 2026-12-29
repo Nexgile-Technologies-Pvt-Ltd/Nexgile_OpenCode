@@ -24,9 +24,9 @@ import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'runQuestions' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'runQuestions' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], runQuestions: USUAL_RUN_QUESTIONS, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], runQuestions: USUAL_RUN_QUESTIONS, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -116,6 +116,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       ],
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
+    // less is stricter, and "with the record" is the longest. The page Files says when a new time holds
+    fileDays: oneKind<number | false>({
+      isThere: (id) => byId.get(id)?.features.includes('files') ?? false,
+      console: { how: 'stricter', than: 'written', join: (file, own) => (file === false ? own : own === false ? file : Math.min(file, own)) },
+      looser: (from, to) => (from === false || (to !== false && to <= from) ? [] : [{ path: [], message: to === false ? `keeps files as long as the record, and not for ${from} days` : `is more than ${from}` }]),
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('fileDays'),
+      isInFile: isInFile('fileDays'),
+      read: (_id, value) => readValue(AREA_VALUES.fileDays, value),
+      write: (value) => value,
+    }),
     // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio
     improvesIn: oneKind<string | false>({
       // in development every area is one for tests, those with work of their own too

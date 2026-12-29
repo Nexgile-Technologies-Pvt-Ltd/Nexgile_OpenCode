@@ -42,6 +42,7 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
   budget_over: 'too_many',
   no_such_summary: 'not_found',
   summary_changed: 'conflict',
+  held: 'conflict',
 }
 
 const WAIT: Partial<Record<TalkRefusal, string>> = { busy: '1', files_wait: '10' }
@@ -516,12 +517,14 @@ export const conversationRoutes = [
     path: '/api/v1/areas/:area/conversations/:conversation',
     who: OWN,
     ...FEATURE,
-    summary: 'Deletes what was said, for everybody and for ever, and stops an answer that is on its way. The record keeps that there was a conversation, what it changed in other systems, and that it was deleted.',
+    summary: 'Deletes what was said, for everybody and for ever, and stops an answer that is on its way. The record keeps that there was a conversation, what it changed in other systems, and that it was deleted. One that has to stay for a legal case is not deleted: `409` with the reason `held`.',
     params: ConversationPath,
     answer: null,
     async handle({ runtime, area, caller, params }) {
       const { id } = personOf(caller)
-      if (!(await runtime.conversations.remove(area, id, params.conversation))) throw noSuchConversation(caller, area)
+      const done = await runtime.conversations.remove(area, id, params.conversation)
+      if (done === false) throw noSuchConversation(caller, area)
+      if (done !== true) throw refusedTalk(done)
       runtime.log.info('conversation_deleted', { area, conversation: params.conversation, by: id })
     },
   }),

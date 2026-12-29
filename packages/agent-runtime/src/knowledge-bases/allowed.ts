@@ -10,6 +10,7 @@ import { type Asker, type BaseRights, rightsOf } from './rights.ts'
  * - `exists`: another base has this id
  * - `too_many`: there are as many bases as there may be
  * - `too_many_files`: so many files of the same one are on their way that this one has to wait
+ * - `area_full`: the files of the area take all the room that its settings give them
  * - `in_use`: agents search in the base, so it cannot go
  * - `has_index`: a connection says that it is searched in an index of the company, or keeps one there, and has to go first
  * - `bad_file`: a file of the change is not there, or it was refused. `file_too_large` says that of its size
@@ -33,7 +34,7 @@ import { type Asker, type BaseRights, rightsOf } from './rights.ts'
  * - `stands_outside`: the documents of this base stand in an index of the company, and nobody changes them here
  * - `index_away`: that index does not answer now. `index_wrong`: somebody has to put something right before it does
  */
-export type BaseRefusal = 'bad_place' | 'bad_source' | 'host_inside' | 'host_never' | 'bad_sign_in' | 'source_exists' | 'too_many_sources' | 'from_source' | 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'has_index' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure' | 'stands_outside' | 'index_away' | 'index_wrong'
+export type BaseRefusal = 'bad_place' | 'bad_source' | 'host_inside' | 'host_never' | 'bad_sign_in' | 'source_exists' | 'too_many_sources' | 'from_source' | 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'area_full' | 'in_use' | 'has_index' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed' | 'bad_question' | 'too_many_questions' | 'nothing_to_measure' | 'stands_outside' | 'index_away' | 'index_wrong'
 
 export class BaseRefused extends Error {
   override readonly name = 'BaseRefused'

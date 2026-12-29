@@ -6,7 +6,7 @@
  */
 import { readPublicKey, type TrustedKey, type VerifiedRelease, verifyReleaseWith } from '@nexgile/agent-spec/release'
 import { withChats } from '@nexgile/agent-spec/chats'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, daysOfFiles } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { missingFor } from '../identity/needs.ts'
@@ -116,7 +116,7 @@ export class StoredReleases implements Releases {
     const { name, version, digest, format } = read.statement
     const id = Bun.randomUUIDv7()
     const signed = await this.keepArchive(areaId, id, archive, read)
-    const release: NewRelease = { id, package: name, version, digest, format, ...signed, needsConnections: connectionsOf(read.model), installedBy: nameOf(actor, from), installedAt: clock.now() }
+    const release: NewRelease = { id, package: name, version, digest, format, ...signed, needsConnections: connectionsOf(read.model), keepFilesDays: daysOfFiles(read.model.manifest), installedBy: nameOf(actor, from), installedAt: clock.now() }
     const result = await store.inArea(areaId, async (tx) => {
       await lockReleases(tx)
       const added = await addRelease(tx, release)

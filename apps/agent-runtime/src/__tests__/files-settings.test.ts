@@ -24,7 +24,7 @@ function problemOf(files: string): string {
 test('nobody looks for viruses unless the settings name who does, and a file that no run begins with stays for a day', () => {
   expect(parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.files).toEqual(USUAL_FILES)
   for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, USUAL_FILES])
-  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, viruses: null, look: {}, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off' } })
+  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, spaceGb: null, viruses: null, look: {}, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off' } })
   expect(rulesOf(USUAL_FILES)).toEqual({ keepUnusedMs: 86_400_000, scanner: null, whenAway: 'wait' })
 })
 

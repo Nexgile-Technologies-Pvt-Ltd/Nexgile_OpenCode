@@ -15,6 +15,8 @@ export interface FilesSettings {
   from: string[]
   /** So long a file stays that no run has begun with. */
   keepUnusedHours: number
+  /** So many GB the files of the area may take together. Null: nobody counts. */
+  spaceGb: number | null
   /** The program of the company that looks for viruses. Null: nobody does. */
   viruses: { kind: 'clamd' | 'icap'; address: string; /** What people read as its name. */ name?: string; whileAway: FileRules['whenAway'] } | null
   /** The files of the company whose letter head and whose slides have the documents that are written without a template, as words. */
@@ -31,7 +33,7 @@ export interface FilesSettings {
 }
 const TO_MODELS = ['off', 'checked', 'all'] as const
 
-export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null, look: {}, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off' } }
+export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, spaceGb: null, viruses: null, look: {}, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off' } }
 
 const address = (kind: 'clamd' | 'icap') =>
   z.string().superRefine((value, ctx) => {
@@ -60,6 +62,7 @@ export const filesSchema = (at: (path: string) => string) => z
   .strictObject({
     from: z.array(z.string()).max(100).refine((names) => new Set(names).size === names.length, 'has the same name twice').nullish().transform((v) => v ?? []),
     keepUnusedHours: z.int().min(1).max(24 * 30).default(USUAL_FILES.keepUnusedHours),
+    spaceGb: z.number().min(0.001).max(1_000_000).nullish().transform((v) => v ?? null),
     viruses: z
       .strictObject({ clamd: address('clamd'), icap: address('icap'), name: z.string().trim().min(1).max(100).optional(), whileAway: z.enum(['wait', 'refuse'], { error: 'is "wait" or "refuse"' }).default('wait') })
       .refine(({ clamd, icap }) => (clamd === undefined) !== (icap === undefined), 'needs "clamd" or "icap", and not both')

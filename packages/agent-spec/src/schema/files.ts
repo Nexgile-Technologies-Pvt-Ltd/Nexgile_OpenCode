@@ -5,7 +5,7 @@ import { PackageContentRulesSchema } from './content-rules.ts'
 import { PACKAGE_FORMAT } from './format.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, OwnerSchema, TitleSchema, noneTwice, text, textProblem, characterCount } from './text.ts'
-import { DateSchema } from './values.ts'
+import { DateSchema, durationMs, DurationSchema } from './values.ts'
 import { SiteSchema } from './web.ts'
 
 const VERSION_PATTERN = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-[0-9A-Za-z-]{1,40}(\.[0-9A-Za-z-]{1,40}){0,5})?$/
@@ -16,6 +16,11 @@ export const VersionSchema = z
   .describe('Three numbers in quotes: "1.4.0". A released version is never changed.')
 
 /** `agent-package.yaml` */
+const DAY_MS = 86_400_000
+/** So many days a package wants the files of its cases to be kept after their end. Null: it says nothing. */
+export const daysOfFiles = ({ keep_files: keep }: Pick<Manifest, 'keep_files'>): number | null => (keep === undefined ? null : durationMs(keep)! / DAY_MS)
+const KeepFilesSchema = DurationSchema.refine((value) => (durationMs(value) ?? DAY_MS) % DAY_MS === 0 && durationMs(value) !== 0, 'Files are kept for whole days, at least one. For example "30d".')
+
 export const ManifestSchema = z
   .strictObject({
     format: z.literal(PACKAGE_FORMAT).describe('The version of this format.'),
@@ -25,6 +30,7 @@ export const ManifestSchema = z
     description: DescriptionSchema,
     owner: OwnerSchema,
     content_rules: PackageContentRulesSchema.describe('What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package.').optional(),
+    keep_files: KeepFilesSchema.describe('For how long after the end of a case its files are kept, in whole days: "30d". An area can keep them for less, and a package never for more than the area. Without it, the time of the area holds. An older Runtime does not know this field, and refuses the release.').optional(),
   })
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>

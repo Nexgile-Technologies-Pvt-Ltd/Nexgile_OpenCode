@@ -23,6 +23,7 @@ const CODES: Record<FileProblem, HttpErrorCode> = {
   file_too_large: 'too_large',
   file_name: 'bad_request',
   too_many_files: 'too_many',
+  area_full: 'conflict',
   file_unknown: 'not_found',
   other_place: 'conflict',
   more_than_said: 'bad_request',

@@ -131,6 +131,10 @@ class BucketObjects implements ObjectStore {
     return status === 404 ? null : bytes
   }
 
+  async delete(key: string): Promise<void> {
+    await this.ask({ method: 'DELETE', key: this.prefix + assertKey(key) }, 'to delete')
+  }
+
   async deleteUnder(prefix: string): Promise<number> {
     const { listQuery, keyElement, name } = this.service
     const query = listQuery(this.prefix + assertPrefix(prefix))

@@ -123,6 +123,11 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'file.taken_away': {
     1: z.strictObject({ type: z.literal('file.taken_away'), v: v1, requestKey: name, connection: name, kind: name, there: personal(words) }),
   },
+  'file.deleted': {
+    1: z.strictObject({
+      type: z.literal('file.deleted'), v: v1, file: name, name: personal(words), size: count, because: z.enum(['person', 'time']), reason: personal(words.nullable()), days: count.nullable(), madeFrom: name.nullable(),
+    }),
+  },
   'file.made': {
     1: z.strictObject({
       type: z.literal('file.made'),

@@ -46,6 +46,11 @@ export class OwnObjects implements ObjectStore {
     return bytes
   }
 
+  async delete(key: string): Promise<void> {
+    await this.look()
+    await this.objects.delete(key)
+  }
+
   /** What is deleted in the wrong store stays in the right one. */
   async deleteUnder(prefix: string): Promise<number> {
     await this.look()

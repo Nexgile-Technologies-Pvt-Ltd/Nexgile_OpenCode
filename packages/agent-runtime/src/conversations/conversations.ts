@@ -17,12 +17,12 @@ import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { tellOfRefused } from '../people/harm.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
-import { addAreaEvent, CaseIsOpen, cleanUp, deletePersonalData, readCaseKey } from '../record/index.ts'
+import { addAreaEvent, CaseIsHeld, CaseIsOpen, cleanUp, deletePersonalData, readCaseKey } from '../record/index.ts'
 import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isNothingLeft, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
@@ -682,11 +682,13 @@ export class Conversations {
 
   /**
    * Deletes what was said, at once and for everybody, and ends what is still open. What has happened stays in the record: that there was a
-   * conversation, what it changed, and that it was deleted. False: there is no such one.
+   * conversation, what it changed, and that it was deleted. False: there is no such one. One that has to stay for a legal case stays.
    */
-  async remove(areaId: string, personId: string, id: string): Promise<boolean> {
+  async remove(areaId: string, personId: string, id: string): Promise<boolean | TalkRefused> {
     const reason = 'The person has deleted the conversation.'
-    const row = await this.empty(areaId, id, { kind: 'person', id: personId }, reason, (held) => isOf(held, personId))
+    let mustStay = false
+    const row = await this.empty(areaId, id, { kind: 'person', id: personId }, reason, async (held, tx) => isOf(held, personId) && !(mustStay = await isCaseHeld(tx, held.caseId)))
+    if (mustStay) return HELD
     if (!row) return false
     await this.finish(areaId, row, reason)
     return true
@@ -718,7 +720,7 @@ export class Conversations {
         const row = state === 'deleting'
           ? await store.inArea(areaId, (tx) => getConversation(tx, id), 'conversations.get')
           // a message that came a moment ago keeps it
-          : await this.empty(areaId, id, { kind: 'system' }, TIME_IS_OVER, async (held, tx) => (held.until <= clock.now() || (await isNothingLeft(tx, id))) && (await listOpenRunsOfCase(tx, held.caseId)).length === 0)
+          : await this.empty(areaId, id, { kind: 'system' }, TIME_IS_OVER, async (held, tx) => (held.until <= clock.now() || (await isNothingLeft(tx, id))) && (await listOpenRunsOfCase(tx, held.caseId)).length === 0 && !(await isCaseHeld(tx, held.caseId)))
         if (row && (await this.finish(areaId, row, TIME_IS_OVER))) gone++
         else failed.add(id)
       }
@@ -737,7 +739,7 @@ export class Conversations {
     }, 'conversations.empty')
   }
 
-  /** Ends its runs, and deletes the data of its case, with which its rows go. False: something of it is still open, such as an action of which nobody knows yet whether it happened. Then a later round goes on. */
+  /** Ends its runs, and deletes the data of its case, with which its rows go. False: something of it is still open, such as an action of which nobody knows yet whether it happened, or it has to stay for a legal case. Then a later round goes on. */
   private async finish(areaId: string, { caseId }: ConversationRow, reason: string): Promise<boolean> {
     const { store, clock, keys, engine, cancel } = this.options
     const open = await store.inArea(areaId, (tx) => listOpenRunsOfCase(tx, caseId), 'conversations.open')
@@ -746,7 +748,7 @@ export class Conversations {
     try {
       await deletePersonalData({ store, clock, keys, ...(engine && { engine }) }, areaId, caseId, { actor: { kind: 'system' }, reason })
     } catch (error) {
-      if (error instanceof CaseIsOpen) return false
+      if (error instanceof CaseIsOpen || error instanceof CaseIsHeld) return false
       throw error
     }
     return true
@@ -764,6 +766,7 @@ const UNREADABLE = refused('no_such_conversation', 'Nobody can read this convers
 const RELEASE_REVOKED = refused('release_revoked', 'This agent cannot answer at the moment, because nobody trusts its release any more. Tell the people who look after it.')
 const RELEASE_UNUSABLE = refused('release_unusable', 'This agent cannot answer at the moment, because its release cannot be read. Tell the people who look after it.')
 const ENDED = refused('ended', 'This conversation has ended. Begin a new one.')
+const HELD = refused('held', 'This conversation has to stay for a legal case, so nobody can delete it now. Ask the people who look after this area.')
 const OTHER_MESSAGE = refused('other_message', 'This Idempotency-Key came with another message before. A new message needs a new one.')
 const NOT_AGAIN = refused('not_failed', 'This answer cannot be tried again. Send your message once more.')
 const NOT_FAILED = refused('not_failed', 'There is nothing to try again: only the last message can be, when its answer has failed.')
