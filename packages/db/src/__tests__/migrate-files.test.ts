@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  alteredTables,
   checkSequence,
   jsonReporter,
   MIGRATIONS_DIR,
@@ -86,6 +87,19 @@ describe('readMigrationFiles', () => {
 describe('checkSequence', () => {
   test('sorts by number', () => {
     expect(checkSequence([file(2), file(1), file(3)]).map((f) => f.id)).toEqual([1, 2, 3])
+  })
+})
+
+describe('alteredTables', () => {
+  test('each table that a file changes, once and in the order of the file; not what stands in a comment, and not what it only refers to', () => {
+    const sql = `-- alter table notes add column no int;
+      create table run_releases (run_id text references runs (id));
+      ALTER TABLE runs add column asked_by jsonb, add column parent_step text;
+      alter table if exists only releases add column at timestamptz;
+      alter  table run_releases enable row level security; alter table runs add column more text;
+      create index i on cases (id);`
+    expect(alteredTables(sql)).toEqual(['runs', 'releases', 'run_releases'])
+    expect(alteredTables('create table a (id int)')).toEqual([])
   })
 })
 

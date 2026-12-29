@@ -278,12 +278,13 @@ const STILL_AT_IT_MS = 10_000
 /**
  * Brings the tables of the store and of the engine up to date, with the login of the database's owner. Returns the migrations that it ran.
  * `onWait` hears again and again that it takes long: a large index is made, or it waits for the lock that another program holds, which can be
- * one whose machine is gone and that the server has not missed yet. `onNote` hears what came of the indexes for the search by meaning.
+ * one whose machine is gone and that the server has not missed yet. `onNote` hears what came of the indexes for the search by meaning,
+ * and `onAgain` each time a migration begins again because the programs that still work were in its way.
  */
-export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string) => void; everyMs?: number } = {}): Promise<string[]> {
+export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string) => void; onAgain?: (note: string) => void; everyMs?: number } = {}): Promise<string[]> {
   const told = setInterval(onWait, everyMs)
   try {
-    const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION, report: ({ event, msg }) => event.startsWith('vector_') && onNote(msg) })
+    const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION, report: ({ event, msg }) => (event === 'migration_waits' ? onAgain(msg) : event.startsWith('vector_') && onNote(msg)) })
     await migrateEngine({ databaseUrl: ownerUrl }).catch((err: unknown) => {
       throw openingError(err, 'the tables of the engine')
     })
@@ -313,7 +314,7 @@ async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, 
       if (ownerUrl) {
         field = 'database.ownerUrl'
         if (settings.development) await assertOwnDatabase(ownerUrl)
-        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onNote: (note) => settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }) })
+        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onNote: (note) => settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }) })
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'

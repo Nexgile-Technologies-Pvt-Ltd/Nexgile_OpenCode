@@ -93,8 +93,8 @@ export interface Version {
   image: string
   /** The folder with the migrations of this version. */
   migrations: string
-  /** From before the commit that lies here. */
-  isOlder?: true
+  /** From before a team was compared with one agent alone. */
+  knowsNoTeams?: true
 }
 
 /** The program that starts the runs, and three people: two of the finance team, and the one who runs the area. */
@@ -526,7 +526,7 @@ export class Installation {
 
   /** Signs these files, installs them, gives everything in them its access, and activates them: the operator does it. */
   async release(files: ReadonlyMap<string, Uint8Array>, version = '1.0.0'): Promise<void> {
-    const report = this.options.from?.isOlder && withoutLaterRules
+    const report = this.options.from?.knowsNoTeams && withoutLaterRules
     const archive = await testRelease(this.key, { files, version, ...(report && { report }), ...(this.ahead > 0 && { signedAt: new Date(this.now()), tested: { madeAt: new Date(this.now()) } }) })
     const installed = await this.call('operator', 'POST', '/releases', archive)
     if (installed.status !== 201) throw new Error(`The release was not installed: ${JSON.stringify(installed.body)}`)
@@ -591,7 +591,7 @@ function inContainer(place: Place, env: Record<string, string>, ...args: string[
   ]
 }
 
-/** An older version refuses a report with a rule that it does not know, and those of upgrades.json are from before a team was compared with one agent alone. */
+/** An older version refuses a report with a rule that it does not know: the first ones of upgrades.json are from before a team was compared with one agent alone. */
 const withoutLaterRules = ({ one_agent: _, ...report }: TestReportFile): string =>
   JSON.stringify({ ...report, parts: report.parts.map((part) => ({ ...part, decision: { ...part.decision, rules: part.decision.rules.filter(({ rule }) => rule !== 'better_than_one_agent') } })) })
 

@@ -158,6 +158,11 @@ export interface RunOptions {
   env?: string
   /** Output lines (default: console.log). */
   print?(line: string): void
+  /**
+   * How often a file begins again when other work was in its way (a deadlock, or a lock that it did not get in time). Nothing of it is there then, and
+   * whoever waited behind it goes first. Default 1: the first time ends the run, and whoever started it decides.
+   */
+  tries?: number
   /** Structured output, one call per line (default: prints `msg` through `print`). The CLI's JSON mode uses it. */
   report?(event: MigrationEvent): void
 }
@@ -168,6 +173,7 @@ export interface MigrationEvent {
   event:
     | 'migration_applied'
     | 'migration_failed'
+    | 'migration_waits'
     | 'migration_changed'
     | 'migration_unknown'
     | 'migration_superseded'
@@ -188,6 +194,13 @@ export interface RunResult {
   code: 0 | 1 | 2
   applied: string[]
 }
+
+/** deadlock_detected, lock_not_available, serialization_failure: other work was in the way, and PostgreSQL took back what the file had done. */
+const IN_THE_WAY = new Set(['40P01', '55P03', '40001'])
+/** The tables that a file changes with `alter table`, each once, in the order of the file. Those that it makes itself are among them. */
+export const alteredTables = (sql: string): string[] => [...new Set([...sql.replace(/--.*$/gm, '').matchAll(/\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([a-z_][a-z0-9_]*)/gi)].map(([, table]) => table!.toLowerCase()))]
+/** From a quarter of a second up to five seconds between two tries, never two programs at the same moment. */
+const pauseBefore = (next: number): number => Math.min(5_000, 125 * 2 ** next) * (0.75 + Math.random() / 2)
 
 const BOOTSTRAP = `create table if not exists schema_migrations (
   id int primary key, name text not null, sha256 text not null,
@@ -287,31 +300,25 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     if (relaxed) await createVectorExtension(conn, report)
     if (plan.pending.length === 0) report({ level: 'info', event: 'migrations_up_to_date', msg: 'nothing to apply' })
     for (const f of plan.pending) {
-      const started = performance.now()
-      if (f.noTransaction) {
-        const result = await applyWithoutTransaction(conn, f, started, report)
-        if (!result) return { code: 1, applied }
-        applied.push(f.file)
-        continue
-      }
-      try {
-        // Manual BEGIN/COMMIT: on Bun 1.3.10 a failing `reserved.begin()` leaves an unhandled rejection behind.
-        await conn`begin`
-        // MIGRATION_LOCK_TIMEOUT and MIGRATION_STATEMENT_TIMEOUT are constants of this file, not input (OPS-05 custom rules).
-        // nosemgrep: sql-built-from-strings
-        await conn.unsafe(`set local lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
-        // nosemgrep: sql-built-from-strings
-        await conn.unsafe(`set local statement_timeout = '${MIGRATION_STATEMENT_TIMEOUT}'`)
-        await conn.unsafe(f.sql)
-        const ms = Math.round(performance.now() - started)
-        await conn`insert into schema_migrations (id, name, sha256, duration_ms) values (${f.id}, ${f.name}, ${f.sha256}, ${ms})`
-        await conn`commit`
-        applied.push(f.file)
-        report({ level: 'info', event: 'migration_applied', msg: `applied ${f.file} in ${ms} ms`, migration: f.file, duration_ms: ms })
-      } catch (err) {
-        await conn`rollback`.catch(() => {})
-        report({ level: 'error', event: 'migration_failed', msg: `failed ${f.file}: ${describe(err)}`, migration: f.file })
-        return { code: 1, applied }
+      const how = f.noTransaction ? ' (outside a transaction)' : ''
+      for (let tried = 1; ; tried++) {
+        const started = performance.now()
+        try {
+          const ms = f.noTransaction ? await applyWithoutTransaction(conn, f, started) : await applyInTransaction(conn, f, started, tried > 1)
+          applied.push(f.file)
+          report({ level: 'info', event: 'migration_applied', msg: `applied ${f.file} in ${ms} ms${how}`, migration: f.file, duration_ms: ms })
+          break
+        } catch (err) {
+          const tries = options.tries ?? 1
+          if (tried < tries && IN_THE_WAY.has(sqlState(err) ?? '')) {
+            report({ level: 'info', event: 'migration_waits', msg: `${f.file} begins again, because other work was in its way: ${describe(err)}, ${tried} of ${tries}`, migration: f.file })
+            await Bun.sleep(pauseBefore(tried))
+            continue
+          }
+          const rest = f.noTransaction ? ' (outside a transaction: the statements before it stay applied, and the next run starts this file again from the top)' : ''
+          report({ level: 'error', event: 'migration_failed', msg: `failed ${f.file}: ${describe(err)}${rest}`, migration: f.file })
+          return { code: 1, applied }
+        }
       }
     }
     if (relaxed) await setDevAppPassword(conn)
@@ -332,11 +339,42 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
 }
 
 /**
+ * A file in a transaction of its own, with the schema_migrations row. A failure leaves nothing of it. Answers how many milliseconds it took.
+ * `locksFirst`: it takes the tables that it changes before anything else. A file whose new table refers to `runs`, and that changes `runs` later, wants a
+ * stronger lock on what it holds already, and every transaction that has read `runs` and writes to it ends with it as a deadlock.
+ */
+async function applyInTransaction(conn: SQL, f: MigrationFile, started: number, locksFirst: boolean): Promise<number> {
+  try {
+    // Manual BEGIN/COMMIT: on Bun 1.3.10 a failing `reserved.begin()` leaves an unhandled rejection behind.
+    await conn`begin`
+    // MIGRATION_LOCK_TIMEOUT and MIGRATION_STATEMENT_TIMEOUT are constants of this file, not input (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
+    await conn.unsafe(`set local lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
+    // nosemgrep: sql-built-from-strings
+    await conn.unsafe(`set local statement_timeout = '${MIGRATION_STATEMENT_TIMEOUT}'`)
+    for (const table of locksFirst ? alteredTables(f.sql) : []) {
+      const [there] = await conn`select to_regclass(${table}) is not null as is_there`
+      // A name of a migration file in this repository, of letters, digits and underscores (OPS-05 custom rules).
+      // nosemgrep: sql-built-from-strings
+      if (there.is_there) await conn.unsafe(`lock table ${table} in access exclusive mode`)
+    }
+    await conn.unsafe(f.sql)
+    const ms = Math.round(performance.now() - started)
+    await conn`insert into schema_migrations (id, name, sha256, duration_ms) values (${f.id}, ${f.name}, ${f.sha256}, ${ms})`
+    await conn`commit`
+    return ms
+  } catch (err) {
+    await conn`rollback`.catch(() => {})
+    throw err
+  }
+}
+
+/**
  * A `-- migrate: no-transaction` file: each statement on its own (CONCURRENTLY cannot run in a transaction), with the
  * session's lock_timeout, then the schema_migrations row. A failure leaves the earlier statements done and no row,
- * so the next run starts the file again from the top (which is why each index is dropped with IF EXISTS first).
+ * so the next try starts the file again from the top (which is why each index is dropped with IF EXISTS first).
  */
-async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: number, report: (e: MigrationEvent) => void): Promise<boolean> {
+async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: number): Promise<number> {
   try {
     // MIGRATION_LOCK_TIMEOUT and MIGRATION_STATEMENT_TIMEOUT are constants of this file, not input (OPS-05 custom rules).
     // nosemgrep: sql-built-from-strings
@@ -350,16 +388,7 @@ async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: num
     }
     const ms = Math.round(performance.now() - started)
     await conn`insert into schema_migrations (id, name, sha256, duration_ms) values (${f.id}, ${f.name}, ${f.sha256}, ${ms})`
-    report({ level: 'info', event: 'migration_applied', msg: `applied ${f.file} in ${ms} ms (outside a transaction)`, migration: f.file, duration_ms: ms })
-    return true
-  } catch (err) {
-    report({
-      level: 'error',
-      event: 'migration_failed',
-      msg: `failed ${f.file}: ${describe(err)} (outside a transaction: the statements before it stay applied, and the next run starts this file again from the top)`,
-      migration: f.file,
-    })
-    return false
+    return ms
   } finally {
     await conn.unsafe('reset lock_timeout').catch(() => {})
     await conn.unsafe('reset statement_timeout').catch(() => {})
