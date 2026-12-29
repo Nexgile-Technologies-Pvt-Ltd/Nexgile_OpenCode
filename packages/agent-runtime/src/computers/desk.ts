@@ -122,7 +122,8 @@ export type Acted =
   | { is: 'operators'; questionId: string; ms: number }
   | { is: 'stopped'; stopId: string; ms: number }
   | { is: 'taken'; ms: number }
-  | { is: 'later'; why: 'busy' | 'away' | 'gone'; message: string; ms: number }
+  /** `isUnclear`: its browser gave an answer that nobody here can read. */
+  | { is: 'later'; why: 'busy' | 'away' | 'gone'; isUnclear?: true; message: string; ms: number }
   /** It was approved and sent, and the browser ended before it had said what came of it. */
   | { is: 'unknown'; message: string; ms: number }
   | { is: 'failed'; code: 'no_computer' | 'data_deleted'; message: string; ms: number }
@@ -419,7 +420,7 @@ export class StoredComputers {
   private lost(doing: Doing, answer: Exclude<ComputerAnswer, ComputerSaid>): Acted {
     if (answer.kind === 'away') return { is: 'later', why: 'away', message: answer.why, ms: doing.ms() }
     // the next try begins another browser, and says so
-    return { is: 'later', why: 'gone', message: answer.why, ms: doing.ms() }
+    return { is: 'later', why: 'gone', ...(answer.isUnclear && { isUnclear: true }), message: answer.why, ms: doing.ms() }
   }
 
   // --- What goes out ------------------------------------------------------------------------------------------------------------------------

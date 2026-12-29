@@ -353,6 +353,18 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       }
     }, 120_000)
 
+    test('a browser that answers like another version is no mistake of the page: the step fails and names the image', async () => {
+      const { act } = desk.computers
+      desk.computers.act = async () => ({ kind: 'gone', why: 'The program in the box gave an answer that nobody here can read.', isUnclear: true })
+      try {
+        const { state, problem } = await runs.ended(await begin([]))
+        expect([state, problem.code]).toEqual(['failed', 'no_computer'])
+        expect(problem.message).toContain('Its image is probably of another version than the Runtime')
+      } finally {
+        desk.computers.act = act
+      }
+    }, 120_000)
+
     test('an area without the switch activates no such release, says what is missing, and answers as if there were no computers', async () => {
       const releaseId = await installedRelease(program, { files: portalFilesWith(), models: { main: 'made-up' } }, 'sales')
       const refused = await program.runtime.releases.activate({ areaId: 'sales', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })

@@ -102,8 +102,11 @@ export interface ComputerSaid {
   /** What another box needs to go on from here: it holds what a site remembers of the visitor, so it is kept like a secret. Null: nothing new. */
   saved: string | null
 }
-/** `gone`: there is no such computer any more. Whether the act was done, nobody knows, unless its answer had come before. */
-export type ComputerAnswer = ComputerSaid | { kind: 'gone'; why: string } | { kind: 'away'; why: string }
+/**
+ * `gone`: there is no such computer any more. Whether the act was done, nobody knows, unless its answer had come before. `isUnclear`: it gave an answer
+ * that nobody here can read, as a program of another version does.
+ */
+export type ComputerAnswer = ComputerSaid | { kind: 'gone'; why: string; isUnclear?: true } | { kind: 'away'; why: string }
 
 export interface ComputerCall {
   /** Of the area, the run, the step and how often it was begun. */

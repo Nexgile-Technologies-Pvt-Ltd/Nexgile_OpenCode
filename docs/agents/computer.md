@@ -183,6 +183,9 @@ A computer is open for as long as its step works, also while its agent thinks. S
 anything ends after the time limit of its step, and a computer whose `seconds` are over ends as well. The step then goes on in another one.
 `boxes state` says how many are open and whether they work.
 
+Install the image of the browser in the same version as the Runtime. When their versions differ, a step may fail with `no_computer`, and the log of the
+service has a line `computer_unclear`, which names the place in the answer that it could not read and nothing of the page.
+
 ## For developers
 
 | Part | Place |

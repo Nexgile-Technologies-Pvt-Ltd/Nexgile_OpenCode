@@ -19,6 +19,8 @@ const LONGEST_AWAY_MS = 300_000
 const LOOK_AGAIN_MS = 5 * 60_000
 /** A browser that ends again each time: something on the page ends it. */
 const MOST_GONE = 3
+/** No page is to blame for that, and no other way around helps. */
+const OTHER_VERSION = 'The browser gives answers that this Runtime cannot read. Its image is probably of another version than the Runtime. An operator installs both of the same version.'
 
 /** The same act may be asked for again after an error or a restart: the box knows it by its name. */
 const ACT_OPTIONS: StepOptions = { timeoutMs: 600_000, attempts: 5, backoffMs: 1_000, retryOn: 'any_error' }
@@ -99,7 +101,8 @@ async function doOne({ ctx, desk, scope, step, actor, until, waits, works }: Com
       }
       case 'later': {
         if (did.why === 'gone') {
-          if (++gone >= MOST_GONE) return over('The browser ended again each time. Something on this page ends it, so go another way.')
+          if (++gone >= MOST_GONE && did.isUnclear) throw new ComputerGone('no_computer', OTHER_VERSION)
+          if (gone >= MOST_GONE) return over('The browser ended again each time. Something on this page ends it, so go another way.')
           round++
           continue
         }
