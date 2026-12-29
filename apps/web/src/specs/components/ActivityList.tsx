@@ -16,6 +16,9 @@ import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { apart, shortName } from '../../shell/display'
 import { documentFileName, type DocumentName } from '../phase'
 import { specsProblem } from '../specs-errors'
+import { type ActivityPlace, placeKey } from './activity-place'
+import { ActivityPlaceLine } from './ActivityPlaceLine'
+import { changesOfEntry } from './activity-changes'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from './parts'
 import { SPECS_CONTROL, SPECS_PANEL } from './SpecsScreen'
 
@@ -442,10 +445,106 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.feedback.theme_not_live': 'specs.project.activity.feedbackThemeNotLive',
   'specs.feedback.theme_back': 'specs.project.activity.feedbackThemeBack',
   'specs.feedback.people_told': 'specs.project.activity.feedbackPeopleTold',
+  'specs.feedback.item_updated': 'specs.project.activity.feedbackItemUpdated',
+  'specs.feedback.theme_created': 'specs.project.activity.feedbackThemeCreated',
+  'specs.feedback.theme_updated': 'specs.project.activity.feedbackThemeUpdated',
+  'specs.feedback.theme_merged': 'specs.project.activity.feedbackThemeMerged',
+  'specs.feedback.case_saved': 'specs.project.activity.feedbackCaseSaved',
+  'specs.feedback.case_removed': 'specs.project.activity.feedbackCaseRemoved',
+  'specs.feedback.case_decided': 'specs.project.activity.feedbackCaseDecided',
+  'specs.feedback.case_returned': 'specs.project.activity.feedbackCaseReturned',
+  'specs.feedback.case_result': 'specs.project.activity.feedbackCaseResult',
+  'specs.feedback.form_changed': 'specs.project.activity.feedbackFormChanged',
+  'specs.feedback.form_rotated': 'specs.project.activity.feedbackFormRotated',
+  'specs.feedback.mail_address_made': 'specs.project.activity.feedbackMailMade',
+  'specs.feedback.mail_address_removed': 'specs.project.activity.feedbackMailRemoved',
+  'specs.feedback.alarm_address_made': 'specs.project.activity.feedbackAlarmsMade',
+  'specs.feedback.alarm_address_changed': 'specs.project.activity.feedbackAlarmsChanged',
+  'specs.feedback.alarm_address_removed': 'specs.project.activity.feedbackAlarmsRemoved',
+  'specs.feedback.sender_added': 'specs.project.activity.feedbackSenderAdded',
+  'specs.feedback.sender_changed': 'specs.project.activity.feedbackSenderChanged',
+  'specs.feedback.sender_key_changed': 'specs.project.activity.feedbackSenderKey',
+  'specs.feedback.sender_secret_made': 'specs.project.activity.feedbackSenderSecret',
+  'specs.feedback.sender_secret_removed': 'specs.project.activity.feedbackSenderSecretRemoved',
+  'specs.feedback.sender_removed': 'specs.project.activity.feedbackSenderRemoved',
   // files of Knowledge
   'specs.knowledge.file_added': 'specs.project.activity.knowledgeFileAdded',
   'specs.knowledge.file_changed': 'specs.project.activity.knowledgeFileChanged',
   'specs.knowledge.file_filed': 'specs.project.activity.knowledgeFileFiled',
+  'specs.knowledge.file_renamed': 'specs.project.activity.knowledgeFileRenamed',
+  'specs.knowledge.file_moved_out': 'specs.project.activity.knowledgeFileMovedOut',
+  'specs.knowledge.file_moved_in': 'specs.project.activity.knowledgeFileMovedIn',
+  'specs.knowledge.file_published': 'specs.project.activity.knowledgeFilePublished',
+  'specs.knowledge.file_deleted': 'specs.project.activity.knowledgeFileDeleted',
+  'specs.knowledge.file_removed': 'specs.project.activity.knowledgeFileRemoved',
+  'specs.knowledge.file_language_set': 'specs.project.activity.knowledgeFileLanguage',
+  'specs.knowledge.page_corrected': 'specs.project.activity.knowledgePageCorrected',
+  'specs.knowledge.copies_decided': 'specs.project.activity.knowledgeCopiesDecided',
+  'specs.knowledge.state_set': 'specs.project.activity.knowledgeFileState',
+  'specs.knowledge.trust_set': 'specs.project.activity.knowledgeFileTrust',
+  'specs.knowledge.label_set': 'specs.project.activity.knowledgeFileLabel',
+  'specs.knowledge.label_contents_removed': 'specs.project.activity.knowledgeFileEmptied',
+  'specs.knowledge.owner_set': 'specs.project.activity.knowledgeFileOwner',
+  'specs.knowledge.validity_set': 'specs.project.activity.knowledgeFileValidity',
+  'specs.knowledge.withdrawal_set': 'specs.project.activity.knowledgeFileWithdrawn',
+  'specs.knowledge.thread_saved': 'specs.project.activity.knowledgeThreadSaved',
+  'specs.knowledge.mail_address_made': 'specs.project.activity.knowledgeMailMade',
+  'specs.knowledge.mail_address_removed': 'specs.project.activity.knowledgeMailRemoved',
+  'specs.knowledge.folder_created': 'specs.project.activity.knowledgeFolderCreated',
+  'specs.knowledge.folder_renamed': 'specs.project.activity.knowledgeFolderRenamed',
+  'specs.knowledge.folder_moved': 'specs.project.activity.knowledgeFolderMoved',
+  'specs.knowledge.folder_deleted': 'specs.project.activity.knowledgeFolderDeleted',
+  'specs.knowledge.tree_deleted': 'specs.project.activity.knowledgeTreeDeleted',
+  'specs.knowledge.tree_restored': 'specs.project.activity.knowledgeTreeRestored',
+  'specs.knowledge.tree_copied': 'specs.project.activity.knowledgeTreeCopied',
+  'specs.knowledge.tree_purged': 'specs.project.activity.knowledgeTreePurged',
+  'specs.knowledge.source_created': 'specs.project.activity.knowledgeSourceCreated',
+  'specs.knowledge.source_renamed': 'specs.project.activity.knowledgeSourceRenamed',
+  'specs.knowledge.source_checked': 'specs.project.activity.knowledgeSourceChecked',
+  'specs.knowledge.source_deleted': 'specs.project.activity.knowledgeSourceDeleted',
+  'specs.knowledge.source_disconnected': 'specs.project.activity.knowledgeSourceDisconnected',
+  'specs.knowledge.source_removed': 'specs.project.activity.knowledgeSourceRemoved',
+  'specs.knowledge.source_sync_asked': 'specs.project.activity.knowledgeSourceAsked',
+  'specs.knowledge.source_filters_changed': 'specs.project.activity.knowledgeSourceFilters',
+  'specs.knowledge.source_sync_set': 'specs.project.activity.knowledgeSourceTimes',
+  'specs.knowledge.source_deletion_set': 'specs.project.activity.knowledgeSourceDeletion',
+  'specs.knowledge.source_trust_set': 'specs.project.activity.knowledgeSourceTrust',
+  'specs.knowledge.source_synced': 'specs.project.activity.knowledgeSourceSynced',
+  'specs.knowledge.source_withdrawal_asked': 'specs.project.activity.knowledgeSourceGone',
+  'specs.knowledge.source_withdrawal_answered': 'specs.project.activity.knowledgeSourceGoneDecided',
+  'specs.knowledge.source_readers_set': 'specs.project.activity.knowledgeSourceReaders',
+  'specs.knowledge.source_originals_set': 'specs.project.activity.knowledgeSourceOriginals',
+  'specs.restricted.mark_removed': 'specs.project.activity.restrictedMarkRemoved',
+  // what is connected to the project, its automations and its skills
+  'specs.figma.file_added': 'specs.project.activity.figmaAdded',
+  'specs.figma.file_removed': 'specs.project.activity.figmaRemoved',
+  'specs.figma.settings_changed': 'specs.project.activity.figmaSettings',
+  'specs.systems.changed': 'specs.project.activity.systemOff',
+  'specs.tracker.added': 'specs.project.activity.trackerAdded',
+  'specs.tracker.updated': 'specs.project.activity.trackerUpdated',
+  'specs.tracker.removed': 'specs.project.activity.trackerRemoved',
+  'specs.tracker.mapped': 'specs.project.activity.trackerMapped',
+  'specs.tracker.sync_changed': 'specs.project.activity.trackerSync',
+  'specs.tracker.sending_started': 'specs.project.activity.trackerSending',
+  'specs.tracker.sending_stopped': 'specs.project.activity.trackerSendingStopped',
+  'specs.tracker.ticket_made': 'specs.project.activity.trackerTicketMade',
+  'specs.tracker.spec_tickets_made': 'specs.project.activity.trackerSpecTickets',
+  'specs.publishing.project_changed': 'specs.project.activity.publishingChanged',
+  'specs.publishing.asked': 'specs.project.activity.publishingAsked',
+  'specs.publishing.stopped': 'specs.project.activity.publishingStopped',
+  'specs.publishing.published': 'specs.project.activity.publishingDone',
+  'specs.publishing.edits_found': 'specs.project.activity.publishingEdits',
+  'specs.security_contacts.changed': 'specs.project.activity.securityContacts',
+  'specs.skill_proposal.accepted': 'specs.project.activity.skillProposalAccepted',
+  'specs.skill_proposal.rejected': 'specs.project.activity.skillProposalRejected',
+  'specs.skill_proposal.taken_back': 'specs.project.activity.skillProposalTakenBack',
+  'specs.automation.created': 'specs.project.activity.automationCreated',
+  'specs.automation.updated': 'specs.project.activity.automationUpdated',
+  'specs.automation.recommended_updated': 'specs.project.activity.automationNewer',
+  'specs.automation.enabled': 'specs.project.activity.automationOn',
+  'specs.automation.disabled': 'specs.project.activity.automationOff',
+  'specs.automation.deleted': 'specs.project.activity.automationDeleted',
+  'specs.automation.run_as_accepted': 'specs.project.activity.automationTakenOver',
   // the phases of the work items
   'specs.phase.created': 'specs.project.activity.planPhaseCreated',
   'specs.phase.updated': 'specs.project.activity.planPhaseUpdated',
@@ -564,7 +663,9 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
 const PLAN_PHASE_VERBS: ReadonlySet<string> = new Set(['specs.phase.created', 'specs.phase.updated', 'specs.phase.deleted'])
 
 /** The verbs whose sentence names a work item (`CIV-12`), a bug (`BUG-3`) or a test case (`TC-7`) by its key. */
-const ITEM_VERBS = /^specs\.(?:work_item|test_bug|test_case|test_execution)\.(?!rule_)/
+const ITEM_VERBS = /^specs\.(?:(?:work_item|test_bug|test_case|test_execution)\.(?!rule_)|tracker\.ticket_made$)/
+/** Lines with the name of a spec in their sentence that are about something else, such as its published pages. */
+const SPEC_VERBS: ReadonlySet<string> = new Set(['specs.publishing.asked', 'specs.publishing.published', 'specs.publishing.edits_found', 'specs.publishing.stopped', 'specs.tracker.spec_tickets_made'])
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -639,14 +740,24 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const name = forWhom ? t('specs.deputies.nameFor', { name: own, person: cut(lookup.person(forWhom) || nameless(forWhom)) }) : own
   // A guest by the name in the entry: `lookup` knows them as "Katja Brandt (example.org)", which would say the domain twice
   const guest = entry.guest && (entry.actorName ? t('specs.guests.nameWithMark', { name: cut(entry.actorName), domain: entry.guest.domain }) : t('specs.guests.from', { domain: entry.guest.domain }))
-  const actor = sourceKey ? t(sourceKey) : (guest ?? name)
+  // whose agent, which automation, and what a person sent through a program of theirs: an auditor asks for the person behind it
+  const isKnown = Boolean((entry.actorUserId && lookup.person(entry.actorUserId)) || entry.actorName)
+  const self = guest ?? name
+  const actor =
+    entry.source === 'agent' && isKnown ? t('specs.project.activity.byAgentOf', { name: self })
+    : entry.source === 'automation' && entry.automationName ? t('specs.project.activity.byAutomationNamed', { name: cut(entry.automationName) })
+    : entry.source === 'mcp' ? t('specs.project.activity.byMcpOf', { name: self })
+    : entry.source === 'api' ? t('specs.project.activity.byApiOf', { name: self })
+    : sourceKey ? t(sourceKey)
+    : self
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = cut(lookup.person(entry.objectId) || entry.personName || nameless(entry.objectId))
   const aboutPhase = entry.verb.startsWith('specs.phase.') && !PLAN_PHASE_VERBS.has(entry.verb)
   const aboutApproval = aboutPhase || entry.verb === 'specs.approval_policy.changed'
-  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || entry.verb.startsWith('specs.impact.') || entry.verb.startsWith('specs.rule_change.') || aboutApproval) {
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || entry.verb.startsWith('specs.impact.') || entry.verb.startsWith('specs.rule_change.') || SPEC_VERBS.has(entry.verb) || aboutApproval) {
     const specId = entry.objectType === 'spec' ? entry.objectId : entry.specId ?? (typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null)
-    values.spec = cut((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
+    // one that is deleted is in no list, and has the name that comes with the entry
+    values.spec = cut((specId && lookup.spec(specId)) || (entry.objectType === 'spec' && entry.about?.name) || t('specs.project.activity.aSpec'))
   }
   const phase = entry.data.phase
   if (typeof phase === 'string' && Object.hasOwn(SPEC_DOC_FILE_NAMES, phase)) values.file = (lookup.document ?? documentFileName)(phase as SpecDocKind)
@@ -685,6 +796,8 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (entry.verb === 'specs.document.changed' && !entry.specId) return { key: 'specs.project.activity.projectDocChanged', values }
   const inSpec = IN_SPEC_KEYS[entry.verb]
   if (inSpec && entry.specId) return { key: inSpec, values: { ...values, spec: cut(lookup.spec(entry.specId) || t('specs.project.activity.aSpec')) } }
+  if (entry.verb === 'specs.knowledge.withdrawal_set' && entry.data.withdrawn === false) return { key: 'specs.project.activity.knowledgeFileWithdrawalBack', values }
+  if (entry.verb === 'specs.systems.changed' && entry.data.on === true) return { key: 'specs.project.activity.systemOn', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
 }
@@ -693,6 +806,8 @@ export interface ActivityRow {
   /** The newest entry of the row. */
   entry: SpecActivityEntry
   words: ActivityWords
+  /** What it changed, in one line under the sentence. */
+  changes: string | null
   /** How many entries say the same: ones that follow each other, or that alternate with others of the same work. */
   count: number
 }
@@ -703,13 +818,14 @@ const SAME_WORK_MS = 10 * 60_000
 /**
  * The rows of the list: entries that follow each other and say the same are one row with their number. So are entries that say the same with
  * others of the same person or agent between them, soon after each other: an agent writes a suggestion and its source, and again, and again.
- * `placeOf` is what a row names beside its sentence: entries about two places are two rows then.
+ * `placeOf` is what a row names beside its sentence: entries about two places are two rows then, and so are two that changed something else.
  */
 export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, placeOf: (entry: SpecActivityEntry) => string = () => ''): ActivityRow[] {
   const rows: Array<ActivityRow & { sentence: string; oldest: number }> = []
   for (const entry of entries) {
     const words = activityWords(entry, lookup, t)
-    const sentence = `${t(words.key, words.values)}\n${placeOf(entry)}`
+    const changes = changesOfEntry(entry, t)
+    const sentence = `${t(words.key, words.values)}\n${changes ?? ''}\n${placeOf(entry)}`
     const at = Date.parse(entry.at)
     let same = rows.length - 1
     while (same >= 0 && rows[same]!.sentence !== sentence) {
@@ -721,12 +837,22 @@ export function activityRows(entries: readonly SpecActivityEntry[], lookup: Acti
     if (row && (same === rows.length - 1 || row.oldest - at <= SAME_WORK_MS)) {
       row.count += 1
       row.oldest = at
-    } else rows.push({ entry, words, count: 1, sentence, oldest: at })
+    } else rows.push({ entry, words, changes, count: 1, sentence, oldest: at })
   }
-  return rows.map(({ entry, words, count }) => ({ entry, words, count }))
+  return rows.map(({ entry, words, changes, count }) => ({ entry, words, changes, count }))
 }
 
-export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { snapshot: PagedListSnapshot<SpecActivityEntry>; lookup: ActivityLookup; now: number; onLoadMore(): void; onRetry(): void }) {
+interface ActivityListProps {
+  snapshot: PagedListSnapshot<SpecActivityEntry>
+  lookup: ActivityLookup
+  now: number
+  /** What an entry is about, under its sentence; without it, the sentences alone. */
+  placeOf?: (entry: SpecActivityEntry) => ActivityPlace | null
+  onLoadMore(): void
+  onRetry(): void
+}
+
+export function ActivityList({ snapshot, lookup, now, placeOf = () => null, onLoadMore, onRetry }: ActivityListProps) {
   const { t, i18n } = useTranslation()
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   return (
@@ -745,7 +871,7 @@ export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { s
       )}
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <ol role="list" className="py-1">
-          {activityRows(snapshot.items, lookup, (key, values) => t(key, values)).map(({ entry, words, count }) => {
+          {activityRows(snapshot.items, lookup, (key, values) => t(key, values), (entry) => placeKey(placeOf(entry))).map(({ entry, words, changes, count }) => {
             const sentence = t(words.key, words.values)
             const whole = activityWords(entry, lookup, (key, values) => t(key, values), (name) => name)
             const wholeSentence = t(whole.key, whole.values)
@@ -755,10 +881,14 @@ export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { s
                   <span className="relative mt-5 size-2 rounded-full bg-accent" />
                 </span>
                 <div className="flex min-w-0 flex-col gap-0.5 py-3 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                  <span className="min-w-0 break-words" title={wholeSentence === sentence ? undefined : wholeSentence}>
-                    {sentence}
-                    {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
-                  </span>
+                  <div className="flex min-w-0 flex-col items-start gap-0.5">
+                    <span className="min-w-0 break-words" title={wholeSentence === sentence ? undefined : wholeSentence}>
+                      {sentence}
+                      {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
+                    </span>
+                    {changes && <span className="min-w-0 text-muted-foreground wrap-anywhere" data-activity-changes="">{changes}</span>}
+                    <ActivityPlaceLine place={placeOf(entry)} />
+                  </div>
                   <time dateTime={entry.at} className="text-muted-foreground tabular-nums sm:shrink-0">
                     {relativeTime(entry.at, now, i18n.language || 'en') ?? ''}
                   </time>

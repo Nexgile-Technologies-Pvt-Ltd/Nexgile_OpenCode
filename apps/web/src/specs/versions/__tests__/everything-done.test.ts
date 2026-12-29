@@ -18,6 +18,7 @@ const document = (id: string, label: string, href: string): [string, TimelineDoc
 const at = {
   orgSlug: 'acme',
   projectKey: 'SHOP',
+  t: (key: string, values?: Record<string, string>) => en(key, values),
   specs: [{ id: SPEC, slug: 'checkout', title: 'Checkout' }],
   documents: new Map([document(REQUIREMENTS, 'Checkout — Requirements', '/o/acme/specs/SHOP/s/checkout/requirements'), document(PRODUCT, 'Who buys here', '/o/acme/specs/SHOP/product/product')]),
 }
@@ -68,6 +69,21 @@ describe('where a line leads to', () => {
     expect(place({ verb: 'specs.phase.created', specId: SPEC, data: { phase: 'alpha' } })?.href).toBe('/o/acme/specs/SHOP/s/checkout')
   })
 
+  test('to what the platform names: a release, a file, also one that is deleted, by its name alone', () => {
+    const release = { verb: 'specs.release.updated', objectType: 'release', objectId: GONE }
+    expect(place({ ...release, about: { name: 'Release 2.4' } })).toEqual({ label: 'Release 2.4', href: `/o/acme/specs/SHOP/releases/${GONE}` })
+    expect(place({ ...release, verb: 'specs.release.deleted', about: { name: 'Release 2.4', isGone: true } })).toEqual({ label: 'Release 2.4', href: null })
+    // the document as this page knows it, unless it is deleted; one that this page did not read by its name, with its versions
+    const text = { verb: 'specs.document.changed', objectType: 'spec_document', objectId: REQUIREMENTS, documentId: REQUIREMENTS, specId: SPEC }
+    expect(place({ ...text, about: { name: 'Requirements' } })?.label).toBe('Checkout — Requirements')
+    expect(place({ ...text, about: { name: 'Requirements', isGone: true } })).toEqual({ label: 'Requirements', href: null })
+    expect(place({ ...text, objectId: GONE, documentId: GONE, specId: undefined, about: { name: 'Interview with Ana' } })).toEqual({ label: 'Interview with Ana', href: `/o/acme/specs/SHOP/history?documentId=${GONE}` })
+    // a ticket that was made of a work item is looked for by the work item, not by the tracker
+    expect(place({ verb: 'specs.tracker.ticket_made', objectType: 'tracker_project', data: { item: 'SHOP-12' }, about: { name: 'Shop in Jira' } })?.label).toBe('SHOP-12')
+    // the sentence of a deleted spec has its name already
+    expect(place({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: GONE, about: { name: 'Checkout', isGone: true } })).toBeNull()
+  })
+
   test('nowhere, when it was deleted, when the page does not know it, or when a key is none', () => {
     expect(place({ verb: 'specs.work_item.deleted', data: { item: 'SHOP-12' } })).toBeNull()
     expect(place({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: SPEC })).toBeNull()
@@ -82,6 +98,6 @@ test('entries that say the same about two documents are two lines, and one about
   const entries = [entry({ id: '4', documentId: REQUIREMENTS }), entry({ id: '3', documentId: REQUIREMENTS }), entry({ id: '2', documentId: PRODUCT }), entry({ id: '1', documentId: PRODUCT })]
   const rows = (placeOf?: (one: SpecActivityEntry) => string) => activityRows(entries, lookup, (key, values) => en(key, values), placeOf).map(({ entry: { id }, count }) => [id, count])
   expect(rows((one) => placeOfEntry(one, at)?.href ?? '')).toEqual([['4', 2], ['2', 2]])
-  // the short list on the home names no places, so it is one line there
+  // without places they say the same, so they are one line
   expect(rows()).toEqual([['4', 4]])
 })

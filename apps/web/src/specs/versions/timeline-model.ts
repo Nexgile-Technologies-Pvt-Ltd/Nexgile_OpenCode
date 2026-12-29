@@ -13,6 +13,7 @@ import {
   TEST_CASE_KEY_PATTERN,
 } from '@nexgile/platform-client'
 import { apart } from '../../shell/display'
+import { type ActivityPlace, type ActivityPlaceAt, thingOfEntry } from '../components/activity-place'
 import { changePath, isDocumentKind, knowledgeNotePath, openPointPath, ownDocPath, SPEC_DOCUMENT_KINDS, specContractPath, specPath, testBugPath, testCasePath, workItemPath } from '../paths'
 
 export interface TimelineFilters {
@@ -165,14 +166,23 @@ const KEYED: ReadonlyArray<[field: string, pattern: RegExp, path: (orgSlug: stri
   ['point', OPEN_POINT_KEY_PATTERN, (org, project, key) => openPointPath(org, project, numberOf(key))],
 ]
 
-/** What a line of **What happened** leads to: a work item, a bug, a test case, a change or a point by its key, else the document or the spec it is about. */
+/**
+ * What a line of **What happened** is about, and its page: the document or the spec that the page knows, else what the platform names (a release, a
+ * file, a test run, also one that is deleted: it has its name and no page), else a work item, a bug, a test case, a change or a point by its key.
+ */
 export function placeOfEntry(
   entry: SpecActivityEntry,
-  at: { orgSlug: string; projectKey: string; specs: ReadonlyArray<{ id: string; slug: string; title: string }>; documents: ReadonlyMap<string, TimelineDocument> },
-): { label: string; href: string } | null {
+  at: ActivityPlaceAt & { specs: ReadonlyArray<{ id: string; slug: string; title: string }>; documents: ReadonlyMap<string, TimelineDocument> },
+): ActivityPlace | null {
+  const { orgSlug, projectKey } = at
+  // its sentence has the name already
+  if (entry.verb === 'specs.spec.deleted') return null
+  const isText = entry.objectType === 'spec' || entry.objectType === 'spec_document'
+  // a ticket made of a work item is of a tracker, and people look for the work item
+  const isOfItem = entry.objectType === 'tracker_project' && typeof entry.data.item === 'string'
+  if (entry.about && (entry.about.isGone || !isText) && !isOfItem) return thingOfEntry(entry, at)
   // what was deleted has no page any more
   if (entry.verb.endsWith('.deleted')) return null
-  const { orgSlug, projectKey } = at
   for (const [field, pattern, path] of KEYED) {
     const key = entry.data[field]
     if (typeof key === 'string' && pattern.test(key)) return { label: key, href: path(orgSlug, projectKey, key) }
@@ -182,5 +192,5 @@ export function placeOfEntry(
   const specId = entry.specId ?? (entry.objectType === 'spec' ? entry.objectId : null)
   const spec = at.specs.find((one) => one.id === specId)
   const phase = typeof entry.data.phase === 'string' && isDocumentKind(entry.data.phase) ? entry.data.phase : null
-  return spec ? { label: spec.title, href: specPath(orgSlug, projectKey, spec.slug, phase) } : null
+  return spec ? { label: spec.title, href: specPath(orgSlug, projectKey, spec.slug, phase) } : thingOfEntry(entry, at)
 }

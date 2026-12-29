@@ -185,14 +185,15 @@ export async function programmeReleaseView(tx: OrgTx, programmeId: string, relea
 // ---- changing ----
 
 /** One change of a programme's releases and projects at a time: the programme's row is held, then the release's. */
-async function requirePlannedRelease(tx: OrgTx, programmeId: string, releaseId: string, version: number | null): Promise<void> {
+async function requirePlannedRelease(tx: OrgTx, programmeId: string, releaseId: string, version: number | null): Promise<{ name: string }> {
   await requireProgramme(tx, programmeId, { forUpdate: true })
-  const [row] = await tx.named('specs.programmes.release_lock')<{ state: string; version: number }>`
-    select state, version from programme_releases where org_id = ${tx.orgId} and programme_id = ${programmeId} and id = ${releaseId} for update`
+  const [row] = await tx.named('specs.programmes.release_lock')<{ state: string; version: number; name: string }>`
+    select state, version, name from programme_releases where org_id = ${tx.orgId} and programme_id = ${programmeId} and id = ${releaseId} for update`
   if (!row) throw new ApiError('not_found')
   if (row.state === 'frozen') throw new ApiError('release_frozen')
   if (version !== null && row.version !== version)
     throw new ApiError('version_conflict', 'The release was changed since you opened it.', { details: { current: await readProgrammeRelease(tx, programmeId, releaseId) } })
+  return row
 }
 
 async function requireFreeName(tx: OrgTx, programmeId: string, name: string, except: string | null): Promise<void> {
@@ -233,9 +234,9 @@ export async function updateProgrammeRelease(tx: OrgTx, c: ProgrammesContext, ac
 
 /** Deletes a planned release; a frozen one is the record of what was handed over and stays (409 `release_frozen`). */
 export async function deleteProgrammeRelease(tx: OrgTx, c: ProgrammesContext, actor: SpecsChangeActor, programmeId: string, releaseId: string): Promise<void> {
-  await requirePlannedRelease(tx, programmeId, releaseId, null)
+  const { name } = await requirePlannedRelease(tx, programmeId, releaseId, null)
   await tx.named('specs.programmes.release_delete')`delete from programme_releases where org_id = ${tx.orgId} and id = ${releaseId}`
-  await recordOwn(tx, c, actor, programmeId, 'specs.programme_release.deleted', 'programme_release', releaseId, { release_id: releaseId })
+  await recordOwn(tx, c, actor, programmeId, 'specs.programme_release.deleted', 'programme_release', releaseId, { release_id: releaseId }, name)
 }
 
 async function requireInProgramme(tx: OrgTx, programmeId: string, projectId: string): Promise<void> {

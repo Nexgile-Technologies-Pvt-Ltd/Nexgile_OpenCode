@@ -111,36 +111,10 @@ import { useProjectPeople } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
 import { VisibilityField } from './NewProjectPage'
-import { groupsOf } from './settings-groups'
+import { groupsOf, SETTINGS_TAB_KEYS } from './settings-groups'
 
 /** SPJ-2: an archived project is deleted for good this many days after it was archived (SPC-01's `SPECS_RETENTION_DAYS`). */
 export const ARCHIVE_RETENTION_DAYS = 30
-
-export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
-  general: 'specs.project.settings.general',
-  members: 'specs.project.settings.members',
-  parts: 'specs.areas.title',
-  guests: 'specs.guests.title',
-  repositories: 'specs.project.settings.repositories',
-  'pull-requests': 'specs.project.settings.pullRequests',
-  'drift-checks': 'specs.project.settings.driftChecks',
-  'feedback-form': 'specs.project.settings.feedbackForm',
-  templates: 'specs.project.settings.templates',
-  terms: 'specs.project.settings.terms',
-  variants: 'specs.variants.title',
-  approvals: 'specs.project.settings.approvals',
-  statuses: 'specs.project.settings.statuses',
-  'design-categories': 'specs.project.settings.designCategories',
-  'test-accounts': 'specs.project.settings.testAccounts',
-  'security-contacts': 'specs.project.settings.securityContacts',
-  standards: 'specs.standards.title',
-  'urgent-fixes': 'specs.project.settings.urgentFixes',
-  requests: 'specs.project.settings.requests',
-  programmes: 'specs.programmes.title',
-  tickets: 'specs.project.settings.tickets',
-  figma: 'specs.figma.title',
-  publishing: 'specs.publishing.settings.tab',
-}
 
 const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   general: Settings2,

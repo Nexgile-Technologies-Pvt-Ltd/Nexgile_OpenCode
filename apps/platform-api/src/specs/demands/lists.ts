@@ -110,7 +110,8 @@ export async function deleteList(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const list = await requireOwnList(tx, projectId, listId)
   const [count] = await tx.named('specs.demands.count_of_list')<{ n: number }>`select count(*)::int as n from demands where org_id = ${tx.orgId} and list_id = ${listId} and status = 'listed'`
   await tx.named('specs.demands.delete_list')`delete from demand_lists where org_id = ${tx.orgId} and id = ${listId}`
-  await recordSpecsEvent(tx, ctx, { ...listEvent(actor, projectId, listId), verb: 'specs.demand_list.deleted', data: { project_id: projectId, kind: list.kind, demands: count?.n ?? 0 } })
+  await recordSpecsEvent(tx, ctx, { ...listEvent(actor, projectId, listId), verb: 'specs.demand_list.deleted', data: { project_id: projectId, kind: list.kind, demands: count?.n ?? 0 }, // a list that only some people may open stays unnamed for the others
+    ...(list.isLimited ? {} : { objectName: list.name }) })
 }
 
 /**

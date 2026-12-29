@@ -368,10 +368,13 @@ export async function audit(
   actor: { type: 'user'; id: string } | { type: 'system'; id: null },
   target: { type: 'automation' | 'automation_run' | 'organization'; id: string },
   details: Record<string, unknown>,
+  /** The name of an automation that is deleted, for the history of its project. */
+  name?: string,
 ): Promise<void> {
   await env.audit.record(
     {
       action,
+      ...(name ? { feed: { name } } : {}),
       orgId: tx.orgId,
       actor,
       target,
@@ -706,7 +709,7 @@ export async function removeAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
     await labelRunEnded(tx, env, row, run)
   }
   if (!(await deleteRow(tx, row.id))) throw new ApiError('not_found')
-  await audit(tx, env, 'automations.deleted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId })
+  await audit(tx, env, 'automations.deleted', personActor(callerId), { type: 'automation', id: row.id }, { project_id: row.projectId }, row.name)
 }
 
 /**

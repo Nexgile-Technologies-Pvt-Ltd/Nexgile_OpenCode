@@ -273,7 +273,7 @@ export async function deleteProgram(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   const program = await requireProgram(tx, projectId, id, true)
   const screens = await store.screensOf(tx, id)
   await store.deleteProgram(tx, id, new Date(ctx.now()))
-  await record(tx, ctx, actor, program, 'specs.lost_program.deleted', { screens: screens.length })
+  await record(tx, ctx, actor, program, 'specs.lost_program.deleted', { screens: screens.length }, program.name)
 }
 
 /** Ends a session that waits or runs; its wait sees it and stops the turn. */

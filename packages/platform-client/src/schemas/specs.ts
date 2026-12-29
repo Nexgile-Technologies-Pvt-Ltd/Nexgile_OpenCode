@@ -529,6 +529,13 @@ export const SpecActivityEntry = z.strictObject({
   specId: Id.optional(),
   /** The document it is about; absent where it is about none. */
   documentId: Id.optional(),
+  /**
+   * What it is about, by its name now: a release, a file, a test run, an automation. Absent for what the reader may not open, and for what has no
+   * name of its own. `isGone`: it was deleted, and this is the name that it had. `number` is how people know it, such as the 3 of `THM-3`.
+   */
+  about: z.strictObject({ name: z.string().max(400), number: z.string().max(400).optional(), isGone: z.literal(true).optional() }).optional(),
+  /** The automation that did it (`source` `automation`), by its name now; absent once it is deleted. */
+  automationName: z.string().max(200).optional(),
   /** Ids, codes and counts (the event's details); never names or document text. */
   data: z.record(z.string().max(100), z.unknown()),
   at: Timestamp,

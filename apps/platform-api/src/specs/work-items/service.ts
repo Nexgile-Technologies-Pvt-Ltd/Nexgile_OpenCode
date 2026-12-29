@@ -218,6 +218,7 @@ async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: 
       ...(status && status.from !== status.to ? { statusTo: status.to } : {}),
       ...(labels ? labelDetails(labels) : {}),
     },
+    ...(verb === 'specs.work_item.deleted' ? { objectName: item.title } : {}),
     meta: actor.actor?.meta,
   })
   // SGN-5: a request of another project that this item answers, or was sent for, follows its status and due date

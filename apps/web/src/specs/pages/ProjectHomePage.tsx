@@ -49,6 +49,7 @@ import { navigateShell, useShellHash } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useNow } from '../../shell/use-now'
 import { ActivityList, type ActivityLookup } from '../components/ActivityList'
+import { linkedSettings } from '../components/activity-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { RightsNote } from '../components/RightsNote'
@@ -92,6 +93,7 @@ import { useSearchShortcut } from '../search/search-shortcut'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
+import { placeOfEntry } from '../versions/timeline-model'
 import { SpecsSection, type Creating } from './SpecsSection'
 
 /** How often an open project home reads its lists again when no event came (and on focus). */
@@ -197,6 +199,12 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null, document: documentName, isGuest: Boolean(org.guest) }
   }, [org.guest, members.items, session?.user.displayName, session?.user.id, snapshot.items, documentName])
 
+  // what a line of the recent activity is about: the documents are not read here, so one is named with its spec, or by the name in the entry
+  const thingAt = useMemo(
+    () => ({ orgSlug: org.slug, projectKey: project.key, specs: snapshot.items, documents: new Map(), settings: linkedSettings(project), t: (key: string, values?: Record<string, string>) => t(key, values) }),
+    [org.slug, project, snapshot.items, t],
+  )
+
   const locale = i18n.language || 'en'
   const mayAsk = guestMayAsk(org.guest, agentForGuest)
   const continued = <ContinueView entries={recents} now={Date.now()} locale={locale} />
@@ -301,6 +309,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         snapshot={activity}
         lookup={lookup}
         now={serverNow()}
+        placeOf={(entry) => placeOfEntry(entry, thingAt)}
         onLoadMore={() => void activityList.loadMore()}
         onRetry={() => void (activity.status === 'error' ? activityList.load() : activityList.loadMore())}
       />

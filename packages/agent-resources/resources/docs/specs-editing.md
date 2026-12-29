@@ -100,7 +100,7 @@ Versions are made by themselves: shortly after people stop typing, at each appro
 - **Name current version** keeps a moment under a name, such as "Shared with the client". Editors and above.
 - **Restore the spec to a point in time**, at the end of the tab, puts all documents of a spec back at once.
 - **What changed in the whole project, for example since last week:** **All tools** > **What happened** has everything that people and agents did, by
-  day, with **Filters** for a person and for days, and the list **Document versions**.
+  day, each line with what it is about, also by the name of what was deleted, and with what changed, such as "Status: Ready → Done", with **Filters** for a person and for days, and the list **Document versions**.
 - **What changed in this document since the last version:** **More actions** > **Compare with the last version**.
 - Every version is kept for 30 days. After that, versions without a name are thinned out. Named versions and
   those of an approval stay.

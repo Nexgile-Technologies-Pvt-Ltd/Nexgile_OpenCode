@@ -37,10 +37,13 @@ is named to nobody (AGT-2.4).
   opens that version from it, and nobody else learns that it exists. The address bar drops it again once you look at
   something else.
 - **The project's page What happened** (under **All tools**, `/o/<organisation>/specs/<KEY>/history`) has two lists, the newest first and by day:
-  - **Everything**, with which it begins: what people, agents and automations did in the project, one line each, with the document, the spec, the
-    work item, the test case, the change request or the open point it is about. Lines that say the same one after the other are one line with
-    their number. **Filters** narrows it to one person (yourself first in the list), to what an agent or an automation did, and to days. A
-    person's own acts are those without what an agent did for them.
+  - **Everything**, with which it begins: what people, agents and automations did in the project, one line each. A line says who did it (a person,
+    "Mia's agent", the automation by its name, a person through an MCP client or the API), what they did, what changed ("Status: Ready → Done",
+    "Changed: the owner, the due date"), and leads to what it is about: a document, a spec, a work item, a test case or run, a release, a file or
+    folder of Knowledge, a question set, an automation, a setting. The name is the one it has now. What was deleted has the name that it had then,
+    and no link. A name that you may not read, such as a restricted file's or somebody's own view, is left out for you.
+    Lines that say the same one after the other are one line with their number. **Filters** narrows it to one person (yourself first in the list),
+    to what an agent or an automation did, and to days. A person's own acts are those without what an agent did for them.
   - **Document versions**: the versions of every document of the project the person can read, narrowed by spec, document, person, kind
     and dates. **Open** shows that version on its document. **Project history** in the tab History of a document opens it narrowed to that
     document.

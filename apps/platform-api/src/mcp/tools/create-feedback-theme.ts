@@ -13,11 +13,17 @@
  */
 import { checkThemeFields } from '@nexgile/platform-client'
 import { mayOnFeedback } from '../../feedback/authz.ts'
-import { createTheme, triageItem, type FeedbackEnv } from '../../feedback/service.ts'
+import { createTheme, triageItem, type FeedbackActor, type FeedbackEnv } from '../../feedback/service.ts'
 import { McpToolFailure } from '../errors.ts'
 import { requireCodingAgentWrites } from './coding-agent-writes.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl } from './lookup.ts'
+
+/** The person of a call, and the program that acts for them: the history of the project names it. */
+export const feedbackActorOf = (ctx: McpToolContext): FeedbackActor => {
+  const { source, sourceRef, chainDepth } = ctx.actor
+  return { userId: ctx.principal.userId, userAgent: ctx.meta.userAgent ?? null, by: { source, ...(sourceRef ? { sourceRef } : {}), ...(chainDepth ? { chainDepth } : {}) } }
+}
 
 /** SAG-05's services' context for a change made through MCP (FB-3's feedback writes use it too). */
 export function feedbackEnvOf(deps: McpToolDeps, ctx: McpToolContext): FeedbackEnv {
@@ -45,7 +51,7 @@ export const createFeedbackThemeTool = defineSpecsTool('create_feedback_theme', 
     throw new McpToolFailure('invalid_input', `${field}: ${first.max !== undefined ? `at most ${first.max} characters` : first.rule.replace(/_/g, ' ')}.`, { issues: problems.map((p) => `${p.field.replace(/^input\./, '')}: ${p.rule}`) })
   }
   const env = feedbackEnvOf(deps, ctx)
-  const actor = { userId: ctx.principal.userId, userAgent: ctx.meta.userAgent ?? null }
+  const actor = feedbackActorOf(ctx)
   const made = await inOrg(deps, ctx, found.org, 'create_feedback_theme', async (tx) => {
     if (!(await mayOnFeedback(tx, ctx.principal.userId, found.hit.id, 'feedback.triage'))) {
       throw new McpToolFailure('forbidden', `Your role in ${found.hit.key} does not allow grouping feedback: an Editor, Admin or Owner can.`)

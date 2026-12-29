@@ -952,9 +952,9 @@ export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: 
     select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider = 'import'
     where c.id = ${connectionId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`
   if (imported.length > 0) throw new ApiError('conflict', 'This repository was imported or uploaded: delete the import instead.', { details: { reason: 'imported' } })
-  const rows = await tx.named('specs.repository.delete')<{ gitRepositoryId: string }>`
+  const rows = await tx.named('specs.repository.delete')<{ gitRepositoryId: string; name: string | null }>`
     delete from spec_project_repositories where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId}
-    returning git_repository_id as "gitRepositoryId"`
+    returning git_repository_id as "gitRepositoryId", (select r.full_name from repositories r where r.id = git_repository_id) as name`
   const row = rows[0]
   if (!row) throw new ApiError('not_found')
   const at = new Date(ctx.now())
@@ -965,6 +965,7 @@ export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: 
     objectId: connectionId,
     ...eventActor(actor),
     data: { project_id: projectId, git_repository_id: row.gitRepositoryId },
+    ...(row.name ? { objectName: row.name } : {}),
     meta: actor.meta,
   })
   await touchProject(tx, projectId, at)

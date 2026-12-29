@@ -17,6 +17,7 @@ import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { peopleOf } from '../areas/model'
 import type { ActivityLookup } from '../components/ActivityList'
+import { linkedSettings } from '../components/activity-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { FilterFold } from '../components/FilterFold'
@@ -174,7 +175,10 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     const titles = new Map(specs.items.map((s) => [s.id, s.title]))
     return { person: nameOf, spec: (specId) => titles.get(specId) ?? null, document: documentName, isGuest: Boolean(org.guest) }
   }, [documentName, nameOf, org.guest, specs.items])
-  const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key, specs: specs.items, documents }), [documents, org.slug, project.key, specs.items])
+  const at = useMemo(
+    () => ({ orgSlug: org.slug, projectKey: project.key, specs: specs.items, documents, settings: linkedSettings(project), t: (key: string, values?: Record<string, string>) => t(key, values) }),
+    [documents, org.slug, project, specs.items, t],
+  )
   const field = `${SPECS_FIELD} min-w-0`
   const dateField = `${field} max-[379px]:px-1.5 max-[379px]:text-xs`
   const dates = (from: Pick<TimelineFilters, 'since' | 'until'>, change: (dates: Partial<Pick<TimelineFilters, 'since' | 'until'>>) => void) => (

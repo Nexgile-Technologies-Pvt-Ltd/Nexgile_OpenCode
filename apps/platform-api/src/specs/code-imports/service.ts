@@ -317,6 +317,7 @@ export async function removeImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsC
     source: actor.source,
     actorUserId: actor.userId,
     data: { project_id: row.projectId, versions: ready },
+    objectName: row.name,
     ...(actor.meta ? { meta: actor.meta } : {}),
   })
 }

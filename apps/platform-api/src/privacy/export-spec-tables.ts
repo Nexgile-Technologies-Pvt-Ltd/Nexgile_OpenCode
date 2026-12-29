@@ -615,11 +615,11 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
   spec_activity: {
     columns: [
       'id', 'org_id', 'project_id', 'actor_user_id', 'source', 'source_ref', 'chain_depth', 'verb', 'object_type', 'object_id', 'spec_id', 'data', 'at',
-      'event_type', 'document_id',
+      'event_type', 'document_id', 'object_name',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_activity')<Row>`
         select t.id::text as id, t.org_id, t.project_id, t.actor_user_id, t.source, t.source_ref, t.chain_depth, t.verb, t.object_type, t.object_id, t.spec_id,
-          t.data, t.at, t.event_type, t.document_id
+          t.data, t.at, t.event_type, t.document_id, t.object_name
         from spec_activity t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::bigint is null or t.id > ${afterKey(after)}::bigint)

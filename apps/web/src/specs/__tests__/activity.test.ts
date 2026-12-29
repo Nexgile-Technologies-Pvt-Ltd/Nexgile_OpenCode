@@ -31,7 +31,7 @@ describe('activityWords', () => {
     const words = (verb: string, data: Record<string, unknown> = {}, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.${verb}`, objectType: 'other', data, ...over }))
     expect(words('comment.thread_created', { mentions: 1 })).toBe('Alice commented on a document')
     expect(words('work_item.created', { item: 'CIV-1' })).toBe('Alice added the work item CIV-1')
-    expect(words('work_item.updated', { item: 'CIV-1', fields: ['status'] }, { source: 'agent' })).toBe('An agent changed the work item CIV-1')
+    expect(words('work_item.updated', { item: 'CIV-1', fields: ['status'] }, { source: 'agent' })).toBe("Alice's agent changed the work item CIV-1")
     expect(words('test_bug.created', { bug: 'BUG-3' })).toBe('Alice reported the bug BUG-3')
     expect(words('test_execution.recorded', { case: 'TC-7' })).toBe('Alice recorded the result of the test case TC-7')
     expect(words('repo.exported', { files: 4 })).toBe('Alice exported documents to a repository')
@@ -126,7 +126,7 @@ describe('activityWords', () => {
       'Alice said that a topic matters after all',
       'Alice changed which open point belongs to a topic',
     ])
-    expect(words('specs.topics.checked', { source: 'agent' })).toBe('An agent checked the documents for missing topics')
+    expect(words('specs.topics.checked', { source: 'agent' })).toBe("Alice's agent checked the documents for missing topics")
   })
 
   test('SCP-14: the goals of a project, without a goal, a reason or a requirement', () => {
@@ -137,7 +137,7 @@ describe('activityWords', () => {
       'Alice decided which goals requirements serve',
       'Alice decided about the work of dropped requirements',
     ])
-    expect(words('proposed', { source: 'agent' })).toBe('An agent proposed which goals requirements serve')
+    expect(words('proposed', { source: 'agent' })).toBe("Alice's agent proposed which goals requirements serve")
   })
 
   test('SCP-11: the Scope board, without the requirement', () => {
@@ -449,9 +449,43 @@ describe('activityWords', () => {
     const asGuest = activityWords(entry(removed), { ...lookup, isGuest: true }, (key, values) => en(key, values))
     expect(en(asGuest.key, asGuest.values)).toBe('Alice removed Someone')
     expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: 'gone' }))).toBe('Alice deleted a spec')
-    expect(say(entry({ source: 'agent', verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('An agent created Dark mode toggle')
+    expect(say(entry({ source: 'agent', verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe("Alice's agent created Dark mode toggle")
     expect(say(entry({ source: 'automation' }))).toBe('An automation created the project')
+    // a deleted spec is in no list, and has the name that comes with the entry
+    expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: 'gone', about: { name: 'Checkout', isGone: true } }))).toBe('Alice deleted Checkout')
     expect(say(entry({ source: 'github', verb: 'specs.document.changed', objectType: 'spec_document', specId: '00000000-0000-4000-8000-0000000000fe', data: {} }))).toBe('GitHub changed a document of a spec')
+  })
+
+  test('whose agent it was, which automation, and what somebody sent through a program of theirs', () => {
+    const by = (over: Partial<SpecActivityEntry>, who: ActivityLookup = lookup) => {
+      const words = activityWords(entry({ verb: 'specs.project.updated', ...over }), who, (key, values) => en(key, values))
+      return en(words.key, words.values).replace(/ changed .*$/, '')
+    }
+    expect(by({ source: 'agent' })).toBe("Alice's agent")
+    expect(by({ source: 'agent', actorUserId: 'left', actorName: 'Kim Example' })).toBe("Kim Example's agent")
+    // nobody is named who left the organisation, or whom a guest may not know
+    expect(by({ source: 'agent', actorUserId: '00000000-0000-4000-8000-0000000000ff' })).toBe('An agent')
+    expect(by({ source: 'agent', actorUserId: null })).toBe('An agent')
+    expect(by({ source: 'automation', automationName: 'Tell the team' })).toBe('The automation “Tell the team”')
+    expect(by({ source: 'automation', automationName: 'x'.repeat(200) })).toBe(`The automation “${'x'.repeat(79)}…”`)
+    expect(by({ source: 'automation' })).toBe('An automation')
+    expect(by({ source: 'mcp' })).toBe('Alice (MCP client)')
+    expect(by({ source: 'api', actorUserId: BOB })).toBe('Bob (API)')
+    expect(by({ source: 'api', actorUserId: '00000000-0000-4000-8000-0000000000ff' })).toBe('A former member (API)')
+    expect(by({ source: 'system', actorUserId: null })).toBe('Nexgile')
+  })
+
+  test('files of Knowledge, trackers and published pages: what is said by the data of the entry', () => {
+    const words = (verb: string, data: Record<string, unknown> = {}, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.${verb}`, objectType: 'other', data, ...over }))
+    expect(words('knowledge.withdrawal_set', { withdrawn: true })).toBe('Alice withdrew a file of Knowledge')
+    expect(words('knowledge.withdrawal_set', { withdrawn: false })).toBe('Alice took back that a file of Knowledge was withdrawn')
+    expect(words('systems.changed', { on: true })).toBe('Alice lets the agent look into a connected system')
+    expect(words('systems.changed', { on: false })).toBe('Alice no longer lets the agent look into a connected system')
+    expect(words('tracker.ticket_made', { item: 'CIV-1' })).toBe('Alice made a ticket of the work item CIV-1')
+    expect(words('tracker.ticket_made')).toBe('Alice made a change')
+    expect(words('tracker.spec_tickets_made', { spec_id: SPEC })).toBe('Alice made tickets of Dark mode toggle')
+    expect(words('publishing.published', {}, { objectType: 'spec', objectId: SPEC, source: 'system', actorUserId: null })).toBe('Dark mode toggle was published')
+    expect(words('publishing.stopped', {}, { objectType: 'spec', objectId: 'gone' })).toBe('Alice stopped publishing a spec')
   })
 
   test('approvals (SPC-07), named by the phase\'s file and the spec', () => {

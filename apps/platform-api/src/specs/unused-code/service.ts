@@ -182,8 +182,9 @@ export async function importList(tx: OrgTx, env: UnusedCodeEnv, actor: SpecsChan
 
 export async function removeList(tx: OrgTx, env: UnusedCodeEnv, actor: SpecsChangeActor, projectId: string, listId: string): Promise<void> {
   await lockProject(tx, projectId)
-  if (!(await deleteList(tx, projectId, listId))) throw new ApiError('not_found')
-  await recordSpecsEvent(tx, env.events, { projectId, verb: 'specs.usage_list.removed', objectType: 'usage_list', objectId: listId, source: 'person', actorUserId: actor.userId, meta: actor.meta, data: { project_id: projectId, list_id: listId } })
+  const name = await deleteList(tx, projectId, listId)
+  if (name === null) throw new ApiError('not_found')
+  await recordSpecsEvent(tx, env.events, { projectId, verb: 'specs.usage_list.removed', objectName: name, objectType: 'usage_list', objectId: listId, source: 'person', actorUserId: actor.userId, meta: actor.meta, data: { project_id: projectId, list_id: listId } })
 }
 
 // ── putting back ─────────────────────────────────────────────────────────────
