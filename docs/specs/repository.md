@@ -11,7 +11,7 @@ pull request the team reviews; downloads give the same files without a repositor
 ## The layout
 
 The roots are the connected repository's **Specs folder** and **Steering folder** (SPC-01; `.nexgile/specs` and
-`.nexgile/steering` unless changed when the repository was connected). Neither can be `.github` or `.gitlab` or a folder in them,
+`.nexgile/steering` unless changed when the repository was connected, under **Folders for this project's own specs**). Neither can be `.github` or `.gitlab` or a folder in them,
 where an export writes nothing, and the steering folder cannot be the specs folder or lie in it, where its files would be read as specs.
 
 | Document | File |

@@ -225,6 +225,7 @@ left: `run-left.ts`, and `apps/platform-api/src/handoff/pull-request-text.ts`, w
 Before the pull request is opened, the change is tried out in the running application, in the run's own workspace. Nothing of it reaches your
 production system. Another agent does it: it gets the "Done when" lines, the address of the application, its test accounts and where to
 look. It gets neither the change nor what the builder said about it, so it finds out what is true like somebody who opens the application.
+An item without lines is tried by its title; for a bug that is what must not happen any more.
 
 How it starts is taken from the first of these that says it:
 
@@ -292,8 +293,8 @@ minute or two. It has no sound. A window of a phone stands beside the wide one, 
   beside it: press it, and the video goes there. The line under the video leads to the same places. A round that was tried again shows its last try.
 - **The address keeps the place.** Reload the page, or send its address to a colleague who may see the item: the video opens at the same
   second.
-- **What is seen, in words** opens under the video: what the agent did, what it saw and what came of it, with the seconds. The video works
-  with the keyboard: Space plays and stops, the arrow keys move its line.
+- **What is seen, in words** opens under the video: what the agent did, what it saw and what came of it, with the seconds. The time of a line
+  goes to its place in the video there too. The video works with the keyboard: Space plays and stops, the arrow keys move its line.
 - **It arrives a moment after the try.** Until then the page says that the video is on its way. When it could not be made, or when the storage of your
   organisation is full, the run goes on: you see a picture of each line instead, and the page says why.
 - **Who may see it**: everybody who may see the item, signed in. Its address gives nothing to anybody else.

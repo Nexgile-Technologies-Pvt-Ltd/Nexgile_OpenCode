@@ -138,7 +138,8 @@ itself, within about a minute, when Nexgile reaches it again).
 Then the workspace opens, on the project of its first repository. Each repository asks to be **trusted** there: above the
 message box of a chat ("May this repository run commands by itself?") and on the project's page. Trusting lets the workspace load what the repository brings with it:
 context files (`AGENTS.md`, `CLAUDE.md`), skills, agents, steering files and hooks. **Hooks run commands** on the
-workspace, so trust only a repository whose contents you know. The question in the chat lists what would be loaded; **Allow**
+workspace, so trust a repository that your organisation looks after, and none from strangers. Whoever does not read code presses **Copy the
+question** and sends it to the person who does: it names the repository and its files. The question in the chat lists what would be loaded; **Allow**
 trusts it at the commit you looked at. If the repository changed in the meantime, the question says so and shows the new
 list to review again.
 

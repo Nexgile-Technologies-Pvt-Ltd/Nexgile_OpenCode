@@ -565,10 +565,10 @@ export function orgHandlers(
       authz: { action: 'member.invite', orgFrom: 'params.orgId' },
       rateLimit: READS,
       audit: null,
-      async handle(ctx) {
+      async handle(ctx, { query }) {
         const { tx, role } = orgScope(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: await invitationStarts(tx, deps, { userId: signedInUser(ctx).userId, role }) }
+        return invitationStarts(tx, deps, { userId: signedInUser(ctx).userId, role }, query)
       },
     },
 

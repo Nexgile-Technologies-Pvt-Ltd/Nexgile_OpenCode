@@ -2835,7 +2835,8 @@
                         "type": "string",
                         "enum": [
                           "spec",
-                          "agent"
+                          "agent",
+                          "document"
                         ]
                       },
                       "id": {

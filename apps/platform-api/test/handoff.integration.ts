@@ -203,13 +203,14 @@ async function workspace(owner: Person, repos: string[], others: Array<[Person, 
 
 let items = 0
 /** A work item of the project (made by the owner through SPC-10's service); returns its key and id. */
-async function newItem(o: { acceptance?: string[]; assignee?: Person; waitsFor?: string; spec?: boolean; parent?: string } = {}): Promise<{ key: string; id: string }> {
+async function newItem(o: { type?: 'bug'; acceptance?: string[]; assignee?: Person; waitsFor?: string; spec?: boolean; parent?: string } = {}): Promise<{ key: string; id: string }> {
   const actor = { userId: P.owner.userId, source: 'person' as const }
   return w.t.db.withOrg(
     A,
     async (tx) => {
       const made = await createWorkItem(tx, wctx, actor, projectId, {
         title: `Cloud item ${++items}`,
+        ...(o.type ? { type: o.type } : {}),
         ...(o.spec ? { specId } : {}),
         description: { purpose: 'Make the settings page darker.', ...(o.acceptance ? { acceptance: o.acceptance } : {}) },
         ...(o.assignee ? { assigneeId: o.assignee.userId } : {}),
@@ -455,6 +456,19 @@ describe('Run in cloud of an item with sub-tasks', () => {
     expect(input!.brief).toContain(`### ${first.key}: `)
     expect(input!.brief).toContain(`"Closes ${first.key}, ${second.key}"`)
     expect(input!.acceptance).toEqual([`${first.key}: The page is dark`, expect.stringMatching(new RegExp(`^${second.key} is done: Cloud item \\d+$`))])
+  })
+
+  test("QAL-1: a bug says that it is one, for its title says what is wrong and not what has to be true", async () => {
+    const said: unknown[] = []
+    for (const type of ['bug', undefined] as const) {
+      const res = await create(P.dana, (await newItem({ type })).key)
+      expect(res.status, res.text).toBe(202)
+      await runQueued()
+      const { input } = startsOf(res.body.run.id)[0]!
+      await stopActive()
+      said.push([input!.isBug, input!.acceptance])
+    }
+    expect(said).toEqual([[true, []], [undefined, []]])
   })
 })
 

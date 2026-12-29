@@ -268,7 +268,7 @@ test('a prototype in the shared document is drawn for the person it is shared wi
 test('on the new screens, who wants somebody to help write gets from Share to the members of the project', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   await setNewScreens(team, true)
-  const { target } = await setUp(team)
+  const { target, documentId } = await setUp(team)
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')
   await runDocumentAction(owner, 'shares.share')
@@ -283,4 +283,16 @@ test('on the new screens, who wants somebody to help write gets from Share to th
   await expect(owner).toHaveURL(new RegExp(`/specs/${target.project.key}/settings/members$`))
   await expect(shareDialog(owner)).toHaveCount(0)
   await expect(owner.getByRole('button', { name: en('specs.members.add'), exact: true })).toBeVisible()
+
+  // the invitation has the page in hand that was open, to read (QAL-1); who leaves the form has forgotten it
+  await owner.goBack()
+  await openDocument(owner, team, target, 'requirements')
+  await runDocumentAction(owner, 'shares.share')
+  await invite.click()
+  await expect(owner.locator('[data-invite-role="viewer"] input')).toBeChecked()
+  const first = owner.getByLabel(en('web.settings.invite.start.title'))
+  await expect(first.locator('option:checked')).toHaveText(en('web.settings.invite.start.option', { name: target.spec.title, place: target.project.name }))
+  await expect(owner.locator('[data-invite-preview]')).toContainText(target.spec.title)
+  await expectNoSeriousViolations(owner)
+  expect(new URL(owner.url()).searchParams.get('show')).toBe(documentId)
 })

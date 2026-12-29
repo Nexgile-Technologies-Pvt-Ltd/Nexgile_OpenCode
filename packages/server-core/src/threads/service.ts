@@ -109,6 +109,7 @@ import {
   workItemReadOnlyDoneWhen,
   workItemThreadTask,
   workItemThreadTitle,
+  workItemTryLines,
   type StartWorkItemThreadRequest,
   type StartWorkItemThreadResult,
   type WorkItemThreadAsk,
@@ -1689,8 +1690,7 @@ export class ThreadsService {
         ...(steps ? {
           runSteps: beginRunRound({
             round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest, checks: request.check === true,
-            // CWK-4: an item without criteria is tried by its title
-            triesOut: this.runner.tryOuts.available(), lines: acceptance.some(line => line.trim()) ? acceptance : [input!.title],
+            triesOut: this.runner.tryOuts.available(), lines: workItemTryLines(input!, acceptance),
           }),
         } : {}),
       }

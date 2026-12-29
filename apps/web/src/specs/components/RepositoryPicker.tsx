@@ -261,6 +261,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const withCodePage = useMemo(() => connected.items.filter(r => r.provider !== 'import' || isUploadedCode(r)), [connected.items])
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
+  // there is something to choose, or that is not known yet: "No repositories connected" would send somebody back whose Git account was just connected (QAL-1)
+  const isFirst = newScreens && connected.status === 'ready' && hosted.length === 0 && !noInstallation && (choices.status === 'loading' || (choices.status === 'ready' && choices.repositories.length > 0))
   // who came from "What the old system does" for its code finds the way back, beside what was connected just now or below what was there
   const isOldSystem = isForOldSystem(useShellSearch())
   const goOn = isOldSystem && <ShellLink href={oldSystemPath(org.slug, project.key)} className={`w-fit ${SPECS_LINK_WRAP}`} data-old-system-go-on="">{t('specs.oldSystem.first.goOn')}</ShellLink>
@@ -271,7 +273,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       {notice && <Notice tone="info">{notice}</Notice>}
       {choosesReads && <p className="text-label-sm text-foreground/70" data-agent-reads-note="">{t(opensOthers ? 'specs.project.repositories.readsNote' : 'specs.project.repositories.readsNoteOff', { max: AGENT_WORKSPACE_REPOSITORIES })}{keptWithoutRow.length > 0 && ` ${t('specs.project.repositories.readsNoteImports', { names: keptWithoutRow.join(', ') })}`}</p>}
       <SpecsProblemNotice problem={changeProblem} />
-      {connected.status === 'ready' && hosted.length === 0 && (
+      {connected.status === 'ready' && hosted.length === 0 && !isFirst && (
         <ProjectEmpty icon={FolderGit2} data-specs-empty={noInstallation ? 'no-installation' : 'repositories'}>
           <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
           {noInstallation
@@ -316,7 +318,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           connected={connectedIds}
           elsewhere={choices.elsewhere}
           truncated={choices.truncated}
-          isOldSystem={isOldSystem}
+          isFirst={isFirst && !isOldSystem}
+          foldsFolders={isOldSystem || newScreens}
           onConnected={(connection) => {
             connectedList.update(items => [...items.filter(r => r.id !== connection.id), connection])
             // it may have taken the place of another one that was kept open
@@ -417,7 +420,7 @@ function useRepositorySearch(client: SpecsClient, orgId: string, on: boolean) {
 }
 
 /** Connect: a repository of the organisation and its two folders. */
-export function RepositoryPicker({ org, project, client, repositories, connected, elsewhere, truncated, isOldSystem, onConnected }: {
+export function RepositoryPicker({ org, project, client, repositories, connected, elsewhere, truncated, isFirst, foldsFolders, onConnected }: {
   org: CurrentOrg
   project: SpecProjectDetail
   client: SpecsClient
@@ -425,8 +428,10 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   connected: ReadonlySet<string>
   elsewhere: ReadonlyMap<string, string[]>
   truncated: boolean
-  /** It is connected for its code only ("What the old system does"). */
-  isOldSystem: boolean
+  /** The project has none yet, and here is what it can have. */
+  isFirst: boolean
+  /** Its two folders for texts stay closed: hardly anybody changes them, and the code of an old system is only read. */
+  foldsFolders: boolean
   onConnected(connection: SpecProjectRepository): void
 }) {
   const { t } = useTranslation()
@@ -496,7 +501,10 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   }
   return (
     <form noValidate onSubmit={event => void submit(event)} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`} aria-labelledby={`${id}-title`} data-connect-repository="">
-      <h3 id={`${id}-title`} className="text-label font-medium">{t('specs.project.repositories.connectTitle')}</h3>
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 id={`${id}-title`} className="text-label font-medium">{t(isFirst ? 'specs.project.repositories.firstTitle' : 'specs.project.repositories.connectTitle')}</h3>
+        {isFirst && <p className="text-label-sm text-foreground/70" data-connect-first="">{t('specs.project.repositories.firstText')}</p>}
+      </div>
       {truncated && (
         <div className="flex flex-col gap-1.5" data-repository-search="">
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('specs.project.repositories.search')}</label>
@@ -541,8 +549,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         {sharedWith.length > 0 && <p id={`${id}-shared`} className="text-label-sm text-foreground/70" data-shared-note="">{t('specs.project.repositories.sharedNote', { projects: sharedWith.join(', ') })}</p>}
         <NotInTheList org={org} />
       </div>
-      {isOldSystem ? (
-        // the code of an old system is only read: two folders for texts would ask what does not matter for it
+      {foldsFolders ? (
         <details open={showsFolders} onToggle={event => setShowsFolders(event.currentTarget.open)} data-connect-folders="">
           <summary className="w-fit cursor-pointer text-label-sm text-foreground/70">{t('specs.oldSystem.connect.folders')}</summary>
           <div className="pt-3">{folders}</div>

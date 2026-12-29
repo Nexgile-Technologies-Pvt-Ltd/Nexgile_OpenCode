@@ -100,6 +100,8 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
   const start = welcome?.start ?? null
   // whoever has worked here already knows who invited them, unless there is still something to show
   const invited = welcome && (start || order.current === 'first') ? t(invitedLine(welcome.invitedBy), { name: welcome.invitedBy, org: org.name }) : null
+  // whoever was invited to see something sees that first, and may ask for more below it (QAL-1)
+  const ask = <AskForEditor orgId={org.orgId} title={t('web.roles.ask.homeTitle')} mayHide />
   return (
     <div className="home" data-home={order.current}>
       <header>
@@ -113,7 +115,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         </p>
       </header>
       {org.personal && <CompanyCard userId={person.id} mayHide />}
-      {org.role === 'viewer' && <AskForEditor orgId={org.orgId} title={t('web.roles.ask.homeTitle')} mayHide />}
+      {org.role === 'viewer' && !start && ask}
       {start && <WelcomeCard kind={start.kind} name={start.kind === 'spec' ? start.specName : start.name} mayWrite={start.mayWrite} role={org.role} line={waits && invited ? invited : undefined} href={welcomePath(org.slug, start)} />}
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
       {mayStart && (
@@ -131,6 +133,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         </div>
       )}
       {home.today.length > 0 && <Today entries={home.today} orgName={org.name} orgSlug={org.slug} now={now} />}
+      {org.role === 'viewer' && start && ask}
       <Facts facts={home.facts}>
         {left > 0 && hidden && <li><button type="button" className="home-quiet" onClick={() => hide(false)} data-home-setup-show="">{t('web.home.setup.show', { count: left })}</button></li>}
       </Facts>

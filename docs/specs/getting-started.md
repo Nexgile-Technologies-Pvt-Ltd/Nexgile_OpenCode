@@ -478,6 +478,9 @@ menu of a folder and on **Requirements** (editors and above). It opens `/o/<shor
 | change a small thing: rename, hide, another text, a typo | a small change (Quick Spec) |
 | say anything else | a feature, requirements first |
 
+What you began and left stays in your browser for 60 days, with the card of the agent. While the project has no requirement page, **Requirements** says
+**You began a change**, with your first words, and **Go on with it** leads back to it.
+
 The rules stand in the section "A new change" of the project's skill [Get started](skills.md#get-started), so a project can change them.
 
 Three quiet ways stand below the field:

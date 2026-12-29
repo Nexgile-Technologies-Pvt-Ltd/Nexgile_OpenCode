@@ -134,7 +134,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [
-        { key: `${P}.invitation.received.body`, params: { orgName: data.orgName, role: String(ctx.t(roleMsg(data.role))) } },
+        // whoever may only look is not told of work
+        data.role === 'viewer' ? { key: `${P}.invitation.received.body_viewer`, params: { orgName: data.orgName } } : { key: `${P}.invitation.received.body`, params: { orgName: data.orgName, role: String(ctx.t(roleMsg(data.role))) } },
         { key: `${P}.invitation.received.expires`, params: { date: longDate(data.expiresAt) } },
       ],
       action: { label: { key: `${P}.invitation.received.action` }, href: data.acceptUrl },

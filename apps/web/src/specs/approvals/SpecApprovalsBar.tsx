@@ -24,7 +24,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget, type PointsOfSpec } from './ApproveDialog'
-import { isMyTurn, nameOf, rehearsalOf, stepsOf, textChangeShows, unwritten, withNobodyElse, type SpecItems, type StepAction, type StepView } from './model'
+import { isMyTurn, nameOf, nextToWrite, rehearsalOf, stepsOf, textChangeShows, unwritten, withNobodyElse, type SpecItems, type StepAction, type StepView } from './model'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
 import { dayWords } from '../deputies/model'
@@ -71,7 +71,7 @@ function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: strin
   return wanted ? items : null
 }
 
-export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractPageHref, contractHref, buildHref, plan, details, plain, without, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
+export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractPageHref, contractHref, buildHref, plan, details, plain, without, sourcesHref, shown, mayWrite = false, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
   orgSlug: string
@@ -88,6 +88,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   contractHref(documentId: string): string
   /** The spec's work items (`WorkflowBar`). */
   buildHref?: string
+  /** The person may write in the documents of the spec. */
+  mayWrite?: boolean
   /** The page of the spec's plan, the type and the features, and the steps of a Quick spec (`WorkflowBar`). */
   plan?: PlanPlace | null
   details?: ReactNode
@@ -188,6 +190,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const [hasApproved, setHasApproved] = useState(false)
   const last = steps.at(-1)
   const isAgreed = hasApproved && state?.status === 'ready' && state.value.gated && !state.value.currentPhase && last?.phase === 'tasks' && !unwritten(last)
+  const next = mayWrite && state?.status === 'ready' && state.value.gated ? nextToWrite(steps, shown) : null
   useDocumentAlerts('approvals', [
     ...steps.filter((step) => state?.status === 'ready' && isMyTurn(state.value, step, userId)).map((step) => ({
       id: `approve-${step.phase}`,
@@ -206,6 +209,14 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       text: t('specs.approvals.step.sentBack', { name: step.sentBack!.name, date: formatDate(step.sentBack!.at) }),
       main: { label: t('specs.approvals.actions.requestReview'), onPress: () => act('requestReview', step) },
     })),
+    next && {
+      id: 'approval-next',
+      weight: 62.5,
+      kind: 'done',
+      title: t('specs.frame.alert.next.title', { file: next.file }),
+      text: t('specs.frame.alert.next.text', { file: next.file }),
+      main: { label: t('specs.frame.alert.next.open', { file: next.file }), href: hrefOf(next.phase) },
+    },
     isAgreed && buildHref !== undefined && {
       id: 'approval-last',
       weight: 60,

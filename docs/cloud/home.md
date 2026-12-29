@@ -22,8 +22,8 @@ they see what goes on, and whom to ask for the editor role.
 
 ### Your first week
 
-Somebody who was invited finds a card at the top for seven days: who invited them, and the spec or the agent that the
-invitation named, with what they may do there. It is gone as soon as they have worked on it
+Somebody who was invited finds a card at the top for seven days: who invited them, and the spec, the document or the agent that the
+invitation named, with what they may do there. A Viewer reads whom to ask for the editor role below it, not above. It is gone as soon as they have worked on it
 ([what they see first](organisations-and-roles.md#what-they-see-first)).
 
 The page is read again when you come back to its tab and every half minute, because an agent may stop to ask at any time.

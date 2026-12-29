@@ -63,6 +63,13 @@ import { MemberRightsDialog } from './MemberRightsDialog'
 import { canInvite, extraRightsFor, inviterName, matchingMembers, mayEndMembership, mayGiveRights, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type ExtraRight, type MembersProblem } from './members-model'
 
 const INVITE_HASH = '#invite'
+/** The page that was open when somebody pressed "Invite" in its Share (QAL-1). */
+const SHOW = 'show'
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const shownFirst = (): string | undefined => {
+  const id = new URLSearchParams(window.location.search).get(SHOW)
+  return id && UUID.test(id) ? id.toLowerCase() : undefined
+}
 
 const RIGHT_NAMES: Record<ExtraRight, string> = { studioApprover: 'web.settings.members.rights.studio.is', auditor: 'web.settings.members.rights.auditor.is' }
 
@@ -175,7 +182,9 @@ export default function MembersPage() {
     window.location.hash = INVITE_HASH
   }
   function closeInvite() {
-    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    const rest = new URLSearchParams(window.location.search)
+    rest.delete(SHOW)
+    window.history.replaceState(window.history.state, '', window.location.pathname + (rest.size > 0 ? `?${rest}` : ''))
     setAtInvite(false)
     void invitationList.refresh()
   }
@@ -370,7 +379,7 @@ export default function MembersPage() {
     },
   ]
 
-  if (inviter && atInvite) return <InvitePeople onDone={closeInvite} onInvited={() => void invitationList.refresh()} />
+  if (inviter && atInvite) return <InvitePeople documentId={shownFirst()} onDone={closeInvite} onInvited={() => void invitationList.refresh()} />
 
   return (
     <SettingsColumn>

@@ -12,9 +12,11 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Check, FolderGit2, GitFork, LoaderCircle, Power, ShieldCheck } from 'lucide-react'
 import type { OrgRole, Workspace } from '@nexgile/platform-client'
 import type { CloudRepositoryStatus, TrustSummary } from '@nexgile/shared/protocol'
+import { formatList } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
@@ -132,10 +134,26 @@ function FileList({ title, files }: { title: string; files: readonly string[] })
   )
 }
 
+/** The files that a repository brings with it, each once. */
+const filesOf = ({ wouldLoad: load }: TrustSummary): string[] =>
+  [...new Set([...load.hooks.map(hook => hook.file), ...load.agents, ...load.steering, ...load.skills, ...load.contextFiles, ...load.other])]
+
+/** So many are named in the question to a colleague. */
+const ASKED_FILES = 10
+
+/** The words with which somebody who reads no code asks who does (QAL-1). */
+export function trustQuestion(repository: string, summary: TrustSummary, t: TFunction, language: string): string {
+  const files = filesOf(summary)
+  if (files.length === 0) return t('cloud.trust.askNothing', { repository })
+  const named = files.slice(0, ASKED_FILES)
+  const more = files.length - named.length
+  return t(summary.wouldLoad.hooks.length > 0 ? 'cloud.trust.askHooks' : 'cloud.trust.ask', { repository, files: formatList(more > 0 ? [...named, t('cloud.trust.askMore', { count: more })] : named, { locale: language }) })
+}
+
 function TrustDetails({ summary }: { summary: TrustSummary }) {
   const { t } = useTranslation()
   const load = summary.wouldLoad
-  const nothing = load.hooks.length + load.agents.length + load.steering.length + load.skills.length + load.contextFiles.length + load.other.length === 0
+  const nothing = filesOf(summary).length === 0
   return (
     <div className="flex flex-col gap-2">
       {nothing && <p className="text-label-sm text-foreground/70">{t('cloud.trust.loadsNothing')}</p>}
@@ -168,8 +186,8 @@ function TrustDetails({ summary }: { summary: TrustSummary }) {
   )
 }
 
-function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepositoryStatus; view: TrustView | undefined; isOwner: boolean; onTrust(): void; onRetry(): void }) {
-  const { t } = useTranslation()
+export function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepositoryStatus; view: TrustView | undefined; isOwner: boolean; onTrust(): void; onRetry(): void }) {
+  const { t, i18n } = useTranslation()
   const summary = view?.summary ?? null
   const blocked = summary !== null && summary.outsideLinks.length > 0
   return (
@@ -187,7 +205,7 @@ function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepos
       )}
       {summary && (
         <>
-          <p className="text-label-sm">{t('cloud.trust.explain')}</p>
+          {filesOf(summary).length > 0 && <p className="text-label-sm" data-trust-explain="">{t(summary.wouldLoad.hooks.length > 0 ? 'cloud.trust.explainHooks' : 'cloud.trust.explain')}</p>}
           <TrustDetails summary={summary} />
           {blocked && (
             <Notice>
@@ -199,6 +217,12 @@ function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepos
             <PrimaryButton className="min-h-11 self-start rounded-lg" disabled={view?.trusting || view?.loading} onClick={onTrust}>
               {view?.trusting ? t('cloud.trust.trusting') : t('cloud.trust.trust')}
             </PrimaryButton>
+          )}
+          {isOwner && !blocked && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-trust-ask="">
+              <p className="text-label-sm text-foreground/70">{t('cloud.trust.unsure')}</p>
+              <CopyLinkButton url={() => trustQuestion(repo.nameWithOwner, summary, t, i18n.language || 'en')} label={t('cloud.trust.copyQuestion')} failedKey="cloud.trust.copyFailed" />
+            </div>
           )}
           {!isOwner && (
             <div className="flex flex-col items-start gap-2">

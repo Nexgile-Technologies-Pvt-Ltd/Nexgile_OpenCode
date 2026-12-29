@@ -7,7 +7,7 @@ import { seesNewChange } from '../../permissions'
 import { ALLOWED, en } from '../../__tests__/fixtures'
 import { agreedOf, cardSentence, valuesOf, type ChangeProposal } from '../change-card'
 import { handOverChange, takeHandedOver } from '../hand-over'
-import { asQuestion, CHANGE_TEXT_MAX, changeViewOf, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from '../new-change'
+import { asQuestion, begunChange, CHANGE_TEXT_MAX, changeViewOf, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from '../new-change'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const card = (change: Partial<ChangeProposal> = {}): ChangeProposal => ({
@@ -173,6 +173,20 @@ describe('the words of the last visit', () => {
     // files alone were asked about: the chat is what there is to come back to
     keepWords('u1', 'p1', { text: '', files: [], chatId: ID(6) }, store)
     expect(readKept('u1', 'p1', store).chatId).toBe(ID(6))
+  })
+  test('a change that was begun is offered with its first words, and one of files alone without any (QAL-1)', () => {
+    const store = storage()
+    expect(begunChange('u1', 'p1', store)).toBeNull()
+    keepWords('u1', 'p1', { text: `A basket\n\n that stays ${'x'.repeat(200)}`, files: [], chatId: null }, store)
+    const { words: begins } = begunChange('u1', 'p1', store)!
+    expect(begins).toStartWith('A basket that stays xx')
+    expect([[...begins!].length <= 100, begins!.at(-1)]).toEqual([true, '…'])
+    expect([begunChange('u2', 'p1', store), begunChange('u1', 'p2', store)]).toEqual([null, null])
+    for (const alone of [{ files: words.files, chatId: null }, { files: [], chatId: ID(6) }]) {
+      keepWords('u1', 'p1', { text: ' ', ...alone }, store)
+      expect(begunChange('u1', 'p1', store)).toEqual({ words: null })
+    }
+    expect(begunChange('u1', 'p1', store, Date.now() + 61 * 86_400_000)).toBeNull()
   })
   test('what is broken, or a browser that keeps nothing, leaves an empty field', () => {
     for (const value of ['', '{', 'null', '[]', '{"text":3,"at":1}', '{"text":"a"}']) expect(readKept('u1', 'p1', { ...storage(), getItem: () => value })).toEqual({ text: '', files: [], chatId: null })

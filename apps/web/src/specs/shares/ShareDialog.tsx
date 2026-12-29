@@ -164,7 +164,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
         <div className="flex flex-col items-start gap-1 text-label-sm">
           <p>{t('specs.shares.dialog.whoWrites')}</p>
           <ShellLink href={projectSettingsPath(org.slug, projectKey, 'members')} className={WAY} data-share-members="">{t('specs.shares.dialog.addToProject')}</ShellLink>
-          {canInviteToOrg(org.role) && <ShellLink href={orgMembersInvitePath(org.slug)} className={WAY} data-share-invite="">{t('specs.members.invite')}</ShellLink>}
+          {canInviteToOrg(org.role) && <ShellLink href={orgMembersInvitePath(org.slug, documentId)} className={WAY} data-share-invite="">{t('specs.members.invite')}</ShellLink>}
         </div>
       )}
       <OnePageInstead onClose={onClose} />

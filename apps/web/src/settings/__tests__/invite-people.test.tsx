@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { INVITABLE_ROLES, type InvitationStartChoice } from '@nexgile/platform-client'
+import { welcomePath } from '../../home/WelcomeCard'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { domainOf, firstNameOf, INVITE_AT_ONCE, readAddresses, withAddresses } from '../invite/addresses'
 import { inviteAll, type InviteOptions } from '../invite/invite-all'
@@ -104,6 +105,7 @@ describe('one call for each', () => {
 
 describe('what they see first', () => {
   const spec = (isPrivate: boolean, name = 'Checkout revamp'): InvitationStartChoice => ({ kind: 'spec', id: name, name, place: 'Shop', isPrivate })
+  const page: InvitationStartChoice = { kind: 'document', id: 'd', name: 'One basket on one page', place: 'Shop', isPrivate: true }
   const agent: InvitationStartChoice = { kind: 'agent', id: 'a', name: 'Refund a customer', place: null, isPrivate: false }
 
   test('the newest that everybody may see is offered, never a closed one', () => {
@@ -115,6 +117,7 @@ describe('what they see first', () => {
     expect(INVITABLE_ROLES.map(role => comesWith(spec(false), role))).toEqual([null, 'web.settings.invite.start.writes', null])
     expect(INVITABLE_ROLES.map(role => comesWith(spec(true), role))).toEqual([null, 'web.settings.invite.start.writes', 'web.settings.invite.start.reads'])
     expect(INVITABLE_ROLES.map(role => comesWith(agent, role))).toEqual([null, null, null])
+    expect(INVITABLE_ROLES.map(role => comesWith(page, role))).toEqual([null, 'web.settings.invite.start.writes', 'web.settings.invite.start.reads'])
     expect(comesWith(null, 'editor')).toBeNull()
   })
   test('that they would see nothing is said, while nothing is chosen and everything is closed', () => {
@@ -122,6 +125,7 @@ describe('what they see first', () => {
     const said = (starts: InvitationStartChoice[], start: InvitationStartChoice | null = null) => INVITABLE_ROLES.map(role => seesNothing(starts, start, role)?.split('.').pop() ?? null)
     expect(said([spec(true), closedAgent])).toEqual([null, 'closed', 'closed'])
     expect(said([closedAgent])).toEqual([null, 'closedAgents', 'closedAgents'])
+    expect(said([page, closedAgent])).toEqual([null, 'closed', 'closed'])
     // let in with it; something is open to everybody; nothing is there yet, which the form says already
     for (const [starts, start] of [[[spec(true)], spec(true)], [[spec(true), agent], null], [[], null]] as const) expect(said([...starts], start)).toEqual([null, null, null])
     const html = render(<InvitePreview name="Priya" invitedBy="Marco Ruiz" orgName="Northwind" role="viewer" start={null} isEmpty hour={9} />)
@@ -132,6 +136,13 @@ describe('what they see first', () => {
     const text = textOf(html)
     for (const words of ['What Priya sees first', 'Good morning, Priya', 'Marco Ruiz invited you to Northwind.', 'Checkout revamp', en('web.home.welcome.spec.writes'), en('web.home.welcome.spec.open')]) expect(text).toContain(words)
     expect(html).not.toMatch(/<(a|button)\b/)
+  })
+  test('QAL-1: a page is one to read, and its card leads to where it stands', () => {
+    const text = textOf(render(<InvitePreview name="Mara" invitedBy="Rosa Lind" orgName="Rain" role="viewer" start={page} hour={9} />))
+    for (const words of ['One basket on one page', en('web.home.welcome.spec.reads'), en('web.home.welcome.document.read')]) expect(text).toContain(words)
+    const fields = { mayWrite: false, projectKey: 'RL', projectName: 'Rain', documentId: 'd', name: 'One basket' }
+    expect(welcomePath('rain', { kind: 'document', documentKind: 'product', docName: 'basket-on-one-page', ...fields })).toBe('/o/rain/specs/RL/product/basket-on-one-page')
+    expect(welcomePath('rain', { kind: 'document', documentKind: 'feature', docName: 'basket', ...fields })).toBe('/o/rain/specs/RL/features/basket')
   })
   test('for a viewer, without a name and without anything to show', () => {
     expect(textOf(render(<InvitePreview name={null} invitedBy={null} orgName="Northwind" role="viewer" start={agent} hour={20} />))).toContain(en('web.home.welcome.agent.reads'))

@@ -183,6 +183,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
     input: {
       item: { id: item.id, key, url, runId: run.id },
       title: story?.title ?? item.title,
+      ...(!story && item.type === 'bug' ? { isBug: true } : {}),
       brief,
       acceptance,
       ...(spec && inBranch !== 'current' ? { specDocuments: spec.documents.map((d) => ({ kind: d.kind, markdown: d.markdown })) } : {}),

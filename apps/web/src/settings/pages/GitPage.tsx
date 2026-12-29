@@ -27,7 +27,7 @@ import { SettingsLoading } from '../components/SettingsLoading'
 import { GIT_CONNECTION_REPOSITORIES_MAX, type GitInstallation, type Repository } from '@nexgile/platform-client'
 import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { InstallButton } from '../../cloud/agents/InstallButton'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { hostNameKey } from '../../shell/git-host-name'
@@ -161,17 +161,16 @@ export default function GitPage() {
   const Connect = HOSTS[connecting?.host ?? 'azure_devops'].Dialog
   const offerPersonal = org.personal && !installations?.some(i => i.provider === 'github' && i.accountType === 'user')
   const teamName = org.personal ? undefined : org.name
+  // nothing is connected: first who looks after the code. Whoever does not would stand at the door of GitHub (QAL-1)
+  const isStart = canManage && !handed && !org.personal && installations?.length === 0 && returned.kind !== 'error'
+  const otherHosts = offered.map(host => <SecondaryButton key={host} className="min-h-9 max-sm:w-full" onClick={() => setConnecting({ host })} data-host-connect={host}>{t(HOSTS[host].words.connect)}</SecondaryButton>)
+  const gitHub = returned.kind !== 'error' && <InstallButton orgId={org.orgId} personal={offerPersonal} teamName={teamName} client={platform} className="min-h-9 max-sm:w-full" label={installations?.some(i => i.provider === 'github') ? t('web.settings.git.installAnother') : t('cloud.github.connect')} />
 
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3 max-sm:[&>div]:w-full">
         <SettingsPageHeading title={t(handed ? 'web.home.setup.git.name' : 'web.settings.git.title')}>{t(handed ? 'web.setupStep.git.description' : 'web.settings.git.description')}</SettingsPageHeading>
-        {canManage && installations !== null && (offered.length > 0 || returned.kind !== 'error') && (
-          <div className="flex flex-wrap gap-2 max-sm:[&>div]:w-full">
-            {offered.map(host => <SecondaryButton key={host} className="min-h-9 max-sm:w-full" onClick={() => setConnecting({ host })} data-host-connect={host}>{t(HOSTS[host].words.connect)}</SecondaryButton>)}
-            {returned.kind !== 'error' && <InstallButton orgId={org.orgId} personal={offerPersonal} teamName={teamName} client={platform} className="min-h-9 max-sm:w-full" label={installations.some(i => i.provider === 'github') ? t('web.settings.git.installAnother') : t('cloud.github.connect')} />}
-          </div>
-        )}
+        {canManage && installations !== null && !isStart && (offered.length > 0 || returned.kind !== 'error') && <div className="flex flex-wrap gap-2 max-sm:[&>div]:w-full">{otherHosts}{gitHub}</div>}
       </div>
 
       {returned.kind === 'installed' && (
@@ -236,15 +235,25 @@ export default function GitPage() {
       {installations && installations.length === 0 && (
         <SettingsCard id="settings-git-connections" icon={GitBranch} title={t('web.settings.git.connections')}>
           <div data-git-empty="">
-            <ListEmpty icon={BookOpen} title={t('cloud.github.installations.none')}>
-              {canManage ? t('web.settings.git.connectHelp') : t('web.settings.git.askAdmin')}
-              {canManage && !handed && !org.personal && (
-                <span className="mt-3 block" data-git-ask-colleague="">
-                  {t('web.settings.git.askColleague')}{' '}
-                  <ShellLink href={settingsPath(org.slug, 'setup', '#git')} className="inline-flex min-h-6 items-center font-semibold text-accent underline underline-offset-2 pointer-coarse:min-h-11">{t('web.settings.git.askColleagueLink')}</ShellLink>
-                </span>
-              )}
-            </ListEmpty>
+            {isStart ? (
+              <div className="flex min-w-0 flex-col gap-4">
+                <p className="text-label-sm text-secondary">{t('cloud.github.installations.none')}</p>
+                <ul className="grid min-w-0 gap-4 @2xl:grid-cols-2">
+                  <li className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-border p-4" data-git-ask-colleague="">
+                    <h3 className="text-label font-semibold">{t('web.settings.git.start.colleague')}</h3>
+                    <p className="text-label-sm text-secondary">{t('web.settings.git.start.colleagueText')}</p>
+                    <ShellLink href={settingsPath(org.slug, 'setup', '#git')} className={`${PRIMARY_BUTTON_CLASS} min-h-9 max-sm:w-full`}>{t('web.settings.git.askColleagueLink')}</ShellLink>
+                  </li>
+                  <li className="flex min-w-0 flex-col items-start gap-3 rounded-lg border border-border p-4" data-git-connect-myself="">
+                    <h3 className="text-label font-semibold">{t('web.settings.git.start.myself')}</h3>
+                    <p className="text-label-sm text-secondary">{t('web.settings.git.start.myselfText')}</p>
+                    <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>div]:w-full">{gitHub}{otherHosts}</div>
+                  </li>
+                </ul>
+              </div>
+            ) : (
+              <ListEmpty icon={BookOpen} title={t('cloud.github.installations.none')}>{canManage ? t('web.settings.git.connectHelp') : t('web.settings.git.askAdmin')}</ListEmpty>
+            )}
           </div>
         </SettingsCard>
       )}

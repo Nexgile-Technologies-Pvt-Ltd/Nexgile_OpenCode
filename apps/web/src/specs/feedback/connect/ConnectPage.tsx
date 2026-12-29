@@ -232,7 +232,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
     setStarted(null)
     if (!isWithoutAddress && !sender?.addresses.length && !typed.typed.trim()) {
       setIsAskedWhere(true)
-      setTyped({ typed: '', problem: { key: 'specs.feedback.connect.address.first' } })
+      setTyped({ typed: '', problem: null })
       addressField.current?.focus()
       return
     }

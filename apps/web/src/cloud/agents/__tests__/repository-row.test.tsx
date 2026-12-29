@@ -8,8 +8,8 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import type { CloudRepositoryStatus } from '@nexgile/shared/protocol'
-import { RepositoryRow } from '../WorkspaceStartup'
+import type { CloudRepositoryStatus, TrustSummary } from '@nexgile/shared/protocol'
+import { RepositoryRow, TrustCard, trustQuestion } from '../WorkspaceStartup'
 
 // As code-index-lines.test.tsx: the renderer of the React build another file may have loaded first
 const reactInternals = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED?: { ReactDebugCurrentFrame?: unknown } })
@@ -82,5 +82,43 @@ describe('a repository that the connection lost', () => {
 
   test('nothing of it at a repository that is there', () => {
     expect(row(true, { ...LOST, state: 'ready' })).not.toContain('no longer reaches')
+  })
+})
+
+/** QAL-1: the person who has to trust it often reads no code. */
+describe('a repository that asks to be trusted', () => {
+  const REPO = { path: 'github/acme/app', nameWithOwner: 'acme/app', state: 'ready', trusted: false } as unknown as CloudRepositoryStatus
+  const NOTHING = { hooks: [], agents: [], steering: [], skills: [], contextFiles: [], other: [] }
+  const HOOK = { file: '.nexgile/hooks.json', events: ['PostToolUse'], commands: ['npm test'] }
+  const summary = (wouldLoad: Partial<Record<keyof typeof NOTHING, unknown[]>>, outsideLinks: string[] = []) => ({ wouldLoad: { ...NOTHING, ...wouldLoad }, outsideLinks, truncated: false, searchLimited: false }) as unknown as TrustSummary
+  const card = (of: TrustSummary, isOwner = true) =>
+    renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <ul><TrustCard repo={REPO} view={{ summary: of, loading: false, trusting: false, changed: false, problem: null }} isOwner={isOwner} onTrust={() => {}} onRetry={() => {}} /></ul>
+      </I18nextProvider>,
+    )
+
+  test('says what its files do, that commands run only where there are any, and whom to ask', () => {
+    const texts = card(summary({ steering: ['.nexgile/steering/project.md'] }))
+    expect(texts).toContain('The agent follows what these files say. You need not read them when your organisation looks after the repository.')
+    expect(texts).not.toContain('hooks')
+    expect(texts).toContain('Copy the question</button>')
+    expect(card(summary({ hooks: [HOOK] }))).toContain('and the hooks run their commands in the workspace by themselves.')
+    const none = card(summary({}))
+    expect(none).toContain('This repository has no files that trusting would load.')
+    expect(none).not.toContain('data-trust-explain')
+  })
+
+  test('nobody is told to ask about one that they cannot trust', () => {
+    expect(card(summary({ steering: ['a.md'] }), false)).not.toContain('data-trust-ask')
+    expect(card(summary({ steering: ['a.md'] }, ['link.md']))).not.toContain('data-trust-ask')
+  })
+
+  test('the question names the repository and its files, each once and ten at most', () => {
+    const asked = (of: Parameters<typeof summary>[0]) => trustQuestion('acme/app', summary(of), i18n.t, 'en')
+    expect(asked({ steering: ['a.md', 'b.md'], contextFiles: ['a.md'] })).toBe('May I trust the repository acme/app in Nexgile? The agent then follows what these files say: a.md and b.md.')
+    expect(asked({ hooks: [HOOK], skills: ['s.md'] })).toBe('May I trust the repository acme/app in Nexgile? The agent then follows what these files say, and the hooks among them run their commands by themselves: .nexgile/hooks.json and s.md.')
+    expect(asked({ agents: Array.from({ length: 12 }, (_, i) => `f${i}.md`) })).toEndWith(', f9.md, and 2 more.')
+    expect(asked({})).toBe('May I trust the repository acme/app in Nexgile? It has no files that the agent would follow.')
   })
 })

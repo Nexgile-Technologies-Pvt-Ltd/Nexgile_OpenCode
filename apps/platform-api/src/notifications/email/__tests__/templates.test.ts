@@ -76,6 +76,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('workspace.transferred', { ...SAMPLE_PAYLOADS['workspace.transferred'], byName: '' }, ctx)
   for (const reason of WORKSPACE_FAILURE_REASONS) one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'admin' }, ctx)
+  one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'viewer' }, ctx)
   for (const threshold of ['80', '100', 'grace'] as const) {
     for (const limitKey of ['runner.seconds.monthly', 'ai.cost_estimate_microusd.monthly'] as const) {
       one('quota.warning', { ...SAMPLE_PAYLOADS['quota.warning'], threshold, limitKey, stopsAt: threshold === 'grace' ? '2026-11-30T12:10:00.000Z' : null }, ctx)
@@ -559,6 +560,9 @@ describe('links', () => {
     expect(e.text).toContain(`Unsubscribe from all emails: ${SAMPLE_PUBLIC_URL}/unsubscribe#t=all`)
     const inv = renderEmail('invitation.received', SAMPLE_PAYLOADS['invitation.received'], { ...ctx, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null })
     expect(urlsOf(inv.html)).toEqual([SAMPLE_PAYLOADS['invitation.received'].acceptUrl])
+    // QAL-1: whoever may only look is told what they can see, not of work with agents
+    const looks = renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'viewer' }, ctx)
+    expect([looks.text.includes('to see what they are working on'), looks.text.includes('agents'), inv.text.includes('to work with its agents and specs')]).toEqual([true, false, true])
   })
 })
 

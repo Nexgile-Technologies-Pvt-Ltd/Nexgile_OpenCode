@@ -9,6 +9,7 @@ import { AGENT_CHAT_LIMITS, type AgentChatMessage, type CreateSpecRequest } from
 import { changeKindOf, isNearlySameName, pageAbout } from '@nexgile/spec-model/new-change'
 import { safeStorage } from '../agent/chat/drawer-state'
 import { streamingAnswer } from '../agent/chat/store'
+import { cutAt } from '../components/piece-text'
 import type { NewSpecValues } from '../new-spec-form'
 import { specNameOf } from '../start/start-spec'
 import { isChange, typeOfKind, type ChangeProposal } from './change-card'
@@ -132,4 +133,13 @@ export function keepWords(userId: string, projectId: string, { text, files, chat
   } catch {
     // no room, or not allowed
   }
+}
+
+const BEGUN_CHARS = 100
+
+/** A change that this person began in this browser and nothing was made of (QAL-1); `words`: how it begins, null for files alone. */
+export function begunChange(userId: string, projectId: string, storage?: Store | null, now?: number): { words: string | null } | null {
+  const { text, files, chatId } = readKept(userId, projectId, storage, now)
+  if (!text.trim() && files.length === 0 && !chatId) return null
+  return { words: cutAt(text, BEGUN_CHARS) || null }
 }

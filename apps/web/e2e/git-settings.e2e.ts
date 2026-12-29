@@ -163,7 +163,11 @@ test('editors and viewers read the installations and repositories with no change
 test('no installation yet: the owner is offered the install, or to ask the colleague who looks after the code', async ({ page, org, fakeGithub }) => {
   await page.goto(gitPage(org))
   await expect(page.locator('[data-git-empty]')).toContainText(en('cloud.github.installations.none'))
-  await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
+  // two ways of the same weight, for nobody but the person knows which one it is (QAL-1); each stands there once
+  await expect(page.locator('[data-git-ask-colleague]')).toContainText(en('web.settings.git.start.colleague'))
+  await expect(page.locator('[data-git-connect-myself]')).toContainText(en('web.settings.git.start.myself'))
+  await expect(page.locator('[data-git-connect-myself]').getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
+  await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toHaveCount(1)
   await expectNoSeriousViolations(page)
 
   // QAL-1: somebody else looks after the code: the panel that hands this step over is open, at the address of the colleague

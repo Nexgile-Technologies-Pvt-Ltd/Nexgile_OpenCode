@@ -128,6 +128,15 @@ export function unwritten(status: Pick<SpecPhaseStatus, 'starter' | 'pendingSugg
   return status.starter === true && status.pendingSuggestions === 0
 }
 
+/**
+ * Where whoever writes goes from a page that is agreed (QAL-1): the document that is in turn now, while nothing is written in it. Without it the
+ * agreed page asks for smaller things, such as tests, and the way on is one word in the line of the phases.
+ */
+export function nextToWrite(steps: readonly StepView[], shown: SpecPhase | null | undefined): StepView | null {
+  if (steps.find((step) => step.phase === shown)?.state !== 'approved') return null
+  return steps.find((step) => step.state === 'current' && unwritten(step)) ?? null
+}
+
 /** In a personal space nobody else is there to ask for a review or to send a document back to. */
 export const withNobodyElse = (approvals: SpecApprovals): SpecApprovals => ({ ...approvals, mayRequestReview: false, phases: approvals.phases.map((phase) => ({ ...phase, maySendBack: false })) })
 

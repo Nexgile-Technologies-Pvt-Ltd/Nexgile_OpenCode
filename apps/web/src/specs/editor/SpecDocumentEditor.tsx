@@ -756,7 +756,8 @@ function WithheldAlert({ why, approval, onSuggest }: { why: 'locked' | 'rights' 
   useDocumentAlerts('withheld', [
     why === 'locked' && !isApprovalClosed && (isForOthers || onSuggest !== null) && {
       id: 'locked',
-      weight: 30,
+      // that somebody else approved what they may be writing in is not put aside for the way on or for a missing test
+      weight: isForOthers ? 62.3 : 30,
       kind: 'info',
       title: t('specs.frame.alert.locked.title'),
       text: approval.words,

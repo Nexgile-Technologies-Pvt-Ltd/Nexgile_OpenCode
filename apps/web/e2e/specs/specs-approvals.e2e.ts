@@ -149,6 +149,12 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await expect(step(editor, 'requirements')).toHaveAttribute('data-state', 'approved')
   // the document that waits now is the design, but the Editor stays with what they read
   await expect(reads).toHaveAttribute('aria-current', 'page')
+  // and is told where it goes on, as long as nothing is written there (QAL-1)
+  if (isInFrame) {
+    const next = editor.locator('[data-document-alert="approval-next"]')
+    await expect(next).toContainText(en('specs.frame.alert.next.title', { file: documentCalled('design') }))
+    await expect(next.getByRole('link', { name: en('specs.frame.alert.next.open', { file: documentCalled('design') }) })).toHaveAttribute('href', /\/design($|\?)/)
+  }
 
   // E8: an Admin opens the approved document and reopens it with a reason
   await openDocument(admin, team, target, 'requirements')
@@ -169,6 +175,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   for (const page of [editor, admin]) {
     await expect(approvedNotice(page)).toHaveCount(0, { timeout: 5_000 })
     await expect.poll(() => modesOffered(page), { timeout: 5_000 }).toContain('editing')
+    await expect(page.locator('[data-document-alert="approval-next"]')).toHaveCount(0)
   }
   await chooseMode(editor, 'editing')
   await typeAtEnd(editor, ' and log it')

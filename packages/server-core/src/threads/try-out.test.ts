@@ -461,6 +461,16 @@ describe('the application is tried out', () => {
     expect(messages[0]).toContain('1. Keep a basket for a week')
     expect(thread().runSteps!.tryOut!.lines).toHaveLength(1)
   })
+
+  it('a bug without lines is tried by what must not happen any more, not by what is wrong', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start({ acceptance: [], title: 'The basket is empty after a reload', isBug: true })
+    await builder.build()
+    chats.tester = tester(async hands => { hands.use(); await hands.say(1) })
+    await builder.tryIt()
+    expect(messages[0]).toContain('1. This does not happen any more: The basket is empty after a reload\n')
+    expect(thread().runSteps!.tryOut!.lines.map(line => line.text)).toEqual(['This does not happen any more: The basket is empty after a reload'])
+  })
 })
 
 describe('how it starts', () => {

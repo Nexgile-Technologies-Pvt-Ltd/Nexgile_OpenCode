@@ -5,8 +5,8 @@ import { SecondaryButton } from '../../../pages/page-parts'
 import { SPECS_FIELD, SPECS_LABEL } from '../../components/specs-styles'
 import type { Words } from './model'
 
-/** Where the application runs. Without an address nothing is taken from it. */
-export function AddressField({ label, hint, typed, problem, busy = false, fieldRef, onType, onAdd }: { label: string; hint: string; typed: string; problem: Words | null; busy?: boolean; fieldRef?: RefObject<HTMLInputElement>; onType(typed: string): void; onAdd(): void }) {
+/** Where the application runs. Without an address nothing is taken from it. `isAsked`: something waits for the answer, and the hint says what. */
+export function AddressField({ label, hint, isAsked = false, typed, problem, busy = false, fieldRef, onType, onAdd }: { label: string; hint: string; isAsked?: boolean; typed: string; problem: Words | null; busy?: boolean; fieldRef?: RefObject<HTMLInputElement>; onType(typed: string): void; onAdd(): void }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -40,7 +40,7 @@ export function AddressField({ label, hint, typed, problem, busy = false, fieldR
         <SecondaryButton type="submit" className="rounded-lg !px-3 !text-label-sm" disabled={busy} data-connect-address-add="">{t('specs.feedback.connect.address.add')}</SecondaryButton>
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive wrap-anywhere">{t(problem.key, problem.values)}</p>}
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{hint}</p>
+      <p id={`${id}-hint`} className={`text-label-sm ${isAsked ? 'font-medium' : 'text-foreground/70'}`}>{hint}</p>
     </form>
   )
 }

@@ -501,6 +501,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
 
   // Emails a personal space never gets: an invitation, a new member, its own deletion, single sign-on
   'web.notifications.email.invitation.received.body': 'organisations',
+  'web.notifications.email.invitation.received.body_viewer': 'organisations',
   'web.notifications.email.invitation.received.subject': 'organisations',
   'web.notifications.email.invitation.received.subject_anonymous': 'organisations',
   'web.notifications.email.member.joined.subject': 'team',

@@ -29,7 +29,8 @@ The administrator who sets Nexgile up is often not the person who may change the
 for, and that the link opens this step only and for how long. The link is shown once to whoever handed the step over too, to
 send it another way.
 
-The page that connects the Git host says it too while nothing is connected: **Ask them to connect it** opens the panel for
+The page that connects the Git host asks first who looks after the code, while nothing is connected: **Somebody else looks after the code**,
+with **Ask them to connect it**, and **I look after the code**, with the ways to connect it. The first opens the panel for
 that step (`/o/<slug>/settings/setup#git`), and the page shows the connection by itself once the colleague made it.
 
 Whoever hands a step over must be allowed to do it themselves: an administrator hands over the Git host and the limits, only

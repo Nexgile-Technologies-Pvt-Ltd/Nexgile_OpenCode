@@ -48,6 +48,8 @@ export interface WorkItemThreadInput {
   item: WorkItemRef
   /** The item's title. */
   title: string
+  /** The item is a bug: its title says what is wrong, not what has to be true. */
+  isBug?: boolean
   /** SPC-10's Markdown brief. */
   brief: string
   /** The acceptance criteria's texts, in order. */
@@ -208,6 +210,12 @@ export function workItemDoneWhen(acceptance: readonly string[]): string[] {
     .filter(Boolean)
     .slice(0, THREADS_MAX_DONE_WHEN)
     .map(line => cutLine(line, THREADS_DONE_WHEN_MAX))
+}
+
+/** CWK-4: what a run tries out: the acceptance criteria. An item without any is tried by its title; a bug's says what must not happen any more. */
+export function workItemTryLines(input: Pick<WorkItemThreadInput, 'title' | 'isBug'>, acceptance: readonly string[]): readonly string[] {
+  if (acceptance.some(line => line.trim())) return acceptance
+  return [input.isBug ? `This does not happen any more: ${input.title}` : input.title]
 }
 
 /**
