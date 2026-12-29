@@ -235,7 +235,7 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
   await expect(page).toHaveURL(/\/specs\/search\?q=lockout%20decided$/)
   await expect(searchPageInput(page)).toHaveValue('lockout decided')
   await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '1')
-  await expect(group(page, 'comment').locator('[data-search-result-link]')).toHaveText(en('specs.search.result.commentOn', { title: (await search(team, 'lockout decided'))[0]!.title }))
+  await expect(group(page, 'comment').locator('[data-search-result-link]')).toHaveText(en('specs.search.result.commentOn', { title: await search(team, 'lockout decided').then(([hit]) => en('specs.agent.drawer.specDocument', { spec: hit!.specTitle!, document: hit!.title })) }))
 
   // the page: three groups for `lockout`, in the address too
   await searchPageInput(page).fill('lockout')

@@ -54423,6 +54423,10 @@
                             "type": "string",
                             "maxLength": 64
                           },
+                          "specTitle": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
                           "title": {
                             "type": "string",
                             "maxLength": 300

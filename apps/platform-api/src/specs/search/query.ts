@@ -394,8 +394,8 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
     : []
   const specIds = [...new Set(docs.flatMap((d) => (d.specId ? [d.specId] : [])))]
   const specs = specIds.length
-    ? await tx.named('specs.search.specs')<{ id: string; slug: string }>`
-        select id, slug from specs where org_id = ${tx.orgId} and id = any(${uuids(specIds)}::uuid[]) and deleted_at is null`
+    ? await tx.named('specs.search.specs')<{ id: string; slug: string; title: string }>`
+        select id, slug, title from specs where org_id = ${tx.orgId} and id = any(${uuids(specIds)}::uuid[]) and deleted_at is null`
     : []
   const items = itemIds.length
     ? await tx.named('specs.search.items')<{ id: string; title: string }>`
@@ -412,7 +412,7 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
   const pointById = new Map(points.map((p) => [p.id, p]))
   const caseById = new Map(cases.map((c) => [c.id, c]))
   const docById = new Map(docs.map((d) => [d.id, d]))
-  const slugById = new Map(specs.map((s) => [s.id, s.slug]))
+  const specById = new Map(specs.map((s) => [s.id, s]))
   const itemById = new Map(items.map((i) => [i.id, i]))
   const orgSlug = org?.slug ?? ''
   const out: SpecsSearchResult[] = []
@@ -445,7 +445,8 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
     }
     const doc = h.documentId ? docById.get(h.documentId) : undefined
     if (!doc) continue
-    const specSlug = doc.specId ? slugById.get(doc.specId) : undefined
+    const spec = doc.specId ? specById.get(doc.specId) : undefined
+    const specSlug = spec?.slug
     const path = documentPath(orgSlug, projectKey, doc, specSlug)
     if (!path) continue
     const where = h.objectType === 'comment' ? (h.anchor.threadId ? `?thread=${enc(h.anchor.threadId)}` : '') : typeof h.anchor.block === 'number' ? `?block=${h.anchor.block}` : contractPlace(h.anchor, path)
@@ -464,7 +465,7 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
       documentId: doc.id,
       documentKind: doc.kind,
       ...(doc.name ? { documentName: doc.name } : {}),
-      ...(specSlug ? { specSlug } : {}),
+      ...(spec ? { specSlug: spec.slug, specTitle: spec.title } : {}),
       title: doc.title,
       ...(h.objectType === 'document' && h.headingPath ? { headingPath: h.headingPath } : {}),
       anchor,
