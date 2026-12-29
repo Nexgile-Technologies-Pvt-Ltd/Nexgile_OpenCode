@@ -23,7 +23,7 @@ import type { Page } from '@playwright/test'
 import { fullWorkItems, type WorkItem, type WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { addToItem, inItemMenu, itemBox, itemHistory } from './support/item-screen.ts'
 import { showTab } from './support/side-panel.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
@@ -509,7 +509,8 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
 test('QAL-2: a new item is for a feature that the product has and for one of its rules, chosen by keyboard: its page says the words of the rule and has the feature beside it', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const project = await createProject(team, { name: 'Contracts', key: 'CON', visibility: 'organisation' })
+  const project = await createProject(team, { name: 'Contracts', key: 'CON' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
   const client = clientOf(team)
   const at = { orgId: team.orgId, projectId: project.id }
   const feature = async (name: string, title: string, rules: string[]) => {
