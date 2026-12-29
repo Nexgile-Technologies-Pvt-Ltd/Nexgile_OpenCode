@@ -14,6 +14,10 @@ There is another way to SharePoint: with a connection of the kind [`sharepoint`]
 
 The connection is one of the area, on the page **Connections** or in the settings file ([connections.md](connections.md)). Its area needs `knowledge` among its `features`, and the page needs `connections` and `settings` too.
 
+**On the page:** press **Add a connection**, then **Documents for knowledge bases**, and choose the system. The page says first what somebody does over there, step by step and with the names of the rights as the pages of the vendor have them. Below it stands what the Runtime needs: the sites or the address, and the account. After **Connect it** the connection has a page of its own. Press **Test now** there: it says what can be read, and what is missing so that the rights of the documents are known. Then a knowledge base can choose from it ([Add a source](#add-a-source)).
+
+**In the settings file:**
+
 ```yaml
 areas:
   service:
@@ -111,6 +115,10 @@ A page is closed by a restriction of its own and by one of any page above it, an
 Make an internal connection of the workspace with the capability **Read content**, and add it under **Connections** to each page that may be read. What is below comes along. Notion does not tell a program who may open a page, so a source from there always has [`rights: base`](#when-everybody-in-the-base-may-read-everything). The steps stand in [Connect Notion](../specs/connect-notion.md).
 
 ## Add a source
+
+On the tab **Sources** of a knowledge base press **Add a source**. Beside the website stands every account that is connected. Choose one, and the page shows as a tree what the account may read: open a line with the arrow, or with the keys as in any tree, and press the one that you want. Everything below it comes along. Then say whether the rights come from the system, and when it is read again. **Add and read it** begins at once.
+
+Each source is a line of the table: what it is, who may see it, when it is read again, and how it stands. **See why** leads to the report, which names each file that is not here and the reason, also those that nobody finds because their rights are not known.
 
 An administrator of the area who may set up the base chooses the place. The owner of the base cannot do it alone, because the names of sites and folders are those that the account sees, and not those that the owner may see there.
 
@@ -226,6 +234,8 @@ The text goes through the [content checks](content-checks.md) of the area like e
 ## What was tried, and what not
 
 All of it was tried with made-up services that behave as Microsoft, Google, Atlassian and Notion document it on 29 December 2026, with 500 documents, 20 people and 30 groups against a count that was made another way. It has not been tried with a real account yet.
+
+Try it on your machine without one: `bun run agents:dev --features=knowledge,connections,settings` starts the made-up systems with the documents of an IT service and an area that has all four accounts ([local-stack.md](local-stack.md)). Make a knowledge base, add a source to it, take a right away in the made-up system with one command, press **Read now**, and ask again.
 
 ## For developers
 

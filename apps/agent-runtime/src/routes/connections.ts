@@ -292,7 +292,7 @@ export const connectionRoutes = [
           from: z.enum(['file', 'page']).optional(),
           /** Tests of packages and drafts may reach it. */
           test: z.boolean().optional(),
-          /** Of a database or an index of the company, what people call it: `Oracle`. */
+          /** Of a database, a document system or an index of the company, what people call it: `Oracle`. */
           system: z.string().nullable().optional(),
           /** The titles of the packages that new runs take and that work with it. Of an index of the company, the title of its knowledge base. */
           usedBy: z.array(z.string()).optional(),

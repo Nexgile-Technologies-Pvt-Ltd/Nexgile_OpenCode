@@ -4,7 +4,7 @@
  * The page for agents of other platforms (`../other-agents`) has a form of the same kind, and so has the one for a database (`../databases`). There the
  * way to sign in is one word, and what it asks stands beside the other fields.
  */
-import { partsOfKind, wayOfDatabase } from '@nexgile/agent-connectors/secrets'
+import { partsOfKind, wayOfDatabase, wayOfDocuments } from '@nexgile/agent-connectors/secrets'
 import type { Answer } from '../api/client.ts'
 
 type Forms = Answer<'connections.forms'>
@@ -24,7 +24,10 @@ export type FormField = Form['fields'][number]
 type Settings = Answer<'connections.get'>['settings']
 export type SecretPart = Answer<'connections.get'>['parts'][number]
 
-/** The form of this kind, and of a database of this system. Null: the Runtime has none. */
+/** Of a database and of a document system, its settings say which one it is, and each has a form of its own. */
+export const systemIn = (kind: string, settings: Settings): string | null => (kind === 'sql' || kind === 'document_system' ? String(settings.system) : null)
+
+/** The form of this kind, and of a database or a document system of this name. Null: the Runtime has none. */
 export function formOf({ forms, entra }: Forms, kind: Kind, system: string | null = null): Form | null {
   const form = forms.find((one) => one.kind === kind && (one.system?.id ?? null) === system)
   return form ? { ...form, entra } : null
@@ -141,7 +144,8 @@ export function settingsOf(form: Form, draft: Draft): Settings {
   const { way, more } = draft
   if (form.system) {
     const { isUsual = true } = form.signIn.find((one) => one.way === way) ?? {}
-    return { system: form.system.id, ...objectOf(fieldsOfPlace(form), '', draft), ...(!isUsual && { sign_in: way }), ...objectOf(fieldsOfWay(form, way), '', draft) }
+    const settings = { system: form.system.id, ...objectOf(fieldsOfPlace(form), '', draft), ...(!isUsual && { sign_in: way }), ...objectOf(fieldsOfWay(form, way), '', draft) }
+    return form.asWritten?.(settings) ?? settings
   }
   const settings = {
     ...more,
@@ -233,13 +237,14 @@ const WAY_OUT = ['store', 'url', 'search', 'host', 'port', 'database', 'user', '
 /** Whoever writes down what holds anyway changes nothing. */
 const USUALLY: Readonly<Record<string, unknown>> = { tls: 'verify', fields: {}, [SHOWS_CERTIFICATE]: false, port: 22, sign_in: 'password' }
 /** Whether another administrator has to agree. The number of a client leads nowhere (`isOtherClient`). */
-export function leadsElsewhere(before: Settings, after: Settings): boolean {
+export function leadsElsewhere(before: Settings, after: Settings, kind: Form['kind'] = 'http'): boolean {
+  if (kind === 'document_system') return inOrder(wayOfDocuments(before)) !== inOrder(wayOfDocuments(after))
   if (before.system !== undefined) return inOrder(wayOfDatabase(before)) !== inOrder(wayOfDatabase(after))
   const at = (settings: Settings, name: string): string => inOrder((name === 'sign_in' ? without(settings.sign_in, 'client_id', PEOPLE) : settings[name]) ?? USUALLY[name] ?? null)
   return WAY_OUT.some((name) => at(before, name) !== at(after, name))
 }
 /** It signs in there in the same way as somebody else, so the Runtime forgets the secret of the one before, too. Nobody has to agree to that. */
-export const isOtherClient = (before: Settings, after: Settings): boolean => !leadsElsewhere(before, after) && inOrder(without(before.sign_in, PEOPLE)) !== inOrder(without(after.sign_in, PEOPLE))
+export const isOtherClient = (before: Settings, after: Settings, kind?: Form['kind']): boolean => !leadsElsewhere(before, after, kind) && inOrder(without(before.sign_in, PEOPLE)) !== inOrder(without(after.sign_in, PEOPLE))
 /** In whose names a service account works. It stays the same one, and keeps its key, whoever stands here. */
 export const PEOPLE = 'acts_for'
 /** `{ oauth: { client_id: … } }` without the client. */
@@ -292,7 +297,7 @@ export function placeOf(form: Form, way: string, field: string): string | null {
   const [root, ...path] = field.split('.')
   if (root === 'secret') return field
   if (root !== 'settings') return null
-  if (form.system) return path[0] === 'sign_in' ? 'way' : deepest([...fieldsOfPlace(form), ...fieldsOfWay(form, way)], path, '')
+  if (form.system) return path[0] === 'sign_in' ? (deepest(fieldsOfWay(form, way), path.slice(-1), '') ?? 'way') : deepest([...fieldsOfPlace(form), ...fieldsOfWay(form, way)], path, '')
   if (path[0] === 'sign_in') {
     const [, given, name = ''] = path
     if (way === ENTRA && given === 'oauth') return ({ token_url: `${ENTRA}.tenant`, client_id: `${ENTRA}.client_id`, scope: `${ENTRA}.scope` } as Record<string, string>)[name] ?? 'way'

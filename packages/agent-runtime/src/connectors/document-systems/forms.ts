@@ -14,6 +14,8 @@ export interface DocumentSystemForm {
 
 /** Who an app of Microsoft is. A machine that has an identity of its own says that itself. */
 const OF_APP = ['tenant', 'client_id']
+/** `{ machine: { identity: … } }` in the settings: which one, when the machine has several. */
+const IDENTITY = 'identity'
 
 /** The schema is the same as long as the program runs. */
 export const documentSystemForms = (): DocumentSystemForm[] => {
@@ -26,7 +28,7 @@ export const documentSystemForms = (): DocumentSystemForm[] => {
       system,
       title,
       fields: [...named(needs, true), ...named(may.filter((name) => !OF_APP.includes(name)), false)],
-      signIn: WAYS_OF_SYSTEM[system].map((way) => ({ way, fields: way === 'machine' ? [] : named(OF_APP.filter((name) => may.includes(name)), true) })),
+      signIn: WAYS_OF_SYSTEM[system].map((way) => ({ way, fields: way === 'machine' ? named(['client_id'], false).map((field) => ({ ...field, name: IDENTITY })) : named(OF_APP.filter((name) => may.includes(name)), true) })),
     }
   })
 }

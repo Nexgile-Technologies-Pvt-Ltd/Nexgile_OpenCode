@@ -57,9 +57,6 @@ export function NewSource(of: NewSourceProps) {
   )
 }
 
-/** The form to connect one comes with the next part of KBS-8 (#2001). */
-const HAS_FORM: boolean = false
-
 /** Those of one system stand together, in the order of the names on every page. */
 const placeOf = (system: string): number => Object.keys(SYSTEMS).indexOf(system)
 
@@ -72,7 +69,7 @@ function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> 
   const connect = (
     <p className="text-label text-secondary">
       {t(connections.length === 0 ? 'bases.sources.connectFirst' : 'bases.sources.connectAnother', { systems })}{' '}
-      {area.features?.includes('connections') && HAS_FORM ? (
+      {area.features?.includes('connections') ? (
         <Link to={addPath(area.id, { kind: 'document_system' })} className="underline underline-offset-2">
           {t('bases.sources.connect')}
         </Link>

@@ -8,7 +8,7 @@ import { visible } from '../../ui/outside.ts'
 import { addPath } from '../address.ts'
 
 /** The switch that an area needs before pages save a connection of this kind there. */
-const switchOf = (kind: string): Feature => (kind === 'a2a' || kind === 'mcp' ? kind : 'connections')
+const switchOf = (kind: string): Feature => (kind === 'a2a' || kind === 'mcp' ? kind : kind === 'document_system' ? 'knowledge' : 'connections')
 
 export function CopyTo({ area, name, kind }: { area: AreaOfMe; name: string; kind: string }) {
   const { t } = useTexts()

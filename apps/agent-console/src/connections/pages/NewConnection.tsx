@@ -1,6 +1,6 @@
 /** The page with the form for a new connection: an empty one, or with the settings of a connection of another area. */
 import { type ReactNode, useMemo } from 'react'
-import { draftOf, type Form, formOf, type Kind } from '../../http-services/form.ts'
+import { draftOf, type Form, formOf, type Kind, systemIn } from '../../http-services/form.ts'
 import type { EditProps } from '../../http-services/pages/use-edit.tsx'
 import { type ConsolePageProps, isHere } from '../../pages/index.ts'
 import { useSettings } from '../../settings/pages/state.ts'
@@ -19,7 +19,7 @@ type Shared = Pick<ConsolePageProps, 'area' | 'me'>
 const AGENT = { path: 'connections/a2a', load: async () => (await import('../../other-agents/pages/OtherAgents.tsx')).OtherAgents }
 
 /** What every form for a new one gets. */
-function useNew({ area, me }: Shared): Omit<EditProps, 'form' | 'start'> & Required<Pick<EditProps, 'taken'>> {
+export function useNew({ area, me }: Shared): Omit<EditProps, 'form' | 'start'> & Required<Pick<EditProps, 'taken'>> {
   const { address } = useConsole()
   const { known, settings, proposals } = useSettings(area, me, () => {})
   const taken = useTaken(area.id, settings)
@@ -59,7 +59,7 @@ export function Copied({ area, me, from, above }: Shared & { from: string; above
   const areas = useAnswer('me.get', undefined)
   const listed = useAnswer('connections.list', { params: { area: source } }).data?.connections.find((one) => one.name === name)
   const { kind = '', settings = NOTHING } = theirs.data ?? {}
-  const system = kind === 'sql' ? String(settings.system) : null
+  const system = systemIn(kind, settings)
   const form = useMemo((): Form | null | undefined => forms.data && formOf(forms.data, kind as Kind, system), [forms.data, kind, system])
   const free = freeName(name, shared.taken)
   // what the other area says a moment later does not change what somebody writes here

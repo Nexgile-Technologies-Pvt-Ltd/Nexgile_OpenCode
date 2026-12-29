@@ -1,6 +1,6 @@
-/** The form of a connection that a page has saved. Which form it is, the kind says, and of a database its system. */
+/** The form of a connection that a page has saved. Which form it is, the kind says, and of a database or a document system its system. */
 import { useMemo } from 'react'
-import { formOf, type Kind } from '../../http-services/form.ts'
+import { formOf, type Kind, systemIn } from '../../http-services/form.ts'
 import type { SavedPageProps } from '../../http-services/pages/SavedPage.tsx'
 import { CertificateLine } from '../../http-services/pages/Secret.tsx'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
@@ -24,7 +24,7 @@ export interface ChangeOneProps {
 export function ChangeOne({ data, now, listed, at, refresh }: ChangeOneProps) {
   const forms = useAnswer('connections.forms', { params: { area: now.area.id } })
   const { kind, settings } = data
-  const system = kind === 'sql' ? String(settings.system) : null
+  const system = systemIn(kind, settings)
   const form = useMemo(() => forms.data && formOf(forms.data, kind as Kind, system), [forms.data, kind, system])
   const times = data.certificate === null && data.secret === 'kept' && kind !== 'worker' && (
     <SecretTimes area={now.area} name={now.name!} times={data} part={null} timeZone={data.timeZone} mayChange at={at} refresh={refresh} />

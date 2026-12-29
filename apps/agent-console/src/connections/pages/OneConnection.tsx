@@ -9,6 +9,7 @@ import { ReadPage, SavedPage, type SavedPageProps, Shown } from '../../http-serv
 import { SettingsShown } from '../../http-services/pages/Settings.tsx'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import { wordsOfKind } from '../../http-services/words.ts'
+import { shownSystem, wordsOfDocuments } from '../document-systems.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { indexPath } from '../../knowledge/address.ts'
 import { serverPath } from '../../mcp/address.ts'
@@ -77,7 +78,7 @@ function Settings({ area, name, data, now }: { area: AreaOfMe; name: string; dat
   const whole = wholePage(area, name, data)
   return (
     <Shown area={area} name={name} data={data} now={now} elsewhere={whole === null ? null : { to: whole, words: `connect.whole.${kind as 'mcp' | 'a2a' | 'index'}` }}>
-      {kind === 'sql' ? <DatabaseShown held={data} /> : kind === 'index' ? <OpenPage page={INDEX} held={data} /> : <SettingsShown held={data} words={wordsOfKind(kind)} />}
+      {kind === 'sql' ? <DatabaseShown held={data} /> : kind === 'index' ? <OpenPage page={INDEX} held={data} /> : kind === 'document_system' ? <SettingsShown held={shownSystem(data)} words={wordsOfDocuments(String(data.settings.system))} /> : <SettingsShown held={data} words={wordsOfKind(kind)} />}
     </Shown>
   )
 }

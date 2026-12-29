@@ -75,6 +75,8 @@ interface EditOptions {
   look?: Look
   /** It is tested before it is saved, so another place needs its secret at once too, although it is only used for the test then. */
   isTested?: boolean
+  /** What stands below the name of a new one, where no release names it. */
+  nameHint?: TextKey
 }
 
 interface Edit {
@@ -89,7 +91,7 @@ const NO_NAMES: readonly string[] = []
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
 const OF_CERTIFICATE = /^certificate/
 
-export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, words = OF_SERVICE, asks, look = 'main', isTested = false }: EditOptions) {
+export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, words = OF_SERVICE, asks, look = 'main', isTested = false, nameHint = 'connect.name.hint' }: EditOptions) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -107,8 +109,8 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const now = settingsOf(form, draft)
   const isOther = held === null || inOrder(settingsOf(form, saved)) !== inOrder(now) || saved.test !== draft.test
   const isOnlySecret = held !== null && !isOther
-  const isElsewhere = held !== null && leadsElsewhere(settingsOf(form, saved), now)
-  const hasOtherClient = held !== null && isOtherClient(settingsOf(form, saved), now)
+  const isElsewhere = held !== null && leadsElsewhere(settingsOf(form, saved), now, form.kind)
+  const hasOtherClient = held !== null && isOtherClient(settingsOf(form, saved), now, form.kind)
   const allowsMore = held === null ? null : (looser?.(saved, draft) ?? null)
   const all = partsIn(form, draft)
   // of secrets that stand for themselves, only those are asked that nobody has given yet
@@ -276,7 +278,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     own,
     /** Of a new one. */
     nameField: ofPage === null && (
-      <Field field="name" label={t('connect.name')} hint={t('connect.name.hint')} error={wrong.get('name') ?? null}>
+      <Field field="name" label={t('connect.name')} hint={t(nameHint)} error={wrong.get('name') ?? null}>
         {(shared) => (
           <input
             {...shared}

@@ -19,6 +19,7 @@ import { kindMore, kindName } from '../kinds.ts'
 
 const DATABASE = { path: 'connections/new/database', load: async () => (await import('../../databases/pages/NewDatabase.tsx')).NewDatabase }
 const KIND = { path: 'connections/new/kind', load: async () => (await import('./NewConnection.tsx')).OfKind }
+const DOCUMENTS = { path: 'connections/new/documents', load: async () => (await import('./NewDocumentSystem.tsx')).NewDocumentSystem }
 const APP = { path: 'connections/new/app', load: async () => (await import('./NewApp.tsx')).NewApp }
 const COPY = { path: 'connections/new/copy', load: async () => (await import('./NewConnection.tsx')).Copied }
 
@@ -33,6 +34,7 @@ export function AddConnection({ area, me, rest: [part] }: ConsolePageProps) {
   if (part === 'new-database') return <OpenPage page={DATABASE} {...{ area, me, above }} />
   const kind = part === 'new-http' ? 'http' : query.get('kind')
   if (kind === null) return <Choose area={area} above={above} />
+  if (kind === 'document_system') return <OpenPage page={DOCUMENTS} {...{ area, me, above }} />
   return kind === 'app' ? <OpenPage key={query.get('app')} page={APP} app={query.get('app')} {...{ area, me, above }} /> : <OpenPage key={kind} page={KIND} kind={kind} app={null} {...{ area, me, above }} />
 }
 
@@ -57,15 +59,14 @@ function Closed({ area, above }: { area: AreaOfMe; above: ReactNode }) {
 export const About = ({ children }: { children: ReactNode }) => <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{children}</p>
 
 /** What people look for first stands first. A kind that this page does not know yet comes behind them, with the name that the settings have for it. */
-const IN_ORDER = ['app', 'http', 'sql', 'mcp', 'a2a', 'servicenow', 'sharepoint', 'web', 'sftp', 'worker']
+const IN_ORDER = ['app', 'http', 'sql', 'document_system', 'mcp', 'a2a', 'servicenow', 'sharepoint', 'web', 'sftp', 'worker']
 
 export function Choose({ area, above }: { area: AreaOfMe; above: ReactNode }) {
   const { t } = useTexts()
   const forms = useAnswer('connections.forms', { params: { area: area.id } })
   const known = new Set<string>(forms.data?.forms.map(({ kind }) => kind))
   // each of these has a switch of its own
-  // the form for a document system comes with the next part of KBS-8 (#2001). Until then the settings file names it
-  const isOff = (kind: string): boolean => kind === 'document_system' || (kind === 'mcp' || kind === 'a2a' || kind === 'web') && !isHere({ feature: kind }, area)
+  const isOff = (kind: string): boolean => (kind === 'mcp' || kind === 'a2a' || kind === 'web') && !isHere({ feature: kind }, area)
   const kinds = [...IN_ORDER.filter((kind) => known.has(kind) || kind === 'a2a'), ...[...known].filter((kind) => !IN_ORDER.includes(kind))].filter((kind) => !isOff(kind))
   const pathOf = (kind: string): string =>
     kind === 'app' ? cataloguePath(area.id) : kind === 'sql' ? databasePath(area.id, null) : kind === 'mcp' ? newServerPath(area.id) : kind === 'a2a' ? agentPath(area.id, null) : addPath(area.id, { kind })
