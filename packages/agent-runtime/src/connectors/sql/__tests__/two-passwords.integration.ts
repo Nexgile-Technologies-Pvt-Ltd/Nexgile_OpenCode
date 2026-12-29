@@ -1,6 +1,6 @@
 /**
  * The password of before that goes on beside a new one (CNX-1, #2009), against a real PostgreSQL behind a door that asks for the password itself:
- * the servers of tests let everybody in. What a real MySQL does with two passwords at once is in `mysql.container.ts`.
+ * most servers of tests let everybody in. What a real MySQL does with two passwords at once is in `mysql.container.ts`.
  */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import net from 'node:net'
@@ -93,13 +93,15 @@ test('the database does not know the new one yet: the old one opens it, and then
   // another line to the same database, for reads that come at the same time
   expect(new Set(await Promise.all(Array.from({ length: 4 }, read)))).toEqual(new Set(['done']))
   expect(shown.filter(([password]) => password === 'of tomorrow')).toHaveLength(1)
-  // the database learns the new one, and forgets the old one while that one goes first
+  // the database learns the new one, and forgets the old one while that one goes first. The server behind the door too, in case it asks for a password
+  await shop.admin.query(`alter role ${shop.reader} password 'of tomorrow'`)
   taken = ['of tomorrow']
   ahead = OLD_FIRST_MS - 60_000
   shown = []
   connector.close()
   connector = createSqlConnector({ connectionOf: () => Promise.resolve({ ...connection }), now: () => new Date(Date.now() + ahead) })
   expect([await read(), shown]).toEqual(['done', [['of tomorrow', true]]])
+  await shop.admin.query(`alter role ${shop.reader} password '${SECRET}'`)
 })
 
 test('it knows none of the two, or there is no old one: each is shown once, and nobody reads them', async () => {

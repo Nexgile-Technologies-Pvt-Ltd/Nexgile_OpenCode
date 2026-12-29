@@ -113,7 +113,13 @@ export interface DurableContext {
    */
   standStill(needs: StandsFor, says: string): Promise<never>
 
-  /** The run does not stand still any more. Nothing happens when it did not. */
+  /**
+   * The run does not stand still any more.
+   *
+   * - Repeat: nothing happens, and neither does it when the run did not stand still.
+   * - Restart: whoever begins the program says it again, because the run stands still until then.
+   * - Cancel: the run ends as canceled, whether this was said or not.
+   */
   goesOn(): Promise<void>
 }
 
