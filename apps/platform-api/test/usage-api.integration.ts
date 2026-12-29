@@ -181,6 +181,20 @@ describe('usage.summary', () => {
     expect((await summaryOf(o, o.owner, '?period=current&x=1')).status).toBe(400)
   })
 
+  test('QAL: the AI cost names the models that were used and have no price, in its period only; one with a cost, or that nobody used, is not named', async () => {
+    const o = await org()
+    const today = new Date(w.clock.now).toISOString().slice(0, 10)
+    const costOf = async (query = '') => (await summaryOf(o, o.owner, query)).body.meters.find((m: { meter: string }) => m.meter === 'ai.cost_estimate_microusd')
+    expect(Object.keys(await costOf())).not.toContain('withoutPrice')
+    await rec(o, 'ai.tokens.input', 100, today, { model: 'priced', connectionKind: 'byok' })
+    await rec(o, 'ai.cost_estimate_microusd', 40, today, { model: 'priced', connectionKind: 'byok' })
+    expect(Object.keys(await costOf())).not.toContain('withoutPrice')
+    await rec(o, 'ai.tokens.input', 100, today, { model: 'own=large', connectionKind: 'byok' })
+    await rec(o, 'ai.tokens.output', 5, today, { model: 'a-small', connectionKind: 'byok' })
+    expect(await costOf()).toMatchObject({ used: 40, withoutPrice: ['a-small', 'own=large'] })
+    expect(Object.keys(await costOf('?period=previous'))).not.toContain('withoutPrice')
+  })
+
   test('p95 under 200 ms with 2 million events (the summary reads usage_daily only)', async () => {
     const o = await org()
     const start = period().start

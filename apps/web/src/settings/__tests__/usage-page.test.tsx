@@ -11,4 +11,16 @@ describe('the table of a period', () => {
     expect(text).toContain("Usage from Nov 1, 2026 to Nov 30, 2026 against the plan's limits")
     expect(text).not.toContain('this period')
   })
+
+  test('QAL: a model without a price: the row names it, and a cost of nothing but such models is not known', () => {
+    const cost = (used: number, withoutPrice?: string[]) =>
+      textOf(render(<MetersTable summary={{ period: { start: '2026-11-01', end: '2026-11-30' }, meters: [{ meter: 'ai.cost_estimate_microusd', used, limitKey: null, limit: null, percent: null, ...(withoutPrice ? { withoutPrice } : {}) }] } as never} personal={false} />))
+    expect(cost(0)).toContain('$0.00 (estimate)')
+    expect(cost(0)).not.toContain('no price')
+    expect(cost(0, ['own-large'])).toContain('Not known')
+    expect(cost(0, ['own-large'])).toContain('What own-large did is not in it')
+    expect(cost(0, ['own-large'])).not.toContain('$0.00 (estimate)')
+    expect(cost(1_230_000, ['own-large', 'own-small'])).toContain('$1.23 (estimate)')
+    expect(cost(1_230_000, ['own-large', 'own-small'])).toContain('What own-large and own-small did is not in it')
+  })
 })

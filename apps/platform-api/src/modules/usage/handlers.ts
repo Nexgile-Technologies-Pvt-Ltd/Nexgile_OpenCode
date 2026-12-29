@@ -5,7 +5,7 @@
  */
 import { csvCell } from '@nexgile/shared/audit/csv'
 import type { OrgTx } from '@nexgile/db'
-import type { ROUTES } from '@nexgile/platform-client'
+import { USAGE_WITHOUT_PRICE_MAX, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { auditActor } from '../../audit/route-hook.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
@@ -77,6 +77,16 @@ export function usageHandlers(deps: AppDeps): {
           and meter = any(${`{${METER_NAMES.filter((m) => METERS[m].kind === 'gauge').join(',')}}`}::text[])
         group by meter, day) days
       order by meter, day desc`
+    // What a model without a price did counts as 0 dollars (a meter stores no zeros), so the sum alone would say that it was free.
+    const unpriced = await tx.named('usage.summary_without_price')<{ model: string }>`
+      select distinct t.dimension_key as model from usage_daily t
+      where t.org_id = ${tx.orgId} and t.meter in ('ai.tokens.input', 'ai.tokens.output') and t.dimension_key like 'model=%'
+        and t.day >= ${isoDay(p.start)}::date and t.day < ${isoDay(p.end)}::date
+        and not exists (select 1 from usage_daily c
+          where c.org_id = t.org_id and c.meter = 'ai.cost_estimate_microusd' and c.dimension_key = t.dimension_key
+            and c.day >= ${isoDay(p.start)}::date and c.day < ${isoDay(p.end)}::date)
+      order by 1 limit ${USAGE_WITHOUT_PRICE_MAX}`
+    const withoutPrice = unpriced.map((r) => r.model.slice('model='.length))
     const used = new Map<string, number>([...sums.filter((r) => counters.includes(r.meter as Meter)), ...gauges].map((r) => [r.meter, Number(r.n)]))
     const meters = []
     for (const meter of METER_NAMES) {
@@ -92,7 +102,7 @@ export function usageHandlers(deps: AppDeps): {
         if (METERS[meter].kind === 'gauge' || meter === 'runner.seconds') shown = now
         if (limit !== null && limit > 0) percent = Math.floor((now * 100) / limit)
       }
-      meters.push({ meter, unit: METERS[meter].unit, used: shown, limitKey, limit, percent })
+      meters.push({ meter, unit: METERS[meter].unit, used: shown, limitKey, limit, percent, ...(meter === 'ai.cost_estimate_microusd' && withoutPrice.length > 0 ? { withoutPrice } : {}) })
     }
     return { period: { start: isoDay(p.start), end: lastDay(p) }, plan: { id: plan.planId, name: plan.planName }, meters }
   }

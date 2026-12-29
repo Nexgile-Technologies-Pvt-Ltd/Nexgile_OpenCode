@@ -3,7 +3,7 @@
  * Other pages that show a meter, a plan limit or a price use these too (WEB-18 step 8 keeps the names).
  *
  * - `runner.seconds`: hours and minutes ("12 hr 5 min"; "45 sec" under a minute).
- * - `ai.cost_estimate_microusd`: US dollars ("$1.23"; "< $0.01" for less than a cent). The page adds "estimate".
+ * - `ai.cost_estimate_microusd`: US dollars ("$1.23"; "$0.0042" for less than a cent). The page adds "estimate".
  * - `storage.bytes`: KB under 0.1 MB, MB under 1 GB, else GB, counted in 1024s, so PLT-11's default of 10 GiB reads "10 GB".
  * - Tokens, jobs, chat turns and members: whole numbers in the person's language.
  * - Plan limits by their key (`runner.seconds.monthly`, `storage.bytes.max`, …) in their meter's unit; a list
@@ -14,7 +14,7 @@
  */
 import type { z } from 'zod'
 import type { DisplayPrice } from '@nexgile/platform-client'
-import { currencyDigits, dateTimeFormat, formatList, numberFormat } from '../format'
+import { currencyDigits, dateTimeFormat, formatDollars, formatList, numberFormat } from '../format'
 
 export { currencyDigits }
 
@@ -52,11 +52,9 @@ export function formatDuration(seconds: number, locale: string): string {
   return minutes === 0 ? unit(hours, 'hour', locale) : `${unit(hours, 'hour', locale)} ${unit(minutes, 'minute', locale)}`
 }
 
-/** Millionths of a US dollar as dollars: "$1.23", "< $0.01" for anything under a cent, "$0.00" for none. */
+/** Millionths of a US dollar as dollars, written as on every other page: "$1.23", "$0.0042" under a cent, "$0.00" for none. */
 export function formatMicroUsd(micro: number, locale: string): string {
-  const usd = numberFormat(locale, { style: 'currency', currency: 'USD' })
-  if (micro > 0 && micro < 10_000) return `< ${usd.format(0.01)}`
-  return usd.format(micro / 1_000_000)
+  return formatDollars(micro / 1_000_000, { locale })
 }
 
 /** Bytes as MB below 1 GB, else GB (1024-based): "512 MB", "1.5 GB". */

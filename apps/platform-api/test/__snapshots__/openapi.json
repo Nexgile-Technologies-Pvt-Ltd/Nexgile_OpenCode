@@ -160706,6 +160706,14 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "withoutPrice": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 400
+                            }
                           }
                         },
                         "required": [
