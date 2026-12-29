@@ -24,25 +24,28 @@ export interface ListAddress {
   by: GroupedBy
   /** Only those that a check found in this month (`2026-12`), as the page of the automations counts them. */
   found: string | null
+  /** Only those that have these words: in the question, in what a side says, its document or its file, or as their number. */
+  q: string
 }
 
 const oneOf = <T extends string>(all: readonly T[], value: string | null): T | undefined => all.find((one) => one === value)
 /** Of a month everything is shown, whatever became of it; else what waits. */
 const showBefore = (found: string | null): Shown => (found === null ? 'waiting' : 'all')
 
-/** What the address asks for (`?show=decided&by=person&found=2026-12`); anything else in it is as if it was not there. */
+/** What the address asks for (`?show=decided&by=person&found=2026-12&q=basket`); anything else in it is as if it was not there. */
 export function listAddressOf(search: string): ListAddress {
   const query = new URLSearchParams(search)
   const month = query.get('found')
   const found = month !== null && /^20\d\d-(?:0[1-9]|1[0-2])$/.test(month) ? month : null
-  return { show: oneOf(SHOWN, query.get('show')) ?? showBefore(found), by: oneOf(GROUPED_BY, query.get('by')) ?? 'kind', found }
+  return { show: oneOf(SHOWN, query.get('show')) ?? showBefore(found), by: oneOf(GROUPED_BY, query.get('by')) ?? 'kind', found, q: (query.get('q') ?? '').trim().slice(0, DIFFERENCE_LIMITS.searchChars).trim() }
 }
 
-export function listSearchOf({ show, by, found }: ListAddress): string {
+export function listSearchOf({ show, by, found, q = '' }: Omit<ListAddress, 'q'> & Partial<Pick<ListAddress, 'q'>>): string {
   const query = new URLSearchParams()
   if (found !== null) query.set('found', found)
   if (show !== showBefore(found)) query.set('show', show)
   if (by !== 'kind') query.set('by', by)
+  if (q !== '') query.set('q', q)
   const search = query.toString()
   return search === '' ? '' : `?${search}`
 }
@@ -159,6 +162,39 @@ export const isChoosable = (line: Line, may: May): boolean => isWaiting(line) &&
 export function chosenAtStart(lines: readonly Line[], may: May): number[] {
   if (!may.changeDesigns) return []
   return lines.filter((l) => isChoosable(l, may) && l.group === 'designs' && l.opinion === 'code' && l.state === 'open' && l.problem === null).slice(0, MOST_TOGETHER).map((l) => l.number)
+}
+
+/** What is chosen in a view, and which lines it had: a search hides lines, and shows others for the first time. */
+export interface Chosen {
+  /** The view, and the words that were searched in it. */
+  of: string
+  words: string
+  /** The lines as they were read last. */
+  lines: readonly Line[]
+  seen: ReadonlySet<string>
+  ids: ReadonlySet<string>
+  anchor: string | null
+}
+
+const NONE: ReadonlySet<string> = new Set()
+export const NOTHING_CHOSEN: Chosen = { of: '', words: '', lines: [], seen: NONE, ids: NONE, anchor: null }
+
+/**
+ * What is chosen now that these lines were read. When a view opens, and for the lines that other words show for the first time, what
+ * `chosenAtStart` says; nobody's own choice is changed, and what comes while the same words are searched is not chosen by itself.
+ */
+export function chosenIn(was: Chosen, now: Pick<Chosen, 'of' | 'words' | 'lines'>, may: May, isOpenView: boolean): Chosen {
+  const before = was.of === now.of ? was : { ...NOTHING_CHOSEN, of: now.of }
+  const fresh = now.lines.filter((l) => !before.seen.has(String(l.number)))
+  const isOther = was.of !== now.of || was.words !== now.words
+  const start = isOther && isOpenView ? chosenAtStart(fresh, may).slice(0, Math.max(0, MOST_TOGETHER - before.ids.size)) : []
+  return {
+    ...before,
+    words: now.words,
+    lines: now.lines,
+    seen: fresh.length === 0 ? before.seen : new Set([...before.seen, ...fresh.map((l) => String(l.number))]),
+    ids: start.length === 0 ? before.ids : new Set([...before.ids, ...start.map(String)]),
+  }
 }
 
 export interface Choice {

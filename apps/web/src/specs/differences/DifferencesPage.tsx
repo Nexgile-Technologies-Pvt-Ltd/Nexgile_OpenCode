@@ -10,16 +10,18 @@
  *
  * It is one of the new screens: without them the address leads to the project.
  */
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, CircleQuestionMark, Clock, GitBranch, Settings2 } from 'lucide-react'
-import type { DecideTogetherResult, SpecProjectDetail } from '@nexgile/platform-client'
+import { DIFFERENCE_LIMITS, type DecideTogetherResult, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatMonth, formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { useTypedSearch } from '../../shell/use-typed-search'
 import { agentProblem } from '../agent/model'
+import { LineSearch } from '../components/ListSearch'
 import { PageBar } from '../components/PageBar'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { UnreadRepositories } from '../components/UnreadRepositories'
@@ -27,6 +29,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_FILTER_SELECT, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
+import { NothingFound } from '../help/NothingFound'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -38,7 +41,7 @@ import { ChecksOffer, useChecks } from './ChecksOffer'
 import { ChoiceBar } from './ChoiceBar'
 import { JobCards } from './JobCards'
 import { LineCards } from './LineCards'
-import { cardsOf, choiceOf, chosenAtStart, GROUPED_BY, listAddressOf, listSearchOf, MOST_TOGETHER, orderOf, SHOWN, type GroupedBy, type ListAddress, type Shown } from './list-model'
+import { cardsOf, choiceOf, chosenIn, GROUPED_BY, listAddressOf, listSearchOf, MOST_TOGETHER, NOTHING_CHOSEN, orderOf, SHOWN, type GroupedBy, type ListAddress, type Shown } from './list-model'
 import { leftWords, checkedParts } from './list-words'
 import { openInTurn } from './queue'
 import { useOverview } from './useOverview'
@@ -64,7 +67,6 @@ interface Outcome {
   answer: Answer
   result: DecideTogetherResult
 }
-const NONE: ReadonlySet<string> = new Set()
 const SHOWN_KEYS: Record<Shown, string> = { mine: 'specs.differences.list.show.mine', waiting: 'specs.differences.list.show.waiting', decided: 'specs.differences.list.show.decided', gone: 'specs.differences.list.show.gone', all: 'specs.differences.list.show.all' }
 const NONE_KEYS: Record<Shown, string> = { mine: 'specs.differences.list.none.mine', waiting: 'specs.differences.list.none.waiting', decided: 'specs.differences.list.none.decided', gone: 'specs.differences.list.none.gone', all: 'specs.differences.list.none.all' }
 const GROUP_KEYS: Record<GroupedBy, string> = { kind: 'specs.differences.list.by.kind', document: 'specs.differences.list.by.document', pull_request: 'specs.differences.list.by.pull_request', person: 'specs.differences.list.by.person' }
@@ -74,8 +76,8 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
   const heading = usePageHeadingFocus()
   const actions = useSearchAndAgent(org, project)
   const address = listAddressOf(useShellSearch())
-  const { show, by, found } = address
-  const { overview, items, problem, isReading, isReadingMore, reload, more } = useOverview(client, org.orgId, project.id, address)
+  const { show, by, found, q } = address
+  const { overview, items, foundWith, problem, isReading, isReadingMore, reload, more } = useOverview(client, org.orgId, project.id, address)
   const isPart = seesLess(project)
   const checks = useChecks(client, org.orgId, isPart ? null : project.id)
   const cards = useMemo(() => cardsOf(items ?? [], by, show), [items, by, show])
@@ -83,22 +85,22 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
 
   // ── what is chosen ────────────────────────────────────────────────────────
   const view = `${show}:${found}`
-  const [chosen, setChosen] = useState<{ of: string; ids: ReadonlySet<string>; anchor: string | null }>({ of: '', ids: NONE, anchor: null })
-  // once for each view, when its lines are there: what comes later is not chosen by itself
-  if (overview && items && chosen.of !== view) {
-    const isOpen = found === null && (show === 'waiting' || show === 'mine')
-    setChosen({ of: view, ids: isOpen ? new Set(chosenAtStart(items, overview.may).map(String)) : NONE, anchor: null })
-  }
+  const isOpenView = found === null && (show === 'waiting' || show === 'mine')
+  const [chosen, setChosen] = useState(NOTHING_CHOSEN)
+  // once for each view and each search, when its lines are there: what comes later is not chosen by itself
+  if (overview && items && (chosen.of !== view || chosen.lines !== items)) setChosen(chosenIn(chosen, { of: view, words: foundWith, lines: items }, overview.may, isOpenView))
   const may = overview?.may ?? { changeDesigns: false, makeItems: false }
+  // a search hides lines, and an answer is only for what is seen; what is chosen of the others stays chosen
   const choice = choiceOf(items ?? [], chosen.ids, may)
+  const letGo = () => setChosen((was) => ({ ...was, ids: new Set([...was.ids].filter((id) => !order.includes(id))), anchor: null }))
   const choose = (number: number, isRange: boolean) => {
     const { ids, anchor } = clickRow(chosen, String(number), order, isRange)
-    setChosen({ of: view, ids, anchor })
+    setChosen((was) => ({ ...was, ids, anchor }))
   }
   const chooseAll = (numbers: readonly number[], isOn: boolean) => {
     const ids = new Set(chosen.ids)
     for (const n of numbers) if (isOn) ids.add(String(n)); else ids.delete(String(n))
-    setChosen({ of: view, ids, anchor: null })
+    setChosen((was) => ({ ...was, ids, anchor: null }))
   }
 
   // ── one answer for all of them ────────────────────────────────────────────
@@ -119,7 +121,7 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
       await reload()
       goesToOutcome.current = true
       setOutcome({ answer, result })
-      setChosen((was) => ({ ...was, ids: NONE, anchor: null }))
+      letGo()
     } catch (error) {
       const why = answer === 'text_wrong' ? agentProblem(error) : specsProblem(error)
       if (!why.silent) setRefused(why)
@@ -146,9 +148,9 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
       menu={[{ id: 'checks', entries: [!isPart && projectAllows(project, 'project.view') && { id: 'settings', label: t('specs.differences.list.settings'), icon: Settings2, href: settings }] }]}
     />
   )
-  const go = (next: Partial<ListAddress>) => navigateShell(differencesPath(org.slug, project.key, listSearchOf({ ...address, ...next })))
+  const pathOf = (next: Partial<ListAddress>) => differencesPath(org.slug, project.key, listSearchOf({ ...address, ...next }))
+  const search = (words: string) => navigateShell(pathOf({ q: words }), { replace: true })
   const isEmpty = items !== null && items.length === 0
-  const isOpenView = found === null && (show === 'waiting' || show === 'mine')
   const { waiting = 0 } = overview?.counts ?? {}
   /** Nothing waits in the project: whether anybody looks is the question then. */
   const isAllTheSame = isEmpty && isOpenView && waiting === 0 && overview!.atWork.length === 0
@@ -157,13 +159,22 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
       <div className="flex min-w-0 flex-col gap-4" data-differences={overview ? waiting : ''} data-differences-ready={items && !isReading ? '' : undefined}>
         {overview?.unread && <UnreadRepositories unread={overview.unread} org={org} project={project}>{t('specs.differences.list.unread.means')}</UnreadRepositories>}
         {overview && !isAllTheSame && <Checked overview={overview} isOpenView={found === null} />}
-        {overview && <Views address={address} overview={overview} orgSlug={org.slug} projectKey={project.key} onGroup={(next) => go({ by: next })} withGroups={(items?.length ?? 0) > 1 || by !== 'kind'} />}
+        {overview && (
+          <Views address={address} overview={overview} orgSlug={org.slug} projectKey={project.key} pathOf={pathOf} onSearch={search} withGroups={(items?.length ?? 0) > 1 || by !== 'kind' || q !== ''}>
+            {foundWith !== '' && items !== null && items.length > 0 && overview.matching !== undefined && t('specs.differences.list.search.found', { count: overview.matching, n: formatNumber(overview.matching) })}
+          </Views>
+        )}
         {problem && <SpecsProblemNotice problem={problem} onRetry={() => void reload()} retrying={isReading} />}
         {items === null && !problem && <SkeletonRows rows={6} label={t('specs.differences.list.loading')} />}
         {outcome && <Said key={`${outcome.answer}:${outcome.result.done.join()}`} outcome={outcome} boxRef={said} orgSlug={org.slug} projectKey={project.key} />}
         {overview && found === null && <JobCards jobs={overview.atWork} orgSlug={org.slug} projectKey={project.key} mayReview={projectAllows(project, 'suggestion.decide')} />}
         {isAllTheSame && (checks.state === 'loading' ? <SkeletonRows rows={2} label={t('specs.differences.list.loading')} /> : <NothingWaits overview={overview!} checks={checks} org={org} project={project} client={client} isPart={isPart} />)}
-        {isEmpty && !isAllTheSame && (overview!.atWork.length === 0 || !isOpenView) && (
+        {isEmpty && !isAllTheSame && foundWith !== '' && (
+          <NothingFound words={foundWith} onClear={() => search('')}>
+            {show !== 'all' && <ShellLink href={pathOf({ show: 'all' })} className={`${SPECS_LINK_ACTION} text-label-sm text-accent`} data-differences-search-all="">{t('specs.differences.list.search.inAll')}</ShellLink>}
+          </NothingFound>
+        )}
+        {isEmpty && !isAllTheSame && foundWith === '' && (overview!.atWork.length === 0 || !isOpenView) && (
           <ProjectEmpty icon={CircleCheck} data-differences-none={show}>
             <p className="text-label-sm text-muted-foreground">{t(found !== null ? 'specs.differences.list.none.found' : NONE_KEYS[show])}</p>
             {show === 'mine' && waiting > 0 && <ShellLink href={differencesPath(org.slug, project.key)} className={`${SPECS_LINK_ACTION} text-label-sm text-accent`}>{t('specs.differences.list.none.toOpen', { count: waiting, n: formatNumber(waiting) })}</ShellLink>}
@@ -179,7 +190,7 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
             projectKey={project.key}
             mayAnswer={projectAllows(project, 'suggestion.decide')}
             isOpenView={isOpenView}
-            goesThrough={!isOpenView ? 'these' : show === 'mine' ? 'mine' : 'all'}
+            goesThrough={!isOpenView || q !== '' ? 'these' : show === 'mine' ? 'mine' : 'all'}
             isStill={doing !== null}
             onChoose={choose}
             onChooseAll={chooseAll}
@@ -200,7 +211,7 @@ function Page({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
             problem={refused}
             onDecide={(answer, lines) => decide(answer, lines)}
             onOneByOne={(lines) => openInTurn(org.slug, project.key, { of: 'these', numbers: lines.map((l) => l.number) })}
-            onNone={() => setChosen({ of: view, ids: NONE, anchor: null })}
+            onNone={letGo}
             onCloseProblem={() => setRefused(null)}
           />
         )}
@@ -235,14 +246,31 @@ function CheckedAt({ checked, start = 'last' }: { checked: NonNullable<Overview[
   )
 }
 
-/** The four views with their numbers, and how the lines are put into cards. */
-function Views({ address, overview, orgSlug, projectKey, onGroup, withGroups }: { address: ListAddress; overview: Overview; orgSlug: string; projectKey: string; onGroup(by: GroupedBy): void; withGroups: boolean }) {
+/** A list as short as this is read faster than searched. */
+const SEARCH_FROM = 6
+
+interface ViewsProps {
+  address: ListAddress
+  overview: Overview
+  orgSlug: string
+  projectKey: string
+  pathOf(next: Partial<ListAddress>): string
+  onSearch(words: string): void
+  withGroups: boolean
+  /** How many the search found. */
+  children: ReactNode
+}
+
+/** The four views with their numbers, the search, and how the lines are put into cards. */
+function Views({ address, overview, orgSlug, projectKey, pathOf, onSearch, withGroups, children }: ViewsProps) {
   const { t } = useTranslation()
   const id = useId()
-  const { show, by, found } = address
+  const { show, by, found, q } = address
   const { counts } = overview
+  const [words, setWords] = useTypedSearch(q, onSearch)
+  // by the numbers of the project, so that the box does not go while somebody types in it
+  const withSearch = counts.waiting + counts.decided + counts.gone >= SEARCH_FROM || q !== '' || words !== ''
   const numbers: Record<Shown, number | null> = { mine: counts.mine, waiting: counts.waiting, decided: counts.decided, gone: counts.gone, all: null }
-  const pathOf = (next: Partial<ListAddress>) => differencesPath(orgSlug, projectKey, listSearchOf({ ...address, ...next }))
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <nav aria-label={t('specs.differences.list.choose')} className="min-w-0">
@@ -270,10 +298,16 @@ function Views({ address, overview, orgSlug, projectKey, onGroup, withGroups }: 
             <ShellLink href={differencesPath(orgSlug, projectKey)} className={`${SPECS_LINK_ACTION} text-accent`} data-differences-found-clear="">{t('specs.differences.list.foundClear')}</ShellLink>
           </span>
         )}
+        {withSearch && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:w-full max-sm:[&_input]:h-11 pointer-coarse:[&_input]:h-11">
+            <span role="status" className="text-foreground/75 max-sm:order-1" data-differences-matching="">{children}</span>
+            <LineSearch id={`${id}-q`} label={t('specs.differences.list.search.label')} placeholder={t('specs.differences.list.search.hint')} value={words} maxLength={DIFFERENCE_LIMITS.searchChars} onChange={(event) => setWords(event.target.value)} data-differences-search="" />
+          </div>
+        )}
         {withGroups && (
           <span className="flex min-w-0 items-center gap-2">
             <label htmlFor={`${id}-by`} className="text-foreground/75">{t('specs.differences.list.groupBy')}</label>
-            <select id={`${id}-by`} value={by} onChange={(event) => onGroup(event.target.value as GroupedBy)} className={`${SPECS_FILTER_SELECT} max-sm:h-11 pointer-coarse:h-11`} data-differences-by="">
+            <select id={`${id}-by`} value={by} onChange={(event) => navigateShell(pathOf({ by: event.target.value as GroupedBy }))} className={`${SPECS_FILTER_SELECT} max-sm:h-11 pointer-coarse:h-11`} data-differences-by="">
               {GROUPED_BY.map((one) => <option key={one} value={one}>{t(GROUP_KEYS[one])}</option>)}
             </select>
           </span>

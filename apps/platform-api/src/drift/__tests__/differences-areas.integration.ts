@@ -86,6 +86,15 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
     ])
     expect([sue.body.counts.waiting, sue.body.may, sue.body.atWork]).toEqual([2, { changeDesigns: false, makeItems: false }, []])
     expect(traces(world, sue.text)).toEqual([])
+    // nor does a search say that there is more
+    const hits = async (who: Person, words: string) => {
+      const { body } = await ask<DifferenceOverview>(who, 'GET', `/overview?q=${encodeURIComponent(words)}`)
+      return [body.matching, body.items.map((d) => d.number)]
+    }
+    expect(await hits(world.P.sue, OURS)).toEqual([2, [between, ours]])
+    for (const words of [SECRET, '30 days', '60', `jobs/${SECRET}.ts`, `#${theirs}`]) expect([words, await hits(world.P.sue, words)]).toEqual([words, [0, []]])
+    expect(await hits(world.P.whole, SECRET)).toEqual([3, [theirs, between, ours]])
+    expect(await hits(world.P.whole, `jobs/${SECRET}.ts`)).toEqual([1, [ours]])
     for (const answer of ['text_wrong', 'code_wrong']) expect((await ask(world.P.sue, 'POST', '/decide-together', { answer, differences: [{ number: ours }] })).status).toBe(404)
     expect((await ask<DifferenceOverview>(world.P.whole, 'GET', '/overview')).body.items).toHaveLength(3)
     for (const who of [world.P.nora, world.P.outsider]) expect((await ask(who, 'GET', '/overview')).status).toBe(404)

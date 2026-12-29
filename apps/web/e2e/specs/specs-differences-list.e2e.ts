@@ -8,6 +8,8 @@
  *   found and decided meanwhile comes to the open page; 1280 and 1440 pixels, zoom 200 %, both themes; the old screens have no list.
  * - A Viewer chooses nothing; who works in another organisation reads nothing.
  * - Choosing with Space, Shift and the arrow keys, and what is said about it; requirements counted apart, and one by one.
+ * - Searched: by a document, a file, what a side says and a number; an answer is only for what the search shows; nothing found; the address, a
+ *   second tab, Next, a slow server while somebody types, a phone.
  * - "Make items instead": asked once, slow answers, a double press, a refusal, and two people at the same moment.
  * - A phone: nothing scrolls sideways, and a thumb hits every button.
  * - With runner containers and a scripted model: thirteen with one press and one review, and nothing is left; two of them that the agent could
@@ -18,6 +20,7 @@ import type { DifferenceOverview } from '@nexgile/platform-client'
 import type { FakeGithubHelpers, StartScriptedModel } from '../support/fixtures.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
+import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { BEHIND, behindTheCode, decideDifference, found, QUESTION, RETRY_QUESTION, sideways, upToDate, wellMade, type ShopBehind } from './support/differences.ts'
 import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
@@ -265,6 +268,132 @@ test('DFT-6: chosen with Space, Shift and the arrow keys, and said; requirements
   await page.locator('[data-difference-go="after"]').click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(RETRY_QUESTION)
   await expect(page.locator('[data-difference-turn]')).toHaveText('Waits for you, 2 of 2')
+})
+
+test('DFT-6: the list is searched: what it finds, an answer only for what is seen, nothing found, a slow server, and the address', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const { team, shop, page } = await behind(browser, specsTeam, fakeGithub)
+  await openList(page, team)
+  const field = (at: Page) => at.getByRole('searchbox', { name: 'Search the differences' })
+  const matching = (at: Page) => at.locator('[data-differences-matching]')
+  const questions = (at: Page) => at.locator('[data-line-open]')
+  // the newest first: what pull request 214 brought was found after what 211 brought
+  const of = (design: string) => BEHIND.filter((b) => b.design === design).sort((x, y) => y.pull - x.pull).map((b) => b.question)
+  await expect(words(page)).toHaveText('13 designs chosen')
+  await expect(matching(page)).toBeEmpty()
+
+  // the document of two of them, in other capitals; the numbers of the project stay
+  await field(page).fill('REPORTS ')
+  await expect(matching(page)).toHaveText('2 found')
+  await expect(questions(page)).toHaveText(of('Reports'))
+  await expect(page).toHaveURL(/\/differences\?q=REPORTS$/)
+  await expect(field(page)).toBeFocused()
+  await expect(shown(page, 'waiting')).toHaveAttribute('data-count', String(PLACES))
+  await expect(list(page)).toHaveAttribute('data-differences', String(PLACES))
+  await wellMade(page)
+
+  // an answer is for what is seen: one of the two, and the eleven that the search hides stay chosen
+  await expect(words(page)).toHaveText('2 designs chosen')
+  await box(page, BEHIND[12]!.question).click()
+  await act(page, 'items').click()
+  await asking(page).getByRole('button', { name: 'Make the item' }).click()
+  await expect(said(page)).toContainText('1 item is made for the code.', { timeout: 20_000 })
+  await expect(questions(page)).toHaveText([BEHIND[12]!.question])
+  await expect(matching(page)).toHaveText('1 found')
+  await field(page).fill('')
+  await expect(words(page)).toHaveText('11 designs chosen')
+  await expect(matching(page)).toBeEmpty()
+  await expect(page).toHaveURL(/\/differences$/)
+  expect((await overviewOf(shop)).counts).toMatchObject({ waiting: PLACES - 1, decided: 1 })
+
+  // what the code says, its file, a requirement by its place in words, and a number
+  const { items } = await overviewOf(shop)
+  const payment = items.find((l) => l.question === BEHIND[2]!.question)!
+  for (const [searched, finds] of [
+    ['excel', [BEHIND[12]!.question]],
+    ['mail-service.ts', [BEHIND[7]!.question]],
+    ['refused again', [RETRY_QUESTION]],
+    [`#${payment.number}`, [payment.question]],
+  ] as const) {
+    await field(page).fill(searched)
+    await expect(questions(page)).toHaveText([...finds])
+    await expect(matching(page)).toHaveText('1 found')
+  }
+
+  // one that is decided does not wait any more: nothing is found, and one press looks for it in all of them
+  await field(page).fill('how old may')
+  const nothing = page.locator('[data-nothing-found]')
+  await expect(nothing.getByRole('status')).toHaveText('Nothing here has the words “how old may”.')
+  await expect(bar(page)).toHaveCount(0)
+  await wellMade(page)
+  await nothing.getByRole('link', { name: 'Search in all of them, also the decided ones' }).click()
+  await expect(questions(page)).toHaveText([BEHIND[11]!.question])
+  await expect(line(page, BEHIND[11]!.question).locator('[data-line-became="code_wrong"]')).toBeVisible()
+  await page.goBack()
+  // signs of markup and of a pattern are only signs; one press shows everything again, and the person goes on in the search
+  await field(page).fill('<b>100%</b>')
+  await expect(nothing.getByRole('status')).toHaveText('Nothing here has the words “<b>100%</b>”.')
+  await nothing.getByRole('button', { name: 'Clear the search' }).click()
+  await expect(field(page)).toBeFocused()
+  await expect(field(page)).toHaveValue('')
+  // the view was opened again with a search in it: what the search hid is chosen as when the page opens
+  await expect(words(page)).toHaveText('12 designs chosen')
+
+  // Next goes through what was found, a second tab and a reload find the same, and Back comes to it
+  await field(page).fill('search')
+  await expect(questions(page)).toHaveText(of('Search'))
+  const tab = await page.context().newPage()
+  await tab.goto(page.url())
+  await expect(field(tab)).toHaveValue('search')
+  await expect(questions(tab)).toHaveText(of('Search'))
+  await expect(words(tab)).toHaveText('2 designs chosen')
+  await tab.close()
+  await questions(page).first().click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(of('Search')[0]!)
+  await expect(page.locator('[data-difference-turn]')).toHaveText('Waits for you, 1 of 2')
+  await page.locator('[data-difference-go="after"]').click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(of('Search')[1]!)
+  await expect(page.locator('[data-difference-turn]')).toHaveText('Waits for you, 2 of 2')
+  await openList(page, team, '?q=search')
+  await reloadShown(page, team, list(page))
+  await expect(questions(page)).toHaveText(of('Search'))
+
+  // the server takes its time: no letter is lost, the lines stay until others come, and the last words win
+  const OVERVIEW = /\/differences\/overview\?/
+  let isFirst = true
+  await page.route(OVERVIEW, async (route) => {
+    const wait = isFirst ? 2_500 : 700
+    isFirst = false
+    await new Promise((done) => setTimeout(done, wait))
+    await route.continue()
+  })
+  await field(page).fill('')
+  await field(page).pressSequentially('stock', { delay: 450 })
+  await expect(field(page)).toHaveValue('stock')
+  await expect(questions(page).first()).toBeVisible()
+  await expect(questions(page)).toHaveText(of('Stock'), { timeout: 15_000 })
+  await holds(async () => [await field(page).inputValue(), await questions(page).allTextContents()], ['stock', of('Stock')], 3_000, 'the search')
+  await page.unroute(OVERVIEW)
+  // it cannot be read: it says so, and the box keeps what was typed
+  await page.route(OVERVIEW, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Not now', requestId: 'r' } }) }))
+  team.owner.consoleGuard.allow('503')
+  await field(page).fill('stock held')
+  await expect(page.getByRole('alert').first()).toBeVisible()
+  await expect(field(page)).toHaveValue('stock held')
+  await page.unroute(OVERVIEW)
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(matching(page)).toHaveText('1 found')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  // a phone
+  for (const [width, height] of [[390, 844], [320, 700]] as const) {
+    await page.setViewportSize({ width, height })
+    expect(await sideways(page), `${width} px`).toBeLessThanOrEqual(0)
+    const { height: high, width: wide } = (await field(page).boundingBox())!
+    expect(high).toBeGreaterThanOrEqual(44)
+    expect(wide).toBeGreaterThan(width / 2)
+    await wellMade(page)
+  }
 })
 
 test('DFT-6: items for several: asked once, slow, pressed twice, refused, and by two people at the same moment', async ({ browser, specsTeam, fakeGithub }) => {

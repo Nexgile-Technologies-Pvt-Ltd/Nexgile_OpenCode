@@ -25,10 +25,14 @@ number is the same in all of these places.
   itself). Differences of a pull request that is not merged yet wait for nobody and are not in them.
 - **Cards**: the designs that are behind the code, the requirements, and documents that contradict each other. **Group by** makes cards
   by document, by pull request or by person instead. A card shows four lines; **more** opens the others.
+- **Search** finds differences by the words of the question, of what a side says, of its document and its heading, by the name of a file, and by
+  their number (`#12`); every word has to be in it, in any order. It searches the view that is open, and offers to search in all of them when it finds
+  nothing. An answer is only for the lines that the search shows; what is chosen of the others stays chosen. A short list has no search. Nobody
+  finds a word on a side that they may not see.
 - **A line** has the document, the question with what the sides come to, what the agent thinks, the person who is asked first, and since when.
   Press the question to open [its page](#the-page-of-a-difference), where **Next** goes on through the list. A requirement has **Decide**.
 - **The address keeps the view**: `?show=mine|waiting|decided|gone|all`, `?by=document|pull_request|person`, and `?found=2026-12` for those that a check found
-  in that month (UTC), whatever became of them; the page of the automations links to it.
+  in that month (UTC), whatever became of them, and `?q=basket` for a search; the page of the automations links to it.
 - A Viewer reads the list and chooses nothing. A guest, and who works in a part of the project, has the lines of the documents they
   may open; the code's side has no words for who may not see the repository.
 

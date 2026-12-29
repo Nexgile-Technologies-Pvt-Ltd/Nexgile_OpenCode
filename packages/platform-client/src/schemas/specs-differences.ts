@@ -77,6 +77,8 @@ export const DIFFERENCE_LIMITS = {
   askedToo: 60,
   /** Differences in short lines on one page of the list, and how many one answer can be about. */
   lines: 500,
+  /** Of a search in the list. */
+  searchChars: 100,
   together: 50,
   /** Answers for several whose changes are written or wait for a review, that the list names. */
   atWork: 5,
@@ -478,6 +480,8 @@ export const DifferenceOverviewQuery = z.strictObject({
   show: z.enum(['waiting', 'mine', 'decided', 'gone', 'all']).default('waiting'),
   /** Only those that a check found (never one that a person wrote down) in this month (UTC), as the page of the automations counts them. */
   foundIn: z.string().regex(/^20\d\d-(?:0[1-9]|1[0-2])$/).optional(),
+  /** Each of these words stands somewhere in what the reader may see of it: the question, what a side says, its document or its file, its number. */
+  q: z.string().trim().min(1).max(L.searchChars).optional(),
   limit: z.coerce.number().int().min(1).max(L.lines).default(L.lines),
   cursor: z.string().min(1).max(200).optional(),
 })
@@ -506,6 +510,8 @@ export const DifferenceOverview = z.strictObject({
   /** The newest first. */
   items: z.array(DifferenceLine).max(L.lines),
   nextCursor: z.string().min(1).max(200).nullable(),
+  /** With words that are searched for (`q`): how many have them, on all pages. */
+  matching: Count.optional(),
   counts: DifferenceCounts.pick({ mine: true, waiting: true, decided: true, gone: true }),
   /** When a check looked at the code last, and at which commit; without the commit for a reader who may not see the code. Null: none did. */
   checked: z.strictObject({ at: Timestamp, commit: Commit.nullable(), commitUrl: Url, repository: z.string().max(512).nullable(), pullRequest: z.number().int().min(1).nullable() }).nullable(),
