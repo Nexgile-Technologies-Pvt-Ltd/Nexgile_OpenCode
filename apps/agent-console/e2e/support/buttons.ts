@@ -1969,8 +1969,17 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, id } = await at(bench, context, AREA, 'channels', ['operator'])
       const link = await bench.tell('channelPerson', { area: AREA, name: unique('pia'), person: id })
-      // two of them do no harm: it counts whether there is one
-      return { page, button: () => page.getByRole('button', { name: 'Send a test message in Made-up chat' }), shows: says(page, /^The message is on its way to you\./), count: async () => Math.min(1, (await bench.tell('channelSays', { area: AREA, kind: 'chat', link: link.id })).texts.length) }
+      const arrived = async () => (await bench.tell('channelSays', { area: AREA, kind: 'chat', link: link.id })).texts.length
+      return {
+        page, button: () => page.getByRole('button', { name: 'Send a test message in Made-up chat' }),
+        // it is sent after the page has its answer
+        shows: async () => {
+          await says(page, /^The message is on its way to you\./)()
+          await expect.poll(arrived).toBeGreaterThan(0)
+        },
+        // two of them do no harm: it counts whether there is one
+        count: async () => Math.min(1, await arrived()),
+      }
     },
   },
   'the link of somebody': {
