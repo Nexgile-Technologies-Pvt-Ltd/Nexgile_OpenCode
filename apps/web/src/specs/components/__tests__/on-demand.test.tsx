@@ -32,7 +32,7 @@ describe('partCode', () => {
 
 describe('what stands there until then', () => {
   const again = async () => {}
-  const shown = (problem: 'offline' | 'newBuild' | null) => render(<OnItsWay part={{ problem, again }} />)
+  const shown = (problem: 'offline' | 'newBuild' | 'notLoaded' | null) => render(<OnItsWay part={{ problem, again }} />)
 
   test('rows that say Loading', () => {
     expect(textOf(shown(null))).toContain(en('specs.project.loading'))
@@ -47,6 +47,13 @@ describe('what stands there until then', () => {
     const text = textOf(shown('newBuild'))
     expect(text).toContain(en('specs.project.errors.newBuild'))
     expect(text).toContain(en('web.shell.crash.reload'))
+    expect(text).not.toContain(en('specs.project.retry'))
+  })
+  test('where the site answers and the file still does not arrive (Safari keeps a failure): so, and Reload, without a word about an update', () => {
+    const text = textOf(shown('notLoaded'))
+    expect(text).toContain(en('specs.project.errors.partNotLoaded'))
+    expect(text).toContain(en('web.shell.crash.reload'))
+    expect(text).not.toContain(en('specs.project.errors.newBuild'))
     expect(text).not.toContain(en('specs.project.retry'))
   })
 })

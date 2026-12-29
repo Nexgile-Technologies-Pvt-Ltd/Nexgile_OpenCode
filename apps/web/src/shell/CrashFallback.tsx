@@ -6,9 +6,9 @@
  */
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isLoadFailure } from '@nexgile/ui/lazy-part'
+import { filesAreMissing, isLoadFailure } from '@nexgile/ui/lazy-part'
 import { LoadingScreen } from './LoadingScreen'
-import { hasWordsToLose, loadAgain, mayReloadFor, newBuild } from './new-build'
+import { hasWordsToLose, loadAgain, mayReloadFor, siteNow } from './new-build'
 import { usePageHeadingFocus } from './page-heading'
 
 const WORDS = {
@@ -37,20 +37,21 @@ export function CrashFallback({ onReload = loadAgain, problem = 'broken' }: { on
   )
 }
 
-/** A page whose code did not arrive. After a release the app is loaded again by itself, unless that takes words of the person away. */
+/** A page whose code did not arrive. The app is loaded again by itself where that helps (`new-build.ts`), unless it takes words of the person away. */
 export function NotLoaded({ onReload = loadAgain }: { onReload?: () => void }) {
   const [problem, setProblem] = useState<'notLoaded' | 'newBuild' | null>(null)
   useEffect(() => {
     let isOpen = true
     let stayed: ReturnType<typeof setTimeout> | undefined
-    void newBuild().then((entry) => {
+    void siteNow().then((site) => {
       if (!isOpen) return
-      if (entry === null) setProblem('notLoaded')
-      else if (hasWordsToLose() || !mayReloadFor(entry)) setProblem('newBuild')
+      const said = site.is === 'new' ? 'newBuild' : 'notLoaded'
+      const isHelped = site.is === 'new' || (site.is === 'same' && !filesAreMissing())
+      if (!isHelped || hasWordsToLose() || !mayReloadFor(site.is === 'new' ? site.entry : `${site.entry} ${window.location.pathname}`)) setProblem(said)
       else {
         onReload()
         // the browser may ask first, and the person may stay
-        stayed = setTimeout(() => setProblem('newBuild'), STAYED_MS)
+        stayed = setTimeout(() => setProblem(said), STAYED_MS)
       }
     })
     return () => {

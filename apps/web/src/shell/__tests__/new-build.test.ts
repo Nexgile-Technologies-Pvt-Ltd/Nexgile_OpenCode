@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { hasWordsToLose, keepsWords, mayReloadFor, newBuild } from '../new-build'
+import { hasWordsToLose, keepsWords, mayReloadFor, newBuild, siteNow } from '../new-build'
 
 const site = (entry: string) => `<!doctype html><html><head><link rel="modulepreload" href="/assets/router-1.js">
 <script>window.x = 1</script><script type="module" crossorigin src="${entry}"></script></head><body></body></html>`
@@ -28,6 +28,13 @@ test('no answer, another page in its place, or a page that does not know its own
   expect(await newBuild(OWN, async () => '')).toBeNull()
   expect(await newBuild(OWN, async () => '<h1>Down for maintenance</h1><script src="/other.js"></script>')).toBeNull()
   expect(await newBuild(null, async () => site('/assets/index-B.js'))).toBeNull()
+})
+
+test('a site that answers with the same script is told apart from one that does not answer', async () => {
+  expect(await siteNow(OWN, async () => site(OWN))).toEqual({ is: 'same', entry: OWN })
+  expect(await siteNow(OWN, async () => site('/assets/index-B.js'))).toEqual({ is: 'new', entry: '/assets/index-B.js' })
+  for (const read of [async () => '', async () => '<h1>Down for maintenance</h1>', async () => { throw new TypeError('Load failed') }]) expect(await siteNow(OWN, read)).toEqual({ is: 'away' })
+  expect(await siteNow(null, async () => site(OWN))).toEqual({ is: 'away' })
 })
 
 test('the app is loaded again once for each build', () => {

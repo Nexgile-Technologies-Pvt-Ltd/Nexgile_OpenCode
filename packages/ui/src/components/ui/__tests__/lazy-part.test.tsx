@@ -69,6 +69,17 @@ describe('fetchCode', () => {
     expect(gone.waits).toEqual([400, 1_500])
   })
 
+  it('asks for the files that got lost ahead of each try', async () => {
+    const order: string[] = []
+    const load = async () => {
+      order.push('load')
+      if (order.length < 5) throw lost()
+      return 'the code'
+    }
+    expect(await fetchCode(load, async () => {}, async () => { order.push('ask') })).toBe('the code')
+    expect(order).toEqual(['ask', 'load', 'ask', 'load', 'ask', 'load'])
+  })
+
   it('does not ask again for code that is broken, or without a network', async () => {
     const broken = after(new Error('x is not a function'))
     await expect(broken.fetch()).rejects.toThrow('x is not a function')

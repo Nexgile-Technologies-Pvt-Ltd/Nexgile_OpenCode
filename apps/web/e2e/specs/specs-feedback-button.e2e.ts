@@ -163,6 +163,9 @@ const coloursAt = (page: Page, picture: string, places: Place[]) =>
     { picture, places },
   )
 
+/** The words of Chrome and Firefox, and those of Safari. */
+const UNDEFINED = /undefinedBasket is not defined|Can't find variable: undefinedBasket/
+
 test('BTN-2: two lines in an empty page show the button; what is written arrives with a picture; "See it" is byte for byte what is sent', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(180_000)
   const shop = await shopOf(browser, specsTeam, 'BTA', (key) => ({
@@ -229,7 +232,7 @@ test('BTN-2: two lines in an empty page show the button; what is written arrives
     const said = JSON.parse(exactly!)
     expect(said).toMatchObject({ text: 'My basket was empty on the laptop.', email: 'ann@shop.test', agreed: true, page: `${shop.origin}/shop/basket`, language: 'en-GB', version: '4.12', person: 'customer-4711', picture: { name: 'basket.png', contentType: 'image/png' } })
     expect(said.device).toBeUndefined()
-    expect(said.errors).toEqual([{ message: expect.stringContaining('undefinedBasket is not defined'), place: expect.stringMatching(/\/shop\/basket:\d+:\d+$/) }])
+    expect(said.errors).toEqual([{ message: expect.stringMatching(UNDEFINED), place: expect.stringMatching(/\/shop\/basket:\d+:\d+$/) }])
     expect(JSON.stringify(said)).not.toContain('s3cr3t')
     expect(await page.evaluate(async () => [document.cookie, localStorage.length, sessionStorage.length, (await indexedDB.databases()).length])).toEqual(['', 0, 0, 0])
     expect(await context.cookies()).toEqual([])
@@ -240,7 +243,7 @@ test('BTN-2: two lines in an empty page show the button; what is written arrives
     expect(item!.title).toBe('My basket was empty on the laptop.')
     await openShown(editor, shop.team, `${specsPaths.project(shop.team.orgSlug, shop.key)}/feedback/${item!.key}`, editor.getByText('basket.png').first())
     await expect(editor.getByText('4.12').first()).toBeVisible()
-    await expect(editor.getByText('undefinedBasket is not defined').first()).toBeVisible()
+    await expect(editor.getByText(UNDEFINED).first()).toBeVisible()
 
     // closed, the words stay; loaded again or in a second tab it begins anew
     await windowOf(page).getByRole('button', { name: 'Close' }).click()

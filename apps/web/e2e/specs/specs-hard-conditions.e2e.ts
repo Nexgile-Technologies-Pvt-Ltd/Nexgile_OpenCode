@@ -14,6 +14,9 @@
  *   that the same press makes it once there is room.
  * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
  *   what stands in the agent's box is there again.
+ * - A file of a page does not arrive although the site answers and nothing was released: the page says so, with the menu beside it, and a
+ *   part of a page, as the agent, offers to reload. Where only the browser remembers that it was lost (Safari does), the app loads itself
+ *   again at that page, once.
  * - The server of after a release answers a tab from before with something that it does not know: the page says that the app was updated and
  *   offers to load it again, the rest works on, and what stands in the agent's box is there again.
  * - Who was taken out of the project, or of the organisation, a minute ago sees nothing of it any more: not on the open page, not after a
@@ -134,10 +137,12 @@ test('the network changes while a page opens: it comes without a word; a menu or
   const shop = await buildBigProject(browser, specsTeam)
   await setNewScreens(shop.team, true)
   const { context, page, base } = await ownTab(shop)
-  /** Until then every file of the app that is asked for is lost, while the browser says that there is a network. */
+  /** From the first file of the app on that is asked for they are lost for so long, while the browser says that there is a network. */
+  const CHANGES_MS = 300
   let changesUntil = 0
   let lost = 0
   await page.route(/\/assets\/.+\.js$/, (route) => {
+    if (changesUntil === Infinity) changesUntil = Date.now() + CHANGES_MS
     if (changesUntil < Date.now()) return route.fallback()
     lost += 1
     return route.abort('failed')
@@ -157,7 +162,7 @@ test('the network changes while a page opens: it comes without a word; a menu or
     })
     for (const id of PLACES) {
       const before = lost
-      changesUntil = Date.now() + 300
+      changesUntil = Infinity
       await place(page, id).click()
       await isThere(page, id)
       expect(lost, `files of ${id} that got lost`).toBeGreaterThan(before)
@@ -168,7 +173,7 @@ test('the network changes while a page opens: it comes without a word; a menu or
   await test.step('the agent, opened before the page has its heading, with its own code still on the way', async () => {
     isSlow = true
     await page.goto(`${base}/feedback/${shop.feedback[0]!}`)
-    changesUntil = Date.now() + 300
+    changesUntil = Infinity
     await page.locator('[data-agent-drawer-toggle]').click()
     await expect(page.locator('#desk-item-title')).toBeVisible({ timeout: 20_000 })
     await expect(page.locator('[data-agent-drawer] [data-agent-setup-body], [data-agent-drawer] [data-chat-question]').first()).toBeVisible({ timeout: 20_000 })
@@ -323,6 +328,54 @@ test('after a release, a tab from before loads itself again at the page that was
     await problem(page, 'notLoaded').getByRole('button', { name: en('web.shell.crash.reload') }).click()
     await expect.poll(() => loads).toBe(before + 2)
     await expect(problem(page, 'notLoaded')).toContainText(en('web.shell.crash.newBuildTitle'), { timeout: 30_000 })
+  })
+  await context.close()
+})
+
+test('a file that does not arrive although the site answers: the page says so, and loads itself again where only the browser remembers it', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  const { context, page, base } = await ownTab(shop)
+  let loads = 0
+  page.on('request', (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1 })
+  let isLost = (_type: string, _file: string) => false
+  await page.route(/\/(?:SkillsPage|KnowledgeScreen|AskAgentPanel)[-.\w]*\.(?:js|tsx)/, (route) => (isLost(route.request().resourceType(), route.request().url()) ? route.abort('failed') : route.fallback()))
+  await openStill(page, base)
+
+  await test.step('it does not arrive at all: the page says so, with the menu beside it, and is not loaded again and again', async () => {
+    const before = loads
+    isLost = () => true
+    await place(page, 'knowledge').click()
+    await expect(problem(page, 'notLoaded')).toContainText(en('web.shell.crash.notLoadedTitle'), { timeout: 30_000 })
+    await expect(problem(page, 'notLoaded').getByRole('heading')).toBeFocused()
+    await expect(place(page, 'knowledge')).toHaveAttribute('aria-current', 'page')
+    await holds(async () => loads, before, 3_000, 'the loads of the page')
+    isLost = () => false
+    await problem(page, 'notLoaded').getByRole('button', { name: en('web.shell.crash.reload') }).click()
+    await isThere(page, 'knowledge')
+  })
+
+  await test.step('it arrives, and only the browser says that it did not: after one load the page is there, without a press', async () => {
+    const before = loads
+    isLost = (type) => type !== 'fetch' && loads === before
+    await place(page, 'skills').click()
+    await expect.poll(() => loads, { timeout: 30_000 }).toBe(before + 1)
+    await isThere(page, 'skills')
+    await holds(async () => loads, before + 1, 2_000, 'the loads of the page')
+  })
+
+  await test.step('the agent does not arrive: its place says so, and the page beside it stays', async () => {
+    isLost = (_, file) => file.includes('AskAgentPanel')
+    await page.reload()
+    await isThere(page, 'skills')
+    await page.locator('[data-agent-drawer-toggle]').click()
+    const part = page.locator('[data-agent-drawer] [data-part-new-build]')
+    await expect(part).toContainText(en('specs.project.errors.partNotLoaded'), { timeout: 30_000 })
+    await expectNoSeriousViolations(page)
+    isLost = () => false
+    await part.getByRole('button', { name: en('web.shell.crash.reload') }).click()
+    await expect(page.locator('[data-agent-drawer] [data-agent-setup-body], [data-agent-drawer] [data-chat-question]').first()).toBeVisible({ timeout: 20_000 })
+    await isThere(page, 'skills')
   })
   await context.close()
 })
