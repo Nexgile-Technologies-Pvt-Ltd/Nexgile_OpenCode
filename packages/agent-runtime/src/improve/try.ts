@@ -7,14 +7,17 @@ import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { applyEdits, differs, IMPROVE_LIMITS as L, type ImproveOrder, type ImproveReport, type ImproveState, type TriedRun, type TriedTest, type Way, worthOf } from '@nexgile/agent-spec/improve'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, modelLabelsOf, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
+import { knowledgeOfAgents } from '../agent-step/from-package.ts'
 import type { Finder } from '../case-tests/finder.ts'
 import type { Decimal, Json, ModelClient } from '../contracts/index.ts'
+import { toldTo } from '../evals/judges.ts'
 import { runTest } from '../evals/run-test.ts'
 import { Turns } from '../evals/run-tests.ts'
 import type { Bench, Judge, TestResult } from '../evals/types.ts'
 import { compare, fromNumber, sum } from '../models/decimal.ts'
 import type { RoundMoney } from '../simulate/money.ts'
 import type { MadeCase } from './cases.ts'
+import { isMistakeThere } from './mistake.ts'
 import { type GroupToRepair, NoWriter, ownWay, writeWays } from './writer.ts'
 
 /** What a program in the area for tests needs to know of the real work: all of it is made up. */
@@ -205,18 +208,19 @@ class Try {
 
   /** Null: the money did not last, so it says nothing. */
   private async once(pkg: AgentPackage, test: PackageTest, made: MadeCase | null): Promise<{ run: TriedRun; why: string | null } | null> {
-    const { bench, judge, longestMs, signal, money } = this.options
+    const { bench, judge, longestMs, models, signal, money } = this.options
     if (money.isUp) return null
     let isMistake: boolean | null = null
     let usd: Decimal = '0'
-    const atEnd = made?.question == null ? null : async ({ facts, evidence }: Parameters<NonNullable<NonNullable<Parameters<typeof runTest>[3]>['atEnd']>>[0]) => {
-      const { agents, tools, refused = [] } = await evidence()
+    const atEnd = made?.mistake == null ? null : async ({ facts, evidence }: Parameters<NonNullable<NonNullable<Parameters<typeof runTest>[3]>['atEnd']>>[0]) => {
+      const { agents, tools, refused = [], remembered = [] } = await evidence()
       const output = {
         result: facts.shown.output, written: agents.map(({ agent, output }) => ({ agent, output })), did: tools.map(({ tool, input }) => ({ tool, input })),
         ...(refused.length > 0 && { wanted_and_was_not_allowed: refused.map(({ tool, input }) => ({ tool, input })) }),
       } satisfies Json
-      const said = await judge.ask({ question: made.question!, input: facts.shown.input, output, labels: this.labels }, signal)
-      isMistake = !said.yes
+      const found = [...tools.map(({ tool, output }) => ({ tool, output })), ...remembered.map(({ texts }) => ({ tool: 'its memory', output: [...texts] }))]
+      const said = await isMistakeThere(models, { mistake: made.mistake!, told: this.toldAndKnown(pkg, agents.map(({ agent }) => agent)), input: facts.shown.input, output, found, labels: this.labels }, signal)
+      isMistake = said.isThere
       usd = said.costUsd
     }
     const work = () => {
@@ -235,6 +239,11 @@ class Try {
       },
       why: result.failures.length === 0 ? null : result.failures.map(({ message }) => message).join(' ').slice(0, WHY_CHARS).toWellFormed(),
     }
+  }
+
+  /** What the agents of a case can know without looking it up. */
+  private toldAndKnown(pkg: AgentPackage, agents: readonly string[]): string {
+    return [toldTo(pkg, agents), ...knowledgeOfAgents(pkg, agents).map(({ title, content }) => `# What the business map says: ${title}\n${JSON.stringify(content)}`)].join('\n\n')
   }
 
   private async sideBySide<T>(list: readonly T[], work: (one: T, index: number) => Promise<void>): Promise<void> {
@@ -274,12 +283,12 @@ class Try {
  * Whether a case out of real work is good now. What it expected of the business systems was wrong perhaps, so only this counts: that it came to its
  * end, what its judges say, and that nothing was done that the case itself had not done.
  */
-export function goodCase({ failures, problem }: Pick<TestResult, 'failures' | 'problem'>, { did, mayFail, question }: Pick<MadeCase, 'did' | 'mayFail' | 'question'>, isMistake: boolean | null): boolean | null {
+export function goodCase({ failures, problem }: Pick<TestResult, 'failures' | 'problem'>, { did, mayFail, mistake }: Pick<MadeCase, 'did' | 'mayFail' | 'mistake'>, isMistake: boolean | null): boolean | null {
   const isBad = failures.some(({ check, forbidden, message }) => {
     if (check === 'state') return !mayFail
     if (check === 'action') return forbidden && !did.some((action) => message.startsWith(`${action} `))
     return check === 'judge'
   })
   if (isBad || isMistake === true) return false
-  return problem !== null || (question !== null && isMistake === null) ? null : true
+  return problem !== null || (mistake !== null && isMistake === null) ? null : true
 }

@@ -209,7 +209,7 @@ export class ImproveWorld {
       if (system.startsWith('You read what was written about the work of agents')) return { says: groupsOf(said[0]!) }
       if (system.startsWith('You read the names of groups')) return { says: { same: [] } }
       await this.before(asked)
-      if (system.startsWith('You check the work of another program')) return { says: isRight(said[0]!) }
+      if (system.startsWith('You look for one mistake in the work of another program')) return { says: isRight(said[0]!) }
       if (model === 'made-up-judge') return { says: /by the 14th|glad to hear|steps for|do not know/.test(said[0]!) ? { level: 5, reason: 'It says what to do.' } : { level: 2, reason: 'It does not say until when the customer has to pay.' } }
       if (system.includes('Read the invoice, then book')) return books(asked)
       if (system.includes('Du berätst Kunden')) return advises(asked)
@@ -429,8 +429,10 @@ function groupsOf(text: string): JsonObject {
 }
 
 /** Whether the mistake that the question names is there. */
-function isRight(text: string): { reason: string; yes: boolean } {
+function isRight(text: string): { good: string; work: string; fact: null; stands: null; result: string } {
   const mistake = (Object.keys(MISTAKES) as Mistake[]).find((one) => text.includes(`“${MISTAKES[one].name}”`))
-  const yes = { day: () => /by the 14th/.test(text), device: () => /that you have/.test(text), amount: () => !/wanted_and_was_not_allowed/.test(text), calls: () => /glad to hear/.test(text), asks: () => /Ihre Lampe aus|wyłączyć lampę/.test(text), code: () => false }[mistake ?? 'code']()
-  return { yes, reason: yes ? 'It is not there.' : 'It is there.' }
+  // the question also has what the agent was told
+  const work = text.slice(text.lastIndexOf('source="what the program wrote"'))
+  const yes = { day: () => /by the 14th/.test(work), device: () => /that you have/.test(work), amount: () => !/wanted_and_was_not_allowed/.test(work), calls: () => /glad to hear/.test(work), asks: () => /Ihre Lampe aus|wyłączyć lampę/.test(work), code: () => false }[mistake ?? 'code']()
+  return { good: 'It does what the customer needs.', work: yes ? 'It does so.' : 'It does something else.', fact: null, stands: null, result: yes ? 'good' : 'mistake' }
 }

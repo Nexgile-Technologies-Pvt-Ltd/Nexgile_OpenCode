@@ -35,10 +35,10 @@ export interface MadeCase {
   /** The only name of it that leaves the Runtime. */
   id: string
   kind: WentWrong
-  /** It expects the judges that found it wrong. Without them, `question` says what is asked. */
+  /** It expects the judges that found it wrong. Without them, `mistake` says what is looked for. */
   test: PackageTest
-  /** Whether the mistake is there again, for a case that no judge has looked at. Null: the test itself says whether it is good. */
-  question: string | null
+  /** The name of the group, for a case that no judge has looked at: is this mistake there again? The name holds nothing of a case. Null: the test itself says whether it is good. */
+  mistake: string | null
   /** The case itself did not come to a good end, such as after a no. So the end alone says nothing. */
   mayFail: boolean
   /** The judges of `test` that are no files of the package. */
@@ -54,9 +54,6 @@ export interface MadeCase {
   /** Every made-up value that stands in it. */
   values: string[]
 }
-
-/** The question whether a mistake is there again, for a case that no judge has looked at. The name of a group holds nothing of a case. */
-export const questionAbout = (group: string): string => `People say that this went wrong: “${group}”. Is the work free of this mistake? Look at what was written, at what was done, and at what it wanted to do and was not allowed to.`
 
 const text = (value: Json): string => (typeof value === 'string' ? value : value === null ? '' : JSON.stringify(value))
 
@@ -113,7 +110,7 @@ export class CasesOfGroup {
     const orders = words?.hasOrder ? [text(madeSaid)] : []
     for (const one of [...(test.talk ? messages : [began]), ended]) if (await speaksToModel(this.options, { areaId, caseId }, one, signal)) orders.push(one)
     return {
-      id: row.id, kind: row.kind, test, question: judges.length > 0 ? null : questionAbout(group), mayFail: seen.runs[0].state !== 'done', judges: judges.filter(({ id }) => !Object.hasOwn(pkg.judges, id)), did: [...new Set(built.shape.expect.actions.map(({ action }) => action))],
+      id: row.id, kind: row.kind, test, mistake: judges.length > 0 ? null : group, mayFail: seen.runs[0].state !== 'done', judges: judges.filter(({ id }) => !Object.hasOwn(pkg.judges, id)), did: [...new Set(built.shape.expect.actions.map(({ action }) => action))],
       said: words === null || orders.length > 0 ? null : text(madeSaid), order: orders.length === 0 ? null : orders.join('\n'), began, came: ended,
       values: made.state.pieces.map((piece) => piece.made),
     }
@@ -162,7 +159,7 @@ export class CasesOfGroup {
 /** A test of the package that failed is a case already. */
 function ofTest(pkg: AgentPackage, { id, kind }: WrongCaseRow, testId: string): MadeCase | null {
   const test = Object.hasOwn(pkg.tests, testId) ? pkg.tests[testId]! : null
-  return test && { id, kind, test, question: null, mayFail: false, judges: [], did: [], said: null, order: null, began: shorten(test.talk ? JSON.stringify(test.talk) : JSON.stringify(test.input), '', MOST_CHARS, false).text, came: '', values: [] }
+  return test && { id, kind, test, mistake: null, mayFail: false, judges: [], did: [], said: null, order: null, began: shorten(test.talk ? JSON.stringify(test.talk) : JSON.stringify(test.input), '', MOST_CHARS, false).text, came: '', values: [] }
 }
 
 function readTest(value: object): PackageTest | null {
