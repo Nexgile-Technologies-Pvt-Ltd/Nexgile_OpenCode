@@ -23,7 +23,7 @@ import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forget
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, isAsBot, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
-import { allowsMore, identityOf, isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
+import { allowsMore, identityOf, isOfMachine, isOpenField, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
 import type { ActiveReleases } from './model-users.ts'
 import type { ModelRules } from './not-allowed.ts'
 
@@ -171,8 +171,8 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { ...connection, forTests: development !== null || connection.forTests } }
     },
     write: writeConnection,
-    // the places, the names of the secrets that a function of a worker gets, and a skill that another agent calls "rotate-secret"
-    isNoSecret: (path) => (path.length === 1 && path[0] === 'secret') || path[0] === 'secrets' || (path[0] === 'settings' && ((path[1] === 'functions' && path[3] === 'secrets') || (path[1] === 'skills' && path.length === 3))),
+    // the places, the names of the secrets that a function of a worker gets, a skill that another agent calls "rotate-secret", and what a ready system asks for
+    isNoSecret: (path) => (path.length === 1 && path[0] === 'secret') || path[0] === 'secrets' || isOpenField(path) || (path[0] === 'settings' && ((path[1] === 'functions' && path[3] === 'secrets') || (path[1] === 'skills' && path.length === 3))),
     looser: (from, to) => [...otherWay(from, to), ...allowsMore(from, to), ...(to.test !== undefined && from.test === undefined ? [{ path: ['test'], message: 'lets tests and drafts reach it' }] : [])],
     async look(id, value) {
       return (await Promise.all(addressesOf(value).map(async ({ path, address, servers, ...one }) => ({ path, message: address === null ? null : await rules.look(id, address, inWords(value.kind, one), servers) })))).filter(isProblem)

@@ -261,6 +261,16 @@ describe('the other kinds', () => {
     expect(said(app({ app: 'nobody' }), '', ON)).toEqual([expect.stringMatching(/^settings\.app: The catalogue here has no system "nobody"/)])
   })
 
+  test('the key that names a Trello app is no secret, and only what looks like one is taken there', () => {
+    const trello = (api_key: string): Json => ({ kind: 'app', settings: { app: 'trello', sign_in: 'key', fields: { api_key } }, ...KEPT })
+    same(trello('0123456789abcdef0123456789abcdef'))
+    // the secret of the app and the token of a person have other forms
+    for (const secret of ['0123456789abcdef'.repeat(4), `ATTA${'0123456789abcdef'.repeat(4)}`, 'our-password']) expect(said(trello(secret), '', ON)).toEqual([expect.stringMatching(/^settings\.fields\.api_key: /)])
+    // only this field of a ready system: not one beside it, not one deeper, and no field without a form of its own
+    const { isNoSecret } = kind('', ON)
+    expect([['settings', 'fields', 'api_key'], ['settings', 'api_key'], ['settings', 'fields', 'api_key', 'password'], ['settings', 'fields', 'password'], ['settings', 'fields', 'api_token'], ['fields', 'api_key']].map((path) => isNoSecret!(path))).toEqual([true, false, false, false, false, false])
+  })
+
   test('the web: a search with its key, sites without one, and inside only what the settings file names', () => {
     const WEB = `${ON}, web`
     const web = (settings: { [name: string]: Json }, more: object = KEPT): Json => ({ kind: 'web', settings: { sites: ['customs.example.com'], ...settings }, ...more })

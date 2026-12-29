@@ -21,7 +21,7 @@ export function Field({ field, label, hint, error, children }: FieldProps & { ch
   const id = useId()
   return (
     <div data-field={field}>
-      <label htmlFor={id} className="mb-1 block text-label font-medium">
+      <label htmlFor={id} className="mb-1 block text-label font-medium wrap-anywhere">
         {label}
       </label>
       <Hint id={id} text={hint} />
