@@ -70,8 +70,11 @@ export function startSize(files: Files): { bytes: number; page: string; work: Pa
     return [...late].reduce((sum, one) => sum + (texts.get(one) ?? 0), sizeOf(needs))
   }
   const alone = sizeOf(start) + (texts.get(START) ?? 0)
-  const largest = largestOf(pages.map((name) => ({ name, bytes: sizeWith(name) })))
   const frame = pages.find((name) => WORK.test((files[name] as Chunk).facadeModuleId ?? ''))
+  // a page that opens in the frame for employees alone has the budget of that front
+  const inConsole = new Set(Object.entries(files).flatMap(([name, file]) => (file.type === 'chunk' && name !== frame ? (file.dynamicImports ?? []) : [])))
+  const isTheirsAlone = (name: string): boolean => frame !== undefined && !inConsole.has(name) && ((files[frame] as Chunk).dynamicImports?.includes(name) ?? false)
+  const largest = largestOf(pages.filter((name) => !isTheirsAlone(name)).map((name) => ({ name, bytes: sizeWith(name) })))
   const work = frame === undefined ? null : largestOf(pages.filter((name) => (files[frame] as Chunk).dynamicImports?.includes(name)).map((name) => ({ name, bytes: alone + sizeWith(frame, name) })))
   return { bytes: alone + largest.bytes, page: largest.name, work }
 }

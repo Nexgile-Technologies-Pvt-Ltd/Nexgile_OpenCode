@@ -1,7 +1,7 @@
 /** What the pages about MCP servers share: what a person has given so far, what goes to the Runtime, and in which words its answer stands on the page (docs/agents/mcp.md). */
 import type { Answer, ApiError, CallInput } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { sizeOf } from '../ui/FormField.tsx'
+import { sizeOf } from '../ui/size.ts'
 
 export type Servers = Answer<'mcp_servers.list'>
 export type Connection = Servers['connections'][number]

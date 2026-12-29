@@ -6,7 +6,7 @@ import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexg
 import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
-import { sizeOf } from '../ui/FormField.tsx'
+import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
@@ -64,7 +64,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
   /** The tool that a request was about. An event can come without the request, when only a part of the record is there. */
   const toolOf = (requestKey: string): string => {
     const request = asked.action(requestKey)
-    return request ? words.tool(request.tool) : words.t('runs.story.anAction')
+    return request ? words.tool(request.tool) : words.t('runs.anAction')
   }
   const isRead = (requestKey: string): boolean => asked.action(requestKey)?.tool.kind === 'read'
 

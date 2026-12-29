@@ -5,6 +5,7 @@ import type { Language, TextKey } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { FIELD } from './field.ts'
 import { visible } from './outside.ts'
+import { sizeOf } from './size.ts'
 import { dayIn } from './time.ts'
 import { useKeptFocus } from './use-kept-focus.ts'
 import { Said } from './Voice.tsx'
@@ -139,7 +140,3 @@ export function fieldProblem({ t, language }: Pick<ReturnType<typeof useTexts>, 
 /** A day as the person reads days, and everything else as the form has it. */
 const limitText = (language: Language, field: FormField | undefined, limit: string): string =>
   field?.kind === 'date' && limit !== '' ? dayIn(language, limit) : limit
-
-/** `1.4 MB`, and `1,4 MB` in German: enough to see that it is the right file. */
-export const sizeOf = (language: Language, bytes: number): string =>
-  bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} kB` : `${new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(bytes / 1_000_000)} MB`

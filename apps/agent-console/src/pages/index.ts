@@ -47,8 +47,8 @@ export interface ConsolePage {
 
 export const PAGES: readonly ConsolePage[] = [
   { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.limit', 'content.organization', 'content.packages', 'part')).Overview },
-  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.sentences', 'inbox.together', 'inbox.unknown', 'inside', 'sentences')).Inbox },
-  { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'inside', 'runs.proof')).Runs },
+  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.sentences', 'inbox.together', 'inbox.unknown', 'inside', 'runs.story', 'sentences')).Inbox },
+  { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'inside', 'runs.proof', 'runs.story')).Runs },
   { path: 'quality', title: 'quality.title', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'caseTests', 'changes', 'quality', 'setting')).Quality },
   { path: 'agents', title: 'agents.title', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.door', 'agents.limit', 'agents.release', 'agents.tool')).Agents },
   { path: 'releases', title: 'agents.releases', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.door', 'agents.install', 'agents.limit', 'agents.release', 'agents.tool', 'inbox.list')).Releases },

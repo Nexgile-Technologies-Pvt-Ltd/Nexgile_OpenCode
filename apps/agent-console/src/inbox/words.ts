@@ -4,7 +4,7 @@ import type { Answer } from '../api/client.ts'
 import { kindName } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { nameIn } from '../runs/types.ts'
-import { sizeOf } from '../ui/FormField.tsx'
+import { sizeOf } from '../ui/size.ts'
 import { visible } from '../ui/outside.ts'
 
 export type Approval = Answer<'approvals.get'>

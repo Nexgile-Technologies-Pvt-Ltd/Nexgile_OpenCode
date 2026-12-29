@@ -7,7 +7,7 @@ import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.t
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { sizeOf } from '../../ui/FormField.tsx'
+import { sizeOf } from '../../ui/size.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
