@@ -9,7 +9,7 @@
  * - On a computer nothing lies over a control or over other text, with the list and the panel open beside the page (`support/lies-over.ts`).
  * - On a phone (390 and 320 pixels, with a finger) everything that can be pressed answers on 44 by 44 pixels (`support/thumb.ts`).
  * - Made larger by 200 and 400 percent (a window of 640 by 450 and of 320 by 256 pixels) and with letters twice as large, no page scrolls
- *   sideways, and the bars above the page leave it most of the window.
+ *   sideways, and the bars above the page leave it most of the window, also the list of the documents beside a text.
  * - Light and dark, on a phone and on a computer, axe finds nothing serious or critical.
  * - On paper (Ctrl+P) each page says its name, fits the sheet and cuts nothing off (`support/on-paper.ts`).
  * - With a contrast theme of the system nothing is lost that a colour, a background or a shadow says (`support/high-contrast.ts`).
@@ -144,12 +144,16 @@ interface Found {
   outside: Set<string>
 }
 
-/** The part of the page that scrolls, where the bars around it leave it only a little of the window. */
+/** The part of the page that scrolls, where the bars around it leave it only a little of the window, and lists of a line or two. */
 const littleRoom = (page: Page, room: number): Promise<string[]> =>
   page.evaluate(([shown, share]) => {
     let part: Element | null = [...document.querySelectorAll(shown)].find((one) => one.checkVisibility()) ?? null
     while (part && !(part.scrollHeight > part.clientHeight && /auto|scroll/.test(getComputedStyle(part).overflowY))) part = part.parentElement
-    return part && part.clientHeight < window.innerHeight * share ? [`${part.clientHeight} of ${window.innerHeight} pixels: ${part.tagName.toLowerCase()} ${part.className}`] : []
+    const little = (one: Element, most: number) => (one.clientHeight < most ? [`${one.clientHeight} of ${window.innerHeight} pixels: ${one.tagName.toLowerCase()} ${one.className}`] : [])
+    // a list that scrolls by itself, such as the tree of Knowledge, shows some of its lines
+    const lists = [...document.querySelectorAll('main *')].filter((one) => one !== part && one.clientHeight > 0 && one.scrollHeight > one.clientHeight + 8 && one.checkVisibility({ visibilityProperty: true })
+      && !one.closest('textarea, [inert]') && /auto|scroll/.test(getComputedStyle(one).overflowY))
+    return [...(part ? little(part, window.innerHeight * share) : []), ...lists.flatMap((one) => little(one, 96))]
   }, [SHOWN, room] as const)
 
 async function resize(page: Page, { width, height, letters }: Size): Promise<void> {
@@ -205,7 +209,17 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         if (look === 'computer') say(size, 'one over the other', await liesOver(page))
         if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
       }
-      if (look === 'zoomed') return
+      if (look === 'zoomed') {
+        // on a phone's width the list of the documents stands in the place of the text
+        const low = sizes.find((size) => size.height < 300)!
+        await resize(page, low)
+        const opensList = page.locator('[data-frame-open-tree]').filter({ visible: true })
+        if (await opensList.count() === 0) return
+        await opensList.click({ timeout: 10_000 })
+        await page.locator('[data-frame-close-tree]').waitFor({ timeout: 10_000 })
+        say(low, 'its list has little room', await littleRoom(page, low.room!))
+        return await page.locator('[data-frame-close-tree]').click({ timeout: 10_000 })
+      }
       if (look === 'computer') say(first, 'on paper', await lostOnPaper(page))
       await resize(page, first)
       if (look === 'computer') say(first, 'with a contrast theme', await lostInHighContrast(page))
