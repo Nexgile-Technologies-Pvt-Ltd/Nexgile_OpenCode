@@ -118,6 +118,7 @@ export function checkNames(known: Known, add: Add): void {
       if (used) file(from, [...path, used.field], used.part, used.id)
       if (step.kind === 'agent' && step.sources?.model !== undefined) inside(from, [...path, 'sources', 'model'], 'models', step.sources.model)
       if (step.kind === 'classify' || step.kind === 'rank') inside(from, [...path, 'model'], 'models', step.model)
+      if (step.kind === 'plan' && step.worker?.model !== undefined) inside(from, [...path, 'worker', 'model'], 'models', step.worker.model)
       if (step.kind === 'improve') {
         if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
         else step.score.judges.forEach((name, index) => file(from, [...path, 'score', 'judges', index], 'judges', name))
@@ -292,7 +293,8 @@ function asksOthers(pkg: Known['pkg'], test: PackageTest): boolean {
 export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'actions' | 'workflows'; id: string; field: string } | null {
   switch (step.kind) {
     case 'agent':
-    case 'improve': return { part: 'agents', id: step.agent, field: 'agent' }
+    case 'improve':
+    case 'plan': return { part: 'agents', id: step.agent, field: 'agent' }
     case 'read': return { part: 'reads', id: step.read, field: 'read' }
     case 'rule': return { part: 'rules', id: step.rule, field: 'rule' }
     case 'action': return { part: 'actions', id: step.action, field: 'action' }

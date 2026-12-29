@@ -3,10 +3,11 @@
  * agent has no row. All that is known of it stands in the record, under a key below that of the step: `assess/clerk/1`.
  */
 import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/agent-spec/schema'
-import { walkSteps } from '@nexgile/agent-spec/schema'
+import { agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
-import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
+import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question } from '../contracts/index.ts'
@@ -40,6 +41,7 @@ interface Told {
   rules: TryStep['rules']
   memory: NonNullable<TryStep['memory']>
   answers: TryAnswer[]
+  plan: ToldPlan | null
   proposed: TryProposed | null
   sentences: TrySentences | null
   models: TryStep['models']
@@ -50,14 +52,16 @@ interface Told {
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], proposed: null, sentences: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, proposed: null, sentences: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
 
-/** An agent that another one asked. */
+/** An agent that another one asked, or that works on one job of a plan. */
 type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
 
 /** An agent that begins anew after an error writes under a key of its own, `assess/attempt-2`, and its helper under `assess/attempt-2/clerk/1`. */
 const withoutAttempt = (key: string): string => key.replace(/\/attempt-\d+$/, '')
-/** The step whose agent asked this helper. */
+/** What an agent does with its plan itself, `offer/plan-2` and `offer/together-1`, is a part of its step. */
+const placeIn = (key: string): string => withoutAttempt(key).replace(/\/(plan|together)-\d+$/, '')
+/** The step whose agent asked this helper, or whose plan this worker works on. */
 const askedAt = (helper: string): string => withoutAttempt(helper.split('/').slice(0, -2).join('/'))
 
 export class TrySteps {
@@ -171,7 +175,7 @@ export class TrySteps {
 
   private take({ event, at }: KeptEvent, touched: Set<string>): void {
     const about = (written: string): Told => {
-      const step = withoutAttempt(written)
+      const step = placeIn(written)
       touched.add(step)
       let told = this.told.get(step)
       if (!told) this.told.set(step, (told = nothingTold()))
@@ -191,6 +195,23 @@ export class TrySteps {
         this.helpers.set(step, asked.set(event.step, { id: event.helper, input: shown(event.input, L.valueBytes), startedAt: at, costUsd: '0', end: null }))
         return
       }
+      case 'job.asked': {
+        about(event.step)
+        const { plan } = about(event.plan)
+        plan?.take(event, at)
+        const job = plan?.plan.jobs.find(({ id }) => id === event.job)
+        const input = { job: job?.title ?? event.job, ...(event.part !== '' && { part: event.part }), ...(job?.what && { what: job.what }) }
+        const step = this.defined.get(event.plan.split('/')[0]!)
+        const agent = step ? agentOfStep(step) : null
+        const asked = this.helpers.get(event.plan) ?? new Map<string, Helper>()
+        this.helpers.set(event.plan, asked.set(event.step, { id: agent ?? event.job, input: shown(input, L.valueBytes), startedAt: at, costUsd: '0', end: null }))
+        return
+      }
+      case 'plan.made': {
+        const told = about(event.step)
+        ;(told.plan ??= new ToldPlan(event.step)).take(event, at)
+        return
+      }
       case 'step.started': {
         about(event.step).hasBegun = true
         // a person let the step go again, and the helper with it
@@ -203,6 +224,8 @@ export class TrySteps {
         return
       case 'step.finished': {
         about(event.step)
+        const plan = workerIn(event.step)?.plan
+        if (plan !== undefined) about(plan).plan?.take(event, at)
         const helper = helperAt(event.step)
         if (helper) helper.end = { state: event.result, endedAt: at, output: event.output === null ? null : shown(event.output, L.valueBytes), problem: event.problem && said(event.problem) }
         return
@@ -371,8 +394,13 @@ export class TrySteps {
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
-const toldOf = ({ rules, memory, answers, proposed, sentences, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'proposed' | 'sentences' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
-  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(proposed && { proposed }), ...(sentences && { sentences }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
+const toldOf = ({ rules, memory, answers, plan, proposed, sentences, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'plan' | 'proposed' | 'sentences' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
+  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(plan?.versions[0] && { plan: planOf(plan, plan.versions[0]) }), ...(proposed && { proposed }), ...(sentences && { sentences }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
+
+const planOf = ({ plan: { version, jobs }, versions, ended }: ToldPlan, first: ToldVersion): TryPlan => ({
+  version, madeAt: first.at, changed: versions.slice(1).filter(({ enough }) => !enough).length, why: (versions.at(-1)?.why ?? '').slice(0, L.text), isOver: ended !== null, more: Math.max(0, jobs.length - L.perStep),
+  jobs: jobs.slice(0, L.perStep).map((job) => ({ id: job.id, title: job.title.slice(0, 300), state: stateOfJob(job), workers: job.workers })),
+})
 
 /** A value to look at: whole, or its beginning. */
 export function shown(value: Json, most: number): TryValue {

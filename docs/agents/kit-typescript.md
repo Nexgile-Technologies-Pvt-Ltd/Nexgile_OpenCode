@@ -352,6 +352,20 @@ w.end('needs-a-person', { when: reply.output.score.below('4.5') })
 
 `about.output.class` knows only the ids of your classes, so a branch for a class that is not there does not compile. A score is an amount: write it as a text, `'0.8'`. `w.rank('urgent', list, { by, max, model, budget })` gives `output.best` and `output.entries`, with the fields of the entries of your list.
 
+## Plan the work and share it out
+
+In [a step that plans its own work](plans.md) an agent writes the list of jobs, workers do them side by side, and the agent puts everything together. What it gives has the fields of the agent below `result`:
+
+```ts
+const overview = w.plan('overview', bookkeeper, { customerId: w.input.customerId }, {
+  goal: 'One overview with a line for each open invoice.', tools: [listInvoices, getInvoice], atOnce: 8, max: 40,
+  worker: { model: 'small', maxModelCalls: 8 }, budget: { money: money('2.00', 'EUR') },
+})
+w.end('not-whole', { when: overview.output.complete.not() })
+```
+
+`overview.output.result.text` is the text of the agent, and `overview.output.missing` says in words what nobody could find out. `tools` can only name what the agent has itself. An empty list lets the workers think and nothing more. With `approval: { to: role('finance-lead'), deadline: '4h' }` a person looks at the plan before anybody begins.
+
 ## What the kit does not do
 
 - It does not run a package. [`nexgile-agents dev`](dev.md) does that on your machine.
