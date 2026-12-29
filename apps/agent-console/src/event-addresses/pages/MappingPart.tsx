@@ -116,7 +116,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           {sources.length > 1 && (
-            <select id={`${id}-from`} aria-label={t('addresses.map.source', { title: visible(title) })} value={draft.from} onChange={({ target }) => set({ ...draft, from: target.value as Source })} className={`${FIELD} w-auto max-w-44`}>
+            <select id={`${id}-from`} aria-label={t('addresses.map.source', { title: visible(title) })} value={draft.from} onChange={({ target }) => set({ ...draft, from: target.value as Source })} className={`${FIELD} max-w-32`}>
               {sources.map((source) => (
                 <option key={source} value={source}>
                   {t(`addresses.map.source.${source}`)}

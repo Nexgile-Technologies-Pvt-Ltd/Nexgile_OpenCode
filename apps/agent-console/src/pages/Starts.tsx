@@ -7,9 +7,9 @@
  */
 import type { ReactNode } from 'react'
 import type { Answer } from '../api/client.ts'
-import { BySystems } from '../event-addresses/pages/BySystems.tsx'
+import { withLateTexts } from '../i18n/index.ts'
 import { roleName } from '../inbox/words.ts'
-import { ByClock } from '../schedules/pages/ByClock.tsx'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { StartByHand } from '../starts/pages/StartByHand.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
@@ -22,6 +22,10 @@ import { KnownPart, Page } from '../ui/Page.tsx'
 import { Tabs } from '../ui/Tabs.tsx'
 import { momentIn } from '../ui/time.ts'
 import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './index.ts'
+
+/** Whoever starts something by hand needs neither of them. */
+const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'schedules', 'sending', 'setting', 'starts.form', 'starts.refused')).ByClock }
+const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'keys', 'schedules', 'sending', 'setting', 'starts.form', 'starts.refused')).BySystems }
 
 type Start = Answer<'starts.list'>['starts'][number]
 
@@ -47,8 +51,8 @@ export function Starts({ area, me, rest: [id] }: ConsolePageProps) {
     if (!hasClock && !hasAddresses) return <StartsList area={area} shown="all" />
     const shown = id ?? 'hand'
     const own = { area, me, tabs: <StartTabs area={area} shown={shown} /> }
-    if (shown === 'clock' && hasClock) return <ByClock key={area.id} {...own} />
-    if (shown === 'systems' && hasAddresses) return <BySystems key={area.id} {...own} others={<OtherWays area={area} />} />
+    if (shown === 'clock' && hasClock) return <OpenPage page={CLOCK} key={area.id} {...own} />
+    if (shown === 'systems' && hasAddresses) return <OpenPage page={SYSTEMS} key={area.id} {...own} others={<OtherWays area={area} />} />
     return <StartsList key={shown} area={area} shown={shown} />
   }
   return <StartByHand key={id} area={area} id={id} />

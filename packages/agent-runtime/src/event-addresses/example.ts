@@ -14,9 +14,10 @@ export interface MadeUpMessage {
 }
 
 /** `id`: each example is an event of its own, because one that was here before starts nothing. */
-export function madeUpMessage(pkg: AgentPackage, key: string, address: EventAddress, id = `example-${crypto.randomUUID().slice(0, 8)}`): MadeUpMessage {
+export function madeUpMessage(pkg: AgentPackage, key: string, address: EventAddress, id = `example-${crypto.randomUUID().slice(0, 8)}`): MadeUpMessage | null {
   const { workflow } = placeOfAddress(key)
-  const fields = (Object.hasOwn(pkg.workflows, workflow) ? pkg.workflows[workflow]!.input.properties : {}) as Readonly<Record<string, DataSchema>>
+  if (!Object.hasOwn(pkg.workflows, workflow)) return null
+  const fields = pkg.workflows[workflow]!.input.properties as Readonly<Record<string, DataSchema>>
   const { sign, take, input } = address
   const { form } = sign
   const event = take?.[0]?.replace(/\*$/, 'example') ?? (form === 'salesforce' ? 'Order' : 'example')
@@ -27,7 +28,7 @@ export function madeUpMessage(pkg: AgentPackage, key: string, address: EventAddr
   const hasNames = input !== undefined || take !== undefined || form === 'salesforce' || form === 'graph'
   const named = [...((hasNames && NAMED[form]?.(event, id, sign)) || []), [address.event, event] as const, [address.id, id] as const]
   const body: JsonObject = {}
-  for (const [place, field] of from) put(body, place, valueFor(field))
+  for (const [place, field] of from) put(body, place, valueFor(field, id))
   for (const [place, value] of named) if (place?.startsWith('body') && from.every(([one, field]) => one !== place || takesAnyText(field))) put(body, place, value)
   if (form === 'salesforce') return { event, contentType: 'text/xml', body: envelopeOf(body) }
   return { event, contentType: 'application/json', body: JSON.stringify(form === 'graph' ? { value: [body] } : body, null, 2) }
@@ -92,7 +93,8 @@ function put(body: JsonObject, from: string, value: Json): void {
   }
 }
 
-function valueFor(schema: DataSchema): Json {
+/** `id`: a text is that of the example, because the case of a run is often one of its values, and the same case has no second run. */
+function valueFor(schema: DataSchema, id: string): Json {
   if (schema.nullable && schema.type !== 'object') return null
   switch (schema.type) {
     case 'string':
@@ -104,11 +106,11 @@ function valueFor(schema: DataSchema): Json {
         case 'time': return '09:12:00'
         case 'email': return 'somebody@example.test'
         case 'uri': return 'https://example.test/'
-        default: return 'x'.repeat(Math.max(schema.minLength ?? 0, 1)).replace(/^x$/, 'example').slice(0, schema.maxLength ?? 100)
+        default: return id.slice(-(schema.maxLength ?? id.length) || id.length).padEnd(schema.minLength ?? 0, 'x')
       }
     case 'integer': return schema.enum?.[0] ?? schema.minimum ?? Math.min(1, schema.maximum ?? 1)
     case 'boolean': return true
-    case 'array': return Array.from({ length: Math.max(schema.minItems ?? 0, 1) }, () => valueFor(schema.items)).slice(0, Math.max(1, schema.maxItems ?? 1))
-    case 'object': return Object.fromEntries(Object.entries(schema.properties).map(([name, one]) => [name, valueFor(one)]))
+    case 'array': return Array.from({ length: Math.max(schema.minItems ?? 0, 1) }, () => valueFor(schema.items, id)).slice(0, Math.max(1, schema.maxItems ?? 1))
+    case 'object': return Object.fromEntries(Object.entries(schema.properties).map(([name, one]) => [name, valueFor(one, id)]))
   }
 }

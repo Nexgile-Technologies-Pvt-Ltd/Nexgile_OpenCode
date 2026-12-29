@@ -44,7 +44,7 @@ export function SendExample({ area, one, example, isChanged, refresh, onSent }: 
   /** The same values sent again after an answer that got lost are the same event. */
   const names = useRef(namesOfRequests())
   const sent = useRef<Sent | null>(null)
-  const why = address.state === 'no_secret' ? 'addresses.example.noSecret' : address.state === 'gone' ? 'addresses.example.gone' : null
+  const why = address.state === 'no_secret' ? 'addresses.example.noSecret' : null
   const isReady = (): boolean => {
     const place = asksForEvent(one) && event.trim() === '' ? 'event' : body.trim() === '' || (contentType.current === 'application/json' && messageIn(body) === null) ? 'body' : null
     setWrong(place)

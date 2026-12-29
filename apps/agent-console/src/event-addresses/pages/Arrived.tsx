@@ -78,11 +78,11 @@ export function Arrived({ area, address, asked, open, mayAct, changes, onTaken }
           <Table
             label={t('addresses.arrived.of', { title: nameOf(address) })}
             columns={[
-              { id: 'time', name: t('addresses.column.time'), className: 'w-[5.5rem]' },
-              { id: 'event', name: t('addresses.column.event') },
+              { id: 'time', name: t('addresses.column.time'), className: 'w-[5.75rem]' },
+              { id: 'event', name: t('addresses.column.event'), className: 'w-[28%]' },
               { id: 'answer', name: t('addresses.column.answer') },
-              { id: 'run', name: t('addresses.column.run'), className: 'w-[22%]' },
-              { id: 'do', name: t('addresses.column.do'), isUnseen: true, className: 'w-[8.5rem]' },
+              { id: 'run', name: t('addresses.column.run'), className: 'w-[5.75rem]' },
+              { id: 'do', name: t('addresses.column.do'), isUnseen: true, className: 'w-[7.75rem]' },
             ]}
           >
             {arrivals.map((one) => (

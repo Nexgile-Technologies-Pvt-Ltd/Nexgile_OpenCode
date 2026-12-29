@@ -106,7 +106,7 @@ export function TryWith({ tried: { view, message }, look, isOnly }: { tried: Tri
           {(shared) => <textarea {...shared} rows={4} spellCheck={false} maxLength={200_000} value={text} onChange={({ target }) => write(target.value)} className={`${shared.className} py-1 font-mono text-mono-ui`} />}
         </Field>
       )}
-      <Said when={look} className="text-label empty:hidden">
+      <Said isAside className="text-label empty:hidden">
         {message !== null && look && !isWrong && <Became look={look} isOnly={isOnly} />}
       </Said>
     </div>

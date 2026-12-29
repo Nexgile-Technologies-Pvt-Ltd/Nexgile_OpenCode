@@ -72,6 +72,7 @@ export function SignFields({ draft, choices, takesKey, places, wrongOf, set }: S
               {FORMS_BY_HAND.map((one) => (
                 <option key={one} value={one} disabled={one === 'certificate' && !choices.certificates && form !== one}>
                   {t(formKey(one))}
+                  {one === 'certificate' && !choices.certificates && ` · ${t('addresses.sign.certificate.off')}`}
                 </option>
               ))}
             </optgroup>

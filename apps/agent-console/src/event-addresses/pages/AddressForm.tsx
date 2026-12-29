@@ -130,7 +130,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
   const ofRuntime = (problems: ReadonlyArray<{ field: string; message: string }>): Wrong => new Map(problems.toReversed().map(({ field, message }) => [placeOf(field), said(message)]))
   const show = (problems: Wrong): void => {
     setWrong(problems)
-    if (problems.size > 0) focusOn(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [data-wrong] :is(input, select, textarea)'))
+    if (problems.size > 0) focusOn(() => firstWrong(box.current!))
   }
   /** False: something is missing, and the form says what. */
   const isReady = (): boolean => {
@@ -298,6 +298,12 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
 }
 
 const MORE = { toFile: 'schedules.toFile.more', remove: 'addresses.remove.more', toPackage: 'addresses.toPackage.more' } as const satisfies Record<string, TextKey>
+const FIELDS = ':is(input, select, textarea)'
+/** In a row with several fields, the one that says it is wrong, and else the first. */
+function firstWrong(box: HTMLElement): HTMLElement | null {
+  const first = box.querySelector(`[aria-invalid="true"]${FIELDS}, [data-wrong]`)
+  return first?.matches('[data-wrong]') ? first.querySelector<HTMLElement>(`[aria-invalid="true"]${FIELDS}`) ?? first.querySelector<HTMLElement>(FIELDS) : (first as HTMLElement | null)
+}
 const asSentence = (message: string): string => `${/^[a-z]/.test(message) ? 'This ' : ''}${message}${/[.!?]$/.test(message) ? '' : '.'}`
 
 export function TheAddress({ address }: { address: string }) {
