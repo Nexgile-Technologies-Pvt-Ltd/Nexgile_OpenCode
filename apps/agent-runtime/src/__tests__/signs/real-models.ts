@@ -27,7 +27,7 @@ const HIDES = '{ name: hide, address: hide, birth_date: hide }'
 const CONTENT = `    content:\n      places: { input: ${HIDES}, from_outside: ${HIDES}, to_model: ${HIDES} }\n`
 const SIGN = /\[[a-z ]+ \d+(?:\.\d+)? \w{5}\]/
 const AT_ONCE = 5
-const ENDED: ReadonlySet<string> = new Set(['done', 'failed', 'cancelled', 'blocked'])
+const ENDED: ReadonlySet<string> = new Set(['done', 'failed', 'canceled', 'blocked'])
 /** As the reader of the letter would see them as the same: "14.02.1968" and "14 February 1968" are, and spaces and lines do not count. */
 const plain = (text: unknown): string => String(text).replaceAll(/[\s,]+/g, ' ').trim()
 let isRight = true

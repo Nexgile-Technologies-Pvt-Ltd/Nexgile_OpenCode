@@ -165,6 +165,15 @@ A made-up model cannot show how well a real one reads. `forty/real-models.ts` as
 TEST_DATABASE_URL=postgres://… bun packages/agent-runtime/src/knowledge/__tests__/forty/real-models.ts models.yaml
 ```
 
+Two models of DeepSeek on 2026-12-29, one round each:
+
+| Model | Right | "I do not know" | Wrong | No usable answer | Booked and not right |
+| --- | --- | --- | --- | --- | --- |
+| deepseek-v4-pro | 17 | 22 | 0 | 1 | 0 |
+| deepseek-flash | 16 | 23 | 0 | 1 | 0 |
+
+A reader says of each passage what it speaks of, and whether that is the very thing that is asked for, before it writes the value. Without this, 19 of 4,080 passages that `deepseek-v4-pro` read answered another question than the one that was asked: how long a pallet takes, for a delivery to an island. With it, none of 3,400 did.
+
 **What stays open.** Code looks whether a passage stands in the document. Whether the value follows from this passage only the reader says, so a model that misreads a sentence can still be wrong. And a document that shares no word with the search is not found, so nobody learns that it says something else.
 
 ## In a document
