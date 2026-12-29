@@ -9772,7 +9772,14 @@ export interface ApiRoutes {
             input: string
             output: string
           } | null
-          contextTokens: number | null
+          limits: {
+            reads: number | null
+            writes: number | null
+            listed: {
+              reads: number
+              writes: number
+            } | null
+          }
           sees: {
             pictures: boolean
             from: "settings" | "list"

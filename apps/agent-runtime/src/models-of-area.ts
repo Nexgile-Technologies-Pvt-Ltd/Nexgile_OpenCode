@@ -40,7 +40,8 @@ export interface ModelOfRole {
   price: { input: string; output: string; from: 'settings' | 'list'; changed: Pick<PartSince, 'at' | 'by'> | null } | null
   /** What the list that comes with the program says. */
   listed: { input: string; output: string } | null
-  contextTokens: number | null
+  /** The most tokens that it reads and writes at once. Null: neither the settings nor the list say it. `listed`: what the list that comes with the program says. */
+  limits: { reads: number | null; writes: number | null; listed: { reads: number; writes: number } | null }
   sees: { pictures: boolean; from: 'settings' | 'list' } | null
   doesNotTake: Array<'temperature' | 'top_p'>
   test: ModelTestRow | null
@@ -245,7 +246,11 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       when: index === 0 ? null : [...next[index - 1]!.when],
       price: prices && { input: prices.input, output: prices.output, from: prices.from, changed: prices.from === 'settings' ? priceSince(role, one) : null },
       listed: listed?.prices ? { input: listed.prices.input, output: listed.prices.output } : null,
-      contextTokens: one.contextTokens ?? listed?.contextTokens ?? null,
+      limits: {
+        reads: one.contextTokens ?? listed?.contextTokens ?? null,
+        writes: one.maxOutputTokens ?? listed?.maxOutputTokens ?? null,
+        listed: listed && { reads: listed.contextTokens, writes: listed.maxOutputTokens },
+      },
       sees: one.sees !== undefined ? { pictures: one.sees, from: 'settings' } : listed && { pictures: listed.sees, from: 'list' },
       doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
       test,

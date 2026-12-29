@@ -244,6 +244,19 @@ describe('the change of a list', () => {
     expect(await role('simulated-user')).toEqual(simulated)
   })
 
+  test('how much a model reads and writes at once: what the settings say, and else the list', async () => {
+    const save = async (value: object) => {
+      const replaces = (await role('judge')).setting.change?.number ?? null
+      expect((await call(program, who.administrator, 'PUT', '/api/v1/areas/finance/settings/models.judge', { value, replaces, reason: 'Its limits' })).status).toBe(200)
+      return (await role('judge')).models[0].limits
+    }
+    const known = { connection: 'azure', model: 'house-name', knownAs: 'gpt-4o-mini' }
+    const { listed } = await save(known)
+    expect(listed).toEqual({ reads: expect.any(Number), writes: expect.any(Number) })
+    expect(await save({ ...known, contextTokens: 32_000 })).toEqual({ reads: 32_000, writes: listed.writes, listed })
+    expect(await save({ connection: 'house', model: 'x', maxOutputTokens: 2_000 })).toEqual({ reads: null, writes: 2_000, listed: null })
+  })
+
   test('nobody but an administrator, and no key', async () => {
     const { setting } = await role()
     for (const by of [who.operator, who.auditor, who.builder]) expect((await change(setting.value, setting.change.number, by)).status).toBe(403)
