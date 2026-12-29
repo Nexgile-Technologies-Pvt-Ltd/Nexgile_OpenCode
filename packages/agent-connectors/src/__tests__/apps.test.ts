@@ -120,8 +120,9 @@ describe.each(appIds())('%s', (id) => {
 
   test('the test of a connection reads whose account it is', () => {
     expect(difference(requestOf(app, app.account.request, { input: {}, run: RUN, settings: examples.settings ?? {} }), examples.account.request)).toBeNull()
-    expect(String(valueAt(examples.account.answer, app.account.name))).toBe(examples.account.name)
-    expect(String(valueAt(examples.account.answer, app.account.id))).toBe(examples.account.id)
+    const { name, id, is_setting: setting } = app.account
+    const read = (place: typeof name) => String(setting !== undefined && valueAt(examples.account.answer, place) !== undefined ? examples.settings![setting] : valueAt(examples.account.answer, place))
+    expect([read(name), read(id)]).toEqual([examples.account.name, examples.account.id])
   })
 
   test('every field of an input goes somewhere, and every field of an output has a title or a clear name', () => {

@@ -764,6 +764,39 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/power
 | `POST /_dev/dynamics/add_field` | { "table": "incident", "name": "new_hall", "label"?: "Hall" }: an administrator adds a column for a text |
 | `POST /_dev/dynamics/app_user` | { "on": false }: an administrator takes the user of the program away, or makes it again |
 
+### SAP S/4HANA: partners, orders, goods, invoices and stock
+
+`sap`, at `/my000000-api.s4hana.ondemand.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A wrong user or password, or another client than 100 | 401, as a page of the server | [api.sap.com](https://api.sap.com/api/API_BUSINESS_PARTNER/overview) |
+| A change without the token and the cookie of one session, or after its end (30 minutes without use) | 403 "CSRF token validation failed", with x-csrf-token: Required | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3475617) |
+| A service that nobody has switched on, or that this user may not use | 403 /IWFND/MED/170 | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3365110) |
+| A field that a set does not have, a day without datetime'…', a number where a text belongs | 400 | [www.odata.org](https://www.odata.org/documentation/odata-version-2-0/uri-conventions/) |
+| A change of a partner, an invoice or an order of a customer without If-Match | 428 | [api.sap.com](https://api.sap.com/api/API_SALES_ORDER_SRV/overview) |
+| The same with an old version | 412 | [api.sap.com](https://api.sap.com/api/API_SALES_ORDER_SRV/overview) |
+| An invoice that does not add up, in a closed period, or with more places than its currency has | 400, with what is wrong in errordetails | [api.sap.com](https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview) |
+| An invoice that is there already | 201: it is posted a second time | [api.sap.com](https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview) |
+| A change of the fields of an invoice (PATCH) | 405 | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3769779) |
+| More goods than were ordered, or for an item that expects none | 400 M7/022, M7/036 | [api.sap.com](https://api.sap.com/api/API_MATERIAL_DOCUMENT_SRV/overview) |
+| To release an invoice that the check of invoices has not blocked itself | 200 with "Success": false | [api.sap.com](https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview) |
+
+It does not play: answers as Atom (XML): only JSON; $batch, $metadata, $count, and links below a record as a question of their own; sign-in with a certificate or OAuth; other goods movements than a receipt for an order and its cancellation; prices with conditions, taxes on sales, deliveries and new invoices to customers; the check for doubled invoices: it is a setting of each company, and off here; the exact codes of the messages of a business rule.
+
+It follows these documents, read on 2026-12-29: [api.sap.com/products/SAPS4HANACloud/apis/ODATA](https://api.sap.com/products/SAPS4HANACloud/apis/ODATA), [api.sap.com/api/API_BUSINESS_PARTNER/overview](https://api.sap.com/api/API_BUSINESS_PARTNER/overview), [api.sap.com/api/API_PURCHASEORDER_PROCESS_SRV/overview](https://api.sap.com/api/API_PURCHASEORDER_PROCESS_SRV/overview), [api.sap.com/api/CE_PURCHASEORDER_0001/overview](https://api.sap.com/api/CE_PURCHASEORDER_0001/overview), [api.sap.com/api/API_MATERIAL_DOCUMENT_SRV/overview](https://api.sap.com/api/API_MATERIAL_DOCUMENT_SRV/overview), [api.sap.com/api/API_MATERIAL_STOCK_SRV/overview](https://api.sap.com/api/API_MATERIAL_STOCK_SRV/overview), [api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview](https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview), [api.sap.com/api/API_SALES_ORDER_SRV/overview](https://api.sap.com/api/API_SALES_ORDER_SRV/overview), [api.sap.com/api/API_BILLING_DOCUMENT_SRV/overview](https://api.sap.com/api/API_BILLING_DOCUMENT_SRV/overview), [userapps.support.sap.com/sap/support/knowledge/en/3475617](https://userapps.support.sap.com/sap/support/knowledge/en/3475617), [userapps.support.sap.com/sap/support/knowledge/en/3365110](https://userapps.support.sap.com/sap/support/knowledge/en/3365110), [userapps.support.sap.com/sap/support/knowledge/en/3769779](https://userapps.support.sap.com/sap/support/knowledge/en/3769779), [www.odata.org/documentation/odata-version-2-0/json-format](https://www.odata.org/documentation/odata-version-2-0/json-format/).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/sap/service` | { "name": "API_PURCHASEORDER_2", "on": false, "user"?: "MIA" }: an administrator switches a service off or on, for everybody or for one user |
+| `POST /_dev/sap/end_sessions` | {}: every session ends, and every token with it |
+| `POST /_dev/sap/order` | { "supplier": "17300001", "material"?: "TG11", "quantity"?: "10", "price"?: "12.50", "change"?: "4500000001" }: a buyer orders something, or saves an order again |
+| `POST /_dev/sap/receive` | { "order": "4500000001", "item": "10", "quantity": "8", "note": "LS-1" }: a colleague in the warehouse posts that goods have arrived |
+| `POST /_dev/sap/sale` | { "customer": "17100001", "change"?: "2", "delivered"?: true }: a colleague enters an order of a customer, or changes one, or it is delivered |
+| `POST /_dev/sap/invoice` | { "invoice": "RE-2027-0042", "block"?: "A", "blocked_by_the_check"?: true, "text"?: "…" }: a colleague changes an invoice in SAP |
+| `POST /_dev/sap/print` | { "invoice": "90000002" }: an invoice to a customer is printed, so there is a file of it |
+| `POST /_dev/sap/revoke` | { "user": "NEXGILE_AGENTS" }: an administrator locks this user |
+
 ### Jira (cloud)
 
 `jira`, at `/api.atlassian.com`, `/auth.atlassian.com`, `/acme.atlassian.net`.

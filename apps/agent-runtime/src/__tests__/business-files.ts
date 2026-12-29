@@ -1,0 +1,53 @@
+/** A package that makes one thing in each of the systems of CNX-9 (#2017): an invoice, a refund, an absence, a file, an envelope. No model does anything in it. */
+import { ALL_FACTS } from '@nexgile/agent-connectors/all'
+import { entryFromApp } from '@nexgile/agent-spec/apps'
+import type { FakeApps } from '../../../../infra/dev/fake-apps.ts'
+import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
+import { DEV_SAP } from '../../../../infra/dev/fake-apps/sap.ts'
+import { APPROVED, CHECKED, file, FINAL, FREE, TEXT } from './customer-files.ts'
+
+interface BusinessSystem {
+  app: string
+  settings: object
+  key: string
+  /** The action, and what it gets for an order with this title. */
+  makes: [action: string, input: Record<string, unknown>]
+  /** The read that shows it, what it gets, and when it is there. */
+  seen: [read: string, input: Record<string, unknown>, isThere: string]
+  /** How often the thing with this title is there. */
+  count(state: any, title: string): number
+}
+export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
+  sap: {
+    app: 'sap-s4hana', settings: { sign_in: 'key', fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user } }, key: deskToken('sap', 'adam'),
+    makes: ['post-supplier-invoice', { supplier: '17300001', company: '1010', number: '${input.title}', invoicedOn: '2026-12-01', currency: 'EUR', total: '119.00', accounts: [{ account: '61003000', costCenter: '10101301', amount: '100.00', taxCode: 'V1' }] }],
+    seen: ['find-supplier-invoices', { number: '${input.title}' }, 'len(${output}) > 0'],
+    count: ({ invoices }, title) => invoices.filter((one: any) => one.SupplierInvoiceIDByInvcgParty === title).length,
+  },
+}
+export const BUSINESS_NAMES = Object.keys(BUSINESS)
+
+const INPUT = { type: 'object', properties: { title: TEXT }, required: ['title'] }
+function filesOf(name: string): Record<string, string> {
+  const { app, makes: [action, given], seen: [read, by, isThere] } = BUSINESS[name]!
+  const made = (id: string, does: string, values: object, more: object) => {
+    const { part, value } = entryFromApp(ALL_FACTS[app]!, app, does, { connection: name, title: id, day: '2026-01-01', limit: 50 })!
+    return { [`ontology/${part}/${id}.yaml`]: file({ id, object: 'thing', ...(value as object), call: { ...(value as { call: object }).call, values }, input: INPUT, ...more, ...APPROVED }) }
+  }
+  return {
+    ...made(`seen-in-${name}`, read, by, {}),
+    ...made(`make-in-${name}`, action, given, { key: ['${input.title}'], check: { read: `seen-in-${name}`, expect: isThere, ...CHECKED }, ...FINAL, ...FREE }),
+    [`workflows/${name}.yaml`]: file({
+      id: name, title: `Work in ${name}`, time_zone: 'Europe/Berlin', case: { key: '${input.title}' }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: INPUT,
+      steps: [{ id: 'make', title: 'Make it', kind: 'action', action: `make-in-${name}`, with: { title: '${input.title}' }, retry: { attempts: 5, wait: '1s' }, on_failure: 'stop' }], deadline: '1d',
+    }),
+  }
+}
+export const BUSINESS_FILES: Record<string, string> = {
+  'connections.yaml': file({ connections: Object.fromEntries(Object.entries(BUSINESS).map(([name, { app }]) => [name, { kind: 'app', app, title: name, access: 'itself' }])) }),
+  'ontology/objects/thing.yaml': file({ id: 'thing', title: 'Thing', description: 'What is made.', key: ['title'], fields: { title: { type: 'string' } }, ...APPROVED }),
+  'policies/business.cedar': 'permit (principal is Workflow, action, resource);\n',
+  ...Object.assign({}, ...BUSINESS_NAMES.map(filesOf)),
+}
+export const businessSystems = (): Record<string, { settings: object; key: string }> => Object.fromEntries(Object.entries(BUSINESS).map(([name, { app, settings, key }]) => [name, { settings: { app, ...settings }, key }]))
+export const countIn = (apps: FakeApps, name: string, title: string): number => BUSINESS[name]!.count(apps.state(name as never), title)

@@ -417,6 +417,14 @@ export const AppDescriptionSchema = z
       })
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
       .optional(),
+    change_token: z
+      .strictObject({
+        header: HeaderNameSchema,
+        ask: line(100).describe('What this header says in the question for a token. It goes to the address of the change, with "/" behind it.'),
+        again: line(100).describe('What this header says in the refusal (403) of a change whose token holds no longer. Then nothing was changed, and it goes once more with a new one.'),
+      })
+      .describe('The system takes a change only with a token that it has given a moment before, and with the cookies of that answer (a guard against forged requests): { header: X-CSRF-Token, ask: Fetch, again: Required }.')
+      .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
     sign_in: z.strictObject({ key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
@@ -429,6 +437,7 @@ export const AppDescriptionSchema = z
         name: PlaceSchema,
         id: PlaceSchema,
         of_program: z.literal('itself').describe('A program that signs in without a person has no account over there that it could ask for. It is itself, with the id of its client.').optional(),
+        is_setting: FieldNameSchema.describe('The system tells nobody whose account it is, so it is the one that this setting names. "id" is then a place that the answer has only when the sign-in is right.').optional(),
       })
       .describe('Asks whose account this is. It changes nothing, so it is the test of a connection too.'),
     refusals: RefusalsSchema.optional(),
@@ -582,6 +591,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (event?.account !== undefined && event.account_by === undefined && app.sign_in.service_account) say([...path, 'event', 'account_by'], 'Somebody can sign in with a service account, which knows people by their names. Take a place that has the name, and write "account_by: name".')
     if (event?.token && !Object.hasOwn(app.settings ?? {}, event.token.email)) say([...path, 'event', 'token', 'email'], `"settings" has no field "${event.token.email}".`)
   }
+  if (app.account.is_setting !== undefined) requests(['account', 'is_setting'], `\${settings.${app.account.is_setting}}`)
   if (app.fields_of) rights(['fields_of'], app.fields_of.right)
   const offered = new Set<string>()
   const choicesAreThere = (path: Array<string | number>, { choices = {}, input }: Pick<ActionDescription, 'choices' | 'input'>) => {
