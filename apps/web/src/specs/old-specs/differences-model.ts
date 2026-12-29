@@ -117,6 +117,7 @@ const REFUSALS = {
 
 export function differencesProblem(error: unknown): DifferencesProblem {
   const reason = reasonOf(error)
+  if (reason === 'alike_changed') return { key: 'specs.openPoints.errors.alikeChanged', stale: true }
   if (reason === undefined || !Object.hasOwn(REFUSALS, reason)) return oldSpecsProblem(error)
   const differences = detailStrings(error, 'differences')
   return { ...REFUSALS[reason as OldSpecDecisionRefusal], ...(differences.length > 0 ? { differences } : {}) }

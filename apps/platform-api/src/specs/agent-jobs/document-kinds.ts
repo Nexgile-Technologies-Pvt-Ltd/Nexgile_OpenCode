@@ -374,7 +374,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
 /**
  * REG-1: the contradictions of the answer, each a proposed point about the spec (or the steering document), written by
  * the agent for the person who asked, and the key each got by the agent's own number. A point about the same passages is
- * named in its place, whatever became of it; one with words its sources do not have, or that the project has no room
+ * named in its place, whatever became of it, and so is one where a person called the sentence of a source out of date; one with words its sources do not have, or that the project has no room
  * for, gets no key. Points never fail the job: the draft itself is what was asked for.
  */
 async function proposeDraftedPoints(env: AgentJobsEnv, job: AgentJobRow, reply: string, context: DocumentJobContext): Promise<Map<number, string>> {
@@ -395,7 +395,7 @@ async function proposeDraftedPoints(env: AgentJobsEnv, job: AgentJobRow, reply: 
           await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.comment', { projectId: job.projectId })
           const project = await findLiveProject(tx, job.projectId)
           if (!project) throw new ApiError('not_found')
-          return proposePoint(tx, openPoints, { userId }, actor, project, { ...point, links: [job.specId ? { specId: job.specId } : { documentId: context.documentId }], sourceRef })
+          return proposePoint(tx, openPoints, { userId }, actor, project, { ...point, links: [job.specId ? { specId: job.specId } : { documentId: context.documentId }], sourceRef, oncePerSentence: 'outdated' })
         },
         { userId, name: 'specs.agent_jobs.open_point' },
       )

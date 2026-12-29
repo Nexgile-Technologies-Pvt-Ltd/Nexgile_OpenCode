@@ -22,12 +22,14 @@ import { codeCheckEnv } from '../rule-evidence/env.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { workItemsContext } from '../work-items/routes.ts'
+import { withAlike } from './alike.ts'
+import { decidePoints } from './answer-alike.ts'
 import { createFollowUp, registerPointChangesKind, restsOnPoint, startChanges } from './changes.ts'
 import { keepQuestions } from './questions.ts'
 import { RULE_DECISIONS_FLAG } from './behaviour.ts'
 import { ODDITIES_FLAG, requireOddities } from './oddities.ts'
 import { fileBugOfPoint, holdPoint, suggestWording } from './wording.ts'
-import { addPoint, changePoint, commentPoint, decidePoint, linkPoint, logDecision, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, type OpenPointsEnv } from './service.ts'
+import { addPoint, changePoint, commentPoint, linkPoint, logDecision, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, type OpenPointsEnv } from './service.ts'
 import { documentsOfRules, listPointRows, pointsFor, readPoint } from './store.ts'
 
 export function openPointsEnv(deps: AppDeps): OpenPointsEnv {
@@ -84,7 +86,7 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
         if (query.chatId && (await ownChat(tx, query.chatId, reader.userId)).projectId !== params.projectId) throw new ApiError('not_found')
         const away = query.owner === 'me' ? await standsInFor(tx, reader.userId, params.projectId, deputiesNow(deps, params.orgId)) : []
         const page = await listPointRows(tx, params.projectId, query, [reader.userId, ...away.map((p) => p.userId)], new Date(deps.now()))
-        return { items: await pointsFor(tx, reader, params.projectId, page.rows), nextCursor: page.nextCursor, counts: page.counts }
+        return { items: await withAlike(tx, params.projectId, await pointsFor(tx, reader, params.projectId, page.rows)), nextCursor: page.nextCursor, counts: page.counts }
       },
     },
 
@@ -121,7 +123,7 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
       ...write,
       authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
       async handle(ctx, { params, body }) {
-        return decidePoint(orgScope(ctx).tx, env(), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body)
+        return decidePoints(orgScope(ctx).tx, env(), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body)
       },
     },
 

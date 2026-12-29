@@ -29,5 +29,8 @@ export type RuleVerdict = (typeof RULE_VERDICTS)[number]
 export const RULE_FIX_STAGES = ['no_bug', 'bug', 'declined', 'code', 'wording', 'suggested', 'done'] as const
 export type RuleFixStage = (typeof RULE_FIX_STAGES)[number]
 
+/** The words of a rule, as they are kept (`FEATURE_RULE_LIMITS`). */
+export const RULE_WORDS_CHARS = 4_000
+
 /** Whether a point ended with an answer. */
 export const isSettledPoint = (state: OpenPointState): boolean => (OPEN_POINT_SETTLED_STATES as readonly OpenPointState[]).includes(state)

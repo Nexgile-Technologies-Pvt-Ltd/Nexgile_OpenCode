@@ -206,6 +206,9 @@ export interface SideRow {
   passageRemovedAt: Date | null
 }
 
+/** The thing a side names, as `passageOf` and the stored rows write it. */
+export const sourceName = (s: { kind: OpenPointSideKind; fileId: string | null; documentId: string | null; url: string | null; refId: string | null }) => [s.kind, s.fileId ?? s.documentId ?? s.url ?? s.refId ?? ''].join(' ')
+
 export async function sideRowsOf(tx: OrgTx, pointIds: readonly string[]): Promise<SideRow[]> {
   if (pointIds.length === 0) return []
   return tx.named('specs.open_points.sides')<SideRow>`

@@ -28,6 +28,7 @@ import { testBugKey } from '@nexgile/platform-client/schemas/specs-tests'
 import { sentencesTouched } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { syncProjectRules } from '../feature-rules.ts'
+import { calledOutdated, type QuotedSide } from '../open-points/alike.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { textArray } from '../requirement-sources.ts'
 import { CODE_OF_RULES, RULES, wordingKey } from '../rule-certainty.ts'
@@ -301,6 +302,9 @@ export function handbookSide(rows: readonly PassageRow[]): OldSpecHandbookSide {
 /** From when a file (`f`, `v`: its version that counts) is, for `PassageRow.from`: never the day it was uploaded, which says nothing of its text. */
 export const FILE_FROM = (tx: OrgTx) => tx.fragment`coalesce(f.valid_from::timestamptz, v.source_modified_at)`
 
+/** What the old files say, as sides of an open point: to find the points about the same sentence. */
+export const sidesOfDifference = (d: Pick<Difference, 'id' | 'fileIds' | 'oldKeys'>): QuotedSide[] => d.fileIds.map((id) => ({ id: d.id, kind: 'knowledge', source: `knowledge ${id}`, sentences: d.oldKeys }))
+
 /** These differences as the reader of the transaction may see them, in their order. */
 export async function shown(tx: OrgTx, projectId: string, differences: readonly Difference[], { todayChars = L.todayChars }: { todayChars?: number } = {}): Promise<OldSpecDifference[]> {
   if (differences.length === 0) return []
@@ -324,7 +328,10 @@ export async function shown(tx: OrgTx, projectId: string, differences: readonly 
   }
   const places = new Map(differences.map((d) => [d.id, placesOf(d).slice(0, L.places)]))
   const addresses = await addressesOf(tx, projectId, [...places.values()].flat().map((p) => p.repository))
+  // whoever may read the sentence sees that it was decided about at another point
+  const outdated = await calledOutdated(tx, projectId, differences.flatMap((d) => (d.state === 'open' && saidBy.has(d.id) ? sidesOfDifference(d) : [])))
   return differences.map((d): OldSpecDifference => {
+    const old = outdated.get(d.id)
     const row = todayOf.get(d.id)
     const rule = d.ruleId ? rules.get(d.ruleId) : undefined
     const said = saidBy.get(d.id) ?? []
@@ -349,6 +356,7 @@ export async function shown(tx: OrgTx, projectId: string, differences: readonly 
       },
       handbook: d.fileIds.length === 0 ? null : handbookSide(said),
       point: d.point && { number: d.point.number, status: d.point.state, verdict: d.point.verdict },
+      ...(old ? { outdated: { number: old.number, byName: old.byName, at: old.at.toISOString() } } : {}),
       decision: d.decision && decisionJson(d.decision, people),
     }
   })

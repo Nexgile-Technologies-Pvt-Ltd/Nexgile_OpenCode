@@ -1435,6 +1435,7 @@ const ProposeOpenPointInput = z.strictObject({
     .max(SPECS_MCP_LIMITS.openPointConcerns)
     .optional()
     .describe('What cannot be finished before this is decided: specs, documents, or places in them'),
+  another: z.boolean().optional().describe('true only after an answer that names a point about the same sentence, when yours asks something else'),
   requestId: RequestId.optional(),
 })
   .refine((p) => sidesFit(p.kind ?? 'contradiction', p.sides?.length ?? 0), { message: 'a contradiction has at least 2 sides, a behaviour 1 to 5, an assumption and an oddity none', path: ['sides'] })
@@ -4420,7 +4421,7 @@ const ListChangeRequestsOutput = z.strictObject({
 })
 
 const ProposeOpenPointOutput = z.strictObject({
-  /** `proposed`: it waits for a person; `exists`: this point is about the same passages (or the same rule, or asks the same question), whatever became of it, and nothing was added. */
+  /** `proposed`: it waits for a person; `exists`: this point is about the same passages (or the same rule, or sentence of a source, or asks the same question), whatever became of it, and nothing was added. */
   result: z.enum(['proposed', 'exists']),
   key: z.string(),
   url: Url,

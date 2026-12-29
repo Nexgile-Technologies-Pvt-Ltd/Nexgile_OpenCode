@@ -8,7 +8,8 @@
  *   difference names it.
  * - Everybody of the project reads a point. So a file that not all of them may read, or whose confidentiality label asks first (TRC-9),
  *   makes none by itself: the difference stays with those who may read the file, and one of them can add the point.
- * - What a person decided already, with the same words on both sides, makes no point (OLD-4).
+ * - What a person decided already, with the same words on both sides, makes no point (OLD-4). Neither does another difference about a
+ *   sentence that a person called out of date at some point: it stays in the list of the comparison.
  * - When as many proposed points wait as may, the others are made once there is room (work.ts).
  */
 import type { OrgTx } from '@nexgile/db'
@@ -144,10 +145,13 @@ async function createdOrThere(env: OpenPointsEnv, tx: OrgTx, plan: PlanRow, user
         body: { kind: aboutRule ? 'behaviour' : 'contradiction', title: first.title ?? first.quote.slice(0, OPEN_POINT_LIMITS.titleChars), ...(aboutRule ? { ruleId: first.ruleId! } : {}), sides: [...today, ...old] },
         links: aboutRule ? [] : [{ documentId: first.documentId! }],
         state: 'proposed',
+        oncePerSentence: 'outdated',
         ...(first.agentJobId ? { sourceRef: { agentRunId: first.agentJobId } } : {}),
       })
       return { id, number }
     } catch (err) {
+      // somebody said already, at another point, that this sentence of the old file is out of date: the difference stays in the list
+      if (err instanceof OpenPointExists && err.about === 'sentence') throw new Refused('sentence_decided', waiting.map((f) => f.id))
       if (err instanceof OpenPointExists) {
         const [row] = await tx.named('specs.old_specs.point_there')<Point>`select id, number from open_points where org_id = ${tx.orgId} and project_id = ${project.id} and number = ${err.point.number}`
         return row!

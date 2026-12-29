@@ -8,6 +8,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswered, type AlikeOfPoint } from '../open-points/AlikePoints'
 import { useSendOf } from '../hooks/use-send'
 import { describedBy, Field } from '../parity/parts'
 import { checkProblem } from '../rule-checks/model'
@@ -30,15 +31,19 @@ export interface DecideDialogProps {
   onClose(): void
   onStale(): void
   onDecided(answer: OldSpecDecided, expert: string | null): void
+  /** On the page of the open point of one difference: the other points about the same sentence, which the answer can go to as well. */
+  alike?: AlikeOfPoint | undefined
+  /** Of an answer that is taken over from another point. */
+  startReason?: string | undefined
 }
 
-export function DecideDialog({ client, params, outcome, chosen, onLeaveOut, onClose, onStale, onDecided }: DecideDialogProps) {
+export function DecideDialog({ client, params, outcome, chosen, onLeaveOut, onClose, onStale, onDecided, alike, startReason = '' }: DecideDialogProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const locale = i18n.language || 'en'
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const { busy, problem, send } = useSendOf(differencesProblem, onStale)
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(startReason)
   const [personId, setPersonId] = useState('')
   const [touched, setTouched] = useState(false)
   const areas = useAreas(client, params.orgId, params.projectId, outcome === 'expert')
@@ -46,12 +51,13 @@ export function DecideDialog({ client, params, outcome, chosen, onLeaveOut, onCl
   const fault = outcome === 'expert' ? (personId === '' ? 'missing' : null) : reasonFault(reason)
   const shown = !touched || fault === null ? null : outcome === 'expert' ? t('specs.oldSpecs.difference.decide.noPerson') : t(fault === 'missing' ? 'specs.oldSpecs.difference.decide.noReason' : 'specs.oldSpecs.difference.decide.longReason', { max: formatNumber(OLD_SPEC_DIFFERENCE_LIMITS.reasonChars, { locale }) })
   const refused = (problem?.differences ?? []).filter((d) => chosen.includes(d))
+  const too = useAnswered(outcome === 'expert' ? undefined : alike, () => (outcome === 'code' ? 'stays' : 'right'), busy)
   const submit = () => {
     setTouched(true)
     if (fault) return void document.getElementById(id)?.focus()
     const differences = [...chosen]
     void send(async () => {
-      const answer = await client.call('specs.oldSpecs.decide', { params, body: outcome === 'expert' ? { outcome, differences, personId } : { outcome, differences, reason: reason.trim() } })
+      const answer = await client.call('specs.oldSpecs.decide', { params, body: outcome === 'expert' ? { outcome, differences, personId } : { outcome, differences, reason: reason.trim(), ...(too.also.also ? { points: too.also.also } : {}) } })
       onDecided(answer, outcome === 'expert' ? (people.find((p) => p.id === personId)?.name ?? null) : null)
     })
   }
@@ -67,7 +73,7 @@ export function DecideDialog({ client, params, outcome, chosen, onLeaveOut, onCl
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
           <PrimaryButton type="submit" disabled={busy || chosen.length === 0} aria-disabled={busy || chosen.length === 0} data-old-difference-save={chosen.length}>
-            {t(busy ? 'specs.oldSpecs.difference.decide.busy' : outcome === 'expert' ? 'specs.oldSpecs.difference.decide.ask' : 'specs.oldSpecs.difference.decide.save')}
+            {busy ? t('specs.oldSpecs.difference.decide.busy') : outcome === 'expert' ? t('specs.oldSpecs.difference.decide.ask') : too.submit(t('specs.oldSpecs.difference.decide.save'))}
           </PrimaryButton>
         </>
       }
@@ -90,6 +96,7 @@ export function DecideDialog({ client, params, outcome, chosen, onLeaveOut, onCl
           <textarea id={id} rows={3} className={SPECS_AREA} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(id, true, shown !== null)} />
         </Field>
       )}
+      {too.fields}
       <SpecsProblemNotice problem={problem} />
       {refused.length > 0 && refused.length < chosen.length && (
         <SecondaryButton className="self-start" disabled={busy} onClick={() => onLeaveOut(refused)} data-old-difference-leave-out={refused.length}>{t('specs.oldSpecs.difference.decide.leaveOut', n(refused.length))}</SecondaryButton>

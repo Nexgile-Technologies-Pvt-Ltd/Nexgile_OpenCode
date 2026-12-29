@@ -2164,6 +2164,9 @@ and optional `section` and `date`), and optional `note` and
 - The answer is `{ result, key, url, state }`. `result` is `proposed`, or `exists` when the project has a point about the
   same passages, whatever became of it; nothing is written then, and `key` and `state` are that point's. What a person
   dismissed is proposed again only after one of its passages was changed.
+- `exists` also names a point about the **same sentence** of a source beside another rule or passage, while it waits and once it
+  is decided: a person who says that a sentence of a handbook is out of date has answered every question about it. The text says so, and what
+  was decided is in `list_open_points`. When yours is another question, call again with `another: true`.
 - With `kind` `assumption` (REG-4, [open-points.md](open-points.md#assumptions)) it is what the agent goes on with because
   nobody could tell it: `title` is the question, `assumed` what it goes on with (needed), and optional `howToCheck` and
   `ifWrong`; no `sides`. An assumption that asks the same question is answered with `exists`. The places that rest on it
@@ -2931,6 +2934,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1955):** `propose_open_point` answers `exists` for a point about the same sentence of a source beside another rule or passage
+  too; `another: true` proposes one all the same.
 - **2026-12 (#1955):** `read_spec_document` says of a rule that was reworded since its code was read which lines those are and what the rule said
   then (`ruleCertainty.rules[].earlier`), and `list_test_cases` says it of the lines it names (`needed.list[].codeOfEarlierWords`). Before, such a
   rule stood among those "without evidence", and an agent said that it has no code.

@@ -269,6 +269,33 @@ it, so what a person dismissed is not proposed again until one of its passages i
 side touches a sentence of the other's: a sentence that was changed since is another one. Two assumptions are the same
 when they ask the same question: capitals, spaces and the mark at the end do not count.
 
+### The same sentence beside something else
+
+One sentence of an old handbook can speak against three rules and two designs. Those are five points, because each is about another place, but
+who says that the sentence is out of date has answered all of them. So the page of a point has the section **Other points about the same
+sentence**: each with its rule or the words of the document, its state, and what was decided there: the sentence is out of date, the sentence
+is right, or something else holds, with the reason, the name and the day. The list of the open points says "Same sentence as OP-13, OP-30".
+
+- **One decision for several.** The dialogs of a decision list the others that wait, below the reason, with what becomes of each. They are
+  chosen at first; take out what is another question. Then the same press decides them:
+
+  | What you say of the point | The other rules | The other contradictions |
+  | --- | --- | --- |
+  | The rule stays, or the document is right | They stay as they are | Their document is right too, with its own words |
+  | The code is to be fixed, or the sentence is right | They are to be fixed too, with **one bug** for all of them. A rule that says already what is right stays | The sentence is right there too |
+  | A third answer, or another source is right | They are not listed: it does not say whether a rule stays | They get the same decision |
+  | Dismiss | They are dismissed too | They are dismissed too |
+
+  Each point keeps a decision and a history of its own, and can be opened again alone. All of them are decided or none: when somebody changed
+  or decided one of them meanwhile, the dialog says so and lists them as they are now.
+- **Decide as in OP-13** opens the dialog of the point with the answer that OP-13 has: its choice, its words and its reason, to read and to send.
+- **The agent asks once.** In a chat it is told which point asks about the sentence already and what was decided there, and names that one.
+  Only when its own question is another one does it propose a point of its own. A draft, and the
+  [comparison with old files](old-specs.md), add no point about a sentence that somebody said does not hold.
+
+The same sentence means the same file, page, ticket or comment, and the same words: a sentence that was changed since is another one, and so are
+the same words in another file. Who may not open the source is told nothing of this. A page names at most 20 other points.
+
 ## The place in a document
 
 A criterion that a point concerns names the point as its **source** ([sources.md](sources.md)): its mark stands beside
@@ -312,9 +339,9 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/open-points`, for a brow
 | `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`, `oddity`), `view` (`oddities`: [both kinds that look wrong](oddities.md#api)), `verdict` (of a rule or an oddity: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
 | `POST /` | `{ kind?, title, sides?, ruleId? (a rule that looks wrong), assumed?, howToCheck?, ifWrong?, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
 | `POST /from-questions` | `{ chatId }`: the questions of one's own chat that nobody answered, as assumptions; answers `{ created, existing }`; `Idempotency-Key` |
-| `GET /:number` | the point, its history, and `log`: the document of the decision log that has its decision |
+| `GET /:number` | the point, its history, `log`: the document of the decision log that has its decision, and `alike`: other points about [the same sentence](#the-same-sentence-beside-something-else) |
 | `PATCH /:number` | `title`, `note`, `assumed`, `howToCheck`, `ifWrong`, `ownerId`, `dueOn`, and `updatedAt` |
-| `POST /:number/decisions` | `outcome`: `accepted`, `decided` (`decision`, `reason`, `sideId?`), `confirmed` and `wrong` (an assumption: `decision`, `reason`), `keep` (a rule: `rule`, the words that were read, and `reason`), `fix` (`rule`, `right`, `reason`), `unknown` (`ownerId`, `dueOn`, `reason?`), `dismissed` (`reason`, optional for a proposal), `reopened` (`reason`), and `updatedAt`; `Idempotency-Key` |
+| `POST /:number/decisions` | `outcome`: `accepted`, `decided` (`decision`, `reason`, `sideId?`), `confirmed` and `wrong` (an assumption: `decision`, `reason`), `keep` (a rule: `rule`, the words that were read, and `reason`), `fix` (`rule`, `right`, `reason`), `unknown` (`ownerId`, `dueOn`, `reason?`), `dismissed` (`reason`, optional for a proposal), `reopened` (`reason`), and `updatedAt`; with `decided`, `keep`, `fix` and `dismissed` also `also`: up to 20 `{ number, updatedAt, rule? }` of `alike` that get the same answer (409 `conflict`, `alike_changed` with `details.points` when one is not as it was read: nothing is decided); `Idempotency-Key` |
 | `POST /:number/decision-log` | `{ updatedAt }`: writes the decision to the decision log; `Idempotency-Key` |
 | `POST /:number/comments` | `{ body }` up to 4,000 characters; `Idempotency-Key` |
 | `POST /:number/links` | `{ specId }` or `{ documentId, anchor? }` |

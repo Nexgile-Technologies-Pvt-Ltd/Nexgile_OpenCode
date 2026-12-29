@@ -354,6 +354,7 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   bug_open: 'specs.openPoints.errors.bugOpen',
   code_unchanged: 'specs.openPoints.errors.codeUnchanged',
   overlap: 'specs.openPoints.errors.overlap',
+  alike_changed: 'specs.openPoints.errors.alikeChanged',
 }
 
 /** What is said of each switch that is off; without one, open points are. */

@@ -16,6 +16,9 @@
  *   it and, when a source or the code says so, who relies on it. The lines are read from their repository first.
  * - A point about the same passages (an assumption: one that asks the same question; a rule: one about it, while its code is as it was), whatever its state, is answered in place of a new one (`exists`): what a person
  *   dismissed is not proposed again, until one of its passages is changed.
+ * - A point about the same sentence of a source beside another rule or passage is answered first as well, while it waits or once it is
+ *   decided: one sentence of a handbook can speak against ten rules, and a person decided it at the first. The agent calls again with
+ *   `another` when its question is another one. One that was dismissed says nothing of other rules.
  * - `concerns`: the specs, documents and places in documents that rest on the answer.
  *
  * Only from an Ask the agent answer (chat-only), in the chat's project, by a person who may comment on its documents,
@@ -121,6 +124,7 @@ export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async 
         ifWrong: input.ifWrong,
         links,
         sourceRef: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId },
+        ...(input.another ? {} : { oncePerSentence: 'any' as const }),
       })
     }),
   )
@@ -138,6 +142,8 @@ export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async 
       ? `Proposed as ${key}: it waits on the page Oddities for a person, who keeps it, has it fixed or says that nobody knows yet. Change nothing about it. ${url}`
       : made.result === 'proposed'
       ? `Proposed as ${key}: it waits on the page Open points for a person, who accepts, assigns, decides or dismisses it. Write the place that rests on it as [open: what has to be decided, ${key}]. ${url}`
+      : made.isOfSentence
+      ? `${key} asks about the same sentence of a source already, and nothing was added. Read it with list_open_points. ${OF_SENTENCE[made.state === 'decided' ? 'decided' : 'waits']} ${ANOTHER} ${url}`
       : `${key} ${assumption ? 'asks the same question' : behaviour ? 'is about the same rule' : oddity ? 'is about the same oddity' : 'is about the same passages'}, and nothing was added. ${behaviour && made.state === 'decided' ? RULE_DECIDED : oddity && made.state === 'decided' ? ODDITY_DECIDED : WHAT_IS_THERE[made.state]} ${url}`
   return { result: { result: made.result, key, url, state: made.state }, text }
 }, { isTried: true })
@@ -147,6 +153,13 @@ const RULE_DECIDED = 'A person decided it, and the code has not changed since: d
 
 /** Of an oddity that a person decided. */
 const ODDITY_DECIDED = 'A person decided it: do not raise it again. Read the decision with list_open_points: what is kept stays exactly as it is.'
+
+/** What an agent does with one about the same sentence, beside another rule or passage. */
+const OF_SENTENCE = {
+  waits: 'It waits for a person, who can answer yours with it: name it by its key.',
+  decided: 'A person decided it: where that says which of the two holds, follow it.',
+} as const
+const ANOTHER = 'Only when yours asks something that its answer does not settle, call again with another: true.'
 
 /** What an agent does with the point there is. */
 const WHAT_IS_THERE = {

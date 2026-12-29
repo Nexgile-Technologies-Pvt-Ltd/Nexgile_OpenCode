@@ -2379,6 +2379,38 @@ describe('knowledge snippets (SAG-02)', () => {
       expect(w.lines.some((l) => l.includes(question) || l.includes(sides[0]!.quote))).toBe(false)
     })
 
+    test('a sentence that somebody called out of date is not asked about again beside another file: the text has the key of what was decided', async () => {
+      const word = `orchard${Date.now().toString(36)}`
+      const { sides } = await twoFiles(word)
+      const terms = `The ${word} terms pay a refund within 10 days.`
+      const third = { fileId: await note(projectId, `terms-${word}.md`, `# Terms\n\n${terms}\n`), quote: terms }
+      const criteria = ['WHEN a refund is accepted THEN THE system SHALL pay it within [open: which limit holds, #1]']
+      script = (request) => ({ reply: reply(criteria, { n: 1, title: question, sides: request.prompt.includes('beside the terms') ? [sides[1], third] : sides }) })
+      const first = await newSpec()
+      await draft(first.specId, word)
+      const [point] = [...(await points(first.specId))]
+      const url = `/api/v1/orgs/${A}/spec-projects/${projectId}/open-points/${point.number}`
+      const { sides: stored, updatedAt } = (await w.call(P.editor, 'GET', url)).body.point
+      const decide = (sideId: string, at: string) => w.call(P.editor, 'POST', `${url}/decisions`, { outcome: 'decided', sideId, decision: 'So it is.', reason: 'The newest file.', updatedAt: at })
+      const again = async () => {
+        const spec = await newSpec()
+        await draft(spec.specId, `${word} beside the terms`)
+        return { keys: [...(await points(spec.specId))].map((p) => p.number), text: await drafted(spec.docs.requirements!) }
+      }
+      // the policy is right: the handbook does not hold
+      const answered = await decide(stored[0].id, updatedAt)
+      expect([answered.status, answered.body.error ?? null]).toEqual([200, null])
+      const named = await again()
+      expect(named.keys).toEqual([])
+      expect(named.text).toContain(`[open: which limit holds, OP-${point.number}]`)
+      // the handbook is right after all: then the terms are another question
+      const open = await w.call(P.editor, 'POST', `${url}/decisions`, { outcome: 'reopened', reason: 'Look again.', updatedAt: answered.body.point.updatedAt })
+      expect((await decide(stored[1].id, open.body.point.updatedAt)).status).toBe(200)
+      const asked = await again()
+      expect(asked.keys).toHaveLength(1)
+      expect(asked.text).toContain(`[open: which limit holds, OP-${asked.keys[0]}]`)
+    })
+
     test("a file of another project is no side, and a draft of two passages of no contradiction names nothing", async () => {
       const word = `harbour${Date.now().toString(36)}`
       const { sides } = await twoFiles(word)

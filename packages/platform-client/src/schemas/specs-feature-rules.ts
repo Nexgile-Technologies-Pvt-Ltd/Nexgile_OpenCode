@@ -32,7 +32,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { AgentPrice } from './specs-agent-price.ts'
 import { OLD_SPEC_DIFFERENCE_KINDS } from './specs-old-differences.ts'
-import { RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
+import { RULE_FIX_STAGES, RULE_VERDICTS, RULE_WORDS_CHARS } from './specs-open-point-kinds.ts'
 import { FeatureRuleTests } from './specs-rule-tests.ts'
 import { RuleCodeCheck } from './specs-rule-verdicts.ts'
 import { REQUIREMENT_SOURCE_LIMITS } from './specs-sources.ts'
@@ -50,7 +50,7 @@ export const FEATURE_RULE_LIMITS = {
   /** Rules read of one feature document (`MAX_FEATURE_RULES`). */
   perFeature: 2_000,
   /** The longest text of a rule (`FEATURE_RULE_MAX_CHARS`). */
-  ruleChars: 4_000,
+  ruleChars: RULE_WORDS_CHARS,
   /** Retired rules listed, newest first. */
   retiredListed: 500,
   /** Links from the criteria of one spec to rules (422 `limit_reached`, `rule_changes_per_spec`). */

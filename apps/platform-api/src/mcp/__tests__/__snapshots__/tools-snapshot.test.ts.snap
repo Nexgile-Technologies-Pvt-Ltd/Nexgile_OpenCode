@@ -31779,6 +31779,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     },
     "inputSchema": {
       "properties": {
+        "another": {
+          "description": "true only after an answer that names a point about the same sentence, when yours asks something else",
+          "type": "boolean",
+        },
         "assumed": {
           "description": "For an assumption: what you go on with, one sentence that can be true or false",
           "maxLength": 2000,

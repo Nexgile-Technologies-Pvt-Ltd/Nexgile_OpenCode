@@ -76,7 +76,8 @@ import { projectWritingStandard } from '../templates.ts'
 import { notifyAssigned, notifyDecided } from './notify.ts'
 import { decideOddity, oddityThere, readPlaces, requireOddities, type OdditiesEnv } from './oddities.ts'
 import { insertPlaces, placesOfPoints, placeWords, samePlaces, type OddityPlace } from './oddity-rows.ts'
-import { assumptionsByQuestion, decisionDocumentOf, historyOf, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
+import { alikeOf, isOutdated, pointsLike } from './alike.ts'
+import { assumptionsByQuestion, decisionDocumentOf, historyOf, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, sourceName, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
 
 const L = OPEN_POINT_LIMITS
 const DAY_MS = 86_400_000
@@ -164,8 +165,6 @@ export function passageOf(source: string, words: string | null, passages: readon
   const sentences = words === null ? [] : sentencesTouched(words, passages)
   return { source, sentences: (sentences.length > 0 ? sentences : ['']).slice(0, 200).map(sha256Hex) }
 }
-/** The thing a side names, as `passageOf` and the stored rows write it. */
-export const sourceName = (s: { kind: OpenPointSideKind; fileId: string | null; documentId: string | null; url: string | null; refId: string | null }) => [s.kind, s.fileId ?? s.documentId ?? s.url ?? s.refId ?? ''].join(' ')
 
 /** DBR-7: lines of a test that says something else than a rule, compared with the file before the transaction (`checkCodeSources`). */
 export interface CodeSide {
@@ -236,11 +235,14 @@ export async function checkSides(tx: OrgTx, reader: SourceReader, projectId: str
   return out
 }
 
-/** The project's point about the same passages, if there is one (the newest); the project's points are locked by the caller. */
+/**
+ * The project's contradiction of the same passages, if there is one (the newest); the project's points are locked by the caller. A rule that
+ * looks wrong beside one of them asks another question: its sides are only what speaks against the rule.
+ */
 export async function pointOfPassages(tx: OrgTx, projectId: string, sides: readonly CheckedSide[]): Promise<{ number: number; state: OpenPointState } | null> {
   const keys = [...new Set(sides.flatMap((s) => s.passage.sentences))]
   const near = await tx.named('specs.open_points.near')<{ id: string; number: number; state: OpenPointState }>`
-    select p.id, p.number, p.state from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId}
+    select p.id, p.number, p.state from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind = 'contradiction'
       and exists (select 1 from open_point_sides s where s.org_id = p.org_id and s.point_id = p.id and s.passage_keys && ${textArray(keys)}::text[])
     order by p.number desc`
   if (near.length === 0) return null
@@ -391,12 +393,15 @@ export async function record(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeAc
 
 /** A point with its history, as this reader may see it. */
 export async function pointDetail(tx: OrgTx, reader: SourceReader, row: OpenPointRow): Promise<OpenPointDetail> {
+  const point = (await pointsFor(tx, reader, row.projectId, [row]))[0]!
+  const alike = await alikeOf(tx, point)
   return {
-    point: (await pointsFor(tx, reader, row.projectId, [row]))[0]!,
+    point,
     history: await historyOf(tx, row.id),
     log: await decisionDocumentOf(tx, row),
     tests: (await mayOnTests(tx, reader.userId, row.projectId, 'tests.read')) ? await testsOfPoint(tx, row.id) : [],
     oldDifference: await differenceOfPoint(tx, row),
+    ...(alike.length > 0 ? { alike } : {}),
   }
 }
 
@@ -443,12 +448,25 @@ export interface CreatePointInput {
   sourceRef?: SuggestionSourceRef | undefined
   /** It is decided in the same transaction, so nobody is asked to. */
   isDecidedNow?: true | undefined
+  /**
+   * What an agent names: no other point asks about the same sentence of a source (alike.ts), or has decided about it; with `outdated`, none
+   * said that the sentence is out of date. One that was dismissed had nothing to decide about its own two sides, and says nothing of others.
+   */
+  oncePerSentence?: 'any' | 'outdated' | undefined
 }
 
 export class OpenPointExists extends ApiError {
-  constructor(readonly point: { number: number; state: OpenPointState }, about: 'passages' | 'rule' | 'oddity' = 'passages') {
+  constructor(readonly point: { number: number; state: OpenPointState }, readonly about: 'passages' | 'rule' | 'oddity' | 'sentence' = 'passages') {
     super('open_point_exists', `${openPointKey(point.number)} is about the same ${about}.`, { details: { number: point.number, state: point.state } })
   }
+}
+
+/** The point there is about a sentence of these sides: a decided one, else the one that waits. One about the same rule is `ruleThere`'s to say. */
+async function askedOfSentence(tx: OrgTx, projectId: string, sides: readonly CheckedSide[], which: 'any' | 'outdated', ruleId: string | null): Promise<{ number: number; state: OpenPointState } | null> {
+  const like = (await pointsLike(tx, projectId, null, sides.map((s, i) => ({ id: String(i), kind: s.side.kind, source: s.passage.source, sentences: s.passage.sentences })))).filter((l) => l.row.state !== 'dismissed' && (ruleId === null || l.row.ruleId !== ruleId))
+  const all = await sideRowsOf(tx, like.map((l) => l.row.id))
+  const found = like.find((l) => l.row.state === 'decided' && (which === 'any' || isOutdated(l.row, l.theirs, all.filter((s) => s.pointId === l.row.id)))) ?? (which === 'any' ? like[0] : undefined)
+  return found ? { number: found.row.number, state: found.row.state } : null
 }
 
 /** A new point: its sides checked, its number given. The caller checked who may. */
@@ -474,6 +492,8 @@ export async function createPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
       : rule ? await ruleThere(tx, rule)
       : await pointOfPassages(tx, project.id, sides)
     if (there) throw new OpenPointExists(there, oddity ? 'oddity' : rule ? 'rule' : 'passages')
+    const alike = input.oncePerSentence ? await askedOfSentence(tx, project.id, sides, input.oncePerSentence, rule?.id ?? null) : null
+    if (alike) throw new OpenPointExists(alike, 'sentence')
   }
   if (input.state === 'proposed' && proposed >= L.proposedPerProject) {
     throw new ApiError('limit_reached', `${L.proposedPerProject} proposed points wait for a person: somebody has to accept or dismiss some of them first.`, { details: { limit: 'open_points_proposed', max: L.proposedPerProject } })
