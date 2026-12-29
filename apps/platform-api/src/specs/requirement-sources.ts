@@ -1418,9 +1418,7 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
         if (row.kind === 'knowledge') await answerValidity(tx, sourceId)
         // the rule was reworded, and its code may have changed after that: the lines of now are read for the words of now
         if (isCode) await nameForWordsOfNow(tx, documentId, sourceId)
-        // never before the withdrawal it is said of, whatever the clocks say
-        await tx.named('specs.sources.confirm')`update requirement_sources set confirmed_at = greatest(${at}, (select f.withdrawn_at from knowledge_files f where f.id = requirement_sources.file_id and f.org_id = ${tx.orgId})), confirmed_by = ${actor.userId}, confirm_note = ${body.note ?? null} where org_id = ${tx.orgId} and id = ${sourceId}`
-        await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.confirmed', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
+        await keepConfirmed(tx, env, actor, doc, row, body.note ?? null, at)
       }
       const now = await read()
       if (!now) throw await removedBy(tx, documentId, sourceId)
@@ -1428,6 +1426,29 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
     },
     { userId: actor.userId, name: 'specs.sources.confirm' },
   )
+}
+
+/** Who said last that a place still rests on its source, and that they did. */
+async function keepConfirmed(tx: OrgTx, env: Pick<RequirementSourcesEnv, 'events'>, actor: SpecsChangeActor, doc: SourceDocument, row: Pick<SourceRow, 'id' | 'kind' | 'activatedAt'>, note: string | null, at: Date): Promise<void> {
+  // never before the withdrawal it is said of, whatever the clocks say
+  await tx.named('specs.sources.confirm')`update requirement_sources set confirmed_at = greatest(${at}, (select f.withdrawn_at from knowledge_files f where f.id = requirement_sources.file_id and f.org_id = ${tx.orgId})), confirmed_by = ${actor.userId}, confirm_note = ${note} where org_id = ${tx.orgId} and id = ${row.id}`
+  await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.confirmed', row.id, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
+}
+
+/**
+ * QAL-2: the answer to a difference between a place and the lines of a source of it said that they go together, so it is "Still right" too
+ * (../drift/differences/still-right.ts). `changedAt`: the change of the lines that the answer was about. The caller knows that the person may.
+ */
+export async function confirmLinesByAnswer(tx: OrgTx, env: Pick<RequirementSourcesEnv, 'events' | 'now'>, actor: SpecsChangeActor, documentId: string, sourceId: string, changedAt: Date, note: string | null): Promise<boolean> {
+  const doc = await readSourceDocument(tx, documentId)
+  const row = doc && (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null)
+  if (!doc || row?.kind !== 'code') return false
+  const at = new Date(env.now())
+  await syncFeatureRules(tx, documentId, at)
+  if ((await takeLinesOfNow(tx, sourceId, changedAt, at)) !== 'taken') return false
+  await nameForWordsOfNow(tx, documentId, sourceId)
+  await keepConfirmed(tx, env, actor, doc, row, note, at)
+  return true
 }
 
 /** A source as somebody may read it who may say whether it still holds: 404 and 403 as for `confirmSource`. */

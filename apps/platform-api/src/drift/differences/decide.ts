@@ -23,6 +23,7 @@ import { changed, openAgain, recordOf, type Who } from './states.ts'
 import { placesOf, readDifference, type DifferenceRow } from './store.ts'
 import { reportOf, sayingOf, takeTest } from './changes.ts'
 import { rightPlaceOf } from './sides.ts'
+import { stillRightByAnswer } from './still-right.ts'
 import { beginDays, setPerson, whoFits } from './who.ts'
 import { askSomebodyToStart, startWork, takeWorkBack, type DifferenceWorkEnv } from './work.ts'
 
@@ -83,7 +84,10 @@ export async function decide(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChan
     update drift_differences set state = ${body.answer}, decided_by = ${actor.userId}, decided_at = ${at}, decide_reason = ${kept(body.reason)}, right_position = ${right}, open_point_id = ${openPointId}::uuid, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${row.id}`
   await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.decided', { was: row.state, answer: body.answer, ...(right === null ? {} : { right }), ...(openPointId ? { must_stay: true } : {}) })
-  if (body.answer === 'not_a_difference') return
+  if (body.answer === 'not_a_difference') {
+    await stillRightByAnswer(tx, env, actor, row, kept(body.reason))
+    return
+  }
   await startWork(tx, env, actor, row)
   if (body.answer === 'code_wrong' && body.askToStart) {
     const now = await readDifference(tx, projectId, number)

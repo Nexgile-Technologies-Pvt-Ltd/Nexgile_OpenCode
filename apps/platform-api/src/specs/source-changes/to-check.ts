@@ -124,7 +124,8 @@ export async function sourcesToCheck(tx: OrgTx, principal: Principal, actor: Spe
   const byFile = await openSourcesByFile(tx, projectId, documentId)
   const readable = mayReadKnowledge(reader) ? await readableKnowledgeFiles(tx, reader.userId, byFile.flatMap((f) => (f.fileId ? [f.fileId] : [])), { countingIn: projectId }) : new Map<string, unknown>()
   const sum = (of: (f: (typeof byFile)[number]) => number) => byFile.reduce((n, f) => n + of(f), 0)
-  const counts = { all: sum((f) => f.all), approved: sum((f) => f.approved), hidden: sum((f) => (f.fileId && !readable.has(f.fileId) ? f.all : 0)) }
+  const decided = sum((f) => f.decided)
+  const counts = { all: sum((f) => f.all), approved: sum((f) => f.approved), hidden: sum((f) => (f.fileId && !readable.has(f.fileId) ? f.all : 0)), ...(decided > 0 ? { decided } : {}) }
   if (page.ids.length === 0) return { ...NONE, counts }
 
   const rows = await readRows(tx, page.ids.map((r) => r.id))

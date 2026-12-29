@@ -48,7 +48,7 @@ import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { configTablesPath, differencePath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
+import { configTablesPath, differencePath, differencesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
 import { DifferentAnswer, SharedLines, type SharedAnswering, type SharedLinesProps, type SharedOutcome } from '../shared-requirements/SharedLines'
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
@@ -213,15 +213,23 @@ export function CheckSection({ list, ...row }: { list: CheckList; onMore(): void
   if (list.status === 'loading') return <SkeletonRows rows={3} label={t('specs.sourcesToCheck.loading')} />
   if (list.status === 'error') return <SpecsProblemNotice problem={sourceProblem(list.error)} onRetry={onRetry} />
   const { items, counts, nextCursor } = list.list
+  // QAL-2: a difference about their lines says which side has to change, so nobody has to look at them until it did
+  const decided = counts.decided !== undefined && (
+    <p className={`text-label-sm wrap-anywhere${items.length === 0 ? ' max-w-xl' : ''}`} data-check-decided={counts.decided}>
+      {t(items.length === 0 ? 'specs.sourcesToCheck.decided' : 'specs.sourcesToCheck.decidedMore', { count: counts.decided })}{' '}
+      <ShellLink href={differencesPath(row.at.orgSlug, row.at.projectKey, '?show=decided')} className={SPECS_LINK}>{t('specs.differences.list.said.see')}</ShellLink>
+    </p>
+  )
   if (items.length === 0)
     return (
       <ProjectEmpty icon={FileCheck2} data-check-empty="">
-        <p className="max-w-xl text-label-sm text-muted-foreground">{t('specs.sourcesToCheck.empty')}</p>
+        {decided || <p className="max-w-xl text-label-sm text-muted-foreground">{t('specs.sourcesToCheck.empty')}</p>}
       </ProjectEmpty>
     )
   return (
     <>
       <p className="text-label-sm" data-check-counts={`${counts.all}/${counts.approved}/${counts.hidden}`}>{countWords(counts).map((w) => t(w.key, w.values)).join(' ')}</p>
+      {decided}
       <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-label={t('specs.sourcesToCheck.title')} data-check-list={items.length}>
         {items.map((item) => <SourceRow key={item.source.id} item={item} {...props} />)}
       </ul>

@@ -626,8 +626,11 @@ export type ListSourcesToCheckQuery = z.input<typeof ListSourcesToCheckQuery>
 /** The sources to check of a project: approved documents first, then the newest change first. */
 export const SourcesToCheck = z.strictObject({
   items: z.array(SourceToCheck).max(L.toCheckPage),
-  /** Of the whole list, not of the page. `hidden`: how many the reader cannot open. */
-  counts: z.strictObject({ all: z.number().int().min(0), approved: z.number().int().min(0), hidden: z.number().int().min(0) }),
+  /**
+   * Of the whole list, not of the page. `hidden`: how many the reader cannot open. `decided` (QAL-2): how many more are not listed, because
+   * a difference about their lines says already which side has to change; absent when there is none, and from an older server.
+   */
+  counts: z.strictObject({ all: z.number().int().min(0), approved: z.number().int().min(0), hidden: z.number().int().min(0), decided: z.number().int().min(1).optional() }),
   nextCursor: z.string().min(1).max(512).nullable(),
 })
 export type SourcesToCheck = z.infer<typeof SourcesToCheck>

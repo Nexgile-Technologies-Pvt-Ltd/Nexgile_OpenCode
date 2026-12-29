@@ -20,6 +20,7 @@
  * not read it does not approve past it. The words and the name are for who reads the file: `sourcesFor` leaves them out.
  *
  * - TRC-4: what holds until a day, from 30 days before it, and once more from the day after it (validity.ts).
+ * - QAL-2: lines of code of which somebody said already which side is wrong wait for nobody (known-differences.ts); the list says how many.
  *
  * Locks, always in this order: the files' rows, the source's row. The job locks a file before it writes its sources.
  */
@@ -31,6 +32,7 @@ import { sourcesDue } from '../../knowledge/version-texts.ts'
 import { asksNow } from '../../knowledge/withdrawals/store.ts'
 import { asksOfShared } from '../shared-requirements/open.ts'
 import { pathWithoutNames } from '../speaker-names.ts'
+import { isDecided } from './known-differences.ts'
 import { codeChangesShown, configChangesShown, fileChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown, validityShown, withdrawalsShown } from './switch.ts'
 import { asksOfValidity, asksSince } from './validity.ts'
 
@@ -138,7 +140,7 @@ export async function stillHolds(tx: OrgTx, sourceId: string, withdrawnAt: Date)
 
 /** What counts as a source to check, for a statement that joins the tables as `s`, `c`, `g`, `v`, `m` and `w`, the shared requirement as `q` and the file as `f`. */
 const isOpen = (tx: OrgTx) =>
-  tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong')) or ${asksOfWithdrawn(tx)} or ${asksOfValidity(tx)} or (${frameChangesShown(tx.orgId)} and g.state <> 'same')
+  tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong') and not ${isDecided(tx)}) or ${asksOfWithdrawn(tx)} or ${asksOfValidity(tx)} or (${frameChangesShown(tx.orgId)} and g.state <> 'same')
     or (${configChangesShown(tx.orgId)} and v.state <> 'same') or (${measurementChangesShown(tx.orgId)} and m.state <> 'same')
     or (${sharedChangesShown(tx.orgId)} and ${asksOfShared(tx)}))`
 
@@ -236,7 +238,7 @@ const openSources = (tx: OrgTx, projectId: string, documentId: string | null) =>
     where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and ${sharedChangesShown(tx.orgId)} and ${asksOfShared(tx)}
   ),
   listed as (
-    select r.id, r.document_id, o.file_id, d.lock = 'approved' as approved, o.changed_at from open o
+    select r.id, r.document_id, o.file_id, d.lock = 'approved' as approved, o.changed_at, ${isDecided(tx)} as decided from open o
       join requirement_sources r on r.id = o.id and r.org_id = ${tx.orgId}
       join spec_documents d on d.id = r.document_id and d.org_id = r.org_id
       left join specs p on p.id = d.spec_id and p.org_id = d.org_id
@@ -250,18 +252,18 @@ export async function openSourcesPage(tx: OrgTx, input: { projectId: string; doc
   const rows = await tx.readFilesAs('platform', () => tx.named('specs.source_changes.page')<OpenSourcesAfter & { documentId: string }>`
     ${openSources(tx, input.projectId, input.documentId)}
     select id, document_id as "documentId", approved, to_char(changed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "changedAt" from listed l
-    where ${after === null} or (l.approved, l.changed_at, l.id) < (${after?.approved ?? false}::boolean, ${after?.changedAt ?? '1970-01-01T00:00:00Z'}::timestamptz, ${after?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid)
+    where not l.decided and (${after === null} or (l.approved, l.changed_at, l.id) < (${after?.approved ?? false}::boolean, ${after?.changedAt ?? '1970-01-01T00:00:00Z'}::timestamptz, ${after?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid))
     order by l.approved desc, l.changed_at desc, l.id desc limit ${limit + 1}`)
   const page = rows.slice(0, limit)
   const last = rows.length > limit ? page[page.length - 1] : undefined
   return { ids: page.map((r) => ({ id: r.id, documentId: r.documentId })), next: last ? { approved: last.approved, changedAt: last.changedAt, id: last.id } : null }
 }
 
-/** How many there are, of approved documents and of each file (null: lines of code, frames, cells, measurements and shared requirements). */
-export async function openSourcesByFile(tx: OrgTx, projectId: string, documentId: string | null): Promise<Array<{ fileId: string | null; all: number; approved: number }>> {
-  return tx.readFilesAs('platform', () => tx.named('specs.source_changes.by_file')<{ fileId: string | null; all: number; approved: number }>`
+/** How many there are, of approved documents and of each file (null: lines of code, frames, cells, measurements and shared requirements). `decided`: how many more somebody answered already. */
+export async function openSourcesByFile(tx: OrgTx, projectId: string, documentId: string | null): Promise<Array<{ fileId: string | null; all: number; approved: number; decided: number }>> {
+  return tx.readFilesAs('platform', () => tx.named('specs.source_changes.by_file')<{ fileId: string | null; all: number; approved: number; decided: number }>`
     ${openSources(tx, projectId, documentId)}
-    select file_id as "fileId", count(*)::int as all, (count(*) filter (where approved))::int as approved from listed group by 1`)
+    select file_id as "fileId", (count(*) filter (where not decided))::int as all, (count(*) filter (where approved and not decided))::int as approved, (count(*) filter (where decided))::int as decided from listed group by 1`)
 }
 
 /**

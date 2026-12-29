@@ -206,6 +206,21 @@ says which side is right. While a difference about these lines waits, and after 
 with the way there, and nobody can press **Still right**: the API answers 409 `known_difference`. It can be pressed again after any other
 answer, and once the code was repaired nobody is asked any more. With `specs.drift_differences` off, neither is shown.
 
+#### When it is decided which side is wrong
+
+Whoever answers a [difference](drift-checks.md#differences) about these lines answers for them here too, wherever they pressed:
+
+| Answer | What happens to the source |
+| --- | --- |
+| **The code is wrong**, or the document is and its change is still to come | It waits for nobody. It is not in the list of **Sources to check**, not on Home, not in the line above the page, and it does not hold an approval back. The list says how many more there are of which that is decided, with a link to the answers. The mark in the text and the section **Sources** stay until the change is there, with a link to the difference. |
+| **It is not a difference** | The lines of now become the evidence, as with **Still right**, in the name of who answered and with their reason as the note. |
+| The document was wrong, and it says by now what the code does | The same, in the name of who answered. |
+| The answer is taken back | Until then the source waited for nobody: it waits again. Lines that became the evidence stay it. |
+
+Nothing is taken for right that nobody looked at: when the push changed more of the lines than the difference is about, when the lines are
+gone, or when the answer was given in a pull request that is not merged yet, a person looks at the source as before. The same when whoever
+answered may not press **Still right** on this document.
+
 The agent of **Detect code drift** ([drift-checks.md](drift-checks.md#drift-on-push)) is given the rules whose code a
 push touched by their ids, so it compares those first, and a feature whose evidence is in a changed file is checked also
 when no link of the document covers the file ([mcp.md](mcp.md#list_linked_documents)).

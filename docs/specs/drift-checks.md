@@ -588,6 +588,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
     document) that nobody has resolved, when its rule rests on these lines and what was decided there is what is right here. It is planned in
     the bug of the answer (`BUG-1` in `SHOP-41`), so it is resolved when that is done. When it is planned somewhere already, the answer adds to
     that. A decision that is taken after the answer has its bug planned there as well. Only for somebody who may write tests.
+- **Other pages know the answer.** When the lines are the [evidence of a rule](rule-evidence.md#when-it-is-decided-which-side-is-wrong), nobody is
+  asked again under **Sources to check**, on Home or before an approval whether they are still right.
 - **Every place that says the old thing.** Nexgile looks for the old value in the documents of the project itself (`90 days`, also written
   `ninety days`), in up to 100 documents and 200 tests, those of the difference first. The agent says which of the places mean the same, and
   writes them again. It is given nothing else, so nothing else can change. Records of decisions, finished tasks and deleted specs are

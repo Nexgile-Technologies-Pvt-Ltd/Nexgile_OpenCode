@@ -13,7 +13,8 @@
  *   as before, on a Viewer's page too, who has no such button. Lines that a push took away. How many of the feature's files
  *   hold evidence. The tab opens within a second.
  * - New lines with another number than the rule (QAL-2): the page says so, **No longer right** makes a difference of them, and until it is
- *   settled nobody can say that they are still right.
+ *   settled nobody can say that they are still right. Once it is decided, Sources to check and Home ask nobody about them any more; **It is
+ *   not a difference** takes the lines of now as the evidence, on an open page too.
  * - Exports of ServiceNow, Power Platform and SAP (DBR-9): a rule rests on an object with its id and the day of the export; the
  *   link opens the file without a line, nobody who set it up is named, and the next export takes the evidence along.
  * - axe, and 320 px.
@@ -346,9 +347,19 @@ test('QAL-2: new lines with another number than the rule: the page says so, "No 
 
   // the code is wrong: from now on these lines cannot become the proof of the rule
   await clientOf(team, editor).call('specs.differences.decide', { params: { orgId, projectId: project.id, number: 1 }, body: { answer: 'code_wrong', reason: 'The board decided 500.' } })
-  await openShown(editor, team, `${project_}/sources-to-check`, editor.locator('[data-check-list="1"]'))
-  await expect(editor.locator('[data-source-difference="1/code_wrong"]')).toContainText('Somebody decided that this code is wrong.')
-  await expect(editor.locator('[data-check-action="confirm"], [data-check-action="wrong"], [data-source-contrary]')).toHaveCount(0)
+  // and nobody is asked about them again: not here, and not on Home; the list says why, with the way to the answer
+  const decided = editor.locator('[data-check-decided="1"]')
+  await openShown(editor, team, `${project_}/sources-to-check`, decided)
+  await expect(decided).toContainText('Nothing to check. Of 1 source that changed it is decided which side is wrong, and the change is still to come.')
+  await expect(editor.locator('[data-check-action]')).toHaveCount(0)
+  await expectNoSeriousViolations(editor)
+  await openShown(editor, team, project_, editor.locator('section[data-waits]:not([data-waits=""])'))
+  await expect(editor.locator('[data-wait]').filter({ hasText: en('specs.project.waits.sourcesChanged_one', { count: 1 }) })).toHaveCount(0)
+  await openShown(editor, team, `${project_}/sources-to-check`, decided)
+  await decided.getByRole('link', { name: 'See what was decided' }).focus()
+  await editor.keyboard.press('Enter')
+  await editor.waitForURL(/\/differences\?show=decided$/)
+  await expect(editor.getByRole('link', { name: /REQ-REF-001/ }).first()).toBeVisible()
   await openShown(editor, team, refundsUrl(team), ready(editor))
   await openPanel(editor, 'sources')
   await expect(changed.locator('[data-source-difference="1/code_wrong"]')).toBeVisible()
@@ -368,6 +379,21 @@ test('QAL-2: new lines with another number than the rule: the page says so, "No 
   await openPanel(editor, 'sources')
   await expect(changed.locator('[data-source-code-text]')).toContainText('const limitInEuros = 500')
   await expect(changed.locator('[data-source-difference]')).toHaveCount(0)
+
+  // another push: the question of before is open again. "It is not a difference" is "Still right" for these lines: a page that is open says so by itself
+  await push({ [REFUND]: refund(400, '// The limit of the board\n') }, 'The limit of the trial')
+  await expect.poll(async () => { const s = await source(); return [s?.code?.state, s?.difference?.state] }, { timeout: 60_000 }).toEqual(['changed', 'open'])
+  await openShown(editor, team, `${project_}/sources-to-check`, editor.locator('[data-check-list="1"]'))
+  await expect(editor.locator('[data-source-difference="1/open"]')).toBeVisible()
+  await openShown(editor, team, refundsUrl(team), ready(editor))
+  await openPanel(editor, 'sources')
+  await expect(changed.locator('[data-source-difference="1/open"]')).toBeVisible()
+  await owner.call('specs.differences.decide', { params: { orgId, projectId: project.id, number: 1 }, body: { answer: 'not_a_difference', reason: 'The trial has a limit of its own.' } })
+  await expect(changed.locator('[data-source-difference]')).toHaveCount(0)
+  await expect(changed.locator('[data-source-code-text]')).toContainText('const limitInEuros = 400')
+  expect(await source()).toMatchObject({ code: { state: 'checked' } })
+  await openShown(editor, team, `${project_}/sources-to-check`, editor.locator('[data-check-empty]'))
+  await expect(editor.locator('[data-check-decided]')).toHaveCount(0)
 })
 
 const BUYING = ['# Buying', '', '## Requirements', '', '- REQ-BUY-001: A request above 10,000 needs a cost center.', '- REQ-BUY-002: A large request in the app needs a supplier.', '- REQ-BUY-003: An invoice may be 50 euros or 5 percent above its order.', ''].join('\n')

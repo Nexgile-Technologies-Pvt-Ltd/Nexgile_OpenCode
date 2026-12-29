@@ -233,7 +233,7 @@ five Owners and Admins of the file's project.
 | Action | What it does | Needs |
 | --- | --- | --- |
 | **Still right** | The text stays. The passage of today becomes the source, with its version, and the entry goes. A note of at most 500 characters stays with the source. | `document.edit`; on an approved document, whoever decides its suggestions. You must be able to open the file. |
-| **No longer right** | Only for lines of code: they do something else than the text says. Both become a [difference](drift-checks.md#differences), and its page opens, where somebody says which side is right. The entry stays until that is settled. | as **Still right**, while `specs.drift_differences` is on |
+| **No longer right** | Only for lines of code: they do something else than the text says. Both become a [difference](drift-checks.md#differences), and its page opens, where somebody says which side is right. The entry stays until somebody did ([rule-evidence.md](rule-evidence.md#when-it-is-decided-which-side-is-wrong)). | as **Still right**, while `specs.drift_differences` is on |
 | **Ask the agent for a change** | Opens a new chat with the request filled in; nothing is sent until you send it. The agent reads both passages (`read_spec_document`, [mcp.md](mcp.md#read_spec_document)) and suggests one change with the new passage as its source. Accepting it closes the entry. | `document.suggest`, and the agent switched on |
 | **Reopen and change** | For an approved document: reopens the phase, with a reason ([approvals.md](approvals.md)), and opens the document at the place. | who may reopen the phase |
 | **Ask the owner** | Asks who keeps the file ([below](#ask-who-keeps-the-file)). The entry stays until somebody decides. | `document.comment`. You must be able to open the file. |
@@ -242,6 +242,8 @@ five Owners and Admins of the file's project.
 - **Two people at once**: the second one is told who was first and what they did, and nothing is overwritten. When the file changed
   again since the page was read, nothing is confirmed, and the page shows the newest words.
 - After **Still right** the next change of the file is found again, compared with the passage that was confirmed.
+- **It is not a difference**, as the answer to the question of **No longer right**, counts as **Still right**, unless the push changed more
+  than the difference is about ([rule-evidence.md](rule-evidence.md#when-it-is-decided-which-side-is-wrong)).
 - **Before an approval**, the bar above the document and the Approve dialog say how many sources of the phase changed. A spec's
   policy can keep a phase from being approved until each was looked at: **Changed sources block an approval**, off at first
   ([approvals.md](approvals.md#who-may-approve)).

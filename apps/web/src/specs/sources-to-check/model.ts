@@ -22,8 +22,8 @@ export function countWords(counts: SourcesToCheck['counts']): Words[] {
   ]
 }
 
-/** The project events after which the list itself may be another one, whatever document they name. */
-const LIST_EVENTS: ReadonlySet<string> = new Set(['requirement_source.changed', 'approval.changed', 'spec.changed'])
+/** The project events after which the list itself may be another one, whatever document they name; an answer about lines of code takes theirs off it (QAL-2). */
+const LIST_EVENTS: ReadonlySet<string> = new Set(['requirement_source.changed', 'approval.changed', 'spec.changed', 'drift_difference.changed'])
 /** Those after which an entry reads differently: its place got other words, or an accepted suggestion brought another source. */
 const TEXT_EVENTS: ReadonlySet<string> = new Set(['suggestion.changed', 'document.changed', 'document.restored'])
 
@@ -95,6 +95,6 @@ export function without(list: SourcesToCheck, sourceId: string): SourcesToCheck 
   return {
     ...list,
     items: list.items.filter((i) => i !== item),
-    counts: { all: less(list.counts.all, true), approved: less(list.counts.approved, item.document.approved), hidden: less(list.counts.hidden, !item.source.readable) },
+    counts: { ...list.counts, all: less(list.counts.all, true), approved: less(list.counts.approved, item.document.approved), hidden: less(list.counts.hidden, !item.source.readable) },
   }
 }

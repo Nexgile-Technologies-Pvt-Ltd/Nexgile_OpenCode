@@ -293,7 +293,8 @@ describe('the eight kinds', () => {
     // while nobody knows whether a page has a difference, none is called ready
     await w.t.admin`revoke select on drift_differences from nexgile_app`
     try {
-      expect(await onHome()).toEqual([[], ['difference']])
+      // nor whether a source that changed waits still, or somebody answered a difference about it (QAL-2)
+      expect(await onHome()).toEqual([[], ['difference', 'page_alert']])
     } finally {
       await w.t.admin`grant select on drift_differences to nexgile_app`
     }
@@ -604,7 +605,7 @@ describe('when something is wrong', () => {
     const o = forMia(page)
     await cause(w.t.admin, o, page, 'ready')
     expect(kindsOf(await alertsOf(page.requirements))).toEqual(['ready'])
-    for (const [table, kinds] of [['drift_differences', ['difference', 'contradiction']], ['requirement_source_code', ['source_changed']]] as const) {
+    for (const [table, kinds] of [['drift_differences', ['difference', 'contradiction', 'source_changed']], ['requirement_source_code', ['source_changed']]] as const) {
       await w.t.admin.unsafe(`revoke select on ${table} from nexgile_app`)
       try {
         const list = await alertsOf(page.requirements)
