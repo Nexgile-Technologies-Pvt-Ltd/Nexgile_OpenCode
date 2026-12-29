@@ -174,10 +174,11 @@ describe('the keys', () => {
 })
 
 describe('the filters in the address, and Next document (AC3)', () => {
-  test('?author=, ?source=, ?chat=, ?drift= and ?job= are read when they are ids and sources; anything else is no filter', () => {
-    expect(reviewFiltersOf(`?author=${BEN.toUpperCase()}&source=agent&chat=${CHAT}&drift=${DRIFT}&thread=x`)).toEqual({ author: BEN, source: 'agent', chat: CHAT, drift: DRIFT, job: null })
-    expect(reviewFiltersOf('?author=ben&source=robot&chat=1&drift=&job=1')).toEqual(NO_REVIEW_FILTERS)
+  test('?author=, ?source=, ?chat=, ?drift=, ?job= and ?recovery= are read when they are ids and sources; anything else is no filter', () => {
+    expect(reviewFiltersOf(`?author=${BEN.toUpperCase()}&source=agent&chat=${CHAT}&drift=${DRIFT}&thread=x`)).toEqual({ author: BEN, source: 'agent', chat: CHAT, drift: DRIFT, job: null, recovery: null })
+    expect(reviewFiltersOf('?author=ben&source=robot&chat=1&drift=&job=1&recovery=run')).toEqual(NO_REVIEW_FILTERS)
     expect(reviewFiltersOf(`?job=${JOB.toUpperCase()}`)).toEqual(filters({ job: JOB }))
+    expect(reviewFiltersOf(`?for=old-system&source=agent&recovery=${JOB.toUpperCase()}`)).toEqual(filters({ source: 'agent', recovery: JOB }))
     expect(reviewFiltersOf('')).toEqual(NO_REVIEW_FILTERS)
   })
 
@@ -191,6 +192,7 @@ describe('the filters in the address, and Next document (AC3)', () => {
     expect(pendingDocumentsQuery(NO_REVIEW_FILTERS, id(42))).toEqual({ after: id(42), limit: 1 })
     expect(pendingDocumentsQuery(filters({ author: BEN, source: 'agent', chat: CHAT, drift: DRIFT }), id(42))).toEqual({ source: 'agent', author: BEN, chat: CHAT, drift: DRIFT, after: id(42), limit: 1 })
     expect(pendingDocumentsQuery(filters({ job: JOB }), id(42))).toEqual({ job: JOB, after: id(42), limit: 1 })
+    expect(pendingDocumentsQuery(filters({ source: 'agent', recovery: JOB }), id(42))).toEqual({ source: 'agent', recovery: JOB, after: id(42), limit: 1 })
   })
 
   test('its link: the document of the spec or the project, with the filter in the address; none outside a project', () => {

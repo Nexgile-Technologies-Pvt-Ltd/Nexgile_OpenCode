@@ -28,7 +28,7 @@ export interface DecidedEntry {
   orgId: string
   /** The project, so that a decision in another one is not brought back from here. */
   projectId: string
-  /** The agent chat (or the job of one answer for several differences, DFT-6) whose changes were gone through, or null: its numbers go over all its documents. */
+  /** The agent chat (or the job of one answer for several differences, DFT-6, or the run that wrote documents from the code, OLD-1) whose changes were gone through, or null: its numbers go over all its documents. */
   chatId: string | null
   decision: Decision
   parts: DecidedPart[]

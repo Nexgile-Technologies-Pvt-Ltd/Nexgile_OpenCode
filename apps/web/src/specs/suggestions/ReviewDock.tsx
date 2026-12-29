@@ -50,11 +50,12 @@ import { decidesHere, isMine, useDecidedHere, waitsAgain } from './decided-here'
 import { ASKED_ONE_BY_ONE, BAR_ARIA_KEY, barKeyLabel, changeAfter, changedDocumentName, describeChange, isBarKey, wentWords } from './dock-model'
 import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { useEverywhere } from './everywhere'
+import { useRunDecision } from './RunDecision'
 import { useMarksInDocument, withMarks } from './marks-in-document'
 import { clearOpenChanges, goThrough, openChangeOf, setOpenChanges, useGoingTo, wentThrough } from './open-review'
 import { bulkOutcome, idsBulkBody, inDocumentOrder } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
-import { currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
+import { countedAsOne, currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { undoDecision, undoWords } from './undo-decision'
 import { decidedCounts, useDecided, type DecidedEntry, type Decision, type UndoStack } from './undo-stack'
@@ -807,15 +808,19 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // ── every document of the chat ─────────────────────────────────────────────
   const chatId = goesOn && canDecide ? filters.chat : null
   const chat = useChatChanges(client, orgId, projectId, chatId)
-  const everywhere = useEverywhere({ orgId, projectId, chatId, ...chat, place, stack, onDone: () => {
-    const outcome = chat.store?.snapshot().outcome
-    const words = outcome ? outcomeWords(outcome, t, i18n.language) : []
+  const onEverywhere = (words: string[]) => {
     setNote({ words })
     announce(words.join(' '))
     focusNext.current = { until: Date.now() + MARKS_GO_MS }
     void records.refresh()
     lookAhead()
+  }
+  const everywhere = useEverywhere({ orgId, projectId, chatId, ...chat, place, stack, onDone: () => {
+    const outcome = chat.store?.snapshot().outcome
+    onEverywhere(outcome ? outcomeWords(outcome, t, i18n.language) : [])
   } })
+  // … or of the run that wrote them from the code (OLD-1)
+  const ofRun = useRunDecision({ client, orgId, projectId, runId: goesOn && canDecide ? filters.recovery : null, place, stack, onDone: onEverywhere })
 
   // ── a button of the bar or the card that had the focus is gone ─────────────
   const wasInside = useRef(false)
@@ -856,6 +861,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const menu: PageBarGroup[] = [
     { id: 'here', entries: [waiting.length > list.length && list.length > 0 && { id: 'show-all', label: t('specs.suggestions.dock.showAll', { count: waiting.length }), icon: Check, onSelect: () => filterStore.set(NO_REVIEW_FILTERS) }] },
     everywhere.menu,
+    ofRun.menuOf(ahead?.waiting ?? null),
   ]
   const reopening = lockedFile ? asking : null
   return (
@@ -872,7 +878,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         place={ahead?.place ?? null}
         next={nextDocument ? { name: changedDocumentName(nextDocument, t) } : null}
         back={back?.name ?? null}
-        decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? (filters.chat ?? filters.job) : null, documentId })}
+        decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? countedAsOne(filters) : null, documentId })}
         undo={last && undoWords(last, t)}
         undoWaits={unanswered > 0}
         approveFile={approvePhase ? documentName(approvePhase) : null}
@@ -924,6 +930,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         />
       )}
       {everywhere.dialog}
+      {ofRun.dialog}
     </div>
   )
 }

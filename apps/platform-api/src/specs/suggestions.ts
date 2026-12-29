@@ -1144,9 +1144,20 @@ export interface PendingDocumentsInput {
   drift?: string | undefined
   /** DFT-6: the agent job whose answer made them. */
   job?: string | undefined
+  /** OLD-1: the run that wrote them from the code. */
+  recovery?: string | undefined
   after?: string | undefined
   limit: number
 }
+
+/**
+ * OLD-1: whether the suggestion `s` is text that a run wrote from the code: of the very answer that somebody created its document from. What
+ * another answer suggests in the same document later is not the run's.
+ */
+const ofRecovery = (tx: OrgTx, runId: string | null | undefined) =>
+  runId
+    ? tx.fragment`(s.source = 'agent' and exists (select 1 from recovery_documents r where r.org_id = s.org_id and r.run_id = ${runId}::uuid and r.document_id = s.document_id and r.message_id::text = s.source_ref->>'agentChatMessageId'))`
+    : tx.fragment`true`
 
 /** The project's order of documents: a spec's in workflow order, then the project's own as its tabs show them. */
 const KIND_ORDER = `{requirements,bugfix,design,tasks,product,steering,feature,system_design,skill,knowledge}`
@@ -1161,11 +1172,15 @@ const NO_ID = '00000000-0000-0000-0000-000000000000'
  *
  * LIV-5: `place` says which one of them `after` is ("Document 1 of 3"), itself counted, whether or not something waits in it. Of a
  * chat, a document in which everything is decided still counts, so the numbers stay while a person goes through them. DFT-6: with
- * `job` all of this holds for one answer of an agent job in place of a chat.
+ * `job` all of this holds for one answer of an agent job in place of a chat. OLD-1: with `recovery` it holds for what a run wrote, in the
+ * project's order, which is that of the page that leads there; a retired document is none of them.
+ *
+ * `waiting` counts what one decision on all of them would take: what waits in the documents that are not approved.
  */
 export async function pendingDocuments(tx: OrgTx, projectId: string, input: PendingDocumentsInput): Promise<PendingSuggestionsDocuments> {
   const chat = input.chat?.toLowerCase() ?? null
   const job = input.job?.toLowerCase() ?? null
+  const run = input.recovery ?? null
   const isOfOne = chat !== null || job !== null
   const ofChat = chat ? tx.fragment`s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}` : tx.fragment`true`
   const ofOne = tx.fragment`(${ofChat} and ${job ? tx.fragment`s.project_id = ${projectId} and s.source = 'agent' and s.source_ref->>'agentRunId' = ${job}` : tx.fragment`true`})`
@@ -1185,10 +1200,16 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
           where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chat} and c.deleted_at is null
         ) x group by x.document_id
       ) cf on cf.document_id = d.id`
-    : tx.fragment``
-  const counts = isOfOne ? tx.fragment`coalesce(cf.counts, false)` : tx.fragment`(pend.document_id is not null or d.id = ${after}::uuid)`
+    : run
+      ? tx.fragment`left join (
+          select distinct r.document_id, true as counts
+          from recovery_documents r join spec_suggestions s on s.org_id = r.org_id and s.document_id = r.document_id and s.source = 'agent' and s.source_ref->>'agentChatMessageId' = r.message_id::text
+          where r.org_id = ${tx.orgId} and r.run_id = ${run}::uuid and s.status in ('pending', 'accepted', 'rejected')
+        ) cf on cf.document_id = d.id`
+      : tx.fragment``
+  const counts = isOfOne || run !== null ? tx.fragment`coalesce(cf.counts, false)` : tx.fragment`(pend.document_id is not null or d.id = ${after}::uuid)`
   const rows = await tx.named('specs.suggestions.pending_documents')<
-    Omit<PendingSuggestionsDocument, 'pending' | 'documentId'> & { documentId: string | null; pending: number | string; total: number | string; places: number | string; place: number | string | null }
+    Omit<PendingSuggestionsDocument, 'pending' | 'documentId'> & { documentId: string | null; pending: number | string; total: number | string; places: number | string; place: number | string | null; openDocuments: number | string; openSuggestions: number | string }
   >`
     with pend as (
       select s.document_id, count(*) as pending
@@ -1196,7 +1217,7 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
       where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.status = 'pending'
         and (${input.source ?? null}::text is null or s.source = ${input.source ?? null}::text)
         and (${input.author ?? null}::uuid is null or s.author_user_id = ${input.author ?? null}::uuid)
-        and ${ofOne}
+        and ${ofOne} and ${ofRecovery(tx, run)}
         and (${input.drift?.toLowerCase() ?? null}::text is null or (s.source = 'automation' and s.source_ref->>'driftCheckId' = ${input.drift?.toLowerCase() ?? null}::text))
       group by s.document_id
     ), keyed as (
@@ -1208,11 +1229,14 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
       ${chatFirst}
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null
         and (d.spec_id is null or (sp.id is not null and sp.deleted_at is null))
+        and (${run}::uuid is null or d.retired_at is null)
         and (${counts} or d.id = ${after}::uuid)
     ), cur as (
       select k1, k2, k3, k4, k5, k6, counts from keyed where k6 = ${after}::uuid
     ), places as (
       select (select count(*) from keyed where counts) as places,
+             (select count(*) from keyed where pending is not null and not locked) as open_documents,
+             (select coalesce(sum(pending), 0) from keyed where not locked) as open_suggestions,
              (select count(*) from keyed, cur where keyed.counts and cur.counts and (keyed.k1, keyed.k2, keyed.k3, keyed.k4, keyed.k5, keyed.k6) <= (cur.k1, cur.k2, cur.k3, cur.k4, cur.k5, cur.k6)) as place
     ), listed as (
       select keyed.*, count(*) over () as total,
@@ -1221,13 +1245,18 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
       where keyed.pending is not null and keyed.k6 is distinct from ${after}::uuid
     )
     select listed."documentId", listed."specId", listed."specSlug", listed."specName", listed.kind, listed.name, listed.title, listed.locked,
-           listed.pending, listed.total, places.places, places.place
+           listed.pending, listed.total, places.places, places.place, places.open_documents as "openDocuments", places.open_suggestions as "openSuggestions"
     from places left join (select * from listed order by k0, k1, k2, k3, k4, k5, k6 limit ${input.limit}) listed on true
     order by listed.k0, listed.k1, listed.k2, listed.k3, listed.k4, listed.k5, listed.k6`
   const [first] = rows
-  const documents = rows.flatMap(({ total: _total, places: _places, place: _place, documentId, ...r }) => (documentId === null ? [] : [{ ...r, documentId, pending: Number(r.pending) }]))
+  const documents = rows.flatMap(({ total: _total, places: _places, place: _place, openDocuments: _openDocuments, openSuggestions: _openSuggestions, documentId, ...r }) => (documentId === null ? [] : [{ ...r, documentId, pending: Number(r.pending) }]))
   const position = Number(first?.place ?? 0)
-  return { documents, total: Number(first?.total ?? 0), place: position > 0 ? { position, documents: Number(first?.places) } : null }
+  return {
+    documents,
+    total: Number(first?.total ?? 0),
+    place: position > 0 ? { position, documents: Number(first?.places) } : null,
+    waiting: { documents: Number(first?.openDocuments ?? 0), suggestions: Number(first?.openSuggestions ?? 0) },
+  }
 }
 
 export async function getSuggestion(tx: OrgTx, id: string): Promise<SuggestionRow | null> {
@@ -1433,6 +1462,8 @@ export interface BulkDecision {
   source?: SuggestionSource | undefined
   /** EDT-1: only the agent's suggestions of this Ask the agent chat (`source: 'agent'`, `sourceRef.agentChatId`). */
   agentChatId?: string | undefined
+  /** OLD-1: only what this run wrote from the code. */
+  recovery?: string | undefined
 }
 
 export interface BulkResult {
@@ -1456,6 +1487,7 @@ async function lockBulk(tx: OrgTx, documentId: string, input: BulkDecision): Pro
       and (${input.authorUserId ?? null}::uuid is null or (s.author_user_id = ${input.authorUserId ?? null}::uuid and not (s.source = 'automation' and s.source_ref @> '{"publishedPage": true}')))
       and (${input.source ?? null}::text is null or s.source = ${input.source ?? null}::text)
       and (${input.agentChatId ?? null}::text is null or (s.source = 'agent' and s.source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
+      and ${ofRecovery(tx, input.recovery)}
     order by s.created_at, s.id
     limit ${SUGGESTION_LIMITS.bulkMax + 1}
     for update of s`
@@ -1777,13 +1809,14 @@ async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, 
       if (doc.lock !== 'approved') return
       const ids = input.ids ? uuidArray([...new Set(input.ids)]) : null
       const about = await tx.named('specs.suggestions.bulk_locked')<{ id: string }>`
-        select id from spec_suggestions
-        where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'
-          and (${ids}::uuid[] is null or id = any(${ids}::uuid[]))
+        select s.id from spec_suggestions s
+        where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = 'pending'
+          and (${ids}::uuid[] is null or s.id = any(${ids}::uuid[]))
+          and ${ofRecovery(tx, input.recovery)}
           and (${input.authorUserId ?? null}::uuid is null or (author_user_id = ${input.authorUserId ?? null}::uuid and not (source = 'automation' and source_ref @> '{"publishedPage": true}')))
           and (${input.source ?? null}::text is null or source = ${input.source ?? null}::text)
           and (${input.agentChatId ?? null}::text is null or (source = 'agent' and source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
-        order by created_at, id limit ${SUGGESTION_LIMITS.bulkMax + 1}`
+        order by s.created_at, s.id limit ${SUGGESTION_LIMITS.bulkMax + 1}`
       const row = about[0] ? await readRow(tx, about[0].id) : null
       if (!row) return
       const verdict = lockedCheck ? await lockedCheck(tx, actor, row, { decision: input.decision, ids: about.map((s) => s.id) }) : 'refuse'

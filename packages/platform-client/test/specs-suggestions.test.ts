@@ -70,13 +70,20 @@ describe("EDT-2: the review bar's Next document", () => {
     }
   })
 
+  test('OLD-1: what a recovery run wrote, by its id, in the list and in one decision', () => {
+    expect(PendingDocumentsQuery.parse({ source: 'agent', recovery: ID })).toEqual({ source: 'agent', recovery: ID, limit: 50 })
+    expect(PendingDocumentsQuery.safeParse({ recovery: 'last' }).success).toBe(false)
+    expect(DecideSuggestionsBody.safeParse({ decision: 'accept', source: 'agent', recovery: ID }).success).toBe(true)
+    expect(DecideSuggestionsBody.safeParse({ decision: 'accept', source: 'agent', recovery: 'last' }).success).toBe(false)
+  })
+
   test('each document with its spec, kind, name, title, lock and count; at most 50 and the total', () => {
     const doc = { documentId: ID, specId: ID, specSlug: 'sign-in', specName: 'Sign-in', kind: 'design', name: null, title: 'Design', locked: false, pending: 3 }
-    expect(PendingSuggestionsDocuments.safeParse({ documents: [doc], total: 1, place: null }).success).toBe(true)
-    expect(PendingSuggestionsDocuments.safeParse({ documents: [], total: 0, place: { position: 3, documents: 3 } }).success).toBe(true)
-    expect(PendingSuggestionsDocuments.safeParse({ documents: [], total: 0, place: { position: 0, documents: 3 } }).success).toBe(false)
-    expect(PendingSuggestionsDocuments.safeParse({ documents: [{ ...doc, pending: 0 }], total: 1, place: null }).success).toBe(false)
-    expect(PendingSuggestionsDocuments.safeParse({ documents: Array.from({ length: 51 }, () => doc), total: 51, place: null }).success).toBe(false)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [doc], total: 1, place: null, waiting: { documents: 1, suggestions: 3 } }).success).toBe(true)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [], total: 0, place: { position: 3, documents: 3 }, waiting: { documents: 0, suggestions: 0 } }).success).toBe(true)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [], total: 0, place: { position: 0, documents: 3 }, waiting: { documents: 0, suggestions: 0 } }).success).toBe(false)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [{ ...doc, pending: 0 }], total: 1, place: null, waiting: { documents: 1, suggestions: 3 } }).success).toBe(false)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: Array.from({ length: 51 }, () => doc), total: 51, place: null, waiting: { documents: 1, suggestions: 3 } }).success).toBe(false)
   })
 })
 

@@ -219,18 +219,18 @@ describe('bringing a decision back', () => {
     }
   })
 
-  test('a server that does not answer keeps the decision for another try; one that refuses for good, or answered in part, does not', async () => {
+  test('a server that does not answer keeps the decision for another try, or what of it had no answer; one that refuses for good does not', async () => {
     const tried = async (answers: Record<string, unknown>) => {
       const stack = createUndoStack(null, 'x')
       stack.add(both)
       const { canRetry, problem } = await undoDecision(server(answers).client, stack, stack.entries()[0]!, t)
-      return [canRetry, problem !== null, stack.entries().length]
+      return [canRetry, problem !== null, stack.entries().flatMap((e) => e.parts).length]
     }
-    expect(await tried({ [DOC]: failed(503), [OTHER]: failed(503) })).toEqual([true, true, 1])
+    expect(await tried({ [DOC]: failed(503), [OTHER]: failed(503) })).toEqual([true, true, 2])
     expect(await tried({ [DOC]: failed(403), [OTHER]: failed(403) })).toEqual([false, true, 0])
     // the document is approved: nothing to try again now, and still there once it is open again
-    expect(await tried({ [DOC]: failed(409, 'document_locked'), [OTHER]: failed(409, 'document_locked') })).toEqual([false, true, 1])
-    expect(await tried({ [DOC]: { undone: [record('s1')], refused: [] }, [OTHER]: failed(503) })).toEqual([false, true, 0])
+    expect(await tried({ [DOC]: failed(409, 'document_locked'), [OTHER]: failed(409, 'document_locked') })).toEqual([false, true, 2])
+    expect(await tried({ [DOC]: { undone: [record('s1')], refused: [] }, [OTHER]: failed(503) })).toEqual([false, true, 1])
   })
 })
 

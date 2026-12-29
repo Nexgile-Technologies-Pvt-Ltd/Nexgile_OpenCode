@@ -1472,7 +1472,7 @@ describe("EDT-2: the documents with pending suggestions (the review bar's Next d
   const list = async (query = '', who: Person = P.viewer) => {
     const res = await w.call(who, 'GET', pendingPath(query))
     expect(res.status).toBe(200)
-    return res.body as { documents: Listed[]; total: number; place: { position: number; documents: number } | null }
+    return res.body as { documents: Listed[]; total: number; place: { position: number; documents: number } | null; waiting: { documents: number; suggestions: number } }
   }
   const ids = (r: { documents: Listed[] }) => r.documents.map((d) => d.documentId)
   const chatAgent: SuggestionActor = { userId: P.owner?.userId ?? '', source: 'agent', sourceRef: `chat:${CHAT}`, sourceDetails: { agentChatId: CHAT, model: 'test-model' } }
@@ -1556,6 +1556,9 @@ describe("EDT-2: the documents with pending suggestions (the review bar's Next d
     // limit: the next one alone, and how many there are
     const one = await list(`after=${docs.s2Design}&limit=1`)
     expect({ ids: ids(one), total: one.total }).toEqual({ ids: [docs.tech], total: 3 })
+    // what one decision on all of them would take counts the open one and those past the limit too
+    expect([one.waiting, (await list()).waiting]).toEqual([{ documents: 4, suggestions: 7 }, { documents: 4, suggestions: 7 }])
+    expect((await list(`author=${P.commenter.userId}&after=${docs.s1Tasks}`)).waiting).toEqual({ documents: 1, suggestions: 1 })
     // a document of another project, or none: from the start
     const elsewhere = await newDoc('Another project')
     expect(ids(await list(`after=${elsewhere.id}`))).toEqual([docs.s1Requirements, docs.s1Tasks, docs.s2Design, docs.tech])
@@ -1574,7 +1577,7 @@ describe("EDT-2: the documents with pending suggestions (the review bar's Next d
     expect(ids(await list(`author=${P.commenter.userId}`))).toEqual([docs.s1Tasks])
     expect(ids(await list(`author=${P.editor.userId}&source=mcp`))).toEqual([docs.tech])
     expect(ids(await list(`author=${P.editor.userId}&source=agent`))).toEqual([])
-    expect(await list(`drift=${crypto.randomUUID()}`)).toEqual({ documents: [], total: 0, place: null })
+    expect(await list(`drift=${crypto.randomUUID()}`)).toEqual({ documents: [], total: 0, place: null, waiting: { documents: 0, suggestions: 0 } })
     expect(ids(await list(`source=agent&after=${docs.s2Design}`))).toEqual([docs.tech, docs.s1Requirements])
   })
 
@@ -1591,7 +1594,7 @@ describe("EDT-2: the documents with pending suggestions (the review bar's Next d
     expect(ids(await list(`chat=${CHAT.toUpperCase()}`))).toEqual([docs.s2Design, docs.tech])
     // a document the chat never changed: from the chat's first
     expect(ids(await list(`chat=${CHAT}&after=${docs.s1Tasks}`))).toEqual([docs.s2Design, docs.tech])
-    expect(await list(`chat=${OTHER_CHAT}`)).toEqual({ documents: [], total: 0, place: null })
+    expect(await list(`chat=${OTHER_CHAT}`)).toEqual({ documents: [], total: 0, place: null, waiting: { documents: 0, suggestions: 0 } })
     // with its comment deleted, the steering document was changed first
     await deleteComment(commentsEnv(w.deps), chatAgent, A, chatThread)
     expect(ids(await list(`chat=${CHAT}`))).toEqual([docs.tech, docs.s2Design])

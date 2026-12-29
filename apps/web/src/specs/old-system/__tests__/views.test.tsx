@@ -165,6 +165,11 @@ describe('what is next', () => {
     const link = show(accept, { acceptHref: '/o/acme/specs/POL/features/reminders?source=agent' })
     expect(textOf(link)).toBe('Question: Write waits for you 2 new documents hold the text of the agent as suggestions. Their rules count once somebody accepts them. Read and accept')
     expect(link).toContain('href="/o/acme/specs/POL/features/reminders?source=agent"')
+    // … or that of all documents at once, for who may
+    const all = { acceptHref: '/x', onAcceptAll: async () => undefined }
+    expect(textOf(show(accept, all))).toEndWith('Read and accept Accept all')
+    expect(textOf(show(accept, { ...all, acceptHref: null }))).toEndWith('Show it')
+    expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }, all))).not.toContain('Accept all')
     expect(textOf(show(accept, { mayStart: false, acceptHref: '/x' }))).toBe('Write waits for somebody who edits this project.')
     expect(textOf(show({}))).toBe('Experts is going on. You can leave this page.')
     expect(textOf(show({ steps: steps(step('experts'), step('publish')) }))).toBe('Nothing waits to be started.')

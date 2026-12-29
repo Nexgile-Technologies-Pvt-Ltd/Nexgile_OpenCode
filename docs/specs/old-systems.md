@@ -54,7 +54,11 @@ are read are listed in [the code index](../cloud/code-index.md#what-is-indexed).
   each agent said, and answers with one press. The next piece follows. "Later" puts it at the end.
 - **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that,
   and "0 of 121 rules accepted" where the agents that [read the rules beside their code](recovery-runs.md) counted those that wait.
-  **Read and accept** opens the first one; the bar above its text leads on to the next.
+  **Read and accept** opens the first one; the bar above its text leads on to the next, through the documents of this run and no
+  others, and "Document 3 of 28" stays the third while you go on. **Accept all** takes the text of all of them at once, after one
+  question with the numbers. It goes document by document, says how far it is and can be stopped. What somebody changed in a suggestion waits for a
+  person all the same, and so does what other answers of the agent suggest there. **Undo** takes it back for a day. That a rule is accepted does not say
+  that it is right: "Check" holds the rules against the code.
 - **What was sorted**, filtered by what it is. Everybody who may edit can say otherwise at any time.
 
 A second tab, a reload and a link show the same step: it stands in the address. The page follows the work by itself while agents are at it.

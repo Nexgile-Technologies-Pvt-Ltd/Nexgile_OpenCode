@@ -34,6 +34,7 @@ import {
   type OldSystemNumbers,
   type OldSystemStepName,
   type OldSystemStepOf,
+  type PendingSuggestionsDocuments,
   type SecondLookPair,
   type UpdateOldSystemBody,
 } from '@nexgile/platform-client'
@@ -610,6 +611,71 @@ describe('one page with the seven steps', () => {
     const later = { userId: P.editor.userId, source: 'agent' as const, sourceRef: 'agent-chat:x', sourceDetails: { agentChatId: runId!, agentChatMessageId: crypto.randomUUID() } }
     expect((await suggestSections(suggestionsEnv(deps), later, A, one, '## Notes\n\nMore.\n', () => {})).ids).toHaveLength(1)
     expect(await stands()).toEqual(['done', 4, 0, 0, null, 0])
+  })
+
+  test('one way through all documents of a run: they keep their places when they are decided, and one decision on each takes the text of the run and nothing else', async () => {
+    const s = await scene('alpha')
+    const system = await create(s)
+    const { runId } = numbers(system, 'write')
+    await plannedRun(s, 'alpha', ['src/a', 'src/b'])
+    await runEnds(s, runId!, { spentUsd: 1, documents: ['one', 'two', 'three', 'four'] })
+    // created in another order than the one in which the page and the bar go through them
+    const two = await createdAsSuggested(s, runId!, 'two', [rule('TWO', 1)])
+    const one = await createdAsSuggested(s, runId!, 'one', [rule('ONE', 1)])
+    const three = await createdAsSuggested(s, runId!, 'three', [rule('THREE', 1)])
+    // another answer of the agent suggests something in one of them, and in a document that is not of the run
+    const other = await feature(s, 'elsewhere', [rule('ELSE', 1)])
+    const later = { userId: P.editor.userId, source: 'agent' as const, sourceRef: 'agent-chat:x', sourceDetails: { agentChatId: runId!, agentChatMessageId: crypto.randomUUID() } }
+    for (const id of [one, other]) expect((await suggestSections(suggestionsEnv(deps), later, A, id, '## Notes\n\nMore.\n', () => {})).ids).toHaveLength(1)
+
+    const ofRun = async (query = '', by = P.viewer) => {
+      const res = await app.call(by, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions?source=agent&recovery=${runId}${query}`)
+      expect(res.status).toBe(200)
+      return res.body as PendingSuggestionsDocuments
+    }
+    const names = async (query = '') => (await ofRun(query)).documents.map((d) => `${d.name} ${d.pending}`)
+    const place = async (after: string) => (await ofRun(`&after=${after}`)).place
+    expect(numbers((await get(s, system.id)).system, 'write').firstToAccept?.name).toBe('one')
+    expect(await names()).toEqual(['one 2', 'three 2', 'two 2'])
+    expect((await ofRun()).waiting).toEqual({ documents: 3, suggestions: 6 })
+    expect([await place(one), await place(three), await place(two)]).toEqual([1, 2, 3].map((position) => ({ position, documents: 3 })))
+    // a document that is not of the run has no place in it, and the way begins at the first
+    expect([await place(other), await names(`&after=${other}&limit=1`)]).toEqual([null, ['one 2']])
+
+    // the numbers stay while somebody goes through them: "Document 3 of 3" is the last one, not the start of a second round
+    await decide(one, { decision: 'accept', source: 'agent', recovery: runId! })
+    expect(await waitingIn(one)).toHaveLength(1)
+    expect([await place(one), await place(three), await place(two)]).toEqual([1, 2, 3].map((position) => ({ position, documents: 3 })))
+    expect([await names(`&after=${one}`), await names(`&after=${two}`)]).toEqual([['three 2', 'two 2'], ['three 2']])
+
+    // an approved one is listed, and what one decision would take leaves it out
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${three}`
+    expect((await ofRun()).documents.map((d) => [d.name, d.locked])).toEqual([['three', true], ['two', false]])
+    expect((await ofRun('&limit=1')).waiting).toEqual({ documents: 1, suggestions: 2 })
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${three}`
+
+    // a retired one waits for nobody, as the page says
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${three}`
+    expect([await names(), await place(two)]).toEqual([['two 2'], { position: 2, documents: 2 }])
+    await w.t.admin`update spec_documents set retired_at = null where id = ${three}`
+
+    await decide(two, { decision: 'reject', recovery: runId! })
+    await decide(three, { decision: 'accept', recovery: runId!.toUpperCase() })
+    expect([await names(), (await ofRun()).waiting, await place(two)]).toEqual([[], { documents: 0, suggestions: 0 }, { position: 3, documents: 3 }])
+    // the fourth is still a proposal: nobody created it
+    expect(numbers((await get(s, system.id)).system, 'write')).toMatchObject({ toReview: 1, toAccept: 0, firstToAccept: null })
+    // what the other answer wrote was never touched
+    expect([(await waitingIn(one)).length, (await waitingIn(other)).length]).toEqual([1, 1])
+    // nothing of the run is left: a decision takes nothing, also not what others wrote
+    const again = await app.call(P.editor, 'POST', `${org()}/documents/${one}/suggestions/decide`, { decision: 'accept', recovery: runId })
+    expect([again.status, again.body]).toEqual([200, { decided: [], skipped: [] }])
+
+    // a run that nobody knows, and the run of one project asked for in another
+    const else_ = await scene('alpha')
+    const at = (projectId: string, run: string) => app.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/pending-suggestions?recovery=${run}`)
+    for (const res of [await at(s.projectId, crypto.randomUUID()), await at(else_.projectId, runId!)]) expect([res.status, res.body]).toEqual([200, { documents: [], total: 0, place: null, waiting: { documents: 0, suggestions: 0 } }])
+    expect((await at(s.projectId, 'x')).status).toBe(400)
+    expect((await app.call(P.viewer, 'POST', `${org()}/documents/${one}/suggestions/decide`, { decision: 'accept', recovery: runId })).status).toBe(403)
   })
 
   test('a document that is deleted before its text is accepted waits for nobody', async () => {
