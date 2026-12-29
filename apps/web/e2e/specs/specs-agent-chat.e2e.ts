@@ -435,9 +435,9 @@ test.describe('Ask the agent with runner containers', () => {
     const stored = detail.messages.at(-1) as AgentChatMessage
     expect(stored.status, `the answer ended ${stored.status} (${stored.errorCode ?? 'no code'})`).toBe('done')
     expect(stored.text.length).toBeGreaterThan(0)
-    // every citation that survived names something Ana reads, and each shows as a chip
+    // every citation that survived names something Ana reads, and each shows as a chip where the answer cites it, maybe twice
     for (const c of stored.citations) if (c.kind === 'doc') expect(c.documentId).toBe(documentId)
-    await expect(answer(ana).locator('[data-citation]')).toHaveCount(stored.citations.length)
+    await expect(answer(ana).locator('[data-citation]')).toHaveCount(stored.citations.reduce((sum, c) => sum + stored.text.split(c.marker).length - 1, 0))
     // nothing changed: no suggestion, the document as it was
     expect(await pending(team, documentId)).toEqual([])
     await untilStored(team, documentId, md => md.includes(OLD_LINE), 'the document as it was')
