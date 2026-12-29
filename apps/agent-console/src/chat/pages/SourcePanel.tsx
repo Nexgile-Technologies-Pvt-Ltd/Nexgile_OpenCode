@@ -16,7 +16,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
 import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
-import { firstPlace, inBase, onWeb } from '../source-place.ts'
+import { firstPlace, inBase, isForPeople, onWeb } from '../source-place.ts'
 import type { Opened } from '../held.ts'
 import type { Part } from '../talk.ts'
 import { sourceTitle } from '../words.ts'
@@ -255,9 +255,6 @@ function ToWeb({ url }: { url: URL }) {
     </ButtonLink>
   )
 }
-
-/** A version that nobody has written, but a program has worked out from the text, says nothing to a person. */
-const isForPeople = (version: string): boolean => !/^[0-9a-f]{12,}$/i.test(version)
 
 /** A document in another system, or in the package of the agent. Whether the person may open it there, that system decides. */
 function Elsewhere({ area, conversation, source, document, times }: { area: string; conversation: string; source: Source; document: NonNullable<Part<'source'>['document']>; times: Times }) {

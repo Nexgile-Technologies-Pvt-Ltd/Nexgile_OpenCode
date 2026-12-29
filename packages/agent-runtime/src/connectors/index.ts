@@ -181,7 +181,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
       // the search of a test takes any key, and gets none that opens something
       return connection && ofWeb?.pagesFor ? { ...connection, secret: 'a-key-for-tests' } : connection
     },
-    fetch, now, ...ofWeb, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }),
+    fetch, now, dayLimits, ...ofWeb, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }),
   })
   const sftp = createSftpConnector({
     async connectionOf(areaId, name) {

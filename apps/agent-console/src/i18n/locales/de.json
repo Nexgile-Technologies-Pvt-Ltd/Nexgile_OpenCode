@@ -7889,6 +7889,7 @@
   "runs.fact.onlyBeginning": "Hier steht nur der Anfang: Was gesagt wurde, ist länger, als ein Protokoll aufhebt.",
   "runs.fact.otherSources": "Was andere sagen",
   "runs.fact.output": "Ergebnis",
+  "runs.fact.outside": "„{{title}}“ bei {{host}}",
   "runs.fact.pages": "Seiten",
   "runs.fact.pagesUnread": "Seiten, die kein Programm sicher lesen konnte",
   "runs.fact.program": "Programm",

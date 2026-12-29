@@ -3,6 +3,7 @@
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
 import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { onWeb } from '../chat/source-place.ts'
 import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
@@ -413,10 +414,16 @@ const named = (words: Words, label: TextKey, values: Array<{ name: string; value
 
 /** The page of a document of a knowledge base, out of its address in the record. An address of any other place stays a text. */
 export const pageOfDocument = (address: string | null): string | null => /\/(areas\/[^/?#]+\/knowledge-bases\/[^/?#]+\/document\?[^#]+)$/.exec(address ?? '')?.[1] ?? null
-/** With links to the documents of knowledge bases as they were then. */
+/** With links to the documents of knowledge bases as they were then, and to the others where they stand: a page of the web has nothing else. */
 const withPages = (fact: Fact | null, documents: ReadonlyArray<{ title: string; address: string | null }>): Fact | null => {
-  const pages = documents.flatMap(({ title, address }) => (pageOfDocument(address) === null ? [] : [{ name: title, to: pageOfDocument(address)! }]))
-  return fact && pages.length > 0 ? { ...fact, pages } : fact
+  const pages: NonNullable<Fact['pages']> = []
+  const outside = new Map<string, { name: string; url: URL }>()
+  for (const { title, address } of documents) {
+    const [page, url] = [pageOfDocument(address), onWeb(address ?? '')]
+    if (page !== null) pages.push({ name: title, to: page })
+    else if (url) outside.set(url.href, { name: title, url })
+  }
+  return fact && { ...fact, ...(pages.length > 0 && { pages }), ...(outside.size > 0 && { outside: [...outside.values()] }) }
 }
 
 /** Whoever may not see what a search has answered hears nothing of its question either. */

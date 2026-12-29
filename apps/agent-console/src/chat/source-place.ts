@@ -28,3 +28,6 @@ export function firstPlace(parts: ReadonlyArray<{ place: string }>, places: read
   const at = parts.findIndex(({ place }) => places.some((wanted) => isIn(place, wanted)))
   return Math.max(0, at)
 }
+
+/** A version that nobody has written, but a program has worked out from the text, says nothing to a person, and a page of the web has none. */
+export const isForPeople = (version: string): boolean => version !== 'unknown' && !/^[0-9a-f]{12,}$/i.test(version)

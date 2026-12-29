@@ -13,6 +13,9 @@ export const SEARCHES = ['brave', 'tavily', 'anthropic', 'openai'] as const
 export type SearchName = (typeof SEARCHES)[number]
 const BY_MODEL: readonly SearchName[] = ['anthropic', 'openai']
 
+/** What a person knows it by. */
+export const NAME_OF_SEARCH: Readonly<Record<SearchName, string>> = { brave: 'Brave Search', tavily: 'Tavily', anthropic: 'The web search of Anthropic', openai: 'The web search of OpenAI' }
+
 /** Where each of them is, and how it takes its key. */
 export const USUAL_PLACE: Readonly<Record<SearchName, { url: string; signIn: 'bearer' | { header: string } }>> = {
   brave: { url: 'https://api.search.brave.com/res/v1', signIn: { header: 'X-Subscription-Token' } },

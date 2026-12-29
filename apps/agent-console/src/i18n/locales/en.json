@@ -7889,6 +7889,7 @@
   "runs.fact.onlyBeginning": "Only the beginning stands here: what was said is longer than a record keeps.",
   "runs.fact.otherSources": "What others say",
   "runs.fact.output": "Result",
+  "runs.fact.outside": "“{{title}}” at {{host}}",
   "runs.fact.pages": "Pages",
   "runs.fact.pagesUnread": "Pages that no program could read for sure",
   "runs.fact.program": "Program",

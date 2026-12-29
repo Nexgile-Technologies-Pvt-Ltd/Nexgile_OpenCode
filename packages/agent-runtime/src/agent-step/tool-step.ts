@@ -13,6 +13,7 @@ import {
   type ActionResult,
   approvalSignal,
   busyPauseMs,
+  DAY_USED_UP,
   isBusy,
   longestBusyMs,
   type DurableContext,
@@ -34,6 +35,8 @@ import { TOOL_OPTIONS } from './steps.ts'
 const MOST_APPROVALS = 5
 /** For so long the model hears nothing of a system that does not answer. No `retry` of the package holds for a call that an agent has thought of. */
 const LONGEST_AWAY_MS = 300_000
+/** In a conversation a person sits before the answer. After this time they hear that it could not be looked up, and can ask again. */
+const LONGEST_IN_A_TALK_MS = 60_000
 /** What a check needs can be missing for days, such as a line of the settings, and each look is a saved step. After an hour, a pause is a twentieth of the time so far. */
 const pauseWhileAway = (times: number, awayMs: number): number => (awayMs < 3_600_000 ? notNowPauseMs(times) : Math.min(Math.round(awayMs / 20), 1_800_000))
 
@@ -43,6 +46,8 @@ function longestWaitMs(result: ActionResult): number {
   if (result.kind !== 'failed') return 0
   return isBusy(result.code) ? longestBusyMs(result.code) : NOBODY_ANSWERED.has(result.code) ? LONGEST_AWAY_MS : 0
 }
+/** The same for a read of a conversation. Of a day whose calls are used up they hear at once: it is not over in a minute. */
+const longestInTalkMs = (result: ActionResult): number => (result.kind === 'failed' && result.code === DAY_USED_UP ? 0 : Math.min(longestWaitMs(result), LONGEST_IN_A_TALK_MS))
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
@@ -82,7 +87,7 @@ export interface ToolStepInput {
   until?: Date | null
   /** Hears when the call begins to wait for a person, and when it no longer does. */
   onWait?: HearsWaits
-  /** Whoever asked has stopped the answer: a read that runs ends then. */
+  /** Only in a conversation. Whoever asked has stopped the answer: a read that runs ends then. */
   enough?: AbortSignal
 }
 
@@ -160,7 +165,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
-      if (waitedMs < longestWaitMs(result)) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
+      if (waitedMs < (enough && request.tool.kind === 'read' ? longestInTalkMs(result) : longestWaitMs(result))) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }

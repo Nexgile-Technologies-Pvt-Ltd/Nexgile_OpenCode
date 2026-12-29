@@ -104,7 +104,7 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
     <>
       {facts.length > 0 && (
         <dl className="mt-1 ml-4 space-y-0.5 text-label">
-          {facts.map(({ label, values, more, pages = [], written }, index) => {
+          {facts.map(({ label, values, more, pages = [], outside = [], written }, index) => {
             if (written !== undefined)
               return (
                 <div key={index}>
@@ -126,6 +126,11 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
                     <Link key={to} to={to} className="ms-2 underline underline-offset-2">
                       {is === 'search' ? name : t('runs.fact.asRead', { title: name })}
                     </Link>
+                  ))}
+                  {outside.map(({ name, url }) => (
+                    <a key={url.href} href={url.href} target="_blank" rel="noopener noreferrer" className="ms-2 underline underline-offset-2">
+                      {t('runs.fact.outside', { title: name, host: url.host })}
+                    </a>
                   ))}
                 </dd>
               </div>

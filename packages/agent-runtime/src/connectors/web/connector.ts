@@ -5,9 +5,10 @@
  * What stands on a page comes from outside: anybody can have written it. So no page has a version that somebody could approve, and none is given
  * to a decision.
  */
-import type { ToolConnector } from '../../contracts/index.ts'
+import { DAY_USED_UP, type ToolConnector } from '../../contracts/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/index.ts'
 import { type Fetch, type LookUp, overProxy, type Reach } from '../../http/index.ts'
+import type { DayLimitsHeard } from '../app/index.ts'
 import { CallFailure } from '../failure.ts'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
 import { outputSchemaOf } from '../output.ts'
@@ -15,7 +16,7 @@ import { browse, type WebBrowser } from './browser.ts'
 import { filledOf, textOf, webOperationOf } from './operation.ts'
 import { Pages } from './page.ts'
 import { noSite, search } from './search.ts'
-import { WebWaySchema } from './settings.ts'
+import { NAME_OF_SEARCH, WebWaySchema } from './settings.ts'
 import { allowedSites } from './sites.ts'
 import { testWeb } from './test.ts'
 
@@ -30,9 +31,11 @@ export interface WebConnectorOptions extends HttpWayOptions {
   pagesFor?(areaId: string, connection: string): { fetch: Fetch; lookUp: LookUp }
   /** Where the browser of this connection runs. Null: there is none here, and the sentence says why. */
   browserFor?(areaId: string, connection: string): WebBrowser | { why: string }
+  /** Hears when the plan of the search is used up, and when it searches again. */
+  dayLimits?: DayLimitsHeard
 }
 
-export function createWebConnector({ reader = createDocumentReader(), readsEveryKind = () => false, reach = { isOpen: false, isOverProxy: overProxy }, lookUp, pagesFor, browserFor, ...options }: WebConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
+export function createWebConnector({ reader = createDocumentReader(), readsEveryKind = () => false, reach = { isOpen: false, isOverProxy: overProxy }, lookUp, pagesFor, browserFor, dayLimits, ...options }: WebConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
   const way = new HttpWay(WebWaySchema, options)
   const { now = () => new Date(), fetch = globalThis.fetch } = options
   const pages = new Pages({ reach, reader, wayFor: (areaId, connection) => pagesFor?.(areaId, connection) ?? { fetch, ...(lookUp && { lookUp }) } })
@@ -44,13 +47,15 @@ export function createWebConnector({ reader = createDocumentReader(), readsEvery
       const operation = webOperationOf(call.operation)
       const schema = outputSchemaOf(call.outputSchema)
       const begun = performance.now()
-      return way.run('read', call, async (system) => {
+      let searched: string | null = null
+      const outcome = await way.run('read', call, async (system) => {
         // anybody can write on a page, so none of it decides anything
         if (call.onlyPages !== undefined) throw new CallFailure('refused', 'no_documents', 'Pages of the web can explain something, and decide nothing: nobody of the company has approved them.')
         const { settings, signal } = system
         const allowed = allowedSites(settings, operation.sites ?? null)
         if (allowed.sites?.length === 0) throw noSite()
         const at = now()
+        if ('search' in operation) searched = settings.search === undefined ? null : NAME_OF_SEARCH[settings.search]
         if ('search' in operation) return search(system, textOf('What is searched', operation.search, call.input), { ...(operation.limit !== undefined && { limit: operation.limit }), allowed, schema, at })
         if ('page' in operation) {
           const about = operation.about === undefined ? undefined : filledOf('What of the page is wanted', operation.about, call.input)
@@ -66,6 +71,10 @@ export function createWebConnector({ reader = createDocumentReader(), readsEvery
           allowed, forms: settings.forms ?? [], inside: settings.inside ?? [], language: settings.language ?? null, of: { areaId: call.areaId, connection: call.connection, ...(call.from && { from: call.from }) }, schema, at, system: system.name, withinMs: call.timeoutMs - (performance.now() - begun),
         }, signal)
       }, outer)
+      // a page says nothing about the plan of the search, and a search that was not sent was told before
+      if (searched !== null && outcome.kind === 'done') await dayLimits?.works(call.areaId, call.connection)
+      else if (searched !== null && outcome.kind === 'refused' && outcome.code === DAY_USED_UP) await dayLimits?.usedUp(call.areaId, call.connection, searched)
+      return outcome
     },
     write(call) {
       webOperationOf(call.operation)

@@ -176,6 +176,8 @@ Then allow it in the connection, with `browser: true` and the sites for `forms`.
 | `day_used_up` | The plan of the search is used up |
 | `system_away` | The site or the search does not answer |
 
+A run waits by itself when the search is away or its plan is used up, and goes on when it works again ([gateway.md](gateway.md#when-a-system-takes-no-more-calls)). The page **Problems** says it once for the connection. In a conversation the agent hears of it within a minute and says so. Pages can still be read by their address.
+
 A search that finds nothing is no mistake: the list is empty, and a note says that this proves nothing about the matter. Results on other sites are left out, and a note says how many.
 
 ## In a test

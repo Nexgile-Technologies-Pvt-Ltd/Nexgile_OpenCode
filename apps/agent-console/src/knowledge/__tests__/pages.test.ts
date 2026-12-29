@@ -22,15 +22,20 @@ describe('the page of a document', () => {
   })
 })
 
-test('a read in the record names a page for each document of a knowledge base, and for no other', () => {
+test('a read in the record names a page for each document of a knowledge base, and the place of each other one', () => {
   const document = { page: 'night limits', title: 'Refund rules', address: `https://agents.acme.test/${HERE}`, version: '3', changedAt: null, why: null, approval: null }
   const read = (documents: object[]) => ({ type: 'action.done', v: 3, requestKey: 'read', receipt: 'O-1', output: ['x'], allowedBy: [], saw: null, notes: [], documents }) as unknown as RunEvent
-  const pagesOf = (documents: object[]) => {
+  const factsOf = (documents: object[]) => {
     const [view] = views([read(documents)])
-    return sentenceOf(view!, { action: () => undefined, wasUnknown: () => false, isOtherModel: () => false }, wordsFor('en', [view!])).facts.flatMap(({ pages = [] }) => pages)
+    return sentenceOf(view!, { action: () => undefined, wasUnknown: () => false, isOtherModel: () => false }, wordsFor('en', [view!])).facts
   }
+  const pagesOf = (documents: object[]) => factsOf(documents).flatMap(({ pages = [] }) => pages)
   expect(pagesOf([document, { ...document, title: 'A page of an intranet', address: 'https://acme.test/returns' }, { ...document, title: 'One without an address', address: null }])).toEqual([{ name: 'Refund rules', to: HERE }])
   // one that was left out stands there too: the answer had nothing of it, and a person may want to know what it was
   expect(pagesOf([{ ...document, title: 'An older one', why: 'not_approved' }])).toEqual([])
   expect(pagesOf([])).toEqual([])
+  // a page of the web is named once, and nothing leads to an address that is none
+  const outsideOf = (...addresses: Array<string | null>) => factsOf(addresses.map((address) => ({ ...document, title: 'Opening hours', address }))).flatMap(({ outside = [] }) => outside.map(({ name, url }) => [name, url.href]))
+  expect(outsideOf('https://customs.example.test/offices', 'https://customs.example.test/offices', `https://agents.acme.test/${HERE}`)).toEqual([['Opening hours', 'https://customs.example.test/offices']])
+  expect(outsideOf(null, '', 'returns.md', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd')).toEqual([])
 })
