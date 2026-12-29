@@ -38,7 +38,8 @@ async function look(runIds: string[]): Promise<{ results: unknown[]; steps: numb
   const outputs = (await world.sql`select o.output from agent_engine_dbos.workflow_output o where o.workflow_uuid in ${world.sql(runIds)}`) as Array<{ output: string }>
   return {
     results: [...new Set(outputs.map((o) => (JSON.parse(o.output) as { v: unknown }).v))],
-    steps: different,
+    // on a full machine a worker can stand still right before a step that nobody else does: it did it
+    steps: new Set(all.map((r) => `${r.run_id} ${r.step}`)).size,
     interrupted: rows.length - different,
     ranAgain: steps.flatMap((s, i) => ranAgain(s).map((step) => `${runIds[i]} ${step}`)),
     stoodStill: all.length - rows.length,
