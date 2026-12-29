@@ -235,3 +235,46 @@ console.log(bytes.length, Bun.SHA256.hash(bytes, 'hex'))
     await expect(ownProcess({ child: deaf, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(streamed(50), { signal: stop.signal })).rejects.toThrow('stopped')
   }, 20_000)
 })
+
+/** An update of the machine, or Ctrl+C in a terminal, says "stop" to every process of the Runtime at the same moment, not to the Runtime alone. */
+describe.skipIf(process.platform === 'win32')('one that somebody else tells to stop', () => {
+  /** Tells itself what it is told, so many times, each time in a process of its own, and answers after that. */
+  function told(signal: NodeJS.Signals, times: number): { child: string; begun: () => number } {
+    const begun = join(folder, `begun-${++count}`)
+    writeFileSync(begun, '')
+    const child = join(folder, `child-${count}.ts`)
+    writeFileSync(child, `import { appendFileSync, readFileSync } from 'node:fs'
+appendFileSync(${JSON.stringify(begun)}, 'x')
+const text = await Bun.stdin.text()
+if (readFileSync(${JSON.stringify(begun)}, 'utf8').length <= ${times}) {
+  process.kill(process.pid, ${JSON.stringify(signal)})
+  await Bun.sleep(60_000)
+}
+console.log(text)
+`)
+    return { child, begun: () => readFileSync(begun, 'utf8').length }
+  }
+  const page = new TextEncoder().encode('a page')
+
+  test('says nothing about the bytes, so the work is done once more', async () => {
+    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+      const { child, begun } = told(signal, 1)
+      const { run } = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+      expect(await run(page)).toEqual({ ok: true, said: 'a page\n' })
+      expect(begun()).toBe(2)
+    }
+  }, 20_000)
+
+  test('when the Runtime is told it too, the work ends with it, and nobody hears that the bytes are broken', async () => {
+    const { child, begun } = told('SIGTERM', 9)
+    const stop = new AbortController()
+    const { run } = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+    const reading = run(page, { signal: stop.signal })
+    while (begun() === 0) await Bun.sleep(5)
+    stop.abort(new Error('The program stops'))
+    await expect(reading).rejects.toThrow('The program stops')
+    expect(begun()).toBeLessThan(3)
+    // told again and again: that is a failure, and still nothing about the bytes
+    await expect(run(page)).rejects.toThrow('was told to stop')
+  }, 20_000)
+})

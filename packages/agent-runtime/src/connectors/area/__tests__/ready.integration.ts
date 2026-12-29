@@ -285,6 +285,23 @@ describe('the watch looks by itself', () => {
     expect(await one()).toMatchObject({ account: { state: 'over' }, look: null })
   })
 
+  test('a program that stops while it looks writes down nothing, and the next one finds out how it stands', async () => {
+    await w.agree('nora')
+    const stop = new AbortController()
+    const cut = open({ accountOf: (...args) => (stop.abort(new Error('The program stops')), w.connectors().accountOf(...args)) })
+    await expect(cut.round('finance', stop.signal)).rejects.toThrow('The program stops')
+    expect([(await one()).look, await troubles()]).toEqual([null, []])
+    await ready.round('finance')
+    expect((await one()).look).toMatchObject({ problem: null, account: { name: 'Nora Nobody' } })
+  })
+
+  test('a system that is too slow for whoever asks is one that does not answer in time, and nobody reads that something was canceled', async () => {
+    await w.agree('nora')
+    const slow = open({ accountOf: async (area, name, person, signal) => (await Bun.sleep(30), w.connectors().accountOf(area, name, person, signal)) })
+    const { look } = (await slow.look('finance', 'to-dos', AbortSignal.timeout(5)))!
+    expect(look?.problem).toEqual({ code: 'timeout', message: expect.stringMatching(/^The system "to-dos" .* in time\.$/) })
+  })
+
   test('two programs at the same moment end with one look and one entry', async () => {
     packages = [tasksPackage('make-task')]
     await Promise.all(Array.from({ length: 5 }, () => open().round('finance')))
