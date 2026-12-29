@@ -428,6 +428,27 @@ most_megabytes: 20             # what one read may go through; without it, 20
 - Sets of texts and numbers come as lists. Bytes are left out with a note.
 - When the table has no more reads for this second, the Runtime waits a little and asks again until the time of the read is over.
 
+## A copy of the database, or a pooler in front of it
+
+Many administrators give a program that only reads the address of a copy, so that it takes nothing from the main server, or of a pooler that shares a few connections among many programs. Both work, and nothing stands in the settings for it but the address.
+
+**A copy**, such as a standby of PostgreSQL or a read-only copy of MySQL:
+
+- Make the account on the main server. The copy gets it from there, as it gets the tables.
+- Every answer says that the database is a copy. PostgreSQL says how many seconds it is behind. MySQL, MariaDB, SQL Server and Oracle do not say it to an account that can only read, so write what your administrators promise into the package, such as `behind: 10m`.
+- A copy of PostgreSQL ends a read that is in the way of a change that it has to write. The Runtime asks again. When an agent hears often that "the database ended the read because of another one", set `max_standby_streaming_delay` on the copy above the time of your longest read, or `hot_standby_feedback = on`.
+- SQL Server writes the next part of a copy by log shipping only while nobody is connected to it. Choose **Disconnect users in the database when restoring backups**: the Runtime signs in again by itself.
+- Nobody can write there, so [the test of the connection](connections.md#the-test) says that the account can only read. Whether it could write on the main server, only a test there shows.
+
+**A pooler**, such as PgBouncer, ProxySQL or the one of a cloud, often with another port (6432 on Azure):
+
+- PgBouncer works with `pool_mode = session` and `transaction`. With `statement` it does not: a read is refused, and the message says what to change. The database of the Runtime itself needs a [connection of its own](database.md) all the same.
+- The person in whose name a read is made, the time limit and everything else that a read sets hold for its own transaction alone, so nothing of it is left for the next program on the same connection.
+- A pooler has a list of accounts of its own. When the account or a new password is missing there, the Runtime says that the database did not accept the account, also when the database itself knows it.
+- When the pooler has no connection left, the read waits a little and is asked again. Then it says that the database takes no new connection at the moment.
+
+This was tried with a standby of PostgreSQL 16, PgBouncer 1.22 and 1.26, a read-only copy of MySQL 9.7, ProxySQL 3.1, a standby of SQL Server 2022 by its backups, and Oracle 23 opened for reading alone.
+
 ## What a question may read
 
 A [question in plain language](questions.md#how-a-question-runs) is a query that no person has looked at, so it has a limit that the reads of a package do not have. Before it runs, the database plans it,

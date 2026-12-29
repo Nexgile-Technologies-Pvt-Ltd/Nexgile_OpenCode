@@ -56,13 +56,20 @@ export function isDbUnavailable(err: unknown): err is DbUnavailableError {
   return reason === 'pool_timeout' || reason === 'statement_timeout' || reason === 'connection'
 }
 
-/** The SQLSTATE of a PostgreSQL error from Bun's client (`errno`) or the `postgres` package (`code`). */
+/** PgBouncer gives everything that it says itself one code, 08P01, also a wrong password. Its words, and the code that PostgreSQL has for the same. */
+const POOLER_WORDS: Array<[RegExp, string]> = [
+  [/^(?:SASL authentication failed|password authentication failed|no such user|auth failed)/, '28P01'],
+  [/^no such database/, '3D000'],
+  // no room for one more client, or no connection to the server became free in time
+  [/^(?:no more connections allowed|query_wait_timeout)/, '53300'],
+]
+
+/** The SQLSTATE of a PostgreSQL error from Bun's client (`errno`) or the `postgres` and `pg` packages (`code`). */
 export function sqlState(err: unknown): string | undefined {
   if (!err || typeof err !== 'object') return undefined
-  const e = err as { errno?: unknown; code?: unknown }
-  if (typeof e.errno === 'string' && /^[0-9A-Z]{5}$/.test(e.errno)) return e.errno
-  if (typeof e.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code)) return e.code
-  return undefined
+  const e = err as { errno?: unknown; code?: unknown; message?: unknown }
+  const state = [e.errno, e.code].find((one): one is string => typeof one === 'string' && /^[0-9A-Z]{5}$/.test(one))
+  return (state === '08P01' && POOLER_WORDS.find(([words]) => words.test(String(e.message)))?.[1]) || state
 }
 
 // Bun 1.4 adds ERR_POSTGRES_CONNECTION_REFUSED and ERR_POSTGRES_CONNECTION_FAILED for a connection that never opens

@@ -13,6 +13,17 @@ describe('database errors', () => {
     expect(sqlState('57014')).toBeUndefined()
   })
 
+  test('what PgBouncer says itself has the code that PostgreSQL gives the same thing', () => {
+    const said = (message: string) => sqlState(Object.assign(new Error(message), { errno: '08P01' }))
+    for (const words of ['SASL authentication failed', 'password authentication failed', 'no such user']) expect(said(words)).toBe('28P01')
+    expect(said('no such database: sales')).toBe('3D000')
+    for (const words of ['no more connections allowed (max_client_conn)', 'query_wait_timeout']) expect(said(words)).toBe('53300')
+    // the way is broken, or the server speaks another language
+    for (const words of ['server login has been failing, try again later (server_login_retry)', 'pgbouncer cannot connect to server', 'invalid message format', '']) expect(said(words)).toBe('08P01')
+    // the same words of anybody else
+    expect(sqlState(Object.assign(new Error('no such user'), { code: '22023' }))).toBe('22023')
+  })
+
   test.each([['ERR_POSTGRES_CONNECTION_REFUSED'], ['ERR_POSTGRES_CONNECTION_FAILED'], ['ERR_POSTGRES_CONNECTION_CLOSED'], ['ECONNREFUSED'], ['ECONNRESET'], ['ERR_POSTGRES_CONNECTION_TIMEOUT']])('code %s is a connection error', (code) => {
     expect(isConnectionError(Object.assign(new Error('x'), { code }))).toBe(true)
   })
