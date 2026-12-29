@@ -195,7 +195,7 @@ for (const isSlow of [false, true]) {
   })
 }
 
-for (const what of ['spec', 'feature'] as const) {
+for (const what of ['spec', 'feature', 'note'] as const) {
   test(`a ${what} deleted by somebody else while a person types offline: the page stays with their words until they let it go`, async ({ browser, specsTeam }) => {
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
     const target = await editorSpec(team, { [EDITOR]: 'editor' })
@@ -206,8 +206,14 @@ for (const what of ['spec', 'feature'] as const) {
     person.consoleGuard.allow(OFFLINE_ERRORS)
     // the page reads what is gone once more
     person.consoleGuard.allow(/status of 404/)
+    let note: string | null = null
     if (what === 'spec') await openDocument(editor, team, target, 'requirements')
-    else {
+    else if (what === 'note') {
+      const { file } = await client.call('specs.knowledge.project.createNote', { params: { orgId, projectId: target.project.id }, body: { name: 'Parcels', markdown: '# Parcels\n\nOne box for each order.' } })
+      note = file.id
+      await openShown(editor, team, `${specsPaths.project(team.orgSlug, target.project.key)}/knowledge/${note}`, editorContent(editor))
+      await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'synced')
+    } else {
       await client.call('specs.projectDocs.create', { params: { orgId, projectId: target.project.id }, body: { kind: 'feature', title: 'Parcels', name: 'parcels' } })
       await openShown(editor, team, `${specsPaths.project(team.orgSlug, target.project.key)}/features/parcels`, editorContent(editor))
       await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'synced')
@@ -217,7 +223,8 @@ for (const what of ['spec', 'feature'] as const) {
     await person.context.setOffline(true)
     await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'offline')
     await editor.keyboard.type(' WORDS-NOBODY-ELSE-HAS')
-    if (what === 'spec') await client.call('specs.specs.delete', { params: { orgId, specId: target.spec.id } })
+    if (note !== null) await client.call('specs.knowledge.delete', { params: { orgId, fileId: note } })
+    else if (what === 'spec') await client.call('specs.specs.delete', { params: { orgId, specId: target.spec.id } })
     else {
       const { items } = await client.call('specs.projectDocs.list', { params: { orgId, projectId: target.project.id }, query: { kind: 'feature' } })
       await client.call('specs.projectDocs.delete', { params: { orgId, documentId: items.find((d) => d.name === 'parcels')!.id } })
@@ -228,7 +235,7 @@ for (const what of ['spec', 'feature'] as const) {
     await expect(banner).toBeVisible({ timeout: BACK_WITHIN })
     await expect(banner).toContainText(en('specs.editor.status.unsentNoAccess'))
     await expect(editorContent(editor)).toContainText('WORDS-NOBODY-ELSE-HAS')
-    const notFound = editor.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
+    const notFound = what === 'note' ? editor.locator('[data-knowledge-file-gone]') : editor.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
     await holds(() => notFound.count(), 0, 2_000, 'the page with the words')
     await banner.locator('[data-dismiss-unsent]').click()
     await expect(notFound).toBeVisible()

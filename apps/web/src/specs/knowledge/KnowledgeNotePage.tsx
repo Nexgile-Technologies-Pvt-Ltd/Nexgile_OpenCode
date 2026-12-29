@@ -29,6 +29,7 @@ import { useSpecsTitle } from '../components/page-title'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PAGE } from '../components/specs-styles'
 import { useOpenAtText } from '../editor/open-at-text'
+import { useUnsentHold } from '../editor/unsent-hold'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeFilePath, knowledgePath } from '../paths'
@@ -49,7 +50,8 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
   const org = useCurrentOrg()
   const isNew = useNewScreens()
   const heading = usePageHeadingFocus()
-  const { note, load } = useKnowledgeNote(client, org.orgId, documentId)
+  const hold = useUnsentHold()
+  const { note, load } = useKnowledgeNote(client, org.orgId, documentId, hold)
   const page = useRef<HTMLDivElement>(null)
   useOpenAtText(page, note.status === 'ready' ? documentId : null)
 
@@ -122,7 +124,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
               {t(reason.key, reason.values)}
             </p>
           )}
-          <NoteEditor note={ready} documentId={ready.document.id} onRightsChanged={() => void load(true)} />
+          <NoteEditor note={ready} documentId={ready.document.id} onRightsChanged={() => void load(true)} onUnsent={hold.onUnsent} />
         </div>
       )}
     </div>

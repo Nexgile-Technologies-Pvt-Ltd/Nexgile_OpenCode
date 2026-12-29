@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KnowledgeFile, KnowledgeFileDetail, PlatformClient } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { codeOf } from '../../shell/errors'
+import type { UnsentHold } from '../editor/unsent-hold'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, stillReading, stillWorking } from './model'
 import { isBeingWrittenDown } from './recordings-model'
@@ -26,7 +27,8 @@ export interface OpenFileState {
   reread(): Promise<void>
 }
 
-export function useOpenFile(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, fileId: string | null): OpenFileState {
+/** `hold`: a note that somebody deleted stays while its editor holds words that nobody else has. */
+export function useOpenFile(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, fileId: string | null, hold?: Pick<UnsentHold, 'leave' | 'stay'>): OpenFileState {
   const [held, setHeld] = useState<{ fileId: string | null; file: OpenFile }>({ fileId: null, file: { state: 'loading' } })
   const turn = useRef(0)
   // the file of the address before is never shown under the new one
@@ -40,14 +42,18 @@ export function useOpenFile(client: Pick<PlatformClient, 'call'>, orgId: string,
       if (isNew) show(() => ({ state: 'loading' }))
       try {
         const detail = await client.call('specs.knowledge.get', { params: { orgId, fileId } })
+        if (mine === turn.current) hold?.stay('file')
         show(() => ({ state: 'ready', detail }))
       } catch (error) {
-        if (codeOf(error) === 'not_found') show((now) => ({ state: 'gone', name: now.state === 'ready' ? now.detail.file.name : now.state === 'gone' ? now.name : null }))
-        // a quiet read that fails keeps what is shown
-        else show((now) => (now.state === 'ready' ? now : { state: 'failed', error }))
+        if (codeOf(error) === 'not_found') {
+          const leave = () => void show((now) => ({ state: 'gone', name: now.state === 'ready' ? now.detail.file.name : now.state === 'gone' ? now.name : null }))
+          if (hold && mine === turn.current) hold.leave('file', leave)
+          else leave()
+          // a quiet read that fails keeps what is shown
+        } else show((now) => (now.state === 'ready' ? now : { state: 'failed', error }))
       }
     },
-    [client, orgId, fileId],
+    [client, orgId, fileId, hold],
   )
   useEffect(() => {
     void read(true)
