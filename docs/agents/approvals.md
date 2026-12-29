@@ -49,6 +49,7 @@ approval:
 - Until the deadline no colleague gets an email or a card, finds it in the inbox, or can open its address. The stand-in learns that something can come, and not what. Operators and auditors see it, as they see every case. From the deadline on, or when the person gives it away, the stand-in is asked too.
 - A run that works for nobody, such as one of a schedule, asks everybody in `by`. So does one for somebody without this role. Otherwise nobody could answer.
 - When a check of the Runtime has found something, such as an address in a text that leaves, the stand-in decides and not the person who wrote it.
+- That the agent has looked into a guide before is no such finding: the person still decides alone, and their card says when the words rest on a page that nobody has approved.
 - It does not go together with `people: 2`.
 
 ## Time
