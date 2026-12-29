@@ -149,7 +149,7 @@ const withFirstModels = (models: AreaModels): AreaModels => Object.fromEntries(O
  * The settings of the tests: with the first model of each role, once more for each model that may do the work of a role of this package in its place,
  * and once more for each role whose easy requests are to go to a cheaper model, also when that is not switched on yet.
  */
-export function settingsForTests(settings: Settings, pkg: AgentPackage): { first: Settings; others: Array<{ reserveFor: string; settings: Settings }>; withLevels: Array<{ role: string; sureFrom: number; settings: Settings }> } {
+export function settingsForTests(settings: Settings, pkg: AgentPackage): { first: Settings; others: Array<{ reserveFor: string; standIn: string; settings: Settings }>; withLevels: Array<{ role: string; sureFrom: number; settings: Settings }> } {
   const [area] = settings.areas
   const models = (area && settings.models.areas[area.id]) ?? {}
   const first = withFirstModels(models)
@@ -168,7 +168,7 @@ export function settingsForTests(settings: Settings, pkg: AgentPackage): { first
     // the tests say something about every agent, also about one that has no levels yet
     return levels ? [{ role, sureFrom: levels.sureFrom, settings: withModels({ ...first, [role]: { ...first[role]!, levels: { ...levels, on: true, notFor: undefined } } }) }] : []
   })
-  return { first: withModels(first), others: inTheirPlace.map(({ role, models }) => ({ reserveFor: role, settings: withModels(models) })), withLevels }
+  return { first: withModels(first), others: inTheirPlace.map(({ role, models }) => ({ reserveFor: role, standIn: models[role]!.model, settings: withModels(models) })), withLevels }
 }
 
 /** The answer is the exit code: 0 when every test passed, or with `--release` when the report allows one. */
@@ -278,7 +278,7 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
     const cases = [...Object.values(pkg.tests), ...locked]
     const roles = [...new Set([...rolesAtWork(pkg), ...(cases.some(({ expect }) => expect.judge) ? [JUDGE_ROLE] : []), ...judgingRoles(pkg, cases)])]
     const asBench = (one: ProgramBench): Pick<ReleaseBench, 'bench' | 'judge' | 'models' | 'close'> => ({ bench: one, judge: one.judge, models: () => one.models(roles), close: () => one.close() })
-    const inTheirPlace = others.map(({ reserveFor, settings }) => ({ reserveFor, bench: benchWith(settings) }))
+    const inTheirPlace = others.map(({ settings, ...one }) => ({ ...one, bench: benchWith(settings) }))
     const levelled = withLevels.map(({ role, sureFrom, settings }) => {
       const bench = benchWith(settings)
       return { ...asBench(bench), levels: { role, sureFrom, models: () => bench.levelModels(role) }, bench }
@@ -291,7 +291,7 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
     const report = await testRelease({
       ...options,
       package: pkg, digest, active: before, locked,
-      benches: [asBench(bench), ...inTheirPlace.map(({ reserveFor, bench }) => ({ ...asBench(bench), reserveFor })), ...levelled],
+      benches: [asBench(bench), ...inTheirPlace.map(({ bench, ...one }) => ({ ...asBench(bench), ...one })), ...levelled],
       rules: { ...START_RULES, ...(runs !== undefined && { runs }) },
       madeBy: release.by, program: { name: 'agent-runtime', version: VERSION }, clock: systemClock,
       onResult,

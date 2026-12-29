@@ -17,7 +17,7 @@ The vendor's host is the first part of the path:
 | `https://slack.com/api/chat.postMessage` | `http://127.0.0.1:4154/slack.com/api/chat.postMessage` |
 | `https://api.telegram.org/bot<token>/sendMessage` | `http://127.0.0.1:4154/api.telegram.org/bot<token>/sendMessage` |
 
-So a program needs one setting to work against the made-up services: the address in front of the vendor's host. Addresses in answers, such as the next page or the place to upload a file to, are made-up ones too and can be called as they stand.
+So a program needs one setting to work against the made-up services: the address in front of the vendor's host. For a [ready connection](ready-connections.md) that is the field **Address of a made-up copy** under **More, which few need** in the Console, or `made_up` in the settings: `http://127.0.0.1:4154`, with no host behind it. Addresses in answers, such as the next page or the place to upload a file to, are made-up ones too and can be called as they stand.
 
 ## A person does something
 

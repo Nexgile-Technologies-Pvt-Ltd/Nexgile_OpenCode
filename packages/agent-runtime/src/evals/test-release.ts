@@ -15,6 +15,8 @@ export interface ReleaseBench {
   judge?: Judge
   /** The role whose model is away here, so that its reserve does the work. Left out: every model is there. */
   reserveFor?: string
+  /** The model that does it then, by the name in the settings: a list can have more than one behind the first. */
+  standIn?: string
   /** The role whose easy requests another model answers here (MDL-3), and the models of its levels. */
   levels?: { role: string; sureFrom: number; models(): LevelsInput['models'] }
   /** The model that did the work of each role, by its exact name, and the version that the vendor named. Asked when the runs are over. */
@@ -31,6 +33,8 @@ export interface ReleaseRun {
   /** One agent alone did it, in the place of the team. */
   isOneAgent: boolean
   reserveFor: string | null
+  /** The model that did the work in the place of the first one, by the name in the settings. Left out: none, or nobody has said it. */
+  standIn?: string
   /** The role whose easy requests went to a cheaper model. Left out: none. */
   levelsFor?: string
 }
@@ -61,9 +65,9 @@ export async function testRelease({ package: pkg, digest, active, benches, locke
   const withLevels: LevelsInput[] = []
   let oneAgent: ReportInput['oneAgent']
   for (const one of benches) {
-    const { bench, judge, reserveFor, levels } = one
+    const { bench, judge, reserveFor, standIn, levels } = one
     const run = async (version: AgentPackage, cases = tests, isOneAgent = false) => {
-      const of: ReleaseRun = { version: version.manifest.version, isBefore: version === active?.package, isOneAgent, reserveFor: reserveFor ?? null, ...(levels && { levelsFor: levels.role }) }
+      const of: ReleaseRun = { version: version.manifest.version, isBefore: version === active?.package, isOneAgent, reserveFor: reserveFor ?? null, ...(standIn !== undefined && { standIn }), ...(levels && { levelsFor: levels.role }) }
       return (await runTests(bench, { ...version, tests: cases, judges: pkg.judges }, { ...options, ...(judge && { judge }), locked: isLocked, clock, runs: rules.runs, onResult: (result) => onResult?.(result, of) })).results
     }
     const firstRunAt = clock.now()

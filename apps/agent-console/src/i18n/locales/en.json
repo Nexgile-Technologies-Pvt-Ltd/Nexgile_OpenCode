@@ -538,6 +538,7 @@
   "addresses.try.inHeader": "The name of the event comes in a header, so the page cannot say here whether the address takes it.",
   "addresses.try.none": "Paste one as the other system sends it. The page then offers its places and says what would come of it. Nothing is started and nothing is kept.",
   "addresses.try.notRead": "The Runtime cannot read this. JSON begins with { and XML with <.",
+  "addresses.try.notReady": "What this message would do cannot be said yet, because of “{{title}}”.",
   "addresses.try.notTaken": "This address does not take {{event}}, so no run would begin.",
   "addresses.try.notTaken.noName": "This message names no event at that place, so no run would begin.",
   "addresses.try.own": "One that I paste",

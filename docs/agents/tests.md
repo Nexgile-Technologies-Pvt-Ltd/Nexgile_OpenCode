@@ -459,7 +459,7 @@ run: async ({ invoice }, { system, secrets }) => {
 
 ## Scripts
 
-A [step with code](scripts.md) runs in a sealed box in a test too, with the same limits. With Docker on this machine there is nothing to do: `nexgile-agents test` starts the boxes with the tests that need one, and takes them away at the end. Without Docker, `boxes` in `.nexgile-dev.yaml` names a service that makes them. [More about both](scripts.md#on-your-machine).
+A [step with code](scripts.md), and a program of a [skill](skills.md), runs in a sealed box in a test too, with the same limits. With Docker on this machine there is nothing to do: `nexgile-agents test` starts the boxes with the tests that need one, and takes them away at the end. Without Docker, `boxes` in `.nexgile-dev.yaml` names a service that makes them. [More about both](scripts.md#on-your-machine).
 
 A script that fails fails the test, with the line and what Python or JavaScript says about it. A script whose box was away has no result, and then the step is tried again as in production.
 

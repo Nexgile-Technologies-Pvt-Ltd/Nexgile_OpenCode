@@ -1,5 +1,5 @@
 /** The message with which the form is tried: one that has arrived, or one that somebody has pasted. Out of it come the places to choose from, and what the run would get. */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -79,7 +79,7 @@ export function usePlaces({ message, places }: Tried, look: Look | null): readon
 }
 
 /** `look`: of the message that is chosen, read with what stands in the form. Null: there is none yet. */
-export function TryWith({ tried: { view, message }, look, isOnly }: { tried: Tried; look: Look | null; isOnly: boolean }) {
+export function TryWith({ tried: { view, message }, look, isOnly, notReady }: { tried: Tried; look: Look | null; isOnly: boolean; notReady: { title: string; why: ReactNode } | null }) {
   const texts = useTexts()
   const { t } = texts
   const now = useNow()
@@ -108,6 +108,11 @@ export function TryWith({ tried: { view, message }, look, isOnly }: { tried: Tri
       )}
       <Said isAside className="text-label empty:hidden">
         {message !== null && look && !isWrong && <Became look={look} isOnly={isOnly} />}
+        {message !== null && !isWrong && notReady && (
+          <p className="font-medium">
+            {t('addresses.try.notReady', { title: notReady.title })} {notReady.why}
+          </p>
+        )}
       </Said>
     </div>
   )

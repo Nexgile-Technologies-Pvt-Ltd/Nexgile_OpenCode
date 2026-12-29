@@ -1,12 +1,13 @@
 /**
- * Sealed boxes for the scripts of a package on this machine (docs/agents/scripts.md). When its steps have code and the settings name no service
+ * Sealed boxes for the scripts of a package on this machine (docs/agents/scripts.md). When its steps or its skills have code and the settings name no service
  * that makes boxes, `dev` and `test` start one beside the Runtime: the same program as in production. It needs Docker, whatever else runs without.
  * The code here is that of the person at this machine, so a container without rights is enough. With gVisor in Docker, the boxes have its walls.
  */
 import { randomBytes } from 'node:crypto'
 import { chmodSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
-import { type AgentPackage, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, agentsOfTeam, walkSteps } from '@nexgile/agent-spec/schema'
+import { filesBeside, programsAmong } from '@nexgile/agent-spec/skills'
 import type { Surroundings } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { VERSION } from '../version.ts'
@@ -34,21 +35,37 @@ const MOST_PORTS = 10
 const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
 const OWN_SERVICE = `Or name a service that makes them in ${DEV_FILE}: "boxes: { address: <address>, key: { env: <variable> } }" (docs/agents/sealed-box.md).`
 
-/** Whether a package has code of its own at all. */
-export const hasCode = ({ python, javascript }: Pick<AgentPackage, 'python' | 'javascript'>): boolean => Object.keys(python).length + Object.keys(javascript).length > 0
+/** Whether this skill has a program that an agent can run. */
+const hasProgram = ({ skillFiles }: Pick<AgentPackage, 'skillFiles'>, skill: string): boolean => programsAmong(filesBeside(skillFiles, skill)).length > 0
 
-/** Whether one of these workflows, or one that they start, has a step with code. */
-export function runsCode({ workflows }: Pick<AgentPackage, 'workflows'>, names: Iterable<string>): boolean {
-  const seen = new Set(names)
+/** Whether a package has code of its own at all: that of a step, or a program of a skill. */
+export const hasCode = (pkg: Pick<AgentPackage, 'python' | 'javascript' | 'skillFiles' | 'skills'>): boolean =>
+  Object.keys(pkg.python).length + Object.keys(pkg.javascript).length > 0 || Object.keys(pkg.skills).some((skill) => hasProgram(pkg, skill))
+
+/** What is to run: workflows, and agents that somebody talks with. */
+export interface AtWork {
+  workflows?: Iterable<string>
+  agents?: Iterable<string>
+}
+
+/** Whether one of these workflows, or one that they start, has a step with code, or an agent at work has a skill with a program. */
+export function runsCode(pkg: Pick<AgentPackage, 'agents' | 'skillFiles' | 'workflows'>, atWork: AtWork): boolean {
+  const { workflows, agents } = pkg
+  const seen = new Set(atWork.workflows)
+  const asked = new Set(atWork.agents)
   let found = false
   for (const name of seen) {
     if (!Object.hasOwn(workflows, name)) continue
     walkSteps(workflows[name]!, (step) => {
       if (step.kind === 'script') found = true
       else if (step.kind === 'workflow') seen.add(step.workflow)
+      const agent = agentOfStep(step)
+      if (agent !== null) asked.add(agent)
     })
   }
-  return found
+  if (found) return true
+  const atHand = [...asked].flatMap((id) => agentsOfTeam(agents, id)).flatMap((id) => [...(agents[id]!.skills ?? []), ...(agents[id]!.always_read ?? [])])
+  return [...new Set(atHand)].some((skill) => hasProgram(pkg, skill))
 }
 
 export function boxImageOf({ env }: Pick<Surroundings, 'env'>): string {

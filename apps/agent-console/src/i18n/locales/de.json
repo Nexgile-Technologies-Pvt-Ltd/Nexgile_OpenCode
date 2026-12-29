@@ -538,6 +538,7 @@
   "addresses.try.inHeader": "Der Name des Ereignisses kommt in einer Kopfzeile, deshalb kann die Seite hier nicht sagen, ob die Adresse es annimmt.",
   "addresses.try.none": "Fügen Sie eine ein, wie das andere System sie sendet. Die Seite bietet dann ihre Stellen an und sagt, was daraus würde. Nichts wird gestartet, und nichts wird aufbewahrt.",
   "addresses.try.notRead": "Die Runtime kann das nicht lesen. JSON beginnt mit {, XML mit <.",
+  "addresses.try.notReady": "Was mit dieser Nachricht geschähe, lässt sich noch nicht sagen, wegen „{{title}}“.",
   "addresses.try.notTaken": "Diese Adresse nimmt {{event}} nicht an, also begänne kein Lauf.",
   "addresses.try.notTaken.noName": "Diese Nachricht nennt an dieser Stelle kein Ereignis, also begänne kein Lauf.",
   "addresses.try.own": "Eine, die ich einfüge",

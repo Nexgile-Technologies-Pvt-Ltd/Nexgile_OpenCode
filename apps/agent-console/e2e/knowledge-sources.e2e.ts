@@ -147,7 +147,7 @@ test('other pages are read at once, another time is only kept, and nobody loses 
   await taken.fill('not /imprint')
   await expect(main(page)).toContainText('The site is read at once. Pages that you do not take any more go with that reading.')
   await button(page, 'Save').click()
-  await expect(card(page)).toContainText('7 pages', { timeout: 30_000 })
+  await expect(card(page)).toContainText('7 pages', { timeout: 15_000 })
   await button(second, 'Save').click()
   await expect(main(second)).toContainText('Somebody else has changed this source meanwhile')
   await expect(main(second).getByLabel('Pages, at most')).toHaveValue('30')
