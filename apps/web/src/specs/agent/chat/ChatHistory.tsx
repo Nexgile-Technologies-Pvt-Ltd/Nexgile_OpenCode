@@ -440,7 +440,8 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
         ) : shown.length === 0 ? (
           <p className="text-label-sm text-foreground/65" data-chat-none="">
             {!sidebar && <MessageSquare aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
-            {t(sidebar ? 'specs.agent.chat.noChats' : 'specs.agent.drawer.empty')}
+            {/* the chat on the screen may be none of this list: an archived one, one of a colleague, or one about another document */}
+            {t(open !== null ? 'specs.agent.chat.noOthers' : sidebar ? 'specs.agent.chat.noChats' : 'specs.agent.drawer.empty')}
           </p>
         ) : (
           <div className={`flex flex-col gap-1.5 overflow-y-auto ${props.tall ? 'max-h-56 md:max-h-[60vh]' : 'max-h-56'}`} data-chat-groups="">
