@@ -16,7 +16,7 @@ import { textOfPage } from '../texts/page.ts'
 import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
 
 interface Somebody { emailAddress?: { name?: string; address?: string } }
-interface Mail {
+export interface Mail {
   id: string
   conversationId?: string
   subject?: string | null
@@ -42,14 +42,14 @@ export const MOST_SENT = 25 * MB
 /** "This operation limits the size of the attachment you can add to under 3 MB": https://learn.microsoft.com/en-us/graph/api/message-post-attachments */
 const MOST_AT_ONCE = 3 * MB
 const MOST_TEXT = 100_000
-const SHOWN = 'id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId'
+export const SHOWN = 'id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId'
 const ATTACHED = 'id,name,contentType,size,isInline'
 /** Only programs see it: https://learn.microsoft.com/en-us/graph/api/resources/extended-properties-overview */
 const MARK = 'String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall'
 
 const mailsOf = (all: readonly Somebody[] | undefined): string[] => (all ?? []).flatMap(({ emailAddress }) => (isText(emailAddress?.address) ? [emailAddress.address] : []))
 
-function shown(mail: Mail): JsonObject {
+export function shown(mail: Mail): JsonObject {
   const from = mail.from?.emailAddress
   return {
     mail: mail.id, conversation: mail.conversationId ?? '', from: from?.address ?? '', fromName: isText(from?.name) && from.name !== from.address ? from.name : null,
@@ -89,7 +89,7 @@ async function foldersOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box): 
 
 const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 /** By its number, by the name that Outlook gives it in every language, or by the name that the person sees. */
-async function folderNamed(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, asked: string): Promise<string> {
+export async function folderNamed(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, asked: string): Promise<string> {
   const name = asked.trim()
   const known = name.toLowerCase().replace(/ /g, '')
   if (OF_OUTLOOK.includes(known)) return known
@@ -157,7 +157,7 @@ const isSignature = ({ type }: MimePart): boolean => /^application\/(x-)?pkcs7-s
 const typeOf = (one: Attached): string => (one['@odata.type'] ?? '').replace(/^#?microsoft\.graph\./, '')
 
 /** What lies beside the text of a mail, without the pictures in it. */
-async function attachedTo(parts: Asks, box: Box, mail: Mail): Promise<Attached[]> {
+export async function attachedTo(parts: Asks, box: Box, mail: Mail): Promise<Attached[]> {
   if (mail.hasAttachments !== true) return []
   const all = mail.attachments ?? (await listed<Attached>(parts, `${box.path}/messages/{mail}/attachments`, 1_000, { values: { ...box.values, mail: mail.id }, query: { $select: ATTACHED }, page: null })).all
   return all.filter((one) => one.isInline !== true)
@@ -177,7 +177,7 @@ const isText_ = ({ type, name }: MimePart): boolean => name === null && (type ==
 
 /** What a mail holds. A signed one comes from Graph as one file, with the text and the files in it. */
 interface Content { text: string; files: Array<{ about: { name: string; type: string | null; size: number; isLink?: true }; bytes(): Promise<Uint8Array> }> }
-async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, mail: Mail, attached: readonly Attached[]): Promise<Content> {
+export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, mail: Mail, attached: readonly Attached[]): Promise<Content> {
   const [first] = attached
   if (first && isSealed(first)) parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is encrypted. Only the mail program of whoever got it can read it.`)
   if (first && isSigned(first)) {
@@ -209,7 +209,7 @@ function shortened(parts: Pick<FunctionParts, 'note'>, mail: Mail, text: string,
 
 const MOST_FILES = 20
 /** With its page in it a mail can be longer than other answers. */
-const MOST_PAGE = 40 * MB
+export const MOST_PAGE = 40 * MB
 const readMail: AppFunction = async (parts) => {
   const { input } = parts
   const box = boxOf(input)

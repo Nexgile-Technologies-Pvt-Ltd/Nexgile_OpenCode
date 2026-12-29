@@ -94,10 +94,10 @@ The page **Accounts** of the system in the Console shows what the actions that y
 <!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
 | Right | What it opens | For a program | What needs it |
 | --- | --- | --- | --- |
-| `Mail.Read` | Read the own mails | None: it has no mailbox of its own | Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox |
+| `Mail.Read` | Read the own mails | None: it has no mailbox of its own | Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox, A mail came |
 | `Mail.ReadWrite` | Read, draft, move and mark the own mails | None: it has no mailbox of its own | Write a draft, Delete a draft, Send a mail, Answer a mail, Move a mail to a folder, Put a mail back into its folder, Mark a mail, Put the marks of a mail back |
 | `Mail.Send` | Send mails in the own name | None: it has no mailbox of its own | Send a mail, Answer a mail |
-| `Mail.Read.Shared` | Read the mails of shared mailboxes | `Mail.Read` | With `mailbox`: Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox |
+| `Mail.Read.Shared` | Read the mails of shared mailboxes | `Mail.Read` | With `mailbox`: Find mails, Read a mail, Read a whole conversation, List the folders of a mailbox, A mail came |
 | `Mail.ReadWrite.Shared` | Read, draft, move and mark mails in shared mailboxes | `Mail.ReadWrite` | With `mailbox`: Write a draft, Delete a draft, Send a mail, Answer a mail, Move a mail to a folder, Put a mail back into its folder, Mark a mail, Put the marks of a mail back |
 | `Mail.Send.Shared` | Send mails from shared mailboxes | `Mail.Send` | With `mailbox`: Send a mail, Answer a mail |
 | `Calendars.ReadBasic` | See when people are busy | None: it has no mailbox of its own | Find free times |

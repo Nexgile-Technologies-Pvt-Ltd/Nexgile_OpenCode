@@ -75,6 +75,8 @@ export class AppAsker {
   private woken = new AbortController()
   private isWoken = false
   private readonly atWork = new Map<string, Promise<void>>()
+  /** Starts whose system has said that it stops telling what is new. Another program that asks first does it when the time for it comes. */
+  private readonly toRenew = new Set<string>()
 
   constructor(private readonly options: AppAskerOptions) {}
 
@@ -100,8 +102,9 @@ export class AppAsker {
     while (this.atWork.size > 0) await Promise.all(this.atWork.values())
   }
 
-  /** Something is new there: these starts are asked for now, and not when their time comes. */
-  async hurry(areaId: string, triggers: readonly string[]): Promise<void> {
+  /** Something is new there: these starts are asked for now, and not when their time comes. `toRenew`: those whose system stops telling it if nobody asks it to go on. */
+  async hurry(areaId: string, triggers: readonly string[], toRenew: readonly string[] = []): Promise<void> {
+    for (const trigger of toRenew) this.toRenew.add(JSON.stringify([areaId, trigger]))
     await this.options.store.inArea(areaId, (tx) => hurryAppStarts(tx, triggers, this.options.clock.now()), 'app_starts.hurry')
     this.isWoken = true
     this.woken.abort()
@@ -176,11 +179,13 @@ export class AppAsker {
     let from = new Date(Math.max(taken.since.getTime(), taken.askedUntil.getTime() - OVERLAP_MS))
     let longest = LONGEST_WINDOW_MS
     let known: { askedUntil?: Date } = {}
+    const key = JSON.stringify([areaId, trigger.id])
     for (;;) {
       const until = new Date(Math.min(end.getTime(), from.getTime() + longest))
       await lease.hold()
-      const asked = await happened({ areaId, ...wanted, since: from, until }, signal)
+      const asked = await happened({ areaId, ...wanted, since: from, until, ...(this.toRenew.has(key) && { renew: true as const }) }, signal)
       if (!asked.ok) return { ...known, nextMs: Math.min(LONGEST_REST_MS, every * 2 ** taken.failed), problem: { code: asked.code, message: asked.message } }
+      this.toRenew.delete(key)
       const length = until.getTime() - from.getTime()
       if (asked.more && asked.hasUntil && length > SHORTEST_WINDOW_MS) {
         // too much for one look: the first half of this time alone

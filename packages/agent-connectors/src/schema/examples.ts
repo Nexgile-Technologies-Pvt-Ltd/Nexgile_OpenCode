@@ -3,6 +3,7 @@
  * system from this: a made-up service that refuses every request that is not exactly the one written here.
  *
  * In `request`, `${run.key}`, `${run.uuid}`, `${run.uuid4}`, `${run.attempt}`, `${run.version}` and `${run.since}` stand for what the test takes for them.
+ * In `renew` and `event` of a start, `${run.address}` is where the events go, and `${run.secret}` is the secret that is only for them.
  * In a request and in an answer, `{ base64url: "Hello" }` stands for this text as a system wants it: `SGVsbG8`.
  */
 import { z } from 'zod'
@@ -83,8 +84,8 @@ const StartExampleSchema = z.strictObject({
    * what that one gives while nothing is new.
    */
   ask: z.strictObject({ before: z.array(AskedSchema).min(1).optional(), request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
-  /** What is sent so that the system tells what is new (`event.renew`). */
-  renew: z.strictObject({ request: SentSchema, answer: wire.optional() }).optional(),
+  /** What is sent so that the system tells what is new (`event.renew`). For a function: its first request, and what it sends after that. */
+  renew: z.strictObject({ ...EXCHANGE, then: z.array(ExchangeSchema).min(1).optional() }).optional(),
   /** What the function in `prepare` has made, when a place in `fields` names it. */
   made: z.record(z.string(), line).optional(),
   output: values,

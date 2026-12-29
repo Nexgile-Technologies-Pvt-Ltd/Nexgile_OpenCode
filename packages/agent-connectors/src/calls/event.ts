@@ -15,7 +15,7 @@ export function startIn(app: Pick<AppDescription, 'starts' | 'older_starts'>, { 
   const found = (now ? [now, ...before] : []).find((one) => one.version === version)
   if (!found) return null
   const { event, fields, ask } = found
-  return { ...found, ...(event && { event: { ...event, page: withSettings(event.page, settings) } }), ...(fields && { fields: withSettings(fields, settings) }), ask: { ...ask, ...(ask.answer && { answer: withSettings(ask.answer, settings) }) } }
+  return { ...found, ...(event && { event: { ...event, ...(event.page !== undefined && { page: withSettings(event.page, settings) }) } }), ...(fields && { fields: withSettings(fields, settings) }), ask: { ...ask, ...(ask.answer && { answer: withSettings(ask.answer, settings) }) } }
 }
 
 /** The bytes under a signature. `address`: ours, as the system knows it. Null: a header is missing that is signed too. */
@@ -44,7 +44,9 @@ export function signedBytes({ of }: Pick<AppSignature, 'of'>, headerOf: (name: s
 export function eventsIn({ list, inside }: Pick<AppEvent, 'list' | 'inside'>, body: Json): Json[] {
   const event = inside === undefined ? body : unpacked(valueAt(body, inside))
   if (event === undefined) return []
-  return list ? (Array.isArray(event) ? event : []) : [event]
+  if (list === undefined) return [event]
+  const all = list === true ? event : valueAt(event, list)
+  return Array.isArray(all) ? all : []
 }
 function unpacked(coded: Json | undefined): Json | undefined {
   if (typeof coded !== 'string') return undefined
@@ -54,6 +56,20 @@ function unpacked(coded: Json | undefined): Json | undefined {
   } catch {
     return undefined
   }
+}
+
+/**
+ * The secrets that a body brings, one for each of its events. Null: one of them brings none, or there is no event, so nobody has shown anything.
+ */
+export function secretsIn(event: Pick<AppEvent, 'list' | 'inside' | 'secret_in'>, body: Json): string[] | null {
+  const all = event.secret_in === undefined ? [] : eventsIn(event, body).map((one) => valueAt(one, event.secret_in!))
+  return all.length > 0 && all.every((one) => typeof one === 'string' && one !== '') ? (all as string[]) : null
+}
+
+/** Whether an event is about the telling itself, such as that the system stops with it soon: it has to be asked again. */
+export function isAboutTelling({ renew }: Pick<AppEvent, 'renew'>, event: Json): boolean {
+  const found = renew?.when === undefined ? undefined : valueAt(event, renew.when)
+  return found !== undefined && found !== null && found !== ''
 }
 
 /** Whether this event is about what a start waits for. */

@@ -5672,6 +5672,240 @@ actions:
       request: {method: GET, path: /me/chats, query: {$expand: members, $top: "50"}}
       answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#chats, value: []}
       output: []
+starts:
+  mail-came:
+    - input: {from: northwind.test, subject: order, hasFile: true}
+      event:
+        body:
+          value:
+            - id: AAZcy0E7cjM64QE_
+              subscriptionId: e53af61b-d4e7-498f-abc9-7cb74a9fe6fb
+              subscriptionExpirationDateTime: 2027-04-02T11:00:00.000Z
+              clientState: ${run.secret}
+              changeType: created
+              resource: Users/61533a9f-ced7-4f1b-a36d-8f0ce14f5500/Messages/AAkALguKYBbfXMFRgCHndWk-DO-f7uX8cLHbHX0m9lDWBR1CIXcc3urLP070f9rzcxp3vb=
+              tenantId: aacccd9b-bdcc-4dbd-a16f-3bf671a8a1fd
+              resourceData:
+                "@odata.type": "#Microsoft.Graph.Message"
+                "@odata.id": Users/61533a9f-ced7-4f1b-a36d-8f0ce14f5500/Messages/AAkALguKYBbfXMFRgCHndWk-DO-f7uX8cLHbHX0m9lDWBR1CIXcc3urLP070f9rzcxp3vb=
+                "@odata.etag": W/"CQAAABYAAAD0VB04Y3XrbTF9Ffc1sSPiTttYVMo"
+                id: AAkALguKYBbfXMFRgCHndWk-DO-f7uX8cLHbHX0m9lDWBR1CIXcc3urLP070f9rzcxp3vb=
+      ask:
+        request:
+          method: GET
+          path: /me/mailFolders/inbox/messages
+          query:
+            $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId
+            $filter: receivedDateTime ge ${run.since} and receivedDateTime lt ${run.until}
+            $orderby: receivedDateTime
+            $top: "100"
+        answer:
+          "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages
+          value:
+            - "@odata.etag": W/"CQAAABYAAAD3KBNrZWBLGNDazuYbHmuif3k1HoV"
+              id: AAkALgnVIBrfGCzbB7ZnbHi7wwVwmTRp0zUfYW2BlbW9lcUlmJksJC3mK_L9OFyZrUCIKC=
+              receivedDateTime: 2027-03-30T10:40:00Z
+              hasAttachments: true
+              subject: Order 4712
+              bodyPreview: Two more of Größe 4, please.
+              parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+              conversationId: AAQkADWK3r3f1Y6ZOLSLtIMqPjBNDUskeWNL8x=
+              isRead: false
+              isDraft: false
+              from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+              toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+              ccRecipients: []
+            - "@odata.etag": W/"CQAAABYAAADVLT2HquESKrbnYar-LS3vFCjJgym"
+              id: AAkALgwBabx7lUK_jdaGAq9TlxFFrsqDDFPIBJWyKVPoMqvEYSs2Moi8XgD0KmNAnCBB7x=
+              receivedDateTime: 2027-03-30T10:41:00Z
+              hasAttachments: false
+              subject: Order lunch?
+              bodyPreview: At 12.
+              parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+              conversationId: AAQkAD3o6a9ow32X3uhOnGmF5WbyZRo0Zzdfgj=
+              isRead: false
+              isDraft: false
+              from: {emailAddress: {name: Eddie Editor, address: editor@acme.test}}
+              toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+              ccRecipients: []
+        then:
+          - request:
+              method: GET
+              path: /me/messages/AAkALgnVIBrfGCzbB7ZnbHi7wwVwmTRp0zUfYW2BlbW9lcUlmJksJC3mK_L9OFyZrUCIKC%3D
+              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body"}
+            answer:
+              "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/$entity
+              "@odata.etag": W/"CQAAABYAAAD3KBNrZWBLGNDazuYbHmuif3k1HoV"
+              id: AAkALgnVIBrfGCzbB7ZnbHi7wwVwmTRp0zUfYW2BlbW9lcUlmJksJC3mK_L9OFyZrUCIKC=
+              receivedDateTime: 2027-03-30T10:40:00Z
+              hasAttachments: true
+              subject: Order 4712
+              bodyPreview: Two more of Größe 4, please.
+              parentFolderId: AAMkFOVDiF5ir5EPFtDMfS-uuD8j6OWRb9GP99IvDyAi2TiQw=
+              conversationId: AAQkADWK3r3f1Y6ZOLSLtIMqPjBNDUskeWNL8x=
+              isRead: false
+              isDraft: false
+              body: {contentType: text, content: "Two more of Größe 4, please."}
+              from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+              toRecipients: [{emailAddress: {name: Mia Member, address: member@acme.test}}]
+              ccRecipients: []
+          - request:
+              method: GET
+              path: /me/messages/AAkALgnVIBrfGCzbB7ZnbHi7wwVwmTRp0zUfYW2BlbW9lcUlmJksJC3mK_L9OFyZrUCIKC%3D/attachments
+              query: {$select: "id,name,contentType,size,isInline"}
+            answer:
+              "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages/attachments
+              value:
+                - "@odata.type": "#microsoft.graph.fileAttachment"
+                  "@odata.mediaContentType": application/pdf
+                  id: AAMkADBpo3vGCm4yp1FDALr1eN58jhIrWRNIYYyuBEgAQA=
+                  name: order.pdf
+                  contentType: application/pdf
+                  size: 9
+                  isInline: false
+        nothing: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('61533a9f-ced7-4f1b-a36d-8f0ce14f5500')/messages, value: []}
+      renew:
+        request: {method: GET, path: /subscriptions}
+        answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#subscriptions, value: []}
+        then:
+          - request:
+              method: POST
+              path: /subscriptions
+              body:
+                changeType: created
+                notificationUrl: ${run.address}
+                lifecycleNotificationUrl: ${run.address}
+                resource: me/mailFolders('inbox')/messages
+                expirationDateTime: 2027-04-02T11:00:01Z
+                clientState: ${run.secret}
+            status: 201
+            answer:
+              "@odata.context": https://graph.microsoft.com/v1.0/$metadata#subscriptions/$entity
+              id: e53af61b-d4e7-498f-abc9-7cb74a9fe6fb
+              resource: me/mailFolders('inbox')/messages
+              applicationId: 93e32699-254c-481d-a3f3-d8c38d1300bb
+              changeType: created
+              clientState: ${run.secret}
+              notificationUrl: ${run.address}
+              notificationQueryOptions: null
+              lifecycleNotificationUrl: ${run.address}
+              expirationDateTime: 2027-04-02T11:00:01.000Z
+              creatorId: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500
+              includeResourceData: null
+              latestSupportedTlsVersion: v1_2
+              encryptionCertificate: null
+              encryptionCertificateId: null
+              notificationUrlAppId: null
+      output:
+        mail: AAkALgnVIBrfGCzbB7ZnbHi7wwVwmTRp0zUfYW2BlbW9lcUlmJksJC3mK_L9OFyZrUCIKC=
+        conversation: AAQkADWK3r3f1Y6ZOLSLtIMqPjBNDUskeWNL8x=
+        from: otto@northwind.test
+        fromName: Otto Outside
+        to: [member@acme.test]
+        cc: []
+        subject: Order 4712
+        at: 2027-03-30T10:40:00Z
+        about: Two more of Größe 4, please.
+        isUnread: true
+        isDraft: false
+        hasFiles: true
+        text: Two more of Größe 4, please.
+        files: [order.pdf]
+    - input: {mailbox: invoices@fabrikam.test, folder: Archive}
+      ask:
+        request:
+          method: GET
+          path: /users/invoices%40fabrikam.test/mailFolders/archive/messages
+          query:
+            $select: id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId
+            $filter: receivedDateTime ge ${run.since} and receivedDateTime lt ${run.until}
+            $orderby: receivedDateTime
+            $top: "100"
+        answer:
+          "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('1d0ea1da-65c8-4ead-a5e8-7d83796e7f53')/messages
+          value:
+            - "@odata.etag": W/"CQAAABYAAADW0iCU7Ts-gK3yk1S3PGkRMSmtTqi"
+              id: AAkALg2Pe47U7-EDgstb0-UiHWWWQdJ8KtxmNQ9kq2Cj9gGfxj85Zq3E1lX3ABd5wEiCZL=
+              receivedDateTime: 2027-03-30T10:40:00Z
+              hasAttachments: false
+              subject: Invoice 4711
+              bodyPreview: Here is our invoice.
+              parentFolderId: AAMkFOoluhSws9_EYkIEO5Npj5JCtfs2Yx3RpyGQDwncj5R5U=
+              conversationId: AAQkAD47KM9JudFXkCUj9clHpQ6LrSeJkyJcZw=
+              isRead: false
+              isDraft: false
+              from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+              toRecipients: [{emailAddress: {name: Invoices, address: invoices@fabrikam.test}}]
+              ccRecipients: []
+        then:
+          - request:
+              method: GET
+              path: /users/invoices%40fabrikam.test/messages/AAkALg2Pe47U7-EDgstb0-UiHWWWQdJ8KtxmNQ9kq2Cj9gGfxj85Zq3E1lX3ABd5wEiCZL%3D
+              query: {$select: "id,conversationId,subject,bodyPreview,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,parentFolderId,body"}
+            answer:
+              "@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('1d0ea1da-65c8-4ead-a5e8-7d83796e7f53')/messages/$entity
+              "@odata.etag": W/"CQAAABYAAADW0iCU7Ts-gK3yk1S3PGkRMSmtTqi"
+              id: AAkALg2Pe47U7-EDgstb0-UiHWWWQdJ8KtxmNQ9kq2Cj9gGfxj85Zq3E1lX3ABd5wEiCZL=
+              receivedDateTime: 2027-03-30T10:40:00Z
+              hasAttachments: false
+              subject: Invoice 4711
+              bodyPreview: Here is our invoice.
+              parentFolderId: AAMkFOoluhSws9_EYkIEO5Npj5JCtfs2Yx3RpyGQDwncj5R5U=
+              conversationId: AAQkAD47KM9JudFXkCUj9clHpQ6LrSeJkyJcZw=
+              isRead: false
+              isDraft: false
+              body: {contentType: html, content: <p>Here is <b>our</b> invoice.</p>}
+              from: {emailAddress: {name: Otto Outside, address: otto@northwind.test}}
+              toRecipients: [{emailAddress: {name: Invoices, address: invoices@fabrikam.test}}]
+              ccRecipients: []
+        nothing: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users('1d0ea1da-65c8-4ead-a5e8-7d83796e7f53')/messages, value: []}
+      renew:
+        request: {method: GET, path: /subscriptions}
+        answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#subscriptions, value: []}
+        then:
+          - request:
+              method: POST
+              path: /subscriptions
+              body:
+                changeType: created
+                notificationUrl: ${run.address}
+                lifecycleNotificationUrl: ${run.address}
+                resource: users/invoices@fabrikam.test/mailFolders('archive')/messages
+                expirationDateTime: 2027-04-02T11:00:01Z
+                clientState: ${run.secret}
+            status: 201
+            answer:
+              "@odata.context": https://graph.microsoft.com/v1.0/$metadata#subscriptions/$entity
+              id: a6d8c7cb-56f7-4874-8f54-569dd1eba976
+              resource: users/invoices@fabrikam.test/mailFolders('archive')/messages
+              applicationId: 93e32699-254c-481d-a3f3-d8c38d1300bb
+              changeType: created
+              clientState: ${run.secret}
+              notificationUrl: ${run.address}
+              notificationQueryOptions: null
+              lifecycleNotificationUrl: ${run.address}
+              expirationDateTime: 2027-04-02T11:00:01.000Z
+              creatorId: 93e32699-254c-481d-a3f3-d8c38d1300bb
+              includeResourceData: null
+              latestSupportedTlsVersion: v1_2
+              encryptionCertificate: null
+              encryptionCertificateId: null
+              notificationUrlAppId: null
+      output:
+        mail: AAkALg2Pe47U7-EDgstb0-UiHWWWQdJ8KtxmNQ9kq2Cj9gGfxj85Zq3E1lX3ABd5wEiCZL=
+        conversation: AAQkAD47KM9JudFXkCUj9clHpQ6LrSeJkyJcZw=
+        from: otto@northwind.test
+        fromName: Otto Outside
+        to: [invoices@fabrikam.test]
+        cc: []
+        subject: Invoice 4711
+        at: 2027-03-30T10:40:00Z
+        about: Here is our invoice.
+        isUnread: true
+        isDraft: false
+        hasFiles: false
+        text: Here is our invoice.
+        files: []
 tasks:
   - {language: en, text: Has Otto sent us the invoice yet?, finds: find-mails}
   - {language: en, text: Look for unread mails in the shared mailbox, finds: find-mails}
