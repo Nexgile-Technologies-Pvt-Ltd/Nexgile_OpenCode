@@ -36,6 +36,8 @@ const WAYS: Record<string, (request: SeenRequest) => VendorPlan | null> = {
   'all-at-once': (request) => (about(request, SHAPE) ? { kind: 'text', text: ['{"order":"A-17","items":3,"paid":true}'] } : null),
   blind: (request) => (about(request, PICTURE) ? { kind: 'error', status: 400, code: 'invalid_request', message: 'This model does not support image input.' } : null),
   'soon-tired': (request) => (about(request, 'Call the tool') ? null : { kind: 'error', status: 429, message: 'Too many requests' }),
+  'key-ends': (request) => (about(request, 'Call the tool') ? null : { kind: 'error', status: 401, message: `The key ${KEY} has expired` }),
+  'no-json': () => ({ kind: 'no_json', text: '<html>Please sign in</html>' }),
   gone: () => ({ kind: 'error', status: 404, code: 'model_not_found', message: `There is no such model for the key ${KEY}` }),
   'wrong-key': () => ({ kind: 'error', status: 401, message: `The key ${KEY} is wrong` }),
 }
@@ -97,6 +99,13 @@ test('the page and the command say the same of every model, whatever it can do',
     }
   }
   vendors.seen.length = 0
+  // the price of the settings stands beside each model, on the page and here
+  for (const model of Object.keys(WAYS)) {
+    const at = out.findIndex((line) => line.includes(` ${model} on "house"`))
+    const { price } = (await roleOf(model === first ? 'main' : model)).models[0]
+    expect(price).toEqual({ input: '3.00', output: '15.00', from: 'settings', changed: null })
+    expect(out[at + 1]).toBe(`       price: ${price.input} in and ${price.output} out, in US dollars for one million tokens (settings file)`)
+  }
   const found: Record<string, object> = {}
   for (const model of Object.keys(WAYS)) {
     const { status, body } = await call(program, ada, 'POST', `${MODELS}/test`, { connection: 'house', model, prices: { input: '3.00', output: '15.00' } })
@@ -120,6 +129,8 @@ test('the page and the command say the same of every model, whatever it can do',
     'all-at-once': { shape: { state: 'yes' }, stream: { state: 'no' } },
     blind: { shape: { state: 'yes' }, picture: { state: 'no' } },
     'soon-tired': { answers: 'yes', tool: 'yes', shape: { state: 'not_tested' }, stream: { state: 'not_tested' }, picture: { state: 'not_tested' } },
+    'key-ends': { answers: 'no', tool: 'not_tested' },
+    'no-json': { answers: 'no', tool: 'not_tested' },
     gone: { answers: 'no', tool: 'not_tested' },
     'wrong-key': { answers: 'no', tool: 'not_tested' },
   })

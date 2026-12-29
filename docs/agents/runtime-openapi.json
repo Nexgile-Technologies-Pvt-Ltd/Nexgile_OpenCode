@@ -79129,11 +79129,51 @@
                                     }
                                   ]
                                 },
-                                "contextTokens": {
-                                  "type": [
-                                    "number",
-                                    "null"
-                                  ]
+                                "limits": {
+                                  "type": "object",
+                                  "properties": {
+                                    "reads": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "writes": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "listed": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "reads": {
+                                              "type": "number"
+                                            },
+                                            "writes": {
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "reads",
+                                            "writes"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "reads",
+                                    "writes",
+                                    "listed"
+                                  ],
+                                  "additionalProperties": false
                                 },
                                 "sees": {
                                   "anyOf": [
@@ -79475,7 +79515,7 @@
                                 "when",
                                 "price",
                                 "listed",
-                                "contextTokens",
+                                "limits",
                                 "sees",
                                 "doesNotTake",
                                 "test",

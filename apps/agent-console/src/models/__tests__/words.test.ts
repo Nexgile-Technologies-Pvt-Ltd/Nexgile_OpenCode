@@ -53,11 +53,13 @@ test('a price says where it comes from and of which day it is, and nothing of it
   const price = { input: '2.50', output: '10', from: 'list' as const, changed: null }
   // 23:30 in the evening in UTC is the next day in Berlin
   const changed = { at: '2026-12-27T23:30:00.000Z', by: { id: 'p-1', name: 'Ada' } }
-  const both = (one: Parameters<typeof priceText>[1]) => [en, de].map((texts) => priceText(texts, one, '2026-12-21', 'Europe/Berlin'))
+  const both = (one: Parameters<typeof priceText>[1]) => [en, de].map((texts) => priceText(texts, one, '2026-12-21', 'Europe/Berlin').replaceAll('\u00a0', ' '))
   expect(both(price)).toEqual(['USD 2.50 in, 10.00 out (list of 21 Dec 2026)', 'USD 2,50 Eingabe, 10,00 Ausgabe (Liste vom 21.12.2026)'])
   expect(both({ ...price, from: 'settings', changed })).toEqual(['USD 2.50 in, 10.00 out (changed by hand, 28 Dec 2026)', 'USD 2,50 Eingabe, 10,00 Ausgabe (von Hand geändert, 28.12.2026)'])
   expect(both({ ...price, from: 'settings' })).toEqual(['USD 2.50 in, 10.00 out (settings file)', 'USD 2,50 Eingabe, 10,00 Ausgabe (Einstellungsdatei)'])
   expect(both({ ...price, input: '0.0375', output: '123456789.123456789', from: 'new' })).toEqual(['USD 0.0375 in, 123,456,789.123456789 out (not saved yet)', 'USD 0,0375 Eingabe, 123.456.789,123456789 Ausgabe (noch nicht gespeichert)'])
   expect(both({ ...price, input: '0', output: '0.00' })).toEqual(['costs nothing (list of 21 Dec 2026)', 'kostet nichts (Liste vom 21.12.2026)'])
   expect(both({ ...price, input: '0' })[0]).toBe('USD 0.00 in, 10.00 out (list of 21 Dec 2026)')
+  // no line ends between an amount and its words
+  expect(priceText(de, price, '2026-12-21', 'Europe/Berlin')).toStartWith('USD\u00a02,50\u00a0Eingabe, 10,00\u00a0Ausgabe (')
 })

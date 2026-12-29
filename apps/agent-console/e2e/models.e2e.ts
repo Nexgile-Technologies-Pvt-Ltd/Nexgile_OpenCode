@@ -152,7 +152,7 @@ test('the details of a model: its place, when it steps in, its price, and out of
   // it is saved without a price, and the first one has one: then nobody could add up what the work costs
   await expect(row(page, 3)).toContainText('Has no price, and the first one has: does not step in')
   // a price that was changed has a day and a name, and the others are still those of the settings file
-  await expect(row(page, 2)).toContainText(/USD 0\.50 in, 5\.00 out \(changed by hand, \d{1,2} \w+ \d{4}\)/)
+  await expect(row(page, 2)).toContainText(/USD\s0\.50\sin, 5\.00\sout \(changed by hand, \d{1,2} \w+ \d{4}\)/)
   await expect(row(page, 1)).toContainText('15.00 out (settings file)')
   await handle(page, 2).click()
   await expect(dialog(page)).toContainText(/Adam Admin saved this price on \d{1,2} \w+ \d{4} at \d\d:\d\d\./)
@@ -211,11 +211,22 @@ test('the first model of a role has no price: the page says that no agent works 
   await dialog(page).getByRole('button', { name: 'Take it over' }).click()
   await expect(row(page, 1)).not.toContainText('Has no price')
   await save(page, 'Its name at the vendor')
-  await expect(row(page, 1)).toContainText(/USD \d[\d.]* in, \d[\d.]* out \(list of \d{1,2} \w+ \d{4}\)/)
+  await expect(row(page, 1)).toContainText(/USD\s\d[\d.]*\sin, \d[\d.]*\sout \(list of \d{1,2} \w+ \d{4}\)/)
   await expect(row(page, 1)).not.toContainText('Has no price')
   expect(await saved()).toMatchObject({ models: [{ model: 'house-large', knownAs: 'gpt-4o-mini', staysOut: null, price: { from: 'list' } }], setting: { value: { connection: 'azure', model: 'house-large', knownAs: 'gpt-4o-mini' } } })
+  await expect(row(page, 1)).toContainText(/reads \d{1,3}(,\d{3})+ tokens at once/)
   // it is taken away as well, and a price that is written wins
   await handle(page, 1).click()
+  await expect(dialog(page)).toContainText(/Empty: the list that comes with the Runtime says \d{1,3}(,\d{3})+ in and \d{1,3}(,\d{3})* out\./)
+  await dialog(page).getByRole('textbox', { name: 'Reads at most' }).fill('a lot')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await expect(dialog(page)).toContainText('Write a whole number of tokens, such as 200000, or nothing.')
+  await dialog(page).getByRole('textbox', { name: 'Reads at most' }).fill('200')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await expect(dialog(page)).toContainText('A model for agents reads at least 1,000.')
+  await expectAccessible(page)
+  await dialog(page).getByRole('textbox', { name: 'Reads at most' }).fill('32,000')
+  await dialog(page).getByRole('textbox', { name: 'Writes at most, with what it thinks' }).fill(' 4000 ')
   await expect(dialog(page)).toContainText(/Empty: the list that comes with the Runtime, of \d{1,2} \w+ \d{4}, says \d[\d.]* in and \d[\d.]* out\./)
   await dialog(page).getByLabel('Which model this deployment is').fill('')
   // under another name the list says something else, and nobody has asked it yet
@@ -230,6 +241,8 @@ test('the first model of a role has no price: the page says that no agent works 
   await expect(dialog(page)).toHaveCount(0)
   expect(await saved()).toMatchObject({ models: [{ knownAs: null, staysOut: null, price: { input: '0', output: '0', from: 'settings' } }] })
   await expect(row(page, 1)).toContainText(/costs nothing \(changed by hand, /)
+  await expect(row(page, 1)).toContainText('reads 32,000 tokens at once')
+  expect(await saved()).toMatchObject({ models: [{ limits: { reads: 32_000, writes: 4_000, listed: null } }], setting: { value: { contextTokens: 32_000, maxOutputTokens: 4_000 } } })
 })
 
 test('a model is drawn to another place, and Escape puts it back', async ({ context, bench }) => {
@@ -554,6 +567,67 @@ test('after a change of the model the page says whose tests have to run again, s
   await expect(usedBy(auditor.page).getByRole('button')).toHaveCount(0)
   expect((await auditor.api('POST', 'models/release-tests', { package: 'bookings', place: 'sandbox' })).status()).toBe(403)
   await others.close()
+})
+
+test.describe('the whole way: a new provider with a key, its test, the role “main”, and whose tests have to run again', () => {
+  const provider = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
+  for (const [area, name, model, price, says] of [
+    ['gimlet', 'azure-new', 'large-2', ['4.25', '17'], /USD\s4\.25\sin, 17\.00\sout \(changed by hand, \d{1,2} \w+ \d{4}\)/],
+    // a name as long as it may be, and a model that costs nothing
+    ['burin', `eu-${'x'.repeat(56)}-1`, 'modèle-ø.v2:🧾', ['0', '0'], /costs nothing \(changed by hand, \d{1,2} \w+ \d{4}\)/],
+  ] as const)
+    test(`with “${model}”, by the keyboard alone and in a browser that knows nothing yet`, async ({ context, bench }) => {
+      const { address, key } = await bench.tell('cloud')
+      await bench.tell('testedBookings', { area, models: ['large'] })
+      const answers: string[] = []
+      const { page, saved } = await open(bench, context, area)
+      page.on('response', async (response) => void (response.url().includes('/api/') && answers.push(await response.text().catch(() => ''))))
+      await main(page).getByRole('button', { name: '+ Add a provider' }).press('Enter')
+      await dialog(page).getByLabel('Name', { exact: true }).fill(name)
+      await dialog(page).getByLabel('Address', { exact: true }).fill(address)
+      await dialog(page).getByRole('radio', { name: 'Key', exact: true }).press('Space')
+      await dialog(page).getByLabel('Key, never shown again').fill(key)
+      await dialog(page).getByLabel('Model to test it with').fill(model)
+      await dialog(page).getByLabel(REASON).fill('The new contract')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      await expect(dialog(page)).toHaveCount(0)
+      await expect(provider(page, name)).toContainText(/1 deployment/)
+      await hears(page, 'The test is over: 1 of 1 is good.')
+
+      await role(page).getByRole('button', { name: 'Add a model' }).press('Enter')
+      await dialog(page).getByRole('combobox', { name: 'Connection' }).selectOption({ label: await dialog(page).getByRole('option', { name: new RegExp(`^${name}:`) }).innerText() })
+      await dialog(page).getByLabel('Name of the model').fill(model)
+      await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill(price[0])
+      await dialog(page).getByRole('textbox', { name: 'What it writes' }).fill(price[1])
+      await dialog(page).getByRole('button', { name: 'Take it over' }).press('Enter')
+      await expect(row(page, 4)).toContainText('(not saved yet)')
+      await handle(page, 4).press('Home')
+      await expect(handle(page, 1)).toBeFocused()
+      // the provider was tested without the temperature of this role
+      await expect(row(page, 1)).toContainText('Not tested')
+      await role(page).getByRole('button', { name: 'Test all' }).press('Enter')
+      await expect(row(page, 1)).toContainText('Can do 5 of 5', { timeout: 20_000 })
+      await save(page, 'It is the first one now')
+      await expect(row(page, 1)).toContainText(model)
+      await expect(row(page, 1).getByText(says)).toBeVisible()
+      await expect(usedBy(page)).toContainText(/Its tests have to run again: on .* they ran with large\./)
+      expect((await saved()).models[0]).toMatchObject({ connection: name, model, staysOut: null, test: { problem: null } })
+      // nowhere in what the page got does the key stand
+      expect(answers.length).toBeGreaterThan(3)
+      expect(answers.join('\n')).not.toContain(key)
+
+      // another tab and a reload show the same
+      const other = await context.newPage()
+      await other.goto(page.url())
+      await page.reload()
+      for (const each of [page, other]) {
+        await expect(row(each, 1)).toContainText(model)
+        await expect(usedBy(each)).toContainText('Its tests have to run again')
+        await fits(each)
+      }
+      await expectAccessible(page)
+    })
 })
 
 test('where this Runtime runs no tests for Studio the page says so; and why the tests did not start, or did not run, has its words in German too', async ({ context, bench }) => {

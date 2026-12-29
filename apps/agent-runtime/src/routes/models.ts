@@ -53,8 +53,8 @@ const RoleModel = z.object({
   }).nullable(),
   /** What the list that comes with the program says, also where the settings have another price. */
   listed: z.object({ input: z.string(), output: z.string() }).nullable(),
-  /** So many tokens fit into one question with its answer. Null: nobody has said it. */
-  contextTokens: z.number().nullable(),
+  /** The most tokens that it reads and writes at once. Null: neither the settings nor the list say it. `listed`: what the list that comes with the program says. */
+  limits: z.object({ reads: z.number().nullable(), writes: z.number().nullable(), listed: z.object({ reads: z.number(), writes: z.number() }).nullable() }),
   /** Whether agents show it pictures. `list`: the list that comes with the program says so. Null: nobody has said it, so they show it none. */
   sees: z.object({ pictures: z.boolean(), from: z.enum(['settings', 'list']) }).nullable(),
   /** The values that this model does not take: the call goes on without them. */

@@ -16,6 +16,8 @@ export interface Line {
   /** Why it steps in for nobody. Of the first one, `not_tested` says only that nothing is known of it: it works all the same. */
   staysOut: StaysOut | null
   price: Price | null
+  /** The most tokens that it reads at once. Null: nobody has said it. */
+  reads: number | null
   /** Nobody can say yet whether the list that comes with the Runtime has a price: it is new, and no test has shown it. */
   isPriceOpen: boolean
 }
@@ -52,6 +54,7 @@ export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Tes
     const price = priceOf(one)
     return {
       one, known: saved, test, price,
+      reads: one.contextTokens ?? savedOf(one)?.limits.listed?.reads ?? null,
       isPriceOpen: role.writes && hasPrice(one) === null,
       isTesting: running.has(key) || (isAsSaved && saved.isTesting),
       staysOut: role.writes && hasPrice(one) === false && (index === 0 || isPriced) ? 'no_price' : test === null ? 'not_tested' : test.problem ? 'test_failed' : null,

@@ -58,7 +58,7 @@ const dollarsIn = (language: Texts['language'], price: string): string =>
   new Intl.NumberFormat(tagOf(language), { minimumFractionDigits: 2, maximumFractionDigits: 9 }).format(price as `${number}`)
 export const amountsOf = ({ language }: Pick<Texts, 'language'>, { input, output }: { input: string; output: string }) => ({ input: dollarsIn(language, input), output: dollarsIn(language, output) })
 
-/** `USD 2.50 in, 10.00 out (list of 21 Dec 2026)`. `listDay`: the day of the list that comes with the Runtime. */
+/** `USD 2.50 in, 10.00 out (list of 21 Dec 2026)`, and no line ends between an amount and its words. `listDay`: the day of the list that comes with the Runtime. */
 export function priceText(texts: Texts, price: Price, listDay: string, timeZone: string): string {
   const { t, language } = texts
   const from =

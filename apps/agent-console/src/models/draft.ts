@@ -24,6 +24,9 @@ export interface OneLevel extends Fields {
   /** The vendor's own name of the model, when `model` is the name of a deployment. */
   knownAs?: string
   prices?: { input: string; output: string }
+  /** The most tokens that it reads and writes at once. Without them, the list that comes with the Runtime says so. */
+  contextTokens?: number
+  maxOutputTokens?: number
   /** It takes pictures. Without it, the list that comes with the Runtime says so. */
   sees?: boolean
 }
@@ -73,7 +76,10 @@ export function draftOf(value: unknown): Draft {
 /** What the page shows of a role that nobody can change here, in the form of a change. */
 export const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter, levels }: Role): unknown => {
   if (models.length === 0) return null
-  const [first, ...next] = models.map(({ connection, model, knownAs, when, price }) => ({ connection, model, ...(knownAs !== null && { knownAs }), ...(when && { when }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) }))
+  const [first, ...next] = models.map(({ connection, model, knownAs, when, price, limits: { reads, writes, listed } }) => ({
+    connection, model, ...(knownAs !== null && { knownAs }), ...(when && { when }), ...(reads !== null && reads !== listed?.reads && { contextTokens: reads }), ...(writes !== null && writes !== listed?.writes && { maxOutputTokens: writes }),
+    ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }),
+  }))
   const range = { ...(agentsMaySet.temperature && { temperature: agentsMaySet.temperature }), ...(agentsMaySet.topP && { topP: agentsMaySet.topP }) }
   return { ...first, thinking, slowAfter, ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }), ...(levels && { levels: asLevels(levels) }) }
 }
@@ -134,4 +140,12 @@ export function asksForTests(draft: Draft, value: unknown): boolean {
   const before = draftOf(value)
   const said = ({ models, values }: Draft) => [models[0] && keyOf(models[0]), values.thinking ?? 'off', values.temperature, values.topP, values.agentsMaySet]
   return !isSame(said(draft), said(before))
+}
+
+/** `200000`, `200,000`, `200.000` and `200 000`. Null: nothing stands there. NaN: that is no number of tokens. */
+export function tokensIn(text: string, least = 1): number | null {
+  const said = text.trim()
+  if (said === '') return null
+  const count = /^(?:\d+|\d{1,3}(?:[.,\s’']\d{3})+)$/.test(said) ? Number(said.replaceAll(/\D/g, '')) : NaN
+  return count >= least && count <= 100_000_000 ? count : NaN
 }
