@@ -24,8 +24,11 @@ as before, and tells its numbers when the line is back.
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models that an area for tests can try, by their names | |
 | "run the tests of this package again in this area for tests", because [the models of another area have changed](models.md#whose-tests-have-to-run-again). It names the package and its active release, and neither that area nor its models | |
+| for each group of [what went wrong](improve.md), its name and its size, when somebody in Studio asks for it and an administrator of the area allows it. No piece of a sentence, no number and no name out of a case is in it | "look at what went wrong in the last days" |
 | a [test made of a real case](case-tests.md), with made-up data in the place of people and after two people of the area have agreed | |
 | | [the rules and budgets of units](units.md#in-a-runtime): allowed models and ready connections, content rules, and what a unit may still use this month |
+
+Studio says the same on its page **Runtimes**, under **Everything that a Runtime sends here**. A test holds that list against the messages, field by field.
 
 **No input, no output and no name** of the real work is in it: no text of a run, no person, no title of an area, no error message. The
 messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused. The one exception is a

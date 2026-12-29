@@ -5,6 +5,7 @@
  *   a wrong clock, what operators have to repair, the numbers of its days.
  * - Its key taken back: the Runtime is refused at once. A new code brings it back, and somebody else's hand is seen in the open dialog.
  * - An editor and a viewer see all of it and no button, and the service refuses them too; another organisation sees nothing.
+ * - The list of everything that a Runtime sends here (FIN-3), for everybody of the organisation, and only with its switch.
  * - A double click, a removed Runtime, a request that fails, Studio turned off meanwhile; the keyboard, axe in both themes, and 320 px.
  */
 import type { APIRequestContext, Page } from '@playwright/test'
@@ -15,7 +16,7 @@ import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths, type StudioOrg } from './support/studio.ts'
+import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, setGaps, studioPaths, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -229,4 +230,34 @@ test('a double click, somebody else at the same time, a request that fails, and 
   await closeStudio(page.request, org)
   await comeBack(page)
   await expect(page.getByRole('heading', { level: 1, name: en('web.flags.disabled') })).toBeVisible()
+})
+
+test('whoever answers for data protection reads on the page everything that a Runtime sends here; without the switch there is no such list', async ({ page, org, addMember, signInAs, browser }) => {
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  await setGaps(page.request, org, 'org', false)
+  await page.goto(runtimesPath(org))
+  await expect(page.locator('[data-studio-runtimes="0"][data-ready]')).toBeVisible()
+  await expect(page.locator('[data-runtimes-send]')).toHaveCount(0)
+
+  await setGaps(page.request, org, 'org', true)
+  // also before the first Runtime is connected, and for who may change nothing
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme, viewport: { width: 320, height: 700 } })
+    const viewer = await context.newPage()
+    await signInAs(viewer, 'viewer@acme.test', runtimesPath(org))
+    const list = viewer.locator('[data-runtimes-send]')
+    const summary = list.getByText(en('studio.runtimes.sent.heading'))
+    await expect(summary).toBeVisible()
+    await expect(list.locator('[data-sent]').first()).toBeHidden()
+    await summary.focus()
+    await viewer.keyboard.press('Enter')
+    await expect(list.locator('[data-sent]')).toHaveCount(7)
+    await expect(list.locator('[data-sent="numbers"]')).toBeVisible()
+    await expect(list.getByText(en('studio.runtimes.sent.never'))).toBeVisible()
+    await expectNoSidewaysScroll(viewer)
+    await expectNoSeriousViolations(viewer)
+    await shot(viewer, `sent-${colorScheme}`)
+    await context.close()
+  }
+  await setGaps(page.request, org, 'org', false)
 })
