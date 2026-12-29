@@ -198,8 +198,18 @@ export function WebhookFields({ way, given, wrong, change }: FieldsOfWay & { giv
       ) : (
         <div data-field={at('secret')}>
           <h4 className="mb-1 text-label font-medium">{label}</h4>
-          <p className="mb-2 text-label text-secondary">{t(isKept(way) ? 'alerts.form.secret.another' : 'alerts.form.secret.once')}</p>
-          <CopyText text={way.secret} name={label} label={t('alerts.form.secret.copy')} copied="alerts.copied" notCopied="alerts.copied.not" />
+          {way.secret === '' ? (
+            // the alert waited for a second administrator, who agreed: what was made for it before that is not kept
+            <>
+              <p className="mb-2 text-label text-secondary">{t('alerts.form.secret.none')}</p>
+              <Button onClick={() => change({ secret: newSecret() }, 'secret')}>{t('alerts.form.secret.make')}</Button>
+            </>
+          ) : (
+            <>
+              <p className="mb-2 text-label text-secondary">{t(isKept(way) ? 'alerts.form.secret.another' : 'alerts.form.secret.once')}</p>
+              <CopyText text={way.secret} name={label} label={t('alerts.form.secret.copy')} copied="alerts.copied" notCopied="alerts.copied.not" />
+            </>
+          )}
           {wrong.get(at('secret')) && <p className="mt-1 text-label font-medium text-destructive">{wrong.get(at('secret'))}</p>}
         </div>
       )}

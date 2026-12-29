@@ -422,6 +422,18 @@ test('where two people have to agree, an alert and its secrets wait for the seco
   await row(page, alert).getByRole('link').first().click()
   await expect(main(page)).toContainText('Secret that signs each call')
   await expectAccessible(page)
+  // what was made before the second one agreed is gone, so there is nothing to copy: another one is made here
+  const kept = box(page, 'More than 5 % of runs fail')
+  await expect(kept).toContainText('There is none, so nothing goes to this address.')
+  await expect(kept.getByRole('button', { name: 'Copy the secret' })).toHaveCount(0)
+  await kept.getByRole('button', { name: 'Send a test' }).click()
+  await expect(kept).toContainText('Make a secret that signs the calls.')
+  await kept.getByRole('button', { name: 'Make a secret' }).click()
+  await expect(kept).not.toContainText('Make a secret that signs the calls.')
+  await expect(kept.getByRole('group', { name: 'Secret that signs each call' })).toHaveText(/^whsec_[A-Za-z0-9+/]{43}=$/)
+  await keep(page, 'More than 5 % of runs fail')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(row(page, alert)).not.toContainText('lacks its address or its secret')
 })
 
 test('what the settings file holds is only shown', async ({ context, bench }) => {
