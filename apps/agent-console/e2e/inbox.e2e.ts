@@ -802,7 +802,7 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
   const content = '<script>document.title = "it ran"</script>'
   await settled(page)
   await page.getByLabel('The letter').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(content) })
-  await expect(page.getByText(/Notice.* \(42 B\) is here\./)).toBeVisible()
+  await expect(main(page).getByText(/Notice.* \(42 B\) is here\./)).toBeVisible()
   await page.getByRole('button', { name: 'Send the answer' }).click()
   await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
 
@@ -866,7 +866,7 @@ test('a file that is lost: its page says so in a tab of its own, and what somebo
   const { page } = await open(bench, context, role, id)
   await settled(page)
   await page.getByLabel('The letter').setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('the letter') })
-  await expect(page.getByText('letter.pdf (10 B) is here.')).toBeVisible()
+  await expect(main(page).getByText('letter.pdf (10 B) is here.')).toBeVisible()
   await page.getByRole('button', { name: 'Send the answer' }).click()
   await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
   await page.goto(place(bench, id))

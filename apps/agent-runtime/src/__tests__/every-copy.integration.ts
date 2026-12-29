@@ -4,13 +4,14 @@
  * of one, looks first. Here the second copy never looks by itself: a route that forgets to look shows the old value, and this file says which one it is.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { createHmac } from 'node:crypto'
 import { ROLES } from '@nexgile/agent-runtime/store'
 import type { SettingOfPages } from '../area-settings/names.ts'
 import { AREA_FEATURES } from '../features.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { SLACK } from './made-up-channels.ts'
+import { SLACK, SLACK_SECRETS } from './made-up-channels.ts'
 import { ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { workerConnection } from './worker-calls.ts'
@@ -142,7 +143,11 @@ test('what somebody has just made at the one can be used at the other', async ()
   const more = await ROUTE_FIXTURES['budgets.give']!.request(first, [...ROLES], ada)
   expect(await call(second, ada, 'POST', more.path, more.body)).toMatchObject({ status: 200, body: { isNew: true } })
 
-  await change('channels.slack', SLACK)
+  expect(await call(first, ada, 'PUT', `${FINANCE}/channels/slack`, { settings: SLACK, secrets: SLACK_SECRETS, replaces: null, reason: 'For a test' })).toMatchObject({ status: 200 })
+  const said = JSON.stringify({ type: 'event_callback', event_id: 'Ev1', team_id: 'T1', event: { type: 'message', channel_type: 'im', channel: 'D1', user: 'U1', text: 'Hello', ts: '1.1' } })
+  const time = String(Math.floor(Date.now() / 1000))
+  const says = async (secret: string) => (await fetch(`${second.url}/api/v1/channels/slack/finance`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-slack-request-timestamp': time, 'x-slack-signature': `v0=${createHmac('sha256', secret).update(`v0:${time}:${said}`).digest('hex')}` }, body: said })).status
+  expect([await says(SLACK_SECRETS.signingSecret), await says('another one')]).toEqual([200, 401])
   expect(await call(second, ada, 'POST', `${FINANCE}/channels/slack/test`, { language: 'en' })).toMatchObject({ status: 200, body: { outcome: 'not_linked' } })
 
   await change('connections.newest', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' } })

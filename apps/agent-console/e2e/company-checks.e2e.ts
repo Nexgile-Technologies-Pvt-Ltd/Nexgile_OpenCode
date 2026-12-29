@@ -187,6 +187,8 @@ test('two windows, and an answer that is broken: whoever was slower is told, and
 })
 
 test.describe('a run with these checks', () => {
+  // together in one worker: what is made ready for them can be made once in a Runtime
+  test.describe.configure({ mode: 'default' })
   test.beforeAll(async ({ bench }) => {
     await bench.tell('bookings', { area: 'frontier', looks: true, sponsor: 'Sina' })
     await bench.tell('settings', { area: 'frontier', by: 'person-1', changes: [{ name: 'checks', value: { 'export-control': { away: 'stop' }, prices: { away: 'stop' } }, reason: 'For a test' }] })

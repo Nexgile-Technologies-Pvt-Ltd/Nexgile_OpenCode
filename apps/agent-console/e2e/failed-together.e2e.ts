@@ -64,7 +64,17 @@ test('205 runs failed while a system was away: from the problems to the page, on
   await dialog(page).getByRole('button', { name: 'Go on now' }).click()
   await expect(dialog(page).getByRole('alert')).toHaveText('Write a reason first.')
   await dialog(page).getByLabel('Why?').fill('The finance system is back')
+  // the answer takes its time, and the list below hears of them first. The question stays as it was answered
+  const slow = Promise.withResolvers<void>()
+  await page.route('**/runs/retry-steps', async (route) => {
+    const response = await route.fetch()
+    await slow.promise
+    await route.fulfill({ response })
+  }, { times: 1 })
   await dialog(page).getByRole('button', { name: 'Go on now' }).click()
+  await expect(mine).toContainText('6 runs failed', { timeout: 30_000 })
+  await expect(dialog(page).getByRole('heading')).toHaveText('Let 199 runs go on?')
+  slow.resolve()
   await expect(dialog(page)).toHaveCount(0)
   await expect(h1(page)).toBeFocused()
   await expect(main(page).getByText('199 runs go on.')).toBeVisible()

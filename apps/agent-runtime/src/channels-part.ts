@@ -131,7 +131,7 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
     }, 'channels.set_asking')
 
   const areas = new Map(settings.areas.filter(({ id }) => hasFeature(settings, id, 'channels')).map(({ id }) => [id, channelsOf(id)]))
-  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, waitsFor, ...(leaseMs !== undefined && { leaseMs }) })
+  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, look: () => areaSettings.look(), waitsFor, ...(leaseMs !== undefined && { leaseMs }) })
   const forget = areaSettings.onChange(({ areaId, names }) => {
     const kinds = names.flatMap((name) => (name.startsWith('channels.') ? [name.slice('channels.'.length)] : []))
     if (kinds.length === 0 || !areas.has(areaId)) return

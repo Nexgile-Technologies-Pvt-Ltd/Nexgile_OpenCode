@@ -2,8 +2,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { listChannels, listWhoIsWho, putPerson, StoreError } from '../../store/index.ts'
 import type { ChannelEvent } from '../channel.ts'
+import type { ChannelOfArea } from '../desk.ts'
 import { MOST_CODE_TRIES, OFFER_MS } from '../links.ts'
-import { saying } from '../testing/index.ts'
+import { MadeUpChannel, saying } from '../testing/index.ts'
 import { channelWorld, KEYS, type ChannelWorld } from './world.ts'
 
 const MINUTE = 60_000
@@ -529,6 +530,28 @@ describe('the door', () => {
   test('an area without channels, and a channel that the area does not have, say the same as a wrong proof', async () => {
     expect(await w.desk.take('sales', 'chat', w.chat.event({ key: 'x' }))).toEqual({ kind: 'not_proven' })
     expect(await w.desk.take('finance', 'teams', w.chat.event({ key: 'x' }))).toEqual({ kind: 'not_proven' })
+  })
+
+  test('a channel that another copy of the program has just got takes its first event, and one with other settings is asked anew', async () => {
+    const channels = new Map<string, ChannelOfArea[]>([['finance', []]])
+    const agents = ['help.desk']
+    let next: ChannelOfArea[] = [{ channel: new MadeUpChannel('chat', 'an old secret', w.clock.now), agents }]
+    const looks: number[] = []
+    const desk = w.newDesk({ channels, look: () => Promise.resolve(void (looks.push(1), channels.set('finance', next))) })
+    const old = w.chat.event({ key: 'first', text: 'Hello' }, { secret: 'an old secret' })
+    expect(await desk.take('finance', 'chat', old)).toEqual({ kind: 'kept' })
+    // it is known now, so nobody looks
+    expect(await desk.take('finance', 'chat', old)).toEqual({ kind: 'repeated' })
+    expect(looks).toHaveLength(1)
+    next = [{ channel: w.chat, agents }]
+    expect(await desk.take('finance', 'chat', w.chat.event({ key: 'second', text: 'Hello' }))).toEqual({ kind: 'kept' })
+    // nothing was refused until here. One that is wrong stays wrong, and counts once
+    expect(await w.sql`select 1 from troubles where code = 'channel.refused'`).toHaveLength(0)
+    expect(await desk.take('finance', 'chat', old)).toEqual({ kind: 'not_proven' })
+    expect([...(await w.sql`select times from troubles where code = 'channel.refused'`)]).toMatchObject([{ times: 1 }])
+    // whether that can be looked at or not, a stranger is never let in
+    const away = w.newDesk({ channels: new Map(), look: () => Promise.reject(new Error('The database is away.')) })
+    await expect(away.take('finance', 'chat', old)).rejects.toThrow('The database is away.')
   })
 
   test('what the chat program wants to hear at once, it hears at once', async () => {

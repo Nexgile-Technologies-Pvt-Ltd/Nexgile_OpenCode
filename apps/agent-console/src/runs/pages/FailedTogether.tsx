@@ -106,6 +106,8 @@ function OneGroup({ area, group, known, times, onDone, onLost }: { area: AreaOfM
   const [out, setOut] = useState<ReadonlySet<string>>(new Set())
   const [isOpen] = useState(runs.length <= SHORT)
   const [became, setBecame] = useState<Became | null>(null)
+  /** So many are on their way. The list below gets shorter meanwhile, and the question stays as it was answered. */
+  const [onTheirWay, setOnTheirWay] = useState(0)
   const mayPress = maySee({ needs: 'runs.retry_steps' }, area.roles)
   const canGoOn = isOneByOne ? [] : runs.filter((run) => !hasToWait(run))
   const chosen = canGoOn.filter(({ id }) => !out.has(id))
@@ -116,6 +118,7 @@ function OneGroup({ area, group, known, times, onDone, onLost }: { area: AreaOfM
   const send = async (reason: string): Promise<void> => {
     const sent = { sent: chosen, results: null }
     setBecame(sent)
+    setOnTheirWay(chosen.length)
     try {
       const { results } = await client('runs.retry_steps', { params: { area: area.id }, body: { runs: chosen.map(({ id }) => id), reason } })
       setBecame({ ...sent, results })
@@ -123,6 +126,8 @@ function OneGroup({ area, group, known, times, onDone, onLost }: { area: AreaOfM
     } catch (error) {
       if (!(error instanceof ApiError)) onLost(chosen)
       throw error
+    } finally {
+      setOnTheirWay(0)
     }
   }
   const tick = (id: string, isIn: boolean): void => setOut(new Set(isIn ? [...out].filter((one) => one !== id) : [...out, id]))
@@ -165,7 +170,7 @@ function OneGroup({ area, group, known, times, onDone, onLost }: { area: AreaOfM
         {mayPress && chosen.length > 0 && (
           <ReasonDialog
             label={t('problems.together.press', { count: chosen.length })}
-            title={t('problems.together.sure', { count: chosen.length })}
+            title={t('problems.together.sure', { count: onTheirWay || chosen.length })}
             confirm={t('problems.together.now')}
             confirmLook="main"
             reasonLabel={t('problems.together.reason')}

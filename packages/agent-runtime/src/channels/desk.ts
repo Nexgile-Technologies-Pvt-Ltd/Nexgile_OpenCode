@@ -89,6 +89,8 @@ export interface ChannelDeskDeps extends OutboxDeps {
   asks?: Asks
   /** Of the areas in which channels are switched on, also those that have none yet. What it holds may change while the desk works. */
   channels: ReadonlyMap<string, readonly ChannelOfArea[]>
+  /** Brings what `channels` holds up to date. Another copy of the program may have got a channel a moment ago, and its first event comes here. */
+  look?(): Promise<void>
   /** Where people open the Runtime, `https://agents.example.com`. */
   address: string
   /** For the page that some chat programs have for each person. Without it, nothing waits for anybody. */
@@ -146,9 +148,12 @@ export class ChannelDesk {
 
   /** Checks an event and keeps it. Nothing else happens before the chat program has its answer. */
   async take(areaId: string, kind: string, raw: RawEvent): Promise<TakenEvent> {
+    const before = this.of(areaId, kind)
+    const first = await before?.channel.check(raw)
+    if (first !== 'right') await this.deps.look?.()
     const of = this.of(areaId, kind)
     if (!of) return { kind: 'not_proven' }
-    const proof = await of.channel.check(raw)
+    const proof = of === before ? first! : await of.channel.check(raw)
     if (proof !== 'right') {
       await this.refuse(areaId, kind, proof)
       return { kind: 'not_proven' }
