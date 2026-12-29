@@ -6,7 +6,7 @@
  * - From an empty project to the first message with two lines: two presses to the copied lines, an address typed as people do, and "Not heard
  *   from yet" that turns by itself within 10 seconds. Nothing is made before the first press. A second tab and a reload show the same.
  * - An address that nobody allowed: asked for before an agent builds the button, and said on Connect, on Feedback and on the home once somebody could
- *   not send from it; one press allows it.
+ *   not send from it; one press allows it. A button that an agent built without one says so on Feedback and on its work item.
  * - Slow answers (3 seconds), presses that come twice, a lost connection, and a browser that does not copy.
  * - The settings: each shows in the live example and in the second line, and is saved; what cannot be is said. Two applications of one project.
  * - Tests, by one press and from the live example, are shown here and nowhere else.
@@ -729,6 +729,68 @@ test('BTN-3: Add the button with Cowork: says first which repository is missing,
   await expect(owner.locator('[data-connect-later]')).toHaveCount(0)
   const { senders } = await clientOf(team).call('specs.feedbackSenders.list', { params: { orgId: team.orgId, projectId: other.id } })
   expect(senders.map(({ name, addresses }) => [name, addresses])).toEqual([['Storefront of tomorrow', []]])
+})
+
+test('QAL-1: a button that an agent built before anybody said where the application runs: Feedback and its work item say that nobody can send, until the address is there', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const p = await projectOf(browser, specsTeam, 'CNL', { others: [VIEWER] })
+  const { team, project, editor } = p
+  const viewer = team.people[VIEWER]!.page
+  const at = { orgId: team.orgId, projectId: project.id }
+  const client = clientOf(team, editor)
+  const feedback = `${specsPaths.project(team.orgSlug, project.key)}/feedback`
+  const silent = (page: Page) => page.locator('[data-sender-without-address]')
+  const ways = (page: Page) => page.locator('[data-empty-ways]')
+  const installed = await fakeGithub.installApp(team.org)
+  await clientOf(team).call('specs.repositories.connect', { params: at, body: { gitRepositoryId: installed.repositories[0]!.id } })
+
+  // somebody opened Connect and copied the lines: that is no button yet, and nobody is told that it does not work
+  const { sender } = await client.call('specs.feedbackSenders.create', { params: at, body: { name: 'Shop' } })
+  await openShown(editor, team, feedback, ways(editor))
+  await expect(ways(editor)).toContainText(en('specs.help.empty.feedback.connect'))
+  await holds(() => silent(editor).count(), 0, 1_000, 'the sentence that nobody can send')
+
+  const { workItem: { key } } = await client.call('specs.feedbackSenders.workItem', { params: { orgId: team.orgId, senderId: sender.id } })
+  const other = await client.call('specs.workItems.create', { params: at, body: { title: 'Show the delivery date' } })
+  const told = `${words('noAddress.text')} ${words('noAddress.open')}`
+  await openShown(editor, team, feedback, silent(editor))
+  await expect(silent(editor)).toHaveText(told)
+  await expect(ways(editor)).toContainText(en('specs.help.empty.feedback.connectOn'))
+  await expect(ways(editor)).not.toContainText(en('specs.help.empty.feedback.connect'))
+
+  // the item that built it is done, and says the same; one beside it has nothing to do with it
+  const built = specsPaths.item(team.orgSlug, project.key, key)
+  const { version } = await client.call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} })
+  await client.call('specs.workItems.update', { params: { orgId: team.orgId, key }, body: { version, status: 'done' } })
+  await openShown(editor, team, built, silent(editor))
+  await expect(silent(editor)).toHaveText(told)
+  await expectNoSeriousViolations(editor)
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 700]] as const) {
+    await editor.setViewportSize({ width, height })
+    expect(await sideways(editor), `at ${width} pixels`).toEqual([])
+    await expect(silent(editor)).toBeVisible()
+  }
+  await editor.setViewportSize({ width: 1440, height: 900 })
+  await openShown(editor, team, specsPaths.item(team.orgSlug, project.key, other.key), editor.locator('#main h1'))
+  await holds(() => silent(editor).count(), 0, 1_000, 'the sentence on another item')
+
+  // who cannot enter the address is not asked for it
+  await openShown(viewer, team, feedback, ways(viewer))
+  await holds(() => silent(viewer).count(), 0, 1_000, 'the sentence for a Viewer on Feedback')
+  await openShown(viewer, team, built, viewer.locator('#main h1'))
+  await holds(() => silent(viewer).count(), 0, 1_000, 'the sentence for a Viewer on the item')
+
+  // one press leads to the field; with the address, nothing is said any more
+  await openShown(editor, team, built, silent(editor))
+  await silent(editor).getByRole('link').click()
+  await address(editor).fill('shop.example')
+  await address(editor).press('Enter')
+  await expect.poll(async () => (await p.senders())[0]!.addresses).toEqual(['https://shop.example'])
+  for (const [url, there] of [[built, editor.locator('#main h1')], [feedback, ways(editor)]] as const) {
+    await openShown(editor, team, url, there)
+    await holds(() => silent(editor).count(), 0, 1_000, `the sentence at ${url}`)
+  }
+  await expect(ways(editor)).toContainText(en('specs.help.empty.feedback.connectOn'))
 })
 
 test('BTN-3: a run of Cowork ends with a pull request that shows the button, from the words of the work item alone', async ({ page, org, browser, fakeGithub, scriptedModel }) => {

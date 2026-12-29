@@ -35,7 +35,7 @@ const VIEWER = 'viewer@acme.test'
 /** Somebody of another organisation (globex-dev). */
 const OUTSIDER = 'member@globex.test'
 const MARKUP = '<img src=x onerror="window.__fbHit=1">'
-const SHOP = 'Rain & Lamps'
+const SHOP_NAME = 'Rain & Lamps'
 const SHOP = 'https://shop.example'
 
 const box = (page: Page) => page.locator('[data-desk-live]')
@@ -144,7 +144,7 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
   const [ann, ben, cleo] = [s.address('ann'), s.address('ben'), s.address('cleo')]
   try {
     // the name of a shop, as people know it; that of the tests holds eight characters by chance, which can be all digits: a number to call
-    await clientOf(team).call('orgs.update', { params: { orgId: team.org.id }, body: { name: SHOP } })
+    await clientOf(team).call('orgs.update', { params: { orgId: team.org.id }, body: { name: SHOP_NAME } })
     const theme = await s.theme('The basket is empty', 'bug')
     await s.report(theme, 'My basket is empty.', { email: ann, name: 'Ann', version: '4.11' })
     await s.report(theme, 'It is empty again.', { email: ann.toUpperCase(), version: '4.11' })
@@ -248,7 +248,7 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
         expect(mail.Text.match(/\/unsubscribe#/g)).toHaveLength(1)
         expect(await mailTo(address)).toHaveLength(1)
         // it comes from those they wrote to, whom they know
-        expect(mail.From.Name).toBe(`${SHOP} via Nexgile`)
+        expect(mail.From.Name).toBe(`${SHOP_NAME} via Nexgile`)
         expect(mail.HTML).toContain('>Rain &amp; Lamps via Nexgile</p>')
       }
       // the page follows them until the last one is out

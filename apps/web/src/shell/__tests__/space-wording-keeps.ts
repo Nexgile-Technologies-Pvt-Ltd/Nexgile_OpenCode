@@ -648,6 +648,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.firstRun.join.colleagues_other': 'team',
   'web.home.setup.signIn.off': 'team',
   'web.home.setup.signIn.on': 'team',
+  'web.notifications.email.feedback.live.from': 'team',
   'web.notifications.email.setup.handover_ending.body_unopened': 'team',
   'web.notifications.email.specs.rule_samples.asked.body_one': 'team',
   'web.notifications.email.specs.rule_samples.asked.body_other': 'team',

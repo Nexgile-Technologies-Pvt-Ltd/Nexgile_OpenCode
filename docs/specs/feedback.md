@@ -23,7 +23,8 @@ reaches the project, the easiest first, and at the right an example shop with th
 - **Let Cowork add it** makes a work item with everything an agent needs: where the two lines go, the key, the version, the fields that no picture
   may show, how to test it, and criteria. Then [Run in cloud](run-in-cloud.md) opens and shows what the run costs; nothing runs before you start it, and
   what it makes is a pull request that a person reads. Without a repository in the project the page says what to connect first. Pressed again
-  while that item is open, the same item opens with the lines and the addresses of now. **Copy the prompt** gives the same text for any other coding agent.
+  while that item is open, the same item opens with the lines and the addresses of now. A button that was built before anybody said where the
+  application runs can send nothing: **Feedback** and its work item say so, with the way to enter the address. **Copy the prompt** gives the same text for any other coding agent.
 - **Add two lines yourself**: the address of your application, then **Copy**. The key is made with the first press
   that needs one. **See it live** opens the button in the example, and what you send there is a test. **Not heard from yet** turns to "First
   message 2 minutes ago, from shop.example" by itself, within 10 seconds. A message from `localhost` is marked as development.
@@ -81,7 +82,7 @@ Under the question stand:
 
 **Sort messages** by dragging one onto a theme, or with its menu: **Move into a theme…** (one that is there, or a new one),
 **Choose several** (it stands over the list too) to move them together, and **Decline it**. In a theme the menu of a message has **Take it out of this theme**: it is New
-again. **Undo** takes each of these back. A message that somebody else changed meanwhile stays as it is, and the page says so.
+again. **Undo** takes each of these back; what is said about it goes by itself after ten seconds. A message that somebody else changed meanwhile stays as it is, and the page says so.
 
 The list with all filters is under **All feedback** in the menu of the page (`/feedback?view=list`), and the list of themes under **All
 themes**. [**Connect**](#connect) is the page for the ways in which feedback comes. Links and filters that you saved before open what they opened then.
@@ -180,7 +181,7 @@ the theme for all of them) and its links.
 - **Create work item** makes a work item in the project whose description lists the theme's item keys and links back
   to the theme ([Work items](work-items.md)).
 - **Create spec** makes a feature spec named after the theme, linked to it.
-- **Edit** changes the title and description; the status select changes the status. **Live** says what **It is live now** says
+- **Edit** changes the title and description; the status select changes the status. **Live** says what **Mark as live** says
   ([When it is live](#when-it-is-live)), and nobody is told of it before somebody sends the message. Archived themes are not offered
   when triaging items.
 
@@ -268,11 +269,11 @@ In the API: `verdict` (the word) in the themes list, `look` in a theme's own ans
 ## When it is live
 
 People who told you about something hear once that it is there (FDB-3). In **Connected** the theme says so from the start:
-"Everybody who wrote is told when it is live".
+"Everybody who wrote can be told when it is live."
 
 **A theme is live** when every work item it is linked to is Done and each is in a [release](releases.md) that is out. A release with a
 date of its own is out on that day (UTC). A merged pull request alone does not count: the code is there, but nobody has it yet. Where a
-project has no releases, a person says it: **It is live now** in Connected or **Mark as live** in the menu of the theme, with the day
+project has no releases, a person says it: **Mark as live**, in Connected, under the decision once its work is done, or in the menu of the theme, with the day
 and, if there is one, the version. **It is not live** takes that back.
 
 At the top then stands **Live since 12 January, with 4.12**, in the place of the question, and under it the message as a draft.

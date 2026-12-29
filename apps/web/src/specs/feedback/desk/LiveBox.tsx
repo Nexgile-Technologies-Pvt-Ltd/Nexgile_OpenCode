@@ -91,7 +91,7 @@ function MessageForm({ tell, isFirst, from, busy, now, onSend, onHold }: { tell:
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={`${id}-words`} className="text-label-sm font-medium">{t('specs.feedback.desk.live.words')}</label>
-        <textarea id={`${id}-words`} rows={4} value={message.words} maxLength={THEME_LIVE_LIMITS.wordsChars * 2} readOnly={busy === 'send'} onChange={(event) => setTyped({ ...message, words: event.target.value })} aria-invalid={problems.words ? true : undefined} aria-describedby={described('words')} className={SPECS_AREA} dir="auto" data-desk-message="words" />
+        <textarea id={`${id}-words`} rows={6} value={message.words} maxLength={THEME_LIVE_LIMITS.wordsChars * 2} readOnly={busy === 'send'} onChange={(event) => setTyped({ ...message, words: event.target.value })} aria-invalid={problems.words ? true : undefined} aria-describedby={described('words')} className={SPECS_AREA} dir="auto" data-desk-message="words" />
         {problemLine('words')}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
