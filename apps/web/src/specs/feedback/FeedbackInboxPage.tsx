@@ -29,7 +29,6 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
@@ -37,7 +36,7 @@ import { comesWords } from './alarm-model'
 import { ALL_FEEDBACK, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
 import { KindBadge } from './FromApplication'
 import { NewFeedbackForm } from './NewFeedbackForm'
-import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
+import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { createSuggestStore, type SuggestStore } from './suggest-store'
 import { ThemeProposalsPanel } from './ThemeProposalsPanel'
 import { serverNow } from '../../server-clock'
@@ -77,8 +76,7 @@ export interface FeedbackInboxViewProps {
   canTriage: boolean
   selected: ReadonlySet<string>
   now: number
-  /** With the new screens the list can be filtered by when an item came in, as the number on the home does (SHL-2). */
-  offersDays?: boolean
+  /** The list can be filtered by when an item came in, as the number on the home does (SHL-2). */
   bulkBusy?: boolean
   bulkResult?: BulkResult | null
   /** The newest item sent from this page (its key and link). */
@@ -99,7 +97,7 @@ export interface FeedbackInboxViewProps {
   onAddToChat?(item: FeedbackSummary, from: Element): void
 }
 
-function Filters({ filters, themes, offersDays, onFilters }: Pick<FeedbackInboxViewProps, 'filters' | 'themes' | 'offersDays' | 'onFilters'>) {
+function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'filters' | 'themes' | 'onFilters'>) {
   const { t } = useTranslation()
   const id = useId()
   // an address may hold a number of days that is not offered: it stays the chosen one
@@ -130,12 +128,10 @@ function Filters({ filters, themes, offersDays, onFilters }: Pick<FeedbackInboxV
         <option value="">{t('specs.feedback.filters.any')}</option>
         {FEEDBACK_SOURCES.map((source) => <option key={source} value={source}>{t(SOURCE_KEYS[source])}</option>)}
       </LabelledSelect>
-      {(offersDays || filters.days !== null) && (
-        <LabelledSelect id={`${id}-days`} label={t('specs.feedback.filters.received')} value={filters.days ?? ''} onChange={(event) => onFilters({ ...filters, days: Number(event.target.value) || null })} data-filter="days">
-          <option value="">{t('specs.feedback.filters.anyTime')}</option>
-          {days.map((n) => <option key={n} value={n}>{t('specs.feedback.filters.lastDays', { count: n })}</option>)}
-        </LabelledSelect>
-      )}
+      <LabelledSelect id={`${id}-days`} label={t('specs.feedback.filters.received')} value={filters.days ?? ''} onChange={(event) => onFilters({ ...filters, days: Number(event.target.value) || null })} data-filter="days">
+        <option value="">{t('specs.feedback.filters.anyTime')}</option>
+        {days.map((n) => <option key={n} value={n}>{t('specs.feedback.filters.lastDays', { count: n })}</option>)}
+      </LabelledSelect>
       {hasFilters(filters) && <SecondaryButton onClick={() => onFilters(NO_FILTERS)} data-feedback-clear="">{t('specs.feedback.filters.clear')}</SecondaryButton>}
     </div>
   )
@@ -191,7 +187,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
       )}
       {props.newFeedback}
       {props.proposals}
-      <Filters filters={filters} themes={themes} offersDays={props.offersDays} onFilters={props.onFilters} />
+      <Filters filters={filters} themes={themes} onFilters={props.onFilters} />
       {canTriage && selected.size > 0 && <BulkBar count={selected.size} themes={themes} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} />}
       <div aria-live="polite" data-feedback-bulk-result="">
         {props.bulkResult && (
@@ -303,7 +299,6 @@ function readSearch(): string {
 
 function InboxController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const canTriage = mayTriage(project)
-  const newScreens = useNewScreens()
   const userId = useSession().session?.user.id ?? null
   const [filters, setFilters] = useState<InboxFilters>(() => filtersOfSearch(readSearch()))
   const [list, setList] = useState<InboxList>({ status: 'loading', items: [], next: null, problem: null, more: false })
@@ -344,12 +339,12 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
 
   // the address follows the filters (no history entry); the search waits until typing settles
   useEffect(() => {
-    // on the new screens the plain address is another page (FDB-2)
-    const url = `${window.location.pathname}${searchOfFilters(filters) || (newScreens ? ALL_FEEDBACK : '')}${window.location.hash}`
+    // the plain address is another page (FDB-2)
+    const url = `${window.location.pathname}${searchOfFilters(filters) || (ALL_FEEDBACK)}${window.location.hash}`
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
     const timer = setTimeout(() => void load(filters), filters.query ? SEARCH_SETTLE_MS : 0)
     return () => clearTimeout(timer)
-  }, [filters, load, newScreens])
+  }, [filters, load])
 
   useEffect(loadThemes, [loadThemes])
 
@@ -410,7 +405,6 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         canTriage={canTriage}
         selected={selected}
         now={now}
-        offersDays={newScreens}
         bulkBusy={bulkBusy}
         bulkResult={bulkResult}
         sent={sent}

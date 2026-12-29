@@ -1,7 +1,7 @@
 /**
- * SHL-1: one list says which places of a project a person has. The line of tabs of before was built in `ProjectFrame.tsx` with its
- * rights and switches; that code is kept here, word for word as it was on 28 December 2026, and both lists are compared for every role,
- * every kind of access and every switch.
+ * SHL-1: one list says which places of a project a person has. Until 28 December 2026 they were a line of tabs, built in
+ * `ProjectFrame.tsx` with its rights and switches; that code is kept here, so that nobody loses a place or gets one they had no right to:
+ * both lists are compared for every role, every kind of access and every switch.
  */
 import { describe, expect, test } from 'bun:test'
 import { FLAG_KEYS, SPECS_ROLES, type FlagKey } from '@nexgile/platform-client'
@@ -29,7 +29,7 @@ function tabsBefore({ project, isOn, agentOff }: PlaceAccess): Array<{ id: strin
   const tab = (id: string, href: string, key = `specs.project.tabs.${id}`) => ({ id, label: words(key), href })
   const all = [
     ...(project.kind === 'programme' && isOn('specs.programmes') ? [tab('programme', paths.programmePath(orgSlug, project.key), 'specs.programmes.page.projects')] : []),
-    tab('specs', paths.projectPath(orgSlug, project.key)),
+    tab('specs', paths.requirementsPath(orgSlug, project.key)),
     tab('items', paths.workItemsPath(orgSlug, project.key)),
     tab('knowledge', paths.knowledgePath(orgSlug, project.key)),
     ...(isOn('specs.tests') ? [tab('tests', paths.testsPath(orgSlug, project.key))] : []),
@@ -57,7 +57,7 @@ function tabsBefore({ project, isOn, agentOff }: PlaceAccess): Array<{ id: strin
 }
 
 const tabsNow = (at: PlaceAccess) =>
-  placesFor(at).flatMap(({ id, tab, path }) => (tab ? [{ id: id as string, label: words(tab.words), href: (tab.path ?? path)(ORG, at.project) }] : []))
+  placesFor(at).flatMap(({ id, tab, path }) => (tab ? [{ id: id as string, label: words(tab.words), href: path(ORG, at.project) }] : []))
 
 const ACCESS = {
   whole: {},
@@ -89,7 +89,7 @@ function* everybody(): Generator<{ who: string; at: PlaceAccess }> {
 const inMenuOrTools = new Set<PlaceId>([...MENU_GROUPS, ...TOOL_GROUPS].flatMap(group => group.places))
 
 describe('the places of a project', () => {
-  test('are the tabs of before, for every role, access and switch', () => {
+  test('are those that were tabs, for every role, access and switch', () => {
     let compared = 0
     const differs: string[] = []
     for (const { who, at } of everybody()) {
@@ -148,12 +148,11 @@ describe('the places of a project', () => {
     for (const { at, who } of everybody()) {
       if (!who.endsWith(', all on')) continue
       const pages = at.project.guest ? GUEST_PAGES : at.project.areas ? PART_PAGES : null
-      for (const place of placesFor(at))
-        for (const href of [place.path(ORG, at.project), place.tab?.path?.(ORG, at.project)]) {
-          if (href === undefined) continue
-          const { page } = paths.matchSpecsRoute(href.replace(`/o/${ORG}/specs/`, ''))
-          expect({ who, href, page, opens: page !== 'notFound' && (pages === null || pages.has(page)) }).toEqual({ who, href, page, opens: true })
-        }
+      for (const place of placesFor(at)) {
+        const href = place.path(ORG, at.project)
+        const { page } = paths.matchSpecsRoute(href.replace(`/o/${ORG}/specs/`, ''))
+        expect({ who, href, page, opens: page !== 'notFound' && (pages === null || pages.has(page)) }).toEqual({ who, href, page, opens: true })
+      }
     }
   })
 

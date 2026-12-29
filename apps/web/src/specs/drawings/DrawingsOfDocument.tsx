@@ -8,7 +8,6 @@ import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import { InDocumentMenu } from '../editor/document-menu'
 import type { SpecDocumentContext } from '../editor/registries'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { drawingPath, drawingsPath, projectOfPath } from '../paths'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
@@ -23,7 +22,7 @@ const IN_MENU = 5
 
 /** Draws nothing: the entries are in the menu of the document. */
 export function DrawingsInMenu({ ctx }: { ctx: SpecDocumentContext }) {
-  return useNewScreens() ? <Entries ctx={ctx} /> : null
+  return <Entries ctx={ctx} />
 }
 
 function Entries({ ctx }: { ctx: SpecDocumentContext }) {

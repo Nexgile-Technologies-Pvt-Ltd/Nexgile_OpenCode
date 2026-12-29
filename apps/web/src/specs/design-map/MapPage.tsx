@@ -1,5 +1,5 @@
 /**
- * **Designs** on the new screens (MAP-2): the map of the whole system, `/o/:orgSlug/specs/:projectKey/design`. At the left what there is
+ * **Designs** (MAP-2): the map of the whole system, `/o/:orgSlug/specs/:projectKey/design`. At the left what there is
  * (`MapTree.tsx`), in the middle the system as a picture (`MapPicture.tsx`), as a list (`MapList.tsx`) or as its documents, one press apart.
  *
  * - A press on a part opens it in place, with its pieces; a press on anything else opens its page beside the map (`BoxSheet.tsx`). The text, the

@@ -53,7 +53,7 @@ import { holds } from '../support/waits.ts'
 import { deleteWorkspaces, trustAndOpen } from '../support/workspace.ts'
 import { approvedNotice, chooseMode, inDocumentMenu, modesOffered, pressStep, stepsOffered } from './support/document-actions.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, offlineCopySaved, openDocument, p95, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { Phase4Log, budget, withinBudget } from './support/phase4.ts'
 import { PHASE4_PR_TITLE, phase4Respond } from './support/phase4-model.ts'
 import { onStaging, phase4People, phase4StagingModel, prBodyLinksItem, uniqueMentionPrefix } from './support/phase4-staging.ts'
@@ -91,7 +91,7 @@ const FOLLOW_MS = 60_000
 const MCP_REDIRECT = 'http://127.0.0.1:47232/cb'
 
 const step = (page: Page, phase: string) => page.locator(`[data-workflow-phase="${phase}"]`)
-/** The state of a work item: a list for who may change it; on the new screens, words for who may only read it. */
+/** The state of a work item: a list for who may change it, words for who may only read it. */
 const ITEM_STATE = 'select[data-item-field="status"], span.item-state'
 async function expectState(page: Page, state: string | RegExp, timeout = 15_000): Promise<void> {
   const shown = page.locator(ITEM_STATE).first()
@@ -512,8 +512,7 @@ test.describe.serial('Phase 4 acceptance @phase4', () => {
           await expect(asha.locator('[data-work-item]')).toHaveAttribute('data-work-item', key)
           await setItemField(asha, 'assignee', person.userId)
           await expect.poll(async () => (await clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key }, query: {} })).assigneeId).toBe(person.userId)
-          if (!HAS_NEW_SCREENS) continue
-          // the new screens offer to build an item once somebody has said what has to be done
+          // an item can be built once somebody has said what has to be done
           await expect(runButton(asha)).toHaveCount(0)
           await asha.locator('[data-item-say="purpose"]').click()
           const purpose = asha.locator('[data-item-section="purpose"]')

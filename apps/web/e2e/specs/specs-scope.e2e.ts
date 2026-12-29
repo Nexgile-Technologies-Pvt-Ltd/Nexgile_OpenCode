@@ -344,7 +344,7 @@ test('"not now" stays in the document with a mark, and nobody plans work for it'
 
   await test.step('Create work items leaves its line out, and says so', async () => {
     await openDocument(eddie, team, target, 'tasks')
-    // on the new screens it is part of what is connected with the document
+    // it is part of what is connected with the document
     await showTab(eddie, 'connections')
     const bar = eddie.locator('[data-create-work-items]')
     await expect(bar.locator('[data-new-task-lines]')).toHaveAttribute('data-new-task-lines', '2', { timeout: 30_000 })
@@ -422,7 +422,7 @@ test('who may do what, the settings, and the switch', async ({ browser, specsTea
       await expect(card(page, '1')).toBeVisible()
       await expect(page.locator(writes)).toHaveCount(0)
       await expect(page.locator('[data-scope-settings]')).toHaveCount(0)
-      // above the board, on the new screens beside the choice of what it is about
+      // above the board, beside the choice of what it is about
       await expect(page.locator('[data-scope]').getByText(en('specs.scope.hintRead'))).toBeVisible()
     }
     const eddie = team.people[EDDIE]!.page

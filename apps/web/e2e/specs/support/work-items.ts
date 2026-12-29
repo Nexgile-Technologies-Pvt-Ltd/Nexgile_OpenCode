@@ -4,24 +4,21 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Locator, Page } from '@playwright/test'
 import { REPO_ROOT } from '../../support/people.ts'
-import type { SpecsTeam } from './specs-fixtures.ts'
+import { expect, type SpecsTeam } from './specs-fixtures.ts'
 
 const entriesOf = (page: Page) => page.locator('[data-page-bar-entries]')
 /**
- * What stands above a list of work items: a button of the page before, an entry behind the three dots on the new screens (WRK-4). The menu is
- * open after it: press the entry, or Escape.
+ * What stands above a list of work items: an entry behind the three dots (WRK-4). The menu is open
+ * after it: press the entry, or Escape.
  */
 export async function aboveList(page: Page, selector: string): Promise<Locator> {
   const menu = page.locator('[data-page-bar-menu]')
-  // the page may still be loading: which of the two screens it is shows by what comes first. A test that asks for something that is missing
-  // on the screens of before waits these seconds
-  await menu.or(page.locator(selector)).first().waitFor({ timeout: 5_000 }).catch(() => undefined)
-  if ((await menu.count()) === 0) return page.locator(selector)
+  await expect(menu).toBeVisible({ timeout: 30_000 })
   if ((await entriesOf(page).count()) === 0) await menu.click()
   return entriesOf(page).locator(selector)
 }
 
-/** The grouping, the order and the fields of a view: in the line of the filters before, behind **Options** on the new screens. */
+/** The grouping, the order and the fields of a view: behind **Options**. */
 export async function inOptions(page: Page, selector: string): Promise<Locator> {
   const options = page.locator('[data-view-options]')
   if ((await options.count()) > 0) {

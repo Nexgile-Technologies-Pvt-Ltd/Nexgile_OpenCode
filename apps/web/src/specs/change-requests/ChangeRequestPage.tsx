@@ -16,7 +16,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SPECS_SECTION as BOX } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { changeRequestKey, createIdempotencyKey, type ChangeEffectNow, type ChangeRequest, type ChangeRequestDetail, type CreateChangeRequestBody, type OpenPointDocument, type SpecProjectDetail } from '@nexgile/platform-client'
+import { changeRequestKey, createIdempotencyKey, type ChangeEffectNow, type ChangeRequestDetail, type CreateChangeRequestBody, type OpenPointDocument, type SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
@@ -44,7 +44,6 @@ import {
   aboutOf,
   changedValues,
   changeProblem,
-  documentTitle,
   EMPTY_FORM,
   faultsOf,
   fieldOfNeed,

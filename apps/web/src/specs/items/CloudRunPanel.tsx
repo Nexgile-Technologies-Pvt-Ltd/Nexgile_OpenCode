@@ -10,7 +10,7 @@
  * moment ago with its pull request still to come (`awaitsPullRequest`), or finished and its thread goes on
  * (`threadGoesOn`), and the tab is visible, and when the page's project events say something changed.
  *
- * On the new screens a run with steps is `run/CloudRunBox.tsx` instead (CWK-2).
+ * A run with steps is `run/CloudRunBox.tsx` instead (CWK-2).
  */
 import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

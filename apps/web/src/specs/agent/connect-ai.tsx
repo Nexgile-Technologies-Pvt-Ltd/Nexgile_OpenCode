@@ -8,7 +8,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AiConnection, PlatformClient } from '@nexgile/platform-client'
 import { ConnectionDialog } from '../../settings/AiConnectionDialog'
 import { codeOf, isHandledBySession } from '../../shell/errors'
-import { useNewScreens } from '../hooks/useNewScreens'
 
 export type SetupClient = Pick<PlatformClient, 'call'>
 
@@ -77,7 +76,6 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
   const [problem, setProblem] = useState<string | null>(null)
   const alive = useRef(true)
   const setupButton = useRef<HTMLButtonElement | null>(null)
-  const newScreens = useNewScreens()
   useEffect(() => {
     alive.current = true
     return () => {
@@ -136,6 +134,6 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
     usable,
     onSetUp,
     onUse,
-    dialog: dialog && <ConnectionDialog takenSlugs={dialog.takenSlugs} short={newScreens} onSaved={onSaved} onReload={async () => null} onClose={() => setDialog(null)} />,
+    dialog: dialog && <ConnectionDialog takenSlugs={dialog.takenSlugs} onSaved={onSaved} onReload={async () => null} onClose={() => setDialog(null)} />,
   }
 }

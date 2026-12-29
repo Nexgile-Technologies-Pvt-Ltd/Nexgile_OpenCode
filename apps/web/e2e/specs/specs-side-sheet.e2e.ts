@@ -1,5 +1,5 @@
 /**
- * UIK-2 (#1867): the side sheet, on the table of work items with the new screens (`setNewScreens`).
+ * UIK-2 (#1867): the side sheet, on the table of work items.
  *
  * - A row opens beside the list with Enter or a press; the content is there within 100 ms (`press`), nothing moves (CLS) and
  *   the list stands at the same pixel after ten times open and closed. Escape gives the focus back to the row. Another
@@ -20,11 +20,11 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { REPO_ROOT, signInAs } from '../support/people.ts'
+import { REPO_ROOT } from '../support/people.ts'
 import { budgetCounts, onDevelopmentServer } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedLarge } from './support/work-items.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -52,7 +52,7 @@ interface Shop {
   list: string
 }
 
-/** A project with the new screens and `n` items, which Eddie may change and Victor may read. */
+/** A project and `n` items, which Eddie may change and Victor may read. */
 async function shop(team: SpecsTeam, n = 30): Promise<Shop> {
   const project = await createProject(team, { name: 'Shop', key: 'SHOP' })
   await addProjectMember(team, project.id, EDDIE, 'editor')
@@ -65,7 +65,6 @@ async function shop(team: SpecsTeam, n = 30): Promise<Shop> {
       body: { title: `Task ${i} of the shop`, priority: i % 2 ? 'high' : 'low', description: { purpose: `What task ${i} is for.`, acceptance: [`Part ${i} works`] } },
     })
   }
-  await setNewScreens(team, true)
   return { team, projectId: project.id, list: `${specsPaths.project(team.orgSlug, 'SHOP')}/items` }
 }
 
@@ -332,7 +331,6 @@ test.describe('the side sheet', () => {
     test.setTimeout(300_000)
     const team = await specsTeam(browser, [])
     await seedLarge(team, 'BIG', 500)
-    await setNewScreens(team, true)
     const { page } = team.owner
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BIG')}/items?look=table`, page.locator('[data-work-item-row]').first())
@@ -608,20 +606,5 @@ test.describe('the side sheet', () => {
     await expect(asks).toBeVisible()
     await leave.click()
     await expect(sheet(page)).toHaveCount(0)
-  })
-
-  test('with the switch off a row leads to its page, and an address with a sheet shows the list alone', async ({ browser, specsTeam }) => {
-    test.setTimeout(180_000)
-    const { team, list } = await shop(await specsTeam(browser, TEAM), 3)
-    await setNewScreens(team, false)
-    const context = await browser.newContext()
-    const page = await context.newPage()
-    await signInAs(page, EDDIE, list)
-    await expect(row(page, 'SHOP-2')).toBeVisible()
-    await link(page, 'SHOP-2').click()
-    await expect(page).toHaveURL((url) => url.pathname === specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-2'))
-    await openShown(page, team, `${list}?sheet=item:SHOP-2`, row(page, 'SHOP-2'))
-    await expect(sheet(page)).toHaveCount(0)
-    await context.close()
   })
 })

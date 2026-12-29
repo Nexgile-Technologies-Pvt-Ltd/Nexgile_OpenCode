@@ -1,6 +1,6 @@
 /**
- * CWK-6 (#1920): the label **build it** on a work item starts the coding agent on it (docs/specs/automations.md, "Build it"). On the new screens
- * of the local stack, with the fake GitHub and a scripted model; the words of every state and every reason are tested by
+ * CWK-6 (#1920): the label **build it** on a work item starts the coding agent on it (docs/specs/automations.md, "Build it"). On the
+ * local stack, with the fake GitHub and a scripted model; the words of every state and every reason are tested by
  * `apps/web/src/specs/items/run/__tests__/label-start.test.tsx`, what starts and what does not by `apps/platform-api/test/label-starts.integration.ts`.
  *
  * - The settings (no runner needed): the trigger with its labels, who may start it, the limits of a day, how many at once and the hours; what
@@ -24,7 +24,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { deleteWorkspaces, trustRepositories } from '../support/workspace.ts'
 import { itemRow, setItemField } from './support/item-screen.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -74,7 +74,6 @@ test('CWK-6: the settings of the label: what starts it, who may, the limits of a
   await addProjectMember(team, project.id, EDDIE, 'editor')
   await addProjectMember(team, project.id, VIC, 'viewer')
   const phase = await client.call('specs.phases.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Launch' } })
-  await setNewScreens(team, true)
   const page = team.owner.page
   const list = `${specsPaths.project(team.orgSlug, 'SHOP')}/automations`
   await openShown(page, team, list, page.locator('[data-automation-new]'))
@@ -159,7 +158,6 @@ test('CWK-6: a label on an item that lacks something: the open pages say what wi
   await client.call('specs.automations.create', { params: at, body: { name: 'Build it', trigger: { type: 'work_item_labeled', labels: ['build it'], startedBy: { roles: ['owner'], people: [] } }, action: BUILDS, restrictions: RIGHTS } })
   const bare = await client.call('specs.workItems.create', { params: at, body: { title: 'Keep the basket for a guest' } })
   const other = await client.call('specs.workItems.create', { params: at, body: { title: 'Merge the older basket at sign-in', description: { purpose: 'People change devices.', acceptance: ['Both baskets are there.'] } } })
-  await setNewScreens(team, true)
   const page = team.owner.page
   await page.setViewportSize({ width: 1280, height: 900 })
   const second = await page.context().newPage()
@@ -276,7 +274,6 @@ test.describe('CWK-6 with runner containers', () => {
       await expect.poll(async () => (await client.call('workspaces.get', { params: { orgId: team.orgId, workspaceId: workspace.id } })).workspace.state, { timeout: 180_000, intervals: [1_000] }).toBe('running')
       await openShown(page, team, `/o/${team.orgSlug}/agents/w/${workspace.id}`, page.locator('[data-workspace-app]'))
       await trustRepositories(page)
-      await setNewScreens(team, true)
 
       // the first: it starts, and the label says that the agent works
       await openItem(page, team, 'SHOP', keys[0]!)

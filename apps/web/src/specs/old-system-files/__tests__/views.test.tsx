@@ -8,7 +8,7 @@ import { CheckResult } from '../CheckFile'
 import { ChangedRules, PublicationItem, Publications } from '../Publications'
 import { publishProblem } from '../model'
 import { Holds, Now, PublishForm } from '../PublishForm'
-import { AT, CLAIMS, file, holds, OLIVIA, PREMIUMS, publication, SYSTEM, uid, view } from './world'
+import { AT, CLAIMS, file, holds, OLIVIA, publication, SYSTEM, uid, view } from './world'
 
 const nothing = () => {}
 const RAW_KEY = /specs\.[a-z]+[A-Z]?[\w.]*\.[\w.]+|\{\{|undefined|NaN/

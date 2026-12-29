@@ -132,7 +132,7 @@ describe('the list', () => {
 })
 
 describe('the tab', () => {
-  test('is not there on the old screens', () => expect(render(<TestsNav orgSlug="acme-dev" projectKey="SHO" current="cases" />)).not.toContain('/tests/data'))
+  test('stands beside the test cases', () => expect(render(<TestsNav orgSlug="acme-dev" projectKey="SHO" current="cases" />)).toContain('href="/o/acme-dev/specs/SHO/tests/data"'))
 })
 
 describe('the rows', () => {

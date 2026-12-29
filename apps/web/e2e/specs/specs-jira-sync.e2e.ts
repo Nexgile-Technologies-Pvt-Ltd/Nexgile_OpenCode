@@ -119,7 +119,7 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
     ] as const) await expectSetInTicket(page, name, { value, shown }, inJira(share))
     await expect(await itemBox(page, 'startDate')).toBeEnabled()
     await expect(page.locator('[data-item-ticket] [data-ticket-link]')).toHaveAttribute('href', `${SITE}/browse/${share}`)
-    await expect(page.locator('[data-item-cancel], [data-item-assign-me]')).toHaveCount(0)
+    await expect(page.locator('[data-item-cancel]')).toHaveCount(0)
     await expectNoSeriousViolations(page)
     await expectNoOverflow(page)
   })

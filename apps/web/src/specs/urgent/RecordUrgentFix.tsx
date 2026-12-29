@@ -17,7 +17,7 @@ import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { urgentFixesPath, urgentFixPath } from '../paths'
+import { urgentFixPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { Submitter } from '../submission'
 import { dayWords, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
@@ -151,17 +151,6 @@ export function RecordUrgentFixDialog({ org, project, client, item, onClose }: {
   )
 }
 
-/** Beside a project's work items: the way to its urgent fixes, and the button. */
-export function UrgentFixActions({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
-  const { t } = useTranslation()
-  if (!useFlag('specs.urgent_fixes', org.orgId)) return null
-  return (
-    <>
-      <ShellLink href={urgentFixesPath(org.slug, project.key)} className="text-label-sm underline underline-offset-2" data-urgent-fixes-link="">{t('specs.urgentFixes.title')}</ShellLink>
-      <UrgentFixButton org={org} project={project} client={client} className="h-9 !px-3 text-label-sm" />
-    </>
-  )
-}
 
 /** The button with its dialog, for people who may change work items, while `specs.urgent_fixes` is on. */
 interface UrgentFixButtonProps {

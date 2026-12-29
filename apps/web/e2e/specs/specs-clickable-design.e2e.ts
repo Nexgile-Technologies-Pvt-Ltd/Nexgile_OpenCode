@@ -26,7 +26,7 @@ import { asAgent, asAgentInPanel, BASKET, basketPage, drawingsPath, drawnFrame, 
 import { otherSite } from './support/other-site.ts'
 import { showTab } from './support/side-panel.ts'
 import { openDocument, seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { closeGuests, letIn, newAddress, sharedPath } from './support/specs-guests.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -53,9 +53,8 @@ interface Shop {
   requirements: string
 }
 
-/** The shop with its requirement, the new screens and an AI connection. */
+/** The shop with its requirement and an AI connection. */
 async function basketShop(team: SpecsTeam, { connected = true }: { connected?: boolean } = {}): Promise<Shop> {
-  await setNewScreens(team, true)
   if (connected) await connectModel(team)
   const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
   for (const [email, role] of [[EDDIE, 'editor'], [MIA, 'commenter'], [VIC, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)

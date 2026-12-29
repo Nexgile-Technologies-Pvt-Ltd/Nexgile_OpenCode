@@ -21,7 +21,6 @@ import { NewSpecDialog } from '../components/NewSpecDialog'
 import { NothingFound } from '../help/NothingFound'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { contentsPath, projectPath, specPath } from '../paths'
@@ -118,11 +117,10 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   const withHeadings = depth === 'main' || depth === 'all' || words.length > 0
   const headings = useHeadings(client, org.orgId, project.id, wanted, withHeadings)
 
-  const newScreens = useNewScreens()
   const [writing, setWriting] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create') && contents?.enabled === true
   // HLP-3: the first row of a folder's page is the folder itself
-  const isEmptyFolder = newScreens && folder !== null && rows.length <= 1
+  const isEmptyFolder = folder !== null && rows.length <= 1
 
   const has = (value: string) => words.every((w) => plain(value).includes(w))
   /** With words: the headings that hold them; else those of the chosen depth. */
@@ -228,7 +226,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>
               {(folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown).map(line)}
             </ol>
-            {words.length > 0 && shown.length === 0 && headings.left === 0 && (newScreens ? <NothingFound words={text} onClear={() => setText('')} /> : <p className="text-label-sm text-foreground/70">{t('specs.contents.index.noMatch')}</p>)}
+            {words.length > 0 && shown.length === 0 && headings.left === 0 && <NothingFound words={text} onClear={() => setText('')} />}
           </>
         )}
       </section>

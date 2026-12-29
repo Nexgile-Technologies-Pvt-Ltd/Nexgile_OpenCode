@@ -146,10 +146,9 @@ export function useAgentsAtWork({ client, orgId, projectId }: { client: SpecsCli
 const TICK_MS = 10_000
 
 /** The server's time, again and again while `isOn`: what counts minutes goes on by itself, and is right at once in a tab that was away. */
-export function useClock(isOn: boolean, everyMs: number = TICK_MS): number {
+export function useClock(everyMs: number = TICK_MS): number {
   const [now, setNow] = useState(serverNow)
   useEffect(() => {
-    if (!isOn) return
     const look = () => document.visibilityState === 'visible' && setNow(serverNow())
     look()
     const timer = setInterval(look, everyMs)
@@ -158,6 +157,6 @@ export function useClock(isOn: boolean, everyMs: number = TICK_MS): number {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', look)
     }
-  }, [isOn, everyMs])
+  }, [everyMs])
   return now
 }

@@ -1,8 +1,7 @@
 /**
  * REG-4: the assumptions a work item's requirements rest on, each a link to its page: open ones that nobody confirmed
- * yet, and wrong ones that the requirements still name. In the item's Context, and in the dialog that starts a run.
+ * yet, and wrong ones that the requirements still name. Under the item's talk, and in the dialog that starts a run.
  */
-import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemAssumption } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
@@ -25,18 +24,5 @@ export function AssumptionList({ orgSlug, projectKey, assumptions }: { orgSlug: 
         </li>
       ))}
     </ul>
-  )
-}
-
-/** In the item's Context. */
-export function ItemAssumptions(props: { orgSlug: string; projectKey: string; assumptions: readonly WorkItemAssumption[] }) {
-  const { t } = useTranslation()
-  const id = useId()
-  if (props.assumptions.length === 0) return null
-  return (
-    <div role="group" aria-labelledby={id} className="flex flex-col gap-1" data-item-assumptions={props.assumptions.length}>
-      <h3 id={id} className="text-label-sm font-medium text-foreground/70">{t('specs.workItems.context.assumptions')}</h3>
-      <AssumptionList {...props} />
-    </div>
   )
 }

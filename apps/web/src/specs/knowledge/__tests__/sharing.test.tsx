@@ -12,7 +12,8 @@ import { personalSpaceI18n } from '../../../shell/space-wording'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { chipText, mentionPath } from '../../design-docs/mentions-model'
 import { projectsStore, type SpecsClient } from '../../hooks/useSpecsProject'
-import { ItemContextView, type ItemContextViewProps } from '../../items/ItemContext'
+import { NO_CONTEXT, workItem } from '../../items/__tests__/fixtures'
+import { ItemRestsOn } from '../../items/ItemRestsOn'
 import { nameOf, SourceItem, type SourceItemProps } from '../../sources/SourceList'
 import { hidden } from '../../sources/__tests__/fixtures'
 import { chooseProblem } from '../choose-model'
@@ -247,12 +248,12 @@ describe('a file that is not shared with the project any more', () => {
 
   test('is a row of the work item without its name, which who may change the item can unlink', () => {
     const view = (canWrite: boolean) =>
-      render(createElement(ItemContextView, { orgSlug: 'acme', projectKey: 'NEX', context: { links: [], notShared: [{ id: id(5), createdAt: AT }], total: 1 }, loadFailed: false, canWrite, busy: false, problem: null, adding: false, pending: null, picker: null, onReload: none, onOpenAdd: none, onCancelAdd: none, onAddDocument: none, onRetryHeadings: none, onUnlink: none } as ItemContextViewProps))
+      render(createElement(ItemRestsOn, { orgSlug: 'acme', projectKey: 'NEX', item: workItem({ taskRef: null, requirementIds: [] }), spec: null, context: { ...NO_CONTEXT, context: { links: [], notShared: [{ id: id(5), createdAt: AT }], total: 1 }, canWrite }, canChange: canWrite, saving: false, open: null, onOpen: none, onDone: none, onChange: none, onAddWeb: none, onUnlink: none }))
     const html = view(true)
     expect(textOf(html)).toContain(WORDS)
-    expect(html).toContain('data-context-unlink')
-    expect(html).not.toContain('data-context-empty')
-    expect(view(false)).not.toContain('data-context-unlink')
+    expect(html).toContain('data-item-rest-off')
+    expect(textOf(view(false))).toContain(WORDS)
+    expect(view(false)).not.toContain('data-item-rest-off')
   })
 
   test('is a mention that leads nowhere', () => {

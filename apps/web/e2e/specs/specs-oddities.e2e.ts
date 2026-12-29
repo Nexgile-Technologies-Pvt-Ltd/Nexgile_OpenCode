@@ -9,7 +9,7 @@
  *   has it in its context, in the dialog that starts a cloud run, and in the brief a coding agent is handed.
  * - Who may do what: a Commenter decides nothing, a Viewer reads; **Find oddities** opens the agent with its skill and
  *   sends nothing; the filters in the address; the switch off: no page to add on and nobody is warned. axe, and 320 px.
- * - MAP-5, the whole way on the new screens: marked at a box of the map, it stands in the design, on the map, in an item that touches the
+ * - MAP-5, the whole way: marked at a box of the map, it stands in the design, on the map, in an item that touches the
  *   file, and in the comment of the pull request that changes its lines; decided that it is to be fixed, it is gone from all of them.
  */
 import { randomUUID } from 'node:crypto'

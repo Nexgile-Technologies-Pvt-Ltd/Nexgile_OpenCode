@@ -4,7 +4,7 @@
  * it. Text compares lower-cased and code point by code point, as `collate "C"` does. Live updates use it to put an
  * item that changed back in its place without reading the whole list again.
  */
-import { WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, type WorkItemListItem, type WorkItemSortKey } from '@nexgile/platform-client'
+import { WORK_ITEM_PRIORITIES, type WorkItemListItem, type WorkItemSortKey } from '@nexgile/platform-client'
 import { statusRank } from '../../items/statuses'
 
 type Value = string | number | null

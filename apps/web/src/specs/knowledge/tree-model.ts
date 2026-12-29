@@ -122,7 +122,6 @@ export interface TreeParts {
   isOpen(key: string): boolean
 }
 
-type Level = { nodes: KnowledgeNode[]; levelOf: ReadonlyMap<KnowledgeNode, string> }
 
 function levelNodes({ place, levels }: Pick<TreeParts, 'place' | 'levels'>, of: TreeOf, folderId: string | null, count: number | null): KnowledgeNode[] {
   const key = levelKey(of, folderId)

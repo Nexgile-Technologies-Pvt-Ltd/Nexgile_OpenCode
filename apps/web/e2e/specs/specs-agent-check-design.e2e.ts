@@ -18,7 +18,7 @@
  *   feature documents, 10 quiet minutes) and its skill; a Viewer reads it without Add; an Editor's double click on Add
  *   adds it once, off, as them; its page shows Feature document among the chosen kinds. With `specs.design_in_step` off
  *   the entry is not listed.
- * - With the new screens it is the line **Keep the design in step** at the top of that page (LRN-1): a Viewer reads it with a
+ * - It is the line **Keep the design in step** at the top of that page (LRN-1): a Viewer reads it with a
  *   switch that does nothing, an Editor's two presses (the second one a double click) make the same automation, on; with
  *   `specs.design_in_step` off the line says that it is turned off.
  */
@@ -33,7 +33,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
 import { closeAgent } from './support/side-panel.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
-import { addProjectMember, clientOf, expect, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const ADMIN = 'admin@acme.test'
@@ -48,7 +48,7 @@ const REQUEST = en('specs.agent.checkDesign.request')
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
 const ACTION = 'agent.check-design'
-/** With the new screens the agent is a tab of the panel beside the document, and the panel is closed. */
+/** The agent is a tab of the panel beside the document, and the panel is closed. */
 const automationsPath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
 
 const ANSWER = [
@@ -244,83 +244,12 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })
 
-test('SYNC-2.2: the Recommended automation Requirements and design in step: listed after Detect code drift with its trigger; a Viewer reads it; a double click on Add adds it once, off, with Feature document among its kinds; its kill switch hides it', async ({ browser, specsTeam, fakeGithub }) => {
+test('SYNC-2.2: the line Keep the design in step: a Viewer reads it; two presses make the same automation once, on; its kill switch turns the line off', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [
     { email: EDITOR, orgRole: 'editor' },
     { email: VIEWER, orgRole: 'viewer' },
   ])
-  // the page of before; what the new one has in its place is the next test
-  await setNewScreens(team, false)
-  const built = await buildSkillProject(team, 'greenfield-reports', { editor: EDITOR, fakeGithub })
-  await addProjectMember(team, built.projectId, VIEWER, 'viewer')
-  const params = { orgId: team.orgId, projectId: built.projectId }
-  const path = automationsPath(team.orgSlug, built.key)
-  const kinds = ['requirements', 'bugfix', 'design', 'feature'].map((k) => en(`specs.automations.documentKind.${k}`))
-
-  // a Viewer reads it, without Add
-  const viewer = team.people[VIEWER]!.page
-  await viewer.goto(path)
-  const viewerCard = viewer.locator(`[data-recommended-section] [data-recommended="${ENTRY}"]`)
-  await expect(viewerCard).toBeVisible({ timeout: 30_000 })
-  await expect(viewerCard.locator('[data-recommended-add]')).toHaveCount(0)
-
-  // an Editor: after Detect code drift, its trigger and its skill
-  const editor = team.people[EDITOR]!.page
-  await editor.goto(path)
-  const card = editor.locator(`[data-recommended="${ENTRY}"]`)
-  await expect(card).toBeVisible({ timeout: 30_000 })
-  const order = await editor.locator('[data-recommended-section] [data-recommended]').evaluateAll((els) => els.map((e) => e.getAttribute('data-recommended')))
-  expect(order.indexOf(ENTRY), order.join(', ')).toBe(order.indexOf('detect-code-drift') + 1)
-  await expect(card.locator('[data-recommended-name]')).toHaveText(NAME)
-  const trigger = card.locator('[data-recommended-trigger]')
-  for (const k of kinds) await expect(trigger).toContainText(k)
-  await expect(trigger).toContainText('10 quiet minutes')
-  await expect(trigger.locator('[data-recommended-skill]')).toHaveText(ENTRY)
-  await expectNoSeriousViolations(editor, { include: '[data-recommended-section]' })
-
-  // a double click on Add: one automation, off, as the Editor
-  await card.locator('[data-recommended-add]').dblclick()
-  await expect(editor.locator('[data-recommended-added-status]')).toContainText(en('specs.automations.recommended.addedOff', { name: NAME }), { timeout: 30_000 })
-  await expect(card.locator('[data-recommended-added-automation]')).toHaveCount(1)
-  await expect(card.locator('[data-recommended-add]')).toHaveCount(0)
-  const listed = (await clientOf(team).call('specs.automations.list', { params })).items.filter((a) => a.name === NAME)
-  expect(listed).toHaveLength(1)
-  expect(listed[0]).toMatchObject({
-    enabled: false,
-    runAs: { userId: team.people[EDITOR]!.userId },
-    trigger: { type: 'document_edited', kinds: ['requirements', 'bugfix', 'design', 'feature'], quietMinutes: 10 },
-    action: { type: 'agent_prompt', skill: ENTRY, tools: { report_difference: 'allow', comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } },
-  })
-  // its page: the four kinds chosen, Feature document among them; tasks not
-  await editor.goto(`${path}/${listed[0]!.id}`)
-  const kindsField = editor.locator('[data-automation-field="kinds"]')
-  await expect(kindsField).toBeVisible({ timeout: 30_000 })
-  for (const k of kinds) await expect(kindsField.getByLabel(k, { exact: true })).toBeChecked()
-  await expect(kindsField.getByLabel(en('specs.automations.documentKind.tasks'), { exact: true })).not.toBeChecked()
-
-  // its kill switch off for the organisation: not listed; Detect code drift stays
-  const listedNow = async () => {
-    await editor.goto(path)
-    await expect(editor.locator('[data-recommended="detect-code-drift"]')).toBeVisible({ timeout: 30_000 })
-    return editor.locator(`[data-recommended="${ENTRY}"]`).count()
-  }
-  await setFlag('specs.design_in_step', '--deny-org', team.orgSlug)
-  try {
-    await expect.poll(listedNow, { timeout: 90_000, intervals: [2_000] }).toBe(0)
-  } finally {
-    await setFlag('specs.design_in_step', '--remove-deny-org', team.orgSlug)
-  }
-  await expect.poll(listedNow, { timeout: 90_000, intervals: [2_000] }).toBe(1)
-})
-
-test('SYNC-2.2: with the new screens it is the line Keep the design in step: a Viewer reads it; two presses make the same automation once, on; its kill switch turns the line off', async ({ browser, specsTeam, fakeGithub }) => {
-  test.setTimeout(300_000)
-  const team = await specsTeam(browser, [
-    { email: EDITOR, orgRole: 'editor' },
-    { email: VIEWER, orgRole: 'viewer' },
-  ])
-  await setNewScreens(team, true)
   await connectModel(team)
   const built = await buildSkillProject(team, 'greenfield-reports', { editor: EDITOR, fakeGithub })
   await addProjectMember(team, built.projectId, VIEWER, 'viewer')

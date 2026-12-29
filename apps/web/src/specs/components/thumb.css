@@ -1,4 +1,4 @@
-/* SHL-6: on a screen that a finger presses, everything of the new screens that can be pressed is at least 44 pixels high and wide
+/* SHL-6: on a screen that a finger presses, everything of Specs that can be pressed is at least 44 pixels high and wide
    (Apple's guideline, WCAG 2.5.5). One rule for every page, so that a page does not have to think of it; `specs-every-page.e2e.ts` presses
    above, below and beside each control. `min-height` does nothing to a link in a line of text (`display: inline`), which is right.
 

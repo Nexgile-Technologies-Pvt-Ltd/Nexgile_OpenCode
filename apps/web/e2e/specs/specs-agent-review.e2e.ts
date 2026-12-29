@@ -36,7 +36,7 @@ import { documentAction, documentActions, expectDocumentAction, expectFocusAt, e
 import { bar, cards, nobodyAcceptsAtOnce } from './support/findings.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { leaveAgent, commentsBeside, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -198,7 +198,7 @@ test('GRN-4.3: Review with agent beside Analyze requirements and on each documen
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
 })
 
-/** What the review left, beside the text: a line for each thread, and on the new screens a card for each finding. */
+/** What the review left, beside the text: a card for each finding. */
 const threadsBeside = (page: Page) => page.locator('[data-comment-thread-item], [data-finding-card]')
 
 test.describe('GRN-4.3: a review run from the toolbar, with runner containers', () => {
@@ -375,7 +375,6 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     const team = await specsTeam(browser, [...people])
     consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
-    await setNewScreens(team, true)
     await nobodyAcceptsAtOnce(team)
     const made = await buildSkillProject(team, 'greenfield-findings', { editor: EDITOR, fakeGithub })
     built = made
@@ -494,7 +493,6 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     const team = await specsTeam(browser, [...people])
     consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
-    await setNewScreens(team, true)
     await shareConnection(team, model)
     const built = await buildSkillProject(team, 'greenfield-findings', { editor: EDITOR, fakeGithub })
     const idOf = (slug: string) => built.documentIds[built.fixture.documents.find((d) => d.spec?.slug === slug && d.kind === 'requirements')!.id]!

@@ -22,7 +22,7 @@ import { buildShop, repairShop, SHOP_LINES } from './support/demo-apps.ts'
 import { itemField, itemRow } from './support/item-screen.ts'
 import { firstUserText, projectWith } from './support/run-thread.ts'
 import { answered, bash, call, found, isTester, useTheShop } from './support/shop-agents.ts'
-import { addProjectMember, clientOf, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const KEY = 'WALK'
 const VICTOR = 'viewer@acme.test'
@@ -150,7 +150,6 @@ for (const how of ['mouse', 'finger', 'keyboard'] as const) {
           restrictions: { cloudTaskPermissionMode: 'allow-all', mayOpenPullRequests: true, maxCostUsdPerRun: 5, maxRunsPerDay: 5, maxCostUsdPerDay: 25, maxAtOnce: 1 },
         },
       })
-      await setNewScreens(team, true)
 
       if (how === 'finger') phone = await browser.newContext({ storageState: await desk.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: new URL(desk.url()).origin })
       const page = phone ? await phone.newPage() : desk

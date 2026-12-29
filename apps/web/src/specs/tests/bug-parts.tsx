@@ -10,7 +10,7 @@
  * Titles, names and descriptions are plain text here; the bug page draws the description as Markdown.
  */
 import { FilterFold } from '../components/FilterFold'
-import { LineSearch, ListSearch } from '../components/ListSearch'
+import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +20,6 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { ShellLink, SkeletonRows } from '../components/parts'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testBugPath, testCasePath, testRunPath } from '../paths'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
@@ -129,10 +128,9 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
   return { list, reload, more }
 }
 
-/** `before` and `after`: what else stands in the line of the search on the new screens. */
+/** `before` and `after`: what else stands in the line of the search. */
 export function BugFiltersBar({ filters, writers, members, onFilters, before, after }: { filters: BugFilters; writers: People; members: People; onFilters(next: BugFilters): void; before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const known = (people: People, value: string | null) => !value || value === 'me' || value === 'none' || people.some((p) => p.userId === value)
   const fields = (
@@ -165,22 +163,12 @@ export function BugFiltersBar({ filters, writers, members, onFilters, before, af
       </div>
     </>
   )
-  if (newScreens) return (
+  return (
     <div className="min-w-0" role="search" aria-label={t('specs.tests.bugs.filtersLabel')} data-bugs-filters="">
       <FilterFold count={[filters.status, filters.assignee, filters.reporter].filter(Boolean).length} onClear={() => onFilters({ ...NO_BUG_FILTERS, q: filters.q })} fields={fields} after={after}>
         {before}
         <LineSearch label={t('specs.tests.filters.search')} id={`${id}-q`} value={filters.q} maxLength={TEST_BUG_LIMITS.queryChars} placeholder={t('specs.tests.bugs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-bugs-search="" />
       </FilterFold>
-    </div>
-  )
-  return (
-    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.bugs.filtersLabel')} data-bugs-filters="">
-      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <ListSearch id={`${id}-q`} value={filters.q} maxLength={TEST_BUG_LIMITS.queryChars} placeholder={t('specs.tests.bugs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-bugs-search="" />
-      </div>
-      {fields}
-      {hasBugFilters(filters) && <SecondaryButton onClick={() => onFilters(NO_BUG_FILTERS)} data-bugs-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
     </div>
   )
 }
@@ -267,7 +255,7 @@ export function BugsSection({
   members: People
   now: number
   showRun?: boolean
-  /** What stands in the line of the search on the new screens, before it. */
+  /** What stands in the line of the search, before it. */
   before?: ReactNode
   /** The sentence when there is no bug at all (not for filters that match none). */
   empty: string
@@ -276,7 +264,6 @@ export function BugsSection({
   onRetry(): void
 }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const total = <p className="text-label-sm text-foreground/70" data-bugs-total={list.total} aria-live="polite">{t('specs.tests.bugs.total', { count: list.total })}</p>
   return (
     <div className="flex flex-col gap-4" data-bugs-list="">
@@ -292,7 +279,6 @@ export function BugsSection({
         <p className="rounded-md border border-dashed border-border p-6 text-center text-label-sm text-foreground/70" data-bugs-empty="">{hasBugFilters(filters) ? t('specs.tests.bugs.noMatch') : empty}</p>
       ) : (
         <>
-          {!newScreens && total}
           <BugTable orgSlug={orgSlug} projectKey={projectKey} items={list.items} now={now} showRun={showRun} />
         </>
       )}

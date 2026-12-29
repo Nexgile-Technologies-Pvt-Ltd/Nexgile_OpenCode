@@ -18,7 +18,7 @@ export interface FeatureDesigns {
   refresh(): void
 }
 
-/** `projectId` null: nothing is read (the screens of before). */
+/** `projectId` null: nothing is read. */
 export function useFeatureDesigns(client: SpecsClient, orgId: string, projectId: string | null, featureId?: string): FeatureDesigns {
   const { state, reload, refresh } = useLoaded<FeatureDesign[]>(`feature-designs:${projectId ?? ''}:${featureId ?? ''}`, async () =>
     projectId === null ? [] : (await client.call('specs.featureDesigns.list', { params: { orgId, projectId }, query: featureId ? { featureId } : {} })).items,

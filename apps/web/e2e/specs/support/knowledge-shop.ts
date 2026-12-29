@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import type { KnowledgeFile, SpecProjectDetail } from '@nexgile/platform-client'
-import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
 
 /** A file is read within this on the local stack (SAG-02's acceptance: 60 s). */
 export const READ_MS = 60_000
@@ -32,7 +32,6 @@ export interface KnowledgeShop {
 
 export async function knowledgeShop(team: SpecsTeam, people: Record<string, 'editor' | 'viewer'> = {}, key = 'SHOP'): Promise<KnowledgeShop> {
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Storefront checkout', key })
   for (const [email, role] of Object.entries(people)) await addProjectMember(team, project.id, email, role)
   const params = { orgId: team.orgId, projectId: project.id }

@@ -46,7 +46,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { expectFile } from './support/facts.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { canAdd, doWithSkill, openAdd, openSkillOf, saysRules, skillDeeds, skillRow } from './support/skills-page.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
@@ -96,8 +96,6 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await expect(editor).toHaveURL(/\/specs\/SK\/skills$/)
   await expectOpenTab(editor, 'skills')
   await expect(editor.locator('[data-skill]')).toHaveCount(BUILTIN_SKILLS.length)
-  if (!HAS_NEW_SCREENS) await expect(editor.locator('[data-skill-protected]')).toHaveCount(WRITING_RULES.length)
-  await expect(editor.locator('[data-skills-empty]')).toHaveCount(0)
   await expectNoSeriousViolations(editor)
 
   // New skill: the name follows the title; the category and description go into the front matter
@@ -377,10 +375,6 @@ test('the writing rules: every new project has them; an Editor renames one and e
   await editor.goto(skillsPage(team, 'WR'))
   for (const name of WRITING_RULES) {
     const row = skillRow(editor, name)
-    if (!HAS_NEW_SCREENS) {
-      await expect(row.locator('[data-skill-protected]')).toHaveText(en('specs.skills.page.writingRules'))
-      await expect(row.locator('[data-skill-protected-hint]')).toHaveText(en('specs.skills.page.protectedHint'))
-    }
     const deeds = await skillDeeds(row)
     expect(deeds).toContain('rename')
     expect(deeds).not.toContain('delete')
@@ -400,7 +394,6 @@ test('the writing rules: every new project has them; an Editor renames one and e
   await rename.locator('[data-rename-skill-save]').click()
   const renamed = skillRow(editor, 'our-requirement-rules')
   await expect(renamed).toContainText('Our requirement rules')
-  if (!HAS_NEW_SCREENS) await expect(renamed.locator('[data-skill-protected]')).toBeVisible()
   expect(await skillDeeds(renamed)).not.toContain('delete')
 
   // edited like any skill: a house rule added at the end
@@ -418,8 +411,6 @@ test('the writing rules: every new project has them; an Editor renames one and e
   const viewer = team.people[VIEWER]!.page
   await viewer.setViewportSize({ width: 320, height: 800 })
   await viewer.goto(skillsPage(team, 'WR'))
-  if (!HAS_NEW_SCREENS) await expect(viewer.locator('[data-skill-protected]')).toHaveCount(WRITING_RULES.length)
-  await expect(viewer.locator('[data-skill-protected-hint]')).toHaveCount(0)
   expect(await skillDeeds(skillRow(viewer, 'our-requirement-rules'))).toEqual([])
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(viewer)
@@ -485,11 +476,9 @@ test('CAG-3 Agent operating guide: every new project has it, Built-in, under Kno
   // an Editor: the row under Knowledge, with the Built-in badge (not the writing rules'), Rename and Delete
   const editor = team.people[EDITOR]!.page
   await editor.goto(skillsPage(team, 'AG'))
-  const row = skillRow(editor, 'agent-operating-guide', HAS_NEW_SCREENS ? 'coding_agents' : 'knowledge')
+  const row = skillRow(editor, 'agent-operating-guide', 'coding_agents')
   await expect(row).toContainText('Agent operating guide')
-  if (!HAS_NEW_SCREENS) await expect(row.locator('[data-skill-builtin]')).toHaveText(en('specs.skills.page.builtin'))
-  await expect(row.locator('[data-skill-protected]')).toHaveCount(0)
-  await expect(row.locator(HAS_NEW_SCREENS ? '[data-row-second]' : '[data-skill-description]')).toContainText('agent operating guide')
+  await expect(row.locator('[data-row-second]')).toContainText('agent operating guide')
   expect(await skillDeeds(row)).toEqual(expect.arrayContaining(['rename', 'delete']))
   await expectNoSeriousViolations(editor)
 

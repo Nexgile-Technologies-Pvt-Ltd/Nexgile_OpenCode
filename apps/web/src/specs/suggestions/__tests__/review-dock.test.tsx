@@ -1,5 +1,5 @@
 /**
- * The review bar of the new screens (LIV-5), without a browser: how documents and changes are named, which change comes after a
+ * The review bar (LIV-5), without a browser: how documents and changes are named, which change comes after a
  * decision, what is said of changes that went without the person, the decisions that Undo knows, what bringing one back says, what bar
  * and box tell each other, how far the text scrolls, where the card at a change stands, and the bar and the card as drawn. The two
  * documents, two people and the server in between are in `e2e/specs/specs-review-dock.e2e.ts`.

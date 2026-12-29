@@ -41,7 +41,7 @@ import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { dragOnto } from './support/drag.ts'
 import { expectFile } from './support/facts.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { isNewPage, openPanel, showTab, SIDE_PANEL } from './support/side-panel.ts'
+import { openPanel, showTab, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -161,8 +161,8 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
 
   // New spec offers the project's features: "Saved cards", Quick Spec, changes Checkout
   await goToProjectTab(editor, 'specs')
-  // an empty project of the new screens says what a requirement page is, and has its own word for it
-  await editor.getByRole('button', { name: en('specs.project.specs.newSpec') }).or(editor.getByRole('button', { name: en('specs.help.empty.requirements.write') })).click()
+  // an empty project says what a requirement page is, and has its own word for it
+  await editor.getByRole('button', { name: en('specs.help.empty.requirements.write') }).click()
   const newSpec = editor.locator('[data-settings-dialog="new-spec"]')
   await newSpec.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Saved cards')
   await newSpec.getByRole('radio', { name: new RegExp(`^${escape(en('specs.flow.quick'))}`) }).click()
@@ -179,7 +179,7 @@ test('an Editor creates "Checkout", links "Saved cards" to it in New spec, finis
   const header = editor.locator('[data-spec-features-field]')
   await expect(header.locator('[data-spec-feature="checkout"]')).toHaveText('Checkout')
   await expect(header.locator('[data-spec-feature]')).toHaveCount(1)
-  await showTab(editor, 'connections') // on the new screens they stand there, not in a header
+  await showTab(editor, 'connections') // they stand there, not in a header
   await expectNoSeriousViolations(editor, { include: '[data-spec-features-field]' })
   await header.locator('[data-spec-features-edit]').click()
   const edit = editor.locator('[data-settings-dialog="spec-features"]')
@@ -473,56 +473,20 @@ test('DOC-2.2: the feature tree: drag and Alt+arrows nest "Saved cards" under "C
   await row(mia, 'checkout').locator('a').click()
   await expect(mia).toHaveURL(/\/specs\/TREE\/features\/checkout$/)
   await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  if (await isNewPage(mia)) {
-    // the tree of the new screens has the requirements beside each document, and what is open on it (`specs-document-tree`, `specs-one-page`)
-    const inTree = (name: RegExp) => mia.locator('.document-tree').getByRole('treeitem', { name })
-    await mia.setViewportSize({ width: 1440, height: 900 }) // room for the tree, the text and the panel
-    await expect(inTree(/^Checkout\b/)).toHaveAttribute('aria-current', 'page')
-    await openPanel(mia, 'comments')
-    await mia.locator(`[data-comment-thread-item="${thread.id}"] button`).first().click()
-    await mia.goto(featuresPage(team, 'TREE'))
-    await expect(row(mia, 'checkout')).toBeVisible()
-    await expect(row(mia, 'checkout')).not.toHaveAttribute('data-unread', /.*/)
-    await mia.goto(specsPaths.spec(team.orgSlug, 'TREE', payByLink.slug))
-    await expect(inTree(/^Pay by link\b/)).toHaveAttribute('aria-current', 'page')
-    await inTree(/^Search\b/).getByRole('link').click()
-    await expect(mia).toHaveURL(/\/specs\/TREE\/features\/search$/)
-    return
-  }
-  const rail = mia.locator('[data-with-feature-navigator="rail"] nav')
-  await expect(rail.locator('[data-feature-row="checkout"]')).toHaveAttribute('aria-current', 'page')
-  await expect(rail.locator('[data-feature-row="checkout"]')).toHaveAttribute('data-unread', '1')
-  await expectNoSeriousViolations(mia, { include: '[data-with-feature-navigator] nav' })
+  // the tree has the requirements beside each document, and what is open on it (`specs-document-tree`, `specs-one-page`)
+  const inTree = (name: RegExp) => mia.locator('.document-tree').getByRole('treeitem', { name })
+  await mia.setViewportSize({ width: 1440, height: 900 }) // room for the tree, the text and the panel
+  await expect(inTree(/^Checkout\b/)).toHaveAttribute('aria-current', 'page')
   await openPanel(mia, 'comments')
-  await mia.locator(`[data-comment-thread-item="${thread.id}"] button`).click()
-  await expect(rail.locator('[data-feature-row="checkout"]')).not.toHaveAttribute('data-unread', /.*/)
+  await mia.locator(`[data-comment-thread-item="${thread.id}"] button`).first().click()
   await mia.goto(featuresPage(team, 'TREE'))
   await expect(row(mia, 'checkout')).toBeVisible()
   await expect(row(mia, 'checkout')).not.toHaveAttribute('data-unread', /.*/)
-
-  // a spec's page: its row is marked under Checkout; a narrower window has the navigator in a disclosure
   await mia.goto(specsPaths.spec(team.orgSlug, 'TREE', payByLink.slug))
-  await expect(mia.locator('[data-with-feature-navigator="rail"] [data-spec-row="pay-by-link"]')).toHaveAttribute('aria-current', 'page')
-  const disclosure = mia.locator('[data-feature-navigator-disclosure]')
-  // the agent's drawer opened beside the page takes the rail's room, not the text's
-  const textWidth = () => mia.locator('[data-spec-editor-content]').evaluate(element => element.clientWidth)
-  await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await mia.keyboard.press('Alt+j')
-  await expect(mia.locator('[data-agent-drawer]')).toBeVisible()
-  await expect(disclosure).toBeVisible()
-  expect(await textWidth()).toBeGreaterThan(400)
-  await mia.keyboard.press('Alt+j')
-  await expect(mia.locator('[data-agent-drawer]')).toBeHidden()
-  await expect(mia.locator('[data-with-feature-navigator="rail"] [data-spec-row="pay-by-link"]')).toBeVisible()
-  await mia.setViewportSize({ width: 800, height: 900 })
-  await expect(disclosure).toBeVisible()
-  await expect(disclosure.locator('[role="tree"]')).toHaveCount(0)
-  await disclosure.locator('summary').click()
-  await expect(disclosure.locator('[data-spec-row="pay-by-link"]')).toHaveAttribute('aria-current', 'page')
-  await expectNoSeriousViolations(mia, { include: '[data-feature-navigator-disclosure]' })
-  await disclosure.locator('[data-feature-row="search"] a').click()
+  await expect(inTree(/^Pay by link\b/)).toHaveAttribute('aria-current', 'page')
+  await inTree(/^Search\b/).getByRole('link').click()
   await expect(mia).toHaveURL(/\/specs\/TREE\/features\/search$/)
-  await mia.setViewportSize({ width: 1280, height: 800 })
+  return
 })
 
 /** What the feature update's prompt holds: the feature document, or null for any other request. */

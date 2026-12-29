@@ -1,5 +1,5 @@
 /**
- * LRN-1: a project's automations on the new screens (docs/specs/automations.md): the numbers of the month, the six lines **From idea to live
+ * LRN-1: a project's automations (docs/specs/automations.md): the numbers of the month, the six lines **From idea to live
  * code** with their switches, beside them what **Improve our skills** proposes (LRN-5, `ProposalsBox.tsx`), the other automations of the team as rows, and the rest of the Recommended ones.
  *
  * It is read as one: the numbers and lines (`specs.automations.overview`) with the list, again when the person comes back and every so often. A
@@ -57,6 +57,10 @@ const TRIGGER_ICONS: Partial<Record<AutomationTriggerType, LucideIcon>> = {
   work_item_labeled: SquareCheck,
   work_item_status: SquareCheck,
 }
+
+/** Beside the name of an automation: whether it is on, and that its Recommended one has a newer version. */
+export const automationChips = (a: Automation): NonNullable<RowWords['chips']> =>
+  a.recommended?.updateAvailable ? [<StateBadge key="state" automation={a} />, <UpdateBadge key="update" />] : [<StateBadge key="state" automation={a} />]
 
 interface Read {
   overview: AutomationOverview
@@ -189,7 +193,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
       href: automationPath(org.slug, project.key, a.id),
       symbol: <Icon aria-hidden="true" className="size-4 text-foreground/70" />,
       second: triggersText(triggersOf(a), locale, (key, values) => t(key, values), (id) => repositories.get(id) ?? null),
-      chips: a.recommended?.updateAvailable ? [<StateBadge key="state" automation={a} />, <UpdateBadge key="update" />] : [<StateBadge key="state" automation={a} />],
+      chips: automationChips(a),
       facts: facts ? [cost ? `${done} · ${cost}` : done, <MiniBars key="bars" days={facts.days} firstDay={overview.firstDay} />] : [],
       actions,
     }

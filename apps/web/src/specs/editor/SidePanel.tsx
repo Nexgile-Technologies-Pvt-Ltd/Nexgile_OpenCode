@@ -4,7 +4,7 @@
  * Nothing registered, nothing shown. A tab opened by a button elsewhere on the page (`showSpecSidePanel`) is scrolled to
  * when the panel is out of sight, as on a phone or beside the open agent, where it is below the document; the button "Document panels" goes there
  * too, because hiding what nobody sees would look as if it did nothing. A panel that throws while drawing shows its own error line, never a blank page.
- * On the new screens the same panels are sections of the four tabs beside the text (`SideSections.tsx`).
+ * In the frame of a document (`DocumentFrame.tsx`) the same panels are sections of the four tabs beside the text (`SideSections.tsx`).
  */
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -61,7 +61,7 @@ export function goToPanel(panel: HTMLElement | null): void {
   panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
 }
 
-/** The panel of the screens of before. `onReveal`: a tab was asked for, so the panel has to be seen. */
+/** The panel of a document without the frame. `onReveal`: a tab was asked for, so the panel has to be seen. */
 export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onReveal?: () => void }) {
   const { t } = useTranslation()
   const panels = shownPanels(useSpecSidePanels(), ctx)

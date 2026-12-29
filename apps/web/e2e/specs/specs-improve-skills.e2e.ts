@@ -15,7 +15,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { daysAgo, sharedChat, systemSql } from './support/shared-chats.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -59,12 +59,6 @@ test('LRN-4: only an Owner or an Admin switches it on; where nobody shared a cha
   const at = { orgId: team.orgId, projectId: project.id }
   const eddie = team.people[EDDIE]!
   await systemSql([1, 2, 3, 4].flatMap((days) => privateChat(at, eddie.userId, days, PRIVATE)))
-
-  // its proposals stand on the new screens alone: the page of before does not offer it
-  await setNewScreens(team, false)
-  await openShown(eddie.page, team, pageOf(team, 'IMP'), eddie.page.locator('[data-recommended]').first())
-  await expect(entryCard(eddie.page)).toHaveCount(0)
-  await setNewScreens(team, true)
 
   // an Editor reads what it does and that no private chat is read, and who may add it
   await openShown(eddie.page, team, pageOf(team, 'IMP'), entryCard(eddie.page))
@@ -169,7 +163,6 @@ test.describe('LRN-4: with runner containers', () => {
 
     const added = await client.call('specs.automations.addRecommended', { params: { ...at, entryId: ENTRY }, body: {} })
     const page = team.owner.page
-    await setNewScreens(team, true)
     await openShown(page, team, pageOf(team, 'LEARN', `/${added.automation.id}`), reads(page))
     await page.locator('[data-automation-run-now]').click()
     await expect(page.locator('[data-automation-run] [data-run-status]')).toHaveAttribute('data-run-status', 'succeeded', { timeout: 300_000 })

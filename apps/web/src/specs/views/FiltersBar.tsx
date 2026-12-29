@@ -326,7 +326,7 @@ export interface FiltersBarProps {
   contextTargets?: ContextTargetsSource
   /** WI-4: the project's statuses; with its own, the status filter lists them (by id). */
   statuses?: WorkItemStatusList | null
-  /** WRK-4: one line without a box, on the new screens: how the view is made stands behind **Options**, and `look` changes how it is drawn. */
+  /** WRK-4: one line without a box: how the view is made stands behind **Options**, and `look` changes how it is drawn. */
   quiet?: { look: { isList: boolean; onChange(): void } | null }
 }
 

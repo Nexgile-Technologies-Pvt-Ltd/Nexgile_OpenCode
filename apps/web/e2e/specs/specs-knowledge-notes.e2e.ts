@@ -28,7 +28,7 @@ import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, selectText, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { expectStatus, openFile } from './support/knowledge-page.ts'
 import { openPanel } from './support/side-panel.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const MEMBER = 'editor@acme.test'
@@ -206,12 +206,10 @@ test('KB-3: a note written before the editor: Open says when the switch is off; 
     }, { timeout: 60_000, intervals: [2000] }).toBeNull()
     const name = (await client.call('specs.knowledge.get', { params: { orgId: team.orgId, fileId } })).file.name
     await viewer.goto(projectKnowledge(team, project.key))
-    const legacy = await expectStatus(viewer, name, 'ready', READY_MS)
-    if (!HAS_NEW_SCREENS) await legacy.locator('[data-knowledge-open]').click()
+    await expectStatus(viewer, name, 'ready', READY_MS)
     await expect(viewer.locator('[data-specs-problem="specs.knowledge.errors.documentsDisabled"]')).toContainText(en('specs.knowledge.errors.documentsDisabled'))
     // it is read all the same
-    if (HAS_NEW_SCREENS) await expect(viewer.locator('[data-knowledge-text]')).toContainText('Ops 🚀')
-    else await expect(viewer).toHaveURL(/\/knowledge$/)
+    await expect(viewer.locator('[data-knowledge-text]')).toContainText('Ops 🚀')
   } finally {
     await setFlag('specs.knowledge_documents', '--remove-deny-org', team.orgSlug)
   }
@@ -221,30 +219,21 @@ test('KB-3: a note written before the editor: Open says when the switch is off; 
   // the switch is read through a short cache: press again until it opens
   await expect(async () => {
     await viewer.goto(projectKnowledge(team, project.key))
-    if (HAS_NEW_SCREENS) await openFile(viewer, name)
-    else await row(viewer, name).locator('[data-knowledge-open]').dblclick()
+    await openFile(viewer, name)
     await expect(notePage(viewer)).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: 60_000, intervals: [1000, 3000] })
   await inEditor(viewer, 'viewing')
-  const documentId = HAS_NEW_SCREENS ? (await notePage(viewer).getAttribute('data-knowledge-note-page'))! : documentIdOf(viewer)
+  const documentId = (await notePage(viewer).getAttribute('data-knowledge-note-page'))!
   expect(await storedMarkdown(team, documentId)).toBe(text)
   const versions = (await clientOf(team).call('specs.versions.list', { params: { orgId: team.orgId, documentId }, query: { limit: 100 } })).items
   expect(versions.map(v => v.kind)).toEqual(['import'])
   for (const words of ['Ops 🚀', 'مرحبا 你好 👩🏽‍💻 tail.', 'raw <b>html</b>']) await expect(editorContent(viewer)).toContainText(words)
   expect(await viewer.evaluate(() => (window as unknown as { stolen?: boolean }).stolen ?? false)).toBe(false)
-  if (!HAS_NEW_SCREENS) {
-    await expect(viewer.locator('[data-knowledge-note-scope]')).toContainText('Old notes')
-    await expect(notePage(viewer).locator('[data-knowledge-note-back]')).toHaveAttribute('href', projectKnowledge(team, project.key))
-  }
   await expectNoSeriousViolations(viewer)
 
   // reload keeps the page; back returns to the list, where Open is now a link
   await viewer.reload()
   await inEditor(viewer, 'viewing')
-  if (!HAS_NEW_SCREENS) {
-    await viewer.goBack()
-    await expect(row(viewer, name).locator('a[data-knowledge-open]')).toHaveAttribute('href', new RegExp(`/specs/knowledge/${documentId}$`))
-  }
   expect((await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId } })).file.documentId).toBe(documentId)
 })
 

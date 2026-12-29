@@ -42,7 +42,7 @@ export const DOCUMENT_NAME_KEYS = {
   tasks: 'specs.approvals.document.tasks',
 } as const satisfies Record<SpecDocKind, string>
 
-/** What a sentence calls a document of a spec. On the new screens it is the name on its tab (`hooks/useDocumentNames.ts`). */
+/** What a sentence calls a document of a spec: the name on its tab (`hooks/useDocumentNames.ts`). */
 export type DocumentName = (kind: SpecDocKind) => string
 export const documentFileName: DocumentName = (kind) => SPEC_DOC_FILE_NAMES[kind]
 

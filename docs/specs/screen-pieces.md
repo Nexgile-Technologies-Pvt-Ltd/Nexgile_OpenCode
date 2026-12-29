@@ -6,20 +6,12 @@ Each piece is tested once, for contrast, keyboard, screen readers and phones. Th
 `/dev/pieces` shows the small ones in all their states, in the light and the dark theme beside each other. The page is only in a
 development build (`bun run local:dev --detach --local-db`, then http://localhost:5180/dev/pieces).
 
-## The switch
-
-The new screens are on for everyone since all of them are there. Until the screens of before are taken away, a page that has both asks
-`useNewScreens()` (`apps/web/src/specs/hooks/useNewScreens.ts`). It is true only after a clear "on" for the organisation of the page, and
-it is known before the page draws, so nothing blinks. Do not read the flag `specs.new_screens` in any other way. In a browser test
-`setNewScreens(team, false)` brings the screens of before to the test's own organisation
-([the runbook](../runbooks/kill-switches.md#specsnew_screens) has the command for a stack of your own).
-
 ## The page bar
 
 ![The top of a page: Project settings, a chip Organisation, one grey fact, the faces of three people, the buttons Search Specs and Ask the agent, and three dots](../ui/page-bar.webp)
 
-`PageBar` (`apps/web/src/specs/components/PageBar.tsx`) is the one line at the top of every page of the new screens: 38 pixels, at every
-width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. A page has one, and nothing of its own above the text.
+`PageBar` (`apps/web/src/specs/components/PageBar.tsx`) is the one line at the top of every page of a project: 38 pixels, at every
+width. `ProjectFrame` takes it as `bar`. A page has one, and nothing of its own above the text.
 
 | Part | What stands in it | What does not |
 | --- | --- | --- |

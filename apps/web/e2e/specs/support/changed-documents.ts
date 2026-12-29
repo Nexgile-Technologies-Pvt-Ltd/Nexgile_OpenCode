@@ -7,7 +7,7 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import type { ScriptedModel } from '../../support/fixtures.ts'
 import { shareConnection } from './chat-turns.ts'
 import { seedDocuments, type EditorSpec } from './spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, setNewScreens, userIdOf, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, userIdOf, type SpecsTeam } from './specs-fixtures.ts'
 import { askedChat, callTool, turnClient, turnToken } from './turn-tools.ts'
 
 export const MERGE = [
@@ -55,8 +55,8 @@ export interface Shop {
   documents: Record<'merge' | 'saved' | 'checkout', string>
 }
 
-/** The three documents, on the new screens. */
-export async function aShop(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>, roles: Parameters<typeof addProjectMember>[3] extends infer R ? Record<string, R> : never, key = 'SH', { newScreens = true }: { newScreens?: boolean } = {}): Promise<Shop> {
+/** The three documents. */
+export async function aShop(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>, roles: Parameters<typeof addProjectMember>[3] extends infer R ? Record<string, R> : never, key = 'SH'): Promise<Shop> {
   await shareConnection(team, model)
   const project = await createProject(team, { name: 'Storefront checkout', key })
   for (const [email, role] of Object.entries(roles)) await addProjectMember(team, project.id, email, role)
@@ -70,7 +70,6 @@ export async function aShop(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl
     { document: documents.saved, markdown: SAVED },
     { document: documents.checkout, markdown: CHECKOUT },
   ])
-  if (newScreens) await setNewScreens(team, true)
   return { project, specs: { merge, saved, checkout }, documents }
 }
 

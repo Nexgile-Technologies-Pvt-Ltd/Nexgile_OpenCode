@@ -14,7 +14,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu } from './support/document-actions.ts'
 import { inItemMenu, inItemMenuByKey, unfoldInItem } from './support/item-screen.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { aboveList } from './support/work-items.ts'
 
 const ANN = 'editor@acme.test'
@@ -91,7 +91,7 @@ test('SGN-5: asked from a work item, accepted with a date on both items, a later
   await expectNoSeriousViolations(ann)
   await ask.locator('[data-request-needed-by]').press('Enter')
   await expect(ask).toHaveCount(0)
-  // what was just asked is seen at once, on the new screens too, where the section is folded otherwise
+  // what was just asked is seen at once too, where the section is folded otherwise
   const waiting = ann.locator('[data-item-requests="asked"] [data-item-request="ORD-R1"]')
   await expect(waiting).toContainText('Look up <b>customers</b>')
   await expect(waiting.locator('[data-request-state="sent"]')).toBeVisible()
@@ -172,7 +172,7 @@ test('SGN-5: a circle names both projects; refused, changed, withdrawn, from a s
   team.owner.consoleGuard.allow(/\/requests\/[0-9a-f-]+\/accept$/)
 
   // a project that takes no requests is not offered, and says so on its own list
-  await openShown(ann, team, `${specsPaths.project(team.orgSlug, 'ORD')}/items`, ann.locator(HAS_NEW_SCREENS ? '[data-page-bar-menu]' : '[data-project-requests-link]'))
+  await openShown(ann, team, `${specsPaths.project(team.orgSlug, 'ORD')}/items`, ann.locator('[data-page-bar-menu]'))
   await (await aboveList(ann, '[data-project-requests-link]')).click()
   await expect(ann.locator('[data-request-empty="open"]')).toBeVisible()
   await ann.locator('[data-request-ask]').click()

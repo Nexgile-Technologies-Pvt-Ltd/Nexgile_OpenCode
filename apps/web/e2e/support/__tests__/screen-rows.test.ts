@@ -1,17 +1,16 @@
 /** UIK-5: what `specs-screen-measures.e2e.ts` calls worse, and what it lets through. */
 import { describe, expect, test } from 'bun:test'
-import { isNew, pagesOfRun, problemsOf, TARGET, type Measured, type Row } from '../../specs/support/screen-rows.ts'
+import { pagesOfRun, problemsOf, TARGET, type Measured, type Row } from '../../specs/support/screen-rows.ts'
 
 const ROW: Row = {
   path: '/s/basket', content: '[data-text]', today: { wide: [591, 63], phone: [700, 40] },
   list: { row: 'tr', today: { rows: 4, shown: 60 }, target: { rows: 20, shown: 34 } },
 }
 const controls = (count: number) => Array.from({ length: count }, (_, at) => `button "Button ${at + 1}"`)
-const measured = (over: Partial<Measured> = {}): Measured => ({ page: 'spec', size: 'wide', isNew: false, first: 591, line: 'Requirements Document', controls: controls(63), wide: [], ...over })
+const measured = (over: Partial<Measured> = {}): Measured => ({ page: 'spec', size: 'wide', first: 591, line: 'Requirements Document', controls: controls(63), wide: [], ...over })
 
 describe('a page that is not rebuilt', () => {
   test('is right with the numbers of today, and with better ones', () => {
-    expect(isNew(ROW)).toBe(false)
     expect(problemsOf(ROW, measured())).toEqual([])
     expect(problemsOf(ROW, measured({ first: 120, controls: controls(2) }))).toEqual([])
   })
@@ -46,7 +45,6 @@ describe('a page that is not rebuilt', () => {
 describe('a rebuilt page', () => {
   test('is held to the target in what it has reached, and to today in the rest', () => {
     const row: Row = { ...ROW, reached: ['first'] }
-    expect(isNew(row)).toBe(true)
     expect(problemsOf(row, measured({ first: TARGET[0] }))).toEqual([])
     expect(problemsOf(row, measured({ first: 200 }))).toEqual(['spec, 1440×900: "Requirements Document" starts 200 px down, at most 160'])
     expect(problemsOf(row, measured({ first: 100, controls: controls(64) }))).toHaveLength(1)

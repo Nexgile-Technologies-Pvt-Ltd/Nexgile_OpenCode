@@ -1,5 +1,5 @@
 /**
- * A work item in the side sheet beside its list (WRK-1, behind `useNewScreens()`), with everything that its page has: what the row
+ * A work item in the side sheet beside its list (WRK-1), with everything that its page has: what the row
  * knows shows at once, and the rest (`WorkItemContent`) as soon as the server answers.
  *
  * - The sheet stays while the person goes from item to item; only what is in it is drawn anew. What was begun in each of them is

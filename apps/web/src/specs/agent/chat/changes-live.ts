@@ -1,5 +1,5 @@
 /**
- * LIV-5: the changes of a chat while somebody looks at them on the new screens: the agent's box and the review bar show the same
+ * LIV-5: the changes of a chat while somebody looks at them: the agent's box and the review bar show the same
  * ones, read once for both. They are read again when the project's event stream says that something of them changed, and when the
  * window gets the focus back.
  */

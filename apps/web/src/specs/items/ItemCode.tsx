@@ -1,5 +1,5 @@
 /**
- * **Code** of a work item on the new screens (WRK-2): its pull requests (SPC-12) with their branch, state, checks and review, and the
+ * **Code** of a work item (WRK-2): its pull requests (SPC-12) with their branch, state, checks and review, and the
  * cloud threads that worked on it. When and by whom a pull request was changed stands in its tooltip and is read out.
  */
 import { useId } from 'react'

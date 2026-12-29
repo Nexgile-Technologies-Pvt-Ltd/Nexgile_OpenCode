@@ -13,10 +13,10 @@
  *   the person comes back to the tab;
  * - the board's moves (drop or "Move to…") and the roadmap's dates (drag, keys or typed), with the same message when
  *   one fails; the views bar opens a view of another page on its own page (`/items`, `/items/board`, `/items/roadmap`);
- * - WRK-1, with the new screens: an item opens beside the table, the board, the roadmap or "My work" (`ItemSheet`). The next and the
+ * - WRK-1: an item opens beside the table, the board, the roadmap or "My work" (`ItemSheet`). The next and the
  *   previous one are those of the list as it is shown; what is changed there shows in its row at once, and the row stays where it
  *   is until the person goes on (`TableStore.hold`);
- * - WRK-4, with the new screens: a project's items open **By phase**, as a list of quiet rows (`use-work-list.ts`, `ListView.tsx`), and
+ * - WRK-4: a project's items open **By phase**, as a list of quiet rows (`use-work-list.ts`, `ListView.tsx`), and
  *   the table is one press away. A phase that work goes on in says which item is next (CWK-8). The page has one line of tools, and its heading is the page's bar (`WorkBar.tsx`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -34,7 +34,6 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { keepSheet, useSheet } from '../components/sheet-address'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { NothingFound } from '../help/NothingFound'
 import { filterNames } from './filter-names'
 import { workItemProblem } from '../items/errors'
@@ -152,11 +151,11 @@ export interface ViewsWorkspaceProps {
   phases?: readonly WorkItemPhase[]
   /** WRK-4: whether they were read; the list waits for them, because they decide what is folded. */
   phasesRead?: boolean
-  /** WRK-4, on the new screens: where the bar of the page goes, and what a new item can be given. */
+  /** WRK-4: where the bar of the page goes, and what a new item can be given. */
   bar?: { slot: HTMLElement | null; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[] }
   /** More buttons beside the views, before Export CSV. */
   headerActions?: ReactNode
-  /** HLP-3: what the project's views show while it has no item (new screens). */
+  /** HLP-3: what the project's views show while it has no item. */
   whenEmpty?: ReactNode
   /** Tests: today (the roadmap opens on it). */
   today?: string
@@ -170,10 +169,10 @@ function currentSearch(): string {
  * The first state of the page: the link's own filters, else the view it names (resolved once views are read), else the
  * page's default. A built-in view of another page (`?view=board` on the table) opens this page's own.
  */
-export function initialViewState(search: string, myWork: boolean, kind: ViewKind = 'table', newScreens = false): { state: ViewState; refused: string[]; pending: string | null } {
+export function initialViewState(search: string, myWork: boolean, kind: ViewKind = 'table', isByPhase = false): { state: ViewState; refused: string[]; pending: string | null } {
   const { state, refused } = readViewSearch(search)
   // WRK-4: By phase is what a project's items open with; a link that only filters shows them in the same way, one that asks for the table alone gets it
-  const byPhase = newScreens && !myWork && kind === 'table'
+  const byPhase = isByPhase && !myWork && kind === 'table'
   const opened = new URLSearchParams(search).get('look') === 'table' ? 'all' : 'phase'
   const isPlain = state.view === null && !state.group && !state.look && state.sort.length === 0
   if (hasOwnQuery(search)) return { state: byPhase && isPlain ? { ...builtInState(opened), filters: state.filters } : state, refused, pending: null }
@@ -225,9 +224,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       resolve: async (ids) => (await client.call('specs.workItems.contextTargets', { params, query: { id: [...ids] } })).items,
     }
   }, [client, org.orgId, project])
-  const opensSheet = useNewScreens()
-  // My work and the old screens keep their heading and their tools
-  const isQuiet = opensSheet && project !== null && props.bar !== undefined
+  // My work keeps its heading and its tools
+  const isQuiet = project !== null && props.bar !== undefined
   const isByPhase = isQuiet && kind === 'table'
   const store = stores.main
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
@@ -521,7 +519,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const order = useMemo(() => [...new Set(asList ? workList.lines.flatMap((l) => (l.kind === 'item' ? [l.item.id] : [])) : baseRows.flatMap((r) => (r.kind === 'item' ? [r.item.id] : [])))], [asList, workList.lines, baseRows])
 
   // ── the item beside the list ────────────────────────────────────────────────
-  const openKey = opensSheet && sheet?.kind === 'item' ? sheet.id : null
+  const openKey = sheet?.kind === 'item' ? sheet.id : null
   const { chart, waiting: unscheduled, stray } = useMemo(() => chartAndRest(snap, sideSnap, openKey), [snap, sideSnap, openKey])
   const shownItems = useMemo((): readonly WorkItemListItem[] => {
     if (openKey === null) return []
@@ -577,7 +575,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     // It can have moved between the chart and "Unscheduled"
     if (side && isNews.includes(true)) for (const s of [store, side]) void s.recheck(new Set([item.id]))
   }
-  const modelWords = useModelWords(client, org.orgId, opensSheet ? project?.id ?? null : null)
+  const modelWords = useModelWords(client, org.orgId, project?.id ?? null)
   const itemLookups = useMemo((): ItemLookups | null => project && { people: lookups.people, assignees: lookups.assignees ?? lookups.people, specs: lookups.specs, statuses: lookups.statuses ?? null, phases: lookups.phases, modelWords }, [project, lookups, modelWords])
 
   // ── live updates ────────────────────────────────────────────────────────────
@@ -649,18 +647,17 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     saving: snap.saving,
     onEdit: (item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>, seen?: number) => void inTurnOf.current(item, seen, (from) => store.edit(item.id, change, shown, shown.status === 'done', from)),
     onBlock,
-    opensSheet,
-  }), [org.slug, lookups, canEdit, myWork, snap.saving, store, onBlock, opensSheet])
+  }), [org.slug, lookups, canEdit, myWork, snap.saving, store, onBlock])
   // Done while something it waits for is open: asked first, for one item, a card's drop and a bulk edit alike
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
   const testsOn = useFlag('specs.tests', org.orgId)
   useEffect(() => {
     store.confirmDone = confirmDone
-    store.asksForLines = opensSheet && testsOn
+    store.asksForLines = testsOn
     return () => {
       store.confirmDone = null
     }
-  }, [store, confirmDone, opensSheet, testsOn])
+  }, [store, confirmDone, testsOn])
   // CWK-8: the next item of each phase that work goes on in. The phases are read again after each change of an item, and it with them
   const showsNext = isByPhase && asList && state.group === 'phase' && phasesRead
   const nextAnswer = useNextAnswer(client, org.orgId, showsNext ? projectId : null, props.phases)
@@ -718,9 +715,9 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const filtered = Object.keys(state.filters).length > 0 && !(myWork && sameQuery(state, MY_WORK_DEFAULT))
   // WRK-4: phases without an item stand there all the same, each with its own New item
   const isNothing = empty && !waiting && !(asList && group !== null && workList.groups.length > 0)
-  // HLP-3: on the new screens an empty project says what this place is for, and a filter that finds nothing what was looked for
+  // HLP-3: an empty project says what this place is for, and a filter that finds nothing what was looked for
   const isBare = isNothing && !filtered && props.whenEmpty !== undefined
-  const findsNothing = isNothing && filtered && opensSheet
+  const findsNothing = isNothing && filtered
   const title = myWork ? t('specs.views.myWork.listTitle') : t(KIND_TITLES[kind])
   // WI-6: Export CSV on a project's table (the file is the view as it is when the button is pressed)
   const csv = kind === 'table' && project !== null && props.exportClient !== undefined
@@ -837,28 +834,26 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
         </div>
       )}
-      {opensSheet && (
-        <ItemSheet
-          itemKey={openKey}
-          memories={memories}
-          org={org}
-          project={project}
-          client={client}
-          lookups={itemLookups}
-          row={openRow}
-          before={neighbours?.before ? itemSheet(neighbours.before) : null}
-          after={neighbours?.after ? itemSheet(neighbours.after) : null}
-          stray={openRow ? stray : null}
-          onRead={onReadBeside}
-          onGone={() => {
-            if (openId === null) return
-            for (const s of [store, side]) {
-              s?.hold(null)
-              void s?.recheck(new Set([openId]))
-            }
-          }}
-        />
-      )}
+      <ItemSheet
+        itemKey={openKey}
+        memories={memories}
+        org={org}
+        project={project}
+        client={client}
+        lookups={itemLookups}
+        row={openRow}
+        before={neighbours?.before ? itemSheet(neighbours.before) : null}
+        after={neighbours?.after ? itemSheet(neighbours.after) : null}
+        stray={openRow ? stray : null}
+        onRead={onReadBeside}
+        onGone={() => {
+          if (openId === null) return
+          for (const s of [store, side]) {
+            s?.hold(null)
+            void s?.recheck(new Set([openId]))
+          }
+        }}
+      />
       {bulkDone !== null && selectedIds.length === 0 && <div data-bulk-done=""><Notice tone="info">{t('specs.views.bulk.done', { count: bulkDone })}</Notice></div>}
       {selectable && selectedIds.length > 0 && (
         <BulkBar
@@ -1002,7 +997,6 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           lookups={lookups}
           movable={canEdit}
           saving={snap.saving}
-          opensSheet={opensSheet}
           shown={openKey}
           folded={collapsed}
           onToggleColumn={(columnId) => setCollapsed((s) => toggled(s, columnId))}
@@ -1032,7 +1026,6 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             onShift={(dir) => setAnchor((a) => (dir === 0 ? today : shiftAnchor(zoom, a, dir)))}
             onSchedule={onSchedule}
             orgSlug={org.slug}
-            opensSheet={opensSheet}
             shown={openKey}
             onLoadMoreUnscheduled={(sectionId) => void side?.loadMore(sectionId)}
             {...(canChangePhases ? { onManagePhases: () => setManaging(true) } : {})}

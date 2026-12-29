@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test'
 import type { DifferenceOverview } from '@nexgile/platform-client'
 import { BEHIND, behindTheCode, sideways, wellMade } from './support/differences.ts'
-import { clientOf, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const PLACES = BEHIND.length + 2
@@ -19,7 +19,6 @@ const list = (page: Page) => page.locator('[data-differences-ready]')
 test('QAL-2: while the app may not read the repository, nothing goes away and every page says so; it goes on when the access is back', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const app = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
   const installation = app.githubInstallationId
   const shop = await behindTheCode(team, fakeGithub, { [EDITOR]: 'editor' }, { repository: app.repositories[0]! })

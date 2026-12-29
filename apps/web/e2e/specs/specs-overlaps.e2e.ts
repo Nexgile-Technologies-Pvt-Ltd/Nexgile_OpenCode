@@ -26,7 +26,7 @@ const design = (path: string) => ['# Design Document', '', '## Modules and Files
 const specUrl = (team: SpecsTeam, key: string, slug: string) => `${specsPaths.project(team.orgSlug, key)}/s/${slug}`
 const line = (page: Page) => page.locator('[data-spec-overlaps]')
 const pair = (page: Page) => page.locator('[data-overlap]')
-/** The page of a spec, with what is above its text on the screens of before and under **Connections** on the new ones. */
+/** The page of a spec, with what stands under **Connections**. */
 async function openLine(page: Page, team: SpecsTeam, key: string, slug: string): Promise<void> {
   await openShown(page, team, specUrl(team, key, slug), editorContent(page))
   await showTab(page, 'connections')

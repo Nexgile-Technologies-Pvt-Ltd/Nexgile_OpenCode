@@ -37,9 +37,6 @@
  * - DRD-10: an old text file names the encoding it was read in; search shows its accents, and a row of a CSV file under
  *   its headings.
  *
- * - A list longer than its page keeps a file that was just added, though its name stands on a later page, and names above
- *   the list what became of it when it cannot be searched.
- *
  * Each run prints `[sag-02]` lines with what it measured (for the issue's closing comment).
  */
 import { createHash } from 'node:crypto'
@@ -51,7 +48,7 @@ import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
 import { pdfFile, type PdfPage } from '../../../../packages/file-readers/src/testing/pdf-file.ts'
 import { announced, chooseFiles, deleteFile, empty, expectStatus, expectVersion, hidePreview, listed, noHits, openFile, panel, pressAction, searchFor, showFacts, showPreview, showVersions, undescribed, writeNote } from './support/knowledge-page.ts'
-import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
@@ -132,37 +129,6 @@ test('a DOCX and a note become Ready and searchable; versions download; a secret
   await expect(viewer.locator('[data-knowledge-delete], .tree-menu')).toHaveCount(0)
   await searchFor(viewer, 'magnetic lantern policy')
   await expect(viewer.locator('[data-knowledge-hit]').first()).toContainText('requirements-3mb.docx')
-})
-
-test('a file added to a list of more than one page stays in it, and is named above it when it failed', async ({ page, browser, specsTeam }) => {
-  test.setTimeout(180_000)
-  const team = await specsTeam(browser, [])
-  await setNewScreens(team, false) // the tree of the new page has pages of its own: specs-knowledge-screen-cases.e2e.ts
-  const project = await createProject(team, { name: 'Long list', key: 'LL' })
-  const inList = (name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
-  // a page of two files stands for one of fifty
-  await page.route(/\/spec-projects\/[^/]+\/knowledge\?/, (route) => route.continue({ url: route.request().url().replace(/limit=50\b/, 'limit=2') }))
-  await openShown(page, team, knowledgePath(team.orgSlug, project.key), page.locator('[data-knowledge-panel]'))
-  const text = (name: string) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(`# ${name}\n\nThe till of Graz.\n`) })
-  await page.locator('[data-knowledge-file-input]').setInputFiles([text('a.md'), text('b.md'), text('c.md'), text('d.md')])
-  await expect(inList('d.md')).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: READY_MS })
-  await expect(page.locator('[data-knowledge-added-without-text]')).toHaveCount(0)
-  await reloadShown(page, team, page.locator('[data-knowledge-panel]'))
-  await expect(inList('b.md')).toBeVisible()
-  await expect(inList('d.md')).toHaveCount(0)
-
-  await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'z no PDF.pdf', mimeType: 'application/pdf', buffer: Buffer.from('no PDF') })
-  await expect(inList('z no PDF.pdf')).toHaveAttribute('data-knowledge-file-status', 'failed', { timeout: READY_MS })
-  const added = page.locator('[data-knowledge-added-without-text="1"]')
-  await expect(added).toContainText('1 file that you just added cannot be searched as it is:')
-  await added.getByRole('button', { name: 'See why: z no PDF.pdf' }).click()
-  await expect(inList('z no PDF.pdf')).toBeFocused()
-  await expectNoSeriousViolations(page)
-
-  // somebody else's change reads the list again, and the file stays
-  await clientOf(team).call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'aa.md', markdown: 'The till of Linz.' } } as never)
-  await expect(inList('aa.md')).toBeVisible()
-  await expect(inList('z no PDF.pdf')).toBeVisible()
 })
 
 test("the organisation's Knowledge settings page: the owner's note is found from a project's search", async ({ page, browser, specsTeam }) => {

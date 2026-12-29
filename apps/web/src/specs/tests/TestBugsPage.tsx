@@ -13,7 +13,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
-import { PrimaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -21,7 +20,6 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath } from '../paths'
@@ -38,7 +36,6 @@ function readSearch(): string {
 
 function BugsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const [filters, setFilters] = useState<BugFilters>(() => bugFiltersOf(readSearch()))
   const [creating, setCreating] = useState(false)
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
@@ -71,13 +68,7 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
   }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
-      <div className={newScreens ? undefined : 'spec-list-panel'} data-test-bugs="">
-        {!newScreens && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {nav}
-            {rights.write && <PrimaryButton onClick={() => setCreating(true)} data-new-bug-open="">{t('specs.tests.bugs.new.open')}</PrimaryButton>}
-          </div>
-        )}
+      <div className={undefined} data-test-bugs="">
         <BugsSection
           orgSlug={org.slug}
           projectKey={project.key}

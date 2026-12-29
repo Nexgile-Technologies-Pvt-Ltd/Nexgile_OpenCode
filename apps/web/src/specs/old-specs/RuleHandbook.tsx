@@ -9,7 +9,6 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { oldSpecsPlanPath } from '../paths'
 import { Said } from './Differences'
@@ -73,5 +72,5 @@ export function RuleHandbook({ rule, name, source, at }: { rule: Pick<FeatureRul
 
 /** On the card of a person who is asked whether the rule is right. */
 export function HandbookOfCheck(props: { source: RuleHandbookSource; ruleId: string; at: Place }) {
-  return useNewScreens() ? <Loaded {...props} handbookOnly isQuiet /> : null
+  return <Loaded {...props} handbookOnly isQuiet />
 }

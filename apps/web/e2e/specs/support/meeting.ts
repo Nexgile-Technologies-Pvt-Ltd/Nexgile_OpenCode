@@ -9,7 +9,7 @@ import type { MeetingPoints, SpecProjectDetail } from '@nexgile/platform-client'
 import { passagesOf, SHOP_PAGES, SHOP_PHASES, vttOf, type MadeUpMeeting } from '../../../../../packages/spec-model/src/__tests__/fixtures/meetings.ts'
 import { literal, systemSql } from './chat-turns.ts'
 import { seedDocuments } from './spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
 
 export { PRICES_MEETING, RETURNS_MEETING, WEEKLY_MEETING } from '../../../../../packages/spec-model/src/__tests__/fixtures/meetings.ts'
 
@@ -31,7 +31,6 @@ const pageText = ({ title, statements }: (typeof SHOP_PAGES)[number]): string =>
 
 export async function meetingShop(team: SpecsTeam, people: Record<string, 'editor' | 'commenter' | 'viewer'> = {}, key = 'SHOP'): Promise<MeetingShop> {
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Storefront checkout', key })
   for (const [email, role] of Object.entries(people)) await addProjectMember(team, project.id, email, role)
   const params = { orgId: team.orgId, projectId: project.id }

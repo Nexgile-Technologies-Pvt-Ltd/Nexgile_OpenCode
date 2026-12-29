@@ -42,7 +42,7 @@ import { editorContent, storedMarkdown } from './support/spec-editor.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { folder } from './support/knowledge-page.ts'
 import { closeAgent, leaveAgent, showTab } from './support/side-panel.ts'
-import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const ADMIN = 'admin@acme.test'
@@ -186,9 +186,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   // a double click fills the request once (with the drawer open already: opening it narrows the page, and the toolbar's
   // buttons wrap again under the pointer, so the second click of a double click may land on another button)
   await openAt(editor, feature)
-  const toggle = editor.locator('[data-agent-drawer-toggle]')
-  if (HAS_NEW_SCREENS) await showTab(editor, 'agent')
-  else if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  await showTab(editor, 'agent')
   await expect(drawer(editor)).toBeVisible()
   await (await documentAction(editor, ACTION_ID)).dblclick()
   await expect(drawer(editor)).toBeVisible()
@@ -273,20 +271,11 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await editor.goto(at('/knowledge'))
   const oldSpecs = folder(editor, 'Old specs')
   await expect(oldSpecs).toBeVisible({ timeout: 30_000 })
-  if (HAS_NEW_SCREENS) await oldSpecs.getByRole('link').click()
-  else {
-    await expect(oldSpecs.locator('[data-knowledge-folder-count]')).toHaveText(en('specs.knowledge.folders.fileCount_other', { count: 2 }))
-    await oldSpecs.click()
-  }
-  const names = editor.locator(HAS_NEW_SCREENS ? '[data-knowledge-folder-page] [data-row-stop="name"]' : '[data-knowledge-file] [data-knowledge-name]')
+  await oldSpecs.getByRole('link').click()
+  const names = editor.locator('[data-knowledge-folder-page] [data-row-stop="name"]')
   await expect.poll(async () => (await names.allTextContents()).map((s) => s.trim()).sort(), { timeout: 30_000 }).toEqual(['Booking rules 2019', 'Reminders spec 2020'])
-  // on the new screens the agent has a tab beside what is known of the folder
-  if (HAS_NEW_SCREENS) await showTab(editor, 'agent')
-  else {
-    await expect(toggle).toBeVisible()
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  }
+  // the agent has a tab beside what is known of the folder
+  await showTab(editor, 'agent')
   const chip = drawer(editor).locator(`[data-chat-skill-suggestion="${ENTRY}"]`)
   await expect(chip).toBeVisible()
   await expect(chip).toHaveAttribute('aria-pressed', 'false')

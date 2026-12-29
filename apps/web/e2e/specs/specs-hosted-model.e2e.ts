@@ -20,19 +20,19 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { isNewPage, openPanel, showTab } from './support/side-panel.ts'
+import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 
 const panel = (page: Page) => page.locator('[data-agent-panel]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const card = (scope: ReturnType<typeof panel>) => scope.locator('[data-agent-setup]')
-/** Where the agent's work stands, before there is any: on the new screens the tab Agent, which holds the chat then. */
-const agentsPlace = async (page: Page) => ((await isNewPage(page)) ? showTab(page, 'agent') : openPanel(page, 'agent'))
-/** Where that tab says that the agent has no model: in the panel of its jobs before, and with the chats on the new screens. */
-const says = (page: Page) => (HAS_NEW_SCREENS ? chat(page) : panel(page))
-const openSaying = (page: Page) => openPanel(page, HAS_NEW_SCREENS ? 'agent-chat' : 'agent')
+/** Where the agent's work stands, before there is any: the tab Agent, which holds the chat then. */
+const agentsPlace = async (page: Page) => (showTab(page, 'agent'))
+/** Where that tab says that the agent has no model: with the chats. */
+const says = (page: Page) => chat(page)
+const openSaying = (page: Page) => openPanel(page, 'agent-chat')
 const hosted = (page: Page) => page.locator('section[aria-labelledby="settings-ai-hosted"]')
 
 async function jobsOf(team: SpecsTeam, projectId: string): Promise<number> {

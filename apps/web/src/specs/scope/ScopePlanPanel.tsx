@@ -29,7 +29,7 @@ export interface PlanPanelProps {
   releasesHref: string
   onPlan(plan: ScopePlan, was: ScopePlan): Promise<void>
   onStale(): void
-  /** The new screens: a line above the board, not a box of its own. */
+  /** A line above the board, not a box of its own. */
   isLine?: boolean
 }
 

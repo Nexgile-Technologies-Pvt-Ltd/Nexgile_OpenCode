@@ -1,6 +1,6 @@
 /**
  * QAL-2 (#1955): a team takes over a system that others built, from the empty project to the files for an auditor, on the local stack with
- * the demo insurer `policy-demo` and new screens.
+ * the demo insurer `policy-demo`.
  *
  * - **The whole walk** (with runner containers, a scripted model): the repository is connected and read, an agent writes three rules of the
  *   reminders from the code, the old handbook says something else about one of them, an expert grades them, a meeting changes one, Cowork
@@ -32,7 +32,7 @@ import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
 import { firstUserText, stepOf } from './support/run-thread.ts'
 import { collabStatus, editorContent, pasteHtml, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -135,7 +135,6 @@ test.describe('with runner containers', () => {
       const { installed, route } = await createReadyWorkspace(owner, team.org, { fakeGithub, model }, { repository: 'policy-demo' })
       await startThreadsWithoutAsking(owner, route)
       await shareConnection(team, model)
-      await setNewScreens(team, true)
       const repo = installed.repositories[0]!
       const project = specsPaths.project(team.orgSlug, KEY)
       const oldSystem = `${project}/old-system`

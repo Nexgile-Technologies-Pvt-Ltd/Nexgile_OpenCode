@@ -1,7 +1,7 @@
 /**
  * RPO-5.1: which repositories the project's agent reads, above the question box (**Code the agent reads: 5 ready, 6
  * opened when needed, and 1 failed**, with a list), and under an answer what it opened and what it did not read
- * (docs/specs/ask-the-agent.md "Projects with more than five repositories"). HLP-4, on the new screens: with how much of each
+ * (docs/specs/ask-the-agent.md "Projects with more than five repositories"). HLP-4: with how much of each
  * is read, what was left out and what a person can do when it did not work; it opens by itself while there is something to
  * wait for or to repair.
  *
@@ -21,7 +21,7 @@ const SECTION_KEYS = {
   not_read: 'specs.agent.chat.code.section.notRead',
 } as const
 
-/** The line and its list; nothing for a project without a repository, or until the states are read. `reads`: on the new screens, what the person can do. */
+/** The line and its list; nothing for a project without a repository, or until the states are read. `reads`: what the person can do. */
 export function CodeRepositoriesLine({ state, reads, locale, onRetry }: { state: CodeRepositoriesState; reads?: CodeReads | null | undefined; locale: string; onRetry?: (() => void) | undefined }) {
   const { t } = useTranslation()
   const id = useId()

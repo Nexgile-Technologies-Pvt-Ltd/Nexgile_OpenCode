@@ -4,7 +4,7 @@
  * specs and work items with a decision for each, a work item for each thing it leaves behind, the test cases that check nothing
  * else, and the code that is still there. **Bring it back** makes it part of the product again.
  *
- * With the new screens (PGE-5) it stands in the History of the page: **Retire this feature** is an entry of the menu, a card above the text
+ * It stands (PGE-5) in the History of the page: **Retire this feature** is an entry of the menu, a card above the text
  * tells the approver that the plan waits for them, and `onRead` gives the page what its facts say of it.
  *
  * Everyone who reads the feature sees the plan; the server decides every request. While the switch `specs.feature_retirement` is off,

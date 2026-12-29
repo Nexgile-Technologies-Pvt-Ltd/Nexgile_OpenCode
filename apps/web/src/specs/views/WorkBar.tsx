@@ -1,5 +1,5 @@
 /**
- * The line at the top of a project's work items on the new screens (WRK-4): **New item**, the agent, and behind the three dots what
+ * The line at the top of a project's work items (WRK-4): **New item**, the agent, and behind the three dots what
  * stood in the heading before: saving a view, the export, the check against the code, the phases, requests between projects, urgent fixes.
  */
 import { useState } from 'react'

@@ -197,7 +197,7 @@
   }
 }
 
-/* The new screens: what is done in the test on the left, and what is known about it beside it. */
+/* What is done in the test on the left, and what is known about it beside it. */
 [data-test-case] :is(.case-columns, .case-main) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

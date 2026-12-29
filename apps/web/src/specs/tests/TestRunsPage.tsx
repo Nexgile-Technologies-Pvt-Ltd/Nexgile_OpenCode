@@ -11,15 +11,16 @@
  */
 import { serverNow } from '../../server-clock'
 import { FilterFold } from '../components/FilterFold'
-import { LineSearch, ListSearch } from '../components/ListSearch'
+import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { TEST_RUN_STATUSES, TEST_SYSTEMS, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction, type TestSystem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -30,7 +31,6 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEventsOf } from '../design-docs/links-store'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testRunPath } from '../paths'
@@ -95,13 +95,11 @@ export interface TestRunsViewProps {
   onFilters(next: RunFilters): void
   onMore(): void
   onRetry(): void
-  onNewRun(): void
 }
 
-/** `before` and `after`: what else stands in the line of the search on the new screens. */
+/** `before` and `after`: what else stands in the line of the search. */
 function Filters({ filters, people, systems, onFilters, before, after }: Pick<TestRunsViewProps, 'filters' | 'people' | 'systems' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const fields = (
     <>
@@ -139,7 +137,7 @@ function Filters({ filters, people, systems, onFilters, before, after }: Pick<Te
       </div>
     </>
   )
-  if (newScreens) return (
+  return (
     <div className="min-w-0" role="search" aria-label={t('specs.tests.runs.filtersLabel')} data-runs-filters="">
       <FilterFold count={[filters.status, filters.owner, filters.system, filters.created !== 'any'].filter(Boolean).length} onClear={() => onFilters({ ...NO_RUN_FILTERS, q: filters.q })} fields={fields} after={after}>
         {before}
@@ -147,32 +145,15 @@ function Filters({ filters, people, systems, onFilters, before, after }: Pick<Te
       </FilterFold>
     </div>
   )
-  return (
-    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.runs.filtersLabel')} data-runs-filters="">
-      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <ListSearch id={`${id}-q`} value={filters.q} maxLength={200} placeholder={t('specs.tests.runs.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} data-runs-search="" />
-      </div>
-      {fields}
-      {hasRunFilters(filters) && <SecondaryButton onClick={() => onFilters(NO_RUN_FILTERS)} data-runs-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
-    </div>
-  )
 }
 
 export function TestRunsView(props: TestRunsViewProps) {
   const { t, i18n } = useTranslation()
   const { orgSlug, projectKey, filters, list, rights } = props
-  const newScreens = useNewScreens()
   const nav = <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="runs" />
   const total = <p className="text-label-sm text-foreground/70" data-runs-total={list.total}>{t('specs.tests.runs.total', { count: list.total })}</p>
   return (
-    <div className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : 'spec-list-panel'} data-runs-list="">
-      {!newScreens && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {nav}
-          {rights.write && <PrimaryButton onClick={props.onNewRun} data-new-run-open="">{t('specs.tests.runs.new.open')}</PrimaryButton>}
-        </div>
-      )}
+    <div className="flex min-w-0 flex-col gap-3.5" data-runs-list="">
       <Filters filters={filters} people={props.people} systems={props.systems} onFilters={props.onFilters} before={nav} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={3} label={t('specs.tests.runs.loading')} />
@@ -187,7 +168,6 @@ export function TestRunsView(props: TestRunsViewProps) {
         </p>
       ) : (
         <>
-          {!newScreens && total}
           <div className="overflow-x-auto">
             <table className="spec-list-table spec-records w-full md:min-w-[36rem] border-collapse text-left text-label-sm" data-runs-table="">
               <caption className="sr-only">{t('specs.tests.runs.caption')}</caption>
@@ -236,6 +216,14 @@ const EMPTY_LIST: RunsList = { status: 'loading', items: [], next: null, total: 
 
 function readSearch(): string {
   return typeof window === 'undefined' ? '' : window.location.search
+}
+
+/** What the page's bar has: **New test run**, for whoever writes tests. */
+export function runsInBar(t: TFunction, { rights, onNew }: { rights: TestsRights; onNew(): void }): OwnInBar {
+  return {
+    fact: t('specs.tests.runs.fact'),
+    action: rights.write && { id: 'new', label: t('specs.tests.runs.new.title'), icon: Plus, data: { 'data-new-run-open': '' }, onSelect: onNew },
+  }
 }
 
 function RunsController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
@@ -302,10 +290,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
     }
   }
 
-  const own: OwnInBar = {
-    fact: t('specs.tests.runs.fact'),
-    action: rights.write && { id: 'new', label: t('specs.tests.runs.new.title'), icon: Plus, data: { 'data-new-run-open': '' }, onSelect: () => setCreating(true) },
-  }
+  const own = runsInBar(t, { rights, onNew: () => setCreating(true) })
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" own={own}>
       <TestRunsView
@@ -321,7 +306,6 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
         onFilters={setFilters}
         onMore={() => void more()}
         onRetry={() => void load(filters)}
-        onNewRun={() => setCreating(true)}
       />
       {creating && (
         <NewTestRunDialog

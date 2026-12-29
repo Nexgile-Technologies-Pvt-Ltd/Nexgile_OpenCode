@@ -1,5 +1,5 @@
 /**
- * OLD-8 (#1953): test data in three ways, on the local stack, with the new screens on (`setNewScreens`).
+ * OLD-8 (#1953): test data in three ways, on the local stack.
  *
  * - **Made up**: the question goes to the agent and nothing is sent before a person presses Send; a draft with a row on each border of a
  *   rule, more rows like one, the same after a reload and in a second tab, both files; kept and named by a test case in one press, read by
@@ -7,8 +7,7 @@
  * - **Made harmless**: two files, a rule for each column, what the check still finds, the small groups, and a person who keeps it. No answer
  *   of the platform and no page shows a value of the file before, and afterwards none of a removed or replaced column.
  * - **Real**: off at the start; an owner's switch, reason and last day; marked wherever it is shown; for those who write tests.
- * - Who may what: Owner, Admin, Editor, Commenter, Viewer, somebody with a part of the project, another organisation; test data off, the
- *   new screens off.
+ * - Who may what: Owner, Admin, Editor, Commenter, Viewer, somebody with a part of the project, another organisation; test data off.
  * - Answers that take three seconds, presses twice, an upload that is stopped or breaks off, files that are no table, two people at once.
  * - From 320 to 1440 pixels, 200 % zoom, large letters, light and dark, a finger and the keyboard.
  */
@@ -25,7 +24,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -100,7 +99,6 @@ interface Shop {
 }
 
 async function shop(team: SpecsTeam, roles: Record<string, 'admin' | 'editor' | 'commenter' | 'viewer'> = {}): Promise<Shop> {
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Storefront checkout', key: KEY })
   for (const [email, role] of Object.entries(roles)) await addProjectMember(team, project.id, email, role)
   return { team, projectId: project.id, owner: clientOf(team) }
@@ -600,7 +598,7 @@ test.describe('with runner containers', () => {
   })
 })
 
-test('who may what: a Commenter and a Viewer read what is ready, an Admin deletes the set of another person, a part of the project and another organisation find nothing; test data off, the new screens off', async ({ page, browser, specsTeam }) => {
+test('who may what: a Commenter and a Viewer read what is ready, an Admin deletes the set of another person, a part of the project and another organisation find nothing; test data off', async ({ page, browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [
     { email: ADMIN, orgRole: 'admin' },
@@ -686,14 +684,6 @@ test('who may what: a Commenter and a Viewer read what is ready, an Admin delete
   } finally {
     await setFlag('specs.test_data', '--remove-deny-org', team.orgSlug)
   }
-
-  // the screens of before have neither the page nor the tab
-  await setNewScreens(team, false)
-  await openShown(page, team, url(team), notFound(page))
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/tests`, page.locator('[data-tests-list]'))
-  await expect(page.getByRole('link', { name: en('specs.tests.nav.data'), exact: true })).toHaveCount(0)
-  await openShown(page, team, casePage(team, testCase.number), page.locator(`[data-test-case="${testCase.key}"]`))
-  await expect(page.locator('[data-case-test-data]')).toHaveCount(0)
 })
 
 test('when something fails: answers that take three seconds, an upload that is stopped or breaks off, files that are no table, two people at once, no AI', async ({ page, browser, specsTeam, consoleGuard }, testInfo) => {

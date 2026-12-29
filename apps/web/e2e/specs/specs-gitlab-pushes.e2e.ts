@@ -192,7 +192,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
   const home = specsPaths.project(team.orgSlug, KEY)
   const main = page.locator('main')
   const named = main.getByText(FAKE_GITLAB_PROJECT).first()
-  // the line of a repository stands under History on the new screens
+  // the line of a repository stands under History
   await openSpec(page, team, KEY, slug, 'requirements')
   await showTab(page, 'history')
   const pages = [

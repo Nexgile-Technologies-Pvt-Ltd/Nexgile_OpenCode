@@ -32,7 +32,7 @@ import type { WorkItemQueryPage } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { onDevelopmentServer } from '../support/perf.ts'
 import { steady } from '../support/waits.ts'
-import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 import { seedLarge } from './support/work-items.ts'
 
 test.use({ video: 'off' })
@@ -42,9 +42,8 @@ const roadmapPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.
 interface Pass { frames: number; within: number; kept: number; p95: number; bars: number }
 
 /** The five passes over a fresh roadmap of 5,000 dated items (printed), and the middle one by `within`. */
-async function roadmapPasses({ browser, browserName, page, specsTeam }: { browser: Browser; browserName: string; page: Page; specsTeam: SpecsTeamBuilder }, isNew = false): Promise<{ passes: Pass[]; median: Pass }> {
+async function roadmapPasses({ browser, browserName, page, specsTeam }: { browser: Browser; browserName: string; page: Page; specsTeam: SpecsTeamBuilder }): Promise<{ passes: Pass[]; median: Pass }> {
   const team = await specsTeam(browser, [])
-  if (isNew) await setNewScreens(team, true)
   await seedLarge(team, 'RL', 5_000)
   await page.setViewportSize({ width: 1600, height: 1000 })
   await page.goto(roadmapPath(team, 'RL', '?zoom=month'))
@@ -95,7 +94,7 @@ async function roadmapPasses({ browser, browserName, page, specsTeam }: { browse
   const machine = `${cpus().length} × ${cpus()[0]?.model ?? 'unknown'}`
   const shown = passes.map((s) => ({ ...s, within: Math.round(s.within * 1000) / 10, kept: Math.round(s.kept * 1000) / 10, p95: Math.round(s.p95 * 10) / 10 }))
   const median = [...passes].sort((a, b) => a.within - b.within)[2]!
-  console.log(`[timing] roadmap scroll, 5,000 dated items, month zoom, 5 passes of 5 s, ${browserName}${isNew ? ', new screens' : ''}: ${JSON.stringify({ passes: shown, medianWithin: Math.round(median.within * 1000) / 10, machine, waitedMs: timed.waitedMs, othersRunning: timed.othersRunning, busy: timed.busy })}`)
+  console.log(`[timing] roadmap scroll, 5,000 dated items, month zoom, 5 passes of 5 s, ${browserName}: ${JSON.stringify({ passes: shown, medianWithin: Math.round(median.within * 1000) / 10, machine, waitedMs: timed.waitedMs, othersRunning: timed.othersRunning, busy: timed.busy })}`)
   return { passes, median }
 }
 
@@ -110,23 +109,20 @@ test('roadmap timing: 5,000 dated items at month zoom scrolled for 5 s (frames l
   await expect(page.locator('[data-unscheduled]')).toHaveCount(100)
 })
 
-for (const isNew of [false, true]) {
-  test(`@perf roadmap timing: 5,000 dated items at month zoom scrolled for 5 s, the middle of 5 passes 95 % on time (Chromium, built app)${isNew ? ', on the new screens' : ''}`, async ({ browser, browserName, page, specsTeam }) => {
-    test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-    test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
-    test.setTimeout(600_000)
-    const { passes, median } = await roadmapPasses({ browser, browserName, page, specsTeam }, isNew)
-    for (const s of passes) expect(s.bars).toBeLessThan(1_000)
-    for (const s of passes) expect(s.frames).toBeGreaterThan(100)
-    expect(median.within).toBeGreaterThanOrEqual(0.95)
-  })
-}
+test('@perf roadmap timing: 5,000 dated items at month zoom scrolled for 5 s, the middle of 5 passes 95 % on time (Chromium, built app)', async ({ browser, browserName, page, specsTeam }) => {
+  test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
+  test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.setTimeout(600_000)
+  const { passes, median } = await roadmapPasses({ browser, browserName, page, specsTeam })
+  for (const s of passes) expect(s.bars).toBeLessThan(1_000)
+  for (const s of passes) expect(s.frames).toBeGreaterThan(100)
+  expect(median.within).toBeGreaterThanOrEqual(0.95)
+})
 
 test('WRK-4: 2,000 items in 12 phases open By phase in under 700 ms, and a phase folds and opens in under 100 ms (the middle of five)', async ({ browser, browserName, page, specsTeam }) => {
   test.setTimeout(600_000)
   const team = await specsTeam(browser, [])
   await seedLarge(team, 'BIG', 2_000)
-  await setNewScreens(team, true)
   const client = clientOf(team)
   const project = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'BIG' } })
   const params = { orgId: team.orgId, projectId: project.id }

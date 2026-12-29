@@ -1,5 +1,5 @@
 /**
- * What a cloud run waits for, why it ended, and the way on, in sentences: the same in the panel of the screens before, in the box of the
+ * What a cloud run waits for, why it ended, and the way on, in sentences: the same in the panel of a run without steps, in the box of the
  * item and on the run's page (CWK-2). `RunWays` are the buttons that go with them.
  */
 import { useTranslation } from 'react-i18next'

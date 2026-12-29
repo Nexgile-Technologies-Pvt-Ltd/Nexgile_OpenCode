@@ -52,7 +52,7 @@ import { originOf, stack } from '../support/stack.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { askedChat, callTool, turnClient, turnToken, type ToolAnswer } from './support/turn-tools.ts'
-import { isNewPage, openPanel, showTab } from './support/side-panel.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 import { DESIGN_SYSTEM_SCENARIO, designSystemColourMisses, WIREFRAME_SCENARIO, wireframeColoursMatched, wireframeLayoutMisses, wireframeLayoutOf } from '@nexgile/spec-model/skills/rubric-checks'
 import { designSystemCss, designSystemLowContrast, designSystemOf, designSystemProblems } from '@nexgile/spec-model/skills/design-system'
 
@@ -341,17 +341,10 @@ $('#go').addEventListener('click', () => show($('#password').value === 'right' ?
 </script></body></html>`
 }
 
-/** The chat stands open from the start in a window as wide as this one: its button would close it. On the new screens it is a tab beside the text. */
+/** The chat stands open from the start in a window as wide as this one: its button would close it. It is a tab beside the text. */
 async function openChat(page: Page): Promise<void> {
   await showTab(page, 'agent')
-  if (await isNewPage(page)) return expect(page.locator('[data-agent-drawer] [data-chat-question]')).toBeVisible()
-  const toggle = page.locator('[data-agent-drawer-toggle]')
-  await expect(toggle).toHaveAttribute('aria-expanded', /true|false/)
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
-    await toggle.click()
-    await expect(page.locator('[data-agent-drawer] [data-chat-question]')).toBeFocused()
-  }
-  await expect(page.locator('[data-agent-drawer] [data-chat-question]')).toBeVisible()
+  return expect(page.locator('[data-agent-drawer] [data-chat-question]')).toBeVisible()
 }
 
 test('UX-2: with two screens attached in the chat box, the turn looks at both and the accepted wireframe draws their layout and colours, never their words', async ({ browser, specsTeam, scriptedModel }) => {

@@ -7,7 +7,7 @@ import { SHOP, type ShopDocument } from '../../../../platform-api/src/specs/desi
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { FakeGithubHelpers } from '../../support/fixtures.ts'
 import { seedDocuments } from './spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
 
 /** The code of the shop, without the program that clears old baskets. */
 const CODE = Object.fromEntries(['apps/web/src/pages/index.ts', 'services/checkout/index.ts', 'services/payments/index.ts'].map((path) => [path, `export const name = '${path}'\n`]))
@@ -33,7 +33,6 @@ export async function designs(team: SpecsTeam, documents: readonly ShopDocument[
   const ids: Record<string, string> = {}
   for (const d of documents) ids[d.name] = (await client.call('specs.projectDocs.create', { params: at, body: { kind: 'system_design', name: d.name, title: d.title, scope: d.scope } })).id
   if (documents.length > 0) await seedDocuments(team, documents.map((d) => ({ document: ids[d.name]!, markdown: `---\ninclusion: manual\n---\n\n# ${d.title}\n\n${d.text}\n` })), { links: true })
-  await setNewScreens(team, true)
   return { team, project, ids, at, repository: null, commit: '', url: (more = '') => `${specsPaths.project(team.orgSlug, key)}/design${more}` }
 }
 

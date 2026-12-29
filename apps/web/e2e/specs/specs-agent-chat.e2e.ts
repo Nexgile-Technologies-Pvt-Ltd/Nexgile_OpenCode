@@ -79,8 +79,8 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { inItemMenu, unfoldChats } from './support/item-screen.ts'
-import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, SPEC_NAME, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createSpec, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 import { leaveAgent, openPanel, showTab } from './support/side-panel.ts'
 
@@ -222,14 +222,6 @@ const FEATURE_REQUIREMENTS = [
   '',
 ].join('\n')
 
-/** EDT-1.2: the question, and the design and tasks the turn suggests in (the requirements are REQUIREMENTS). */
-const CHANGES_QUESTION = 'Make the lockout 15 minutes everywhere.'
-const CHANGES_DESIGN = ['# Design Document', '', '## Overview', '', 'The lock lasts 10 minutes and is kept in the session store.', ''].join('\n')
-const CHANGES_TASKS = ['# Implementation Plan', '', '- [ ] 1. Add the lockout timer', ''].join('\n')
-const changesBox = (page: Page) => page.locator('[data-agent-changes]')
-const countsOf = (page: Page, documentId: string) => changesBox(page).locator(`[data-agent-changes-document="${documentId}"] [data-agent-changes-counts]`)
-const linkOf = (page: Page, documentId: string) => changesBox(page).locator(`[data-agent-changes-document="${documentId}"] [data-agent-changes-link]`)
-const rejectOf = (page: Page, documentId: string) => changesBox(page).locator(`[data-agent-changes-reject="${documentId}"]`)
 
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
@@ -268,7 +260,6 @@ function modelStep(body: unknown): number {
   return messages.filter(m => m?.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0).length
 }
 
-const WRITING_RULES = ['requirements-writing-rules', 'design-writing-rules', 'work-item-writing-rules']
 
 function readRules(body: unknown, project: string, ...skills: string[]) {
   const name = offeredToolName(body, /read_skill$/)
@@ -324,12 +315,11 @@ test.describe('Ask the agent with runner containers', () => {
     await expect(live).toHaveAttribute('aria-live', 'polite')
     await expect(live).toHaveText(/\.$/)
     // going back from the question box: the page's suggested skills (AGT-3.2, last first: the requirements page has
-    // several since GRN-3 and GRN-4.1), the chip's × (AGT-1), then Cancel. On the new screens nothing is suggested while it answers (LIV)
+    // several since GRN-3 and GRN-4.1), the chip's × (AGT-1), then Cancel. Nothing is suggested while it answers (LIV)
     await chat(ana).locator('[data-chat-question]').focus()
     const suggestions = chat(ana).locator('[data-chat-skill-suggestion]')
     const suggested = await suggestions.count()
-    if (HAS_NEW_SCREENS) expect(suggested).toBe(0)
-    else expect(suggested).toBeGreaterThan(0)
+    expect(suggested).toBe(0)
     for (let i = suggested - 1; i >= 0; i--) {
       await ana.keyboard.press('Shift+Tab')
       await expect(suggestions.nth(i)).toBeFocused()
@@ -552,239 +542,6 @@ test.describe('Ask the agent with runner containers', () => {
     expect(results[1]).not.toContain('attacker.test')
     await answer(viewer).screenshot({ path: test.info().outputPath('chat-decision-table.png') })
   })
-
-  test('EDT-1.2: the Agent changes box lists the three documents a turn suggested in, links each filtered to the chat, follows a decision made in a document, and decides after a confirmation', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
-    test.setTimeout(480_000)
-    const docs = { requirements: '', design: '', tasks: '' }
-    let suggestTool: string | undefined
-    let commentTool: string | undefined
-    let toolResults: string[] = []
-    const model = await scriptedModel(body => {
-      if (!JSON.stringify(body?.messages ?? []).includes(CHANGES_QUESTION)) return undefined
-      suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
-      commentTool ??= offeredToolName(body, /comment_on_document$/)
-      if (lastMessageRole(body) === 'tool' && modelStep(body) >= 2) {
-        toolResults = toolResultTexts(body).slice(WRITING_RULES.length)
-        return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks, and asked one question.' }
-      }
-      if (!suggestTool || !commentTool || !docs.tasks) return undefined
-      // SSK-2.2: the writing rules of the three kinds first (those of the open document come with the question too)
-      if (lastMessageRole(body) === 'user') return readRules(body, 'EC', ...WRITING_RULES)
-      if (lastMessageRole(body) !== 'tool' || modelStep(body) !== 1) return undefined
-      const suggest = (document: string, exact: string, text: string, n: number) => ({ name: suggestTool!, arguments: { document, kind: 'replace', quote: { exact }, text, note: 'The lock is 15 minutes now.', requestId: `edt12-suggest-${n}` } })
-      return {
-        toolCalls: [
-          suggest(docs.requirements, 'lock the account for 10 minutes', 'lock the account for 15 minutes', 1),
-          suggest(docs.design, 'The lock lasts 10 minutes', 'The lock lasts 15 minutes', 2),
-          suggest(docs.design, 'kept in the session store', 'kept in the database', 3),
-          suggest(docs.tasks, 'Add the lockout timer', 'Add the 15-minute lockout timer', 4),
-          { name: commentTool!, arguments: { document: docs.requirements, body: 'Should the timer be a setting?', requestId: 'edt12-comment-1' } },
-        ],
-      }
-    }, { reply: 'ok' })
-
-    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
-    // the box of the screens of before; on the new ones specs-review-dock.e2e.ts goes the same way with the bar over the text
-    await setNewScreens(team, false)
-    allowNetworkChanges(team, consoleGuard)
-    await shareConnection(team, model)
-    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'EC')
-    docs.requirements = target.documents.requirements!
-    docs.design = target.documents.design!
-    await seedDocument(team, docs.requirements, REQUIREMENTS)
-    await seedDocument(team, docs.design, CHANGES_DESIGN)
-    await seedDocument(team, target.documents.tasks!, CHANGES_TASKS)
-    docs.tasks = target.documents.tasks!
-
-    const ana = team.people[ANA]!.page
-    await openDocument(ana, team, target, 'requirements')
-    await openPanel(ana, 'agent-chat')
-    await ask(ana, CHANGES_QUESTION)
-    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
-    expect(toolResults, 'each tool call answered').toHaveLength(5)
-    for (const r of toolResults.slice(0, 4)) expect(r).toContain('it waits for a person to accept it')
-
-    // the box: the three documents with their counts (the first changed first: the agent may run its calls at once, so
-    // their order here is the route's, which changes.integration.ts checks)
-    const box = changesBox(ana)
-    await expect(box).toBeVisible({ timeout: 15_000 })
-    const chatId = (await box.getAttribute('data-agent-changes-chat'))!
-    await expect(box.locator('[data-agent-changes-document]')).toHaveCount(3)
-    expect((await box.locator('[data-agent-changes-document]').evaluateAll(els => els.map(el => el.getAttribute('data-agent-changes-document')))).sort()).toEqual([docs.requirements, docs.design, docs.tasks].sort())
-    await expect(countsOf(ana, docs.requirements)).toHaveText(`1 pending · 0 accepted · 0 rejected · ${en('specs.agent.chat.changes.comments_one', { n: 1 })}`)
-    await expect(countsOf(ana, docs.design)).toHaveText('2 pending · 0 accepted · 0 rejected')
-    await expect(countsOf(ana, docs.tasks)).toHaveText('1 pending · 0 accepted · 0 rejected')
-    await expectNoSeriousViolations(ana)
-
-    // the document open: its link opens its Suggestions panel with this chat's only
-    await linkOf(ana, docs.requirements).click()
-    await expect(ana).toHaveURL(new RegExp(`/requirements\\?chat=${chatId}$`))
-    await expect(ana.locator(`[data-suggestions-chat="${chatId}"]`)).toBeVisible()
-    await expect(ana.locator('[data-suggestions-panel] [data-suggestion-id]').filter({ has: ana.locator('[data-suggestion-accept]') })).toHaveCount(1)
-    // another document: the design, its two suggestions
-    await linkOf(ana, docs.design).click()
-    await expect(ana).toHaveURL(new RegExp(`/design\\?chat=${chatId}$`))
-    await expect(ana.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-    await expect(ana.locator(`[data-suggestions-chat="${chatId}"]`)).toBeVisible()
-    const designItems = ana.locator('[data-suggestions-panel] [data-suggestion-id]').filter({ has: ana.locator('[data-suggestion-accept]') })
-    await expect(designItems).toHaveCount(2)
-    await expect(changesBox(ana)).toBeVisible()
-
-    // accepted in the document's own panel: the box's counts follow within a second of the decision
-    const decidedThere = ana.waitForResponse(r => r.request().method() === 'POST' && /\/suggestions\/[0-9a-f-]{36}\/accept$/.test(new URL(r.url()).pathname), { timeout: 15_000 })
-    const clicked = Date.now()
-    await designItems.first().locator('[data-suggestion-accept]').click()
-    expect((await decidedThere).status()).toBe(200)
-    const decidedAt = Date.now()
-    await expect(countsOf(ana, docs.design)).toHaveText('1 pending · 1 accepted · 0 rejected', { timeout: 5_000 })
-    const followMs = Date.now() - decidedAt
-    const clickMs = Date.now() - clicked
-    expect(followMs, 'the box followed the decision within a second').toBeLessThan(1_000)
-
-    // Reject on one document: the confirmation names it; the outcome says what was rejected
-    await rejectOf(ana, docs.tasks).click()
-    const dialog = ana.getByRole('dialog')
-    await expect(dialog).toContainText('Reject 1 suggestion in ')
-    await dialog.getByRole('button', { name: 'Reject 1 suggestion' }).click()
-    await expect(box.locator('[data-agent-changes-summary]')).toHaveText('Rejected 1 suggestion in 1 document.')
-    await expect(countsOf(ana, docs.tasks)).toHaveText('0 pending · 0 accepted · 1 rejected')
-    await expect(rejectOf(ana, docs.tasks)).toHaveCount(0)
-
-    // Accept all by keyboard: Escape first changes nothing, then Enter decides; the focus goes to the outcome
-    await box.locator('[data-agent-changes-accept-all]').focus()
-    await ana.keyboard.press('Enter')
-    await expect(dialog).toContainText('Accept 2 suggestions in 2 documents?')
-    await ana.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-    expect((await pending(team, docs.requirements)).length + (await pending(team, docs.design)).length).toBe(2)
-    await box.locator('[data-agent-changes-accept-all]').focus()
-    await ana.keyboard.press('Enter')
-    await expect(dialog.getByRole('button', { name: 'Accept 2 suggestions' })).toBeVisible()
-    await dialog.getByRole('button', { name: 'Accept 2 suggestions' }).press('Enter')
-    await expect(box.locator('[data-agent-changes-summary]')).toHaveText('Accepted 2 suggestions in 2 documents.')
-    await expect(box.locator('[data-agent-changes-outcome]')).toBeFocused()
-    await expect(countsOf(ana, docs.requirements)).toHaveText(`0 pending · 1 accepted · 0 rejected · ${en('specs.agent.chat.changes.comments_one', { n: 1 })}`)
-    await expect(countsOf(ana, docs.design)).toHaveText('0 pending · 2 accepted · 0 rejected')
-    await expect(box.locator('[data-agent-changes-accept-all]')).toHaveCount(0)
-    for (const id of [docs.requirements, docs.design, docs.tasks]) expect(await pending(team, id)).toEqual([])
-    expect(await untilStored(team, docs.design, md => md.includes('kept in the database'), 'the accepted design')).toContain('The lock lasts 15 minutes')
-    expect(await untilStored(team, docs.tasks, md => md.includes('Add the lockout timer'), 'the rejected task')).not.toContain('15-minute')
-    await expectNoSeriousViolations(ana)
-
-    // where the drawer lies over the page, following a link closes it so the document's panel shows
-    await ana.setViewportSize({ width: 1024, height: 768 })
-    await linkOf(ana, docs.requirements).click()
-    await expect(ana).toHaveURL(new RegExp(`/requirements\\?chat=${chatId}$`))
-    await expect(ana.locator('[data-agent-drawer]')).toHaveCount(0)
-    await expect(ana.locator(`[data-suggestions-chat="${chatId}"]`)).toBeVisible({ timeout: 30_000 })
-    console.log(`[edt-1.2] the box followed a decision in the document's panel ${followMs} ms after it was stored (${clickMs} ms after the click)`)
-  })
-  test('EDT-1: Accept all leaves a suggestion someone typed into pending and says so; a Commenter\'s Accept all names each document and changes nothing', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
-    test.setTimeout(480_000)
-    const docs = { requirements: '', design: '', tasks: '' }
-    let suggestTool: string | undefined
-    const model = await scriptedModel(body => {
-      if (!JSON.stringify(body?.messages ?? []).includes(CHANGES_QUESTION)) return undefined
-      suggestTool ??= offeredToolName(body, /suggest_spec_change$/)
-      if (lastMessageRole(body) === 'tool' && modelStep(body) >= 2) return { content: 'I suggested the 15-minute lock in the requirements, the design and the tasks.' }
-      if (!suggestTool || !docs.tasks) return undefined
-      // SSK-2.2: the writing rules of the three kinds first (the chat is open on the design: its rules come with the
-      // question too, the requirements' and the tasks' do not)
-      if (lastMessageRole(body) === 'user') return readRules(body, 'EA', ...WRITING_RULES)
-      if (lastMessageRole(body) !== 'tool' || modelStep(body) !== 1) return undefined
-      const suggest = (document: string, exact: string, text: string, n: number) => ({ name: suggestTool!, arguments: { document, kind: 'replace', quote: { exact }, text, note: 'The lock is 15 minutes now.', requestId: `edt1-suggest-${n}` } })
-      return {
-        toolCalls: [
-          suggest(docs.requirements, 'lock the account for 10 minutes', 'lock the account for 15 minutes', 1),
-          suggest(docs.design, 'The lock lasts 10 minutes', 'The lock lasts 15 minutes', 2),
-          suggest(docs.tasks, 'Add the lockout timer', 'Add the 15-minute lockout timer', 3),
-        ],
-      }
-    }, { reply: 'ok' })
-
-    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
-    // the box of the screens of before; on the new ones specs-review-dock.e2e.ts goes the same way with the bar over the text
-    await setNewScreens(team, false)
-    allowNetworkChanges(team, consoleGuard)
-    await shareConnection(team, model)
-    const target: EditorSpec = await editorSpec(team, { [ANA]: 'editor' }, 'EA')
-    docs.requirements = target.documents.requirements!
-    docs.design = target.documents.design!
-    await seedDocument(team, docs.requirements, REQUIREMENTS)
-    await seedDocument(team, docs.design, CHANGES_DESIGN)
-    await seedDocument(team, target.documents.tasks!, CHANGES_TASKS)
-    docs.tasks = target.documents.tasks!
-    const all = [docs.requirements, docs.design, docs.tasks]
-
-    const ana = team.people[ANA]!.page
-    await openDocument(ana, team, target, 'design')
-    await openPanel(ana, 'agent-chat')
-    await ask(ana, CHANGES_QUESTION)
-    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
-    const box = changesBox(ana)
-    await expect(box.locator('[data-agent-changes-document]')).toHaveCount(3, { timeout: 15_000 })
-    for (const id of all) await expect(countsOf(ana, id)).toHaveText('1 pending · 0 accepted · 0 rejected')
-
-    // Ana types into the agent's proposed text in the design, in Editing mode: the caret inside "The lock lasts 15| minutes"
-    await ana.getByRole('radio', { name: 'Editing' }).click()
-    await selectText(ana, 'lasts 15')
-    await expect.poll(() => ana.evaluate(() => {
-      const element = document.querySelector('[data-spec-editor-content]') as (HTMLElement & { editor?: { state: { selection: { from: number; to: number } } } }) | null
-      const selection = element?.editor?.state.selection
-      return selection ? selection.to - selection.from : 0
-    })).toBe('lasts 15'.length)
-    await ana.keyboard.press('ArrowRight')
-    await ana.keyboard.type(' full')
-    await expect(editorContent(ana)).toContainText('The lock lasts 15 full minutes')
-    await expect(collabStatus(ana)).toHaveAttribute('data-collab-status', 'synced')
-
-    // lowered to Commenter while the box still shows its buttons (what Ana typed makes it read again, so that waits):
-    // Accept all names each document and changes nothing
-    const read = gate()
-    const changes = '**/agent-chats/*/changes'
-    await ana.route(changes, async (route) => {
-      await read.promise
-      await route.fallback()
-    })
-    await addProjectMember(team, target.project.id, ANA, 'commenter')
-    await box.locator('[data-agent-changes-accept-all]').click()
-    const dialog = ana.getByRole('dialog')
-    await expect(dialog).toContainText('Accept 3 suggestions in 3 documents?')
-    await dialog.getByRole('button', { name: 'Accept 3 suggestions' }).click()
-    read.open()
-    await expect(box.locator('[data-agent-changes-summary]')).toHaveText('No suggestion was accepted.')
-    const refused = box.locator('[data-agent-changes-line]')
-    await expect(refused).toHaveCount(3)
-    for (const kind of ['Requirements', 'Design', 'Tasks']) await expect(refused.filter({ hasText: `Your role cannot accept suggestions in ${SPEC_NAME} › ${kind}.` })).toHaveCount(1)
-    for (const id of all) expect(await pending(team, id)).toHaveLength(1)
-    await expect(box.locator('[data-agent-changes-accept-all]')).toHaveCount(0)
-    await expect(box.locator('[data-agent-changes-cannot-decide]')).toBeVisible()
-
-    // Editor again (the box reads again when the window gets the focus): Accept all accepts the two the agent's text is
-    // still in, and says the design's was changed
-    await addProjectMember(team, target.project.id, ANA, 'editor')
-    await ana.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(box.locator('[data-agent-changes-accept-all]')).toBeVisible({ timeout: 10_000 })
-    await box.locator('[data-agent-changes-accept-all]').click()
-    await expect(dialog).toContainText('Accept 3 suggestions in 3 documents?')
-    await dialog.getByRole('button', { name: 'Accept 3 suggestions' }).click()
-    await expect(box.locator('[data-agent-changes-summary]')).toHaveText('Accepted 2 suggestions in 2 documents.')
-    await expect(box.locator('[data-agent-changes-line]')).toHaveText([en('specs.agent.chat.changes.outcome.changed_one', { n: 1, title: `${SPEC_NAME} › Design` })])
-    await expect(countsOf(ana, docs.requirements)).toHaveText('0 pending · 1 accepted · 0 rejected')
-    await expect(countsOf(ana, docs.tasks)).toHaveText('0 pending · 1 accepted · 0 rejected')
-    await expect(countsOf(ana, docs.design)).toHaveText('1 pending · 0 accepted · 0 rejected')
-    expect(await pending(team, docs.design)).toHaveLength(1)
-    await expectNoSeriousViolations(ana)
-
-    // the document's own panel accepts it alone, with what Ana typed
-    await linkOf(ana, docs.design).click()
-    const item = ana.locator('[data-suggestions-panel] [data-suggestion-id]').filter({ has: ana.locator('[data-suggestion-accept]') })
-    await expect(item).toHaveCount(1, { timeout: 30_000 })
-    await item.locator('[data-suggestion-accept]').click()
-    await expect(countsOf(ana, docs.design)).toHaveText('0 pending · 1 accepted · 0 rejected', { timeout: 5_000 })
-    expect(await untilStored(team, docs.design, md => md.includes('15 full minutes'), 'the design with what Ana typed')).toContain('The lock lasts 15 full minutes and is kept in the session store.')
-  })
-
 })
 
 // ── GRN-2: the agent asks in a Questions card ───────────────────────────────
@@ -1006,21 +763,12 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     await expect(editorContent(ana).locator('.spec-suggest-part[data-suggest-part="insert"]')).toHaveText(AUDIT_LINE, { timeout: 30_000 })
     const chatAddress = `/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`
     let accept: Locator
-    if (HAS_NEW_SCREENS) {
-      // LIV-5: the bar leads through what this chat changed, and the change is decided at its words
-      await expect(ana.locator('[data-review-dock] [data-dock-counter]')).toHaveText(en('specs.suggestions.dock.counter_one', { index: 1, count: 1 }))
-      const card = ana.locator('[data-change-card]')
-      await expect(card).toHaveCount(1)
-      await expect(card.locator('[data-change-note]')).toContainText('Audit logging')
-      accept = card.locator('[data-change-decision="accept"]')
-    } else {
-      await expect(ana.locator(`[data-suggestions-chat="${mine!.id}"]`)).toBeVisible()
-      const card = ana.locator('[data-suggestion-source="agent"]')
-      await expect(card).toHaveCount(1)
-      await expect(card.locator('[data-source-badge="agent"]')).toBeVisible()
-      await expect(card.locator('[data-suggestion-chat]')).toHaveAttribute('href', chatAddress)
-      accept = card.locator('[data-suggestion-accept]')
-    }
+    // LIV-5: the bar leads through what this chat changed, and the change is decided at its words
+    await expect(ana.locator('[data-review-dock] [data-dock-counter]')).toHaveText(en('specs.suggestions.dock.counter_one', { index: 1, count: 1 }))
+    const card = ana.locator('[data-change-card]')
+    await expect(card).toHaveCount(1)
+    await expect(card.locator('[data-change-note]')).toContainText('Audit logging')
+    accept = card.locator('[data-change-decision="accept"]')
     await expectNoSeriousViolations(ana)
     // Accept: only now the document holds the line
     await accept.click()
@@ -1469,7 +1217,7 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     const client = clientOf(team)
     const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Lock the account after five tries' } })
     const itemPage = specsPaths.item(team.orgSlug, target.project.key, item.key)
-    /** The item once its chats were read: how many it has. On the new screens a part without anything is not there. */
+    /** The item once its chats were read: how many it has. A part without anything is not there. */
     const openItem = async (page: Page): Promise<number> => {
       const read = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith(`/work-items/${item.key}/shared-chats`), { timeout: 30_000 })
       await page.goto(itemPage)
@@ -1479,7 +1227,6 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     // Start agent chat: the drawer opens on a new chat about the item, the keyboard in its question box
     const owner = team.owner.page
     await openItem(owner)
-    if (!HAS_NEW_SCREENS) await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
     await expect(owner.locator('[data-item-fold="chats"]')).toHaveCount(0)
     await inItemMenu(owner, '[data-item-start-chat]')
     const drawer = owner.locator('[data-agent-drawer]')
@@ -1534,10 +1281,8 @@ test.describe('AGT-6: a chat shared on a work item, with runner containers', () 
     await owner.locator('[data-settings-dialog="shared-chat-unshare"] button[type="submit"]').click()
     await expect(owner.locator('[data-shared-chat]')).toHaveCount(0)
     await expect(owner.locator('[data-item-shared-chats-live]')).toHaveText(en('specs.workItems.sharedChats.unshared'))
-    if (!HAS_NEW_SCREENS) await expect(owner.locator('[data-item-shared-chats-none]')).toBeVisible()
     const ana = team.people[ANA]!.page
     expect(await openItem(ana)).toBe(0)
-    if (!HAS_NEW_SCREENS) await expect(ana.locator('[data-item-shared-chats-none]')).toBeVisible({ timeout: 30_000 })
     await expect(ana.locator('[data-shared-chat]')).toHaveCount(0)
   })
 })
@@ -1656,15 +1401,13 @@ test.describe("AGT-1: the drawer's context reaches the model, with runner contai
     // on a phone the drawer fills the screen: it makes way for what the chip leads to, and keeps the chat
     const wide = ana.viewportSize()!
     await ana.setViewportSize({ width: 390, height: 780 })
-    // on the new screens the agent is a tab of the panel, which lies folded there until its button is pressed
-    if (HAS_NEW_SCREENS) await showTab(ana, 'agent')
+    // the agent is a tab of the panel, which lies folded there until its button is pressed
+    await showTab(ana, 'agent')
     await docChip.click()
-    if (!HAS_NEW_SCREENS) await expect(drawer).toHaveCount(0)
     await expect(docChip).not.toBeVisible()
     await expect(editorContent(ana).getByRole('heading', { name: HEADING })).toBeInViewport()
     await ana.setViewportSize(wide)
-    if (HAS_NEW_SCREENS) await showTab(ana, 'agent')
-    else await ana.locator('[data-agent-drawer-toggle]').click()
+    await showTab(ana, 'agent')
     await expect(docChip).toBeVisible()
   })
 })

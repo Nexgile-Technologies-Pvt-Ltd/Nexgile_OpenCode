@@ -17,7 +17,6 @@
 import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
-import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { isListLine, listFrom, tableFrom, type LineList, type LineTable } from '../../comments/line-blocks'
 import { emphasisOf, parseCommentInline, readEntities, type CommentInline } from '../../comments/markdown'
 import { knowledgeFilePath, knowledgeNotePath, ownDocPath, specPartPath, workItemPath } from '../../paths'

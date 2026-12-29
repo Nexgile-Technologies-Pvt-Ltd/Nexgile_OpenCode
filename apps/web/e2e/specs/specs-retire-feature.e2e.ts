@@ -20,7 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { approvedNotice, chooseMode } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { isNewPage, showTab } from './support/side-panel.ts'
+import { showTab } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -45,18 +45,18 @@ async function fits(page: Page, what: string, inPage = false): Promise<void> {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: `${what} fits 320 px` }).toBeLessThanOrEqual(320)
   await page.setViewportSize({ width: 1280, height: 900 })
 }
-/** Its page with what the change needs in sight: beside the text before, under History on the new screens. */
+/** Its page with what the change needs in sight: under History. */
 async function openHome(page: Page, team: SpecsTeam, path: string, shown?: Locator): Promise<void> {
   await openShown(page, team, path, page.locator('[data-editor-ready="true"]'))
   await showTab(page, 'history')
   if (shown) await expect(shown).toBeVisible({ timeout: 30_000 })
 }
-/** "Retire this feature": a button before, in the menu of the page on the new screens. */
+/** "Retire this feature", in the menu of the page. */
 async function start(page: Page): Promise<void> {
-  if (await isNewPage(page)) await page.locator('[data-page-bar-menu]').press('Enter')
+  await page.locator('[data-page-bar-menu]').press('Enter')
   await press(page, '[data-retirement-start]')
 }
-/** The features in the tree of the new screens, which has room beside the open panel from 1440 pixels. */
+/** The features in the tree, which has room beside the open panel from 1440 pixels. */
 async function featuresInTree(page: Page): Promise<string[]> {
   await page.setViewportSize({ width: 1440, height: 900 })
   const group = page.locator('.document-tree').getByRole('treeitem', { name: new RegExp(`^${en('specs.features.navigator.title')}`) })
@@ -115,7 +115,7 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
 
   await test.step('a plan by keyboard: what is missing is said at its field', async () => {
     await openHome(vic, team, home)
-    if (await isNewPage(vic)) await vic.locator('[data-page-bar-menu]').press('Enter')
+    await vic.locator('[data-page-bar-menu]').press('Enter')
     await expect(vic.locator('[data-retirement-start]')).toHaveCount(0)
     await vic.keyboard.press('Escape')
     await openHome(ana, team, home)
@@ -207,13 +207,11 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
       await expect(approvedNotice(page)).toHaveText(en('specs.retirement.editorBanner'))
       await expect(page.locator('[data-spec-editor-content]')).toHaveAttribute('contenteditable', 'false')
     }
-    if (await isNewPage(bea)) {
-      // a record of what the product did keeps its name
-      await bea.locator('[data-page-bar-menu]').press('Enter')
-      await expect(bea.locator('[data-page-bar-entries] [data-item-delete="feature"]')).toBeVisible()
-      await expect(bea.locator('[data-page-bar-entries]').locator('[data-item-rename], [data-retirement-start]')).toHaveCount(0)
-      await bea.keyboard.press('Escape')
-    }
+    // a record of what the product did keeps its name
+    await bea.locator('[data-page-bar-menu]').press('Enter')
+    await expect(bea.locator('[data-page-bar-entries] [data-item-delete="feature"]')).toBeVisible()
+    await expect(bea.locator('[data-page-bar-entries]').locator('[data-item-rename], [data-retirement-start]')).toHaveCount(0)
+    await bea.keyboard.press('Escape')
     await openShown(vic, team, features, vic.locator('[data-retired-features="1"]'))
     await expect(vic.locator('[data-feature-row="till"]')).toHaveCount(0)
     await press(vic, '[data-retired-features] summary')
@@ -222,9 +220,8 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
     await vic.locator('[data-retired-feature="till"] a').click()
     await expect(vic).toHaveURL(new RegExp(`${home}$`))
     await expect(vic.locator('[data-editor-ready="true"]')).toContainText('The drawer opens when a sale is paid in cash.')
-    // its page has it in the rail, among the retired; the tree of the new screens has what the product does today
-    if (await isNewPage(vic)) expect(await featuresInTree(vic)).toEqual(['Card payments'])
-    else await expect(vic.locator('[data-feature-navigator] [data-retired-feature="till"] a')).toHaveAttribute('aria-current', 'page')
+    // its page has it in the rail, among the retired; the tree has what the product does today
+    expect(await featuresInTree(vic)).toEqual(['Card payments'])
   })
 
   await test.step('what is left of it: a test case for Deprecated, and its code until a push takes it away', async () => {
@@ -261,8 +258,7 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
     // an unlocked text stays in the mode it was read in, and can be written again
     await chooseMode(ana, 'editing')
     await expect(ana.locator('[data-spec-editor-content]')).toHaveAttribute('contenteditable', 'true')
-    if (await isNewPage(ana)) await expect.poll(() => featuresInTree(ana)).toContain('Till')
-    else await expect(ana.locator('[data-feature-navigator] [data-feature-row="till"]')).toBeVisible()
+    await expect.poll(() => featuresInTree(ana)).toContain('Till')
     await setFlag('specs.feature_retirement', '--allow-org', team.orgSlug)
     await expect(async () => {
       await openHome(vic, team, home)

@@ -1,5 +1,5 @@
 /**
- * The bar of a page of the new screens that has none of its own yet: its name, the search in this project, and the agent (SHL-1).
+ * The bar of a page that has none of its own: its name, the search in this project, and the agent (SHL-1).
  * What has **Connections** (LNK-2) has that button in the place of the search, which stands in the menu then; its keys work all the same.
  * So has the home, whose main button is **New change** (HLP-2). The home greets the person, and its menu leads whoever may add knowledge to it.
  * And so has a smaller tool with a main button: it says what it is, what its button does and what else there is with `own`, and begins with

@@ -15,19 +15,15 @@ import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { useAskAgent } from '../help/useAskAgent'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { mayMakeWorkItem, NewWorkItemButton, NewWorkItemDialog } from '../items/NewWorkItem'
+import { mayMakeWorkItem, NewWorkItemDialog } from '../items/NewWorkItem'
 import { useProjectStatuses } from '../items/use-statuses'
 import { usePhases } from './use-phases'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
 import type { ExportClient } from './ExportCsv'
-import { seesLess } from '../permissions'
 import { useProjectPeople } from '../project-people'
-import { ProjectRequestsLink } from '../requests/parts'
-import { UrgentFixActions } from '../urgent/RecordUrgentFix'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
 /** What an empty project offers here (HLP-3). */
@@ -57,15 +53,14 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
     () => ({ people, assignees, phases, specs: new Map(specs.items.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map(), statuses }),
     [people, assignees, phases, specs.items, statuses],
   )
-  const newScreens = useNewScreens()
   // WRK-4: the bar belongs to the frame, which stays while the view changes, and what stands in it to the view
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [writing, setWriting] = useState(false)
   const mayWrite = mayMakeWorkItem(project, specs.items)
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={newScreens ? <div ref={setSlot} className="bar-place" data-bar-place="" /> : undefined}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="items" word="work-item" bar={<div ref={setSlot} className="bar-place" data-bar-place="" />}>
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} {...(newScreens ? { bar: { slot, features: specs.items, assignees }, whenEmpty: <NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} /> } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} {...({ bar: { slot, features: specs.items, assignees }, whenEmpty: <NoWork org={org} project={project} client={client} onWrite={mayWrite ? () => setWriting(true) : null} /> })} headerActions={null} />
       {writing && <NewWorkItemDialog org={org} project={project} client={client} features={specs.items} assignees={assignees} onClose={() => setWriting(false)} />}
     </ProjectFrame>
   )

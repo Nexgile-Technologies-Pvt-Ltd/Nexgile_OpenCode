@@ -17,7 +17,6 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { FilterFold } from '../components/FilterFold'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { usePastVersionTable } from '../past-versions/TableDialog'
@@ -34,7 +33,6 @@ type Page = { status: 'loading' } | { status: 'error'; error: unknown } | { stat
 
 function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: VersionsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const table = usePastVersionTable({ client, orgId: org.orgId, project })
   const { time, day } = useVersionTimes()
@@ -149,23 +147,9 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="history" own={{ fact: t('specs.versions.timeline.fact'), entries: [table.may && { id: 'table', label: t('specs.pastVersions.table.open'), icon: FileSpreadsheet, data: { 'data-past-table-open': '' }, onSelect: table.open }] }}>
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-project-history="">
-        {newScreens ? (
-          <h2 id={`${id}-title`} className="sr-only">{t('specs.versions.timeline.title')}</h2>
-        ) : (
-          <div className="specs-intro flex flex-wrap items-center justify-between gap-3">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
-            {table.may && <SecondaryButton onClick={table.open} aria-haspopup="dialog" data-past-table-open="">{t('specs.pastVersions.table.open')}</SecondaryButton>}
-          </div>
-        )}
-        {newScreens ? (
-          <FilterFold count={[...new URLSearchParams(searchOfFilters(filters))].length} onClear={() => navigateShell(currentPath(), { replace: true })} fields={fields} />
-        ) : (
-          <fieldset className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-border bg-raised p-3 sm:grid-cols-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_repeat(4,minmax(0,1fr))] [&>label]:min-w-0" data-history-filters="">
-            <legend className="sr-only">{t('specs.versions.timeline.filters')}</legend>
-            {fields}
-          </fieldset>
-        )}
+      <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-project-history="">
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.versions.timeline.title')}</h2>
+        <FilterFold count={[...new URLSearchParams(searchOfFilters(filters))].length} onClear={() => navigateShell(currentPath(), { replace: true })} fields={fields} />
         {page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
         {page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
         {page.status === 'ready' && groups.length === 0 && <ProjectEmpty icon={History} data-history-empty=""><p className="text-label-sm text-muted-foreground">{t('specs.versions.timeline.empty')}</p></ProjectEmpty>}

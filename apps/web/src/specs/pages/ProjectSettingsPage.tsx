@@ -96,7 +96,6 @@ import { VARIANTS_FLAG } from '../variants/flag'
 import { VariantsSettings } from '../variants/VariantsSettings'
 import { useFlag } from '../../shell/flags'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
@@ -176,7 +175,6 @@ export default function ProjectSettingsPage({ projectKey, tab, client = platform
 
 function ProjectSettings({ org, project, tab, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; tab: SettingsTab | null; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const navList = useRef<HTMLDivElement>(null)
   // #793: the test accounts are part of Tests, so their tab goes with the `specs.tests` switch
   const testsOn = useFlag('specs.tests', org.orgId)
@@ -211,8 +209,8 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     if (tab === null && first) navigateShell(projectSettingsPath(org.slug, project.key, first), { replace: true })
   }, [first, org.slug, project.key, tab])
 
-  // BTN-3: on the new screens the form is one of the ways of the page Connect, and the tab with its old links leads there
-  const isAtConnect = newScreens && tab === 'feedback-form' && allowed.includes(tab)
+  // BTN-3: the form is one of the ways of the page Connect, and the tab with its old links leads there
+  const isAtConnect = tab === 'feedback-form' && allowed.includes(tab)
   useEffect(() => {
     if (isAtConnect) navigateShell(feedbackConnectPath(org.slug, project.key, searchOfPlace({ sender: null, open: 'form' })), { replace: true })
   }, [isAtConnect, org.slug, project.key])
@@ -235,7 +233,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   if (off[tab]) return <FeatureDisabledPage flag={off[tab]} />
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="settings" bar={newScreens ? <SettingsBar org={org} project={project} client={client} controls={controls} /> : undefined}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="settings" bar={<SettingsBar org={org} project={project} client={client} controls={controls} />}>
       <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:gap-6" data-project-settings={tab}>
         <nav aria-label={t('specs.project.settings.label')} className={`${SPECS_PANEL} sticky top-0 z-10 flex min-w-0 flex-col md:top-4 md:max-h-[calc(100dvh-6rem)] md:w-52 md:shrink-0 lg:w-56`}>
           <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
@@ -525,7 +523,7 @@ function ArchiveDialog({ org, project, client, controls, onClose }: { org: Curre
   )
 }
 
-/** UIK-1: the project's settings in one line, on the new screens. What stood above them before is in it or in its menu. */
+/** UIK-1: the project's settings in one line. */
 function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()

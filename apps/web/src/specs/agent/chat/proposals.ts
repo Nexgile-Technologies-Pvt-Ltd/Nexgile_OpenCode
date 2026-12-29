@@ -8,7 +8,7 @@
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { contentsPath, designDocPath, featurePath, knowledgeFilePath, knowledgePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
+import { contentsPath, designDocPath, featurePath, knowledgeFilePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
 import { cardSentence, isChange } from '../../new-change/change-card'
 import type { ChatPlace } from './answer'
 import { countsLine, structureCounts } from './structure'
@@ -297,10 +297,9 @@ export function mayApply(p: AgentChatProposal, testsWrite: boolean | null | unde
 
 /**
  * Where the document, spec or note a `document` proposal created is (TST-2: the Draft test case made, or the project's
- * Draft cases when it made more; FB-3: the theme of a feedback change; DSI-1: the API contract), or null. `notesHavePages`: on the
- * new screens a note has its page in Knowledge; before them there is the list.
+ * Draft cases when it made more; FB-3: the theme of a feedback change; DSI-1: the API contract), or null.
  */
-export function createdHref(p: AgentChatProposal, place: ChatPlace | null, { notesHavePages = false } = {}): string | null {
+export function createdHref(p: AgentChatProposal, place: ChatPlace | null): string | null {
   if (p.kind === 'test_cases' && p.applied?.testCases?.length && place) {
     const made = p.applied.testCases
     return made.length === 1 ? testCasePath(place.orgSlug, place.projectKey, made[0]!.number) : testsPath(place.orgSlug, place.projectKey, '?status=draft')
@@ -325,7 +324,7 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null, { not
     case 'system_design':
       return c.name ? designDocPath(place.orgSlug, place.projectKey, c.name) : null
     case 'note':
-      return notesHavePages ? knowledgeFilePath(place.orgSlug, place.projectKey, c.id) : knowledgePath(place.orgSlug, place.projectKey)
+      return knowledgeFilePath(place.orgSlug, place.projectKey, c.id)
     // GRN-1.2: a living feature document opens in the Features tab
     case 'feature':
       return c.name ? featurePath(place.orgSlug, place.projectKey, c.name) : null

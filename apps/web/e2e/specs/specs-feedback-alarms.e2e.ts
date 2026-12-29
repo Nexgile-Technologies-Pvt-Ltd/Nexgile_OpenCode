@@ -7,7 +7,7 @@
  *   day it is the same message again. Words of the tool never become markup. A wrong secret and a body that is no JSON store
  *   nothing. A Viewer reads the same and has no control; another organisation is told nothing.
  * - Put into a theme it stands there with its title and its number, and is not Done by itself any more. The list and the item's
- *   page of before show it too, with the new screens off.
+ *   page show it too.
  * - "Began right after pull request 1 was merged", from the fake GitHub, with the job that really looks; and more different alarms than
  *   get a message of their own stand together in one, with the list.
  * - No serious or critical axe issue in light and dark; 1440 to 320 pixels, 200 % zoom and a finger, without a sideways scroll.
@@ -22,7 +22,7 @@ import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { dragOnDesk } from './support/drag.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -61,9 +61,8 @@ interface Watched {
   dispose(): Promise<void>
 }
 
-/** A project with the new screens on and an address for alarms. */
+/** A project and an address for alarms. */
 async function watched(team: SpecsTeam, key: string, roles: Record<string, 'editor' | 'viewer'>): Promise<Watched> {
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: `Storefront ${key}`, key })
   for (const [email, role] of Object.entries(roles)) await addProjectMember(team, project.id, email, role)
   const client = clientOf(team)
@@ -187,7 +186,7 @@ test('BTN-4: 38 alarms are one message with its number and its last hour, which 
   }
 })
 
-test('BTN-4: in a theme an alarm stands with its title and its number, and is not Done by itself; the pages of before show it too', async ({ browser, specsTeam }) => {
+test('BTN-4: in a theme an alarm stands with its title and its number, and is not Done by itself; the list and its own page show it too', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const w = await watched(team, 'ALB', { [EDITOR]: 'editor' })
@@ -208,12 +207,9 @@ test('BTN-4: in a theme an alarm stands with its title and its number, and is no
     expect(await w.send(timeouts({ status: 'resolved' }))).toBe(200)
     expect((await w.items()).map((i) => [i.status, i.theme?.key, i.alarm?.state])).toEqual([['triaged', theme.key, 'resolved']])
 
-    // the list of before inside the new screens, and the pages of before without them
+    // the list of all feedback, and the page of the item
     await openShown(page, team, w.path('?view=list&source=alarm'), page.locator('[data-feedback-row="FB-1"]'))
     await expect(page.locator('[data-feedback-row="FB-1"]')).toContainText(en('specs.feedback.source.alarm'))
-    await setNewScreens(team, false)
-    await openShown(page, team, w.path(), page.locator('[data-feedback-row="FB-1"]'))
-    await expect(page.locator('[data-feedback-desk]')).toHaveCount(0)
     await expect(page.locator('[data-feedback-times="3"]')).toHaveText('3 times')
     await openShown(page, team, w.path('/FB-1'), alarmPart(page))
     await expect(alarmPart(page).locator('[data-alarm-state="resolved"]')).toBeVisible()

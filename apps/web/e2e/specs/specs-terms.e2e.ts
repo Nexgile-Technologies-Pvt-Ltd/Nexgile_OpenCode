@@ -23,7 +23,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
-import { chooseMode, closeDocumentMenu, inDocumentMenu, isNewPage } from './support/document-actions.ts'
+import { chooseMode, closeDocumentMenu, inDocumentMenu } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, untilStored } from './support/spec-editor.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
@@ -58,12 +58,12 @@ async function openTerms(page: Page, team: SpecsTeam, key: string): Promise<void
   await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/settings/terms`, page.locator('[data-terms-count]'))
 }
 
-/** Terms: an entry of the document's menu on the new screens, a button above the text before. */
+/** Terms: an entry of the document's menu. */
 const termsToggle = (page: Page) => inDocumentMenu(page, '[data-terms-toggle]')
 async function expectTerms(page: Page, state: 'on' | 'off' | 'none'): Promise<void> {
   if (state === 'none') await expect(await termsToggle(page)).toHaveCount(0)
   else await expect(await termsToggle(page)).toHaveAttribute('data-terms-toggle', state)
-  if (await isNewPage(page)) await closeDocumentMenu(page)
+  await closeDocumentMenu(page)
 }
 
 async function openChecks(page: Page): Promise<void> {
