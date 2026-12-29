@@ -377,6 +377,56 @@ describe('a tab nobody sees holds no stream (six open tabs took all six connecti
   })
 })
 
+describe('a page that is online again, or whose computer woke up', () => {
+  const network = () => {
+    const listeners = new Set<() => void>()
+    return { listeners, comesBack: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)), back: () => { for (const l of [...listeners]) l() } }
+  }
+
+  test('a stream that was open is opened again from the last event, and its pages read again', () => {
+    FakeEventSource.made = []
+    const { comesBack, back, listeners } = network()
+    const statuses: ProjectEventsStatus[] = []
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, comesBack, onStatus: (s) => statuses.push(s) })
+    FakeEventSource.made[0]!.open()
+    FakeEventSource.made[0]!.send(JSON.stringify(event('41')))
+    back()
+    expect(FakeEventSource.made.map((s) => [s.closed, s.url.split('?')[1]])).toEqual([[true, undefined], [false, 'lastEventId=41']])
+    FakeEventSource.made[1]!.open()
+    expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open'])
+    sub.close()
+    expect(listeners.size).toBe(0)
+  })
+
+  test('one that waits after an error answer does not wait any longer, and opens once', async () => {
+    FakeEventSource.made = []
+    const { comesBack, back } = network()
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, comesBack, backoff: { minMs: 20, maxMs: 20 } })
+    FakeEventSource.made[0]!.fail()
+    back()
+    expect(FakeEventSource.made).toHaveLength(2)
+    await tick(40)
+    expect(FakeEventSource.made).toHaveLength(2)
+    sub.close()
+    back()
+    expect(FakeEventSource.made).toHaveLength(2)
+  })
+
+  test('a hidden tab sleeps on: it opens its stream when it is shown', async () => {
+    FakeEventSource.made = []
+    const { comesBack, back } = network()
+    let hidden = true
+    const changes = new Set<() => void>()
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, comesBack, visibility: { hidden: () => hidden, onChange: (l) => (changes.add(l), () => void changes.delete(l)) } })
+    back()
+    expect(FakeEventSource.made).toHaveLength(0)
+    hidden = false
+    for (const l of changes) l()
+    expect(FakeEventSource.made).toHaveLength(1)
+    sub.close()
+  })
+})
+
 describe('a download from the page (Firefox and Safari end its connections and say nothing)', () => {
   const starts = () => {
     const listeners = new Set<() => void>()
@@ -477,12 +527,11 @@ describe('parseProjectEvent and projectEventsUrl', () => {
 })
 
 describe('what events.ts loads (SPC-16: the web Specs area imports it on every project page)', () => {
-  test('only its backoff, never the co-editing provider or yjs', async () => {
+  test('only its backoff and its coming back, never the co-editing provider or yjs', async () => {
     const source = await Bun.file(new URL('../events.ts', import.meta.url)).text()
     const imports = [...source.matchAll(/^import\s[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1])
-    expect(imports).toEqual(['./backoff.ts'])
-    const backoff = await Bun.file(new URL('../backoff.ts', import.meta.url)).text()
-    expect(backoff).not.toMatch(/^import\s/m)
+    expect(imports).toEqual(['./backoff.ts', './comes-back.ts'])
+    for (const one of imports) expect(await Bun.file(new URL(`../${one}`, import.meta.url)).text()).not.toMatch(/^import\s/m)
   })
 
   test('the provider still exports the same backoff', async () => {

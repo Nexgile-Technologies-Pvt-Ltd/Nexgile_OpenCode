@@ -393,6 +393,8 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
 - `event: notification` carries the same item as the list (`id:` is the notification id), followed by
   `event: unread` with the count. A comment line comes every 25 seconds.
 - A client that reconnects with `Last-Event-ID` first gets up to 100 newer notifications, oldest first.
+- A page that is online again, or whose computer slept, opens the stream again at once: the old one may be dead without a word.
+  The event stream of a project in Specs does the same, and its pages read again what they show.
 - `event: resync` means the server may have missed something: the client fetches the list again. The stream itself
   also catches up.
 - How it works: each instance holds one listener on the `notifications` channel (`Db.listen`) and passes each
