@@ -1095,6 +1095,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
             agentOn && typeof agent === 'object' && agent.agentRun ? (
               <AgentRunPanel
                 answer={agent}
+                projectId={project.id}
                 orgSlug={org.slug}
                 keyOf={(id) => list.items.find((e) => e.id === id)?.caseKey ?? null}
                 stopping={stopping}

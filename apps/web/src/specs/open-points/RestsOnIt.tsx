@@ -15,6 +15,7 @@ import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anch
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { documentPath } from '../agent/chat/answer-changes'
+import { JobTrouble } from '../agent/JobTrouble'
 import { agentProblem, jobErrorKey } from '../agent/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -45,6 +46,7 @@ export function jobWords(job: Job | null, allChanged = false): { key: string; va
 
 export interface RestsViewProps {
   at: Place
+  projectId?: string
   /** Null while it is read the first time. */
   rests: RestsOnPoint | null
   /** Nobody assumed anything (`isQuestion`): the words name a question. */
@@ -100,7 +102,7 @@ function ItemLine({ item, at }: { item: RestingItem; at: Place }) {
   )
 }
 
-export function RestsView({ at, rests, question = false, wrong, mayEdit, mayMakeItems, agentOn, busy, problem, onRetry, onChanges, onFollowUp }: RestsViewProps) {
+export function RestsView({ at, projectId, rests, question = false, wrong, mayEdit, mayMakeItems, agentOn, busy, problem, onRetry, onChanges, onFollowUp }: RestsViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const job = rests?.job ?? null
@@ -122,6 +124,7 @@ export function RestsView({ at, rests, question = false, wrong, mayEdit, mayMake
             {active && <p>{t('specs.openPoints.rests.writing')}</p>}
             {words && <p className={words.failed ? 'text-destructive' : undefined}>{t(words.key, words.values)}</p>}
           </div>
+          {projectId && job?.status === 'failed' && <JobTrouble projectId={projectId} errorCode={job.errorCode} at={job.at} />}
           {job && job.documents.length > 0 && (
             <ul className="flex min-w-0 flex-col gap-1">
               {job.documents.map(({ document: d, suggestions }) => {
@@ -221,6 +224,7 @@ export function RestsOnIt({ client, at, projectId, point, mayEdit, mayMakeItems 
   return (
     <RestsView
       at={at}
+      projectId={projectId}
       rests={rests}
       question={isQuestion(point)}
       wrong={point.state === 'wrong'}

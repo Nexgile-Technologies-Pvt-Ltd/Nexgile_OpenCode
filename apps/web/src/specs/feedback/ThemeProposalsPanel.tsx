@@ -10,6 +10,7 @@
 import { useTranslation } from 'react-i18next'
 import type { AgentJob, ThemeProposal } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { JobTrouble } from '../agent/JobTrouble'
 import { jobErrorKey } from '../agent/model'
 import { ShellLink } from '../components/parts'
 import { feedbackItemPath, themePath } from '../paths'
@@ -45,7 +46,12 @@ function RunLine({ job, decided }: { job: AgentJob; decided: boolean }) {
   }
   if (job.status !== 'succeeded') {
     const key = suggestEndKey(job) ?? jobErrorKey(job) ?? 'specs.feedback.suggest.failed'
-    return <p role="status" className="text-label-sm" data-suggest-ended={job.errorCode ?? job.status}>{t(key)}</p>
+    return (
+      <>
+        <p role="status" className="text-label-sm" data-suggest-ended={job.errorCode ?? job.status}>{t(key)}</p>
+        {job.status === 'failed' && <JobTrouble projectId={job.projectId} errorCode={job.errorCode} at={job.createdAt} />}
+      </>
+    )
   }
   return (
     <div role="status" className="flex flex-col gap-0.5 text-label-sm" data-suggest-done="">

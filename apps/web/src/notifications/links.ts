@@ -102,6 +102,7 @@ registerNotificationLink('role_request.accepted', (_item, org) => orgPath(org, '
 registerNotificationLink('member.access_ending', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('billing.payment_failed', (_item, org) => orgPath(org, '/settings/billing'))
 registerNotificationLink('git.', (_item, org) => orgPath(org, '/settings/git'))
+registerNotificationLink('ai.', (_item, org) => orgPath(org, '/settings/ai'))
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDateTime } from '../../format'
 import { descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -203,6 +203,18 @@ describe('linesOf', () => {
     expect(said('git.token_expiring', { ...connection, expiresAt: '2027-01-04T00:00:00.000Z' })).toEqual(['fabrikam · bitbucket.org', 'inbox.signInEnds', { date: 'Jan 4, 2027' }])
     expect(said('git.token_invalid', { ...connection, host: 'dev.azure.com', expiresAt: null })).toEqual(['fabrikam · dev.azure.com', null, null])
     expect(said('git.token_invalid', { ...connection, label: 'git.acme.test:8443', host: 'git.acme.test:8443' })).toEqual(['git.acme.test:8443', null, null])
+  })
+
+  test('an AI connection that stopped says its name and what the provider said', () => {
+    const connection = { connectionId: 'x', name: 'Our Claude' }
+    const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en' })
+    expect(AI_CONNECTION_STOP_REASONS.map((stop) => words(stop).detail?.key)).toEqual(['web.settings.ai.lastErrorInvalidApiKey', 'web.settings.ai.lastErrorBilling', 'web.settings.ai.lastErrorInvalidModel', 'web.settings.ai.lastErrorDataPolicy'])
+    for (const stop of AI_CONNECTION_STOP_REASONS) {
+      expect(words(stop).subject).toBe('Our Claude')
+      expect(Object.hasOwn(en, words(stop).detail!.key)).toBe(true)
+    }
+    // a reason of a newer server
+    expect(words('moon')).toEqual({ subject: 'Our Claude', detail: null })
   })
 
   test('a payload without its number, or from a newer server, shows the project', () => {

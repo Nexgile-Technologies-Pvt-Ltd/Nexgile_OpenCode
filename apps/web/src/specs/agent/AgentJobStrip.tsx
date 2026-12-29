@@ -28,6 +28,11 @@ export function workOf({ job, composing, problem }: Pick<AgentJobState, 'job' | 
 /** Whether the work is over and the page has nothing from it: it is of interest until the page goes on without it. */
 export const isWithoutResult = (job: AgentJobState['job']): boolean => !!job && !isActive(job) && job.status !== 'succeeded' && !job.textWaits
 
+type TextChange = { docChanged: boolean; before: { textContent: string } }
+
+/** Whether somebody wrote in the page: not its text that arrives while it opens, which comes as one change of an empty page. */
+export const changesTheText = ({ docChanged, before }: TextChange): boolean => docChanged && before.textContent.trim() !== ''
+
 /** `asked` grows each time something on the page leads here. */
 export function AgentJobStrip({ ctx, asked, children }: { ctx: SpecDocumentContext; asked: number; children: ReactNode }) {
   const { t } = useTranslation()
@@ -61,9 +66,9 @@ export function AgentJobStrip({ ctx, asked, children }: { ctx: SpecDocumentConte
   const { editor } = ctx
   useEffect(() => {
     if (!editor || !isShown || !hasNothing) return
-    const onUpdate = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+    const onUpdate = ({ transaction }: { transaction: TextChange }) => {
       // whoever reads it now, or is at its button, keeps it
-      if (transaction.docChanged && !strip.current?.matches(':hover, :focus-within')) setShown(false)
+      if (changesTheText(transaction) && !strip.current?.matches(':hover, :focus-within')) setShown(false)
     }
     editor.on('update', onUpdate)
     return () => void editor.off('update', onUpdate)

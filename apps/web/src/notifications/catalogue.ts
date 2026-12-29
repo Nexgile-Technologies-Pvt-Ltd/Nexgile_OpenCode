@@ -305,6 +305,14 @@ const ALERT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['ready', 'web.notifications.email.specs.alert.told.ready'],
 ])
 
+/** Why an AI connection stopped, in the words of the AI settings. */
+const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['key', 'web.settings.ai.lastErrorInvalidApiKey'],
+  ['billing', 'web.settings.ai.lastErrorBilling'],
+  ['model', 'web.settings.ai.lastErrorInvalidModel'],
+  ['policy', 'web.settings.ai.lastErrorDataPolicy'],
+])
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
@@ -316,6 +324,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
+  },
+  // The connection is the item's subject
+  'ai.connection_failing': ({ stop }) => {
+    const key = AI_STOP_KEYS.get(stop)
+    return key ? { key, values: {} } : null
   },
   'join_request.made': (payload, { somebody }) => {
     const domain = textOf(payload, 'domain')

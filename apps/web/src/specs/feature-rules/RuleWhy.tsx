@@ -16,6 +16,7 @@ import { isAzurePullRequestUrl } from '@nexgile/shared/threads/pull-requests'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { useShellPath } from '../../shell/router'
+import { JobTrouble } from '../agent/JobTrouble'
 import { OrConnectAi } from '../agent/missing-ai'
 import { agentProblem, jobErrorKey } from '../agent/model'
 import { priceWords } from '../agent/price'
@@ -59,7 +60,7 @@ export const hasWhy = (rule: Pick<FeatureRuleView, 'inText' | 'certainty'>): boo
 
 export interface WhyProps {
   client: Pick<SpecsClient, 'call'>
-  ctx: Pick<SpecDocumentContext, 'orgId' | 'documentId' | 'allowed'>
+  ctx: Pick<SpecDocumentContext, 'orgId' | 'projectId' | 'documentId' | 'allowed'>
   /** What an answer costs, as the list of the rules says it. */
   price?: AgentPrice | undefined
 }
@@ -275,7 +276,7 @@ export function WhyButton({ rule, controls, panelId, price }: { rule: FeatureRul
 }
 
 /** What opens under the rule. */
-export function WhyAnswer({ rule, controls, date, panelId }: { rule: FeatureRuleView; controls: WhyControls; date(iso: string): string; panelId: string }) {
+export function WhyAnswer({ rule, controls, projectId, date, panelId }: { rule: FeatureRuleView; controls: WhyControls; projectId?: string; date(iso: string): string; panelId: string }) {
   const { t } = useTranslation()
   const { state, ask, keep } = controls
   const { why, busy, problem } = state
@@ -296,6 +297,7 @@ export function WhyAnswer({ rule, controls, date, panelId }: { rule: FeatureRule
         </>
       )}
       {!waiting && why?.state === 'failed' && <Notice tone="error">{t(jobErrorKey({ status: 'failed', errorCode: why.errorCode }) ?? 'specs.agent.errors.turnFailed')}</Notice>}
+      {projectId && !waiting && why?.state === 'failed' && <JobTrouble projectId={projectId} errorCode={why.errorCode} at={null} />}
       {!waiting && !problem && why?.state === 'none' && !why.named && <p data-why-not-asked="">{t('specs.rules.why.notAsked')}</p>}
       {problem && !problem.silent && (
         <div data-why-problem={problem.key}>

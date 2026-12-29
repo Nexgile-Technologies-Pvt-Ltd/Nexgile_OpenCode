@@ -19,6 +19,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { SettingsDialog, type SettingsDialogProps } from '../../settings/components/SettingsDialog'
 import { settingsPath } from '../../settings/registry'
 import { AgentSetupCard } from '../agent/AgentSetupCard'
+import { JobTrouble } from '../agent/JobTrouble'
 import { agentProblem, isActive, jobErrorKey } from '../agent/model'
 import { ShellLink } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
@@ -200,6 +201,7 @@ export function DescribeDrawings({ data, settingsHref, busy, problem, setup, onD
       ) : (
         <>
           {last && <p role="status" className="text-label-sm" data-knowledge-described={job?.status ?? ''}>{t(last.key, last.values)}</p>}
+          {job?.status === 'failed' && <JobTrouble projectId={job.projectId} errorCode={job.errorCode} at={job.createdAt} />}
           {open > 0 ? (
             <PrimaryButton onClick={onDescribe} disabled={busy} data-knowledge-describe-start="">{t('specs.knowledge.pictures.describe')}</PrimaryButton>
           ) : (

@@ -51,6 +51,8 @@ export interface FakeTurn {
   error?: { status: number; message: string }
   /** Drop the connection without answering, as a network failure does (TLS handshake, reset). */
   drop?: boolean
+  /** Drop the connection in the middle, once the words of `content` are out: the answer has no end. */
+  cutOff?: boolean
   /** The usage the answer reports (default 10 prompt and 5 completion tokens), e.g. to check metering (RUN-12). */
   usage?: { prompt_tokens: number; completion_tokens: number; total_tokens?: number; prompt_tokens_details?: { cached_tokens: number } }
 }
@@ -226,6 +228,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
           }
           const after = () => (turn.delayMs ? setTimeout(finish, turn.delayMs) : finish())
           const end = () => {
+            if (turn.cutOff) return void res.write('', () => res.destroy())
             sendCalls()
             if (turn.holdUntil) void turn.holdUntil.then(after, after)
             else after()

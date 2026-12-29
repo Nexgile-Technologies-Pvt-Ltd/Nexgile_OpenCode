@@ -12,7 +12,7 @@ import { describe, expect, test } from 'bun:test'
 import type { AgentJob } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { AgentJobPanelView, type AgentJobPanelViewProps } from '../AgentJobPanel'
-import { isWithoutResult, workOf } from '../AgentJobStrip'
+import { changesTheText, isWithoutResult, workOf } from '../AgentJobStrip'
 
 const NOW = Date.parse('2026-12-02T10:01:10.000Z')
 
@@ -297,5 +297,11 @@ describe('when the work on the document stands over the chats (PGE-3)', () => {
     // its text waits to be added to the page: still something to answer
     expect(isWithoutResult(job({ status: 'failed', textWaits: true }))).toBe(false)
     expect([isWithoutResult(null), isWithoutResult(undefined)]).toEqual([false, false])
+  })
+
+  test('the text that arrives while the page opens is no change of it: what a link leads to stays open', () => {
+    const change = (textContent: string, docChanged = true) => changesTheText({ docChanged, before: { textContent } })
+    expect([change(''), change(' '), change('Buyers keep their basket.', false)]).toEqual([false, false, false])
+    expect(change('Buyers keep their basket.')).toBe(true)
   })
 })

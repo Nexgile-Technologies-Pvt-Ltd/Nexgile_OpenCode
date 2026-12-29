@@ -28,6 +28,7 @@ import { bulkOutcome, shortText } from '../suggestions/panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from '../suggestions/records'
 import { agentActionsShown, canCancel, costWords, durationWords, elapsedSeconds, isActive, jobErrorKey, KIND_KEYS, namedSourceProblem, NOT_READY_PROBLEMS, STATUS_KEYS, suggestionsOfRun, targetBody, type AgentProblem } from './model'
 import { AgentSetupCard } from './AgentSetupCard'
+import { JobTrouble } from './JobTrouble'
 import { OrConnectAi } from './missing-ai'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, useSetupInChat } from './readiness'
 import { agentJobStoreFor, type AgentJobStore, type Composing } from './store'
@@ -228,6 +229,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
               {t(errorKey)}
             </p>
           )}
+          {errorKey && <JobTrouble projectId={job.projectId} errorCode={job.errorCode} at={job.createdAt} hasCard={props.canStart} />}
           {job.status === 'succeeded' && !props.held && job.suggestionCount === 0 && job.skippedCount === 0 && <p className="text-label-sm text-foreground/80" data-agent-no-change="">{t(props.asked ? 'specs.agent.panel.noChange' : 'specs.agent.panel.noSuggestions')}</p>}
           {job.status === 'succeeded' && job.guessCount > 0 && (
             <div className="flex flex-col items-start gap-1" data-agent-guesses={job.guessCount}>

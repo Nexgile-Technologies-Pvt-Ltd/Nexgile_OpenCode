@@ -90,6 +90,23 @@ export const AI_CONNECTION_ERROR_CODES = [
 
 export type AiProviderType = (typeof AI_PROVIDER_TYPES)[number]
 export type AiConnectionErrorCode = (typeof AI_CONNECTION_ERROR_CODES)[number]
+
+/**
+ * The errors that last until a person does something, at the provider or here, and what it is about. The others (a rate limit, an outage, the
+ * network) pass by themselves, so nobody is told of them.
+ */
+export const AI_CONNECTION_STOP_REASONS = ['key', 'billing', 'model', 'policy'] as const
+export type AiConnectionStopReason = (typeof AI_CONNECTION_STOP_REASONS)[number]
+export const AI_CONNECTION_STOPS: Readonly<Partial<Record<AiConnectionErrorCode, AiConnectionStopReason>>> = {
+  invalid_api_key: 'key',
+  invalid_credentials: 'key',
+  expired_oauth_token: 'key',
+  token_expired: 'key',
+  billing_error: 'billing',
+  invalid_model: 'model',
+  model_no_tool_support: 'model',
+  data_policy_error: 'policy',
+}
 export type AiPermissionMode = (typeof AI_PERMISSION_MODES)[number]
 export type AiWorkspaceScope = (typeof AI_WORKSPACE_SCOPES)[number]
 

@@ -467,6 +467,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // QAL: what the provider said, and what stands still until somebody repairs it
+  'ai.connection_failing': (data, ctx) => {
+    const base = `${P}.ai.connection_failing`
+    const params = { orgName: ctx.orgName, name: data.name }
+    const subject: Msg = { key: `${base}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.stop}`, params }, { key: `${base}.until`, params }],
+      action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/ai` },
+      reason: reason(ctx),
+    }
+  },
   // SRC-9: which connection, since or until when, and what becomes of its files
   'knowledge.connection_ending': (data, ctx) => {
     const base = `${P}.knowledge.connection_ending`

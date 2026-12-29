@@ -15,6 +15,7 @@ import { ShellLink } from '../components/parts'
 import { workItemPath, type AskedCheck } from '../paths'
 import { acceptableCount, acceptState, checkSummary, isCheckReport, PROPOSAL_STATE_KEYS, rejectShown, shortCommit, VERDICT_KEYS } from './checks-model'
 import { createCheckStore, type CheckState, type CheckStore } from './check-store'
+import { JobTrouble } from './JobTrouble'
 import { isActive, jobErrorKey, STATUS_KEYS, type AgentProblem } from './model'
 
 export interface CheckPanelViewProps {
@@ -112,6 +113,7 @@ export function CheckPanelView(p: CheckPanelViewProps) {
           </>
         ) : null}
       </p>
+      {p.specId && job?.status === 'failed' && <JobTrouble projectId={job.projectId} errorCode={job.errorCode} at={job.createdAt} />}
       {p.problem && (
         <div data-check-problem={p.problem.key}>
           <Notice>{t(p.problem.key, p.problem.values)}</Notice>

@@ -13,6 +13,7 @@ import { LoadingStatus } from '../../../shell/LoadingState'
 import { sessionStore } from '../../../shell/session'
 import { wordingOfSpace } from '../../../shell/space-wording'
 import { setupCardOf } from '../../agent/AgentSetupCard'
+import { JobTrouble } from '../../agent/JobTrouble'
 import { jobProblem } from '../../agent/model'
 import { priceWords } from '../../agent/price'
 import { useAgentReadiness } from '../../agent/readiness'
@@ -305,6 +306,7 @@ function Progress({ open, meeting, reading, client, at, address }: FoundProps) {
         <div role="status" className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-info/50 px-3 py-2.5" data-meeting-stopped={reading.problem?.code ?? ''}>
           <p className="font-medium">{reading.partsRead === 0 ? t('specs.knowledge.meeting.stoppedAtFirst') : t('specs.knowledge.meeting.stoppedAt', { far })}</p>
           {problem && !problem.isSetup && <p className="wrap-anywhere">{t(problem.key, { ...problem.values, ...wording })}</p>}
+          {reading.problem && <JobTrouble projectId={at.projectId} errorCode={reading.problem.code} at={reading.startedAt} />}
           {problem?.isSetup && <NoConnection client={client} at={at} address={address}><p className="wrap-anywhere">{t(problem.key, { ...problem.values, ...wording })}</p></NoConnection>}
           {mayRead && !reading.isOld && <PrimaryButton onClick={() => void store.read(false)} disabled={isBusy} data-meeting-go-on="">{t(state.busy === 'read' ? 'specs.knowledge.meeting.starting' : reading.partsRead === 0 ? 'specs.knowledge.meeting.tryAgain' : 'specs.knowledge.meeting.goOn')}</PrimaryButton>}
         </div>

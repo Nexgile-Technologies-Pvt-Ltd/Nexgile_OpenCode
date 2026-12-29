@@ -279,8 +279,8 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
     new RunnerEventSinks()
       .add(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(o.auditSink))
       .add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
-      // WEB-17: a chat on a shared AI connection failed; its admins see the last error
-      .add(AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink(o.now))
+      // WEB-17: a chat on a shared AI connection failed; its admins see the last error, and are told when it needs them
+      .add(AI_CONNECTION_ERROR_EVENT_TYPES, aiConnectionErrorSink(o.now, o.notifier))
   if (!o.sinks && o.notifier) sinks.add(NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink(o.notifier))
   if (!o.sinks && o.usageSink) sinks.add(USAGE_RUNNER_EVENT_TYPES, o.usageSink)
   const takeEvents = createRunnerEventIntake({ db: o.db, sinks, metrics: o.metrics, now: o.now })

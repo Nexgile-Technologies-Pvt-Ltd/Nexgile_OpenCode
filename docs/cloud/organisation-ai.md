@@ -298,6 +298,13 @@ when; "None reported" otherwise. Below 768 px it shows under the connection's na
   rename, a change of the workspaces or of the policy keeps it. It is the last error with its time, not the state of now:
   chats go on with the connection, and the Specs agent waits 15 minutes after a refused key before it tries again
   ([agent-jobs.md](../specs/agent-jobs.md#when-the-agent-cannot-start)).
+- **Who is told.** Agents also work when nobody looks, so an error that lasts until a person does something is sent to
+  every owner and admin, in the app and by email (`ai.connection_failing`, [notifications.md](notifications.md)): the
+  key was refused, a billing problem, the model is not offered or takes no tools, the data policy refuses
+  (`AI_CONNECTION_STOPS` in `packages/platform-client/src/schemas/ai-settings.ts`). A rate limit, an outage and the
+  network pass by themselves and tell nobody. The same reason is told once, again after a week while it is still
+  reported, and at once when the connection was changed and stops again; two reasons that take turns are told at most
+  once a day each. `org_ai_connections.stop_told` and `stop_told_at` keep what was told last.
 - **Who sees it.** `lastError` (`{ code, at, workspaceId, workspaceName }`) is in the connection for owners and admins,
   null for editors and viewers, whose page has no such column.
 

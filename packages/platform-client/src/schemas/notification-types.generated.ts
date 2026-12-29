@@ -49,6 +49,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('billing.payment_failed', 'billing', true, true, true),
   entry('git.token_expiring', 'security', true, true, false),
   entry('git.token_invalid', 'security', true, true, false),
+  entry('ai.connection_failing', 'agents', true, true, false),
   entry('sso.domain_lapsed', 'security', true, true, false),
   entry('sso.certificate_expiring', 'security', true, true, false),
   entry('workspace.retention_warning', 'agents', true, true, true),

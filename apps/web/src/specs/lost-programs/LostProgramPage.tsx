@@ -194,6 +194,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
           <AboutPanel program={program} onChange={() => setDialog({ kind: 'program' })} onDelete={() => setDialog({ kind: 'delete-program' })} />
           {(program.enabled || program.session) && (
             <SessionPanel
+              projectId={project.id}
               program={program}
               busy={busy}
               onStart={() => setDialog({ kind: 'start' })}

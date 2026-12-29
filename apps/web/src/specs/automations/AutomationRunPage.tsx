@@ -20,6 +20,7 @@ import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { codeOf } from '../../shell/errors'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
+import { JobTrouble } from '../agent/JobTrouble'
 import { STATUS_KEYS as JOB_STATUS_KEYS } from '../agent/model'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -106,6 +107,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
           <RunReason run={run} />
         </div>
       )}
+      {run.status === 'failed' && run.errorCode === 'turn_failed' && <JobTrouble projectId={automation.projectId} errorCode={run.errorCode} at={run.startedAt ?? run.createdAt} />}
       <dl className={`${SPECS_PANEL} divide-y divide-border px-4 py-1.5 sm:px-5`} aria-label={t('specs.automations.run.label')}>
         <Line label={t('specs.automations.run.fired')} field="fired">
           {t(fired.key, fired.values)}

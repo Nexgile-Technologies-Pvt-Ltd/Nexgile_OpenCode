@@ -21,6 +21,7 @@ import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { JobTrouble } from '../agent/JobTrouble'
 import { costWords } from '../agent/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -66,6 +67,7 @@ export function SecondLookView({ look, place, busy, onTake, onStart, onStop }: S
             {result && <p className="text-label-sm text-foreground/70">{t('specs.secondLook.run.before')}</p>}
           </div>
         )}
+        {state === 'failed' && look.startedAt && <JobTrouble projectId={place.projectId} errorCode={look.errorCode} at={look.startedAt} />}
         {result && <Found result={result} by={state === 'done' ? look.startedBy : null} locale={locale} />}
         {look.costUsd > 0 && <p className="text-label-sm text-foreground/70" data-look-cost={look.costUsd}>{t('specs.secondLook.cost', { cost: costWords(look.costUsd, locale) })}</p>}
         {look.approved && result && <p className="text-label-sm" data-look-approved="">{t('specs.secondLook.approved')}</p>}
@@ -219,7 +221,7 @@ function SecondLookOf({ org, project, feature, client }: { org: CurrentOrg; proj
       {look && (
         <SecondLookView
           look={look}
-          place={{ orgSlug: org.slug, projectKey: project.key, href: featurePath(org.slug, project.key, feature.name) }}
+          place={{ orgSlug: org.slug, projectId: project.id, projectKey: project.key, href: featurePath(org.slug, project.key, feature.name) }}
           busy={busy}
           onTake={take}
           onStart={() => void press(() => client.call('specs.secondLook.start', { params }))}

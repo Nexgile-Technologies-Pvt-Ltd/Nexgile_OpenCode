@@ -8,6 +8,7 @@ import { formatDateTime, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { JobTrouble } from '../agent/JobTrouble'
 import { usd } from '../tests/agent-run'
 import { AgentRunProblemNotice } from '../tests/RunWithAgent'
 import { FIELD_KIND_KEYS, lostProblem, marksOf, sessionLive, sessionWords, WANTED_ACTION_KEYS, wantedWords, type LostProblem, type Mark } from './model'
@@ -72,7 +73,7 @@ function MarkBadge({ mark }: { mark: Mark }) {
 // ── the agent ───────────────────────────────────────────────────────────────
 
 /** Whether the agent may go through it, where it is, and how its last time ended. */
-export function SessionPanel({ program, busy, onStart, onStop }: { program: Pick<LostProgram, 'kind' | 'session' | 'mayStart' | 'mayEdit' | 'onProduction' | 'enabled'>; busy: boolean; onStart(): void; onStop(): void }) {
+export function SessionPanel({ projectId, program, busy, onStart, onStop }: { projectId?: string; program: Pick<LostProgram, 'kind' | 'session' | 'mayStart' | 'mayEdit' | 'onProduction' | 'enabled'>; busy: boolean; onStart(): void; onStop(): void }) {
   const { t } = useTranslation()
   const { session } = program
   const live = sessionLive(session)
@@ -100,6 +101,7 @@ export function SessionPanel({ program, busy, onStart, onStop }: { program: Pick
           </div>
         )}
       </div>
+      {projectId && session?.status === 'failed' && <JobTrouble projectId={projectId} errorCode={session.error} at={session.createdAt} />}
     </section>
   )
 }

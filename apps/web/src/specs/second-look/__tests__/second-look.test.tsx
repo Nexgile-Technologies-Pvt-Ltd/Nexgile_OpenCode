@@ -18,7 +18,7 @@ const result = (pairs: SecondLookPair[], over: object = {}) => ({ jobId: id(9), 
 const look = (over: object = {}): SecondLook => SecondLook.parse({ state: 'none', jobId: null, startedAt: null, startedBy: null, errorCode: null, costUsd: 0, result: null, approved: false, enabled: true, mayStart: true, mayStop: false, ...over })
 const done = (pairs: SecondLookPair[], over: object = {}, of: object = {}) => look({ state: 'done', jobId: id(9), startedAt: T0, startedBy: 'Eddie Editor', costUsd: 0.42, result: result(pairs, of), ...over })
 const nothing = () => {}
-const view = (data: SecondLook) => render(<SecondLookView look={data} place={{ orgSlug: 'acme-dev', projectKey: 'NEX', href: '/o/acme-dev/specs/NEX/features/refunds' }} busy={false} onTake={nothing} onStart={nothing} onStop={nothing} />)
+const view = (data: SecondLook) => render(<SecondLookView look={data} place={{ orgSlug: 'acme-dev', projectId: 'p', projectKey: 'NEX', href: '/o/acme-dev/specs/NEX/features/refunds' }} busy={false} onTake={nothing} onStart={nothing} onStop={nothing} />)
 const problem = (code: string, status: number, details?: object) => lookProblem(Object.assign(new Error(code), { name: 'PlatformError', code, status, details }))
 
 describe('before and while somebody looks', () => {

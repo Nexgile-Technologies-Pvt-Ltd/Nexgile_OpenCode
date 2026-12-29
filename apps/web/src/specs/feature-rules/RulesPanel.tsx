@@ -165,7 +165,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
         </div>
       )}
       {confirm && <ConfirmProblem rule={rule} state={confirm.state} />}
-      {mayAsk && <WhyAnswer rule={rule} controls={asked} date={date} panelId={whyId} />}
+      {mayAsk && <WhyAnswer rule={rule} controls={asked} projectId={why?.ctx.projectId} date={date} panelId={whyId} />}
       {rule.state !== 'retired' && rule.liveSince && (
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-foreground/70" data-rule-live-since="">
           <span>{t('specs.rules.rule.liveSince', { date: date(rule.liveSince) })}</span>
