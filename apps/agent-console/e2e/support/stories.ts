@@ -63,11 +63,13 @@ async function crowd(bench: Bench, context: BrowserContext) {
   await page.goto(`${bench.address}/areas/museum/access`)
   // in each language
   const people = page.getByRole('region').filter({ has: page.getByRole('searchbox') })
-  await expect(people.getByRole('listitem')).toHaveCount(50)
+  // a person has a list of their roles in their own entry
+  const entries = people.locator('li:not(li li)')
+  await expect(entries).toHaveCount(50)
   const search = async (text: string, count: number): Promise<void> => {
     await people.getByRole('searchbox').fill(text)
     await people.getByRole('searchbox').press('Enter')
-    await expect(people.getByRole('listitem')).toHaveCount(count)
+    await expect(entries).toHaveCount(count)
   }
   return { page, people, search }
 }

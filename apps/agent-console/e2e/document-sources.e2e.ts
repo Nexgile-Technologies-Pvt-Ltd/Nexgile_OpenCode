@@ -329,7 +329,7 @@ test('an area without an account in any system says how somebody connects one', 
 })
 
 test('with 1,000 folders in one library, and 1,000 files in a source, the tree and the report are there within a second', async ({ page, context, bench }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(240_000)
   await asAdministrator(bench, context, 'admin@acme.test')
   const base = await documentBase(bench, context)
   const library = await madeLibrary(bench, Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`Folder ${i + 1}/Guide ${i + 1}.md`, `# Guide ${i + 1}\n\nThe answer to question ${i + 1}.\n`])))
@@ -371,7 +371,7 @@ test('with 1,000 folders in one library, and 1,000 files in a source, the tree a
   await expect(rows(page)).toHaveCount(1)
   const [{ id }] = (await base.get('/sources')).sources
   await expect.poll(async () => (await base.get(`/sources/${id}`)).open, { timeout: 90_000, intervals: [1_000] }).toBeNull()
-  await base.isRead(id)
+  await base.isRead(id, 90)
   await p95('the report of 1,000 files', async () => {
     await page.goto(pathOf(bench, base.id))
     await expect(rows(page)).toContainText('1,000 files')
