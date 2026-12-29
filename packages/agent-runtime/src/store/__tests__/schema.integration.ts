@@ -116,6 +116,23 @@ describe('the migration', () => {
     expect(checkExpandContract(readMigrationFiles(STORE_MIGRATIONS_DIR)).problems).toEqual([])
   })
 
+  test('builds no index on a table of an earlier migration while everybody who writes to it waits', () => {
+    // Together (the test above) every table is a new one, and such an index passes. Here each file stands alone after those before it, as in an
+    // upgrade. These four were merged before this test was here. With 500,000 files and as many memories, their indexes take less than 0.1 s and
+    // about 1 s each, so they stay as they are. Never add a file: its index goes into a file of its own that begins with
+    // "-- migrate: no-transaction", as in 0167.
+    const merged = ['0116_written_files.sql', '0124_memory_seen.sql', '0127_counted_files.sql', '0129_memory_by_meaning.sql']
+    const files = readMigrationFiles(STORE_MIGRATIONS_DIR)
+    const base = new Map<string, string>()
+    const refused: string[] = []
+    for (const [i, f] of files.entries()) {
+      const { problems } = checkExpandContract(files.slice(0, i + 1), { base })
+      base.set(f.file, f.sha256)
+      if (problems.length > 0) refused.push(...(merged.includes(f.file) ? [f.file] : problems))
+    }
+    expect(refused).toEqual(merged)
+  })
+
   test('leaves the program of the oldest version that is supported with tables that it can read and write', () =>
     withEmptyDatabase(async ({ url }) => {
       const files = readMigrationFiles(STORE_MIGRATIONS_DIR)
