@@ -150,7 +150,8 @@ test('W2 a script in every text that somebody can bring in: on no page of the Co
     seen.add(address)
     await page.goto(address)
     await expect(page.locator('h1').first()).toBeVisible()
-    await page.waitForTimeout(150)
+    // all that the page asks for has come, also on a busy machine: what is not drawn yet is not looked at
+    await page.waitForLoadState('networkidle')
     // what is closed is opened too
     const closed = page.locator('details:not([open]) > summary')
     for (let left = 50; left > 0 && (await closed.count()) > 0; left--) await closed.first().click()
