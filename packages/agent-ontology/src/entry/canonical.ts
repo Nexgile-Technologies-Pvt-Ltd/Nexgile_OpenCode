@@ -5,8 +5,8 @@
 import type { EntryKind } from '../kinds.ts'
 import type { EntryContent } from './entry.ts'
 
-/** Fields that the program writes about a content. They are not a part of what somebody approves. */
-const NOT_CONTENT = new Set(['state', 'approved'])
+/** Fields that the program writes about a content. They are not a part of what somebody approves. `version`: which version of the library a table is (FLW-4). */
+const NOT_CONTENT = new Set(['state', 'approved', 'version'])
 
 /**
  * JSON with sorted keys and without spaces (as in RFC 8785, for the values of a package: texts, whole numbers, true, false, null, lists and
@@ -30,7 +30,7 @@ export function canonicalText(value: unknown): string {
 }
 
 /**
- * The content of an entry as text: without `state` and `approved`, and without the time at which a source was read, because reading the same
+ * The content of an entry as text: without `state`, `approved` and `version`, and without the time at which a source was read, because reading the same
  * thing again is not a change.
  */
 export function contentText(content: EntryContent): string {

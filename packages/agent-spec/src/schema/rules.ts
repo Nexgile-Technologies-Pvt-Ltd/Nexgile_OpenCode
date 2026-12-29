@@ -69,11 +69,13 @@ export const RuleSchema = z
     expressions: z.record(FieldNameSchema, ExpressionSchema).describe('For each field of the output its expression: { allowed: "decimal(${input.amount}) <= 500" }.').optional(),
     table: TableSchema.describe('A decision table.').optional(),
     decided_by: RoleSchema.describe('A person decides, because the rule cannot be written down exactly. The description holds its words.').optional(),
+    version: z.int().min(1).max(10_000).describe('Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone.').optional(),
     ...entryFields,
   })
   .superRefine((value, ctx) => {
     const ways = (['expressions', 'table', 'decided_by'] as const).filter((way) => value[way] !== undefined)
     if (ways.length !== 1) ctx.addIssue({ code: 'custom', message: `A rule is decided in exactly one way: "expressions", "table" or "decided_by". ${ways.length === 0 ? 'None is there.' : `Here are ${ways.map((way) => `"${way}"`).join(' and ')}.`}` })
+    if (value.version !== undefined && !value.table) ctx.addIssue({ code: 'custom', message: 'Only a decision table comes from the library. Take "version" out.', path: ['version'] })
     const known = (names: string[], side: 'input' | 'output', path: (string | number)[]) => {
       for (const name of names) if (!Object.hasOwn(value[side].properties, name)) ctx.addIssue({ code: 'custom', message: `There is no field "${name}" in the ${side} of this rule.`, path: [...path, name] })
     }

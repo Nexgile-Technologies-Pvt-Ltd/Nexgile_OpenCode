@@ -22,7 +22,7 @@ export const MAP_FIELDS = {
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
   read: ['object', 'connection', 'call', 'use', 'needsAll', 'input', 'output', ...ENTRY_FIELDS],
   askTables: ['connection', 'about', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
-  rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
+  rule: ['input', 'output', 'expressions', 'table', 'decidedBy', 'version', ...ENTRY_FIELDS],
   table: ['fits', 'order', 'rows', 'otherwise'],
   row: ['id', 'when', 'then', 'note'],
   cell: ['expr'],
@@ -931,6 +931,8 @@ export interface RuleSpec<I extends Shape, O extends Shape> extends EntryFields 
   table?: DecisionTable<I, O>
   /** A person decides, because the rule cannot be written down exactly. The description holds its words. */
   decidedBy?: Role
+  /** Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone. */
+  version?: number
 }
 export interface RuleEntry<I extends Shape = Shape, O extends Shape = Shape> extends Entry<'rules'> {
   // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
@@ -981,7 +983,7 @@ export function rule<const I extends Shape, const O extends Shape>(id: string, s
       }),
       otherwise: spec.table.otherwise && passedOn(spec.table.otherwise, 'table.otherwise'),
     })
-    return { ...headOf(id, spec), input: objectOf(spec.input), output: objectOf(spec.output), ...said({ expressions, table, decided_by: spec.decidedBy }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), input: objectOf(spec.input), output: objectOf(spec.output), ...said({ expressions, table, decided_by: spec.decidedBy, version: spec.version }), ...fieldsOf(spec) }
   })
 }
 

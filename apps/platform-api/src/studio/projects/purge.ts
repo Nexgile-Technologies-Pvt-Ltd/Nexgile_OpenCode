@@ -303,6 +303,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_judge_measurements where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_measurements where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // each up to two megabytes
+    table: 'studio_decision_table_versions', rows: 50,
+    go: (tx, rows) => tx.named('studio.org.purge_decision_tables')`
+      delete from studio_decision_table_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_decision_table_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_judge_versions', rows: 500,
     go: (tx, rows) => tx.named('studio.org.purge_judges')`
       delete from studio_judge_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,

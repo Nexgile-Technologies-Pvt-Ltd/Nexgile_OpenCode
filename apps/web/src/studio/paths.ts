@@ -25,6 +25,8 @@
  *   skills/:textId                 one of them, in its newest version or in `?version=`, with the file `?file=`
  *   skills/:textId/change          the form for its next version
  *   skills/:textId/compare         what is different between its versions `?from=` and `?to=`
+ *   decision-tables                the library of decision tables (FLW-4), of which `?search=` and `?waits=` find some
+ *   decision-tables/:tableId       one of them, in the version that waits or that projects can take, or in `?version=`
  *   programs                       what a program may do with a token, and examples for a build server (OPN-1), of which `?rights=` and `?example=` name what is chosen
  *   access                         who sees new projects, the groups, and the projects that are shut to an Owner or Admin (ORG-1)
  *   access/groups/:groupId         the people of a group
@@ -41,7 +43,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -89,6 +91,11 @@ export function matchStudioRoute(rest: string): StudioRoute {
     if (parts.length > 3 || !isId(first!)) return { page: 'notFound' }
     const textId = first!.toLowerCase()
     return view === undefined ? { page: 'skills', textId } : view === 'change' ? { page: 'changeSkill', textId } : view === 'compare' ? { page: 'compareSkill', textId } : { page: 'notFound' }
+  }
+  if (parts[0] === 'decision-tables') {
+    if (parts.length === 1) return { page: 'tableLibrary', tableId: null }
+    if (parts.length === 2 && isId(parts[1]!)) return { page: 'tableLibrary', tableId: parts[1]!.toLowerCase() }
+    return { page: 'notFound' }
   }
   if (parts[0] === 'access') {
     if (parts.length === 1) return { page: 'access' }
@@ -149,6 +156,8 @@ export const studioTextPath = (orgSlug: string, textId: string): string => `${st
 export const studioSkillsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills${queryOf(place)}`
 export const studioNewSkillPath = (orgSlug: string): string => `${studioPath(orgSlug)}/skills/new`
 export const studioSkillPath = (orgSlug: string, textId: string, place: Place = {}, view: '' | '/change' | '/compare' = ''): string => `${studioPath(orgSlug)}/skills/${textId}${view}${queryOf(place)}`
+/** The library of decision tables, or one of its tables. `place`: what is searched there, and for one of them its version. */
+export const studioTableLibraryPath = (orgSlug: string, tableId: string | null = null, place: Place = {}): string => `${studioPath(orgSlug)}/decision-tables${tableId === null ? '' : `/${tableId}`}${queryOf(place)}`
 
 /** `place` names what is open in the view, such as the workflow and the step, so that a link and the way back open it again. */
 export function studioProjectPath(orgSlug: string, projectId: string, view: ProjectView = PROJECT_VIEWS[0], place: Place = {}): string {

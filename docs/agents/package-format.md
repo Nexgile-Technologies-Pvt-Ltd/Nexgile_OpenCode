@@ -1376,6 +1376,7 @@ valid: { from: 2027-01-01, until: 2027-12-31 }
 | `table.rows[].note` |  | text | A sentence about this row for people. |
 | `table.otherwise` |  | by name: any value | What a row would give when no row fits. Without it, that is an error, an empty list, or 0. |
 | `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
+| `version` |  | whole number | Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone. |
 
 <!-- end -->
 

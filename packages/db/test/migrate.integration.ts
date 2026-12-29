@@ -504,6 +504,8 @@ describe('bun run db:migrate', () => {
       'studio_class_cases',
       'studio_class_measurements',
       'studio_content_rules',
+      'studio_decision_table_versions',
+      'studio_decision_tables',
       'studio_drafts',
       'studio_files',
       'studio_git_commits',

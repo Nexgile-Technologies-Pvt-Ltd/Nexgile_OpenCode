@@ -569,6 +569,20 @@ export const SCANS: readonly Scan[] = [
       where j.org_id = ${tx.orgId} and j.id > ${after}::uuid order by j.id limit ${limit}`,
   },
   {
+    // FLW-4: a decision table for all projects. What a project took of it stands in the files of the project
+    kind: 'studio_decision_table',
+    tables: ['studio_decision_tables', 'studio_decision_table_versions'],
+    rows: 20,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_decision_tables')<ScanRow>`
+      select t.id::text as id, t.id::text as object, null::uuid as "projectId", null::uuid as "documentId", v.text, v.old
+      from studio_decision_tables t cross join lateral (
+        select jsonb_agg(v.words) filter (where not v.has_newer) as text, jsonb_agg(v.words) filter (where v.has_newer) as old
+        from (select jsonb_build_array(v.title, v.about, v.note, v.reason, v.rule::jsonb) as words,
+            exists (select 1 from studio_decision_table_versions n where n.org_id = v.org_id and n.table_id = v.table_id and n.version > v.version) as has_newer
+          from studio_decision_table_versions v where v.org_id = t.org_id and v.table_id = t.id) v) v
+      where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
+  },
+  {
     kind: 'project_request',
     tables: ['project_requests'],
     rows: 200,

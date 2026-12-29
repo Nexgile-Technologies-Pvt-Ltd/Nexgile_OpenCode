@@ -938,6 +938,7 @@
   "agents.change.rule.decided_by": "Who decides about it",
   "agents.change.rule.expressions": "Calculation",
   "agents.change.rule.kind": "Kind of rule",
+  "agents.change.rule.version": "Version in the library",
   "agents.change.script": "Script",
   "agents.change.skill": "Skill",
   "agents.change.skill.allowed_tools": "Tools that it wants",

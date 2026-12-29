@@ -105,6 +105,7 @@ people = rule(
         ],
         fits="list_by_row",
     ),
+    version=2,
     state="approved",
     source=source("document", "delays.xlsx", place="sheet 4"),
     owner=LEAD,

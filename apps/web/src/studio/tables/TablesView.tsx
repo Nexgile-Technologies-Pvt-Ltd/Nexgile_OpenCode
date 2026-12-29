@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EmptyState } from '../EmptyState'
 import { PAGE_STACK } from '../layout'
-import { ArrowLeft, FileInput, Plus, Table2, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, FileInput, Library, Plus, Table2, TriangleAlert } from 'lucide-react'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -20,6 +20,8 @@ import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
+import { CopyBadge } from '../table-library/CopyBadge'
+import { useProjectLibrary } from '../table-library/use-project-library'
 import { newTable, pathOfRule, ruleIn, tablesOf, type RuleFile } from './rule-file'
 import { TableEditor } from './TableEditor'
 import { useMapStates } from './use-map-states'
@@ -27,6 +29,7 @@ import type { KeptTable } from './table-store'
 
 /** Few projects have such a file, so its reader is loaded when somebody asks for it. */
 const DmnDialog = lazy(() => import('./DmnDialog').then(({ DmnDialog: dialog }) => ({ default: dialog })))
+const ChooseDialog = lazy(() => import('../table-library/ChooseDialog').then(({ ChooseDialog: dialog }) => ({ default: dialog })))
 
 export default function TablesView({ project, version, files, read, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
@@ -43,6 +46,9 @@ export default function TablesView({ project, version, files, read, findings, ma
   useNameInTitle(shown?.rule.title ?? null)
   const [isMaking, setMaking] = useState(false)
   const [isReading, setReading] = useState(false)
+  const [isChoosing, setChoosing] = useState(false)
+  const library = useProjectLibrary(client, { orgId: org.orgId, projectId: project.id }, version)
+  const others = library?.value?.others ?? []
   const [saidBy, setSaidBy] = useState('')
   const openNew = (next: NonNullable<typeof fresh>, options?: { replace: boolean }) => {
     setFresh(next)
@@ -54,7 +60,7 @@ export default function TablesView({ project, version, files, read, findings, ma
   if (shown) {
     return (
       <TableEditor
-        key={shown.rule.id} project={project} version={version} file={shown} files={files} begun={shown === fresh?.file ? fresh.begun : undefined} openRow={query.get('row')} mayEdit={mayEdit} client={client} keeper={keeper} back={back}
+        key={shown.rule.id} project={project} version={version} file={shown} files={files} begun={shown === fresh?.file ? fresh.begun : undefined} openRow={query.get('row')} mayEdit={mayEdit} client={client} keeper={keeper} library={library} back={back}
         stateOf={stateOf} onReload={onReload} onOtherId={(kept) => goOnWith(kept, { replace: true })}
       />
     )
@@ -63,6 +69,7 @@ export default function TablesView({ project, version, files, read, findings, ma
     <div className="flex min-w-0 flex-wrap gap-2">
       <PrimaryButton onClick={() => setMaking(true)} className="gap-1.5" data-new-table=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.new.open')}</PrimaryButton>
       <SecondaryButton onClick={() => setReading(true)} className="gap-1.5" data-open-dmn=""><FileInput aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.dmn.from')}</SecondaryButton>
+      {others.length > 0 && <SecondaryButton onClick={() => setChoosing(true)} className="gap-1.5" data-choose-from-library=""><Library aria-hidden="true" className="size-4 shrink-0" />{t('studio.tableLibrary.choose.open')}</SecondaryButton>}
     </div>
   )
   /** Rules that nobody can read are not in the package, and one of them may have the table that is looked for. */
@@ -98,6 +105,7 @@ export default function TablesView({ project, version, files, read, findings, ma
                   <span>{t('studio.tables.rows', { count: table.rows.length })}</span>
                   {state !== 'asking' && state !== 'unknown' && <span className="rounded-full bg-sunken px-2 py-0.5 font-medium" data-table-state={state}>{t(`studio.map.state.${state}`)}</span>}
                   {wrong > 0 && <span className="inline-flex items-center gap-1 font-medium text-foreground" data-table-findings-count={wrong}><TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-info" />{t('studio.tables.wrong', { count: wrong })}</span>}
+                  <CopyBadge of={library?.value?.tables.find(({ name }) => name === id)} />
                 </p>
               </li>
             )
@@ -117,6 +125,18 @@ export default function TablesView({ project, version, files, read, findings, ma
             onOpen={(next) => {
               setReading(false)
               openNew(next)
+            }}
+          />
+        </Suspense>
+      )}
+      {isChoosing && (
+        <Suspense fallback={null}>
+          <ChooseDialog
+            client={client} project={project} others={others} onClose={() => setChoosing(false)}
+            onTaken={({ name }) => {
+              setChoosing(false)
+              library?.again()
+              void onReload().then(() => navigateShell(hrefOf(name)))
             }}
           />
         </Suspense>

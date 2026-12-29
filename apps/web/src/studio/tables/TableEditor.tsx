@@ -28,6 +28,8 @@ import { notNow } from '../not-now'
 import { studioProjectPath } from '../paths'
 import { saveAs } from '../save-as'
 import { lockedOf, studioProblem } from '../studio-errors'
+import { FromLibrary } from '../table-library/FromLibrary'
+import type { ProjectLibrary } from '../table-library/use-project-library'
 import type { TableQuestion } from './checking'
 import { ColumnDialog } from './ColumnDialog'
 import { anyWhereEmpty, clear, fillDown, insertRow, newRowOf, otherwiseRowOf, removeRows, rowsIn, shiftRows, textAt, write } from './edits'
@@ -63,6 +65,8 @@ export interface TableEditorProps {
   mayEdit: boolean
   client: StudioClient
   keeper?: DraftKeeper
+  /** What the project has from the library of tables. Null: its switch is off. */
+  library?: ProjectLibrary | null
   back: ReactNode
   /** What the business map says about a rule. */
   stateOf: MapStateOf
@@ -71,7 +75,7 @@ export interface TableEditorProps {
   onOtherId(kept: KeptTable): void
 }
 
-export function TableEditor({ project, version, file, files, begun, openRow, mayEdit, client, keeper, back, stateOf, onReload, onOtherId }: TableEditorProps) {
+export function TableEditor({ project, version, file, files, begun, openRow, mayEdit, client, keeper, library = null, back, stateOf, onReload, onOtherId }: TableEditorProps) {
   const { t } = useTranslation()
   const id = useId()
   const org = useCurrentOrg()
@@ -502,6 +506,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
               <WaysPanel fits={draft.fits} />
             </section>
           ) : tryIt}
+          {library && !isNew(file) && <FromLibrary client={client} project={project} version={version} rule={file.rule} library={library} mayEdit={mayEdit} isUnsaved={isUnsaved} onReload={onReload} />}
         </aside>
       </div>
       {isChanged && mayEdit && (

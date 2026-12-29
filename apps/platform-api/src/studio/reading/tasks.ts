@@ -12,6 +12,7 @@ import { templateWords } from '../assistant/template-words.ts'
 import { lookBeforeGiving, type LookedForOthers, type LookForOthersTask } from '../given/check.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
+import { shelveTable, tableEffect, takeTable, type FoundEffect, type ShelvedTable, type ShelveTableTask, type TableEffectTask, type TakenTable, type TakeTableTask } from '../decision-tables/reading.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
 
 export type Texts = Array<[path: string, content: string]>
@@ -47,6 +48,11 @@ export type ReadingTask =
   | ({ task: 'keepApprovals' } & KeepApprovalsTask)
   /** Agents that read a skill from now on (#1771). */
   | ({ task: 'letRead' } & LetReadTask)
+  /** A decision table on its way into the library, and into a project (FLW-4). */
+  | ({ task: 'shelveTable' } & ShelveTableTask)
+  | ({ task: 'takeTable' } & TakeTableTask)
+  /** What a version of such a table would change in a project. */
+  | ({ task: 'tableEffect' } & TableEffectTask)
 
 export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' }
   ? FileProblem[]
@@ -76,10 +82,16 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                 ? NewlyNamed[]
                 : T extends { task: 'letRead' }
                   ? LetRead
-                  : Compared
+                  : T extends { task: 'shelveTable' }
+                    ? ShelvedTable
+                    : T extends { task: 'takeTable' }
+                      ? TakenTable
+                      : T extends { task: 'tableEffect' }
+                        ? FoundEffect
+                        : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | Texts | null {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | Texts | null {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
@@ -115,5 +127,11 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return keepApprovals(task)
     case 'letRead':
       return letRead(task)
+    case 'shelveTable':
+      return shelveTable(task)
+    case 'takeTable':
+      return takeTable(task)
+    case 'tableEffect':
+      return tableEffect(task)
   }
 }

@@ -55,6 +55,12 @@
           "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
           "description": "A person decides, because the rule cannot be written down exactly. The description holds its words."
         },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "description": "Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone."
+        },
         "state": {
           "type": "string",
           "enum": [

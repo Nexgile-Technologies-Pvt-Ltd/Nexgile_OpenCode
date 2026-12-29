@@ -938,6 +938,7 @@
   "agents.change.rule.decided_by": "Wer darüber entscheidet",
   "agents.change.rule.expressions": "Berechnung",
   "agents.change.rule.kind": "Art der Regel",
+  "agents.change.rule.version": "Version in der Bibliothek",
   "agents.change.script": "Skript",
   "agents.change.skill": "Fähigkeit",
   "agents.change.skill.allowed_tools": "Werkzeuge, die sie möchte",

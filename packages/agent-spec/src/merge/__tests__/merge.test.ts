@@ -190,7 +190,51 @@ describe('a YAML file', () => {
 
   test('a row of a decision table is one value, two rows are two', () => {
     const table = 'id: t\nrows:\n  - id: r1\n    when: { amount: "> 500" }\n    then: { by: lead }\n  - id: r2\n    when: { amount: "> 100" }\n    then: { by: clerk }\n'
-    expect(conflicts(table, change(table, '"> 500"', '"> 900"'), change(table, 'by: lead', 'by: nobody'))[0]!.path).toEqual(['rows'])
+    expect(conflicts(table, change(table, '"> 500"', '"> 900"'), change(table, 'by: lead', 'by: nobody'))[0]!.path).toEqual(['rows', 'r1'])
+    expect(text(table, change(table, '"> 500"', '"> 900"'), change(table, 'by: clerk', 'by: nobody'))).toBe(change(change(table, '"> 500"', '"> 900"'), 'by: clerk', 'by: nobody'))
+  })
+
+  describe('the table of a rule', () => {
+    const RULE = [
+      'id: points', 'title: Points', 'table:', '  # All that fit count together.', '  fits: sum', '  rows:', '    - id: late', '      when: { days: { at_least: 3 } }', '      then: { points: 10 }',
+      '    # agreed with the dispatch', '    - id: key', '      when: { key: true }', '      then: { points: 25 }', '      note: They pay for it.', '    - { id: rest, when: {}, then: { points: 1 } }', '  otherwise: { points: 0 }', 'state: draft', '',
+    ].join('\n')
+    const both = (...edits: Array<[string, string]>) => edits.reduce((now, [from, to]) => change(now, from, to), RULE)
+    const LATE: [string, string] = ['points: 10', 'points: 15']
+
+    test('changes of two rows, of what holds for the table, and of a comment go together', () => {
+      for (const other of [['points: 25', 'points: 50'], ['points: 1 }', 'points: 2 }'], ['fits: sum', 'fits: largest'], ['otherwise: { points: 0 }', 'otherwise: { points: 5 }'], ['agreed with', 'said by'], ['state: draft', 'state: approved']] as Array<[string, string]>) {
+        expect(text(RULE, both(LATE), both(other))).toBe(both(LATE, other))
+        expect(text(RULE, both(other), both(LATE))).toBe(both(LATE, other))
+      }
+    })
+
+    test('a new row, one that is gone, and another order go together with the change of a row', () => {
+      const added: [string, string] = ['    # agreed with', '    - id: many\n      when: { orders: { more: 5 } }\n      then: { points: 20 }\n    # agreed with']
+      expect(text(RULE, both(LATE), both(added))).toBe(both(LATE, added))
+      const gone: [string, string] = ['    - { id: rest, when: {}, then: { points: 1 } }\n', '']
+      expect(text(RULE, both(gone), both(LATE))).toBe(both(LATE, gone))
+      const first = (rule: string) => rule.replace(/( {4}- id: late\n(?: {6}.*\n)+)( {4}# agreed[\s\S]*?)( {4}- \{)/, '$2$1$3')
+      expect(text(RULE, first(RULE), both(LATE))).toBe(first(both(LATE)))
+      // both put a new one there, with one name and something else in it
+      const other: [string, string] = [added[0], added[1].replace('20', '30')]
+      expect(conflicts(RULE, both(added), both(other)).map(({ path, what }) => [path, what])).toEqual([[['table', 'rows', 'many'], 'value']])
+    })
+
+    test('one row, one field of the table and one order have one answer', () => {
+      expect(conflicts(RULE, both(LATE), both(['at_least: 3', 'at_least: 5']))).toEqual([
+        { file: 'workflows/refund.yaml', path: ['table', 'rows', 'late'], what: 'value', base: { id: 'late', when: { days: { at_least: 3 } }, then: { points: 10 } }, theirs: { id: 'late', when: { days: { at_least: 3 } }, then: { points: 15 } }, mine: { id: 'late', when: { days: { at_least: 5 } }, then: { points: 10 } } },
+      ])
+      expect(conflicts(RULE, both(['fits: sum', 'fits: list']), both(['fits: sum', 'fits: largest'])).map(({ path }) => path)).toEqual([['table', 'fits']])
+      expect(conflicts(RULE, both(LATE), both([/ {4}- id: late\n(?: {6}.*\n)+/.exec(RULE)![0], ''])).map(({ path, what }) => [path, what])).toEqual([[['table', 'rows', 'late'], 'deleted_by_me']])
+    })
+
+    test('a table in another form is one value, as before', () => {
+      const flow = 'id: points\ntable: { fits: sum, rows: [{ id: a, when: {}, then: { points: 1 } }, { id: b, when: {}, then: { points: 2 } }] }\n'
+      expect(conflicts(flow, change(flow, 'points: 1', 'points: 3'), change(flow, 'points: 2', 'points: 4')).map(({ path }) => path)).toEqual([['table']])
+      const expressions = 'id: points\nexpressions: { points: "1" }\n'
+      expect(conflicts(RULE, both(LATE), expressions).length).toBeGreaterThan(0)
+    })
   })
 
   test('named things are joined by their name', () => {

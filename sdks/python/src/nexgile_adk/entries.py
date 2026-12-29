@@ -456,6 +456,7 @@ def rule(
     input: Fields,
     output: Fields,
     decided: Decision,
+    version: int | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
@@ -464,6 +465,9 @@ def rule(
     approved: Approved | None = None,
 ) -> Rule:
     """A rule of the company, ``decided`` by expressions, by a table or by a person. See `nexgile_adk.decide`.
+
+    ``version`` says which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule
+    is one of this package alone.
 
     ::
 
@@ -477,6 +481,7 @@ def rule(
         **_head(id, "a rule", title, description),
         **written(input=shape_of(input), output=shape_of(output)),
         **decided.value,
+        **written(version=version),
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
     return Rule(id, value, place_of_caller())

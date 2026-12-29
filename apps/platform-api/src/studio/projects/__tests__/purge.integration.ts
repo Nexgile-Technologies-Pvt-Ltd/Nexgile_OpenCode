@@ -85,6 +85,9 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_text_files (id, org_id, text_id, path, from_version, content, sha256, size_bytes) values (${Bun.randomUUIDv7()}, ${org}, ${text}, 'x', 1, 'x', ${sum}, 1)`
   await s`insert into studio_text_shares (org_id, text_id, project_id) values (${org}, ${text}, ${id})`
   const judge = Bun.randomUUIDv7()
+  const table = Bun.randomUUIDv7()
+  await s`insert into studio_decision_tables (id, org_id, name, version, created_at) values (${table}, ${org}, ${`table-${id.slice(-12)}`}, 1, ${at})`
+  await s`insert into studio_decision_table_versions (org_id, table_id, version, title, about, fits, rows, inputs, outputs, rule, state, written_at) select ${org}, ${table}, i, 'x', '', 'one', 1, 1, 1, '{}', 'waits', ${at} from generate_series(1, 60) i`
   await s`insert into studio_judges (id, org_id, name, version, created_at) values (${judge}, ${org}, ${`judge-${id.slice(-12)}`}, 1, ${at})`
   await s`insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_at) values (${org}, ${judge}, 1, 'x', '', 'x', 'yes_no', 0, 1, 1, '', ${at})`
   await s`insert into studio_judge_answers (org_id, id, judge_id, about_encrypted, content_encrypted, bytes, created_at) values (${org}, gen_random_uuid(), ${judge}, 'x', 'x', 1, ${at})`
@@ -373,7 +376,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_given_projects', 'studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
+    expect(left).toEqual(['studio_decision_tables', 'studio_given_projects', 'studio_judges', 'studio_registry_folders', 'studio_registry_views', 'studio_runtimes', 'studio_signing_keys', 'studio_store_entries', 'studio_texts', 'studio_trials'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

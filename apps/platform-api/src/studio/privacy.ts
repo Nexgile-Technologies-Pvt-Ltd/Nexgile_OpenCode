@@ -4,6 +4,7 @@
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases; which tests of real cases they took over or declined, `studio-case-tests.json` (QUA-3); what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
  * `studio-store.json` (#1775); what they allowed, sent, took back or reported of projects for other organisations, `studio-given.json` (LIB-4); and the versions of shared texts and skills that they wrote, approved or refused, `studio-texts.json` (#1771), each with their words about it; and
+ * the versions of decision tables in the library that they wrote, approved or refused, `studio-decision-tables.json` (FLW-4), without the tables;
  * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); for which cases of a step they said
  * which class is right, `studio-class-cases.json` (FLW-6), without the cases; what they did with the content rules of the organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
  * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
@@ -91,6 +92,16 @@ interface ReleaseStepRow {
 interface TextRow {
   org_id: string
   text_id: string
+  title: string
+  version: number
+  step: 'wrote' | 'approved' | 'refused'
+  at: Date
+  words: string
+}
+
+interface DecisionTableRow {
+  org_id: string
+  table_id: string
   title: string
   version: number
   step: 'wrote' | 'approved' | 'refused'
@@ -196,6 +207,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const store: StoreStepRow[] = []
   const given: GivenStepRow[] = []
   const texts: TextRow[] = []
+  const tables: DecisionTableRow[] = []
   const judges: JudgeRow[] = []
   const classes: ClassRow[] = []
   const rules: RulesStepRow[] = []
@@ -266,6 +278,17 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
             ('wrote', v.written_by, v.written_at, v.note),
             (case when v.state = 'refused' then 'refused' else 'approved' end, v.decided_by, v.decided_at, v.reason)) as s (step, person, at, words)
           where v.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, v.text_id, v.version, s.step`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
+    tables.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_decision_tables')<DecisionTableRow>`
+          select v.org_id, v.table_id, v.title, v.version, s.step, s.at, s.words from studio_decision_table_versions v cross join lateral (values
+            ('wrote', v.written_by, v.written_at, v.note),
+            (case when v.state = 'refused' then 'refused' else 'approved' end, v.decided_by, v.decided_at, v.reason)) as s (step, person, at, words)
+          where v.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, v.table_id, v.version, s.step`,
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
@@ -399,6 +422,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     texts.map((r) => ({ orgId: r.org_id, textId: r.text_id, title: r.title, version: r.version, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
   )
   ctx.count('studioTexts', texts.length)
+  ctx.archive.addRedactedJson(
+    'studio-decision-tables.json',
+    tables.map((r) => ({ orgId: r.org_id, tableId: r.table_id, title: r.title, version: r.version, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
+  )
+  ctx.count('studioDecisionTables', tables.length)
   ctx.archive.addRedactedJson(
     'studio-judges.json',
     judges.map((r) => ({ orgId: r.org_id, judge: r.judge, title: r.title, at: new Date(r.at).toISOString(), ...(r.answer_id === null ? { version: r.version, words: r.note } : { answerId: r.answer_id, mark: r.mark }) })),

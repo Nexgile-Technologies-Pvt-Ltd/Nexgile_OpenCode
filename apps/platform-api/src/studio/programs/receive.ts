@@ -44,7 +44,7 @@ function archiveSays(taken: Exclude<NotTaken, { why: 'files' }>): { code: string
 }
 
 const cut = (text: string): string => (text.length > STUDIO_ASSISTANT_LIMITS.findingChars ? `${text.slice(0, STUDIO_ASSISTANT_LIMITS.findingChars - 1)}…` : text)
-const findingOf = ({ code, severity, file, line, path, message, fix }: Finding): StudioFinding => ({ code, severity, file: cut(file), ...(line !== undefined && { line }), path: path.slice(0, 100), message: cut(message), fix: cut(fix) })
+export const findingOf = ({ code, severity, file, line, path, message, fix }: Finding): StudioFinding => ({ code, severity, file: cut(file), ...(line !== undefined && { line }), path: path.slice(0, 100), message: cut(message), fix: cut(fix) })
 const mistakeOf = ({ code, file, line, path, message }: FileProblem): StudioPackageMistakes['mistakes'][number] => ({ code, file: cut(file), ...(line !== undefined && { line }), path: path.slice(0, 100), message: cut(message), fix: '' })
 
 export function receive({ archive }: ReceiveTask): Received {

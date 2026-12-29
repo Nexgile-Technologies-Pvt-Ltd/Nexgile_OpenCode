@@ -24,6 +24,8 @@ table:
     - id: planning
       when: { orders: { at_least: 5 } }
       then: { people: The planning }
+# The same table in every project of the company.
+version: 2
 state: approved
 source: { kind: document, ref: delays.xlsx, place: "sheet 4" }
 owner: role:dispatch-lead

@@ -21,7 +21,7 @@ setDefaultTimeout(600_000)
 const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.${id}`)
 /** What a lock of the whole project refuses, as docs/agents/project-locks.md says it. */
 const REFUSED = idsOf(`
-  projects.update projects.delete versions.save versions.restore store.take texts.take tests.make caseTests.take improve.take map.settings map.decide map.approve map.drafts
+  projects.update projects.delete versions.save versions.restore store.take texts.take tests.make caseTests.take improve.take decisionTables.take map.settings map.decide map.approve map.drafts
   pipeline.send judges.use assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
 /** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, sending one to the trial Runtime, and who sees the project. */
 const GOES_ON = idsOf(`
@@ -36,6 +36,7 @@ const GOES_ON = idsOf(`
   improve.page improve.look improve.start improve.get improve.stop improve.refuse improve.allow
   pipeline.check pipeline.tests pipeline.release judges.ofProject judges.measure judges.stop
   classes.list classes.get classes.add classes.case classes.mark classes.delete classes.take classes.measure classes.stop
+  decisionTables.ofProject decisionTables.effect
   tries.list tries.look tries.chats tries.chat tryPins.list tryPins.add tryPins.delete tries.input tries.start tries.say tries.stop tryFiles.list tryFiles.add tryFiles.text tryFiles.delete
   releases.page releases.list releases.get releases.file releases.refuse releases.withdraw releases.statement releases.takeBack releases.addReport releases.runTests releases.stopTests
   trial.release trial.send`)

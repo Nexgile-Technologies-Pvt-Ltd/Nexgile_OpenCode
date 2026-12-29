@@ -2078,6 +2078,9 @@ The base tables:
   `spec_documents.former_names` and `spec_projects.former_keys`: what a feature, a design, a product document or a skill was called in its address
   before, and the keys that a project had, 20 at most. Expand only: two columns with a constant default, their checks added `not valid` and
   validated afterwards. The release before it does not write them.
+- `0548_studio_decision_tables.sql` (FLW-4, [Decision tables](../agents/decision-tables.md#the-library-of-the-organisation)) adds, on the tenant convention,
+  `studio_decision_tables` and `studio_decision_table_versions`: decision tables that several projects use, with who answers for each and who
+  approved which version. Expand only: two new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

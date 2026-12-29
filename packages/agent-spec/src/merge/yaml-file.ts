@@ -3,8 +3,8 @@
  * put it.
  *
  * A file is a tree of blocks. The fields of the file are blocks. A list whose items have an `id` (steps, form fields, test cases) and a
- * group of named things (`connections`) have a block for each item, and each item has a block for each of its fields. Everything below
- * is one value: a limit with its currency and period, an approval with its deadline, an input with its schema. Two people who change
+ * group of named things (`connections`) have a block for each item, and each item has a block for each of its fields. The table of a rule has
+ * one for each of its fields and for each of its rows. Everything below is one value: a limit with its currency and period, an approval with its deadline, an input with its schema. Two people who change
  * different parts of one value have a conflict, because the mixture is something that nobody wrote.
  *
  * The result is read again and compared with the values it should have. A file whose layout defeats this (braces, odd indents) is a
@@ -43,6 +43,8 @@ interface Block {
 
 /** Lists whose items are one value each: a row of a decision table with one side's condition and the other's result is nobody's row. */
 const WHOLE_ITEMS = new Set(['rows'])
+/** Fields whose own fields are blocks, although they are no named things. */
+const IN_PARTS = new Set(['table'])
 
 /**
  * How two people change one field of a file at once and are both right. `grows`: each puts something behind the items of a list, and the list
@@ -143,21 +145,24 @@ function fieldBlock(text: string, pair: Pair, key: string, value: Json, start: n
   const node = pair.value
   if (!descend) return whole
   const keyLine = lineAfter(text, (pair.key as Node).range![1])
-  if (isSeq(node) && !node.flow && node.range![0] >= keyLine && !WHOLE_ITEMS.has(key)) {
-    const ids = node.items.map(item => (isMap(item) && !item.flow ? item.get('id') : undefined))
+  if (isSeq(node) && !node.flow && node.range![0] >= keyLine) {
+    const isWhole = WHOLE_ITEMS.has(key)
+    const ids = node.items.map(item => (isMap(item) && (isWhole || !item.flow) ? item.get('id') : undefined))
     if (ids.length === 0 || ids.some(id => typeof id !== 'string') || new Set(ids).size !== ids.length) return whole
     const children: Block[] = []
     let from = keyLine
     node.items.forEach((item, i) => {
       const map = item as YAMLMap
       const until = lineAfter(text, contentEnd(map))
-      children.push(itemBlock(text, map, ids[i] as string, (value as Json[])[i]!, from, until))
+      const [id, said] = [ids[i] as string, (value as Json[])[i]!]
+      children.push(isWhole ? { ...VALUE, key: id, text: text.slice(from, until), value: said } : itemBlock(text, map, id, said, from, until))
       from = until
     })
     return { ...whole, kind: 'list', head: text.slice(start, keyLine), children }
   }
-  if (isMap(node) && !node.flow && node.items.length > 0 && node.range![0] >= keyLine && node.items.every(p => isMap(p.value) && !p.value.flow)) {
-    return { ...whole, kind: 'group', head: text.slice(start, keyLine), children: childrenOf(text, node, value as Record<string, Json>, keyLine, false) }
+  const isInParts = IN_PARTS.has(key)
+  if (isMap(node) && !node.flow && node.items.length > 0 && node.range![0] >= keyLine && (isInParts || node.items.every(p => isMap(p.value) && !p.value.flow))) {
+    return { ...whole, kind: 'group', head: text.slice(start, keyLine), children: childrenOf(text, node, value as Record<string, Json>, keyLine, isInParts) }
   }
   return whole
 }

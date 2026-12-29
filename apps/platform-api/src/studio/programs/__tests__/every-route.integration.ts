@@ -22,7 +22,7 @@ const rightOf = (id: string) => routeOf(id).scopes![0] as StudioScope
 /** What only a person does, as docs/agents/studio-for-programs.md says it. A route leaves this list only on purpose. */
 const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   approve_release: 'releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack contentRules.approve contentRules.refuse contentRules.statement contentRules.sign',
-  approve_rule: 'map.settings map.decide map.approve',
+  approve_rule: 'map.settings map.decide map.approve decisionTables.decide',
   signing_key: 'signing.setKey signing.update',
   members: `
     access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn access.people access.person access.personProjects

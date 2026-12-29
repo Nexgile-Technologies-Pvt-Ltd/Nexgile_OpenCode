@@ -267,6 +267,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('judge judge.own_model', {}),
   ...all('judge.description judge.question', TEXT),
   ...all('judge.model judge.title judge.version', PLAIN),
+  // a table from the library
+  ['rule.version', PLAIN],
   ...all('judge.good_from judge.judges', { as: v.number }),
   // skills
   ...all('skill.allowed_tools skill.compatibility skill.license', PLAIN),

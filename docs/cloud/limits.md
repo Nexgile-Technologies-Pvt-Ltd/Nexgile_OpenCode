@@ -1751,6 +1751,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.version` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.versions` (GET /api/v1/orgs/:orgId/studio/content-rules/versions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.withdraw` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.decisionTables.change` (PATCH /api/v1/orgs/:orgId/studio/decision-tables/:tableId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.create` (POST /api/v1/orgs/:orgId/studio/decision-tables) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.decide` (POST /api/v1/orgs/:orgId/studio/decision-tables/:tableId/versions/:version/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.delete` (DELETE /api/v1/orgs/:orgId/studio/decision-tables/:tableId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.effect` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/decision-tables/:tableId/effect) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.get` (GET /api/v1/orgs/:orgId/studio/decision-tables/:tableId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.list` (GET /api/v1/orgs/:orgId/studio/decision-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.ofProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/decision-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/decision-tables/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.version` (GET /api/v1/orgs/:orgId/studio/decision-tables/:tableId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.write` (POST /api/v1/orgs/:orgId/studio/decision-tables/:tableId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.examples.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/examples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
@@ -3259,6 +3270,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Marked cases of a step that decides between classes, and what they have together | step | 500 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_class_cases` or `studio_class_case_bytes`) | FLW-6 |
 | Characters of such a case | case | 100,000 | — | 400 `validation_failed` | FLW-6 |
 | Measurements of the scores of a step that are kept | step | 20 | — | the oldest measurement goes | FLW-6 |
+| Decision tables in the library | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_decision_tables`) | FLW-4 |
+| Versions of a decision table that are kept | table | 50 | — | the oldest one goes, but not the one that projects can take, and none that a project has | FLW-4 |
 | Judges that an organisation writes | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_judges`) | QUA-1 |
 | Versions of a judge that are kept | judge | 50 | — | the oldest one goes, but none that a project has | QUA-1 |
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |

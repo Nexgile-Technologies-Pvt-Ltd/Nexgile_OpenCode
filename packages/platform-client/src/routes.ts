@@ -78,6 +78,7 @@ import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
 import { STUDIO_TRIAL_ROUTES, TRIAL_OPERATOR_ROUTES } from './schemas/studio-trials.ts'
 import { STUDIO_ANSWER_ROUTES } from './schemas/studio-answers.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
+import { STUDIO_DECISION_TABLE_ROUTES } from './schemas/studio-decision-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
 import { STUDIO_SKILL_ROUTES } from './schemas/studio-skills.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
@@ -459,6 +460,7 @@ export const ROUTES = {
   ...STUDIO_SYSTEMS_ROUTES,
   ...STUDIO_TABLES_ROUTES,
   ...STUDIO_ANSWER_ROUTES,
+  ...STUDIO_DECISION_TABLE_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,
   ...STUDIO_RUNTIME_ROUTES,

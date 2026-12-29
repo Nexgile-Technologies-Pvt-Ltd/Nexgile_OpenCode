@@ -86,6 +86,7 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   studio_given: 'specs.knowledge.removal.places.studioGiven',
   studio_text: 'specs.knowledge.removal.places.studioText',
   studio_judge: 'specs.knowledge.removal.places.studioJudge',
+  studio_decision_table: 'specs.knowledge.removal.places.studioDecisionTable',
   studio_outside_agent: 'specs.knowledge.removal.places.studioOutsideAgent',
   quality_question: 'specs.knowledge.removal.places.qualityQuestion',
   topic: 'specs.knowledge.removal.places.topic',

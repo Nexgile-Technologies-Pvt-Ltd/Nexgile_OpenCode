@@ -151,6 +151,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.skills.noneTextView': 'team',
   'studio.skills.refused.noMember': 'team',
   // The tests of a project: what somebody below admin is told, and a set whose owner has left
+  'studio.tableLibrary.decide.noRight': 'team',
+  'studio.tableLibrary.noneTextView': 'team',
   'studio.tests.case.whoDecides': 'team',
   'studio.tests.refused.owner': 'team',
   'studio.tests.search.notLocked_one': 'team',

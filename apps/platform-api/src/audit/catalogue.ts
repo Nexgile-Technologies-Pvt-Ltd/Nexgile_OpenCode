@@ -140,6 +140,7 @@ import {
   STUDIO_ACCESS_LIMITS,
   STUDIO_GIT_MODES,
   STUDIO_CASE_BECAUSE,
+  STUDIO_DECISION_TABLE_FITS,
   STUDIO_GIT_PROBLEMS,
   STUDIO_KEY_HOLDERS,
   STUDIO_LOCK_LIMITS,
@@ -7438,6 +7439,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ measurementId: Uuid, projectId: Uuid, version: Count, answers: Count, times: Count }),
     description: 'A person let a connected Runtime ask a judge about the answers that people have marked, to see whether it finds the same. `times`: how often it looks at each of them.',
     sample: { measurementId: '0192f0c1-1111-7000-8000-000000000004', projectId: '0192f0c1-1111-7000-8000-000000000002', version: 2, answers: 20, times: 1 },
+  },
+  // FLW-4: the library of decision tables (ids and numbers; never a word of a table)
+  'studio.decision_table.written': {
+    targetType: 'studio_decision_table',
+    details: z.strictObject({ version: Count, projectId: Uuid, rows: Count, fits: z.enum(STUDIO_DECISION_TABLE_FITS) }),
+    description: 'A person put a decision table of a project into the library of the organisation, or a new version of it. It waits until a second person has approved it, and no project has it before somebody takes it there. `fits`: what the table does when several of its rows fit.',
+    sample: { version: 2, projectId: '0192f0c1-1111-7000-8000-000000000002', rows: 4, fits: 'sum' },
+  },
+  'studio.decision_table.decided': {
+    targetType: 'studio_decision_table',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']), own: z.boolean() }),
+    description: 'A person approved a version of a decision table in the library, so that projects can take it, or refused it. `own`: they wrote it themselves, which only somebody who is alone in the organisation can approve.',
+    sample: { number: 2, decision: 'approve', own: false },
+  },
+  'studio.decision_table.changed': {
+    targetType: 'studio_decision_table',
+    details: z.strictObject({ owner: z.enum(['person', 'role', 'nobody']) }),
+    description: 'A person said who answers for a decision table of the library.',
+    sample: { owner: 'role' },
+  },
+  'studio.decision_table.taken': {
+    targetType: 'studio_decision_table',
+    details: z.strictObject({ projectId: Uuid, from: Count.nullable(), number: Count, version: Count, conflicts: z.enum(['none', 'joined', 'replaced']) }),
+    description: 'A person took a decision table of the library into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `conflicts`: what became of the changes that the project had made in its copy.',
+    sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9, conflicts: 'none' },
+  },
+  'studio.decision_table.deleted': {
+    targetType: 'studio_decision_table',
+    details: z.strictObject({ projects: Count }),
+    description: 'A person took a decision table out of the library for good, with its versions. `projects`: those that have a copy, which keep it.',
+    sample: { projects: 3 },
   },
   // FLW-6: the marked cases of a step (names of the package, ids and numbers; never a word of a case, and never which class is right)
   'studio.classes.cases_added': {

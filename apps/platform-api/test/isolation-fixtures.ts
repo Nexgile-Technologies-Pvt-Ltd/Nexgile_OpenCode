@@ -1940,7 +1940,7 @@ function oldSystemFileFixture(make: (p: { projectId: string; systemId: string; p
           const { id: objectId } = await ctx.world.deps.objects.putFromServer({ orgId: ctx.orgA.id, class: 'old_system_file', fileName: file.name, contentType: 'application/json', body: new Response('hello').body!, createdBy: requestedBy, ownerRef: `old_system_publication_file:${file.id}` })
           const row = await insertPublication(tx, { id: publicationId, projectId: p.projectId, systemId: system.id, rules: 'all', areas: null, forms: ['json'], isWhole: true, requestedBy, createdAt: at, expiresAt: new Date(at.getTime() + 86_400_000) })
           await takePublication(tx, publicationId)
-          const holds = { rules: 1, all: 1, confirmed: 0, areas: 1, differences: 0, hidden: 0, figure: null }
+          const holds = { rules: 1, all: 1, confirmed: 0, areas: 1, differences: 0, hidden: 0, toAccept: 0, figure: null }
           await writeReady(tx, row, { isWhole: true, documentIds: [], fileIds: [], check: 'a'.repeat(64), madeAt: at, holds, changes: null, snapshot: [] }, [{ ...file, objectId }], null, at)
         },
         { userId: requestedBy },
@@ -4332,6 +4332,34 @@ function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | '
         ...(request.body && { body: request.body(name) }),
       })
       return { input: make(A(ctx)), ids: [...p.ids, judgeId, answerId, measurementId, name, title, words, 'a secret letter', 'a secret answer', 'a-secret-runtime', 'secret-area'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** FLW-4: a fixture of a route of a decision table in the library of A, which a project of A has. */
+function studioDecisionTableFixture(request: { of?: 'version' | 'project' | 'effect'; body?: (of: { name: string; projectId: string; tableId: string }) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const tableId = Bun.randomUUIDv7()
+      const [name, title, words] = [`a-secret-library-table-${++n}`, `A secret rule of the library ${n}`, 'a secret sentence of A']
+      const { userId } = ctx.members.A.editor
+      const db = ctx.world.t.admin
+      const rule = {
+        id: name, title, description: words, version: 1, input: { type: 'object', properties: { days: { type: 'integer' } }, required: ['days'] }, output: { type: 'object', properties: { say: { type: 'string' } }, required: ['say'] },
+        table: { rows: [{ id: 'all', when: {}, then: { say: words } }] }, state: 'draft', source: { kind: 'person', ref: words }, owner: 'role:lead', valid: { from: '2026-01-01', until: null },
+      }
+      // Every route makes one for each role and pass: those of long ago go
+      await db`delete from studio_decision_tables where org_id = ${A(ctx)} and id not in (select id from studio_decision_tables where org_id = ${A(ctx)} order by id desc limit 20)`
+      await db`insert into studio_decision_tables (id, org_id, name, version, owner_id, created_by) values (${tableId}, ${A(ctx)}, ${name}, 1, ${userId}, ${userId})`
+      await db`
+        insert into studio_decision_table_versions (org_id, table_id, version, title, about, fits, rows, inputs, outputs, rule, state, note, written_by, written_at, decided_at)
+        values (${A(ctx)}, ${tableId}, 1, ${title}, ${words}, 'one', 1, 1, 1, (${JSON.stringify(rule)}::text)::json, 'open', ${words}, ${userId}, now(), now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...((request.of === 'project' || request.of === 'effect') && { projectId: p.projectId }), ...(request.of !== 'project' && { tableId }), ...(request.of === 'version' && { version: '1' }) },
+        ...(request.body && { body: request.body({ name, projectId: p.projectId, tableId }) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, tableId, name, title, words], mixed: make(B(ctx)) }
     },
   }
 }
@@ -7573,6 +7601,27 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.contentRules.setsSeen': studioContentRulesFixture(),
   'studio.contentRules.setReport': studioContentRulesFixture({ set: true, query: { format: 'json' } }),
   'studio.contentRules.begin': studioContentRulesFixture({ params: { beginning: 'bank' }, body: (draft) => ({ draft, newest: 1 }) }),
+  'studio.decisionTables.list': {
+    setup: async (ctx) => {
+      const { ids } = await studioDecisionTableFixture().setup!(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'studio.decisionTables.create': {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { projectId: p.projectId, rule: 'written-by-b', base: 1 } }, ids: p.ids }
+    },
+  },
+  'studio.decisionTables.get': studioDecisionTableFixture(),
+  'studio.decisionTables.write': studioDecisionTableFixture({ body: ({ name, projectId }) => ({ projectId, rule: name, base: 1, from: 1 }) }),
+  'studio.decisionTables.change': studioDecisionTableFixture({ body: () => ({ owner: { role: 'written-by-b' } }) }),
+  'studio.decisionTables.delete': studioDecisionTableFixture(),
+  'studio.decisionTables.version': studioDecisionTableFixture({ of: 'version' }),
+  'studio.decisionTables.decide': studioDecisionTableFixture({ of: 'version', body: () => ({ decision: 'refuse', reason: 'by B' }) }),
+  'studio.decisionTables.ofProject': studioDecisionTableFixture({ of: 'project' }),
+  'studio.decisionTables.effect': studioDecisionTableFixture({ of: 'effect' }),
+  'studio.decisionTables.take': studioDecisionTableFixture({ of: 'project', body: ({ tableId }) => ({ tableId, version: 1, base: 1 }) }),
   'studio.judges.list': {
     setup: async (ctx) => {
       const { ids } = await studioJudgeFixture().setup!(ctx)

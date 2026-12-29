@@ -440,7 +440,8 @@ const TABLE: Shape = {
 const RULE: Shape = {
   name: 'rule',
   and: HOLDING_ENTRY,
-  fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
+  // what the table says is compared: the number of its version alone changes nothing
+  fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' }, version: value(neutral, optional) },
   forms: {
     of: (rule) => (rule.decided_by !== undefined ? 'decided_by' : rule.table !== undefined ? 'table' : 'expressions'),
     // a person decides, or nobody looks at it
