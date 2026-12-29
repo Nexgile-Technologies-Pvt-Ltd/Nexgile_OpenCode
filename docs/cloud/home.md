@@ -70,10 +70,10 @@ Only for owners and administrators (`org.update`), and only while something is l
 | People | Somebody else is a member or invited |
 | Company sign-in (owners, with a plan that has it) | Sign-in with the company account is on |
 | Git host | A Git host is connected |
-| Limits and policies | Somebody looked at the AI rules and saved them |
+| Limits and policies | Somebody looked at the AI rules and saved them, and the model that a task uses has a price |
 
-A limit in US dollars counts what the AI model costs. While nobody entered a price for the model that a task uses, the last step and the
-line at the end of the page say so instead of an amount, and a task at work says **Cost not known**
+A limit in US dollars counts what the AI model costs. While nobody entered a price for the model that a task uses, the last step is
+not done (**Enter the price**), and it and the line at the end of the page say so instead of an amount. A task at work says **Cost not known**
 ([prices](organisation-ai.md#the-models-of-a-server-of-your-own)).
 
 The same steps are on one page under Settings, **Setup**, where company sign-in, the Git host and the limits can be handed

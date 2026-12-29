@@ -352,6 +352,48 @@ test.describe('a work item says first what has to be done', () => {
     await expect(viewer.locator('[data-connections-link]')).toHaveCount(0)
   })
 
+  test('QAL-1: what is built and waits to be read has no button to build it; its menu begins one more run, and an empty "Done when" is not asked for', async ({ browser, specsTeam }) => {
+    test.setTimeout(120_000)
+    const { team, path, make, change } = await shop(await specsTeam(browser, TEAM))
+    await make({ title: 'The basket is empty after a reload', type: 'bug', status: 'in_review', description: { purpose: PURPOSE } })
+    const { page } = team.people[EDDIE]!
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, path('SHOP-1'), itemOf(page, 'SHOP-1'))
+    await expect(section(page, 'purpose')).toBeVisible()
+    await expect(page.locator('[data-run-in-cloud]')).toHaveCount(0)
+    await expect(section(page, 'acceptance')).toHaveCount(0)
+    await expect(page.locator('[data-item-propose]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+
+    // with the keyboard: the menu opens the question, and the focus comes back to the menu
+    const menu = page.locator('[data-page-bar] [data-page-bar-menu]')
+    await menu.focus()
+    await page.keyboard.press('Enter')
+    const again = page.locator('[data-page-bar-entries] [data-run-in-cloud="again"]')
+    await expect(again).toHaveText(en('specs.cloudRun.button.again'))
+    await again.press('Enter')
+    const dialog = page.locator('dialog[data-settings-dialog="run-in-cloud"]')
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(menu).toBeFocused()
+
+    // sent back: the button is on the page again, and so is the question when it is done
+    await change('SHOP-1', { status: 'in_progress' })
+    await expect(page.locator('[data-run-in-cloud="run"]')).toBeVisible({ timeout: 20_000 })
+    await expect(section(page, 'acceptance')).toBeVisible()
+    await menu.click()
+    await expect(page.locator('[data-page-bar-entries]')).toBeVisible()
+    await expect(again).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // a viewer has neither
+    const viewer = team.people[VICTOR]!.page
+    await openShown(viewer, team, path('SHOP-1'), itemOf(viewer, 'SHOP-1'))
+    await expect(viewer.locator('[data-run-in-cloud]')).toHaveCount(0)
+    await expect(section(viewer, 'acceptance')).toHaveCount(0)
+  })
+
   test('the state is in the line above, the next ones first; Blocked asks why; a project\'s own states; a canceled item is taken back', async ({ browser, specsTeam }) => {
     test.setTimeout(240_000)
     const { team, projectId, list, path, make, item } = await shop(await specsTeam(browser, TEAM))

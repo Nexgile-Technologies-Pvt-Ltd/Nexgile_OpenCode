@@ -274,6 +274,21 @@ describe('the parts of an item', () => {
     expect(half).toContain('data-item-propose')
   })
 
+  test('what is built already is not asked when it would be done; what was said about it stays (QAL-1)', () => {
+    const says = (status: WorkItemDetail['status'], acceptance: string[] = []) => screen(bare({ status, description: { purpose: 'Why.', acceptance, outOfScope: '' } }))
+    for (const status of ['backlog', 'ready', 'in_progress', 'blocked'] as const) {
+      expect(says(status)).toContain('data-item-section="acceptance"')
+      expect(says(status)).toContain('data-item-propose')
+    }
+    for (const status of ['in_review', 'done'] as const) {
+      expect(says(status)).not.toContain('data-item-section="acceptance"')
+      expect(says(status)).not.toContain('data-item-propose')
+      expect(says(status, ['It works'])).toContain('data-item-section="acceptance"')
+      // whoever wants to say it still finds it
+      expect(says(status)).toContain('data-item-add-field')
+    }
+  })
+
   test('the headings go one level at a time: under the title of the page, and under the one of a sheet', () => {
     const levels = (html: string) => [...html.matchAll(/<h([1-6])/g)].map((m) => Number(m[1]))
     const page = levels(screen(full, { heading: 1, events: [event()] }))

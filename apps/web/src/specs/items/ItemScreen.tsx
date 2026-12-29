@@ -240,6 +240,8 @@ export function ItemScreen(props: ItemScreenProps) {
   const notPart = useEdited({ ...base, id: 'outOfScope', title: t('specs.workItems.fields.notPart'), value: stored.outOfScope, onSave: (text, version, saved) => props.onChange({ description: { outOfScope: text } }, version, saved) })
   const mayPurpose = canChange && !setInJira(item, 'purpose')
   const isEmpty = isEmptyItem(item)
+  // what is built already asks nobody when it would be done; whoever wants to say it finds it under "Add a field"
+  const isBuilt = item.status === 'in_review' || item.status === 'done'
   const isTicketWrong = !!item.ticket && (item.ticket.problems.length > 0 || !item.ticket.there)
   const ticket = <TicketNotice item={item} on={props.ticketsSent ?? true} saving={saving} {...(canChange && props.onRetryTicket ? { onRetry: props.onRetryTicket } : {})} />
   const history = shownEvents(events).length
@@ -295,7 +297,7 @@ export function ItemScreen(props: ItemScreenProps) {
               </section>
             )}
 
-            {(!isEmpty || doneWhen.isOpen) && (hasCriteria(item) || canChange) && (
+            {(!isEmpty || doneWhen.isOpen) && (hasCriteria(item) || doneWhen.isOpen || (canChange && !isBuilt)) && (
               <section aria-labelledby={`${uid}-done`} className="flex min-w-0 flex-col gap-1.5" data-item-section="acceptance">
                 <div className="flex min-h-7 items-center gap-2">
                   <SectionHeading id={`${uid}-done`}>{doneWhen.text.title}</SectionHeading>
@@ -307,7 +309,7 @@ export function ItemScreen(props: ItemScreenProps) {
                 {canChange && !doneWhen.isOpen && item.type !== 'test' && <DraftTheRest tests={props.lineTests} />}
               </section>
             )}
-            {!hasCriteria(item) && canChange && !doneWhen.isOpen && props.onPropose && (
+            {!hasCriteria(item) && canChange && !isBuilt && !doneWhen.isOpen && props.onPropose && (
               <SecondaryButton className="h-8 w-fit gap-1.5 !px-3 text-label-sm" onClick={props.onPropose} data-item-propose=""><Sparkles aria-hidden="true" className="size-4 text-accent" />{t('specs.workItems.fields.propose')}</SecondaryButton>
             )}
 

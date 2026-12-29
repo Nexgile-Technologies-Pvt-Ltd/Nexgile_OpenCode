@@ -221,7 +221,8 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
     { id: `${id}-scope-chosen`, label: t('web.settings.ai.workspaces'), message: words(shown('workspaceIds')) },
   ])
   const required = modelsRequired(form)
-  const shareable = presets.filter(option => !option.problem)
+  // "Another provider" stands behind all the others, also behind those that cannot be shared: the line below the field says so
+  const shareable = presets.filter(option => !option.problem && option.id !== 'custom')
   const refused = presets.filter(option => option.problem)
 
   // Its key says whose it is: which provider it picked, or that another one is chosen
@@ -269,12 +270,13 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
         >
           {/* An organisation's own preset this build no longer lists still shows (Edit) */}
           {!preset && <option value={form.presetId}>{form.presetId}</option>}
-          {shareable.map(option => <option key={option.id} value={option.id}>{option.id === 'custom' ? t('web.settings.ai.presetCustom') : option.label}</option>)}
+          {shareable.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
           {refused.length > 0 && (
             <optgroup label={t('web.settings.ai.cannotShare')}>
               {refused.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
             </optgroup>
           )}
+          <option value="custom">{t('web.settings.ai.presetCustom')}</option>
         </select>
       )}
     </Field>

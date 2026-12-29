@@ -86,12 +86,12 @@ export function setupSteps(setup: OrgSetup, { personal, role }: { personal: bool
       action: git.connections > 0 ? 'web.home.setup.change' : 'web.home.setup.git.connect',
     },
     {
-      id: 'limits', name: 'web.home.setup.limits.name', page: 'ai', done: limits.policySaved,
+      id: 'limits', name: 'web.home.setup.limits.name', page: 'ai', done: limits.policySaved && !limits.withoutPrice,
       // a limit in dollars counts what a model costs: without a price it stops nothing, and saying "up to $5" would be wrong
       state: limits.withoutPrice
         ? { key: 'web.home.setup.limits.noPrice' }
         : { key: limits.policySaved ? 'web.home.setup.limits.saved' : 'web.home.setup.limits.defaults', values: { task: usd(limits.taskLimitUsd), day: usd(limits.dayLimitUsd) } },
-      action: limits.policySaved ? 'web.home.setup.change' : 'web.home.setup.limits.review',
+      action: limits.withoutPrice ? 'web.home.setup.limits.enterPrice' : limits.policySaved ? 'web.home.setup.change' : 'web.home.setup.limits.review',
     },
   ]
   return steps.filter(step => step !== null).map((step) => {

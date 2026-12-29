@@ -13,10 +13,12 @@ when the pull request is open. It reaches Done only when a person merges the pul
 
 ## The button
 
-**Run in cloud** is on the item page's header. The address `?runInCloud=1` on an item's page opens the dialog (the way
+**Run in cloud** is on the item's page, under what the item says. The address `?runInCloud=1` on an item's page opens the dialog (the way
 back from a new workspace uses it).
 
 - While the item has a run that has not ended, the button reads **View run** and goes to the item's **Cloud run** panel.
+- While the item is In review, what was built waits for somebody to read it. The button is then not on the page: **Build it again in the cloud**
+  in the "…" menu of the item begins one more run.
 - It is turned off for a Done or Canceled item ("Done and canceled items cannot run in the cloud.") and for people who
   may not change the item, Viewers and Commenters ("Only people who may change this item can run it in the cloud.").
   The reason is shown next to the button and read with it by screen readers.

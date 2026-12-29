@@ -150,6 +150,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   /** The run this page just started: its notice shows until the run is past starting. */
   const [started, setStarted] = useState<string | null>(null)
   const runButton = useRef<HTMLButtonElement>(null)
+  /** What opened the dialog of a run from the menu: the focus goes back to it. */
+  const runOpener = useRef<HTMLElement | null>(null)
   const runPanel = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     // the address's request is taken once: a reload does not open the dialog again
@@ -397,7 +399,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     }),
   }
 
-  const startRun = () => {
+  const startRun = (from: HTMLElement | null = null) => {
+    runOpener.current = from
     setStarted(null)
     setRunDialog({ preferWorkspaceId: null })
   }
@@ -417,7 +420,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
         <RunInCloudButton
           ref={runButton}
           state={buttonState}
-          onRun={startRun}
+          onRun={() => startRun()}
           onView={viewRun}
         />
       )}
@@ -429,7 +432,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       {startedPending && item && <RunStartedNotice itemKey={item.key} />}
       {showsLabelStart(cloudRuns.labelStart, cloudRuns.runs) && <LabelStartNote orgSlug={org.slug} projectKey={project.key} start={cloudRuns.labelStart} now={serverNow()} />}
       {/* the new screens show no button that is off, except to somebody whom a link sent here to run it: it says why they cannot */}
-      {heading && runDialog && buttonState?.disabled && <div className="flex min-w-0"><RunInCloudButton state={buttonState} onRun={startRun} onView={viewRun} /></div>}
+      {heading && runDialog && buttonState?.disabled && <div className="flex min-w-0"><RunInCloudButton state={buttonState} onRun={() => startRun()} onView={viewRun} /></div>}
       {/* no run was read: without a word the item would look as if none had been made */}
       {!newest && cloudRuns.problem && <SpecsProblemNotice problem={cloudRuns.problem} onRetry={() => void cloudRuns.reload()} />}
       {newest && heading && hasSteps(newest) ? (
@@ -473,8 +476,10 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       )}
     </>
   )
-  const toStart = buttonState && !buttonState.disabled && buttonState.kind === 'run' && (
-    <div className="flex min-w-0"><RunInCloudButton ref={runButton} state={buttonState} onRun={startRun} onView={viewRun} /></div>
+  // while what was built is read, the next step stands in the run: building it once more is in the menu (QAL-1)
+  const mayRun = buttonState?.kind === 'run' && !buttonState.disabled
+  const toStart = mayRun && !buttonState.quiet && (
+    <div className="flex min-w-0"><RunInCloudButton ref={runButton} state={buttonState} onRun={() => startRun()} onView={viewRun} /></div>
   )
   const body = (
     <ItemMemoryContext.Provider value={memory}>
@@ -498,7 +503,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
             setRunDialog(null)
             // opened from the address, the dialog had no button to give the focus back to
             setTimeout(() => {
-              if (isFocusLost()) runButton.current?.focus()
+              if (isFocusLost()) (runButton.current ?? runOpener.current)?.focus()
             }, 0)
           }}
           onStarted={run => {
@@ -622,6 +627,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       id: 'work',
       entries: [
         buttonState?.kind === 'view' && { id: 'view-run', label: t('specs.cloudRun.button.view'), icon: Cloud, data: { 'data-run-in-cloud': 'view' }, onSelect: viewRun },
+        mayRun && buttonState.quiet && { id: 'run-again', label: t('specs.cloudRun.button.again'), icon: Cloud, data: { 'data-run-in-cloud': 'again' }, onSelect: startRun },
         buttonState?.disabled && { id: 'run', label: t('specs.cloudRun.button.run'), icon: Cloud, data: { 'data-run-in-cloud': 'run' }, notNow: t(buttonState.reasonKey ?? 'specs.cloudRun.button.closed'), onSelect: () => {} },
         agentChatOn && { id: 'chat', label: t('specs.workItems.page.startAgentChat'), icon: Bot, data: { 'data-item-start-chat': '' }, onSelect: (from) => startAgentChat({ from }) },
         { id: 'connect', label: t('specs.connectAgent.workOnThis'), icon: Laptop, data: { 'data-item-connect-agent': '' }, href: connectAgentPath(org.slug) },

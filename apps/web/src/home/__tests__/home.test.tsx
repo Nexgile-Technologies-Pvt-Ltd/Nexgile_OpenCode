@@ -219,7 +219,11 @@ describe('the setup list', () => {
     expect(said({}, 'limits')).toEqual(['Safe defaults are on: up to $5.00 a task and $200.00 a day.', 'Review'])
     // a limit in dollars stops nothing while the model has no price, and the step does not say that it does
     const noPrice = { taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: true }
-    for (const policySaved of [false, true]) expect(said({ limits: { policySaved, ...noPrice } }, 'limits')[0]).toBe('Nobody entered a price for the AI model yet, so no limit in dollars stops a task. You enter the price at the model.')
+    for (const policySaved of [false, true]) {
+      expect(said({ limits: { policySaved, ...noPrice } }, 'limits')).toEqual(['Nobody entered a price for the AI model yet, so no limit in dollars stops a task. You enter the price at the model.', 'Enter the price'])
+      // and has no tick beside such words (QAL-1)
+      expect(steps({ limits: { policySaved, ...noPrice } }).at(-1)!.done).toBe(false)
+    }
   })
   test('a step that a colleague has says who and until when; it can be handed over only where there are colleagues', () => {
     const handover = { id: id(70), step: 'git' as const, email: 'it@acme.test', createdAt: ago(5), expiresAt: '2026-12-30T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
