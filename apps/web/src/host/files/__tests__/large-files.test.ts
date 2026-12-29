@@ -491,9 +491,10 @@ describe('xhrPut and xhrGetBytes', () => {
     FakeXhr.last!.answer(403)
     expect(((await failureOf(refused)) as unknown as SignedPutError).status).toBe(403)
 
-    const lost = xhrPut('https://s/put', {}, file, {}, () => new FakeXhr())
-    FakeXhr.last!.onerror?.()
+    const waits: number[] = []
+    const lost = xhrPut('https://s/put', {}, file, {}, () => { const xhr = new FakeXhr(); setTimeout(() => xhr.onerror?.()); return xhr }, async (ms) => { waits.push(ms) })
     expect(((await failureOf(lost)) as unknown as SignedPutError).status).toBe(0)
+    expect(waits).toEqual([1_000, 3_000])
 
     const controller = new AbortController()
     const cancelled = xhrPut('https://s/put', {}, file, { signal: controller.signal }, () => new FakeXhr())
@@ -507,6 +508,39 @@ describe('xhrPut and xhrGetBytes', () => {
     let made = 0
     await failureOf(xhrPut('https://s/put', {}, file, { signal: already.signal }, () => { made += 1; return new FakeXhr() }))
     expect(made).toBe(0)
+  })
+
+  test('a PUT that lost its network is sent again with the same bytes to the same address; one that storage refused is not, and Cancel ends the wait', async () => {
+    const file = new File(['hello'], 'a.txt')
+    const made: FakeXhr[] = []
+    const make = () => { const xhr = new FakeXhr(); made.push(xhr); return xhr }
+    const at = async (n: number) => { while (made.length < n) await new Promise(done => setTimeout(done, 0)); return made[n - 1]! }
+    const seen: number[] = []
+    const sent = xhrPut('https://s/put', { 'Content-Type': 'text/plain' }, file, { onProgress: done => seen.push(done) }, make, async () => {})
+    ;(await at(1)).upload.onprogress?.({ loaded: 4, total: 5, lengthComputable: true })
+    made[0]!.onerror?.()
+    const second = await at(2)
+    expect([second.opened, second.headers, second.sent]).toEqual([['PUT', 'https://s/put'], [['Content-Type', 'text/plain']], file])
+    second.upload.onprogress?.({ loaded: 5, total: 5, lengthComputable: true })
+    second.answer(200)
+    await sent
+    expect(seen).toEqual([4, 5])
+
+    made.length = 0
+    const refused = xhrPut('https://s/put', {}, file, {}, make, async () => {})
+    made[0]!.onerror?.()
+    ;(await at(2)).answer(403)
+    expect(((await failureOf(refused)) as unknown as SignedPutError).status).toBe(403)
+    expect(made).toHaveLength(2)
+
+    made.length = 0
+    const controller = new AbortController()
+    const cancelled = xhrPut('https://s/put', {}, file, { signal: controller.signal }, make)
+    made[0]!.onerror?.()
+    await new Promise(done => setTimeout(done, 5))
+    controller.abort()
+    expect(((await failureOf(cancelled)) as unknown as Error).name).toBe('AbortError')
+    expect(made).toHaveLength(1)
   })
 
   test('GET into memory as an ArrayBuffer', async () => {

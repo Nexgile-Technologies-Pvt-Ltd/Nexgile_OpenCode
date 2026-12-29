@@ -10,6 +10,7 @@
 import {
   attachmentContentType,
   ATTACHMENT_LIMITS,
+  createIdempotencyKey,
   FEEDBACK_ATTACHMENT_LIMITS,
   FEEDBACK_ATTACHMENT_TYPES,
   type AttachmentRefusal,
@@ -99,7 +100,7 @@ export async function uploadFeedbackFile(
       signal,
       onProgress: (sent, total) => onProgress?.({ phase: 'uploading', percent: total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0 }),
     })
-    await deps.client.call('specs.feedback.completeAttachment', { params: { orgId, itemId, attachmentId: attachment.id } }, { signal })
+    await deps.client.call('specs.feedback.completeAttachment', { params: { orgId, itemId, attachmentId: attachment.id } }, { idempotencyKey: createIdempotencyKey(), signal })
     onProgress?.({ phase: 'checking' })
     const until = now() + ATTACHMENT_LIMITS.pollSeconds * 1000
     for (;;) {

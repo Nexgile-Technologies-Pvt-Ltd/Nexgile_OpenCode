@@ -52,8 +52,32 @@ export interface PickedFile extends UploadFile {
   type: string
 }
 
-/** The phase of the whole pick and the percent of the bytes sent so far. KNW-1: `group`, of a pick that is sent in groups: how many of its files are done. */
-export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent: number; group?: { done: number; all: number } }
+/** The phase of what is sent and the percent of its bytes sent so far. KNW-1: `group`, of a pick that is sent in groups: the bytes of the groups before, of this one and of the whole pick. */
+export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent: number; group?: { before: number; here: number; all: number } }
+
+/**
+ * The address that takes the bytes of a file is good for 15 minutes, and one request makes the addresses of all its files before the first
+ * is sent. So the files before the last one of a request have at most these bytes together: a line of half a megabit sends them in time.
+ */
+const BYTES_BEFORE_THE_LAST = 50 * 1024 * 1024
+
+/** The files of a pick as they are sent, one request after another. */
+export function inUploadGroups<F extends Pick<UploadFile, 'size'>>(files: readonly F[]): F[][] {
+  const groups: F[][] = []
+  let before = 0
+  for (const file of files) {
+    const last = groups.at(-1)
+    if (last && last.length < KNOWLEDGE_FILES_PER_REQUEST && before <= BYTES_BEFORE_THE_LAST) last.push(file)
+    else {
+      groups.push([file])
+      before = 0
+    }
+    before += file.size
+  }
+  return groups
+}
+
+export const bytesOf = (files: readonly Pick<UploadFile, 'size'>[]): number => files.reduce((sum, file) => sum + file.size, 0)
 
 /** Why one picked file cannot be sent; null when it can. */
 function reasonAgainst(file: PickedFile, recordings: boolean): Exclude<KnowledgePickReason, 'count' | 'busy'> | null {
@@ -151,7 +175,7 @@ export async function uploadKnowledgeFiles(
       if (left.length === 0) return []
     }
   }
-  const total = left.reduce((sum, { file }) => sum + file.size, 0)
+  const total = bytesOf(left.map(({ file }) => file))
   let sent = 0
   const failed = new Map<string, unknown>()
   options.onProgress?.({ phase: 'uploading', percent: 0 })

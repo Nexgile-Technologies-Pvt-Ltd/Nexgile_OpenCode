@@ -5,7 +5,7 @@
  */
 import { KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, type KnowledgeFile, type PlatformClient } from '@nexgile/platform-client'
 import { formatBytes } from '../../format'
-import { PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgeUploadDeps } from '../knowledge/upload'
+import { inUploadGroups, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgeUploadDeps } from '../knowledge/upload'
 
 export interface FilesProblem {
   key: string
@@ -52,10 +52,13 @@ const isWorking = (file: KnowledgeFile): boolean => file.status === 'uploading' 
 export async function readDocuments(deps: DocumentDeps, scope: { orgId: string; projectId: string }, files: readonly File[], onRead: (read: number) => void = () => {}): Promise<ReadDocuments> {
   const { client, sleep = ms => new Promise(done => setTimeout(done, ms)), now = Date.now } = deps
   const refused: string[] = []
-  let found = await uploadKnowledgeFiles(deps, scope, files, {
-    onRefused: file => refused.push(file.name),
-    onUnconfirmed: file => refused.push(file.name),
-  })
+  let found: KnowledgeFile[] = []
+  for (const group of inUploadGroups(files)) {
+    found.push(...(await uploadKnowledgeFiles(deps, scope, group, {
+      onRefused: file => refused.push(file.name),
+      onUnconfirmed: file => refused.push(file.name),
+    })))
+  }
   const end = now() + READ_WAIT_MS
   while (found.some(isWorking) && now() < end) {
     await sleep(READ_POLL_MS)

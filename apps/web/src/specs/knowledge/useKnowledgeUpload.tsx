@@ -12,7 +12,7 @@ import { KNOWLEDGE_ACCEPT, sizeWords, type KnowledgeScope } from './model'
 import { KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingTypeOf, recordingUploadProblem, refusedFileProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import type { NewPlace } from './tree-model'
-import { KnowledgePickError, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
+import { bytesOf, inUploadGroups, KnowledgePickError, PICK_KEYS, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export interface KnowledgeUploadOptions {
   client: Pick<PlatformClient, 'call'>
@@ -110,11 +110,14 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, own, i
       // never into the project instead
       const target = into.isPrivate ? await own!.scope() : scope
       const [added, unconfirmed]: [KnowledgeFile[], KnowledgeFile[]] = [[], []]
-      const all = picked.length
-      for (let done = 0; done < all; done += KNOWLEDGE_FILES_PER_REQUEST) {
+      const groups = inUploadGroups(picked)
+      const all = bytesOf(picked)
+      let before = 0
+      for (const files of groups) {
         const lost: KnowledgeFile[] = []
-        const sent = await uploadKnowledgeFiles({ client, ...uploadDeps }, target, picked.slice(done, done + KNOWLEDGE_FILES_PER_REQUEST), {
-          onProgress: (now) => setProgress(all > KNOWLEDGE_FILES_PER_REQUEST ? { ...now, group: { done, all } } : now),
+        const group = { before, here: bytesOf(files), all }
+        const sent = await uploadKnowledgeFiles({ client, ...uploadDeps }, target, files, {
+          onProgress: (now) => setProgress(groups.length > 1 ? { ...now, group } : now),
           onRefused: (file, error) => setLeftOut((l) => ({ ...l, problems: [...l.problems, refusedFileProblem(error, file, locale)] })),
           onUnconfirmed: (file) => lost.push(file),
           folderId: into.folderId,
@@ -122,6 +125,7 @@ export function useKnowledgeUpload({ client, uploadDeps, scope, folderId, own, i
         })
         added.push(...sent)
         unconfirmed.push(...lost)
+        before += group.here
         // each group shows as soon as it is there
         onAdded([...added, ...unconfirmed])
       }

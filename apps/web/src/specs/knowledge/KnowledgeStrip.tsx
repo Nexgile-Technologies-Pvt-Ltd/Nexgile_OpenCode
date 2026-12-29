@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
-import { KNOWLEDGE_FILES_PER_REQUEST, type KnowledgeFile } from '@nexgile/platform-client'
+import type { KnowledgeFile } from '@nexgile/platform-client'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { orgKnowledgePath } from '../paths'
@@ -46,7 +46,7 @@ export interface KnowledgeStripProps {
 /** How much of the whole pick is sent, also when it goes in groups. */
 export function percentOf({ percent, group }: KnowledgeUploadProgress): number {
   if (!group) return percent
-  return Math.floor(((group.done + (Math.min(KNOWLEDGE_FILES_PER_REQUEST, group.all - group.done) * percent) / 100) / group.all) * 100)
+  return Math.floor(((group.before + (group.here * percent) / 100) / group.all) * 100)
 }
 
 export function KnowledgeStrip({ orgSlug, progress, problem, leftOut, added, updated, erased, hrefOf, onShow, onSeen, working, news, onNewsSeen }: KnowledgeStripProps) {

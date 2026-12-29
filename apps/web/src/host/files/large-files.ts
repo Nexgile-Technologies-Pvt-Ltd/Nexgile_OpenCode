@@ -173,15 +173,39 @@ function xhrRequest<T>(
 
 const browserXhr = (): XhrLike => new XMLHttpRequest() as unknown as XhrLike
 
-/** PUTs a file to a signed URL with the signed headers, reporting upload progress. */
-export function xhrPut(url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions = {}, makeXhr: () => XhrLike = browserXhr): Promise<void> {
-  return xhrRequest(makeXhr, xhr => {
-    xhr.open('PUT', url)
-    for (const [name, value] of Object.entries(headers)) {
-      if (!BROWSER_HEADERS.has(name.toLowerCase())) xhr.setRequestHeader(name, value)
+/** How long after a PUT that got no answer the file is sent again. */
+const PUT_AGAIN_AFTER_MS = [1_000, 3_000]
+/** How long the file waits for the network of the machine to come back before it is sent again. */
+const NETWORK_WAIT_MS = 30_000
+
+/** Waits `ms`, and while the browser knows that there is no network, at most `NETWORK_WAIT_MS` more; ends at once with the signal. */
+async function untilAgain(ms: number, signal?: AbortSignal): Promise<void> {
+  await defaultSleep(ms, signal)
+  for (let waited = 0; waited < NETWORK_WAIT_MS && typeof navigator !== 'undefined' && navigator.onLine === false; waited += 500) await defaultSleep(500, signal)
+}
+
+/**
+ * PUTs a file to a signed URL with the signed headers, reporting upload progress. A laptop that goes from one network to another loses the
+ * request that is under way, and a file on a slow line is under way for minutes: without an answer it is sent again, to the same address,
+ * which takes the same bytes a second time. What storage refuses is told at once.
+ */
+export async function xhrPut(url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions = {}, makeXhr: () => XhrLike = browserXhr, wait: typeof untilAgain = untilAgain): Promise<void> {
+  const { signal, onProgress } = options
+  for (let tryNo = 0; ; tryNo++) {
+    try {
+      return await xhrRequest(makeXhr, xhr => {
+        xhr.open('PUT', url)
+        for (const [name, value] of Object.entries(headers)) {
+          if (!BROWSER_HEADERS.has(name.toLowerCase())) xhr.setRequestHeader(name, value)
+        }
+        xhr.upload.onprogress = event => onProgress?.(event.loaded, event.lengthComputable ? event.total : file.size)
+      }, file, signal, () => undefined)
+    } catch (error) {
+      const again = PUT_AGAIN_AFTER_MS[tryNo]
+      if (again === undefined || !(error instanceof SignedPutError) || error.status !== 0) throw error
+      await wait(again, signal)
     }
-    xhr.upload.onprogress = event => options.onProgress?.(event.loaded, event.lengthComputable ? event.total : file.size)
-  }, file, options.signal, () => undefined)
+  }
 }
 
 /** GETs a signed URL into memory (a preview), with no cookies. */
@@ -396,7 +420,7 @@ export function createLargeFiles(deps: LargeFilesDeps): LargeFiles {
         }
       }
       onProgress?.({ phase, percent: 100 })
-      await deps.platform.call('objects.complete', { params: { orgId: target.orgId, objectId } }, { signal })
+      await deps.platform.call('objects.complete', { params: { orgId: target.orgId, objectId } }, { signal, idempotencyKey: createIdempotencyKey() })
       await waitUntilStored(target, objectId, signal)
       if (signal?.aborted) throw abortError(signal)
 

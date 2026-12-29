@@ -264,7 +264,7 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
       ...(signal ? { signal } : {}),
       onProgress: (sent, total) => onProgress?.({ phase: 'uploading', percent: total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0 }),
     })
-    await deps.client.call('objects.complete', { params: { orgId: target.orgId, objectId: created.objectId } }, signal ? { signal } : {})
+    await deps.client.call('objects.complete', { params: { orgId: target.orgId, objectId: created.objectId } }, { idempotencyKey: createIdempotencyKey(), ...(signal ? { signal } : {}) })
     return await pollUntilReady(deps, target.orgId, attachmentId, { sleep, now, ...(signal ? { signal } : {}), ...(onProgress ? { onProgress } : {}) })
   } catch (error) {
     const failure = attachmentFailure(error, signal)
