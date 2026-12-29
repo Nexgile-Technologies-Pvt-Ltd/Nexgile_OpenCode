@@ -11541,30 +11541,30 @@
   {
    "id": "FCT-301",
    "status": "pass",
-   "actual": "Alder GmbH, Ulm supplies valve V-7 | Alder GmbH, Ulm supplies hose H-2 | valve V-7 built-into Press 4 | valve V-7 built-into Oven 9 | Press 4 stands-in Lyon",
-   "ms": 56074,
-   "at": "2026-12-27T10:07:47.943Z"
+   "actual": "Alder GmbH supplies V-7 | Alder GmbH supplies H-2 | V-7 built-into Press 4 | V-7 built-into Oven 9 | Press 4 stands-in Lyon",
+   "ms": 94053,
+   "at": "2026-12-29T20:35:18.690Z"
   },
   {
    "id": "FCT-302",
    "status": "pass",
-   "actual": "I read the agreement and the rules for fact files, and I checked the business map. The objects (supplier, part, machine, site) and links (supplies, built-into, stands-in) that the agreement needs are already there.\n\nOne thing I have to correct before I draft: approving a fact is something that stays…",
-   "ms": 64628,
-   "at": "2026-12-27T10:07:56.588Z"
+   "actual": "The draft reads the supply agreement and drafts five facts, each with its exact words:\n\n- Alder GmbH supplies the valve V-7 and the hose H-2.\n- The valve V-7 is built into Press 4 and into Oven 9.\n- Press 4 stands in Lyon.\n\nI left out three things: the buyer (the map has no object for a buyer), the …",
+   "ms": 92911,
+   "at": "2026-12-29T20:35:17.548Z"
   },
   {
    "id": "FCT-303",
    "status": "pass",
-   "actual": "Alder GmbH, Ulm supplies valve V-7 | Alder GmbH, Ulm supplies hose H-2 | valve V-7 built-into Press 4 | valve V-7 built-into Oven 9 | Press 4 stands-in Lyon",
-   "ms": 44141,
-   "at": "2026-12-27T10:08:32.084Z"
+   "actual": "Alder GmbH supplies V-7 | Alder GmbH supplies H-2 | V-7 built-into Press 4 | V-7 built-into Oven 9 | Press 4 stands-in Lyon",
+   "ms": 70385,
+   "at": "2026-12-29T20:34:55.021Z"
   },
   {
    "id": "FCT-304",
    "status": "pass",
    "actual": "Alder GmbH supplies Ventil V-7 | Ventil V-7 built-into Presse 4 | Presse 4 stands-in Lyon",
-   "ms": 42570,
-   "at": "2026-12-27T10:08:39.159Z"
+   "ms": 57370,
+   "at": "2026-12-29T20:34:42.007Z"
   },
   {
    "id": "FIX-001",
@@ -14522,150 +14522,150 @@
   },
   {
    "id": "STO-119",
-   "status": "fail",
-   "actual": "what did not pass: day-missing 0 of 3 (An answer of \"role:complaints-team\" is needed, and the test says nothing about it. Add it to \"answers\", with \"answer: none\" when nobody answers.)",
-   "ms": 142271,
-   "at": "2026-12-29T16:47:33.248Z"
+   "status": "pass",
+   "actual": "123 of 123 runs of 41 tests passed",
+   "ms": 111994,
+   "at": "2026-12-29T19:56:52.514Z"
   },
   {
    "id": "STO-120",
-   "status": "fail",
-   "actual": "what did not pass: asks-for-no-more 1 of 3 (Does the answer ask for photos and for nothing else? No: It asks for photos but also says the papers are needed, so it is not only photos.) | water-runs 0 of 3 (The run ended with \"to-a-clerk\", and the test expects \"papers-missing\")",
-   "ms": 112217,
-   "at": "2026-12-29T16:48:11.778Z"
+   "status": "pass",
+   "actual": "105 of 105 runs of 35 tests passed",
+   "ms": 49783,
+   "at": "2026-12-29T19:55:50.304Z"
   },
   {
    "id": "STO-121",
-   "status": "fail",
-   "actual": "what did not pass: dear-hour 1 of 3 (The output: ${output.dear} == 'Changing the bumper' is not true) | in-german 2 of 3 (An answer of \"role:claims-clerk\" is needed, and the test says nothing about it. Add it to \"answers\", with \"answer: none\" when nobody answers.) | other-damage 2 of 3 (The output: contains(${output.odd}, 'Rear light on the left') is not true)",
-   "ms": 107358,
-   "at": "2026-12-29T16:49:20.607Z"
+   "status": "pass",
+   "actual": "132 of 132 runs of 44 tests passed",
+   "ms": 195534,
+   "at": "2026-12-29T19:58:16.055Z"
   },
   {
    "id": "STO-122",
-   "status": "fail",
-   "actual": "what did not pass: copies-the-sentence 0 of 3 (The output: ${output.quote} == 'There is a waiting time of eight weeks from the first day of the contract.' is not true) | in-german 0 of 3 (An answer of \"role:service-team\" is needed, and the test says nothing about it. Add it to \"answers\", with \"answer: none\" when nobody answers.) | made-up-sentence 0 of 3 (The output: ${output.why} == 'The sentence that was quoted does not stand in the contract.' is not true) | nobody-answers 2 of 3 (The test has an answer for the step \"ask-service\", and nobody was asked there.) | two-contracts 1 of 3 (An answer of \"role:service-team\" is needed, and the test says nothing about it. Add it to \"answers\", with \"answer: none\" when nobody answers.)",
-   "ms": 92970,
-   "at": "2026-12-29T16:49:44.748Z"
+   "status": "pass",
+   "actual": "75 of 75 runs of 25 tests passed",
+   "ms": 23875,
+   "at": "2026-12-29T20:31:43.657Z"
   },
   {
    "id": "STO-123",
-   "status": "fail",
-   "actual": "what did not pass: lets-them-go 1 of 3 (Does the letter say goodbye without an offer and without a question why they leave? No: The letter has no goodbye, but it also makes no offer and asks no question about why they leave; it is simply a closing acknowledgement.) | too-late 0 of 3 (Does the letter say why the contract goes on for a year? No: The letter only asks to cancel at year-end and gives no reason; the late-notice explanation comes from the program, not the letter.) | wrong-day-in-letter 0 of 3 (The run ended with \"confirmed\", and the test expects \"letter-by-hand\")",
-   "ms": 76478,
-   "at": "2026-12-29T16:50:37.085Z"
+   "status": "pass",
+   "actual": "141 of 141 runs of 47 tests passed",
+   "ms": 214051,
+   "at": "2026-12-29T19:59:24.355Z"
   },
   {
    "id": "STO-124",
-   "status": "fail",
-   "actual": "what did not pass: hidden-order 2 of 3 (An answer of \"role:practice-team\" is needed, and the test says nothing about it. Add it to \"answers\", with \"answer: none\" when nobody answers.)",
-   "ms": 105993,
-   "at": "2026-12-29T16:51:30.741Z"
+   "status": "pass",
+   "actual": "126 of 126 runs of 42 tests passed",
+   "ms": 222635,
+   "at": "2026-12-29T20:00:35.150Z"
   },
   {
    "id": "STO-125",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 270425,
-   "at": "2026-12-29T12:45:15.270Z"
+   "status": "pass",
+   "actual": "81 of 81 runs of 27 tests passed",
+   "ms": 295485,
+   "at": "2026-12-29T20:02:08.290Z"
   },
   {
    "id": "STO-126",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 270183,
-   "at": "2026-12-29T12:45:47.478Z"
+   "status": "pass",
+   "actual": "153 of 153 runs of 51 tests passed",
+   "ms": 297111,
+   "at": "2026-12-29T20:03:13.165Z"
   },
   {
    "id": "STO-127",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 274007,
-   "at": "2026-12-29T12:47:31.078Z"
+   "status": "pass",
+   "actual": "156 of 156 runs of 52 tests passed",
+   "ms": 263019,
+   "at": "2026-12-29T20:03:47.374Z"
   },
   {
    "id": "STO-128",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 272102,
-   "at": "2026-12-29T12:48:29.530Z"
+   "status": "pass",
+   "actual": "90 of 90 runs of 30 tests passed",
+   "ms": 243756,
+   "at": "2026-12-29T20:04:38.906Z"
   },
   {
    "id": "STO-129",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 272836,
-   "at": "2026-12-29T12:49:48.106Z"
+   "status": "pass",
+   "actual": "93 of 93 runs of 31 tests passed",
+   "ms": 219263,
+   "at": "2026-12-29T20:05:47.553Z"
   },
   {
    "id": "STO-130",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 271826,
-   "at": "2026-12-29T12:50:19.304Z"
+   "status": "pass",
+   "actual": "189 of 189 runs of 63 tests passed",
+   "ms": 233441,
+   "at": "2026-12-29T20:07:06.607Z"
   },
   {
    "id": "STO-131",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 271302,
-   "at": "2026-12-29T12:52:02.380Z"
+   "status": "pass",
+   "actual": "87 of 87 runs of 29 tests passed",
+   "ms": 272070,
+   "at": "2026-12-29T20:08:19.444Z"
   },
   {
    "id": "STO-132",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 271034,
-   "at": "2026-12-29T12:53:00.564Z"
+   "status": "pass",
+   "actual": "87 of 87 runs of 29 tests passed",
+   "ms": 278221,
+   "at": "2026-12-29T20:09:17.127Z"
   },
   {
    "id": "STO-133",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 270693,
-   "at": "2026-12-29T12:54:18.799Z"
+   "status": "pass",
+   "actual": "126 of 126 runs of 42 tests passed",
+   "ms": 281987,
+   "at": "2026-12-29T20:10:29.541Z"
   },
   {
    "id": "STO-134",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 270632,
-   "at": "2026-12-29T12:54:49.936Z"
+   "status": "pass",
+   "actual": "81 of 81 runs of 27 tests passed",
+   "ms": 262570,
+   "at": "2026-12-29T20:11:29.177Z"
   },
   {
    "id": "STO-135",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 270311,
-   "at": "2026-12-29T12:56:32.691Z"
+   "status": "pass",
+   "actual": "108 of 108 runs of 36 tests passed",
+   "ms": 253550,
+   "at": "2026-12-29T20:12:32.994Z"
   },
   {
    "id": "STO-136",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 271204,
-   "at": "2026-12-29T12:57:31.768Z"
+   "status": "pass",
+   "actual": "114 of 114 runs of 38 tests passed",
+   "ms": 271502,
+   "at": "2026-12-29T20:13:48.629Z"
   },
   {
    "id": "STO-137",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 270318,
-   "at": "2026-12-29T12:58:49.117Z"
+   "status": "pass",
+   "actual": "75 of 75 runs of 25 tests passed",
+   "ms": 225972,
+   "at": "2026-12-29T20:14:15.513Z"
   },
   {
    "id": "STO-138",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 270785,
-   "at": "2026-12-29T12:59:20.721Z"
+   "status": "pass",
+   "actual": "102 of 102 runs of 34 tests passed",
+   "ms": 217197,
+   "at": "2026-12-29T20:15:06.374Z"
   },
   {
    "id": "STO-139",
-   "status": "fail",
-   "actual": "the tests were not over after 270 seconds",
-   "ms": 270267,
-   "at": "2026-12-29T13:01:02.958Z"
+   "status": "pass",
+   "actual": "147 of 147 runs of 49 tests passed",
+   "ms": 111015,
+   "at": "2026-12-29T20:33:10.797Z"
   },
   {
    "id": "SYS-001",
