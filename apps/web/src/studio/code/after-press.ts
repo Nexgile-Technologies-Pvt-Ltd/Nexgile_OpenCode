@@ -31,8 +31,10 @@ export function watchPresses(target: Pick<Window, 'addEventListener' | 'removeEv
     clearTimeout(timer)
     timer = setTimeout(over, CLICK_MS)
   }
+  // A field that loses the focus comes by here as well: that is what the press does first
+  const onBlur = (event: Event) => { if (event.target === target) onUp() }
   // A pointer that is let go outside the window, or in another program, says nothing here
-  const events = { pointerdown: onDown, pointerup: onUp, pointercancel: onUp, dragend: onUp, blur: onUp } as const
+  const events = { pointerdown: onDown, pointerup: onUp, pointercancel: onUp, dragend: onUp, blur: onBlur } as const
   for (const [name, does] of Object.entries(events)) target.addEventListener(name, does, true)
   return {
     after(then) {
