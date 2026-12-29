@@ -301,10 +301,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     void loadSpec(true)
   }
   const [acted, setActed] = useState(0)
-  const afterApproval = useCallback((own: boolean) => {
+  /** `isHeard`: the event of somebody else's approval says it. The lines around the text hear of the same event (`eventsSeen`), and read once. */
+  const afterApproval = useCallback((own: boolean, isHeard = false) => {
     if (own) moveOn.current = true
     void loadSpec(true)
-    setActed((n) => n + 1)
+    if (!isHeard) setActed((n) => n + 1)
     // the lock: an approval locks the document, a reopen unlocks it
     void loadDocument(true)
     void loadContracts()
@@ -392,7 +393,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
           shown={onScreen}
           mayWrite={mayWrite}
           refreshKey={eventsSeen}
-          onChanged={afterApproval}
+          onChanged={(own) => afterApproval(own, !own)}
         />
       )}
     </div>
