@@ -648,19 +648,26 @@ test.describe('To "Check", with runner containers', () => {
     await expect(editor.locator('[data-recovery-rule="REQ-REM-001"]')).toBeVisible()
 
     // the steps may go on by themselves: with nothing left to start the page does not promise that one does
-    await openShown(owner, team, url, next(owner))
-    await next(owner).getByRole('button', { name: w('auto.button') }).click()
+    await openShown(owner, team, url, next(owner, 'publish'))
+    await owner.locator('[data-page-bar-menu]').click()
+    await owner.getByRole('menuitemcheckbox', { name: w('auto.button') }).click()
     await dialog(owner).getByLabel(en('specs.recovery.budget.label')).fill('10')
     await owner.keyboard.press('Enter')
     await expect(dialog(owner)).toHaveCount(0)
     await expect(owner.locator('[data-old-auto="on"]')).toHaveText(new RegExp(`^${w('auto.none', { budget: '$10.00', spent: '$0.00' }).replace(/[.$]/g, '\\$&')}`))
-    // somebody writes the rule in other words, which starts nothing: the page says that it is checked by itself, and asks for no press
+    // somebody writes the rule in other words and says that its lines do what it says now. Nothing announces that: the page says that the
+    // rule is checked by itself, and asks for no press
     await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/features/reminders`, editor.locator('[data-editor-ready="true"]'))
     const theRule = editorContent(editor).locator('li').filter({ hasText: '14 days late' })
     await theRule.click()
     await editor.keyboard.press('End')
     await editor.keyboard.type(' It goes to the holder of the contract.')
     await untilStored(team, document.id, (text) => text.includes('holder of the contract'), 'the rule with one more sentence')
+    await theRule.locator('[data-source-mark="REQ-REM-001"]').click()
+    const lines = editor.locator('[data-source]').filter({ has: editor.locator('[data-source-code-earlier]') })
+    await expect(lines).toHaveCount(1, { timeout: 30_000 })
+    await lines.locator('[data-source-still-right]').click()
+    await expect(editor.locator('[data-sources-notice]')).toHaveText(en('specs.sources.code.earlierConfirmed'))
     const itself = next(owner, 'check plan')
     await expect(itself).toContainText(w('next.itself'), { timeout: 90_000 })
     await expect(itself.locator('[data-alert-card="info"]').getByRole('button')).toHaveText([w('next.now')])

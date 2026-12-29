@@ -90,7 +90,7 @@ who manages the project presses **Go on by itself…** and says what all steps t
 - What a person stopped or paused stays so, and what failed waits for somebody to look at it.
 - A push brings new code: it is sorted as long as something is left.
 - **Within a few minutes, without a press.** A step begins when the one before it ends or somebody accepted the last text, and every five minutes the server
-  looks for one that nothing announced, such as the check of a rule that somebody wrote. While somebody writes in a feature, the steps that read
+  looks for one that nothing announced, such as the check of a rule whose lines of code somebody named, or confirmed after they changed its words. While somebody writes in a feature, the steps that read
   the rules wait: two minutes after the last change they begin.
 
 The page says it that way: "It starts by itself within a few minutes. You can leave this page." and **Start it now** for whoever does not want to wait.
