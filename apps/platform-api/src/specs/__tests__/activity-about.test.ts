@@ -21,7 +21,10 @@ function typesOfTheFeed(): Map<string, string[]> {
     if (!source.includes('recordSpecsEvent(')) continue
     for (const [, ...found] of source.matchAll(TYPE)) for (const type of found) if (type) types.set(type, [...(types.get(type) ?? []), path])
   }
-  for (const action of Object.keys(TOLD_IN_PROJECT) as Array<keyof typeof AUDIT_ACTIONS>) types.set(AUDIT_ACTIONS[action].targetType, [action])
+  for (const action of Object.keys(TOLD_IN_PROJECT) as Array<keyof typeof AUDIT_ACTIONS>) {
+    const { targetType } = AUDIT_ACTIONS[action]
+    if (targetType !== null) types.set(targetType, [action])
+  }
   return types
 }
 

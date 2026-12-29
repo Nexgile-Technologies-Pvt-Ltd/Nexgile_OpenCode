@@ -24,7 +24,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { StudioTryFile, StudioTryFiles } from './studio-try-files.ts'
 import { STUDIO_TRY_PIN_LIMITS } from './studio-try-pins.ts'
@@ -144,7 +144,7 @@ export const StudioTryMessage = z.strictObject({
    */
   as: z.strictObject({
     roles: z.array(Name).min(1).max(L.chatRoles),
-    name: z.string().trim().min(1).max(L.personName).optional(),
+    name: z.string().trim().min(1).max(L.personName).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),
     email: z.string().trim().max(L.personEmail).regex(/^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/, 'has to be an address such as mia.member@example.test').optional(),
   }).optional(),
   /** Goes on with one: the `group` of its last message. 409 `chat_went_on` when somebody wrote in it since. */

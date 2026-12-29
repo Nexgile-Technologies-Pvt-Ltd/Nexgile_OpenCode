@@ -212,6 +212,6 @@ describe('what the person of the try is called (FIN-7)', () => {
     expect(words(show({ email: 'mia' }))).toContain('This is not an email address.')
   })
   test('what is empty is not sent', () => {
-    expect([asPlayed({}), asPlayed({ name: ' ', email: '' }), asPlayed({ name: ' Mia ', email: ' mia@example.test' })]).toEqual([{}, {}, { name: 'Mia', email: 'mia@example.test' }])
+    expect([asPlayed({}), asPlayed({ name: ' ', email: '' }), asPlayed({ name: ' M\u202Eia ', email: ' mia@example.test' })]).toEqual([{}, {}, { name: 'Mia', email: 'mia@example.test' }])
   })
 })
