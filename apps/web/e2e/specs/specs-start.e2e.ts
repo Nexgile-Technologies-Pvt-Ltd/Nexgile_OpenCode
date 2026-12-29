@@ -282,6 +282,7 @@ test('who goes to the settings in the middle finds what was begun, also after a 
   // there and back by the line above the settings: the file is here, too
   await page.locator('[data-spec-code] a[href*="/settings/git"]').first().click()
   await isAt('/settings/git')
+  await expect(page.locator('[data-org-settings]')).toBeVisible()
   await expectNoSeriousViolations(page, { include: '[data-org-settings]' })
   await expect(back).toHaveText(en('specs.start.wayBack'))
   await back.click()
