@@ -518,7 +518,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { repairs, part: repairsPart } = createRepairs({ settings, store, clock, engine, connectors, secrets, accounts: areaAccess, stops, isMadeUp: Boolean(tape) || options.inTest !== undefined, log }, options.repairTimes)
     const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, log, time })
     const computers = new StoredComputers({
-      store, objects, clock, keys: settings.encryptionKeys, record, content, stops, approvals, questions, engine, shower: files.shower, cameAlong, filesToSend, computers: options.computers ?? boxes?.computers ?? null, isHere: (area) => hasFeature(settings, area, 'computers'), signInOf: signInsOfSites(connectionsNow, secrets),
+      store, objects, clock, keys: settings.encryptionKeys, record, content, stops, approvals, questions, operators: recoveries, engine, shower: files.shower, cameAlong, filesToSend, computers: options.computers ?? boxes?.computers ?? null, isHere: (area) => hasFeature(settings, area, 'computers'), signInOf: signInsOfSites(connectionsNow, secrets),
     })
     const { tasks, part: otherAgentsPart } = createOtherAgents({ store, clock, engine, stops, agents: connectors.agents, trySystems, log }, options.followTimes)
     const approvedPages = new StoredPages({ store, clock })

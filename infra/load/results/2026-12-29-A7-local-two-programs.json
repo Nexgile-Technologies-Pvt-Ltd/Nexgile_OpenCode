@@ -1,0 +1,104 @@
+{
+  "scenario": "A7",
+  "env": "local",
+  "scale": 1,
+  "durationSeconds": 300,
+  "release": {
+    "sha": "93467e1ea43c0e226a16fa64adbd7cf689b5a711",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-29-A7-local-two-programs.log",
+    "startedAt": "2026-12-29T10:11:52.072Z",
+    "finishedAt": "2026-12-29T10:17:56.575Z",
+    "localLink": "file:///home/user/wt3/infra/load/results/local/2026-12-29T10-11-52-072Z-A7.log"
+  },
+  "environment": {
+    "installation": "its own, on this machine",
+    "postgres": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+    "tripToTheDatabaseMs": 0.07,
+    "company": {
+      "ledgerMs": 20,
+      "archiveMs": 20,
+      "modelMs": 1000,
+      "model429": 0
+    },
+    "approverWaitsMs": 2000,
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v5796",
+      "docker": "29.10.2",
+      "bun": "1.4.5"
+    },
+    "metricsStore": "none (the scenario measures its own installation)"
+  },
+  "limits": {
+    "gatewayP95Ms": 100,
+    "programs": 2,
+    "processorsOfEachProgram": "all",
+    "databaseConnectionsOfEachProgram": 10
+  },
+  "load": {
+    "conversations": 200,
+    "eventsPerSecond": 50,
+    "programsInBoxes": 20,
+    "reportsAtOnce": 10,
+    "refundsPerSecond": 1
+  },
+  "metrics": {
+    "agents.cases": 300,
+    "agents.right": 300,
+    "agents.wrong": 0,
+    "agents.repeated_calls": 0,
+    "agents.not_paid": 0,
+    "agents.open_at_the_end": 0,
+    "agents.not_taken": 0,
+    "agents.console.p50_ms": 269.55,
+    "agents.console.p95_ms": 634.42,
+    "agents.console_slowest_page.p95_ms": 1052.07,
+    "agents.answers": 1894,
+    "agents.answers_missing": 0,
+    "agents.answer.p50_s": 14.1,
+    "agents.answer_added.p95_ms": 31928.9,
+    "agents.events": 15000,
+    "agents.events_not_taken": 0,
+    "agents.events_lost": 0,
+    "agents.events_doubled": 0,
+    "agents.event_taken.p95_ms": 797.7,
+    "agents.sums": 291,
+    "agents.sums_missing": 0,
+    "agents.sum.p95_s": 36.3,
+    "agents.reports": 176,
+    "agents.reports_missing": 0,
+    "agents.report.p95_s": 33,
+    "agents.gateway.p95_ms": 2513.79,
+    "agents.gateway_read.p95": 1069.87,
+    "agents.gateway_action.p95": 2513.79,
+    "agents.orders_behind": 0,
+    "agents.drain_s": 0,
+    "agents.memory_mib": 670,
+    "agents.processors": 1.178,
+    "agents.postgres_processors": 1.171
+  },
+  "notes": [
+    "Overview: p95 590.97 ms of 58",
+    "Runs: p95 579.13 ms of 58",
+    "Runs, searched: p95 561.26 ms of 58",
+    "A run: p95 1052.07 ms of 58",
+    "Inbox: p95 757.47 ms of 58",
+    "Files: p95 793.86 ms of 58",
+    "Sealed box: p95 575.7 ms of 58",
+    "Quality: p95 729.34 ms of 58",
+    "Releases: p95 509.68 ms of 58",
+    "conversations: turn.ended: 1894",
+    "events: answer 202: 15000",
+    "programs: done: 291",
+    "reports: done: 176",
+    "the Console: answer 200: 1218",
+    "started: 300",
+    "was there already: 15",
+    "the person: yes: 32"
+  ]
+}

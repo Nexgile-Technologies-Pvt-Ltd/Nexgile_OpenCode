@@ -1,0 +1,39 @@
+2026-12-29T10:11:52.073Z load:run A7 (Agent Runtime, everything at once: conversations, events, programs in boxes, reports, refunds and the Console) --env local --scale 1 for 300 s against an installation of its own at 93467e1ea43c
+2026-12-29T10:11:52.073Z server metrics: not collected (the scenario measures its own installation)
+2026-12-29T10:11:56.334Z program 1 answers on port 33779
+2026-12-29T10:12:00.338Z program 2 answers on port 45347
+2026-12-29T10:12:10.614Z everything begins: {"conversations":200,"eventsPerSecond":50,"programsInBoxes":20,"reportsAtOnce":10,"refundsPerSecond":1}
+2026-12-29T10:17:48.524Z all given, 0 orders are still open
+2026-12-29T10:17:56.605Z note: Overview: p95 590.97 ms of 58
+2026-12-29T10:17:56.605Z note: Runs: p95 579.13 ms of 58
+2026-12-29T10:17:56.605Z note: Runs, searched: p95 561.26 ms of 58
+2026-12-29T10:17:56.605Z note: A run: p95 1052.07 ms of 58
+2026-12-29T10:17:56.605Z note: Inbox: p95 757.47 ms of 58
+2026-12-29T10:17:56.605Z note: Files: p95 793.86 ms of 58
+2026-12-29T10:17:56.605Z note: Sealed box: p95 575.7 ms of 58
+2026-12-29T10:17:56.605Z note: Quality: p95 729.34 ms of 58
+2026-12-29T10:17:56.605Z note: Releases: p95 509.68 ms of 58
+2026-12-29T10:17:56.605Z note: conversations: turn.ended: 1894
+2026-12-29T10:17:56.605Z note: events: answer 202: 15000
+2026-12-29T10:17:56.605Z note: programs: done: 291
+2026-12-29T10:17:56.605Z note: reports: done: 176
+2026-12-29T10:17:56.605Z note: the Console: answer 200: 1218
+2026-12-29T10:17:56.605Z note: started: 300
+2026-12-29T10:17:56.605Z note: was there already: 15
+2026-12-29T10:17:56.605Z note: the person: yes: 32
+2026-12-29T10:17:56.606Z result: infra/load/results/local/2026-12-29T10-11-52-072Z-A7.json
+2026-12-29T10:17:56.606Z == /home/user/wt3/infra/load/results/local/2026-12-29T10-11-52-072Z-A7.json
+2026-12-29T10:17:56.607Z pass                A7 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-open: runs still open at the end: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-console-p95: an answer of the Console p95: measured 634 ms, budget < 1000 ms
+2026-12-29T10:17:56.607Z pass                A7 agents-answers-missing: messages in conversations without an answer: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-events-not-taken: events that the API never took: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-events-lost: events that were taken and whose run did not end well: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-events-doubled: runs that no event began: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-sums-missing: programs in boxes without a result, or with a wrong one: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z pass                A7 agents-reports-missing: reports that were not written: measured 0 count, budget == 0 count
+2026-12-29T10:17:56.607Z A7 passed (local, scale 1, release 93467e1ea43c)
+2026-12-29T10:17:56.607Z not annotated: no metrics store

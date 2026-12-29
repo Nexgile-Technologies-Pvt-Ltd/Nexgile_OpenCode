@@ -24,9 +24,10 @@ import { approvalDigest, mayDecide, type RecordInTx, whoOf } from '../people/ind
 import { personIn } from '../people/testers.ts'
 import { digestOf } from '../record/digest.ts'
 import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
+import type { OperatorsWord, Recoveries } from '../recovery/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import {
-  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getComputer, getConnection, getFile, getRun, holdRun, isRunMarked, listComputers, type ObjectStore, saveComputer, type Store,
+  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getComputer, getConnection, getFile, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, type ObjectStore, saveComputer, type Store,
   type ComputerState, stateOfComputer,
 } from '../store/index.ts'
 import type { PageShower } from '../recognition/index.ts'
@@ -67,6 +68,8 @@ export interface ComputersOptions {
   filesToSend: FilesToSend
   /** The service that makes the boxes. Null: the settings name none. */
   computers: Computers | null
+  /** The operators, after a restore from a backup. */
+  operators: Pick<Recoveries, 'ask'>
   /** Whether the settings turn this part on in an area. */
   isHere(areaId: string): boolean
   /** What the vault of the area has for this site of a connection. Null: nothing. Rejects with `SecretUnreadable` while the place of the secret is away. */
@@ -115,6 +118,8 @@ export type Acted =
   | { is: 'over'; text: string; isError: boolean; files: WroteFile[]; ms: number }
   | { is: 'asks'; approvalId: string; ms: number }
   | { is: 'person'; questionId: string; for: ComputerQuestion; ms: number }
+  /** After a restore: an operator says whether this was sent before it. */
+  | { is: 'operators'; questionId: string; ms: number }
   | { is: 'stopped'; stopId: string; ms: number }
   | { is: 'taken'; ms: number }
   | { is: 'later'; why: 'busy' | 'away' | 'gone'; message: string; ms: number }
@@ -165,6 +170,9 @@ export const fieldOfComputer = (step: string): string => `computer:${step}`
 const PRESSES = ['press', 'enter'] as const
 const SENDS_NOTHING = 'This would send, buy, delete or accept something, and in this step nobody may be asked for a yes. So it was not done.'
 const NOT_LET_IN = 'What stands on this page holds something that the rules of the area do not let in, so you do not get to read it.'
+/** Who asks for a yes to what needs none, because the run has read orders to a model. */
+const CONTENT_CHECK = 'content-check'
+const LEFT = 'The database came back from a backup, and an operator said that this is not to be done.'
 const BEGUN_ANEW = 'The browser had ended, and another one was begun with what the sites remember of the visitor. What you filled in there is gone. This is where it is now: look first, and go on from here.'
 const WAS_TAKEN = 'A person has worked on the computer in between, so what you wanted to do was not done just now. This is where it is now: look first what is done already.'
 
@@ -273,7 +281,19 @@ export class StoredComputers {
     }
     if (approvalId !== undefined) {
       const given = await approvals.get(areaId, approvalId)
-      if (call.wasTaken || isBegunAnew) {
+      // what needs no yes is no action, and a page with orders in it only makes a person look first
+      if (given?.state === 'given' && !call.wasTaken && given.request.askedBy !== CONTENT_CHECK) {
+        const word = await this.afterRestore(doing, given.request)
+        if (word?.kind === 'waits') return { is: 'operators', questionId: word.questionId, ms: doing.ms() }
+        if (word?.kind === 'leave_it' || word?.kind === 'it_happened') {
+          const isDone = word.kind === 'it_happened'
+          await approvals.notDone({ areaId, approvalId, runId, requestKey: call.key, reason: isDone ? 'An operator has found that it was done before the database came back from a backup.' : LEFT })
+          return looks({ does: wanted, end: isDone ? 'done' : 'refused', why: isDone ? `This was done already, before the database came back from a backup. An operator has looked, and wrote: ${word.where}` : LEFT, approvalId, asks: seen.asks?.for ?? null })
+        }
+      }
+      // a no says why, wherever the page is by now, and else the agent would ask for the same once more
+      const isNo = given?.state === 'refused' || given?.state === 'over' || given?.state === 'withdrawn'
+      if ((call.wasTaken || isBegunAnew) && !isNo) {
         // an earlier program may have pressed it, and then the browser ended
         if (given?.state === 'used') return { is: 'unknown', message: UNKNOWN, ms: doing.ms() }
         await approvals.notDone({ areaId, approvalId, runId, requestKey: call.key, reason: call.wasTaken ? 'A person has taken the computer over.' : 'The browser had ended, so the page was not there any more.' })
@@ -342,6 +362,21 @@ export class StoredComputers {
     return { said, does: wanted, shown: ready.shown, notes: ready.notes, ...why, before: seen.picture }
   }
 
+  /**
+   * The database came back from a backup, and nobody knows whether this was sent since then: no connection can ask the site. So an operator looks, and
+   * their word holds for the same thing in this step, also when the page had to be opened again meanwhile. Null: this run knows of everything.
+   */
+  private async afterRestore({ call: { scope, step }, row, work }: Doing, asked: ApprovalRequest): Promise<OperatorsWord | null> {
+    const { store, clock, operators } = this.options
+    const restore = await store.inArea(scope.areaId, (tx) => getRecoveryOfRun(tx, scope.runId), 'computers.restore')
+    if (restore === null) return null
+    const word = await operators.ask({
+      scope, requestKey: `computer:${step}:${digestOf(new TextEncoder().encode(canonicalJson(asked.input)))}`, recoveryId: restore.id, action: asked.title, key: work.browser.sites, saw: 'unclear', why: 'No connection can look for this on the site.',
+    })
+    if (word.kind === 'waits') await this.change({ ...scope, step }, async (_tx, now) => waits(now, clock.now()))
+    return word
+  }
+
   /** It is not done before a person has said yes to exactly this. */
   private async askYes(doing: Doing, said: ComputerSaid, asks: ComputerAsks, more: Pick<Finished, 'shown' | 'notes' | 'before'>): Promise<Acted | Finished> {
     const { call, work, row, seen } = doing
@@ -356,7 +391,7 @@ export class StoredComputers {
     const digest = approvalDigest({ scope, actionId, input, amount: null, seen: [asks.seal] })
     const excluded = await store.inArea(scope.areaId, async (tx) => [...new Set([...(await startersOf(tx, scope.runId)), ...(row.forPerson === null ? [] : [row.forPerson])])], 'computers.starters')
     const { approvalId } = await approvals.ask({
-      scope, requestKey: call.key, digest, actionId, input, title: titleOfAsk(row.title, { on }), amount: null, effect: 'final', observationIds: [], askedBy: asks.seal === FREE ? 'content-check' : actionId,
+      scope, requestKey: call.key, digest, actionId, input, title: titleOfAsk(row.title, { on }), amount: null, effect: 'final', observationIds: [], askedBy: asks.seal === FREE ? CONTENT_CHECK : actionId,
       ...(seen.inFiles.length > 0 && { inFiles: seen.inFiles }), excluded, twoPeople: false, people: peopleOf(work.ask, clock.now()), computer: { step: call.step, picture: looked.picture },
     })
     await this.finish(doing, said, { does: wanted, end: 'asks', why: null, asks: asks.for, approvalId, looked, ...more }, { approvalId, yes: { seal: asks.seal, says: [...asks.says] } })
@@ -555,12 +590,15 @@ export class StoredComputers {
   /** The browser, begun or found again. */
   private async opened(at: ComputerPlaceInRun, scope: RunScope, { sites, never, forms, language }: WebRules, signal: AbortSignal): Promise<{ id: string; row: ComputerRow; caseKey: Uint8Array | null; isBegunAnew: boolean } | WithoutMs<Acted>> {
     const { store, clock, keys, computers } = this.options
-    const { row, caseKey } = await store.inArea(scope.areaId, async (tx) => ({ caseKey: await openCaseKey(keys, tx, scope), row: (await getComputer(tx, at.runId, at.step))! }), 'computers.open')
+    const { row, caseKey, restore } = await store.inArea(scope.areaId, async (tx) => ({
+      caseKey: await openCaseKey(keys, tx, scope), row: (await getComputer(tx, at.runId, at.step))!, restore: await getRecoveryOfRun(tx, at.runId),
+    }), 'computers.open')
     if (caseKey === null) return { is: 'failed', code: 'data_deleted', message: 'The data of this case is deleted, so nobody works on it any more.' }
     if (computers === null) return { is: 'failed', code: 'no_computer', message: 'This Runtime has no service that makes sealed boxes any more.' }
     const work = row.work as unknown as WorkOfPackage
     const rules = { sites, never, forms, free: work.reads || work.ask === null ? [] : [...(work.browser.without_asking ?? [])], language, keepSeconds: Math.min(86_400, Math.max(60, Math.ceil(row.mostMs / 1000))) } satisfies Omit<ComputerCall, 'id' | 'of' | 'saved'>
-    const digest = digestOf(new TextEncoder().encode(canonicalJson(rules)))
+    // a browser that went on while the database went back is on a page that the agent does not know, and has answers to other acts of the same names
+    const digest = digestOf(new TextEncoder().encode(canonicalJson(restore?.isOlder ? { ...rules, restore: restore.id } : rules)))
     const id = idOf(at, digest)
     if (row.rules !== null && row.rules !== digest) await computers.close(idOf(at, row.rules))
     const opened = await computers.open({ id, of: { areaId: at.areaId, connection: work.browser.connection }, ...rules, saved: opened_(at, 'saved', caseKey, row.saved) }, signal)

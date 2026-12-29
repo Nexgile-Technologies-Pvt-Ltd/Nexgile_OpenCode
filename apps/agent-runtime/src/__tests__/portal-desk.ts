@@ -63,7 +63,7 @@ export function buyer(heard: Talk): string | { tool: string; input: JsonObject }
     if (last.includes(`- field "Amount": ${order.pieces}`)) return uses('press', { on: 'Order' }, `The form is filled in: ${order.pieces} pieces of ${order.article}.`)
     if (last.includes('- field "Amount"')) return uses('fill-in', { fields: [{ on: 'Amount', with: String(order.pieces) }] }, 'So many pieces are wanted.')
     // a page can come slowly
-    if (heard.answers.slice(-3).some((one) => one.includes('field "Amount"') || !one.includes('/order?'))) return uses('look', {}, 'The form is not there yet.')
+    if (heard.answers.slice(-3).some((one) => one.includes('field "Amount"') || !one.includes('/order?'))) return uses('look-again', {}, 'The form is not there yet.')
     return JSON.stringify({ prices, note: 'The page for orders is not there.' })
   }
   return JSON.stringify({ prices })

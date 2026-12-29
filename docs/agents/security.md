@@ -76,6 +76,7 @@ Each of these ways is off until somebody switches it on, and behind each hold th
 | Somebody breaks into the service that runs [programs](sealed-box.md), sees the files of these programs and brings wrong results (N8) | Machines on which nothing else runs. Let a rule or a person decide about what is paid |
 | A stolen access key does what its role may, until somebody ends it (N9) | The smallest role that is enough, and an end within months. The page **People and keys** shows when each was used last |
 | An order in a letter stays below every limit, or stands in what the agent [remembers](memory.md) about a customer, and is heard with each of their letters (N10) | Small limits. Look at what the agents remember on its page, and delete what is no wish but an order |
+| A site on which an agent works with a [computer](computer.md) shows one thing and does another: the yes of a person is for what stands on the page (N11) | Name only sites on which you would let a new colleague work, and give the agent an account there that may do no more than it needs |
 
 ### Accesses, keys and data
 

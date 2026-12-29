@@ -110,6 +110,17 @@ Each password belongs to one account on one site. When the site or the account i
 account do not hold side by side, so a new one counts at once. When the site ends a password after some months, enter this day with it: the
 operators hear of it [two weeks before](connections.md#when-it-ends).
 
+## After a restore
+
+When the database [came back from a backup](restore.md), the site still knows what the agent has sent since then, and the Runtime does not. It cannot
+look for it either. So whatever sends, buys, deletes or accepts something waits twice: for the yes of the people of `ask`, and then for an operator.
+They get a question in their inbox, look on the site, and say whether it was done, is to be done now, or is not to be done at all. This holds for each
+run that began before the area was opened again, also when the yes comes later. What an operator said counts for the same order in the same step, so
+nobody is asked twice for it.
+
+A browser that was open before the restore is not used any more. Another one begins on the page of the backup, with the fields filled in as they were
+then.
+
 ## Turn it on
 
 An area has it with `features: [computers, web]` in its settings, and `files` for the folder. Without `computers`, a release that has such a step is not

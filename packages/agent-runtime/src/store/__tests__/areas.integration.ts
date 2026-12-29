@@ -976,6 +976,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteOldWebhookCalls: { call: (tx) => store.deleteOldWebhookCalls(tx, { before: new Date('2100-01-01'), now: new Date('2100-01-01') }), answer: 0 },
   // recovery.ts
   getRecovery: { call: (tx) => store.getRecovery(tx), answer: null },
+  getRecoveryOfRun: { call: (tx, ids) => store.getRecoveryOfRun(tx, ids.runId), answer: null },
   listRecoveries: { call: (tx) => store.listRecoveries(tx), answer: [] },
   markRecoveryTold: { call: (tx) => store.markRecoveryTold(tx, { at, lists: null }), answer: null },
   listLostLists: { call: (tx) => store.listLostLists(tx), answer: { isKnown: true, lost: [] } },

@@ -124,6 +124,14 @@ async function doOne({ ctx, desk, scope, step, actor, until, waits, works }: Com
         more = { approvalId: did.approvalId }
         continue
       }
+      case 'operators': {
+        await waits()
+        const said = await ctx.waitFor(questionSignal(did.questionId), until ? { until } : {})
+        await works()
+        if (said.kind === 'deadline') return over('The time of the run was over before an operator had said whether this was done already. Nothing was sent.')
+        // the desk reads the answer, and the yes of before still holds
+        continue
+      }
       case 'person': {
         await waits()
         const said = await ctx.waitFor(questionSignal(did.questionId), until ? { until } : {})

@@ -29,6 +29,18 @@ export async function getRecovery(tx: AreaTx): Promise<{ id: string; isOpened: b
   )
 }
 
+/**
+ * The last restore after which this run may repeat what was done already, or null. A run that was started once the area was open again knows of
+ * everything. `isOlder`: the run was in the backup, and what works outside of the database for it went on without it.
+ */
+export async function getRecoveryOfRun(tx: AreaTx, runId: string): Promise<{ id: string; isOlder: boolean } | null> {
+  return one(
+    await sqlOf(tx)<{ id: string; isOlder: boolean }>`
+      select x.id, r.created_at < x.began_at as "isOlder" from runs r join recoveries x on x.area_id = r.area_id and (x.opened_at is null or x.opened_at > r.created_at)
+      where r.area_id = ${tx.area} and r.id = ${runId} order by x.began_at desc, x.id limit 1`,
+  )
+}
+
 /** The newest first. */
 export async function listRecoveries(tx: AreaTx, limit?: number): Promise<RecoveryRow[]> {
   return all(
