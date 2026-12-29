@@ -582,6 +582,15 @@ describe('before somebody saves', () => {
     const { madeUp } = await desk().look(area.id, NAME, (await desk().one(area.id, SHOP))!.value!)
     expect(await desk().look(area.id, NAME, (await desk().one(area.id, SHOP))!.value!, { body: madeUp })).toMatchObject({ events: [{ problems: [], isTaken: true }] })
   })
+
+  test('has the name and an id of its own where the address looks for them, and never where the run wants something else', async () => {
+    const madeUp = async (value: Partial<EventAddress>) => (await desk().look(area.id, NAME, { ...ORDER, sign: { form: 'hmac', header: 'x-signature' }, ...value })).madeUp
+    const own = { event: 'body.kind', id: 'body.id', take: ['order.*'], input: { order: { from: 'body.id' } } }
+    const [one, other] = [await madeUp(own), await madeUp(own)]
+    expect(one).toEqual({ kind: 'order.example', id: expect.stringMatching(/^example-[0-9a-f]{8}$/) })
+    expect(other.id).not.toBe(one.id)
+    expect(await madeUp({ ...own, take: undefined, event: 'headers.x-topic', id: 'body.count', input: { order: { from: 'body.id' }, pieces: { from: 'body.count' } } })).toEqual({ id: 'example', count: expect.any(Number) })
+  })
 })
 
 describe('"Send an example"', () => {

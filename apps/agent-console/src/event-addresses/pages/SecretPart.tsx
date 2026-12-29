@@ -22,19 +22,22 @@ interface SecretPartProps {
   area: string
   address: Address
   mayChange: boolean
+  /** The form says another way of signing than the one that holds. */
+  isOther?: boolean
   /** When the page heard last what holds. */
   at: number | null
   refresh(): void
 }
 type Made = { secret: string } | { isLost: true } | { isEntered: true }
 
-export function SecretPart({ area, address, mayChange, at, refresh }: SecretPartProps) {
+export function SecretPart({ area, address, mayChange, isOther = false, at, refresh }: SecretPartProps) {
   const texts = useTexts()
   const { t } = texts
   const now = useNow()
   const [made, setMade] = useState<Made | null>(null)
   const { madeBy, all, inFile } = address.secret
   const [newest, ...before] = all
+  if (isOther) return <Part>{t('addresses.secret.keepFirst')}</Part>
   if (address.form === 'access_key') return <Part>{t('addresses.secret.accessKey')}</Part>
   if (madeBy === 'none') return <Part>{t('addresses.secret.none')}</Part>
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -47,8 +50,8 @@ export function SecretPart({ area, address, mayChange, at, refresh }: SecretPart
           once={t('addresses.secret.once')}
           // Salesforce signs nothing: its secret is a part of the address
           value={address.form === 'salesforce' ? `${address.address}?key=${encodeURIComponent(made.secret)}` : made.secret}
-          copy={t(address.form === 'salesforce' ? 'addresses.address.copy' : 'programs.secret.copy')}
-          kept={t('programs.secret.kept')}
+          copy={t(address.form === 'salesforce' ? 'addresses.address.copy' : 'addresses.secret.copy')}
+          kept={t('addresses.secret.kept')}
           close={() => setMade(null)}
         >
           <p className="text-label">{t(before.length > 0 ? 'addresses.secret.enterThere.old' : 'addresses.secret.enterThere')}</p>
@@ -91,7 +94,7 @@ const Part = ({ children }: { children: ReactNode }) => <p className="text-label
 
 const WHY: Readonly<Record<string, TextKey>> = { too_short: 'addresses.secret.tooShort', too_long: 'addresses.secret.tooLong', same: 'addresses.secret.same', too_many: 'addresses.secret.tooMany', made_there: 'addresses.secret.madeThere' }
 
-function NewSecret({ area, address, at, refresh, onMade }: Omit<SecretPartProps, 'mayChange'> & { onMade(made: Made): void }) {
+function NewSecret({ area, address, at, refresh, onMade }: Omit<SecretPartProps, 'mayChange' | 'isOther'> & { onMade(made: Made): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
