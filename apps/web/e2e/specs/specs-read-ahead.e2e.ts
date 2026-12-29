@@ -5,7 +5,7 @@
  */
 import type { Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
-import { approvedNotice } from './support/document-actions.ts'
+import { approvedNotice, ownApproval } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
@@ -17,12 +17,12 @@ const REQUIREMENTS = `# Requirements Document: Basket\n\n## Requirements\n\n### 
 const PAGE_CODE = /\/SpecPage(?:-[^/]*\.js|\.tsx)/
 const ASKED = { project: /\/spec-projects\/by-key\//, spec: /\/specs\/by-slug\//, document: /\/documents\/[0-9a-f-]{36}$/, ticket: /\/collab-ticket$/ } as const
 
-/** Counts what the page asks for, and answers the first question of each kind in `failing` with 503. */
-async function asked(page: Page, failing: ReadonlyArray<keyof typeof ASKED> = []) {
+/** Counts what the page asks for about the document `documentId` (it reads the spec's others too, for their marks), and answers the first question of each kind in `failing` with 503. */
+async function asked(page: Page, documentId: string, failing: ReadonlyArray<keyof typeof ASKED> = []) {
   const seen = { project: 0, spec: 0, document: 0, ticket: 0 }
   for (const [kind, url] of Object.entries(ASKED) as Array<[keyof typeof ASKED, RegExp]>) {
     await page.route((at) => url.test(at.pathname), async (route) => {
-      if (route.request().method() !== (kind === 'ticket' ? 'POST' : 'GET')) return await route.fallback()
+      if (route.request().method() !== (kind === 'ticket' ? 'POST' : 'GET') || (kind === 'document' && !route.request().url().endsWith(documentId))) return await route.fallback()
       seen[kind]++
       if (seen[kind] === 1 && failing.includes(kind)) return await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"x"}}' })
       await route.continue()
@@ -49,7 +49,7 @@ test('project, spec, document and the ticket for its text are there before the c
   const editor = team.people[EDITOR]!.page
   const path = specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')
 
-  const seen = await asked(editor)
+  const seen = await asked(editor, target.documents.requirements!)
   const letGo = await holdCode(editor)
   const answered = (url: RegExp) => editor.waitForResponse((answer) => url.test(new URL(answer.url()).pathname))
   await Promise.all([answered(ASKED.document), answered(ASKED.ticket), editor.goto(path)])
@@ -72,9 +72,9 @@ test('project, spec, document and the ticket for its text are there before the c
   expect(seen.project, 'the project is asked for again once at most').toBeLessThanOrEqual(2)
 
   // a page that is opened from here asks by itself, and is right too; with nothing new, nothing is asked for twice
-  const later = await asked(page)
+  const later = await asked(page, target.documents.requirements!)
   await openDocument(page, team, target, 'requirements')
-  await expect(approvedNotice(page).first()).toBeVisible()
+  await expect(ownApproval(page).first()).toBeVisible()
   expect({ project: later.project, document: later.document, ticket: later.ticket }).toEqual({ project: 1, document: 1, ticket: 1 })
 })
 
@@ -86,7 +86,7 @@ test('an answer that failed ahead is asked for again, and nobody sees it', async
   consoleGuard.allow(/status of 503/)
   const path = specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')
   for (const failing of ['project', 'spec', 'document', 'ticket'] as const) {
-    const seen = await asked(editor, [failing])
+    const seen = await asked(editor, target.documents.requirements!, [failing])
     await editor.goto(path)
     await expect(editorContent(editor), failing).toContainText(TEXT, { timeout: 30_000 })
     await expect(editor.locator('[data-specs-problem]'), failing).toHaveCount(0)
