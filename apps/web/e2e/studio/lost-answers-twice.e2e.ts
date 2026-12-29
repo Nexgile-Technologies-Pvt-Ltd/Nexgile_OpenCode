@@ -45,7 +45,12 @@ async function pressedTwice(page: Page, path: RegExp, button: Locator): Promise<
   await button.click()
   await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
   expect(line.done()).toBe(1)
-  await line.back()
+  // The line is back with the second press, not before it: a page that asks again by itself learns that it was done, and has no button any more
+  await page.route((url) => path.test(url.pathname), async (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
+    await line.back()
+    await route.continue()
+  })
   const answer = page.waitForResponse((response) => response.request().method() !== 'GET' && path.test(new URL(response.url()).pathname))
   await button.click()
   await answer

@@ -1,8 +1,10 @@
 /** A step that starts a flow of another project of the company (FLW-5, #2066), made by hand on the canvas. */
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
@@ -237,18 +239,16 @@ test('1,000 projects are there within a second, can be searched, and any name is
   await isSaved(page)
 
   // from the press on the step to the whole list. The start of the application before it is the same for every page
-  const times: number[] = []
-  for (let round = 0; round < 10; round += 1) {
-    await page.goto(projectPath(org, project, { workflow: 'refund' }))
-    await expect(step(page, 'check-the-customer')).toBeVisible()
-    times.push(await page.evaluate(async () => {
-      const from = performance.now()
-      ;(document.querySelector('[data-step="check-the-customer"]') as HTMLElement).click()
-      while (document.querySelectorAll('[data-other-project] option').length < 1_001) await new Promise((resolve) => setTimeout(resolve, 5))
-      return performance.now() - from
-    }))
-  }
-  test.info().annotations.push({ type: 'from the press on the step to 1,000 projects, in ms', description: times.map(Math.round).join(' ') })
+  const { value: times } = await alone(async () => {
+    const each: number[] = []
+    for (let round = 0; round < 10; round += 1) {
+      await page.goto(projectPath(org, project, { workflow: 'refund' }))
+      await expect(step(page, 'check-the-customer')).toBeVisible()
+      each.push(await pressToShown(page, '[data-step="check-the-customer"]', '[data-other-project] option', 1_001))
+    }
+    return each
+  })
+  test.info().annotations.push({ type: 'from the press on the step to 1,000 projects, in ms', description: times.join(' ') })
   expect(Math.max(...times)).toBeLessThan(1_000)
 
   await other(page).locator('[data-other-search]').fill('bonität')

@@ -11,6 +11,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { COMPLETE, isShown, JudgeRuntime, judgesPath, line, makeJudge, markLetters, part, said, writeJudge } from './support/judges.ts'
 import { serverAway } from './support/lost-answers.ts'
@@ -415,6 +416,7 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
 })
 
 test('1,000 judges: on the page within a second, found by a word, and shown in parts', async ({ page, org }) => {
+  test.slow()
   const project = await makeProject(page.request, org, 'Refund a customer', FILES)
   const { judge } = await makeJudge(page.request, org)
   const list = await platformClient(page.request).call('studio.judges.list', { params: { orgId: org.id } })
@@ -428,18 +430,13 @@ test('1,000 judges: on the page within a second, found by a word, and shown in p
     for (let round = 0; round < 20; round++) {
       if (round > 0) await page.goBack()
       await page.locator('[data-to-judges]').waitFor()
-      times.push(await page.evaluate(async () => {
-        const start = performance.now()
-        document.querySelector<HTMLElement>('[data-to-judges]')!.click()
-        while (!document.querySelector('[data-judge-list]')) await new Promise(requestAnimationFrame)
-        return performance.now() - start
-      }))
+      times.push(await pressToShown(page, '[data-to-judges]', '[data-judge-list]'))
     }
     return times
   })
   const p95 = times.toSorted((a, b) => a - b)[18]!
-  test.info().annotations.push({ type: 'p95', description: `${Math.round(p95)} ms` })
-  console.log(`1,000 judges: p95 ${Math.round(p95)} ms`)
+  test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
+  console.log(`1,000 judges: p95 ${p95} ms`)
   expect(p95).toBeLessThan(1_000)
   await expect(page.locator('tbody [data-judge]')).toHaveCount(100)
   await page.locator('[data-more-judges]').click()
