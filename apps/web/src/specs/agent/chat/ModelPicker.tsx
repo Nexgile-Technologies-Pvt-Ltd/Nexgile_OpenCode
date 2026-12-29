@@ -31,7 +31,8 @@ export function ModelPicker({ state, value, disabled, onChange, onFocus }: Model
     const isComing = state.list === null && (state.status === 'idle' || state.status === 'loading')
     if (!isComing) return null
     return (
-      <div aria-hidden="true" className="invisible flex">
+      // A key of its own: were it the same element as the field, Safari would go on saying that the field is hidden
+      <div key="wait" aria-hidden="true" className="invisible flex">
         <label className="inline-flex items-center">
           <select disabled className="h-7 border text-label-sm" data-chat-model-wait="" />
         </label>
@@ -51,7 +52,7 @@ export function ModelPicker({ state, value, disabled, onChange, onFocus }: Model
   const note = unavailable ? t('specs.agent.chat.model.unavailable') : state.status === 'failed' ? t('specs.agent.chat.model.failed') : null
   return (
     // its line wraps under the box instead of widening the field off the buttons' row
-    <div className="flex min-w-0 max-w-full flex-col gap-0.5 sm:max-w-[24rem]" data-chat-model-field="">
+    <div key="field" className="flex min-w-0 max-w-full flex-col gap-0.5 sm:max-w-[24rem]" data-chat-model-field="">
       <label className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-label-sm">
         <span className="shrink-0 text-foreground/70">{t('specs.agent.chat.model.label')}</span>
         {/* WebKit lays a select's text out at its longest option's width even where the box is capped, and that width
