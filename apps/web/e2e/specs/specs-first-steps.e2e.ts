@@ -658,6 +658,13 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   const note = editorContent(page).locator('[data-type="raw-block"]')
   await expect(note).toHaveAttribute('data-comment', 'true')
   await expect(note).toContainText(en('specs.editor.rawBlock.comment'))
+  // with the first task it has done its work
+  await editorContent(page).click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('- [ ] 1. Send the reminder')
+  await expect(editorContent(page).locator('[data-task-id]')).toHaveCount(1)
+  await expect(note).toBeHidden()
   await expect(page.locator('main')).not.toContainText(/\b(requirements|design|tasks)\.md\b/)
   await expectNoSeriousViolations(page, { include: '[data-editor-ready="true"]' })
 })

@@ -49,6 +49,7 @@ import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { parseAttachmentUrl } from '@nexgile/platform-client'
 import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, N, SPEC_COLLAB_FIELD, serializeSpecDoc, SpecDocumentEdgeKeys, specEditorExtensions, SpecListKeys, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { SpecHints } from './hints'
+import { startNotePlugin } from './start-note'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
 import { createTextBlockView } from './nodes/RawBlockView'
@@ -483,7 +484,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
     name: 'specPageBehaviour',
     addProseMirrorPlugins() {
       return [
-        ...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t)] : []),
+        // the note on how tasks are written shows until the plan has one (`start-note.ts`)
+        ...(setup.kind === 'tasks' ? [duplicateIdsPlugin(setup.t), startNotePlugin()] : []),
         // SPC-08: the checks' underlines (empty until the checks run) and Insert EARS criterion's `/`. They are the
         // editor's own from the start: a plugin added later recreates every plugin view, and the co-editing binding's
         // redraws the whole document.

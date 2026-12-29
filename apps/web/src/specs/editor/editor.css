@@ -125,6 +125,8 @@
   color: var(--text-secondary);
 }
 .spec-editor .spec-editor-content .spec-text-block[data-comment="true"] code { font-family: inherit; }
+/* The note of an empty plan has done its work once a task is there (start-note.ts) */
+.spec-editor .spec-editor-content .spec-text-block.spec-start-note-done { display: none; }
 
 /* Duplicate task ids */
 .spec-editor li.spec-task-duplicate .spec-task-id { color: var(--destructive-text); }
