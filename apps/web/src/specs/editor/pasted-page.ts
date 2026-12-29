@@ -20,7 +20,7 @@
  *   table, the terms of a list of definitions and the text somebody marked keep what they say.
  */
 
-import { straightAddress } from '../../straight-address'
+import { straightAddress } from '@nexgile/ui/straight-address'
 
 export interface TidyPage {
   html: string

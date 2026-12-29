@@ -7,7 +7,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
-import { charactersCut } from '../cut-paste'
+import { charactersCut } from '@nexgile/ui/cut-paste'
 
 test('what is left out: counted with what stands in the field, what is replaced, and a line break as one character', () => {
   const field = { value: 'abcde', maxLength: 10, selectionStart: 5, selectionEnd: 5 }
@@ -36,11 +36,11 @@ afterAll(async () => {
 
 describe.skipIf(typeof browser === 'string')('a long text pasted into a field of a browser', () => {
   test('the notice stands under the field, goes with the next change, and never comes for a text that fits', async () => {
-    const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../cut-paste.ts')], format: 'esm', target: 'browser' })
+    const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../../../../packages/ui/src/lib/cut-paste.ts')], format: 'esm', target: 'browser' })
     const page = await (browser as Browser).newPage({ viewport: { width: 800, height: 600 } })
     try {
       await page.setContent('<textarea id="from"></textarea><p><textarea id="short" maxlength="10"></textarea></p><textarea id="own" maxlength="10"></textarea><dialog><input id="name" maxlength="10"></dialog>')
-      await page.addScriptTag({ type: 'module', content: `${await built.outputs[0]!.text()}\n;document.getElementById('own').addEventListener('paste', event => event.preventDefault())\ninstallCutPasteNotice((cut, max) => cut + ' of ' + max)\ndocument.body.dataset.ready = ''` })
+      await page.addScriptTag({ type: 'module', content: `${await built.outputs[0]!.text()}\n;document.getElementById('own').addEventListener('paste', event => event.preventDefault())\ninstallCutPasteNotice((cut, max) => cut + ' of ' + max, '')\ndocument.body.dataset.ready = ''` })
       await page.waitForSelector('body[data-ready]')
       const notice = page.locator('[data-cut-paste]')
       const copy = async (text: string) => {

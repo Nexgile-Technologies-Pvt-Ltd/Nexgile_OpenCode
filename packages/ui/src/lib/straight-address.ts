@@ -1,8 +1,8 @@
 /**
  * An address that a mail or chat program wrapped in one of its own (Safe Links of Outlook and Teams, the redirects of Google and Slack), as
  * the address it leads to. The wrapped one says nothing to a reader, stops to work after a time, and Outlook writes the email address of the
- * person who copied it into it. Every paste of the web app goes through here: into a field (`one-line-paste.ts`), and into a document
- * (`specs/editor/pasted-page.ts` and `pasted-lines.ts`).
+ * person who copied it into it. Every paste goes through here: into a field (`one-line-paste.ts`), and into a document of
+ * the web app (`specs/editor/pasted-page.ts` and `pasted-lines.ts`).
  */
 const hostEnds = (host: string, end: string): boolean => host === end || host.endsWith(`.${end}`)
 

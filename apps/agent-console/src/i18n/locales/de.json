@@ -10990,6 +10990,8 @@
   "shell.pageNotLoaded.away": "Die Runtime antwortet nicht. Die Seite öffnet sich, wenn sie zurück ist.",
   "shell.pageNotLoaded.version": "Wahrscheinlich gibt es eine neue Version. Laden Sie die Seite neu.",
   "shell.pages": "Seiten",
+  "shell.pasteCut_one": "Hier passen nur {{max}} Zeichen hinein. Das letzte Zeichen des eingefügten Texts fehlt.",
+  "shell.pasteCut_other": "Hier passen nur {{max}} Zeichen hinein. Die letzten {{count}} Zeichen des eingefügten Texts fehlen.",
   "shell.reload": "Neu laden",
   "shell.signIn": "Anmelden",
   "shell.signIn.more": "Freigaben, Läufe und Agenten Ihrer Firma. Melden Sie sich mit Ihrem Firmenkonto an.",

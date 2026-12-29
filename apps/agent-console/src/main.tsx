@@ -1,8 +1,7 @@
-import { installInputMethodKeys } from '@nexgile/ui/input-method'
-import { installUsualDigits } from '@nexgile/ui/usual-digits'
+import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
-import { loadTexts } from './i18n/index.ts'
+import { loadTexts, textsOf } from './i18n/index.ts'
 import { ConsoleProvider, createConsole, languageNow } from './state/console.tsx'
 import './style.css'
 
@@ -14,13 +13,12 @@ dark.addEventListener('change', follow)
 addEventListener('beforeprint', () => document.documentElement.classList.remove('dark'))
 addEventListener('afterprint', follow)
 
-// Who writes Japanese or Chinese picks a word with Enter and gives it up with Escape: neither sends a message nor closes a window
-installInputMethodKeys()
-// and writes 12 as １２, or in Arabic as ١٢
-installUsualDigits()
-
 const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''
 const console = createConsole({ base: document.baseURI, build })
+// The browser translates the page for whoever reads neither English nor German
+installTranslatedPage()
+// A Runtime of another version has other files: the next page of it brings them, and says so
+import('./ui/writing.ts').then(({ lookAfterWriting }) => lookAfterWriting((count, max) => textsOf(languageNow(console)).t('shell.pasteCut', { count, max })), () => {})
 loadTexts(languageNow(console)).then(
   () =>
     createRoot(document.getElementById('root')!).render(

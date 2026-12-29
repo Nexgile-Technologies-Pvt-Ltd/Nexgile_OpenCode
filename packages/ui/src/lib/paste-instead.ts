@@ -1,6 +1,6 @@
 /**
  * What a paste puts in a field where that is not the clipboard's plain text: a field that reads the clipboard another way (a table of a
- * spreadsheet as Markdown, `specs/markdown-paste.ts`) says so here, and the page's own listeners do the rest: `cut-paste.ts` counts what does
+ * spreadsheet as Markdown, `specs/markdown-paste.ts` of the web app) says so here, and the page's own listeners do the rest: `cut-paste.ts` counts what does
  * not fit, `one-line-paste.ts` puts it in.
  */
 const instead = new WeakMap<Event, string>()

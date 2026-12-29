@@ -1,0 +1,104 @@
+/**
+ * The Console while the browser translates it, for whoever reads neither English nor German. The translator (`@nexgile/ui/translator`) does to the
+ * page what Chrome's does: it takes each text out and puts others in its place, here the same in « ».
+ */
+import type { Locator, Page } from '@playwright/test'
+import { translate } from '@nexgile/ui/translator'
+import { expect, test } from './support/bench.ts'
+import { atWork } from './support/work.ts'
+
+const main = (page: Page): Locator => page.getByRole('main')
+const said = (words: string): string => `«${words}»`
+/** What ends a page: React does not find what it wants to take away. */
+const errorsOf = (page: Page): string[] => {
+  const errors: string[] = []
+  page.on('pageerror', ({ message }) => errors.push(message))
+  page.on('console', (one) => { if (one.type() === 'error' && /not a child|NotFoundError/.test(one.text())) errors.push(one.text()) })
+  return errors
+}
+
+test('an employee asks, reads the answer and goes from page to page', async ({ bench, browser }) => {
+  const context = await browser.newContext({ locale: 'pl-PL' })
+  const { page } = await atWork(bench, context, { area: 'desk-one' })
+  const errors = errorsOf(page)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Refunds')
+  await page.evaluate(translate, false)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(said('Refunds'))
+  const field = page.getByRole('textbox')
+  for (const time of [1, 2]) {
+    await field.fill('What are the rules?')
+    await field.press('Enter')
+    // the answer grows word by word on the translated page, and stands there once
+    await expect(main(page).getByRole('listitem').filter({ hasText: 'Within 30 days.' }).locator('strong')).toHaveText(Array(time).fill(said('Within 30 days.')))
+    await expect(field).toHaveValue('')
+  }
+  await expect(main(page).getByRole('list', { name: 'Messages' }).getByText(said('What are the rules?'))).toHaveCount(2)
+  for (const to of ['forms', 'cases', 'chat']) {
+    await page.locator(`a[href$="/work/desk-one/${to}"]`).first().click()
+    await expect(page).toHaveURL(new RegExp(`/work/desk-one/${to}`))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^«[^«»]+»$/)
+  }
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('every page of an area changes its words when somebody chooses the other language, and no old word stays', async ({ bench, context }) => {
+  test.setTimeout(180_000)
+  await bench.signInAs(context, 'Adam Admin', { finance: ['administrator', 'builder', 'operator', 'auditor'] })
+  const page = await context.newPage()
+  const errors = errorsOf(page)
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  await expect(page.getByRole('navigation').first().getByRole('link', { name: 'Overview' })).toBeVisible()
+  const paths = await page.getByRole('navigation').first().getByRole('link').evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href))
+  expect(paths.length).toBeGreaterThan(10)
+  const words = async (): Promise<string[]> => (await main(page).innerText()).split('\n').map((line) => line.replace(/\d+/g, '0').trim()).filter((line) => line !== '')
+  const ready = async (): Promise<void> => {
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(translate, true)
+  }
+  const wrong: string[] = []
+  for (const path of paths) {
+    await page.goto(path)
+    await ready()
+    await page.getByRole('banner').getByRole('combobox').selectOption('Deutsch')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+    await page.waitForLoadState('networkidle')
+    const changed = await words()
+    await page.reload()
+    await ready()
+    const fresh = await words()
+    const old = changed.filter((line) => !fresh.includes(line))
+    if (old.length > 0) wrong.push(`${new URL(path).pathname}: ${old.join(' | ')}`)
+    await page.getByRole('banner').getByRole('combobox').selectOption('English')
+  }
+  expect(wrong).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('two lines for a field of one line stay two words, and what does not fit is said', async ({ bench, context }) => {
+  await bench.signInAs(context, 'Adam Admin', { treasury: ['administrator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/treasury/cost`)
+  await main(page).getByRole('region', { name: 'Budgets', exact: true }).getByRole('button', { name: 'New budget' }).click()
+  const dialog = page.getByRole('dialog')
+  const paste = async (field: Locator, text: string): Promise<void> => {
+    await field.focus()
+    await field.evaluate((element, text) => {
+      const data = new DataTransfer()
+      data.setData('text/plain', text)
+      if (element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))) document.execCommand('insertText', false, text)
+    }, text)
+  }
+  const amount = dialog.getByLabel('At most')
+  await paste(amount, '12.50\n')
+  await expect(amount).toHaveValue('12.50')
+  const reason = dialog.getByLabel('Reason, for the record')
+  const most = Number(await reason.getAttribute('maxlength'))
+  expect(most).toBeGreaterThan(100)
+  await paste(reason, 'x'.repeat(most + 7))
+  await expect(reason).toHaveValue('x'.repeat(most))
+  await expect(dialog.getByRole('alert').filter({ hasText: `Only ${most.toLocaleString('en')} characters fit here. The last 7 characters of what you pasted were left out.` })).toBeVisible()
+  await reason.fill('So that nobody is surprised')
+  await expect(dialog.getByText('characters fit here')).toHaveCount(0)
+})

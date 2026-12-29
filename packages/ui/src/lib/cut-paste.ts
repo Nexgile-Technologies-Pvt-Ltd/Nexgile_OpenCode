@@ -1,7 +1,7 @@
 /**
  * Pasted text that does not fit. A field with `maxLength` takes what fits of a pasted text and drops the rest without a
  * word: somebody pastes three pages, sends them, and nobody reads the end. Here the page says how much was left out,
- * right under the field. One listener for every field of the web app; a field that handles the paste by itself (files,
+ * right under the field. One listener for every field of a page; a field that handles the paste by itself (files,
  * a link) is left alone.
  */
 import { textForField } from './one-line-paste'
@@ -21,7 +21,8 @@ const EDGE = 8
 /** Long enough to read it twice; the next change of the text takes it away sooner. */
 const SHOWN_MS = 20_000
 
-export function installCutPasteNotice(words: (cut: number, max: number) => string): () => void {
+/** `look`: the classes of the notice, which stand in the page's own files, where its style sheet looks for them. */
+export function installCutPasteNotice(words: (cut: number, max: number) => string, look: string): () => void {
   let shown: { field: Field; notice: HTMLElement; timer: ReturnType<typeof setTimeout> } | null = null
 
   function hide() {
@@ -46,7 +47,7 @@ export function installCutPasteNotice(words: (cut: number, max: number) => strin
     notice.setAttribute('popover', 'manual')
     notice.dataset.cutPaste = ''
     notice.dir = 'auto'
-    notice.className = 'm-0 max-w-[min(24rem,calc(100vw-1rem))] rounded-md border border-border bg-background px-3 py-2 text-label text-foreground shadow-elev-2'
+    notice.className = look
     notice.style.position = 'fixed'
     notice.style.inset = 'auto'
     notice.textContent = text

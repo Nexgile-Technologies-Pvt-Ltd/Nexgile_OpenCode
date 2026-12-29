@@ -19,7 +19,7 @@ import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
 import { appStringsOptions } from './app-strings'
-import { installCutPasteNotice } from './cut-paste'
+import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { formatNumber } from './format'
 import { installHtmlLang } from './html-lang'
 import { missingFeatures } from './browser-support/check'
@@ -28,9 +28,9 @@ import { BrowserSupportGate } from './browser-support/UnsupportedBrowserPage'
 import { webCrashReporter, webLogger } from './host/shell-host'
 import { installCspReporter } from './security/csp-reporter'
 import { ShellApp } from './shell/ShellApp'
-import { installTranslatedPage } from './translated-page'
+import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
-import { installOneLinePaste } from './one-line-paste'
+import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
 import { installFinger } from './finger'
 import { installPressAfterDrag } from './press-after-drag'
 import { installPressFocus } from './press-focus'
@@ -67,7 +67,10 @@ const cleanupViewport = installViewportRoot(root)
 const cleanupDialogs = installDialogDismissal()
 const cleanupFocus = installFocusAfterLock()
 const cleanupSilence = silenceBehind()
-const cleanupCutPaste = installCutPasteNotice((cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }))
+const cleanupCutPaste = installCutPasteNotice(
+  (cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }),
+  'm-0 max-w-[min(24rem,calc(100vw-1rem))] rounded-md border border-border bg-background px-3 py-2 text-label text-foreground shadow-elev-2',
+)
 const cleanupOneLinePaste = installOneLinePaste()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupPressAfterDrag = installPressAfterDrag()

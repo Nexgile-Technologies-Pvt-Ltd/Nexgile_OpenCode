@@ -6,7 +6,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
-import { insertAsStep } from '../../one-step'
+import { insertAsStep } from '@nexgile/ui/one-step'
 
 export const DIAGRAM_EXAMPLES = [
   {

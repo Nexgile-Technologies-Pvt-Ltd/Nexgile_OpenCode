@@ -2,7 +2,7 @@
  * Text of several lines or cells, pasted into a field of one line. A browser takes the line breaks out and joins the
  * words ("Save the basketShow the basket"), and leaves the tab that stands between two cells of a table: nobody sees it,
  * and the form then says that a title is one line. Here a break or a tab becomes one space, and those at the ends go, as
- * after a cell of Excel. One listener for every field of the web app; a field that handles the paste by itself is left
+ * after a cell of Excel. One listener for every field of a page; a field that handles the paste by itself is left
  * alone, and so are passwords.
  *
  * It also puts in what a field reads out of the clipboard in another way (`paste-instead.ts`), and in every field an address that a mail

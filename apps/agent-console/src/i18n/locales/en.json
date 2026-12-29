@@ -10990,6 +10990,8 @@
   "shell.pageNotLoaded.away": "The Runtime does not answer. The page opens when it is back.",
   "shell.pageNotLoaded.version": "There is probably a new version. Load the page again.",
   "shell.pages": "Pages",
+  "shell.pasteCut_one": "Only {{max}} characters fit here. The last character of what you pasted was left out.",
+  "shell.pasteCut_other": "Only {{max}} characters fit here. The last {{count}} characters of what you pasted were left out.",
   "shell.reload": "Load again",
   "shell.signIn": "Sign in",
   "shell.signIn.more": "Approvals, runs and agents of your company. Sign in with your company account.",

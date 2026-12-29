@@ -1,10 +1,10 @@
 /**
- * The web app while the browser translates it (`src/translated-page.ts`; `support/translator.ts` does to the page what
+ * The web app while the browser translates it (`packages/ui/src/lib/translated-page.ts`; `translator.ts` beside it does to the page what
  * Chrome's translator does). In Settings, API tokens, pressing "Create service token" ended the page: React took away a
  * text that the translator had put another element for. Now an owner makes a token on the translated page, sees it once,
  * finds it in the list and revokes it; every word that came on the way is the translator's.
  */
-import { translate } from './support/translator.ts'
+import { translate } from '@nexgile/ui/translator'
 import { expect, test } from './support/fixtures.ts'
 import { en } from './support/session-checks.ts'
 
