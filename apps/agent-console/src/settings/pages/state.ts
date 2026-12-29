@@ -19,7 +19,7 @@ export function useSettings(area: AreaOfMe, me: { id: string }, askMore: () => v
   const newest = useRef(settings)
   newest.current = settings
   const mayChange = maySee({ needs: 'settings.set' }, area.roles)
-  const shared: Omit<SettingButtonProps, 'setting'> = { area: area.id, me: me.id, proposals, at: known.at, refresh }
+  const shared: Omit<SettingButtonProps, 'setting' | 'proposals'> & { proposals: readonly Proposal[] } = { area: area.id, me: me.id, proposals, at: known.at, refresh }
   return {
     known, settings, proposals, mayChange, shared,
     /** For what is on its way off the page: it is not drawn again with what the page knows now. */

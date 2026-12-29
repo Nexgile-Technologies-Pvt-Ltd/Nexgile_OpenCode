@@ -272,7 +272,7 @@ export class SettingsDesk {
     const notUsable = (problems: SettingProblem[]) => ({ refused: refuse('not_usable', 'The value cannot be used.', { problems }) })
     const reading = kind.read(areaId, value, key)
     if (!reading.ok) return notUsable(reading.problems)
-    const problems = (await kind.look?.(areaId, reading.value)) ?? []
+    const problems = (await kind.look?.(areaId, reading.value, key)) ?? []
     if (problems.length > 0) return notUsable(problems)
     const newest = this.options.live.stored(areaId).get(name)?.row.value ?? null
     if (!kind.keyed || !kind.bring || !isInstead(named, value) || isInstead(named, newest) || !inFile(named, areaId)) return checked

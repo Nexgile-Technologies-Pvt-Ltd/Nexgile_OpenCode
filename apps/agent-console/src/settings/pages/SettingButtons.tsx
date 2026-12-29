@@ -18,7 +18,7 @@ export interface SettingButtonProps {
   me: string
   setting: Setting
   /** What waits for another administrator in this area. */
-  proposals: readonly Proposal[]
+  proposals: ReadonlyArray<Pick<Proposal, 'name' | 'reason'> & { by: { id: string } }>
   /** When the page heard last what holds. */
   at: number | null
   /** Asks for everything on the page that a change can change. */
@@ -234,7 +234,7 @@ function BesideNow({ area, number }: { area: string; number: number }) {
     <div>
       <h3 className="mb-1 text-label font-medium">{t('changes.back.differences')}</h3>
       <KnownPart known={known} isSecond>
-        {known.data && <Differences differences={known.data.differences} isCut={known.data.more} isAhead />}
+        {known.data && <Differences name={known.data.name} differences={known.data.differences} isCut={known.data.more} isAhead />}
       </KnownPart>
     </div>
   )

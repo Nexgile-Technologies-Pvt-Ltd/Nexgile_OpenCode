@@ -1,0 +1,240 @@
+/**
+ * The schedules of an area, for the people who look after them (FLW-1, #2062): what comes next, what became of each start, and the buttons Pause, Go on
+ * and Start now. When a schedule starts and with what is a setting of the area, `schedules.<name>`. docs/agents/schedules.md is the page.
+ */
+import { type AgentPackage, type ObjectData } from '@nexgile/agent-spec/schema'
+import type { Clock, JsonObject } from '../contracts/index.ts'
+import { addAreaEvent } from '../record/index.ts'
+import { type AreaSchedule, type AreaSchedules, keyOfSchedule, placeOfSchedule } from '../schedules/index.ts'
+import { coveringStop, type StoredStops } from '../stops/index.ts'
+import {
+  addScheduleStart, type AreaActor, type AreaTx, findTriggers, goOnWithSchedule, holdSchedules, holdSettings, lastScheduleStarts, listReleasesInUse, listSchedules, listScheduleStarts, moveSchedule, pauseSchedule, type ScheduleStartToSee, type Store, type TriggerRow,
+} from '../store/index.ts'
+import { titleOf } from './list.ts'
+import { areaPartOf, type CatchUp, followArea, isOwn, limitOf, scheduleOf, whyNotByClock } from './rows.ts'
+import { lastTime, nextTime, type Schedule, timesUntil } from './schedule.ts'
+import { lookAtSchedule, type ScheduleLook } from './schedule-look.ts'
+import type { Starts } from './starts.ts'
+import type { StartResult } from './types.ts'
+
+export interface ScheduleDeskOptions {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  releases: { load(areaId: string, releaseDigest: string): Promise<AgentPackage | null> }
+  starts: Pick<Starts, 'startNow'>
+  stops: Pick<StoredStops, 'open'>
+}
+
+/** `on`: the clock starts it. `stopped`: a stop holds its workflow, its release or the area. `gone`: no active release has its workflow any more. */
+export type ScheduleState = 'on' | 'paused' | 'stopped' | 'gone'
+
+export interface ScheduleToSee {
+  /** The start, as in `runs`: `refunds.refund.nightly`. */
+  id: string
+  /** Of its setting: `schedules.<name>`. */
+  name: string
+  title: string | null
+  /** The area has made it. The others come with a package. */
+  isOwn: boolean
+  /** The area says something else than the package. */
+  isChanged: boolean
+  /** What its package says, whatever the area has made of it. Null: the area has made it, or no active release has it. */
+  ofPackage: { title: string | null; at: string[]; timeZone: string; catchUp: CatchUp; /** As the file has it, with its expressions. */ input: JsonObject } | null
+  package: string
+  workflow: string
+  /** As the active release says it. Null: there is none, or it cannot be read. */
+  workflowTitle: string | null
+  packageTitle: string | null
+  version: string | null
+  at: string[]
+  timeZone: string
+  leaveOut: NonNullable<Schedule['leaveOut']> | null
+  catchUp: CatchUp
+  whileRunning: NonNullable<AreaSchedule['whileRunning']>
+  /** So many of its runs work at the same time, when the package limits it. */
+  atOnce: number | null
+  state: ScheduleState
+  pausedAt: Date | null
+  /** A person, or `key:<id>`. */
+  pausedBy: string | null
+  /** When it starts next. Null: it is paused or gone, or no day has its time. Over: a stop holds it. */
+  nextAt: Date | null
+  /** The times that have come since it was paused or stopped, and the last of them. */
+  missed: { times: number; last: Date } | null
+  /** What became of its last time. */
+  last: ScheduleStartToSee | null
+  /** When it last started a run, also before its history was kept. */
+  lastAt: Date | null
+}
+
+export interface WorkflowToSchedule {
+  package: string
+  packageTitle: string
+  version: string
+  workflow: string
+  title: string
+  description: string | null
+  timeZone: string
+  input: ObjectData
+  whyNot: Exclude<ReturnType<typeof whyNotByClock>, 'no_such_workflow'>
+}
+
+export type ScheduleChange = { kind: 'done'; schedule: ScheduleToSee } | { kind: 'not_there' } | { kind: 'gone' }
+export type ScheduleActor = { kind: 'person' | 'access_key'; id: string }
+const nameOfActor = ({ kind, id }: ScheduleActor): string => (kind === 'person' ? id : `key:${id}`)
+
+/** People look at the list most when something is slow or away. */
+const LONGEST_MS = 1_000
+
+interface ActivePackage {
+  pkg: AgentPackage | null
+  releaseId: string
+  version: string
+}
+
+export class ScheduleDesk {
+  constructor(private readonly options: ScheduleDeskOptions) {}
+
+  /** All of the area, by their titles. */
+  async list(areaId: string): Promise<ScheduleToSee[]> {
+    const { store, stops, clock } = this.options
+    const [rows, last] = await store.inArea(areaId, async (tx) => {
+      const found = await listSchedules(tx)
+      return [found, await lastScheduleStarts(tx, found.map(({ id }) => id))] as const
+    }, 'schedules.list')
+    const packages = await this.packages(areaId, { isQuick: true })
+    const now = clock.now()
+    const open = await stops.open(areaId)
+    const isStopped = ({ workflow, package: name }: TriggerRow): boolean => coveringStop(open, { areaId, workflowId: workflow }, [{ runId: '', workflow, releaseId: packages.get(name)?.releaseId ?? '' }]) !== null
+    return rows.map((row) => toSee(row, packages.get(row.package), isStopped(row), last.get(row.id) ?? null, now))
+  }
+
+  async one(areaId: string, id: string): Promise<ScheduleToSee | null> {
+    return (await this.list(areaId)).find((one) => one.id === id) ?? null
+  }
+
+  /** The newest first. Null: there is no such schedule. */
+  history(areaId: string, id: string, page: { after?: { plannedAt: Date; id: string }; limit?: number }): Promise<ScheduleStartToSee[] | null> {
+    return this.options.store.inArea(areaId, async (tx) => ((await listSchedules(tx, id)).length === 0 ? null : listScheduleStarts(tx, id, page)), 'schedules.history')
+  }
+
+  /** What would come of this value under this name. `value`: null for what the package says. */
+  async look(areaId: string, name: string, value: AreaSchedule | null): Promise<ScheduleLook> {
+    const place = placeOfSchedule(name)
+    return lookAtSchedule((await this.packages(areaId, { only: place.package })).get(place.package)?.pkg ?? null, name, value, this.options.clock.now())
+  }
+
+  /** The workflows for a new schedule, also those that the clock cannot start, with the reason. */
+  async workflows(areaId: string): Promise<WorkflowToSchedule[]> {
+    const all = [...(await this.packages(areaId))].flatMap(([name, { pkg, version }]) =>
+      Object.values(pkg?.workflows ?? {}).map((workflow): WorkflowToSchedule => ({
+        package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, timeZone: workflow.time_zone, input: workflow.input,
+        whyNot: whyNotByClock(pkg!, workflow.id) as WorkflowToSchedule['whyNot'],
+      })),
+    )
+    return all.toSorted((a, b) => a.title.localeCompare(b.title) || a.package.localeCompare(b.package))
+  }
+
+  /** The clock leaves it alone until somebody lets it go on. Paused already is as good as done. */
+  pause(areaId: string, id: string, by: ScheduleActor): Promise<ScheduleChange> {
+    return this.change(areaId, id, async (tx, row, now) => {
+      if (await pauseSchedule(tx, row.id, { by: nameOfActor(by), at: now })) await this.note(tx, 'schedule.paused', by, { schedule: row.id })
+    })
+  }
+
+  /** It starts at its next time from now on. What came in the meantime is over: `startNow` makes up for the last of it, when somebody asks for that. */
+  goOn(areaId: string, id: string, by: ScheduleActor): Promise<ScheduleChange> {
+    return this.change(areaId, id, async (tx, row, now) => {
+      const nextAt = row.nextAt && row.nextAt > now ? row.nextAt : nextTime(scheduleOf(row), now)
+      if (await goOnWithSchedule(tx, row.id, nextAt)) await this.note(tx, 'schedule.went_on', by, { schedule: row.id, pausedAt: row.pausedAt!.toISOString() })
+    })
+  }
+
+  /** One run at once, as the clock would make it. `missed`: for the last time that came while it was paused, or that a stop held. Null: there is no such schedule, or nothing was missed. */
+  async startNow(areaId: string, id: string, by: ScheduleActor, { idempotencyKey, missed = false }: { idempotencyKey?: string; missed?: boolean } = {}): Promise<StartResult | null> {
+    const { store, starts, clock } = this.options
+    const now = clock.now()
+    const [row] = await store.inArea(areaId, (tx) => findTriggers(tx, { id }), 'schedules.start')
+    if (row?.kind !== 'schedule') return null
+    const isBehind = row.nextAt !== null && row.nextAt <= now
+    if (missed && !isBehind) return null
+    const plannedAt = missed ? lastTime(scheduleOf(row), row.nextAt!, now) : now
+    return starts.startNow({
+      areaId, trigger: id, by: { kind: by.kind === 'person' ? 'person' : 'api', id: by.id }, plannedAt, ...(idempotencyKey !== undefined && { idempotencyKey }),
+      async alsoWrite(tx, runId) {
+        await addScheduleStart(tx, id, { id: Bun.randomUUIDv7(), plannedAt, at: now, outcome: 'started', why: null, times: 1, runId, by: nameOfActor(by) })
+        // this time is done, so the clock does not come to it once more
+        if (missed) await moveSchedule(tx, id, { from: row.nextAt!, lastAt: plannedAt, nextAt: nextTime(scheduleOf(row), now) })
+      },
+    })
+  }
+
+  /**
+   * Brings what the settings of the area say to the clock, when the program starts: the settings file can say something else than before, and the part can
+   * be off now. A change on a page does that by itself. `leave`: names whose value this version cannot read, so it takes nothing away. `number`: of the
+   * newest change that is in `wanted`. Null: somebody has changed a setting since then, so it has to be asked for again.
+   */
+  async follow(areaId: string, wanted: AreaSchedules, { number, leave = [] }: { number: number; leave?: readonly string[] }): Promise<number | null> {
+    const { store, clock } = this.options
+    return store.inArea(areaId, async (tx) => {
+      const place = await holdSettings(tx)
+      if (!place) return 0
+      if (place.next !== number + 1) return null
+      const rows = (await holdSchedules(tx, 'all')).filter(({ byArea }) => byArea !== null)
+      const now = clock.now()
+      let changed = 0
+      for (const row of rows) if (!Object.hasOwn(wanted, keyOfSchedule(row.id)) && !leave.includes(keyOfSchedule(row.id))) changed += Number(await followArea(tx, row, null, now))
+      for (const [name, value] of Object.entries(wanted)) changed += Number(await followArea(tx, placeOfSchedule(name), value, now))
+      return changed
+    }, 'schedules.follow')
+  }
+
+  private async change(areaId: string, id: string, act: (tx: AreaTx, row: TriggerRow, now: Date) => Promise<void>): Promise<ScheduleChange> {
+    const kind = await this.options.store.inArea(areaId, async (tx) => {
+      const [row] = await holdSchedules(tx, { id })
+      if (!row || (row.goneAt && !row.byArea)) return 'not_there'
+      if (row.goneAt) return 'gone'
+      await act(tx, row, this.options.clock.now())
+      return 'done'
+    }, 'schedules.change')
+    if (kind !== 'done') return { kind }
+    const schedule = await this.one(areaId, id)
+    return schedule ? { kind, schedule } : { kind: 'not_there' }
+  }
+
+  private async note(tx: AreaTx, type: string, actor: AreaActor, details: Record<string, string>): Promise<void> {
+    await addAreaEvent(tx, this.options.clock, { type, v: 1, actor, details })
+  }
+
+  /** `isQuick`: a list does not wait for the store of the packages, and shows ids in place of titles then. */
+  private async packages(areaId: string, { only, isQuick = false }: { only?: string; isQuick?: boolean } = {}): Promise<Map<string, ActivePackage>> {
+    const { store, releases } = this.options
+    const active = (await store.inArea(areaId, listReleasesInUse, 'schedules.packages')).filter((one) => one.isActive && (only === undefined || one.package === only))
+    const { promise: tooLate, resolve } = Promise.withResolvers<null>()
+    const timer = isQuick ? setTimeout(() => resolve(null), LONGEST_MS) : undefined
+    const load = (digest: string): Promise<AgentPackage | null> => (isQuick ? Promise.race([releases.load(areaId, digest).catch(() => null), tooLate]) : releases.load(areaId, digest))
+    try {
+      return new Map(await Promise.all(active.map(async ({ id, package: name, version, digest }): Promise<[string, ActivePackage]> => [name, { pkg: await load(digest), releaseId: id, version }])))
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
+function toSee(row: TriggerRow, active: ActivePackage | undefined, isStopped: boolean, last: ScheduleStartToSee | null, now: Date): ScheduleToSee {
+  const schedule = scheduleOf(row)
+  const { cron, timeZone, leaveOut, catchUp } = schedule
+  const isBehind = (row.pausedAt !== null || isStopped) && row.goneAt === null && row.nextAt !== null && row.nextAt <= now
+  const own = areaPartOf(row)
+  const pkg = active?.pkg
+  const said = scheduleOf({ ...row, byArea: null })
+  const trigger = pkg && Object.hasOwn(pkg.workflows, row.workflow) ? pkg.workflows[row.workflow]!.triggers.find(({ id }) => id === placeOfSchedule(keyOfSchedule(row.id)).name) : undefined
+  return {
+    ofPackage: isOwn(row) || row.goneAt ? null : { title: titleOf({ ...row, byArea: null }), at: [String(said.cron)], timeZone: said.timeZone, catchUp: said.catchUp, input: (trigger?.kind === 'schedule' ? (trigger.input ?? {}) : {}) as JsonObject },
+    id: row.id, name: keyOfSchedule(row.id), title: titleOf(row), isOwn: isOwn(row), isChanged: own !== null && !isOwn(row), package: row.package, workflow: row.workflow,
+    workflowTitle: (pkg && Object.hasOwn(pkg.workflows, row.workflow) && pkg.workflows[row.workflow]!.title) || null, packageTitle: pkg?.manifest.title ?? null, version: active?.version ?? null,
+    at: typeof cron === 'string' ? [cron] : [...cron], timeZone, leaveOut: leaveOut ?? null, catchUp, whileRunning: own?.whileRunning ?? 'start', atOnce: limitOf(row).atOnce,
+    state: row.goneAt ? 'gone' : row.pausedAt ? 'paused' : isStopped ? 'stopped' : 'on', pausedAt: row.pausedAt, pausedBy: row.pausedBy, nextAt: row.pausedAt || row.goneAt ? null : row.nextAt,
+    missed: isBehind ? { times: timesUntil(schedule, row.nextAt!, now, 1).all, last: lastTime(schedule, row.nextAt!, now) } : null, last, lastAt: row.lastAt,
+  }
+}

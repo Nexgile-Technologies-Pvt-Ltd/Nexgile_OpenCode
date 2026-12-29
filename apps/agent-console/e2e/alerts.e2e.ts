@@ -366,7 +366,7 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
 })
 
 test('the Runtime takes every kind of alert that the form can make, and proposes the same numbers', async ({ context, bench }) => {
-  const { api } = await open(bench, context, 'ducat', { name: 'Klara Kind' })
+  const { api } = await open(bench, context, 'doubloon', { name: 'Klara Kind' })
   const { kinds, proposals } = (await api('GET', 'alerts')).body as { kinds: Parameters<typeof withKind>[1][]; proposals: Array<{ rule: { when: { kind: string } } }> }
   expect(kinds).toHaveLength(11)
   const proposed = (kind: string) => proposals.find(({ rule }) => rule.when.kind === kind)?.rule.when
@@ -376,7 +376,7 @@ test('the Runtime takes every kind of alert that the form can make, and proposes
   const made = new Set<string>()
   const tries = [...kinds.map((kind) => ({ kind, again: '240' })), ...AGAIN.map((again) => ({ kind: 'queue_long' as const, again }))]
   for (const { kind, again } of tries) {
-    const ways = [newWay('email', { isOn: true, owner: true, people: 'a@acme.test b@acme.test' }), newWay('chat', { isOn: true, chat: 'slack', name: 'Ops', secret: 'https://chat.acme.test/2', onlyIfFailed: true }), newWay('webhook', { isOn: true, address: `https://ducat.acme.test/${made.size}`, secret: secret(`kind ${made.size}`) })]
+    const ways = [newWay('email', { isOn: true, owner: true, people: 'a@acme.test b@acme.test' }), newWay('chat', { isOn: true, chat: 'slack', name: 'Ops', secret: 'https://chat.acme.test/2', onlyIfFailed: true }), newWay('webhook', { isOn: true, address: `https://doubloon.acme.test/${made.size}`, secret: secret(`kind ${made.size}`) })]
     const found = valueOf({ ...withKind(emptyDraft('runs_failed', true), kind), usd: '20', again, ways, quietFrom: '22:00', quietTo: '07:00', weekends: true })
     if ('problems' in found) throw new Error(JSON.stringify([kind, ...found.problems]))
     const name = newName(found.value.rule.when, made)

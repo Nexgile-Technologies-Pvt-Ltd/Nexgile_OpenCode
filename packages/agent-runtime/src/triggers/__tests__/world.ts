@@ -8,11 +8,12 @@ import type { RunStart } from '../../interpreter/index.ts'
 import type { RuntimeKeys } from '../../record/index.ts'
 import { StoredReleases } from '../../releases/index.ts'
 import { type TestKey, testKey, testRelease } from '../../releases/testing/index.ts'
+import { type AreaSchedule, placeOfSchedule } from '../../schedules/index.ts'
 import { StoredStops } from '../../stops/index.ts'
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, keyOfSecret, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
+import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, keyOfSecret, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -41,6 +42,8 @@ export interface TestProgram {
   /** So many callers wait for an answer. */
   openAnswers: number
   budgets: BudgetDesk
+  /** What the page of the schedules asks. */
+  schedules: ScheduleDesk
 }
 
 /** The start of `returns` by an event, and what its sender signs with. */
@@ -81,6 +84,8 @@ export class TestArea {
   isForTests = false
   /** What the connections of the area pass on from the headers of a start. */
   passesOn: string[] = []
+  /** The area has the part `schedules`. */
+  looksAfterSchedules = false
   /** Null: the area has the part not at all. */
   budgets: Budgets | null = null
   /** Dollars for a million tokens of its dearest model. */
@@ -152,12 +157,12 @@ export class TestArea {
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf })
     const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
-    const schedules = new Schedules({ store, clock, starts, stops, log })
+    const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: () => this.looksAfterSchedules, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
       happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), whyNotApp: (name, app) => this.whyNotApp(name, app), log })
     const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting) })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
-    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets })
+    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets, schedules: new ScheduleDesk({ store, clock, releases, starts, stops }) })
   }
 
   /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. `head`: more of `agent-package.yaml`. */
@@ -173,6 +178,11 @@ export class TestArea {
   async retire(releaseId: string): Promise<void> {
     const result = await this.releases.retire({ areaId: this.id, releaseId, actor: { kind: 'person', id: 'olga' }, reason: 'Not needed' })
     if (result.kind === 'refused') throw new Error(result.message)
+  }
+
+  /** What a page has saved as `schedules.<name>` holds from now on. Null: it was taken away. */
+  async says(name: string, value: AreaSchedule | null): Promise<void> {
+    await this.inArea((tx) => followArea(tx, placeOfSchedule(name), value, this.clock.now()))
   }
 
   start(input: unknown, more: Partial<StartRequest> = {}, program: TestProgram = this.program): Promise<StartResult> {

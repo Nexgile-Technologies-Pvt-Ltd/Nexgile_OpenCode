@@ -270,6 +270,8 @@ triggers:
 
 Several programs on one database start each time once.
 
+With the part `schedules`, an administrator changes the times, the days that are left out and the input [on a page](schedules.md), without a new release, and operators pause a schedule and start it now. What the page says holds in place of `cron`, `time_zone`, `when_missed` and the fields of `input` that it names. Without the part, the package alone counts.
+
 ## Limits and the line
 
 With `limit`, a start lets in at most `at_once` runs that are open at the same time, and `per_hour` starts in any 60 minutes. What comes above it is accepted and waits in line: its run is `queued`, `GET /runs?state=queued` lists it, and the page **Starts** of the [Console](console.md#starts) shows the length of the line. `GET /starts` gives the same as data. The oldest is let in first, as soon as there is a place. A run that waits for a person is open too.

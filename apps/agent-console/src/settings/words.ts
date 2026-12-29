@@ -26,6 +26,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   observationDays: 'setting.observationDays',
   pageOwners: 'setting.pageOwners',
   quality: 'setting.quality',
+  schedules: 'setting.schedules',
   testsFromCases: 'setting.testsFromCases',
   usage: 'setting.usage',
   work: 'setting.work',

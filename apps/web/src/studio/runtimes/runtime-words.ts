@@ -87,6 +87,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'rules.not_held': 'studio.runtimes.trouble.rules.not_held',
   'rules.not_taken': 'studio.runtimes.trouble.rules.not_taken',
   'schedule.same_case': 'studio.runtimes.trouble.schedule.same_case',
+  'schedule.workflow_gone': 'studio.runtimes.trouble.schedule.workflow_gone',
   'search.left_out': 'studio.runtimes.trouble.search.left_out',
   'search.model_away': 'studio.runtimes.trouble.search.model_away',
   'search.no_model': 'studio.runtimes.trouble.search.no_model',

@@ -1,25 +1,40 @@
 /**
- * Starts the runs of schedules whose time has come. When a program was off, or a stop held the schedule, all times that were missed make one
- * run, or none when the workflow never wants to be late. Several programs can do this at the same moment: the planned time is the name of the
+ * Starts the runs of schedules whose time has come. When a program was off, or a stop held the schedule, the times that were missed make one
+ * run, or none, or as many as the area has said. Several programs can do this at the same moment: the planned time is the name of the
  * start, so each time has one run.
+ *
+ * Where an area looks after its schedules by itself (FLW-1), each time leaves a line behind: what was started, and what was not and why.
  */
 import type { Clock } from '../contracts/index.ts'
-import { addTrouble, type AreaTx, getRun, listDueSchedules, moveSchedule, type NewTrouble, type ReadyTrigger, type Store } from '../store/index.ts'
+import { addScheduleStart, addTrouble, type AreaTx, getRun, getScheduleStart, listDueSchedules, moveSchedule, type NewTrouble, type ReadyTrigger, type ScheduleOutcome, type Store, workOfSchedule } from '../store/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import { nameOfError } from './keeper.ts'
-import { scheduleOf } from './rows.ts'
-import { lastTime, nextTime } from './schedule.ts'
+import { areaPartOf, scheduleOf } from './rows.ts'
+import { lastTime, nextTime, timesUntil } from './schedule.ts'
 import type { Starts } from './starts.ts'
+import type { StartResult } from './types.ts'
 
 /** A start that comes later than this is late. A program that is started anew needs some seconds. */
 const LATE_MS = 60_000
+/** So many lines of schedules are worked on at the same time. Many have the same minute, and each needs a connection. */
+const AT_ONCE = 8
 
 export interface SchedulesOptions {
   store: Store
   clock: Pick<Clock, 'now'>
   starts: Pick<Starts, 'startBySchedule'>
   stops: Pick<StoredStops, 'open'>
+  /** Whether people of the area look after its schedules on a page: then it is written down what became of each time. Left out: nowhere. */
+  keepsHistory?(areaId: string): boolean
   log: { warn(event: string, details: Record<string, string | number | null>): void }
+}
+
+/** One time of a schedule that has come, and what lies around it. */
+interface Turn {
+  plannedAt: Date
+  nextAt: Date | null
+  /** The times before it that nobody starts any more. */
+  missed: { last: Date; times: number } | null
 }
 
 export class Schedules {
@@ -27,44 +42,84 @@ export class Schedules {
 
   /** What goes wrong with one schedule does not hold up the others: it is due again in the next round. */
   async startDue(areaId: string): Promise<void> {
-    const { store, clock, stops, log } = this.options
+    const { store, clock, stops } = this.options
     const now = clock.now()
     const due = await store.inArea(areaId, (tx) => listDueSchedules(tx, now), 'starts.due')
     if (due.length === 0) return
     const open = await stops.open(areaId)
-    for (const row of due) {
-      // Whoever lifts the stop after a weekend wants one run, and not one for each hour
-      const { workflow, releaseId } = row
-      if (coveringStop(open, { areaId, workflowId: workflow }, [{ runId: '', workflow, releaseId }])) continue
-      try {
-        await this.startOne(areaId, row, row.nextAt!, now)
-      } catch (error) {
-        log.warn('starts.schedule_failed', { area: areaId, trigger: row.id, error: nameOfError(error) })
-      }
+    // Whoever lifts the stop after a weekend wants one run, and not one for each hour
+    const free = due.filter(({ workflow, releaseId }) => !coveringStop(open, { areaId, workflowId: workflow }, [{ runId: '', workflow, releaseId }]))
+    // Two schedules of a package can have the same case, and then the one whose time was first begins its run. Whoever makes schedules on a page has many of the same minute, each for something else
+    const lines = [...Map.groupBy(free, ({ id, package: name, byArea }) => (byArea === null ? name : id)).values()]
+    const work = async (): Promise<void> => {
+      for (let line = lines.shift(); line; line = lines.shift()) for (const row of line) await this.startAll(areaId, row, now)
+    }
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, lines.length) }, work))
+  }
+
+  /** One start, or one after the other for a schedule that makes up for all that it has missed. */
+  private async startAll(areaId: string, row: ReadyTrigger, now: Date): Promise<void> {
+    try {
+      for (let from: Date | null = row.nextAt; from && from <= now; ) from = await this.startOne(areaId, row, from, now)
+    } catch (error) {
+      this.options.log.warn('starts.schedule_failed', { area: areaId, trigger: row.id, error: nameOfError(error) })
     }
   }
 
-  private async startOne(areaId: string, row: ReadyTrigger, from: Date, now: Date): Promise<void> {
-    const { store, starts, log } = this.options
+  /** The time that comes next, or null when another program goes on with this schedule. */
+  private async startOne(areaId: string, row: ReadyTrigger, from: Date, now: Date): Promise<Date | null> {
+    const { store, starts, log, keepsHistory } = this.options
+    const isKept = keepsHistory?.(areaId) ?? false
     const schedule = scheduleOf(row)
-    const plannedAt = lastTime(schedule, from, now)
+    const { plannedAt, nextAt, missed } = turnOf(schedule, from, now, isKept)
     const isLate = now.getTime() - plannedAt.getTime() > LATE_MS
+    const isNeverLate = schedule.catchUp === 'none'
     let startedAs: { runId: string; isNew: boolean } | null = null
     let trouble: NewTrouble | null = null
-    if (isLate) log.warn('starts.schedule_late', { area: areaId, trigger: row.id, planned: plannedAt.toISOString(), starts: schedule.isNeverLate ? 'never' : 'once' })
-    if (!isLate || !schedule.isNeverLate) {
-      const started = await starts.startBySchedule({ areaId, trigger: row.id, due: from, plannedAt })
-      if (started.result.kind === 'started') startedAs = started.result
-      else if (started.result.reason === 'busy') return
-      trouble = started.trouble
+    let became: { outcome: ScheduleOutcome; why: string | null } = { outcome: 'missed', why: 'late' }
+    if (isLate) log.warn('starts.schedule_late', { area: areaId, trigger: row.id, planned: plannedAt.toISOString(), starts: isNeverLate ? 'never' : 'once' })
+    if (!isLate || !isNeverLate) {
+      const busy = await this.lastAtWork(areaId, row, plannedAt)
+      if (busy) became = { outcome: 'left_out', why: busy }
+      else {
+        const { result, trouble: told } = await starts.startBySchedule({ areaId, trigger: row.id, due: from, plannedAt, ...(isKept && { alsoWrite: (tx: AreaTx, runId: string) => this.write(tx, row.id, plannedAt, now, { outcome: 'started', why: null, runId }) }) })
+        if (result.kind === 'refused' && result.reason === 'busy') return null
+        became = outcomeOf(result)
+        if (result.kind === 'started') startedAs = result
+        trouble = told
+      }
     }
-    await store.inArea(areaId, async (tx) => {
-      const isMoved = await moveSchedule(tx, row.id, { from, lastAt: startedAs && plannedAt, nextAt: nextTime(schedule, now) })
+    const isMoved = await store.inArea(areaId, async (tx) => {
+      const isFirst = await moveSchedule(tx, row.id, { from, lastAt: startedAs && plannedAt, nextAt })
       // Several programs come to the same time, and the operators read about it once
-      if (!isMoved) return
+      if (!isFirst) return false
       if (trouble) await addTrouble(tx, trouble)
       if (startedAs && !startedAs.isNew) await this.lookAtOldRun(tx, row.id, startedAs.runId, plannedAt)
+      if (isKept) {
+        if (missed) await this.write(tx, row.id, missed.last, now, { outcome: 'missed', why: typeof schedule.catchUp === 'object' ? 'too_many' : 'late', times: missed.times })
+        await this.write(tx, row.id, plannedAt, now, { ...became, runId: startedAs?.runId ?? null })
+      }
+      return true
     }, 'starts.move_schedule')
+    return isMoved ? nextAt : null
+  }
+
+  /** Why the area wants this time left out: its last run works still, or one waits for that already. Null: it may start, or another program has started it. */
+  private async lastAtWork(areaId: string, row: ReadyTrigger, plannedAt: Date): Promise<'running' | 'waits' | null> {
+    const { whileRunning } = areaPartOf(row) ?? {}
+    if (whileRunning !== 'wait' && whileRunning !== 'leave_out') return null
+    return this.options.store.inArea(areaId, async (tx) => {
+      const { isRunning, waiting } = await workOfSchedule(tx, row.id)
+      const { catchUp } = scheduleOf(row)
+      const isTooMuch = whileRunning === 'leave_out' ? isRunning || waiting > 0 : waiting >= (typeof catchUp === 'object' ? catchUp.all : 1)
+      // the run at work can be the one of this time: its line was written together with it, so this look comes last
+      if (!isTooMuch || (await getScheduleStart(tx, row.id, plannedAt))) return null
+      return whileRunning === 'leave_out' ? 'running' : 'waits'
+    }, 'starts.at_work')
+  }
+
+  private async write(tx: AreaTx, trigger: string, plannedAt: Date, at: Date, { outcome, why, times = 1, runId = null }: { outcome: ScheduleOutcome; why: string | null; times?: number; runId?: string | null }): Promise<void> {
+    await addScheduleStart(tx, trigger, { id: Bun.randomUUIDv7(), plannedAt, at, outcome, why, times, runId, by: null })
   }
 
   /** When somebody else has started the case, all is well. When it was this schedule, days ago, its key is always the same. */
@@ -74,4 +129,24 @@ export class Schedules {
     const message = `The schedule "${trigger}" came to its time and started nothing: the key of its case belongs to a run that it started before. Give it a key that changes each time: "case_key: today()" for a day, or "case_key: \${run.id}" for every start.`
     await addTrouble(tx, { code: 'schedule.same_case', about: { trigger }, message, at: this.options.clock.now() })
   }
+}
+
+/** `counts`: whoever keeps a history wants to know how many were missed. */
+function turnOf(schedule: ReturnType<typeof scheduleOf>, from: Date, now: Date, counts: boolean): Turn {
+  const { catchUp } = schedule
+  if (typeof catchUp !== 'object') {
+    const plannedAt = lastTime(schedule, from, now)
+    const turn: Turn = { plannedAt, nextAt: nextTime(schedule, now), missed: null }
+    if (!counts || plannedAt.getTime() === from.getTime()) return turn
+    const { times, all } = timesUntil(schedule, from, now, 2)
+    return { ...turn, missed: { last: times[0]!, times: all - 1 } }
+  }
+  const { times, all } = timesUntil(schedule, from, now, catchUp.all + 1)
+  const gone = times.length > catchUp.all ? times.shift()! : null
+  return { plannedAt: times[0]!, nextAt: times[1] ?? nextTime(schedule, now), missed: gone && { last: gone, times: all - times.length } }
+}
+
+function outcomeOf(result: StartResult): { outcome: ScheduleOutcome; why: string | null } {
+  if (result.kind === 'refused') return { outcome: 'refused', why: result.reason }
+  return { outcome: result.isNew ? 'started' : 'joined', why: null }
 }

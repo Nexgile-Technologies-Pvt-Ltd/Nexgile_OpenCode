@@ -1,0 +1,199 @@
+/** What a person writes for a schedule, and the setting `schedules.<name>` that becomes of it (docs/agents/schedules.md). */
+import type { ObjectData } from '@nexgile/agent-spec/schema'
+import type { Answer } from '../api/client.ts'
+import type { TextKey } from '../i18n/index.ts'
+import { type Draft, inputOf, needs, takesFiles } from '../starts/input.ts'
+import { linesOf, USUAL_WHEN, type When, whenOf, type WhenProblem } from './when.ts'
+
+export type OneSchedule = Answer<'schedules.get'>
+export type Schedule = OneSchedule['schedule']
+export type Choices = Answer<'schedules.choices'>
+export type Workflow = Choices['workflows'][number]
+export type TimeValue = Choices['timeValues'][number]['id']
+type FieldSchema = ObjectData['properties'][string]
+
+/** Where a field of the input comes from. `package`: its file says it. `empty`: it is left out. */
+export type Source = 'package' | 'empty' | 'value' | 'time'
+export interface FieldDraft {
+  from: Source
+  value: Draft | undefined
+  time: TimeValue
+}
+
+export interface ScheduleDraft {
+  /** `package/workflow`, for a new one. */
+  workflow: string
+  title: string
+  when: When
+  timeZone: string
+  isHolidays: boolean
+  /** `de-be`, or nothing. */
+  place: string
+  isDays: boolean
+  /** `2026-12-31` */
+  days: readonly string[]
+  catchUp: 'none' | 'last' | 'all'
+  /** With `all`: so many at most. */
+  most: string
+  whileRunning: 'start' | 'wait' | 'leave_out'
+  fields: Readonly<Record<string, FieldDraft>>
+  eachTime: boolean
+}
+
+/** As the settings file writes it, and every field of it can be left out for a schedule of a package. */
+export interface ScheduleValue {
+  title?: string
+  at?: string[]
+  timeZone?: string
+  leaveOut?: { holidays?: string; days?: string[] }
+  catchUp?: 'none' | 'last' | { all: number }
+  whileRunning?: 'start' | 'wait' | 'leave_out'
+  input?: Record<string, { value: unknown } | { time: TimeValue }>
+  case?: 'each_time'
+}
+
+export const MOST_CAUGHT_UP = 100
+/** With the values that the page has drawn (`docs/gaps/FLW-1.webp`): a new one makes up for one start, and does not begin while the last one works. */
+export const emptyDraft = (timeZone: string, workflow = ''): ScheduleDraft => ({
+  workflow, title: '', when: USUAL_WHEN, timeZone, isHolidays: false, place: '', isDays: false, days: [], catchUp: 'last', most: '10', whileRunning: 'leave_out', fields: {}, eachTime: false,
+})
+
+/** What is saved, as a form. `input`: the fields of the workflow. */
+export function draftOf({ schedule, ofPackage, setting }: Pick<OneSchedule, 'schedule' | 'ofPackage' | 'setting'>, input: ObjectData): ScheduleDraft {
+  const { at, timeZone, leaveOut, catchUp, whileRunning, title, package: name, workflow } = schedule
+  const value = (setting?.value ?? {}) as ScheduleValue
+  const days = leaveOut?.days ?? []
+  return {
+    workflow: `${name}/${workflow}`, title: title ?? '', when: whenOf(at), timeZone, isHolidays: leaveOut?.holidays !== undefined, place: leaveOut?.holidays ?? '', isDays: days.length > 0, days,
+    catchUp: typeof catchUp === 'object' ? 'all' : catchUp, most: typeof catchUp === 'object' ? String(catchUp.all) : '10', whileRunning, eachTime: value.case === 'each_time',
+    fields: Object.fromEntries(Object.entries(value.input ?? {}).map(([field, given]) => [field, 'time' in given ? { from: 'time' as const, value: undefined, time: given.time } : { time: 'day' as const, from: 'value' as const, value: writtenOf(input.properties[field], given.value) }])),
+  }
+}
+
+/** A field that nobody has said anything about. One that the workflow needs waits for a value. */
+export const fieldDraft = (name: string, input: ObjectData, ofPackage: OneSchedule['ofPackage']): FieldDraft => ({ from: ofPackage && Object.hasOwn(ofPackage.input, name) ? 'package' : needs(input, name) && canWrite(input.properties[name]!) ? 'value' : 'empty', value: undefined, time: 'day' })
+/** Nobody writes the number of a file down, and the clock has none to give. */
+export const canWrite = (schema: FieldSchema): boolean => !takesFiles(schema)
+
+/** A value that is saved, as somebody would write it into the form. */
+function writtenOf(schema: FieldSchema | undefined, value: unknown): Draft | undefined {
+  if (value === null || value === undefined) return undefined
+  if (Array.isArray(value)) return value.map((one) => writtenOf(schema?.type === 'array' ? schema.items : undefined, one))
+  if (typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, writtenOf(schema?.type === 'object' ? schema.properties[name] : undefined, one)]))
+  if (typeof value === 'boolean') return value ? 'yes' : 'no'
+  // the field of the browser shows a moment in the time of the person, without a zone
+  if (typeof value === 'string' && schema?.type === 'string' && schema.format === 'date-time' && !Number.isNaN(Date.parse(value))) return localOf(new Date(value))
+  return String(value)
+}
+const localOf = (at: Date): string => new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+
+/** What is wrong, by its place: `when`, `timeZone`, `title`, `workflow`, `leaveOut`, `days`, `catchUp`, `whileRunning`, `case`, and `input.order` for a field. */
+export type Problems = ReadonlyMap<string, TextKey>
+
+const OF_WHEN: Record<WhenProblem, TextKey> = { times: 'schedules.form.times.missing', days: 'schedules.form.days.missing', minute: 'schedules.form.minute.wrong', hours: 'schedules.form.hours.wrong', text: 'schedules.form.text.missing' }
+
+export interface Read {
+  /** What is saved. Null: it says nothing else than the package, so there is nothing to keep. */
+  value: ScheduleValue | null
+  /** What the form can say by itself. With one of them, nothing is saved. */
+  problems: Problems
+  /** Its times, also when the package says the same. */
+  lines: string[]
+}
+
+/** `ofPackage`: null for one of the area. A field with a problem is left out of `value`, so the next starts can be shown while somebody still writes. */
+export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSchedule['ofPackage']): Read {
+  const problems = new Map<string, TextKey>()
+  const isOwn = ofPackage === null
+  const title = draft.title.trim()
+  if (isOwn && draft.workflow === '') problems.set('workflow', 'schedules.form.workflow.missing')
+  if (isOwn && title === '') problems.set('title', 'schedules.form.title.missing')
+  const when = linesOf(draft.when)
+  if ('problem' in when) problems.set('when', OF_WHEN[when.problem])
+  const lines = 'lines' in when ? when.lines : []
+  if (draft.isHolidays && draft.place === '') problems.set('leaveOut', 'schedules.form.place.missing')
+  if (draft.isDays && draft.days.length === 0) problems.set('days', 'schedules.form.ownDays.missing')
+  const most = Number(draft.most.trim() || NaN)
+  const isMost = Number.isInteger(most) && most >= 1 && most <= MOST_CAUGHT_UP
+  if (draft.catchUp === 'all' && !isMost) problems.set('catchUp', 'schedules.form.most.wrong')
+  if (draft.catchUp === 'all' && draft.whileRunning === 'leave_out') problems.set('whileRunning', 'schedules.form.all.leavesOut')
+  const { fields, problems: ofFields } = fieldsOf(draft, input, ofPackage)
+  for (const [place, text] of ofFields) problems.set(`input.${place}`, text)
+
+  const catchUp = draft.catchUp === 'all' ? { all: isMost ? most : 1 } : draft.catchUp
+  const leaveOut = { ...(draft.isHolidays && draft.place !== '' && { holidays: draft.place }), ...(draft.isDays && draft.days.length > 0 && { days: draft.days.toSorted() }) }
+  const value: ScheduleValue = {
+    ...((isOwn || (title !== '' && title !== ofPackage.title)) && { title }),
+    ...((isOwn || JSON.stringify(lines) !== JSON.stringify(linesAsWritten(ofPackage.at))) && { at: lines }),
+    ...((isOwn || draft.timeZone !== ofPackage.timeZone) && { timeZone: draft.timeZone }),
+    ...(Object.keys(leaveOut).length > 0 && { leaveOut }),
+    ...((isOwn || catchUp !== ofPackage.catchUp) && { catchUp }),
+    ...((isOwn || draft.whileRunning !== 'start') && { whileRunning: draft.whileRunning }),
+    ...(Object.keys(fields).length > 0 && { input: fields }),
+    ...(isOwn && draft.eachTime && { case: 'each_time' as const }),
+  }
+  return { value: Object.keys(value).length === 0 ? null : value, problems, lines }
+}
+
+/** The lines of a package as this form would write them: `0 7 * * MON-FRI` and `0 7 * * 1-5` are the same time. */
+function linesAsWritten(lines: readonly string[]): readonly string[] {
+  const read = linesOf(whenOf(lines))
+  return 'lines' in read ? read.lines : lines
+}
+
+/** What the fields hold, and which of them have nothing that can be read. */
+function fieldsOf({ fields }: ScheduleDraft, input: ObjectData, ofPackage: OneSchedule['ofPackage']): { fields: NonNullable<ScheduleValue['input']>; problems: Problems } {
+  const found: NonNullable<ScheduleValue['input']> = {}
+  const problems = new Map<string, TextKey>()
+  for (const [name, schema] of Object.entries(input.properties)) {
+    const { from, value, time } = fields[name] ?? fieldDraft(name, input, ofPackage)
+    if (from === 'package' || from === 'empty') continue
+    if (from === 'time') {
+      found[name] = { time }
+      continue
+    }
+    const written = inputOf({ ...input, properties: { [name]: schema }, required: [name] }, { [name]: value })
+    for (const place of written.unclear) problems.set(place, 'inbox.field.unclear')
+    if (written.unclear.length > 0) continue
+    if (Object.hasOwn(written.input, name)) found[name] = { value: written.input[name] }
+    else problems.set(name, 'starts.field.missing')
+  }
+  return { fields: found, problems }
+}
+
+/** The place in the form of a field that the Runtime names: `value.at.0`, `input.order`. */
+export function placeOf(field: string): string {
+  const [first = '', ...rest] = field.replace(/^value\.?/, '').split('.')
+  if (first === 'at') return 'when'
+  if (first === 'leaveOut') return rest[0] === 'days' ? 'days' : 'leaveOut'
+  // `input.order.value` is the field `order`, and `input.papers.value.0` its first row
+  if (first === 'input') return ['input', rest[0], ...rest.slice(1).filter((part, at) => at > 0 || (part !== 'value' && part !== 'time'))].filter(Boolean).join('.')
+  return first === '' ? 'workflow' : first
+}
+
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789'
+/** For a new one: `refunds_refund__k3f9a2xy`. Nobody reads it, and no other one has it. */
+export function newName(workflow: string, random: Uint8Array = crypto.getRandomValues(new Uint8Array(8))): string {
+  return `${workflow.replace('/', '_')}__${[...random].map((byte) => LETTERS[byte % LETTERS.length]).join('')}`
+}
+/** `refunds.refund._k3f9a2xy`, as the lists have it. */
+export const idOf = (name: string): string => {
+  const [pkg, workflow, ...rest] = name.split('_')
+  return `${pkg}.${workflow}.${rest.join('_')}`
+}
+
+/** Whether both drafts would keep the same. */
+export const isSame = (a: ScheduleDraft, b: ScheduleDraft): boolean => JSON.stringify(whole(a)) === JSON.stringify(whole(b))
+const whole = ({ when, fields, place, days, isHolidays, isDays, most, ...draft }: ScheduleDraft): unknown => {
+  const lines = linesOf(when)
+  return {
+    ...draft, title: draft.title.trim(), when: 'lines' in lines ? lines.lines : when, place: isHolidays && place, days: isDays && days.toSorted(), most: draft.catchUp === 'all' && most.trim(),
+    fields: Object.entries(fields).filter(([, { from }]) => from === 'value' || from === 'time').map(([name, { from, value, time }]) => [name, from === 'time' ? time : (value ?? '')]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+  }
+}
+
+/** Fields whose value can go with the time of a start: texts and days. A choice, a file and an amount cannot. */
+export const takesTime = (schema: FieldSchema): boolean => schema.type === 'string' && !schema.enum && canWrite(schema) && (schema.format === undefined || schema.format === 'date' || schema.format === 'date-time')
+/** The values that fit there: a field for a day takes no month. */
+export const timesFor = (schema: FieldSchema, all: Choices['timeValues']): Choices['timeValues'] =>
+  schema.type === 'string' && (schema.format === 'date' || schema.format === 'date-time') ? all.filter(({ now }) => (schema.format === 'date' ? /^\d{4}-\d\d-\d\d$/ : /T.*Z$/).test(now)) : all

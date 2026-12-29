@@ -407,10 +407,10 @@ export async function listWaitingApprovals(tx: AreaTx): Promise<WaitingApprovals
     where a.area_id = ${tx.area} and a.state = 'open' group by asked.role order by asked.role`)
 }
 
-/** The schedules that should have started a run and did not. */
-export async function listLateSchedules(tx: AreaTx, now: Date): Promise<Array<{ id: string; package: string; workflow: string; since: Date }>> {
-  return all(await sqlOf(tx)<{ id: string; package: string; workflow: string; since: Date }>`
-    select id, package, workflow, next_at as since from triggers where area_id = ${tx.area} and next_at < ${now} and paused_at is null order by id`)
+/** The schedules that should have started a run and did not. `title`: what the area calls it. Null: it has the name of its package. */
+export async function listLateSchedules(tx: AreaTx, now: Date): Promise<Array<{ id: string; title: string | null; package: string; workflow: string; since: Date }>> {
+  return all(await sqlOf(tx)<{ id: string; title: string | null; package: string; workflow: string; since: Date }>`
+    select id, by_area ->> 'title' as title, package, workflow, next_at as since from triggers where area_id = ${tx.area} and next_at < ${now} and paused_at is null order by id`)
 }
 
 /** The runs that wait for their turn. */

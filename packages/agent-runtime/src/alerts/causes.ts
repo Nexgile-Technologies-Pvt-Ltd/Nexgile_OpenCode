@@ -124,7 +124,7 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { timeZon
     case 'approval_waits':
       return known((await listWaitingApprovals(tx)).filter(({ role }) => when.role === undefined || role === when.role).map(({ role, waiting, since }) => ({ about: { role }, found: { waiting, oldest: since.toISOString() }, since })))
     case 'schedule_late':
-      return known((await listLateSchedules(tx, now)).map(({ id, since }) => ({ about: { schedule: id }, found: { due: since.toISOString() }, since })))
+      return known((await listLateSchedules(tx, now)).map(({ id, title, since }) => ({ about: { schedule: id }, found: { due: since.toISOString(), ...(title !== null && { title }) }, since })))
     case 'queue_long': {
       if (isStopped) return { there: [], unknown: 'all' }
       const runs = await countQueuedRuns(tx)
