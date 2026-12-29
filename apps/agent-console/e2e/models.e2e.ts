@@ -43,7 +43,7 @@ test('an administrator tests the models, puts them in another order and saves it
   await expect(order(page)).toHaveText([...LIST])
   await expect(role(page)).toContainText(/used by \d+ agents?/)
   await expect(row(page, 1)).toContainText('First')
-  await expect(row(page, 1)).toContainText('USD 3.00 in, 15.00 out')
+  await expect(row(page, 1)).toContainText('USD 3.00 in, 15.00 out (settings file)')
   await expect(row(page, 2)).toContainText('1 is away or too slow')
   await expect(row(page, 3)).toContainText('1 and 2 are away')
   await expectAccessible(page)
@@ -120,7 +120,7 @@ test('the details of a model: its place, when it steps in, its price, and out of
   await expect(handle(page, 2)).toBeFocused()
   await hears(page, 'Taken over. It is not saved yet.')
   await expect(row(page, 2)).toContainText('1 is at its limit')
-  await expect(row(page, 2)).toContainText('USD 0.5 in, 5.00 out')
+  await expect(row(page, 2)).toContainText('USD 0.50 in, 5.00 out (not saved yet)')
 
   // Escape leaves everything as it was
   await handle(page, 1).click()
@@ -151,6 +151,14 @@ test('the details of a model: its place, when it steps in, its price, and out of
   await expect(page.getByText('It is not saved yet')).toHaveCount(0)
   // it is saved without a price, and the first one has one: then nobody could add up what the work costs
   await expect(row(page, 3)).toContainText('Has no price, and the first one has: does not step in')
+  // a price that was changed has a day and a name, and the others are still those of the settings file
+  await expect(row(page, 2)).toContainText(/USD 0\.50 in, 5\.00 out \(changed by hand, \d{1,2} \w+ \d{4}\)/)
+  await expect(row(page, 1)).toContainText('15.00 out (settings file)')
+  await handle(page, 2).click()
+  await expect(dialog(page)).toContainText(/Adam Admin saved this price on \d{1,2} \w+ \d{4} at \d\d:\d\d\./)
+  await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill('0.6')
+  await expect(dialog(page)).not.toContainText('saved this price')
+  await page.keyboard.press('Escape')
   expect((await saved()).setting.value).toMatchObject({ connection: 'azure', model: 'large', temperature: 0.2, next: [{ model: 'medium', when: ['limit'], prices: { input: '0.5', output: '5.00' } }, { connection: 'azure', model: 'small', when: ['away', 'slow', 'limit'] }] })
 
   // ten are the most
@@ -203,13 +211,15 @@ test('the first model of a role has no price: the page says that no agent works 
   await dialog(page).getByRole('button', { name: 'Take it over' }).click()
   await expect(row(page, 1)).not.toContainText('Has no price')
   await save(page, 'Its name at the vendor')
-  await expect(row(page, 1)).toContainText(/USD \d[\d.]* in, \d[\d.]* out/)
+  await expect(row(page, 1)).toContainText(/USD \d[\d.]* in, \d[\d.]* out \(list of \d{1,2} \w+ \d{4}\)/)
   await expect(row(page, 1)).not.toContainText('Has no price')
   expect(await saved()).toMatchObject({ models: [{ model: 'house-large', knownAs: 'gpt-4o-mini', staysOut: null, price: { from: 'list' } }], setting: { value: { connection: 'azure', model: 'house-large', knownAs: 'gpt-4o-mini' } } })
   // it is taken away as well, and a price that is written wins
   await handle(page, 1).click()
-  await expect(dialog(page)).toContainText('Empty: the list that comes with the Runtime says')
+  await expect(dialog(page)).toContainText(/Empty: the list that comes with the Runtime, of \d{1,2} \w+ \d{4}, says \d[\d.]* in and \d[\d.]* out\./)
   await dialog(page).getByLabel('Which model this deployment is').fill('')
+  // under another name the list says something else, and nobody has asked it yet
+  await expect(dialog(page)).not.toContainText('Empty: the list that comes with the Runtime, of')
   await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill('0')
   await dialog(page).getByRole('textbox', { name: 'What it writes' }).fill('0')
   await dialog(page).getByRole('button', { name: 'Take it over' }).click()
@@ -219,6 +229,7 @@ test('the first model of a role has no price: the page says that no agent works 
   await dialog(page).getByRole('button', { name: 'Save now' }).click()
   await expect(dialog(page)).toHaveCount(0)
   expect(await saved()).toMatchObject({ models: [{ knownAs: null, staysOut: null, price: { input: '0', output: '0', from: 'settings' } }] })
+  await expect(row(page, 1)).toContainText(/costs nothing \(changed by hand, /)
 })
 
 test('a model is drawn to another place, and Escape puts it back', async ({ context, bench }) => {

@@ -29,6 +29,8 @@ export interface RoleCardProps {
   role: Role
   connections: readonly Connection[]
   timeZone: string
+  /** The day of the list of prices that comes with the Runtime. */
+  listDay: string
   hasMainList: boolean
   known: Shown<ModelsOfArea>
   /** Whether tests can be started from here, and where. */
@@ -49,7 +51,7 @@ export interface Edit {
 /** What nobody has saved yet stays while the person looks at another page. */
 const kept = new Map<string, Edit>()
 
-export function RoleCard({ area, me, role, connections, timeZone, hasMainList, known, packageTests, models, knownModels, canAdd }: RoleCardProps) {
+export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMainList, known, packageTests, models, knownModels, canAdd }: RoleCardProps) {
   const texts = useTexts()
   const { t } = texts
   const { client, voice } = useConsole()
@@ -161,7 +163,7 @@ export function RoleCard({ area, me, role, connections, timeZone, hasMainList, k
       {lines.length === 0 ? (
         <p className="px-4 pb-4 text-label">{t(role.agents > 0 ? 'models.none.asked' : 'models.none')}</p>
       ) : (
-        <ModelRows area={area.id} lines={lines} draft={draft} connections={connections} timeZone={timeZone} isOpen={isOpen} writes={role.writes} hasList={role.role !== 'reserve'} change={change} of={role.role} />
+        <ModelRows area={area.id} lines={lines} draft={draft} connections={connections} timeZone={timeZone} listDay={listDay} isOpen={isOpen} writes={role.writes} hasList={role.role !== 'reserve'} change={change} of={role.role} />
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4 [&>button]:justify-self-start">
         <div role="alert" className="empty:hidden">

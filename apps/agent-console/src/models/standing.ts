@@ -4,6 +4,9 @@ import { type Draft, keyOf, type ModelOfRole, type OneModel, type Role, type Tes
 
 export type StaysOut = 'not_tested' | 'test_failed' | 'no_price'
 
+/** What one million tokens cost. `new`: a person has just written it here, and it is not saved. */
+export type Price = Omit<NonNullable<ModelOfRole['price']>, 'from'> & { from: 'settings' | 'list' | 'new' }
+
 export interface Line {
   one: OneModel
   /** Of the saved list. Null: it is new. */
@@ -12,7 +15,7 @@ export interface Line {
   isTesting: boolean
   /** Why it steps in for nobody. Of the first one, `not_tested` says only that nothing is known of it: it works all the same. */
   staysOut: StaysOut | null
-  price: { input: string; output: string } | null
+  price: Price | null
   /** Nobody can say yet whether the list that comes with the Runtime has a price: it is new, and no test has shown it. */
   isPriceOpen: boolean
 }
@@ -24,7 +27,15 @@ export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Tes
     const saved = known.get(keyOf(one)) ?? null
     return saved !== null && saved.knownAs === (one.knownAs ?? null) ? saved : null
   }
-  const priceOf = (one: OneModel): Line['price'] => one.prices ?? savedOf(one)?.price ?? null
+  const priceOf = (one: OneModel): Price | null => {
+    if (one.prices) {
+      const { input, output } = one.prices
+      const saved = known.get(keyOf(one))?.price
+      return saved?.from === 'settings' && saved.input === input && saved.output === output ? saved : { input, output, from: 'new', changed: null }
+    }
+    const listed = savedOf(one)?.listed
+    return listed ? { ...listed, from: 'list', changed: null } : null
+  }
   /** Null: nobody can say it here. A good test of this page has counted what it cost, or had no price to count with. */
   const hasPrice = (one: OneModel): boolean | null => {
     if (priceOf(one) !== null) return true

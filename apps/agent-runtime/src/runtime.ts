@@ -57,6 +57,7 @@ import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
+import type { PriceDates } from './price-dates.ts'
 import type { Programs } from './programs-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
 import type { SearchInProgram } from './search-part.ts'
@@ -149,6 +150,8 @@ export interface Runtime {
   readonly models: ModelClient
   /** Whether each model of a list can do the work, before anybody needs it. */
   readonly modelTests: ModelTests
+  /** Since when a price that people wrote down counts (CNX-2). */
+  readonly priceDates: PriceDates
   /** The tests of releases that somebody wants again, because the area has other models now (CNX-2). */
   readonly wantedTests: WantedTests
   /** The connections to models that an administrator sets up on a page, with their keys. */

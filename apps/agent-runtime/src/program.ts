@@ -83,6 +83,7 @@ import { createQuality, type QualityTimes } from './quality-part.ts'
 import { recordPart } from './record-part.ts'
 import { createOtherAgents } from './other-agents-part.ts'
 import { createRepairs } from './repairs-part.ts'
+import { PriceDates } from './price-dates.ts'
 import { createPrograms } from './programs-part.ts'
 import { createRecovery } from './recovery-part.ts'
 import { createReleases, releasesPart } from './releases-part.ts'
@@ -553,7 +554,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, clock, log })
     const memory = new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: memoryWritten })
     const memoryServicePages = new MemoryServicePages({ ...memoryServices, settings, areaSettings, settingsDesk, secrets, network, store, clock, machineClock })
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, organizationRules, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
+    const runtime: Runtime = { settings, areaSettings, priceDates: new PriceDates(areaSettings, (area) => settings.models.areas[area] ?? {}), settingsDesk, organizationRules, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
       const active = await releases.activeRelease(area, name)
       const shape = active?.pkg.workflows[workflow]?.kept?.[of]
       return shape ? { shape, release: active!.digest } : null

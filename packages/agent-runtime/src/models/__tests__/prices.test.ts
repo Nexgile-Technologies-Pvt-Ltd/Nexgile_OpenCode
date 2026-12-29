@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { compare, fromNumber, highest, isDecimal, perMillion, sum } from '../decimal.ts'
-import { listedModel } from '../price-list.ts'
+import { listedModel, PRICE_LIST } from '../price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from '../prices.ts'
 import { ownPrices, readModelSettings, type WritingConnection } from '../settings.ts'
 
@@ -137,6 +137,12 @@ describe('the list that comes with the program', () => {
     const listed = await listedModel(of(connection), known.id)
     expect(listed!.prices).toMatchObject({ input: fromNumber(known.cost.input), output: fromNumber(known.cost.output), from: 'list' })
     expect(listed!.contextTokens).toBe(known.contextWindow)
+  })
+
+  test('the list says of which day it is, and whoever takes a newer one writes its version and its day down', async () => {
+    const { version } = (await Bun.file(new URL('../package.json', import.meta.resolve('@earendil-works/pi-ai'))).json()) as { version: string }
+    expect({ version, help: 'write the version and the day of its release into PRICE_LIST of price-list.ts' }).toEqual({ version: PRICE_LIST.version, help: 'write the version and the day of its release into PRICE_LIST of price-list.ts' })
+    expect(new Date(PRICE_LIST.day).toISOString().slice(0, 10)).toBe(PRICE_LIST.day)
   })
 
   test('a vendor with an API like Anthropic\'s is known by its address, and what is known of its models holds there too', async () => {

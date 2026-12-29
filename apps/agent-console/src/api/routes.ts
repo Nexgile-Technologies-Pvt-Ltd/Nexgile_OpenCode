@@ -9760,6 +9760,17 @@ export interface ApiRoutes {
             input: string
             output: string
             from: "settings" | "list"
+            changed: {
+              at: string
+              by: {
+                id: string
+                name: string | null
+              }
+            } | null
+          } | null
+          listed: {
+            input: string
+            output: string
           } | null
           contextTokens: number | null
           sees: {
@@ -9822,6 +9833,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -9867,6 +9889,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -9912,6 +9945,17 @@ export interface ApiRoutes {
               input: string
               output: string
               from: "settings" | "list"
+              changed: {
+                at: string
+                by: {
+                  id: string
+                  name: string | null
+                }
+              } | null
+            } | null
+            listed: {
+              input: string
+              output: string
             } | null
             test: {
               problem: {
@@ -10014,6 +10058,10 @@ export interface ApiRoutes {
           } | null
         } | null
       }>
+      priceList: {
+        version: string
+        day: string
+      }
       tests: {
         studio: "on" | "none" | "not_taken" | "not_connected"
         places: Array<{

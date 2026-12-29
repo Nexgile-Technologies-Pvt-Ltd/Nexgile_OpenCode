@@ -287,6 +287,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addSetting: { call: (tx) => store.addSetting(tx, { ...SETTING, number: 1 }), answer: undefined },
   listNewestSettings: { call: (tx) => store.listNewestSettings(tx), answer: [] },
   listOlderSettings: { call: (tx) => store.listOlderSettings(tx, 'content', 9), answer: [] },
+  listSettingsAfter: { call: (tx) => store.listSettingsAfter(tx, 'content', 0, 9), answer: [] },
   getSetting: { call: (tx) => store.getSetting(tx, 1), answer: null },
   getNewestSetting: { call: (tx) => store.getNewestSetting(tx, 'content'), answer: null },
   listSettingChanges: { call: (tx) => store.listSettingChanges(tx, {}), answer: [] },

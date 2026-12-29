@@ -3,7 +3,7 @@
  * one ended, and which of them do not answer now. An administrator changes them as every other setting (`area-settings.ts`), under `models.<role>`.
  * An area without the part `models` has none of this. (docs/agents/models.md)
  */
-import { EMBEDDING_ROLE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
+import { EMBEDDING_ROLE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, PRICE_LIST, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
 import { trySorting, tryVectors, type VectorProblemCode } from '@nexgile/agent-runtime/search'
 import type { ModelTestRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -46,7 +46,13 @@ const RoleModel = z.object({
   /** Null: the first one, which does the work. */
   when: z.array(z.enum(STEP_IN_REASONS)).nullable(),
   /** In US dollars for one million tokens. `list`: a start price that comes with the program. Null: nobody has said one. */
-  price: z.object({ input: z.string(), output: z.string(), from: z.enum(['settings', 'list']) }).nullable(),
+  price: z.object({
+    input: z.string(), output: z.string(), from: z.enum(['settings', 'list']),
+    /** Since when a price that somebody saved on a page counts. Null: it stands in the settings file, or it is that of the list. */
+    changed: z.object({ at: Time, by: ChangedBy }).nullable(),
+  }).nullable(),
+  /** What the list that comes with the program says, also where the settings have another price. */
+  listed: z.object({ input: z.string(), output: z.string() }).nullable(),
   /** So many tokens fit into one question with its answer. Null: nobody has said it. */
   contextTokens: z.number().nullable(),
   /** Whether agents show it pictures. `list`: the list that comes with the program says so. Null: nobody has said it, so they show it none. */
@@ -81,7 +87,7 @@ const Numbers = z.object({
   ms: z.number().nullable(),
 })
 const Steps = z.object({ easy: z.number(), normal: z.number(), hard: z.number() })
-const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
+const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, listed: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
   /** Why no request goes to it. Then all of them stay with the model of the role. */
   staysOut: z.enum(['no_price', 'not_allowed']).nullable(),
 })
@@ -277,6 +283,8 @@ export const modelRoutes = [
       /** The labels that each model of this area needs. */
       labels: z.array(z.string()),
       roles: z.array(Role),
+      /** The list of prices that comes with this version of the program: the day on which it was published. */
+      priceList: z.object({ version: z.string(), day: z.string() }),
       /** Whether tests can be started from here (`models.run_tests`), and in which areas for tests by this person. `none`: the settings name no Studio. `not_taken`: they take no tests from it. */
       tests: z.object({ studio: z.enum(['on', 'none', 'not_taken', 'not_connected']), places: z.array(z.object({ id: z.string(), name: z.string() })) }),
     }),
@@ -284,14 +292,15 @@ export const modelRoutes = [
       // another copy of the Runtime may have made a change a moment ago
       await runtime.areaSettings.look()
       const [{ roles, connections, newOnes, ...found }, studio] = [await rolesOfArea(runtime, area), await studioForTests(runtime)]
-      const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, levels, setting, usedBy }) => [...usedBy.flatMap(({ tests }) => tests?.last?.askedBy ?? []), ...[...models, ...(levels ? [levels.easy, levels.hard, levels.decides] : [])].flatMap((one) => one?.test?.byId ?? []), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
+      const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, levels, setting, usedBy }) => [...usedBy.flatMap(({ tests }) => tests?.last?.askedBy ?? []), ...[...models, ...(levels ? [levels.easy, levels.hard, levels.decides] : [])].flatMap((one) => [one?.test?.byId ?? [], one?.price?.changed?.by ?? []].flat()), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
       const said = <T extends { by: string }>(one: T | null | undefined) => (one ? { ...one, by: { id: one.by, name: names.get(one.by) ?? null } } : null)
-      const shownModel = <T extends Pick<ModelOfRole, 'test' | 'notFor'>>({ test, notFor, ...model }: T) => ({ ...model, test: test && shownTest(test, names), notFor: notFor.slice(0, MOST_NOT_FOR), moreNotFor: notFor.length > MOST_NOT_FOR })
+      const shownModel = <T extends Pick<ModelOfRole, 'test' | 'price' | 'notFor'>>({ test, price, notFor, ...model }: T) => ({ ...model, price: price && { ...price, changed: said(price.changed) }, test: test && shownTest(test, names), notFor: notFor.slice(0, MOST_NOT_FOR), moreNotFor: notFor.length > MOST_NOT_FOR })
       return {
         ...found,
         connections: connections.map(({ change, waits, ...one }) => ({ ...one, change: said(change), waits: said(waits) })),
         newOnes: newOnes.map((one) => said(one)!),
         tests: { studio, places: placesFor(runtime, caller) },
+        priceList: PRICE_LIST,
         roles: roles.map(({ models, levels, setting, usedBy, ...role }) => ({
           ...role,
           usedBy: usedBy.map(({ agents, tests, ...one }) => ({ ...one, agents: agents.slice(0, MOST_NOT_FOR), moreAgents: agents.length > MOST_NOT_FOR, tests: tests && { ...tests, last: tests.last && shownLast(tests.last, names) } })),

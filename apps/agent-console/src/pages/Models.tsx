@@ -87,7 +87,7 @@ export function Models({ area, me }: ConsolePageProps) {
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             {count === 0 && search !== '' && <p className="rounded-lg border bg-paper px-4 py-6 text-secondary">{t('models.nothing')}</p>}
             {found.slice(0, shown).map((role) => (
-              <RoleCard key={role.role} area={area} me={me} role={role} connections={data.connections} timeZone={data.timeZone} hasMainList={hasMainList} known={known} packageTests={data.tests} models={modelsOfConnection(data)} knownModels={toChoose} canAdd={data.canAdd} />
+              <RoleCard key={role.role} area={area} me={me} role={role} connections={data.connections} timeZone={data.timeZone} listDay={data.priceList.day} hasMainList={hasMainList} known={known} packageTests={data.tests} models={modelsOfConnection(data)} knownModels={toChoose} canAdd={data.canAdd} />
             ))}
             {found.length > shown && (
               <Button className="justify-self-start" onClick={() => setShown(shown + FIRST_ROLES)}>
