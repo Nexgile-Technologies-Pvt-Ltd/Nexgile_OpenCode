@@ -192,7 +192,10 @@ describe('with the switch on', () => {
   test('two people change the same thing: the second one is told. What nobody can read is refused with the place where it stands', async () => {
     const id = await newBase({ parts: PARTS })
     await good(setKinds(id))
-    expect(reasonOf(await setKinds(id, {}, 'ada'))).toEqual([409, 'changed'])
+    expect(reasonOf(await setKinds(id, { links: KINDS.links.slice(1) }, 'ada'))).toEqual([409, 'changed'])
+    // what is so already is no change, and nobody is told that somebody was faster
+    await good(setKinds(id, {}, 'ada'))
+    expect((await good(as('ada', 'GET', facts(id)))).kindsVersion).toBe(1)
     const bad = await setKinds(id, { kindsVersion: 1, links: [{ id: 'built_into', title: 'is built into', from: 'part', to: 'engine' }] })
     expect([bad.status, JSON.stringify(bad.body)]).toEqual([400, expect.stringContaining('There is no kind \\"engine\\"')])
     for (const body of [{}, { question: '' }, { question: 'x'.repeat(5_000) }, { question: 'Which?', limit: 201 }, { question: 'Which?', base: 'another' }]) expect({ body, status: (await as('sven', 'POST', facts(id, '/questions'), body)).status }).toEqual({ body, status: 400 })

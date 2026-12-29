@@ -167,7 +167,8 @@ export class Line {
     time.signal?.addEventListener('abort', stop)
     alive()
     try {
-      const init: RequestInit = { method, headers, signal: cut.signal, redirect: 'manual', ...(body !== undefined && { body }) }
+      // on a line that it has kept, Bun sends a DELETE a second time by itself, and nobody would hear that there was a first one
+      const init: RequestInit = { method, headers, signal: cut.signal, redirect: 'manual', ...(body !== undefined && { body }), ...(method === 'DELETE' && { keepalive: false }) }
       const response = await (this.#options.fetch ?? fetch)(`${this.address}${path}`, init)
       if (response.status === 407) throw new Error('The proxy has answered 407')
       return new Answer(response, close, alive)
@@ -187,6 +188,8 @@ export class Line {
     let [patience, begun] = [Date.now() + this.#patienceMs, 0]
     // a second one could do something twice: it goes again only when nobody has taken the first
     const isOnce = method === 'POST' && !new Headers(headers).has('idempotency-key')
+    // the Runtime may have done it, and nobody has heard
+    let mayBeDone = false
     for (let tries = 0; ; tries += 1) {
       const pause = Math.min(16_000, 500 * 2 ** tries) * (0.75 + Math.random() / 2)
       time.check()
@@ -211,10 +214,15 @@ export class Line {
         if (error instanceof SyntaxError) throw new NexgileError(`What stands at ${this.address} is no Runtime: its answer is no JSON.`)
         const { code, message } = whyOf(error)
         if (CERTIFICATE.test(code)) throw new NotReached(`The certificate of ${this.address} is not one that is trusted here: ${code}. The guide says how to name the authority of your company.`)
-        if ((isOnce && code !== 'ECONNREFUSED' && code !== 'ConnectionRefused') || Date.now() + pause >= patience || message.includes('407')) throw new NotReached(`${this.address} did not answer: ${code === '' ? message : code}`)
+        const isTaken = code !== 'ECONNREFUSED' && code !== 'ConnectionRefused'
+        if ((isOnce && isTaken) || Date.now() + pause >= patience || message.includes('407')) throw new NotReached(`${this.address} did not answer: ${code === '' ? message : code}`)
+        mayBeDone ||= isTaken
         await time.sleep(pause)
         continue
       }
+      // what is not there any more after such a try is what this one wanted
+      if (method === 'DELETE' && mayBeDone && refused.status === 404) return null as T
+      mayBeDone ||= refused.status === 502 || refused.status === 504
       // a budget that is used up says when it is there again, and that can be next month
       const wait = refused.retryAfterMs === null ? pause : Math.max(refused.retryAfterMs, 50)
       if (!AGAIN.has(refused.status) || (isOnce && refused.status !== 429) || Date.now() + wait >= patience || wait >= time.left()) throw refused

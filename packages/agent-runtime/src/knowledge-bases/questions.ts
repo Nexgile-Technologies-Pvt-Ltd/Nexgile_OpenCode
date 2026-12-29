@@ -212,9 +212,13 @@ export class KnownQuestions {
       const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
       const before = await getKnownQuestion(tx, id, question, { holds: true })
       if (!before) throw new BaseRefused('not_there', 'There is no such question in this knowledge base.')
-      if (seen && seen.getTime() !== before.changedAt.getTime()) throw new BaseRefused('changed', 'Somebody else has changed this question since you have read it. Look at it once more, and then change it.')
+      // where all of it is so already nobody is refused: a request whose answer got lost is sent again. "It is good" alone means the words that were read
+      const asSeen = () => {
+        if (seen && seen.getTime() !== before.changedAt.getTime()) throw new BaseRefused('changed', 'Somebody else has changed this question since you have read it. Look at it once more, and then change it.')
+      }
       const at = clock.now()
       const next = { question: words === undefined ? before.question : usable(words), state: isGood ? ('known' as const) : before.state }
+      if (next.question !== before.question || next.state !== before.state || (words === undefined && right === undefined)) asSeen()
       if (!(await setKnownQuestion(tx, id, question, next, at))) throw new BaseRefused('exists', 'This knowledge base has the same question already.')
       if (right !== undefined) {
         const found = await marksOf(new Places(tx, base, (await this.eyesOf(tx, base, asker, true)).names), { question: next.question, right })
@@ -222,7 +226,10 @@ export class KnownQuestions {
         // what this one does not see they have not taken away
         const { size, has } = await this.hiddenMarks(tx, base, asker, before.marks)
         const marks = [...found.marks, ...before.marks.filter(({ isRight, name }) => !isRight || (size > 0 && has(name)))]
-        if (!Bun.deepEquals(marks, before.marks)) await setMarks(tx, id, question, marks, at)
+        if (!Bun.deepEquals(marks, before.marks)) {
+          asSeen()
+          await setMarks(tx, id, question, marks, at)
+        }
       }
       const after = (await getKnownQuestion(tx, id, question))!
       if (after.question !== before.question || after.state !== before.state || after.changedAt.getTime() !== before.changedAt.getTime()) await this.note(tx, base, asker, isGood && before.state === 'draft' ? 'approved' : 'changed', 1)

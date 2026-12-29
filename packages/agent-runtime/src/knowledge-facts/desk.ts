@@ -133,7 +133,7 @@ export class KnowledgeFacts {
     }, 'facts.view')
   }
 
-  /** The kinds of things and links that are approved from now on. `version`: the one that this one has seen. */
+  /** The kinds of things and links that are approved from now on. `version`: the one that this one has seen. A second request with the same after an answer that got lost is done already. */
   async setMap(areaId: string, asker: Asker, id: string, given: { kinds: unknown; links: unknown; trusted: unknown; version: number }): Promise<void> {
     const { store, clock } = this.parts
     const parsed = FactMapSchema.safeParse({ kinds: given.kinds, links: given.links, trusted: given.trusted })
@@ -142,7 +142,10 @@ export class KnowledgeFacts {
     await store.inArea(areaId, async (tx) => {
       const { base } = await this.open(tx, areaId, asker, id, 'set')
       const before = await getFactMap(tx, id, { holds: true })
-      if ((before?.version ?? 0) !== given.version) throw new FactsRefused('changed', CHANGED)
+      if ((before?.version ?? 0) !== given.version) {
+        if (before && Bun.deepEquals([before.kinds, before.links, before.trusted.toSorted()], [kinds, links, trusted.toSorted()])) return
+        throw new FactsRefused('changed', CHANGED)
+      }
       const own = new Set((await listSources(tx, id)).map((source) => source.id))
       const isOther = trusted.length !== (before?.trusted.length ?? 0) || trusted.some((one) => !before!.trusted.includes(one))
       if (isOther && asker.kind !== 'person') throw new FactsRefused('person_only', 'Only a person says of which sources nobody has to look at the facts.')

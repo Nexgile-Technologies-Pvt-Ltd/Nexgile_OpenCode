@@ -1,6 +1,6 @@
 /** Asks the forty questions of `company.ts` and says what came of each. A test gives a made-up model, and `real-models.ts` one of a vendor. */
 import type { FactAnswer } from '../index.ts'
-import { type Asked, DOCUMENTS, QUESTIONS } from './company.ts'
+import { type Asked, DOCUMENTS, main, QUESTIONS } from './company.ts'
 import { AREA, EDDIE, type FactsWorld, SVEN } from './world.ts'
 
 /**
@@ -14,9 +14,6 @@ export interface Outcome {
   end: End
   said: FactAnswer
 }
-
-/** Two names that a person has joined are one. */
-const main = (name: string): string => (name === 'Nordwerk GmbH' ? 'Nordwerk' : name)
 
 export async function askAll(w: Pick<FactsWorld, 'facts'>, base: string, questions: readonly Asked[] = QUESTIONS): Promise<Outcome[]> {
   const outcomes: Outcome[] = []

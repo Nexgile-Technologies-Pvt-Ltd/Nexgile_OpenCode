@@ -36,6 +36,9 @@ export const SITES: Record<string, string> = { 'U-1': 'hall North', 'U-2': 'hall
 /** A circle: who owns whom goes round. */
 export const OWNERS: Record<string, string> = { 'Alder AG': 'Nordwerk', Nordwerk: 'Birke Holding', 'Birke Holding': 'Alder AG' }
 
+/** Two names that a person has joined are one. It is shown with the one that was read first, and the documents are read beside each other. */
+export const main = (name: string): string => (name === 'Nordwerk GmbH' ? 'Nordwerk' : name)
+
 const page = (title: string, lines: string[]): string => `# ${title}\n\n${lines.join('\n\n')}`
 export const DOCUMENTS: Array<{ key: string; text: string }> = [
   ...Object.entries(PARTS).map(([unit, parts]) => ({ key: `parts-${unit.toLowerCase()}`, text: page(`Parts list of unit ${unit}`, ['Checked in the spring by the workshop.', ...parts.map((part) => `Part ${part} is built into unit ${unit}.`)]) })),
@@ -137,7 +140,7 @@ export function writesPath(text: string, questions: readonly Asked[] = QUESTIONS
   const one = questions.find(({ question }) => question === asked)
   if (!one?.path) return '{"cannot": true}'
   const things = [...text.matchAll(/^(\d+)\. (\S+) (".*")$/gmu)].map(([, number, , name]) => ({ number: Number(number), name: JSON.parse(name!) as string }))
-  const of = (name: string) => things.find((thing) => thing.name === name)?.number ?? 0
+  const of = (name: string) => (things.find((thing) => thing.name === name) ?? things.find((thing) => main(thing.name) === name))?.number ?? 0
   return JSON.stringify({ start: of(one.start!), path: one.path.map((link) => { const id = link.replace('<', ''); return { link: id, says: saidOf(KINDS.links.find((known) => known.id === id)!)[link === id ? 'there' : 'turned'][0] } }), answer: one.answer, ...(one.end !== undefined && { end: of(one.end) }) })
 }
 

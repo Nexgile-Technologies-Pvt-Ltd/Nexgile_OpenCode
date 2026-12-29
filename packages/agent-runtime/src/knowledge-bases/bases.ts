@@ -205,17 +205,20 @@ export class KnowledgeBases {
     return this.get(areaId, asker, id)
   }
 
-  /** Changes what is named, and nothing else of the settings. `seen`: what this one has looked at. When somebody else has changed it meanwhile, nothing is changed. */
+  /**
+   * Changes what is named, and nothing else of the settings. `seen`: what this one has looked at. When somebody else has changed it meanwhile, nothing
+   * is changed. Where all of it is so already nobody is refused: a request whose answer got lost is sent again.
+   */
   async set(areaId: string, asker: Asker, id: string, changed: Partial<BaseSettings>, { seen }: { seen?: string } = {}): Promise<BaseView> {
     const { store, clock } = this.parts
     await store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'set', { holds: true })
-      if (seen !== undefined && seen !== tokenOf(base)) throw new BaseRefused('changed', 'Somebody else has changed this knowledge base since you have opened it. Look at it once more, and then change it.')
       const next: BaseSettings = { ...settingsIn(base), ...changed }
       if (next.owner !== base.owner && !may.give) throw new BaseRefused('not_allowed', 'Only an administrator gives a knowledge base another owner.')
       const [before, after] = [saidOf(settingsIn(base)), saidOf(next)]
       const isSame = JSON.stringify([base.title, base.about, before]) === JSON.stringify([next.title, next.about, after])
       if (isSame) return
+      if (seen !== undefined && seen !== tokenOf(base)) throw new BaseRefused('changed', 'Somebody else has changed this knowledge base since you have opened it. Look at it once more, and then change it.')
       const at = clock.now()
       await setBase(tx, id, next, at)
       // nobody has to approve anything any more, so nothing waits

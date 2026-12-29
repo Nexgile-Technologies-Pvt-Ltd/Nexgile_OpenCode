@@ -86,6 +86,7 @@ A second time it prints the same at once, because the same key is the same start
 - **It asks again when that is safe.** The machine is not reached, the line breaks, or the answer is 429, 502, 503 or 504: it waits a little, each time longer, and asks again. When the Runtime says with `Retry-After` how long to wait, it waits so long. After two minutes without an answer it gives up (the *patience*). A wait that is longer than that is told at once, with the time.
 - **Nothing starts twice.** Each start goes out with a key. Without one of yours the library makes one, so a request that is repeated finds its run. For a start of your program that is repeated after a crash, give your own.
 - **It never repeats what could do something twice**, such as a `call` of your own that is no reading and has no key.
+- **What it has done itself is no error.** You delete a file or lift a stop, and the line breaks before the answer is there. The library asks once more, and nothing being left to delete then means that it is done. If it was gone before you asked, you hear that, as always.
 - **Events come once and in their order.** After a break it goes on behind the last one. An area where [`programs`](programs.md) is off gives them page by page, and your program sees no difference.
 - **It never follows an address that the answer names.** A key goes only to the address that you gave.
 - **The key stands in no error**, in no `toString` and in no log of the library.

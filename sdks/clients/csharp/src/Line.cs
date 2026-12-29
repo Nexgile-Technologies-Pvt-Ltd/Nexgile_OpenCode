@@ -53,9 +53,12 @@ internal sealed class Answer(HttpResponseMessage response, Stream body, Cancella
         return all.ToArray();
     }
 
+    /// <summary>The answer of a route that has none: in JSON a null, which can be looked at like any other value.</summary>
+    internal static T Nothing<T>() => typeof(T) == typeof(JsonElement) ? (T)(object)Json.Of(null) : default!;
+
     internal async Task<T> JsonAsync<T>()
     {
-        if (Status == 204) return default!;
+        if (Status == 204) return Nothing<T>();
         try
         {
             return JsonSerializer.Deserialize<T>(await BytesAsync().ConfigureAwait(false), Json.Options)!;
@@ -166,11 +169,14 @@ internal sealed partial class Line
     {
         var query = string.Join('&', (asked.Query ?? new Dictionary<string, object?>()).Where(one => one.Value is not null).Select(one => $"{Uri.EscapeDataString(one.Key)}={Uri.EscapeDataString(one.Value is true ? "yes" : Convert.ToString(one.Value, CultureInfo.InvariantCulture)!)}"));
         var bytes = asked.Body as byte[] ?? (asked.Body is null ? null : JsonSerializer.SerializeToUtf8Bytes(asked.Body, Json.Options));
-        HttpContent? Body() => bytes is null ? null : new ByteArrayContent(bytes) { Headers = { ContentType = new(asked.Body is byte[] ? "application/octet-stream" : "application/json") } };
+        // on a line that it has kept, .NET sends what has no content a second time by itself, and nobody would hear that there was a first one
+        HttpContent? Body() => bytes is null ? (method == "GET" ? null : new ByteArrayContent([])) : new ByteArrayContent(bytes) { Headers = { ContentType = new(asked.Body is byte[] ? "application/octet-stream" : "application/json") } };
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Accept"] = "application/json" };
         foreach (var (name, value) in _options.Headers.Concat(asked.Headers ?? new Dictionary<string, string>())) headers[name] = value;
         // a second one could do something twice: it goes again only when nobody has taken the first
         var isOnce = method == "POST" && !headers.ContainsKey("Idempotency-Key");
+        // the Runtime may have done it, and nobody has heard
+        var mayBeDone = false;
         var (patience, begun) = (new Time(_options.Patience, default), 0);
         for (var tries = 0; ; tries++)
         {
@@ -200,9 +206,13 @@ internal sealed partial class Line
                 var what = (error as HttpRequestException)?.HttpRequestError;
                 var isTaken = what is not (HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError);
                 if ((isOnce && isTaken) || pause >= patience.Left || what == HttpRequestError.ProxyTunnelError) throw new NotReachedException($"{Address} did not answer: {error.Message}");
+                mayBeDone |= isTaken;
                 await time.SleepAsync(pause).ConfigureAwait(false);
                 continue;
             }
+            // what is not there any more after such a try is what this one wanted
+            if (method == "DELETE" && mayBeDone && refused.Status == 404) return Answer.Nothing<T>();
+            mayBeDone |= refused.Status is 502 or 504;
             // a budget that is used up says when it is there again, and that can be next month
             var wait = refused.RetryAfter is { } after ? (after > TimeSpan.Zero ? after : TimeSpan.Zero) + TimeSpan.FromMilliseconds(50) : pause;
             // nobody has done anything with a request that was answered with one of these, or it can be sent again
