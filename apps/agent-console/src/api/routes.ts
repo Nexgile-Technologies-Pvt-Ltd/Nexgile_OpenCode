@@ -6150,6 +6150,7 @@ export interface ApiRoutes {
         latest: number
         documents: number
         parts: number
+        from: Array<string>
         waiting: number
         unreadable: number
         worse: {
@@ -6228,6 +6229,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {
@@ -6294,6 +6296,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {
@@ -6372,6 +6375,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {
@@ -6462,9 +6466,12 @@ export interface ApiRoutes {
         source: {
           id: string
           title: string
+          kind: string
+          folder: string | null
         } | null
         version: number
         type: string
+        kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
         bytes: number
         parts: number
         words: number
@@ -6547,9 +6554,12 @@ export interface ApiRoutes {
       source: {
         id: string
         title: string
+        kind: string
+        folder: string | null
       } | null
       version: number
       type: string
+      kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
       bytes: number
       parts: number
       words: number

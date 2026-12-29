@@ -7,9 +7,9 @@ import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type
 import { sourceIn } from '@nexgile/agent-runtime/knowledge-sources'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
-import type { BaseDocumentRow, ChangeRow, FileRow, MadeBy, SearchSettings, VersionRow } from '@nexgile/agent-runtime/store'
+import { type BaseDocumentRow, type ChangeRow, type FileRow, isWebPage, type MadeBy, type SearchSettings, type SourceOfDocument, type VersionRow } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
-import { KIND_WORDS, typesOfWord } from '@nexgile/agent-spec/file-kinds'
+import { KIND_WORDS, typesOfWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { DocumentFieldsSchema, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -111,6 +111,8 @@ const Base = z.object({
   /** Of the version that answers. */
   documents: z.int(),
   parts: z.int(),
+  /** Where its documents come from: the kinds of its sources, such as `website` and `sharepoint`, and `uploads` when people or programs have brought some of them. */
+  from: z.array(z.string()),
   /** Documents that are still being read. */
   waiting: z.int(),
   /** Documents that nobody could read. */
@@ -234,11 +236,13 @@ const Document = z.object({
   /** When it was changed where it comes from. */
   changedOn: z.string().nullable(),
   /** The website or the place in a document system that keeps it up to date: nobody can write another text for it here. Null: people and programs bring it. */
-  source: z.object({ id: z.string(), title: z.string() }).nullable(),
+  source: z.object({ id: z.string(), title: z.string(), /** `website`, or the document system: `sharepoint`. */ kind: z.string(), /** Of a document system: the names of its folders there. */ folder: z.string().nullable() }).nullable(),
   /** The version in which this text came. */
   version: z.int(),
   /** Of its file, as somebody gave it. */
   type: z.string(),
+  /** What a person calls that. A page that a source has brought is `web`, though only its text is kept. */
+  kind: z.enum(KIND_WORDS),
   bytes: z.int(),
   parts: z.int(),
   words: z.int(),
@@ -316,10 +320,10 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
     decision: decidedBy === null ? null : { by: maker(person(decidedBy)), at: decidedAt!, note: said, until: approvedUntil },
   }))
 }
-/** The websites that have brought some of these documents, by their numbers. */
-const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly BaseDocumentRow[]) => runtime.sourcesOfBases.titles(area, all.flatMap(({ about }) => about.source ?? []))
-const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, string>): z.input<typeof Document> => ({
-  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? [], source: about.source !== null && sources.has(about.source) ? { id: about.source, title: sources.get(about.source)! } : null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
+/** The sources that have brought some of these documents, by the names of the documents. */
+const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly BaseDocumentRow[]) => runtime.sourcesOfBases.ofDocuments(area, all.flatMap(({ name, about: { source } }) => (source ? [{ name, source }] : [])))
+const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, SourceOfDocument>): z.input<typeof Document> => ({
+  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, kind: isWebPage({ name, about }) ? 'web' : wordOfType(about.type), bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? [], source: sources.get(name) ?? null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
 })
 const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */

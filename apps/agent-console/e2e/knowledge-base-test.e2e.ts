@@ -195,6 +195,8 @@ test('other settings are tried beside those of the base: the table counts both, 
   await tried.getByRole('button', { name: 'Try these settings' }).click()
   await expect(main(page).getByLabel('Parts for the agent')).toHaveValue('1')
   await button(page, 'Keep these settings').click()
+  const [now, wanted] = [newest.ways[0].numbers.among, (await get('/measured')).newest.ways.find(({ tries }: { tries: { limit?: number } | null }) => tries?.limit === 1).numbers.among]
+  await expect(dialog(page)).toContainText(`Measured on version 1: with them, ${wanted} of 3 known questions find their right part among the first 5. With the settings of now it is ${now}.`)
   await dialog(page).getByRole('button', { name: 'Keep them' }).click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(main(page)).toContainText('version 2')
@@ -203,6 +205,47 @@ test('other settings are tried beside those of the base: the table counts both, 
   expect((await get('/settings')).settings).toMatchObject({ limit: 1, alike: 'once' })
   await main(page).locator('[data-way=by]').first().getByRole('button', { name: 'Compare no more' }).click()
   await expect(main(page).getByRole('button', { name: 'Compare no more' })).toHaveCount(2)
+})
+
+test('settings that find less are named as worse before somebody keeps them, and settings that nobody has measured are named too', async ({ page, context, bench }) => {
+  const { send, get } = await testOf(bench, context, page, { path: '/how' })
+  const keep = async (): Promise<void> => button(page, 'Keep these settings').click()
+  const leave = async (): Promise<void> => dialog(page).getByRole('button', { name: 'Go back' }).click()
+  // without a known question there is nothing to say
+  await main(page).getByLabel('Parts for the agent').fill('1')
+  await keep()
+  await expect(dialog(page)).toContainText('They hold at once')
+  await expect(dialog(page)).not.toContainText('easured')
+  await leave()
+  for (const [question, document] of [['hotel euros', 'travel/hotel'], ['hotel euros, and first class', 'travel/train']]) await send('POST', '/questions', { question, right: [{ document }] })
+  await page.goto(page.url().replace(/how$/, 'test'))
+  await button(page, 'Run them').click()
+  await expect(main(page).locator('[data-way=own]')).toContainText('2 of 2')
+  // nobody has measured this one yet
+  await main(page).getByLabel('Parts for the agent').fill('1')
+  await keep()
+  await expect(dialog(page)).toContainText('Nobody has measured them yet.')
+  await expectAccessible(page)
+  await leave()
+  await button(page, 'Run again').click()
+  await expect(main(page).locator('[data-way=limit]')).toContainText('1 of 2')
+  await keep()
+  await expect(dialog(page)).toContainText('The search gets worse with them')
+  await expect(dialog(page)).toContainText('Measured on version 1: with them, 1 of 2 known questions find their right part among the first 5. With the settings of now it is 2.')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await leave()
+  expect((await get('/settings')).settings.limit).toBe(5)
+  // the page of the settings says the same
+  await page.goto(page.url().replace(/test$/, 'how'))
+  await main(page).getByLabel('Parts for the agent').fill('1')
+  await keep()
+  await expect(dialog(page)).toContainText('The search gets worse with them')
+  await dialog(page).getByRole('button', { name: 'Keep them' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect((await get('/settings')).settings.limit).toBe(1)
 })
 
 test('a change makes the search worse: the owner sees which questions it has lost, on every tab', async ({ page, context, bench }) => {

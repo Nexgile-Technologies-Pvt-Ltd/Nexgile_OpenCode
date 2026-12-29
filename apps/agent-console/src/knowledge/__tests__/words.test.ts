@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { Unreadable } from '@nexgile/agent-runtime/documents'
 import { textsOf } from '../../i18n/all.ts'
 import type { Adding } from '../adding.ts'
-import { agentsOf, allowedIn, type Base, makerName, rangesOf, readerName, recognisedIn, stateOf, whatChanged, whyUnreadable } from '../words.ts'
+import { agentsOf, allowedIn, type Base, fromText, makerName, rangesOf, readerName, recognisedIn, stateOf, whatChanged, whyUnreadable } from '../words.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 const base = (more: Partial<Base> = {}): Base => ({ state: 'ready', waiting: 0, unreadable: 0, latest: 3, users: [], ...more }) as Base
@@ -24,6 +24,17 @@ describe('how a knowledge base stands', () => {
     expect(now(sending({ added: 30 }, 30, true))).toBe('Nothing in it yet')
     expect(now(sending({ refused: 3 }, 3))).toBe('Nothing in it yet')
   })
+})
+
+test('where the documents of a base come from: its systems, the website, and what people have brought', () => {
+  const said = (...from: string[]) => [en, de].map((texts) => fromText(texts, { from }))
+  expect(said()).toEqual(['–', '–'])
+  expect(said('uploads')).toEqual(['Uploads', 'Hochgeladen'])
+  expect(said('website')).toEqual(['Website', 'Website'])
+  expect(said('sharepoint', 'website')).toEqual(['SharePoint, website', 'SharePoint, Website'])
+  expect(said('confluence', 'google_drive', 'uploads')).toEqual(['Confluence, Google Drive, uploads', 'Confluence, Google Drive und hochgeladen'])
+  // a newer Runtime can know a system that this page does not
+  expect(said('constructor')[0]).toContain('onstructor')
 })
 
 test('a version says what it changed: one document by its title, more by their numbers', () => {

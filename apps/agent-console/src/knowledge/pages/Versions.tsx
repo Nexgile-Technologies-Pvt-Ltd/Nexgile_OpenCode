@@ -121,6 +121,7 @@ function GoBack({ area, base, version: { number, documents }, newest, refresh }:
       label={t('bases.back')}
       title={t('bases.back.title', { version: number })}
       confirm={t('bases.back.go')}
+      leave={t('bases.back.leave', { version: base.latest })}
       confirmLook="main"
       reasonLabel={null}
       onOpen={() => (before.current = base.latest)}

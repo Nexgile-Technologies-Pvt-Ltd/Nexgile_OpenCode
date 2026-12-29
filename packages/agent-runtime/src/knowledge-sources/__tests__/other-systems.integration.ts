@@ -3,6 +3,7 @@
  * tried with SharePoint (`sharepoint.integration.ts`): here stands what each of these does in its own way.
  */
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { typesOfWord } from '@nexgile/agent-spec/file-kinds'
 import { p, table, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { type BaseRefusal, BaseRefused } from '../../knowledge-bases/index.ts'
 import { ADA, AREA, BASE, EDDIE, HOUR, OLGA, SVEN, type ThereWorld, thereWorld } from './there-world.ts'
@@ -121,6 +122,10 @@ describe('Confluence', () => {
     expect(await w.finds(OLGA, 'laptop')).toEqual(['Board', 'Codes', 'Codes - codes.csv', 'Laptops'])
     expect(await w.finds(EDDIE, 'laptop')).toEqual(['Board', 'Laptops'])
     expect(await w.finds(SVEN, 'laptop')).toEqual(['Laptops'])
+    // what somebody has written there is a web page, and what is attached to it is a file
+    const kinds = async (word: 'web' | 'csv' | 'text') => (await w.bases.documents(AREA, OLGA, BASE, { types: typesOfWord(word) })).documents.map(({ title }) => title).toSorted()
+    expect([await kinds('web'), await kinds('csv'), await kinds('text')]).toEqual([['Board', 'Codes', 'Laptops'], ['Codes - codes.csv'], []])
+    expect((await w.bases.list(AREA, OLGA)).find(({ id }) => id === BASE)!.from).toEqual([source.kind])
     const page = (await w.ask(OLGA, '4711')).parts.find(({ document }) => document.title === 'Codes')!
     expect(page.address).toStartWith(wiki.address)
     expect(page.text).toContain('4711')
@@ -148,6 +153,8 @@ describe('Confluence', () => {
     const source = await w.add('wiki', ['Many files'])
     await w.round()
     expect(await w.source(source.id)).toMatchObject({ documents: 201, last: { state: 'done', counts: { new: 201 } } })
+    const counted = async (word: 'web' | 'text') => (await w.bases.documents(AREA, OLGA, BASE, { types: typesOfWord(word) })).count
+    expect([await counted('web'), await counted('text')]).toEqual([1, 200])
     expect(await w.sees(OLGA)).toHaveLength(201)
     expect(await w.sees(OLGA)).not.toContain('Nobody but Olga')
   }, 60_000)
@@ -194,6 +201,7 @@ describe('Notion', () => {
     await w.round()
     expect((await w.source(source.id)).last).toMatchObject({ state: 'done' })
     expect(await w.finds(SVEN, 'laptop')).toEqual(['Handbook', 'Printer'])
+    expect((await w.bases.documents(AREA, OLGA, BASE, { types: typesOfWord('web') })).count).toBe(2)
     printer.trash()
     await again(source.id)
     expect(await w.finds(SVEN, 'laptop')).toEqual(['Handbook'])

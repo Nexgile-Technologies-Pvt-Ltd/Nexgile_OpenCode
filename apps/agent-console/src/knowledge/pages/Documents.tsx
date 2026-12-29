@@ -1,7 +1,7 @@
 /** What is in a knowledge base: how documents come into it, those that nobody could read, and the list of all others, with the way to take some or all of them out. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { isNotInText, noticedTexts } from '../../files/holds.ts'
-import { kindName } from '../../files/words.ts'
+import { kindWord } from '../../files/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
@@ -246,7 +246,7 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
               )}
             </RowName>
             <Cell of="kind" className="sm:whitespace-nowrap">
-              {kindName(t, document.type)} <span className="text-secondary">{sizeOf(language, document.bytes)}</span>
+              {kindWord(t, document.kind)} <span className="text-secondary">{sizeOf(language, document.bytes)}</span>
             </Cell>
             <Cell of="since" className="sm:whitespace-nowrap">{t('bases.version.short', { version: document.version })}</Cell>
             {may.change && <Cell of="readers" className="sm:min-w-48">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : document.isReadAsThere ? <Pill>{t('bases.readers.there', { system: systemCalled(systemOfDocument(document.name) ?? '').short })}</Pill> : t('bases.readers.all')}</Cell>}
@@ -313,16 +313,19 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
   )
 }
 
-function Title({ document: { name, title }, to }: { document: Pick<List['documents'][number], 'name' | 'title'>; to: string }) {
+function Title({ document: { name, title, source }, to }: { document: Pick<List['documents'][number], 'name' | 'title' | 'source'>; to: string }) {
+  const system = systemOfDocument(name)
+  // the number that a file has in SharePoint says nothing to anybody, and where it is there does: its folder, or the chosen place itself
+  const place = system === null ? name : [systemCalled(system).short, source?.folder || source?.title].filter(Boolean).join(' · ')
   return (
     <>
       <Link to={to} className="font-medium underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
         <bdi>{visible(title)}</bdi>
       </Link>
       {/* two files with the same name in two folders: the path says which is which */}
-      {name !== title && (
+      {place !== title && (
         <span className="block text-secondary">
-          <bdi>{visible(name)}</bdi>
+          <bdi>{visible(place)}</bdi>
         </span>
       )}
     </>

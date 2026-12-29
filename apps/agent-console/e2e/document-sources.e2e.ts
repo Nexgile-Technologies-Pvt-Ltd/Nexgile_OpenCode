@@ -90,6 +90,12 @@ test('a folder of SharePoint is chosen in the tree and read, and a right that is
   await expect(main(hers)).toContainText('Laptops')
   await expect(main(hers)).not.toContainText('Guests')
   await expect(main(hers)).not.toContainText('Network')
+  // a person reads where it stands there, and not the number that it has there
+  await expect(main(hers).getByRole('row', { name: /Laptops/ })).toContainText('SharePoint · IT Service / Guides')
+  await expect(main(hers).getByRole('row', { name: /Laptops/ })).toContainText('Text file')
+  await expect(main(hers)).not.toContainText('sharepoint:')
+  await hers.goto(`${bench.address}/areas/${DOCUMENT_AREA}/knowledge-bases`)
+  await expect(main(hers).getByRole('row', { name: new RegExp(base.id) })).toContainText('SharePoint')
   await other.close()
 })
 

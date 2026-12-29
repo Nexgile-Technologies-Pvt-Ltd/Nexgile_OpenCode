@@ -1,5 +1,6 @@
 /** A website as a source of a knowledge base (KBS-6): with a real PostgreSQL, real files, and the made-up site of `infra/dev`. */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { typesOfWord } from '@nexgile/agent-spec/file-kinds'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, helpSite, ODD_ROBOTS } from '../../../../../infra/dev/fake-website.ts'
 import { BaseRefused } from '../../knowledge-bases/index.ts'
 import type { VirusScanner } from '../../files/index.ts'
@@ -7,7 +8,7 @@ import { pdfFile } from '../../testing/index.ts'
 import { RULES } from '../../knowledge-bases/__tests__/world.ts'
 import type { GivenWebsite } from '../index.ts'
 import { createPageReader } from '../page-reader.ts'
-import { beginPages, getBase, holdReading, restReading, savePage, sourcesNow, takeReading } from '../../store/index.ts'
+import { beginPages, getBase, holdReading, isWebPage, restReading, savePage, sourcesNow, takeReading } from '../../store/index.ts'
 import { ADA, AREA, BASE, BRITTA, DAY, EDDIE, NILS, OLGA, SVEN, type SourcesWorld, sourcesWorld } from './world.ts'
 
 let open: SourcesWorld[] = []
@@ -300,6 +301,54 @@ describe('which pages', () => {
     await w.round()
     expect((await w.report(twin)).double!.every((line) => line.endsWith('of_others'))).toBe(true)
     expect(await refused(w.add())).toEqual(['source_exists', expect.stringContaining('has the same first pages')])
+  }, 60_000)
+})
+
+describe('where the documents come from', () => {
+  test('is said of a base: its sources, and uploads only when somebody else has brought a document that is still there', async () => {
+    const w = await world(small())
+    const from = async () => (await w.bases.list(AREA, OLGA)).find(({ id }) => id === BASE)!.from
+    expect(await from()).toEqual([])
+    await w.bases.change(AREA, EDDIE, BASE, { put: [{ key: 'by-hand', text: '# By hand' }] })
+    await w.read()
+    expect(await from()).toEqual(['uploads'])
+    const { id } = await w.add()
+    expect(await from()).toEqual(['website', 'uploads'])
+    await w.round()
+    expect(await from()).toEqual(['website', 'uploads'])
+    await w.bases.change(AREA, EDDIE, BASE, { remove: ['by-hand'] })
+    await w.read()
+    expect(await from()).toEqual(['website'])
+    // who may read a page is said by a person, and the page still comes from the website
+    await w.bases.change(AREA, EDDIE, BASE, { put: [{ key: `${w.origin}/prices`, readers: ['role:hr'] }] })
+    await w.read()
+    expect(await from()).toEqual(['website'])
+    // without their source the documents are like those that somebody has uploaded, also beside another source
+    await w.sources.remove(AREA, OLGA, BASE, id, 'stay')
+    expect(await from()).toEqual(['uploads'])
+    await w.add({ start: [`${w.origin}/nothing-here`], title: 'Another one' })
+    expect(await from()).toEqual(['website', 'uploads'])
+  }, 60_000)
+
+  test('is said of a document, and its pages are found as web pages', async () => {
+    const w = await world(small())
+    const source = await w.add({ title: 'Help of Nordwind' })
+    await w.round()
+    await w.bases.change(AREA, EDDIE, BASE, { put: [{ key: 'by-hand', text: '# By hand' }, { key: 'https://elsewhere.test/a', text: '# Also by hand' }] })
+    await w.read()
+    const all = await w.bases.documents(AREA, OLGA, BASE, { limit: 200 })
+    const pages = all.documents.filter(({ name }) => name.startsWith(w.origin))
+    expect(pages.length).toBe(all.count - 2)
+    const names = async (word: 'web' | 'text' | 'pdf') => (await w.bases.documents(AREA, OLGA, BASE, { limit: 200, types: typesOfWord(word) })).documents.map(({ name }) => name)
+    expect(await names('web')).toEqual(pages.map(({ name }) => name))
+    expect(await names('text')).toEqual(['by-hand', 'https://elsewhere.test/a'])
+    expect(await names('pdf')).toEqual([])
+    expect(all.documents.filter(isWebPage).map(({ name }) => name)).toEqual(pages.map(({ name }) => name))
+    const from = await w.sources.ofDocuments(AREA, all.documents.flatMap(({ name, about }) => (about.source ? [{ name, source: about.source }] : [])))
+    expect(from.size).toBe(pages.length)
+    expect(from.get(`${w.origin}/prices`)).toEqual({ id: source.id, kind: 'website', title: 'Help of Nordwind', folder: null })
+    // another area knows nothing of them
+    expect((await w.sources.ofDocuments('sales', [{ name: `${w.origin}/prices`, source: source.id }])).size).toBe(0)
   }, 60_000)
 })
 

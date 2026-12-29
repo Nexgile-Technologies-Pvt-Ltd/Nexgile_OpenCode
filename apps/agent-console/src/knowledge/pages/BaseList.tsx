@@ -13,7 +13,7 @@ import { momentIn, sinceIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { desksOf } from '../adding.ts'
 import { basePath, basesPath } from '../address.ts'
-import { agentsOf, type Base, standsOutside, stateOf, STATES } from '../words.ts'
+import { agentsOf, type Base, fromText, standsOutside, stateOf, STATES } from '../words.ts'
 import { NewBase } from './NewBase.tsx'
 
 /** Before somebody asks for the others. */
@@ -107,9 +107,10 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
           label={t('bases.title')}
           columns={[
             { id: 'name', name: t('bases.column.name') },
-            { id: 'owner', name: t('bases.column.owner') },
+            // a long title beside them does not break them in the middle of a word
+            { id: 'owner', name: t('bases.column.owner'), className: 'lg:min-w-28' },
             { id: 'documents', name: t('bases.column.documents') },
-            { id: 'from', name: t('bases.column.from') },
+            { id: 'from', name: t('bases.column.from'), className: 'lg:min-w-28' },
             ...(seesAgents ? [{ id: 'agents', name: t('bases.column.agents') }] : []),
             { id: 'changed', name: t('bases.column.changed') },
             { id: 'state', name: t('bases.column.state') },
@@ -129,7 +130,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
                 </RowName>
                 <Cell of="owner">{owner}</Cell>
                 <Cell of="documents">{standsOutside(base) ? t('bases.from.nothing') : new Intl.NumberFormat(language).format(documents)}</Cell>
-                <Cell of="from">{standsOutside(base) ? visible(base.index!.title) : t(documents === 0 && inUse === 0 ? 'bases.from.nothing' : 'bases.from.uploads')}</Cell>
+                <Cell of="from">{standsOutside(base) ? visible(base.index!.title) : fromText(texts, base)}</Cell>
                 {seesAgents && <Cell of="agents">{agentsOf(texts, base) || <span className="text-secondary">{t('bases.agents.none')}</span>}</Cell>}
                 <Cell of="changed">
                   <time dateTime={changedAt} title={momentIn(language, changed, timeZone)}>

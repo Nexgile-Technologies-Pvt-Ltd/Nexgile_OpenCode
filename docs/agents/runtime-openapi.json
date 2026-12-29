@@ -50096,6 +50096,12 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "from": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "waiting": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -50302,6 +50308,7 @@
                           "latest",
                           "documents",
                           "parts",
+                          "from",
                           "waiting",
                           "unreadable",
                           "worse",
@@ -50612,6 +50619,12 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "from": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "waiting": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -50818,6 +50831,7 @@
                     "latest",
                     "documents",
                     "parts",
+                    "from",
                     "waiting",
                     "unreadable",
                     "worse",
@@ -51090,6 +51104,12 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "from": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "waiting": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -51299,6 +51319,7 @@
                     "latest",
                     "documents",
                     "parts",
+                    "from",
                     "waiting",
                     "unreadable",
                     "worse",
@@ -51596,6 +51617,12 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "from": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "waiting": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -51802,6 +51829,7 @@
                     "latest",
                     "documents",
                     "parts",
+                    "from",
                     "waiting",
                     "unreadable",
                     "worse",
@@ -52333,11 +52361,22 @@
                                   },
                                   "title": {
                                     "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "folder": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "id",
-                                  "title"
+                                  "title",
+                                  "kind",
+                                  "folder"
                                 ],
                                 "additionalProperties": false
                               },
@@ -52353,6 +52392,25 @@
                           },
                           "type": {
                             "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "pdf",
+                              "picture",
+                              "word",
+                              "excel",
+                              "powerpoint",
+                              "text",
+                              "csv",
+                              "web",
+                              "zip",
+                              "email",
+                              "sound",
+                              "film",
+                              "program",
+                              "other"
+                            ]
                           },
                           "bytes": {
                             "type": "integer",
@@ -52501,6 +52559,7 @@
                           "source",
                           "version",
                           "type",
+                          "kind",
                           "bytes",
                           "parts",
                           "words",
@@ -53071,11 +53130,22 @@
                             },
                             "title": {
                               "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "folder": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
                             "id",
-                            "title"
+                            "title",
+                            "kind",
+                            "folder"
                           ],
                           "additionalProperties": false
                         },
@@ -53091,6 +53161,25 @@
                     },
                     "type": {
                       "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "pdf",
+                        "picture",
+                        "word",
+                        "excel",
+                        "powerpoint",
+                        "text",
+                        "csv",
+                        "web",
+                        "zip",
+                        "email",
+                        "sound",
+                        "film",
+                        "program",
+                        "other"
+                      ]
                     },
                     "bytes": {
                       "type": "integer",
@@ -53302,6 +53391,7 @@
                     "source",
                     "version",
                     "type",
+                    "kind",
                     "bytes",
                     "parts",
                     "words",

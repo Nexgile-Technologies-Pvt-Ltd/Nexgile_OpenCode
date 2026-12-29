@@ -1,10 +1,12 @@
 /** Knowledge bases in words: how one stands, what a version has changed, why a file could not be read, and who may do what. */
 import type { Answer } from '../api/client.ts'
 import { whyText } from '../files/holds.ts'
+import { upper } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import type { PillTone } from '../ui/Pill.tsx'
 import { visible } from '../ui/outside.ts'
 import type { Adding } from './adding.ts'
+import { systemCalled } from './systems.ts'
 
 export type Base = Answer<'knowledge_bases.list'>['bases'][number]
 export type OneBase = Answer<'knowledge_bases.get'>
@@ -33,6 +35,13 @@ export function stateOf({ t }: T, base: Base, adding: Adding | null = null): { t
 /** `Refunds, Goodwill`: each package once, however many of its agents search. */
 export function agentsOf({ language }: T, { users }: Pick<Base, 'users'>): string {
   return new Intl.ListFormat(language, { type: 'unit' }).format(new Set(users.map(({ title }) => visible(title))))
+}
+
+const FROM: Readonly<Record<string, TextKey>> = { website: 'bases.from.website', uploads: 'bases.from.uploads' }
+/** `SharePoint, website`: where the documents of a base come from. */
+export function fromText({ t, language }: T, { from }: Pick<Base, 'from'>): string {
+  if (from.length === 0) return t('bases.from.nothing')
+  return upper(language, new Intl.ListFormat(language, { type: 'unit' }).format(from.map((one) => (Object.hasOwn(FROM, one) ? t(FROM[one]!) : systemCalled(one).title))))
 }
 
 /** Of a file that could not be read: what somebody does about it. */

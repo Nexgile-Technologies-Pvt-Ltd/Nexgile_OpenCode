@@ -80,6 +80,23 @@ export async function titlesOfSources(tx: AreaTx, ids: readonly string[]): Promi
   return new Map(rows.map(({ id, title }) => [id, title]))
 }
 
+export interface SourceOfDocument {
+  id: string
+  /** `website`, or the document system. */
+  kind: string
+  title: string
+  /** Of a document system: the names of its folders there. */
+  folder: string | null
+}
+/** Where these documents of bases come from, by their names. One whose source is deleted is not among them. */
+export async function whereDocumentsComeFrom(tx: AreaTx, documents: ReadonlyArray<{ name: string; source: string }>): Promise<Map<string, SourceOfDocument>> {
+  if (documents.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<SourceOfDocument & { name: string }>`
+    select o.name, s.id::text as id, s.kind, s.title, p.folder from jsonb_to_recordset(${JSON.stringify(documents.map(({ name, source }) => ({ name, source })))}::text::jsonb) as o (name text, source text)
+      join knowledge_sources s on s.area_id = ${tx.area} and s.id::text = o.source left join knowledge_source_pages p on p.area_id = s.area_id and p.source_id = s.id and p.address = o.name`)
+  return new Map(rows.map(({ name, ...source }) => [name, source]))
+}
+
 /** Those of a base, the oldest first. */
 export async function listSources(tx: AreaTx, base: string): Promise<SourceRow[]> {
   return all(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.base_id = ${base} order by s.made_at, s.id`).map(toSource)
