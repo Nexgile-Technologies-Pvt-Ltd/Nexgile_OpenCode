@@ -19,6 +19,9 @@
  * - Suggesting turned off (Viewing, a change of role) takes nothing back: a draft the server does not have yet stays
  *   drawn, with Retry and Discard, and goes on being sent. After the person went to another page of the app, what
  *   waits is still sent from there.
+ * - Undo (Mod+Z) takes back the last text: what is not sent yet goes, a suggestion that waits is withdrawn; Redo makes
+ *   it again. The history of the shared document has nothing of it, because this person changes nothing there. One
+ *   that somebody decided stays as it was decided, and that is said.
  * - Line breaks, formatting, drops and code blocks follow the writer's rules (`suggest-plugin.ts`).
  */
 import type { Editor } from '@tiptap/core'
@@ -35,6 +38,7 @@ import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { readableLines } from '../editor/pasted-lines'
 import { beforeWord } from './beside-struck'
 import { enterIn, flattenSlice, formOf, lineBreakIn, losesForm, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
+import { decidesHere, isMine } from './decided-here'
 import { suggestionErrorKey } from './errors'
 import { REGISTER_BACKOFF_MS, registerRetryable } from './registrar'
 import { statusOf } from '../../shell/errors'
@@ -331,6 +335,8 @@ export function collabAnchor(kind: SpecDocumentKind, state: EditorState, from: n
 
 export interface RemoteApi {
   create(body: CreateSuggestionBody, idempotencyKey: string): Promise<{ id: string }>
+  /** Takes a suggestion of this person back that nobody decided. */
+  withdraw(id: string): Promise<unknown>
 }
 
 export interface SuggestRemoteOptions {
@@ -339,11 +345,20 @@ export interface SuggestRemoteOptions {
   anchor: (state: EditorState, from: number, to: number) => SuggestionAnchorInput
   t: Translate
   onRefused: (reason: SuggestRefusal | 'drop') => void
+  /** Undo or Redo could not be done; the key of the sentence that says why. */
+  onNotUndone?: (key: string) => void
   newKey?: () => string
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
   /** The window, for `online` and for asking before a page with unsent words closes. */
   target?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null
+}
+
+/** Undo (Mod+Z) or Redo (Mod+Shift+Z, Ctrl+Y), by the letter, or by the place of the key where the letters are not Latin. */
+function historyKey(event: KeyboardEvent): 'undo' | 'redo' | null {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return null
+  const key = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : (event.code ?? '').replace(/^Key/, '').toLowerCase()
+  return key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' && !event.shiftKey ? 'redo' : null
 }
 
 /** The reason of a draft that nobody answered yet. */
@@ -546,6 +561,11 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   let left: readonly Draft[] | null = null
   let resendTimer: unknown = null
   let resendDelay: number = REGISTER_BACKOFF_MS.first
+  /** What Undo takes back and Redo makes again, the last one last. */
+  let made: { id: string; body: CreateSuggestionBody }[] = []
+  let undone: CreateSuggestionBody[] = []
+  /** Taken back while the server had not answered: withdrawn as soon as it did. */
+  const takenBack = new Set<string>()
 
   const readAtOnce = readWordsWhenDone(view, () => on)
   const current = (): readonly Draft[] => (editor.isDestroyed ? (left ??= draftsOf(view.state).filter(isUnderway)) : draftsOf(view.state))
@@ -597,14 +617,19 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     patch(draft.key, { status: 'sending', waits: false, held, request })
     if (held) return
     options.api.create(request.body, request.idempotencyKey).then(
-      (made) => {
+      ({ id }) => {
         resendDelay = REGISTER_BACKOFF_MS.first
+        if (takenBack.delete(draft.key)) {
+          withdraw({ id, body: request.body })
+          return
+        }
+        made.push({ id, body: request.body })
         // the server sends the marks before it answers: they may be here already
-        if (editor.isDestroyed || suggestionsIn(view.state.doc, made.id).has(made.id)) {
+        if (editor.isDestroyed || suggestionsIn(view.state.doc, id).has(id)) {
           patch(draft.key, null)
           return
         }
-        patch(draft.key, { status: 'sent', id: made.id })
+        patch(draft.key, { status: 'sent', id })
         // marks normally arrive within a second; the panel lists the suggestion either way
         sentTimers.set(
           draft.key,
@@ -615,9 +640,59 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         )
       },
       (error) => {
+        if (takenBack.delete(draft.key)) return
         if (!unanswered(error)) return patch(draft.key, { status: 'refused', reason: suggestionErrorKey(error) })
         patch(draft.key, { status: 'refused', reason: NOT_SENT_YET, waits: true })
         armResend()
+      },
+    )
+  }
+
+  const withdraw = (one: (typeof made)[number]) => {
+    const settle = decidesHere([one.id])
+    options.api.withdraw(one.id).then(
+      () => patch(current().find((d) => d.id === one.id)?.key ?? '', null),
+      (error) => {
+        settle([])
+        undone = undone.filter((body) => body !== one.body)
+        // nobody answered: it is still there, and Undo is asked again
+        if (unanswered(error)) made.push(one)
+        options.onNotUndone?.(suggestionErrorKey(error))
+      },
+    )
+  }
+
+  /** Takes back the last text of this person: the one that is not sent, or the last suggestion. */
+  const undo = () => {
+    const draft = current().findLast((d) => d.status === 'editing' || d.status === 'sending' || d.waits)
+    if (draft) {
+      if (sendTimer !== null) clearTimer(sendTimer)
+      sendTimer = null
+      try {
+        undone.push(draft.request?.body ?? draftBody(draft, options.anchor(view.state, draft.from, draft.to)))
+      } catch {
+        // its place is gone, and Redo with it
+      }
+      if (draft.status === 'sending' && !draft.held) takenBack.add(draft.key)
+      patch(draft.key, null)
+      return
+    }
+    // taken back in the panel already: the one before it
+    made = made.filter(({ id }) => !isMine(id))
+    const last = made.pop()
+    if (!last) return
+    undone.push(last.body)
+    withdraw(last)
+  }
+
+  const redo = () => {
+    const body = undone.pop()
+    if (!body) return
+    options.api.create(body, newKey()).then(
+      ({ id }) => void made.push({ id, body }),
+      (error) => {
+        if (unanswered(error)) undone.push(body)
+        options.onNotUndone?.(suggestionErrorKey(error))
       },
     )
   }
@@ -679,6 +754,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   const act = (asked: DraftAction) => {
     const action = asked.type === 'escape' ? asked : { ...asked, ...rangeOfText(view.state.doc, asked.from, asked.to) }
     if (action.type !== 'escape' && !takesSuggestions(view.state, action.from, action.to)) return options.onRefused('code')
+    undone = []
     const before = draftsOf(view.state)
     const edit = editDrafts(before, view.state.doc, action, newKey)
     const isWhereItWas = (d: Draft) => before.some((b) => b.key === d.key && b.from === d.from && b.to === d.to)
@@ -745,6 +821,12 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       },
       handleKeyDown(v, event) {
         if (!on) return false
+        const step = historyKey(event)
+        if (step) {
+          if (step === 'undo') undo()
+          else redo()
+          return true
+        }
         const { from, to } = v.state.selection
         if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
           const written = enterIn(v.state, draftsOf(v.state).find((d) => d.status === 'editing' && from === to && d.from <= from && from <= d.to)?.text)
@@ -776,6 +858,14 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         return true
       },
       handleDOMEvents: {
+        // Undo and Redo of the browser's own menu, and of a phone
+        beforeinput: (_view, event) => {
+          const step = event.inputType === 'historyUndo' ? undo : event.inputType === 'historyRedo' ? redo : null
+          if (!on || !step) return false
+          event.preventDefault()
+          step()
+          return true
+        },
         // the last word of an input method is read a moment after the focus went; one that is back by then ends nothing
         blur: (v) => {
           setTimer(() => {

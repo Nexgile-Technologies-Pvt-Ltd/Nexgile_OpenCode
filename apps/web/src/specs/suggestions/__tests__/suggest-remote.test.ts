@@ -12,6 +12,7 @@ import type { XmlElement, XmlText } from 'yjs'
 import { PlatformApiError, type CreateSuggestionBody } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, proposeSuggestion, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { BLUR_MS, collabAnchor, DRAFT_SEND_MS, draftBody, draftsOf, editDrafts, installSuggestRemote, mapDrafts, nextCharPos, NOT_SENT_YET, placeOf, previousCharPos, rangeOfPlace, SENT_DRAFT_MS, suggestsRemotely, type Draft } from '../suggest-remote'
+import { decidesHere, isMine } from '../decided-here'
 import { fakeEditor, fakeTimers, settle } from './fake-editor'
 
 const KIND: SpecDocumentKind = 'design'
@@ -200,7 +201,7 @@ describe('the place of a draft in the shared document', () => {
     const drawAnew = () => view.dispatch(view.state.tr.replace(0, view.state.doc.content.size, new Slice(read().content, 0, 0)).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
     const textOf = (block: number) => (fragment.get(block) as XmlElement).get(0) as XmlText
     const timers = fakeTimers()
-    installSuggestRemote(editor as never, { api: { create }, anchor: (_s, from, to) => ({ quote: { exact: `${from}-${to}` } }), t: (k) => k, onRefused: () => undefined, setTimer: timers.setTimer, clearTimer: timers.clearTimer })
+    installSuggestRemote(editor as never, { api: { create, withdraw: () => Promise.resolve() }, anchor: (_s, from, to) => ({ quote: { exact: `${from}-${to}` } }), t: (k) => k, onRefused: () => undefined, setTimer: timers.setTimer, clearTimer: timers.clearTimer })
     const type = (from: number, to: number, text: string) => (view.state.plugins[0]!.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, from, to, text)
     const place = () => draftsOf(view.state).map((d) => ({ before: view.state.doc.textBetween(Math.max(0, d.from - 6), d.from), over: view.state.doc.textBetween(d.from, d.to), status: d.status }))
     /** What the server or somebody else does, as the binding brings it: the text anew, the caret at its place in the shared document. */
@@ -335,6 +336,8 @@ describe('installSuggestRemote', () => {
     const timers = fakeTimers()
     const calls: Array<{ body: CreateSuggestionBody; key: string }> = []
     const refused: string[] = []
+    const withdrawn: string[] = []
+    const answers: { withdraw: (id: string) => Promise<unknown> } = { withdraw: () => Promise.resolve() }
     let k = 0
     const off = installSuggestRemote(editor as never, {
       api: {
@@ -342,10 +345,15 @@ describe('installSuggestRemote', () => {
           calls.push({ body, key: idempotencyKey })
           return create(body, idempotencyKey)
         },
+        withdraw: (id) => {
+          withdrawn.push(id)
+          return answers.withdraw(id)
+        },
       },
       anchor: (_state, from, to) => ({ quote: { exact: `${from}-${to}` } }),
       t: (k) => k,
       onRefused: (r) => refused.push(r),
+      onNotUndone: (r) => refused.push(r),
       newKey: () => `key${++k}`,
       setTimer: timers.setTimer,
       clearTimer: timers.clearTimer,
@@ -360,7 +368,7 @@ describe('installSuggestRemote', () => {
         handleDOMEvents: { blur: (v: unknown) => boolean }
       }
     }
-    return { editor, view, timers, calls, refused, off, plugin, plugins }
+    return { editor, view, timers, calls, refused, withdrawn, answers, off, plugin, plugins }
   }
 
   test('the shared document never changes; the draft is sent 800 ms after typing stops and goes once its marks arrive', async () => {
@@ -726,7 +734,7 @@ describe('installSuggestRemote', () => {
       plugin.props.handleTextInput(view, p, p, ' (Berlin)')
       off()
       const again: string[] = []
-      const options = { api: { create: (body: CreateSuggestionBody, key: string) => (again.push(`${body.text} ${key}`), Promise.resolve({ id: 'made' })) }, anchor: () => ({ quote: { exact: 'x' } }), t: (k: string) => k, onRefused: () => undefined }
+      const options = { api: { create: (body: CreateSuggestionBody, key: string) => (again.push(`${body.text} ${key}`), Promise.resolve({ id: 'made' })), withdraw: () => Promise.resolve() }, anchor: () => ({ quote: { exact: 'x' } }), t: (k: string) => k, onRefused: () => undefined }
       expect(off.resume(options)).toBe(true)
       await settle()
       expect([suggestsRemotely(view.state), plugins().length]).toEqual([true, 1])
@@ -745,7 +753,7 @@ describe('installSuggestRemote', () => {
       const { off, plugins } = setup(() => Promise.reject(away()))
       off()
       expect(plugins()).toEqual([])
-      expect(off.resume({ api: { create: () => Promise.reject(away()) }, anchor: () => ({ quote: { exact: 'x' } }), t: (k) => k, onRefused: () => undefined })).toBe(false)
+      expect(off.resume({ api: { create: () => Promise.reject(away()), withdraw: () => Promise.resolve() }, anchor: () => ({ quote: { exact: 'x' } }), t: (k) => k, onRefused: () => undefined })).toBe(false)
     })
 
     test('Discard takes them away, and the plugin with them', async () => {
@@ -779,6 +787,118 @@ describe('installSuggestRemote', () => {
         expect(new Set(calls.map((c) => `${c.key} ${JSON.stringify(c.body)}`)).size).toBe(1)
         expect([asks(page), timers.pending().length]).toEqual([false, 0])
       }
+    })
+  })
+
+  describe('Undo and Redo', () => {
+    const press = (key: string, more: Partial<KeyboardEvent> = {}) => ({ key, code: '', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, isComposing: false, ...more })
+    function started(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>) {
+      const s = setup(create)
+      const p = at(s.view.state.doc, ' of inactivity')
+      const write = async (text: string) => {
+        s.plugin.props.handleTextInput(s.view, p, p, text)
+        s.timers.run(DRAFT_SEND_MS)
+        await settle()
+      }
+      const key = async (event: ReturnType<typeof press>) => {
+        const taken = s.plugin.props.handleKeyDown(s.view, event)
+        await settle()
+        return taken
+      }
+      return { ...s, p, write, key }
+    }
+    const texts = (s: { calls: Array<{ body: CreateSuggestionBody }> }) => s.calls.map(({ body }) => body.text)
+
+    test('one Undo takes back the last text, the next one the one before it; Redo makes it again, until something else is written', async () => {
+      let made = 0
+      const s = started(() => Promise.resolve({ id: `s${++made}` }))
+      await s.write(' one')
+      s.timers.run(SENT_DRAFT_MS)
+      await s.write(' two')
+      expect(draftsOf(s.view.state)).toMatchObject([{ status: 'sent', id: 's2' }])
+      expect(await s.key(press('z'))).toBe(true)
+      expect(s.withdrawn).toEqual(['s2'])
+      expect(draftsOf(s.view.state)).toEqual([])
+      expect(isMine('s2')).toBe(true)
+      // by the place of the key where the letters are not Latin, and with Cmd
+      await s.key(press('я', { code: 'KeyZ', ctrlKey: false, metaKey: true }))
+      expect(s.withdrawn).toEqual(['s2', 's1'])
+      // nothing is left: the key does nothing, and the shared history is not asked
+      expect(await s.key(press('z'))).toBe(true)
+      expect(s.withdrawn).toHaveLength(2)
+
+      await s.key(press('Z', { shiftKey: true }))
+      await s.key(press('y'))
+      await s.key(press('y'))
+      expect(texts(s)).toEqual([' one', ' two', ' one', ' two'])
+      expect(new Set(s.calls.map(({ key }) => key)).size).toBe(4)
+      await s.key(press('z'))
+      expect(s.withdrawn).toEqual(['s2', 's1', 's4'])
+      await s.write(' three')
+      await s.key(press('y'))
+      expect(texts(s)).toEqual([' one', ' two', ' one', ' two', ' three'])
+    })
+
+    test('what is not sent yet goes without a request, and comes back with Redo', async () => {
+      const s = started(() => Promise.resolve({ id: 'a' }))
+      s.plugin.props.handleTextInput(s.view, s.p, s.p, ' typed')
+      await s.key(press('z'))
+      expect(draftsOf(s.view.state)).toEqual([])
+      s.timers.run(DRAFT_SEND_MS)
+      expect(s.calls).toEqual([])
+      await s.key(press('y'))
+      expect(texts(s)).toEqual([' typed'])
+      await s.key(press('z'))
+      expect(s.withdrawn).toEqual(['a'])
+    })
+
+    test('on its way to the server: it is taken back as soon as the server has it; refused or lost there, it does not come back', async () => {
+      let answer: { resolve(value: { id: string }): void; reject(error: unknown): void } | undefined
+      const s = started(() => new Promise((resolve, reject) => (answer = { resolve, reject })))
+      await s.write(' slow')
+      await s.key(press('z'))
+      expect(draftsOf(s.view.state)).toEqual([])
+      expect(s.withdrawn).toEqual([])
+      answer!.resolve({ id: 'slow' })
+      await settle()
+      expect(s.withdrawn).toEqual(['slow'])
+      expect(draftsOf(s.view.state)).toEqual([])
+      await s.write(' lost')
+      await s.key(press('z'))
+      answer!.reject(new Error('offline'))
+      await settle()
+      expect(draftsOf(s.view.state)).toEqual([])
+    })
+
+    test('one taken back in the panel meanwhile is passed over', async () => {
+      let made = 0
+      const s = started(() => Promise.resolve({ id: `p${++made}` }))
+      await s.write(' one')
+      s.timers.run(SENT_DRAFT_MS)
+      await s.write(' two')
+      decidesHere(['p2'])
+      await s.key(press('z'))
+      expect(s.withdrawn).toEqual(['p1'])
+    })
+
+    test('one that somebody decided stays, and that is said; without an answer Undo can be pressed again', async () => {
+      const s = started(() => Promise.resolve({ id: 'x' }))
+      await s.write(' decided')
+      s.answers.withdraw = () => Promise.reject(new PlatformApiError({ status: 409, code: 'already_decided', message: 'x' } as never))
+      await s.key(press('z'))
+      expect(s.refused).toEqual(['specs.suggestions.errors.alreadyDecided'])
+      expect(isMine('x')).toBe(false)
+      await s.key(press('y'))
+      await s.key(press('z'))
+      expect(texts(s)).toEqual([' decided'])
+      s.timers.run(SENT_DRAFT_MS)
+      await s.write(' again')
+      s.answers.withdraw = () => Promise.reject(new Error('offline'))
+      await s.key(press('z'))
+      expect(s.refused.at(-1)).toBe('specs.suggestions.errors.notApplied')
+      s.answers.withdraw = () => Promise.resolve()
+      await s.key(press('z'))
+      expect(s.withdrawn).toEqual(['x', 'x', 'x'])
     })
   })
 

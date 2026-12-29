@@ -8,6 +8,7 @@
  *   and sends nothing), then the owner sees it and the record names the Commenter.
  * - Typing goes on while the suggestion is being saved: the next words go behind the ones that arrived, although the
  *   sync puts the whole paragraph in anew, and somebody else writes in it meanwhile.
+ * - Undo and Redo of a Commenter: the last suggestion goes and comes back, for everyone; one that was accepted stays.
  * - A draft whose request found no connection says that it is sent when the connection is back, with Retry, and Retry
  *   sends it.
  * - What cannot be suggested is said (formatting); Enter in a paragraph is a suggested line break, and typing after it
@@ -171,6 +172,57 @@ test('AC2: a Commenter suggests the same; it reaches others only once the server
   await expect(owner.locator(`[aria-description="${en('specs.suggestions.marks.insertionBy', { name: items[0]!.authorName! })}"]`)).toHaveText('half an hour', { timeout: 10_000 })
   expect(await storedMarkdown(team, documentId)).toBe(REQUIREMENTS)
   await expectNoSeriousViolations(commenter)
+})
+
+test('a Commenter undoes and redoes what they suggested, one after the other; what was accepted meanwhile stays, and the page says so', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const { page: commenter, consoleGuard } = team.people[COMMENTER]!
+  // the suggestion that was accepted cannot be taken back
+  consoleGuard.allow(/\/withdraw$/)
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+  const both = async (text: string, struck: string) => {
+    for (const page of [owner, commenter]) {
+      await expect.poll(() => inserted(page), soon()).toBe(text)
+      await expect.poll(() => deleted(page), soon()).toBe(struck)
+    }
+    await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
+  }
+
+  await selectText(commenter, '15 minutes')
+  await commenter.keyboard.insertText('half an hour')
+  await both('half an hour', '15 minutes')
+  await caretAtEndOf(commenter, 'without a password.')
+  await commenter.keyboard.insertText(' They work once.')
+  await both(' They work once.half an hour', '15 minutes')
+
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await both('half an hour', '15 minutes')
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await both('', '')
+  expect(await pending(team, documentId)).toEqual([])
+  await commenter.keyboard.press('ControlOrMeta+Shift+z')
+  await both('half an hour', '15 minutes')
+  await commenter.keyboard.press('ControlOrMeta+Shift+z')
+  await both(' They work once.half an hour', '15 minutes')
+  // what is typed and not sent yet goes first
+  await commenter.keyboard.type(' x')
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await both(' They work once.half an hour', '15 minutes')
+  // nobody has to be told what they did themselves
+  await expect(commenter.getByText(/took back/)).toHaveCount(0)
+
+  const last = (await pending(team, documentId)).find((s) => s.afterText === ' They work once.')!
+  await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: last.id } })
+  await both('half an hour', '15 minutes')
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await expect(commenter.getByRole('alert').filter({ hasText: en('specs.suggestions.errors.alreadyDecided') })).toBeVisible()
+  await expect(editorContent(commenter)).toContainText('without a password. They work once.')
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await both('', '')
+  expect(await storedMarkdown(team, documentId)).toContain('without a password. They work once.')
 })
 
 test('a Commenter types on while the first words are being saved, and the owner writes in the same line: every word stands where it was typed', async ({ browser, specsTeam }) => {

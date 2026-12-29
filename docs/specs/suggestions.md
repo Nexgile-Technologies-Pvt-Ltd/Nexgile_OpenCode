@@ -30,7 +30,9 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   the first; the caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. On
   a slow connection it waits as one text until the first stands in the document, so that your words keep their order. When
   the line of a draft was deleted meanwhile, the draft says so and is not sent. Deleting text of a suggestion already sent
-  suggests deleting it too, which an editor decides with the rest. **Take back** on your own suggestion in the
+  suggests deleting it too, which an editor decides with the rest. **Undo** (Ctrl+Z, Cmd+Z on macOS) takes back your last
+  suggestion as a whole, typed or pasted, then the one before it, and **Redo** makes it again, as long as this page is
+  open. One that somebody accepted or rejected meanwhile stays, and the page says so. **Take back** on your own suggestion in the
   Suggestions panel withdraws it while nobody has decided it.
 - A pending suggestion is not part of the document's text yet: the Markdown that export, agents and search read holds
   the text as if every pending suggestion were rejected.

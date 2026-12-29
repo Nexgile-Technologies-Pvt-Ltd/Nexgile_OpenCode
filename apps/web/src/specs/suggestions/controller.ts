@@ -93,10 +93,12 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
         const options: SuggestRemoteOptions = {
           api: {
             create: (body, idempotencyKey) => deps.client.call('specs.suggestions.create', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body }, { idempotencyKey }),
+            withdraw: (id) => deps.client.call('specs.suggestions.withdraw', { params: { orgId: ctx.orgId, suggestionId: id } }),
           },
           anchor: (state, from, to) => collabAnchor(ctx.kind, state, from, to),
           t: ctx.t,
           onRefused: refuse,
+          onNotUndone: ctx.notify,
           target,
         }
         const before = remotes.get(editor)

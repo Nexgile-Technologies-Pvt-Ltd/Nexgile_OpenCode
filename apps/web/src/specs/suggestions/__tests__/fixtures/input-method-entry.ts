@@ -70,7 +70,7 @@ const page: InputMethodPage = {
   edit,
   comment() {
     edit()
-    installSuggestRemote(editor, { api: { create: () => new Promise<never>(() => undefined) }, anchor: () => ({}) as never, t: (key: string) => key, onRefused: () => undefined })
+    installSuggestRemote(editor, { api: { create: () => new Promise<never>(() => undefined), withdraw: () => new Promise<never>(() => undefined) }, anchor: () => ({}) as never, t: (key: string) => key, onRefused: () => undefined })
   },
 }
 Object.assign(window, { page })
