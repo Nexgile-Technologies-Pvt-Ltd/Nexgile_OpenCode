@@ -12,7 +12,7 @@ import type { WorkItemDetail } from '@nexgile/platform-client'
 import { Finger, middleOf } from '../support/finger.ts'
 import { localStack, NEEDS_LOCAL_STACK } from '../support/notifications.ts'
 import { holds } from '../support/waits.ts'
-import { editorSpec, seedDocument } from './support/spec-editor.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, selectText } from './support/spec-editor.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
@@ -253,6 +253,39 @@ test('on a computer with a touch screen the menus and the boxes that wait for th
     const { x, y } = await middleOf(page.locator('#main'))
     await finger.tap({ x, y: y + 250 })
     await expect.poll(() => opacity(choose)).toBe('1')
+  } finally {
+    await context.close()
+  }
+})
+
+test('on a computer with a touch screen the bar for marked words leaves the handles of a finger free', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {}, 'WO')
+  await seedDocument(team, target.documents.requirements!, '# Requirements Document\n\n## Introduction\n\nThe wallet pays at the till.\n')
+  const { context, page, finger } = await handOf(browser, team, 'a computer with a touch screen')
+  try {
+    await openDocument(page, team, target, 'requirements')
+    const bar = page.locator('[data-selection-menu]')
+    const word = () => page.evaluate(() => {
+      const selection = getSelection()!
+      return { text: selection.toString().trim(), bottom: selection.getRangeAt(0).getBoundingClientRect().bottom }
+    })
+    const under = async () => (await bar.boundingBox())!.y - (await word()).bottom
+    await selectText(page, 'wallet')
+    await expect(bar).toBeVisible()
+    expect(await under(), 'close to the words for the mouse').toBeLessThan(12)
+
+    // A finger in the text puts the cursor there; a long press marks a word, and the system hangs its two handles below it. A browser without
+    // a screen makes no long press, so the word is marked as the system would do it
+    await finger.tap(await middleOf(editorContent(page).getByText('Introduction')))
+    await expect(bar).toHaveCount(0)
+    await selectText(page, 'wallet')
+    await expect(bar).toBeVisible()
+    expect(await under(), 'room for the handles').toBeGreaterThan(24)
+    await finger.tap(await middleOf(bar.locator('[data-selection-mark="bold"]')))
+    await expect(editorContent(page).locator('strong')).toHaveText('wallet')
+    expect((await word()).text, 'the word stays marked').toBe('wallet')
   } finally {
     await context.close()
   }

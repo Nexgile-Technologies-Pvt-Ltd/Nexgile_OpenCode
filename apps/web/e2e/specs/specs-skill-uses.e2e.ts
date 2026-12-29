@@ -246,6 +246,11 @@ test('a skill’s page: twelve months as bars and a table, where it was used, ra
     await expect(said).toContainText('32 uses by 1 person')
     await page.locator('h3').first().hover()
     await expect(said).toContainText('64 uses')
+    // a finger is lifted before anybody reads: what it chose stays
+    for (const type of ['pointerdown', 'pointerout']) await page.locator('[data-skill-bar="32"]').dispatchEvent(type, { pointerType: 'touch', pointerId: 7, bubbles: true })
+    await expect(said).toContainText('32 uses by 1 person')
+    for (const type of ['pointerdown', 'pointerout']) await page.locator('[data-skill-bar="64"]').dispatchEvent(type, { pointerType: 'touch', pointerId: 8, bubbles: true })
+    await expect(said).toContainText('64 uses')
   })
   await test.step('all twelve in a table, by keyboard', async () => {
     const table = page.locator('[data-skill-use-table]')

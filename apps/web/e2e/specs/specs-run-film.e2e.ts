@@ -409,7 +409,7 @@ test('for how many days videos are kept, and whether a picture stands in the pul
 
   // An Editor has no such page, and their change is refused
   const editor = team.people[EDDIE]!
-  await openShown(editor.page, team, address, editor.page.getByRole('heading', { name: 'Page not found' }))
+  await openShown(editor.page, team, address, editor.page.locator('[data-closed-to-role="managers"]'))
   await expect(card(editor.page)).toHaveCount(0)
   await expect(clientOf(team, editor).call('specs.projects.updateSettings', { params: { orgId: team.orgId, projectId: project.id }, body: { runVideos: { days: 1 } } })).rejects.toMatchObject({ status: 403 })
 })

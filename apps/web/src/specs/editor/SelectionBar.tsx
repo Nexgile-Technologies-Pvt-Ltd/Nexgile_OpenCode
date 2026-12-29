@@ -28,14 +28,17 @@ const orderOf = (action: SpecDocumentAction) => action.order ?? 100
 const EDGE_PX = 4
 /** Between the bar and the words, or the card of a change. */
 const GAP_PX = 6
+/** With a finger the system hangs its handles below the words, and the bar leaves them free: they make the choice longer or shorter. */
+const HANDLE_PX = 26
 
 /** Where the bar for the chosen words stands in `area`; null while they are not drawn. */
 export function placeOfSelection(editor: Editor, area: HTMLElement): MenuPlace | null {
   const box = area.getBoundingClientRect()
   const { from, to } = editor.state.selection
+  const gap = GAP_PX + (document.documentElement.dataset.finger === undefined ? 0 : HANDLE_PX)
   try {
     const [first, end] = [editor.view.coordsAtPos(from), editor.view.coordsAtPos(to)]
-    return { top: end.bottom - box.top + GAP_PX, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)), firstLine: first.top - box.top }
+    return { top: end.bottom - box.top + gap, left: Math.max(0, Math.min(end.left - box.left, box.width - 200)), firstLine: first.top - box.top }
   } catch {
     return null
   }
