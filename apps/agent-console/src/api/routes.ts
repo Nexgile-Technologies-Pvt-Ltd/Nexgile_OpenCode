@@ -3859,6 +3859,7 @@ export interface ApiRoutes {
         digest: string
         signer: string
         signedAt: string
+        releasedBy: string | null
         state: "installed" | "retired" | "revoked"
         stateReason: string | null
         installedAt: string
@@ -3906,6 +3907,7 @@ export interface ApiRoutes {
         digest: string
         signer: string
         signedAt: string
+        releasedBy: string | null
         state: "installed" | "retired" | "revoked"
         stateReason: string | null
         installedAt: string
@@ -3986,6 +3988,7 @@ export interface ApiRoutes {
       digest: string
       signer: string
       signedAt: string
+      releasedBy: string | null
       state: "installed" | "retired" | "revoked"
       stateReason: string | null
       installedAt: string
@@ -4136,6 +4139,7 @@ export interface ApiRoutes {
         digest: string
         signer: string
         signedAt: string
+        releasedBy: string | null
         state: "installed" | "retired" | "revoked"
         stateReason: string | null
         installedAt: string
@@ -4166,6 +4170,7 @@ export interface ApiRoutes {
         digest: string
         signer: string
         signedAt: string
+        releasedBy: string | null
         state: "installed" | "retired" | "revoked"
         stateReason: string | null
         installedAt: string
@@ -4245,6 +4250,7 @@ export interface ApiRoutes {
         digest: string
         signer: string
         signedAt: string
+        releasedBy: string | null
         state: "installed" | "retired" | "revoked"
         stateReason: string | null
         installedAt: string
@@ -4855,6 +4861,7 @@ export interface ApiRoutes {
         digest: string
         signer: string
         signedAt: string
+        releasedBy: string | null
         state: "installed" | "retired" | "revoked"
         stateReason: string | null
         installedAt: string

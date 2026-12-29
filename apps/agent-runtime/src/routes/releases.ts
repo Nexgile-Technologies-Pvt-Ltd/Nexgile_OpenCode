@@ -21,6 +21,8 @@ const Release = z.object({
   /** The names of the trusted keys that signed it. */
   signer: z.string(),
   signedAt: Time,
+  /** Who released it, as it stands in what was signed: `person:<address or id>`. In Studio this is the second person, who approved it. */
+  releasedBy: z.string().nullable(),
   /** `installed`: may be active. `retired`: takes no new runs. `revoked`: nobody trusts its key any more. */
   state: z.enum(['installed', 'retired', 'revoked']),
   stateReason: z.string().nullable(),
@@ -102,6 +104,9 @@ export const Installed = z.object({ release: Release, ...Missing })
 const Path = z.object({ area: z.string(), release: Id })
 const Why = z.string().max(4000)
 
+const releasedBy = (statement: ReleaseRow['statement']): string | null =>
+  typeof statement === 'object' && statement !== null && 'released_by' in statement && typeof statement.released_by === 'string' ? statement.released_by : null
+
 /** Releases with the names of those who installed and activated them. */
 async function described(tx: AreaTx, releases: readonly ReleaseRow[]): Promise<Array<z.input<typeof Release>>> {
   const active = new Map<string, ActiveRelease>((await listActiveReleases(tx)).map((one) => [one.releaseId, one]))
@@ -109,10 +114,10 @@ async function described(tx: AreaTx, releases: readonly ReleaseRow[]): Promise<A
   const names = await namesOfIds(tx, { people: ids, keys: ids })
   const previous = new Map(releases.some(({ id }) => active.has(id)) ? (await listReleasesBefore(tx)).map(({ package: name, ...one }) => [name, one]) : [])
   const whom = (id: string) => ({ id, name: names.people[id] ?? names.keys[id] ?? null })
-  return releases.map(({ id, package: name, version, digest, signer, signedAt, state, stateReason, installedAt, installedBy, archive }) => {
+  return releases.map(({ id, package: name, version, digest, signer, signedAt, statement, state, stateReason, installedAt, installedBy, archive }) => {
     const since = active.get(id)
     return {
-      id, package: name, version, digest, signer, signedAt, state, stateReason, installedAt, installedBy: whom(installedBy), bytes: archive.size,
+      id, package: name, version, digest, signer, signedAt, releasedBy: releasedBy(statement), state, stateReason, installedAt, installedBy: whom(installedBy), bytes: archive.size,
       isActive: since !== undefined, activated: since ? { at: since.activatedAt, by: whom(since.activatedBy), reason: since.reason } : null,
       before: (since && previous.get(name)) ?? null,
     }

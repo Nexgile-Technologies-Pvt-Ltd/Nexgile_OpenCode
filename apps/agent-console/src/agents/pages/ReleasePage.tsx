@@ -9,7 +9,7 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { visible } from '../../ui/outside.ts'
+import { ownerName, visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import type { Answer } from '../../api/client.ts'
 import { Comparison } from './Comparison.tsx'
@@ -104,6 +104,7 @@ function Head({ release }: { release: OneRelease }) {
   const moments = [release.signedAt, release.installedAt, activated?.at, tests?.testedAt].filter((at) => at != null).sort()
   const times = useTimes(moments[0], moments.at(-1))
   const rows: Array<[string, string]> = [
+    ...(release.releasedBy === null ? [] : [[t('agents.release.head.released'), visible(ownerName(release.releasedBy))] as [string, string]]),
     [t('agents.release.head.signed'), t('agents.release.by', { who: visible(release.signer), at: times.moment(release.signedAt) })],
     [t('agents.release.head.installed'), t('agents.release.by', { who: whoIn(release.installedBy), at: times.moment(release.installedAt) })],
     ...(activated ? [[t('agents.release.head.activated'), `${t('agents.release.by', { who: whoIn(activated.by), at: times.moment(activated.at) })}: ${visible(activated.reason)}`] as [string, string]] : []),

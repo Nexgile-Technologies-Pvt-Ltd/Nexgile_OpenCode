@@ -956,6 +956,7 @@
   "agents.release.first": "Es ist keine andere Version dieses Pakets aktiv, also gibt es nichts zu vergleichen.",
   "agents.release.head.activated": "Aktiviert von",
   "agents.release.head.installed": "Installiert von",
+  "agents.release.head.released": "Freigegeben von",
   "agents.release.head.runs": "Läufe",
   "agents.release.head.signed": "Signiert von",
   "agents.release.head.tests": "Ihre Tests",
