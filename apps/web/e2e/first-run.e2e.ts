@@ -395,7 +395,8 @@ test.describe('the first page after a first sign-in', () => {
     expect((await me(page)).user.workArea).toBe('engineering')
     await area.getByRole('button', { name: en('web.workArea.none') }).click()
     await expect(area.getByRole('radio', { checked: true })).toHaveCount(0)
-    expect((await me(page)).user.workArea).toBeNull()
+    // the radio is empty at the press, the answer of the server comes after it
+    await expect.poll(async () => (await me(page)).user.workArea).toBeNull()
     expect(stack.web).toBe(new URL(page.url()).origin)
   })
 })

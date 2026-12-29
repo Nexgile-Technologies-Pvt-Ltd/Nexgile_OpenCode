@@ -175,7 +175,9 @@ test('a page of Confluence is chosen while the project is only a name, and is co
   await openShown(page, team, start(team), page.locator('[data-spec-start-go]:enabled'))
   await expect(already(page, 'documents')).toContainText(en('specs.start.already.filesDoes'))
   await already(page, 'documents').click()
-  await expect(page.locator('[data-spec-place], .spec-places')).toHaveCount(0)
+  // the group beside it is of the systems that the agent asks, which is another feature
+  await expect(page.locator('[data-spec-documents]')).toBeVisible()
+  await expect(page.locator('[data-spec-place], .spec-places:not([data-spec-systems])')).toHaveCount(0)
 
   const tag = randomUUID().slice(0, 8)
   const name = `Basket pages ${tag}`
