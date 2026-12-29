@@ -5,9 +5,9 @@ import type { StarterKind } from './runs.ts'
 /**
  * For a query that begins with `with recursive`: `family` has the ids of the runs that belong together with this one, and its own. A run belongs
  * together with those that it has started and with the one that has started it, with the one that it repeats, and a turn of a conversation with all
- * the others of it: what one has read or changed counts for the next one.
+ * the others of it: what one has read or changed counts for the next one. `runId` can be a column of what stands before it (`eachRun`).
  */
-export function runFamily(tx: AreaTx, runId: string) {
+export function runFamily(tx: AreaTx, runId: string | ReturnType<ReturnType<typeof partOf>>) {
   return partOf(tx)`
     up as (
       select id, parent_run_id, repeats_run_id, case_id, workflow from runs where area_id = ${tx.area} and id = ${runId}
@@ -23,6 +23,9 @@ export function runFamily(tx: AreaTx, runId: string) {
         union all select id from runs where area_id = ${tx.area} and repeats_run_id = f.id and parent_run_id is null) r
     )`
 }
+
+/** Many runs in one query: a table `each_run` with the column `id`. What is asked for each of them stands in a `cross join lateral` behind it, so that it is read run by run, as for one alone. */
+export const eachRun = (tx: AreaTx, runIds: readonly string[]) => partOf(tx)`(select distinct id from jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb) id) each_run`
 
 /**
  * The runs that do the same work, because one repeats the other (FLW-10): this one, the one that it repeats, the one which that one has repeated and

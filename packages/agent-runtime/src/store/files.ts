@@ -2,7 +2,7 @@
  * Files that somebody hands in to begin a run with (FIL-1), those that a program of an agent writes (SBX-3), and those that the Runtime writes from data
  * (FIL-4). The bytes lie in the object store, encrypted, in the parts in which they came (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
  */
-import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, rowsOfEach, sqlOf, type AreaTx } from './internal.ts'
 import { runFamily } from './run-family.ts'
 
 /** `coming`: parts of it are here. `waiting`: all of it is, and nobody has looked at it yet. `gone`: only its bytes are left, and they go next. */
@@ -305,12 +305,13 @@ export async function listMadeFiles(tx: AreaTx, runIds: readonly string[]): Prom
     order by added_at, id`).map(fromRow)
 }
 
-/** Whether an answer of a conversation of this person has this file: it is given, and an agent has made the file for it. */
-export async function isMadeForTalkOf(tx: AreaTx, { runId, personId }: { runId: string; personId: string }): Promise<boolean> {
-  const rows = await sqlOf(tx)`
-    select 1 from conversation_turns t join conversations c on c.area_id = t.area_id and c.id = t.conversation_id
-    where t.area_id = ${tx.area} and t.run_id = ${runId} and t.answered is not null and c.person_id = ${personId} limit 1`
-  return rows.length > 0
+/** Those of these runs that have given an answer in a conversation of this person: the files that an agent has made for it are theirs too. */
+export async function runsForTalksOf(tx: AreaTx, { runIds, personId }: { runIds: readonly string[]; personId: string }): Promise<Set<string>> {
+  if (runIds.length === 0) return new Set()
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select t.run_id as id from conversation_turns t join conversations c on c.area_id = t.area_id and c.id = t.conversation_id
+    where t.area_id = ${tx.area} and t.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and t.answered is not null and c.person_id = ${personId}`
+  return new Set(rows.map(({ id }) => id))
 }
 
 /** The number under which a program of an agent was kept with its files. Null: there is no such program, or nothing of it was kept. */
@@ -319,13 +320,17 @@ export async function receiptOfProgram(tx: AreaTx, { runId, requestKey }: { runI
 }
 
 /**
- * Where the record says that a file was made: in its own run, and in every other one of the case that has written the same once more. The first place in
- * each run. Its own is missing until the record says it.
+ * Where the record says that each of these files was made: in its own run, and in every other one of the case that has written the same once more. The
+ * first place in each run. Its own is missing until the record says it.
  */
-export function placesOfMadeFile(tx: AreaTx, { id, caseId }: { id: string; caseId: string }): Promise<Array<{ runId: string; number: number }>> {
-  return sqlOf(tx)<{ runId: string; number: number }>`
-    select e.run_id as "runId", min(e.number)::int as number from runs r join run_events e on e.area_id = r.area_id and e.run_id = r.id
-    where r.area_id = ${tx.area} and r.case_id = ${caseId} and e.type in ('file.made', 'file.written') and e.details->>'file' = ${id} group by e.run_id order by e.run_id`
+export async function placesOfMadeFiles(tx: AreaTx, files: ReadonlyArray<{ id: string; caseId: string }>): Promise<Map<string, Array<{ runId: string; number: number }>>> {
+  if (files.length === 0) return new Map()
+  const rows = await sqlOf(tx)<{ of: string; runId: string; number: number }>`
+    select f.id as of, made.run_id as "runId", made.number from (select distinct id, "caseId" from jsonb_to_recordset(${JSON.stringify(files.map(({ id, caseId }) => ({ id, caseId })))}::text::jsonb) f (id text, "caseId" text)) f cross join lateral (
+      select e.run_id, min(e.number)::int as number from runs r join run_events e on e.area_id = r.area_id and e.run_id = r.id
+      where r.area_id = ${tx.area} and r.case_id = f."caseId" and e.type in ('file.made', 'file.written') and e.details->>'file' = f.id group by e.run_id) made
+    order by made.run_id`
+  return rowsOfEach(rows)
 }
 
 /** The files with which the runs of a case began, the oldest first. */

@@ -8,18 +8,19 @@
  */
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
 import { mayDecide } from '@nexgile/agent-runtime/people'
-import { type FileRow, getFile, getFiles, getPersonInArea, getQuestionFile, getQuestionFiles, isMadeForTalkOf, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase } from '@nexgile/agent-runtime/store'
+import { type FileRow, getFile, getFiles, getPersonInArea, getQuestionFile, getQuestionFiles, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, runsForTalksOf } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Id, Time } from '../http/fields.ts'
-import { maySeeValuesOf } from '../runs/others-data.ts'
+import { readerOf } from '../runs/may-see.ts'
+import { firstLooks, maySeeValuesOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { approvalView } from './approval-view.ts'
 import { giversOf, Holds, MadeBy, makerOf } from './begun-with.ts'
 import { questionView } from './question-view.ts'
 import { seenInList, SeenInList } from './recognised.ts'
 import { sightOfApproval } from './sight.ts'
-import { madeOfOthers, placesOf } from './files-of-others.ts'
+import { type MadePlace, madeOfOthers, placesOf } from './files-of-others.ts'
 
 export const GivenFile = z.object({
   id: Id,
@@ -77,7 +78,7 @@ export async function givenFile(runtime: Runtime, area: string, caller: Caller, 
     const answer = await getQuestionFile(tx, id)
     return answer && { kind: 'answer', file: answer }
   }, 'inbox.file')
-  return found && (await mayOpen(runtime, area, caller, found, new Map())) ? found : null
+  return found && (await openAmong(runtime, area, caller, [found])).has(found) ? found : null
 }
 
 /** The files of a case that this caller may open, the oldest first: those with which its runs began, and those of the answers. `hidden`: how many others there are. */
@@ -117,7 +118,8 @@ export async function withNamesOfFiles(runtime: Runtime, area: string, personId:
 
 /** Several at once: a case can have a thousand files. The files of a page belong to many runs, and each of them is looked at once. */
 async function openAmong(runtime: Runtime, area: string, caller: Caller, all: readonly Found[]): Promise<Set<Found>> {
-  const [open, known]: [Set<Found>, Known] = [new Set(), new Map()]
+  const open = new Set<Found>()
+  const known: Known = { once: new Map(), ...(await lookAt(runtime, area, caller, all)) }
   const left = [...all]
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let found = left.shift(); found; found = left.shift()) if (await mayOpen(runtime, area, caller, found, known)) open.add(found)
@@ -125,10 +127,35 @@ async function openAmong(runtime: Runtime, area: string, caller: Caller, all: re
   return open
 }
 
-/** What was found out for another file of the same run or the same question, and holds for all of them. */
-type Known = Map<string, Promise<unknown>>
+interface Looked {
+  /** Of each file that a step or an agent has made. */
+  places: Map<string, MadePlace[]>
+  /** The runs that have answered this person in a conversation. */
+  talks: Set<string>
+  look: Awaited<ReturnType<typeof firstLooks>>
+}
 
-async function mayOpen(runtime: Runtime, area: string, caller: Caller, found: Found, known: Known): Promise<boolean> {
+interface Known extends Looked {
+  /** What was found out for another file of the same run or the same question, and holds for all of them. */
+  once: Map<string, Promise<unknown>>
+}
+
+/** What has to be known about nearly every file, for all of a page in one transaction. A page of 50 files took 160 of them, and 2.5 s when much was at work. */
+async function lookAt(runtime: Runtime, area: string, caller: Caller, all: readonly Found[]): Promise<Looked> {
+  const files = all.flatMap(({ kind, file }) => (kind === 'start' && file.runId !== null ? [{ ...file, runId: file.runId }] : []))
+  if (files.length === 0) return { places: new Map(), talks: new Set(), look: () => ({ read: [], failed: [], talker: null }) }
+  const made = files.filter(({ step }) => step !== null)
+  return runtime.store.inArea(area, async (tx) => {
+    const places = await placesOf(tx, made)
+    return {
+      places,
+      talks: caller.kind === 'person' ? await runsForTalksOf(tx, { runIds: made.map(({ runId }) => runId), personId: caller.id }) : new Set<string>(),
+      look: await firstLooks(tx, [...new Set([...files, ...[...places.values()].flat()].map(({ runId }) => runId))], readerOf(caller, area)),
+    }
+  }, 'inbox.files_look')
+}
+
+async function mayOpen(runtime: Runtime, area: string, caller: Caller, found: Found, { once: known, places, talks, look }: Known): Promise<boolean> {
   const once = <T>(key: string, look: () => Promise<T>): Promise<T> => {
     if (!known.has(key)) known.set(key, look())
     return known.get(key) as Promise<T>
@@ -143,11 +170,10 @@ async function mayOpen(runtime: Runtime, area: string, caller: Caller, found: Fo
   if (runId === null) return caller.kind !== 'nobody' && givenBy.id === caller.id && givenBy.kind === (caller.kind === 'person' ? 'person' : 'api')
   // it belongs to its case now, and not to who gave it
   if (found.file.step !== null) {
-    if (personId !== null && (await once(`talk ${runId}`, () => runtime.store.inArea(area, (tx) => isMadeForTalkOf(tx, { runId, personId }), 'inbox.file')))) return true
-    const places = await runtime.store.inArea(area, (tx) => placesOf(tx, found.file), 'inbox.file')
+    if (talks.has(runId)) return true
     // another run that has written the same shows it to whoever sees the values of that one
-    for (const place of places) if (await maySeeValuesOf(runtime, area, place.runId, { event: eventOfFile(found.file), number: place.number }, caller)) return true
-  } else if (await once(`run ${runId}`, () => maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number: 1 }, caller))) return true
+    for (const place of places.get(id)!) if (await maySeeValuesOf(runtime, area, place.runId, { event: eventOfFile(found.file), number: place.number }, caller, look(place.runId))) return true
+  } else if (await once(`run ${runId}`, () => maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number: 1 }, caller, look(runId)))) return true
   return personId !== null && (await isAskedWith(runtime, area, personId, { id, runId, caseId: caseId! }))
 }
 

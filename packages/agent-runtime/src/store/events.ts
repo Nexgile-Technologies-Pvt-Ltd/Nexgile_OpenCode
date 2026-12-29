@@ -6,9 +6,9 @@
 import type { Json } from '../contracts/json.ts'
 import type { Actor, ToolRef } from '../contracts/scope.ts'
 import { appendTo } from './area-events.ts'
-import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, rowsOfEach, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatRead } from './observations.ts'
-import { runFamily } from './run-family.ts'
+import { eachRun, runFamily } from './run-family.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 /** The place of the next event: its number, and the digest of the one before it (null for the first). */
@@ -224,12 +224,14 @@ export interface FailedRequest {
   isOfAgent: boolean
 }
 
-/** The requests of this run and of those that belong together with it which brought no answer, in their order. */
-export async function failedRequests(tx: AreaTx, runId: string): Promise<FailedRequest[]> {
-  const rows = await sqlOf(tx)<Omit<FailedRequest, 'tool'> & { kind: ToolRef['kind']; id: string }>`
-    with recursive ${runFamily(tx, runId)}
-    select run_id as "runId", number, asked_at as asked, request_key as "requestKey", asked->>'step' as step, asked->'tool'->>'kind' as kind, asked->'tool'->>'id' as id, asked->>'forPerson' as "forPerson", asked->>'agentId' is not null as "isOfAgent"
-    from (
+/** The requests of each of these runs, and of those that belong together with it, which brought no answer, in their order. */
+export async function failedRequests(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, FailedRequest[]>> {
+  if (runIds.length === 0) return new Map()
+  const part = partOf(tx)
+  const rows = await sqlOf(tx)<Omit<FailedRequest, 'tool'> & { of: string; kind: ToolRef['kind']; id: string }>`
+    select each_run.id as of, run_id as "runId", number, asked_at as asked, request_key as "requestKey", asked->>'step' as step, asked->'tool'->>'kind' as kind, asked->'tool'->>'id' as id, asked->>'forPerson' as "forPerson", asked->>'agentId' is not null as "isOfAgent"
+    from ${eachRun(tx, runIds)} cross join lateral (
+      with recursive ${runFamily(tx, part`each_run.id`)}
       select e.run_id, e.number, e.type, e.details->>'requestKey' as request_key,
         first_value(case when e.type = 'action.asked' then e.details end) over w as asked, first_value(e.number) over w as asked_at
       from run_events e join family f on e.run_id = f.id
@@ -238,7 +240,7 @@ export async function failedRequests(tx: AreaTx, runId: string): Promise<FailedR
     ) one
     where type <> 'action.asked' and asked is not null
     order by run_id, number`
-  return rows.map(({ kind, id, ...row }) => ({ ...row, tool: { kind, id } }))
+  return rowsOfEach(rows.map(({ kind, id, ...row }) => ({ ...row, tool: { kind, id } })))
 }
 
 /** The keys of what this run has asked systems without changing anything there. */

@@ -14,7 +14,7 @@
  */
 import { neverEvent, type RunEvent, type SeenThrough } from '@nexgile/agent-runtime/contracts'
 import { changedData, mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
-import { askedAfter, failedRequests, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
+import { type AreaTx, askedAfter, failedRequests, type FailedRequest, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout, talkersOfRuns } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
 import { walkSteps, type AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Caller } from '../http/caller.ts'
@@ -40,9 +40,25 @@ export interface OthersData {
 }
 const NOTHING: OthersData = { isThere: false, isTalk: false, receipts: new Set(), isIn: () => false }
 
+/** What the first look at a run finds, for nearly every run nothing. */
+export interface FirstLook {
+  read: Awaited<ReturnType<typeof readForOthers>> extends Map<string, infer Reads> ? Reads : never
+  failed: FailedRequest[]
+  /** The person to whose conversation it belongs. */
+  talker: string | null
+}
+
+/** The first look at many runs at once, for a page that shows something of each: one after the other, each would take transactions of its own. */
+export async function firstLooks(tx: AreaTx, runIds: readonly string[], reader: Reader): Promise<(runId: string) => FirstLook> {
+  const isAll = reader.isAuditor
+  const [read, failed, talkers] = [isAll ? null : await readForOthers(tx, runIds, reader.person), isAll ? null : await failedRequests(tx, runIds), await talkersOfRuns(tx, runIds)]
+  return (runId) => ({ read: read?.get(runId) ?? [], failed: failed?.get(runId) ?? [], talker: talkers.get(runId) ?? null })
+}
+
 /** What this reader may not see of the run. */
-export async function othersDataOf(runtime: Runtime, area: string, runId: string, reader: Reader): Promise<OthersData> {
-  const [others, isTalk] = [await othersReadsOf(runtime, area, runId, reader), await isTalkOfOther(runtime, area, runId, reader.person)]
+export async function othersDataOf(runtime: Runtime, area: string, runId: string, reader: Reader, look?: FirstLook): Promise<OthersData> {
+  const first = look ?? (await runtime.store.inArea(area, (tx) => firstLooks(tx, [runId], reader), 'runs.others_data'))(runId)
+  const [others, isTalk] = [await othersReadsOf(runtime, area, runId, reader, first), first.talker !== null && first.talker !== reader.person]
   if (!isTalk) return others
   const reads = await runtime.store.inArea(area, (tx) => readRequests(tx, runId), 'runs.talk')
   return { ...others, isThere: true, isTalk, isIn: (event, number) => isOfTalk(event, reads) || others.isIn(event, number) }
@@ -154,10 +170,10 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
 }
 
 /** The same without the rule for conversations: for whoever decides about an action, and has to see on what it rests. */
-export async function othersReadsOf(runtime: Runtime, area: string, runId: string, reader: Reader): Promise<OthersData> {
+export async function othersReadsOf(runtime: Runtime, area: string, runId: string, reader: Reader, look?: FirstLook): Promise<OthersData> {
   if (reader.isAuditor) return NOTHING
   const { store } = runtime
-  const all = await store.inArea(area, async (tx) => ({ read: await readForOthers(tx, runId, reader.person), failed: await failedRequests(tx, runId) }), 'runs.others_data')
+  const all = look ?? (await store.inArea(area, (tx) => firstLooks(tx, [runId], reader), 'runs.others_data'))(runId)
   const failedForOther = all.failed.filter(({ forPerson }) => forPerson !== null && forPerson !== reader.person)
   if (all.read.length + failedForOther.length === 0) return NOTHING
   const facts = await store.inArea(area, (tx) => getRunFacts(tx, runId), 'runs.others_data')
@@ -252,9 +268,9 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
 }
 
 /** Whether a caller may see the values of one event of a run. `number`: its place in the run. */
-export async function maySeeValuesOf(runtime: Runtime, area: string, runId: string, { event, number }: { event: RunEvent; number: number }, caller: Caller): Promise<boolean> {
+export async function maySeeValuesOf(runtime: Runtime, area: string, runId: string, { event, number }: { event: RunEvent; number: number }, caller: Caller, look?: FirstLook): Promise<boolean> {
   const reader = readerOf(caller, area)
-  if (maySeeValues(caller, area)) return !(await othersDataOf(runtime, area, runId, reader)).isIn(event, number)
+  if (maySeeValues(caller, area)) return !(await othersDataOf(runtime, area, runId, reader, look)).isIn(event, number)
   return (await ownDataOf(runtime, area, runId, reader.person))?.isIn(event, number) ?? false
 }
 
@@ -285,7 +301,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const sentences = pack ? openSentences(pack, run) : new Set<string>()
   // what an agent has heard of a system that refused it stands in no list of reads
   const { steps, before, foreign, heard } = await store.inArea(area, async (tx) => {
-    const failed = await failedRequests(tx, runId)
+    const failed = (await failedRequests(tx, [runId])).get(runId) ?? []
     const first = failed.find((one) => one.runId === runId && one.isOfAgent && !(one.tool.kind === 'read' && one.forPerson === person && accessOf(pack, one.tool.id) === 'person'))?.number
     return { ...(await restingOn(tx, runId, { own, reads, person, until: first })), heard: first }
   }, 'runs.own_data')

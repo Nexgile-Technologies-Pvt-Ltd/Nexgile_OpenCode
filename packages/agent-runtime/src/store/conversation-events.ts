@@ -137,7 +137,10 @@ export interface TalkStanding {
   open: Array<{ turn: number; state: RunState; isInLine: boolean; asks: OpenAsk[] }>
 }
 
-/** Those of these conversations that are there. */
+/**
+ * Those of these conversations that are there. `offset 0` keeps the order in which it is read: the few open turns of each, and then their runs. Without
+ * it PostgreSQL went through every open run of the area for each conversation: 0.6 s for 126 conversations beside 1,179 open cases, every few seconds.
+ */
 export async function standingsOfTalks(tx: AreaTx, ids: readonly string[]): Promise<TalkStanding[]> {
   const rows = await sqlOf(tx)<Omit<TalkStanding, 'open'> & { open: string }>`
     select c.id, c.person_id as "personId", c.state = 'deleting' as "isGone", c.events, c.events_gone as gone,
@@ -146,8 +149,8 @@ export async function standingsOfTalks(tx: AreaTx, ids: readonly string[]): Prom
             select 'approval' as kind, a.id, a.role, (select count(*) from decisions d where d.area_id = a.area_id and d.approval_id = a.id) as said, a.stand_in_asked_at is not null as "isStandInAsked", a.created_at as at
               from approvals a where a.area_id = r.area_id and a.run_id = r.id and a.state = 'open'
             union all select 'question', q.id, q.role, 0, q.stand_in_asked_at is not null, q.created_at from questions q where q.area_id = r.area_id and q.run_id = r.id and q.state = 'open') k)) order by t.number), '[]')::text
-        from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id join starts s on s.area_id = r.area_id and s.run_id = r.id
-        where t.area_id = c.area_id and t.conversation_id = c.id and t.answered is null and t.stopped_at is null and r.ended_at is null) as open
+        from (select number, run_id from conversation_turns where area_id = c.area_id and conversation_id = c.id and answered is null and stopped_at is null offset 0) t
+          join lateral (select area_id, id, state from runs where area_id = c.area_id and id = t.run_id and ended_at is null offset 0) r on true join starts s on s.area_id = r.area_id and s.run_id = r.id) as open
     from conversations c where c.area_id = ${tx.area} and c.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
   return rows.map(({ open, ...row }) => ({ ...row, open: JSON.parse(open) as TalkStanding['open'] }))
 }
