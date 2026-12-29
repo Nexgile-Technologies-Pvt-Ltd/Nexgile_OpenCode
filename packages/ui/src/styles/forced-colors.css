@@ -182,12 +182,12 @@
     }
   }
   .switch-thumb,
-  [role="switch"] > span:empty {
+  [role="switch"] span:empty {
     forced-color-adjust: none;
     background-color: ButtonText;
   }
   .switch-thumb[data-state="checked"],
-  [role="switch"][aria-checked="true"] > span:empty {
+  [role="switch"][aria-checked="true"] span:empty {
     background-color: HighlightText;
   }
   /* One that cannot be switched is grey, and the place of its thumb says which way it stands */
@@ -197,7 +197,7 @@
     opacity: 1;
   }
   .switch-track:disabled > .switch-thumb,
-  [role="switch"]:is(:disabled, [aria-disabled="true"]) > span:empty {
+  [role="switch"]:is(:disabled, [aria-disabled="true"]) span:empty {
     background-color: GrayText;
   }
 }
