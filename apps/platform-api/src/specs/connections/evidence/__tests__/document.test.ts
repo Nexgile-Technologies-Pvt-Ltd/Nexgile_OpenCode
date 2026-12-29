@@ -1,7 +1,7 @@
 /** The file of evidence as a document (LNK-4): its parts, its number and what it says of a source that is not for its maker. */
 import { describe, expect, test } from 'bun:test'
 import type { JSONContent } from '@tiptap/core'
-import type { ConnectionNode, Connections, OldSpecDifference, OldSpecsOfRule, RequirementSource } from '@nexgile/platform-client'
+import type { CodeToday, ConnectionNode, Connections, OldSpecDifference, OldSpecsOfRule, RequirementSource } from '@nexgile/platform-client'
 import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model'
 import { translator } from '../../../doc-files/words.ts'
 import { checkNumber, evidenceFile } from '../document.ts'
@@ -46,7 +46,7 @@ const full: Connections = {
     { kind: 'test', count: 1, shown: 1, states: { proved: 1 } },
   ] as Connections['groups'],
 }
-const part = (more: Partial<EvidencePart> = {}): EvidencePart => ({ place: criterion, parent: null, answer: full, sources: [source()], agreed: [{ by: 'Olivia Owner', at: new Date('2026-12-21T09:00:00Z'), revision: 14, isOld: false, step: null }], handbook: null, readText: null, stillSay: [], points: [], differences: [], ...more })
+const part = (more: Partial<EvidencePart> = {}): EvidencePart => ({ place: criterion, parent: null, answer: full, sources: [source()], agreed: [{ by: 'Olivia Owner', at: new Date('2026-12-21T09:00:00Z'), revision: 14, isOld: false, step: null }], handbook: null, readText: null, stillSay: [], points: [], differences: [], today: [], ...more })
 const evidence = (more: Partial<Evidence> = {}, first: Partial<EvidencePart> = {}): Evidence => ({
   org: 'Acme Dev',
   project: { key: 'SHOP', name: 'Storefront' },
@@ -237,7 +237,7 @@ describe('what was decided where the code says something else (QAL-2)', () => {
   const at = `requirement:${DOC}/REQ-PRL-005`
   const bare: Connections = { ...full, of: at, nodes: [node(at, { key: 'REQ-PRL-005', title: RIGHT }), node('work_item:9', { key: 'PA-2', title: 'The code says 45', state: 'backlog' })], edges: [], groups: [] }
   const feature: EvidenceDocument = { ...page, kind: 'feature', title: 'Premium reminders', spec: null }
-  const lines = { name: 'cobol/PRMDUE02.cbl:75', url: 'https://git.example/PRMDUE02.cbl#L75', commit: '8feb285b7c2ed478', says: 'More than 45 days late' }
+  const lines = { name: 'cobol/PRMDUE02.cbl:75', url: 'https://git.example/PRMDUE02.cbl#L75', commit: '8feb285b7c2ed478', says: 'More than 45 days late', changed: null }
   const decided = { by: 'Olivia Owner', at: new Date('2026-12-29T06:44:00Z'), reason: 'The law says 60.', answer: 'code_wrong' as const, right: null }
   const difference = (more: Partial<DecidedDifference> = {}): DecidedDifference => ({ question: 'After how many days late is a contract lapsed?', decision: decided, isRight: 'now', others: [lines], work: { key: 'PA-2', title: 'The code says 45', kind: 'work_item', status: 'backlog', isDone: false }, settledAt: null, ...more })
   const of = (differences: DecidedDifference[], one: Partial<EvidencePart> = {}, more: Partial<Evidence> = {}) => file(evidence({ page: feature, name: 'Premium reminders', of: rule, whole: bare, ...more }, { place: rule, answer: bare, sources: [], agreed: [], differences, ...one })).words
@@ -290,7 +290,7 @@ describe('what was decided where the code says something else (QAL-2)', () => {
     expect(row(of([difference({ decision: { ...decided, answer: 'unknown', reason: null }, isRight: null, work: null, others: [], settledAt: decided.at })]))).toBe('After how many days late is a contract lapsed?\nDecided by Olivia Owner on 29 December 2026.\nThey say the same since 29 December 2026.')
   })
   test('code that its maker may not open is there, and nothing else of it', () => {
-    const words = of([difference({ decision: null, isRight: null, work: null, others: [{ name: null, url: null, commit: null, says: null }] })])
+    const words = of([difference({ decision: null, isRight: null, work: null, others: [{ name: null, url: null, commit: null, says: null, changed: null }] })])
     expect(row(words)).toContain('Something that the person who made this file may not open')
     expect(lacks(words)).toContain('Another place says something else, and nobody has decided yet which of the two is right.')
   })
@@ -307,6 +307,51 @@ describe('what was decided where the code says something else (QAL-2)', () => {
     expect(later).toContain('that this text is right\nThe text was changed after that.')
     const done = of([], { points: [{ ...point, bug: { ...point.bug!, status: 'resolved', isDone: true } }] })
     expect([lacks(done).includes('BUG-1'), done.includes('The code was not changed yet.')]).toEqual([false, false])
+  })
+  describe('what the code does today', () => {
+    const wrong: CodeToday = { why: 'code_is_wrong', does: 'more than 45 days late', right: null, differences: [4], openPoint: 13, at: '2026-12-29T06:44:00Z', work: [{ key: 'PA-2', title: 'The code says 45' }] }
+    const SAID = 'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 4 of “Code and documents”, OP-13). It is to be changed with PA-2.'
+    const short = (words: string) => words.split('In short\n')[1]!.split('What is asked')[0]!
+
+    test('the first page says what it does, and not only that it is another thing', () => {
+      const words = short(of([difference()], { today: [wrong] }))
+      expect(words).toContain(SAID)
+      expect(words).not.toContain('It was decided that this text is right')
+      expect(words).not.toContain('Where the code does something else today')
+    })
+    test('of several requirements each by its number, below one title; one that nothing of the code of today is known for keeps its sentence', () => {
+      const at = (id: string, more: Partial<EvidencePart>) => part({ place: { ...criterion, id }, ...more })
+      const words = short(file(evidence({ of: null, parts: [at('1.1', { differences: [difference()], today: [wrong] }), at('1.2', {}), at('1.3', { today: [{ ...wrong, why: 'changed', does: null, differences: [], openPoint: null, work: [] }] }), at('1.4', { differences: [difference()] })] })).words)
+      const [, list] = words.split('Where the code does something else today\n')
+      expect(list).toStartWith(`1.1\n: ${SAID}\n1.3\n: Its lines of code were changed on 29 December 2026, and nobody has compared them with this text since.\n`)
+      expect(list).toContain('and the code was not changed yet: 1.4.')
+      expect(list).not.toContain('1.2')
+    })
+    test('words that an agent wrote again wait: that is missing as well', () => {
+      const words = of([], { today: [{ ...wrong, why: 'new_words', does: 'A contract lapses after 45 days.', differences: [], openPoint: null, at: null, work: [] }] })
+      const said = 'An agent read this beside the code and wrote it again, because the code does not do exactly this today. Nobody has accepted the new words yet: “A contract lapses after 45 days.”'
+      expect([short(words).includes(said), lacks(words).includes(said)]).toEqual([true, true])
+    })
+    test('who changed the lines, when and with which words, as far as anybody knows', () => {
+      const changed = { by: 'Mia Member', at: new Date('2026-12-29T05:00:00Z'), commit: 'feb3bc0bed8b1234', url: 'https://git.example/commit/feb3bc0', words: 'Lapse earlier' }
+      const said = (more: Partial<typeof changed> | { by: null } | { at: null } | { words: null } = {}) => row(of([difference({ others: [{ ...lines, changed: { ...changed, ...more } }] })]))!.split('More than 45 days late\n')[1]!.split('\nPA-2')[0]
+      expect(said()).toBe('Changed by Mia Member on 29 December 2026: “Lapse earlier”, \ncommit feb3bc0bed8b')
+      expect(said({ at: null })).toStartWith('Changed by Mia Member: “')
+      expect(said({ by: null })).toStartWith('Changed on 29 December 2026: “')
+      expect(row(of([difference({ others: [{ ...lines, changed: { ...changed, by: null, at: null, words: null } }] })]))).toContain('Changed with: \ncommit feb3bc0bed8b')
+    })
+  })
+  test('a question that still waits is told from what was decided, and an open point says how it ended', () => {
+    const point = (state: string) => source({ kind: 'open_point', name: 'OP-15 When does it lapse?', fileId: null, fileVersion: null, quote: null, point: { number: 15, kind: 'contradiction', state } as RequirementSource['point'] })
+    const both = of([difference()], { sources: [point('open')] })
+    expect(lacks(both)).toContain('The question “OP-15 When does it lapse?” is not decided yet. It is another question than the one that was decided about this text.')
+    expect(both).toContain('OP-15 When does it lapse?\n: Open point, not decided yet')
+    // nothing was decided: there is only the one
+    const alone = lacks(of([difference({ decision: null, isRight: null, work: null })], { sources: [point('proposed')] }))
+    expect(alone).toContain('The question “OP-15 When does it lapse?” is not decided yet.')
+    expect(alone).not.toContain('another question')
+    const ends = { decided: 'decided', confirmed: 'confirmed', wrong: 'it turned out to be wrong', dismissed: 'closed without a decision' }
+    for (const [state, said] of Object.entries(ends)) expect(of([], { sources: [point(state)] })).toContain(`OP-15 When does it lapse?\n: Open point, ${said}`)
   })
   test('lines that a push changed: what stood there and what stands there now, each with its commit', () => {
     const code = source({ kind: 'code', name: 'cobol/PRMDUE02.cbl:75-79', fileId: null, fileVersion: null, quote: null, code: { path: 'cobol/PRMDUE02.cbl', lineFrom: 75, lineTo: 79, commit: COMMIT, state: 'changed', text: 'IF DAYS > 60', now: { path: 'cobol/PRMDUE02.cbl', lineFrom: 75, lineTo: 79, commit: '8feb285b7c2ed478', text: 'IF DAYS > 45', url: 'https://git.example/now' } } as RequirementSource['code'] })

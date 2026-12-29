@@ -554,7 +554,12 @@ describe('odd cases', () => {
     expect(part).toContain(tight('The code still does something else than this text says, until BUG-7 is done.'))
     expect(part).toContain(tight('Olivia, 0:42 into the recording: “Sixty days it is, for every contract.” Right after it Mia, 0:59 into the recording: “Agreed. I will tell the call centre.”'))
     expect(part).toContain(tight(`The lines were changed since. Now: src/lapse.cbl:75: the code as it was at commit ${'b'.repeat(12)}`))
-    expect(file.says('It was decided that this text is right and the code is wrong. The code was not changed yet.')).toBe(true)
+    // the first page says what the code does, and beside the lines who gave them these words
+    const first = file.part('In short')
+    expect(first).toContain(tight(`The code does something else today: “45 days”. A person decided that the code is wrong (difference 1 of “Code and documents”, OP-4). It is to be changed with BUG-7.`))
+    expect(first).not.toContain(tight('Nobody said where it comes from'))
+    await admin`update drift_difference_places set change_commit = ${'e'.repeat(40)}, change_for = md5(says), change_author = 'Renata Ruiz', change_words = 'Lapse earlier', change_at = ${new Date('2026-12-27T10:00:00Z')} where difference_id = ${difference} and kind = 'code'`
+    expect((await made(P.viewer, p, { of })).file.part(name)).toContain(tight(`src/lapse.cbl:75, commit ${'a'.repeat(12)}: 45 days Changed by Renata Ruiz on 27 December 2026: “Lapse earlier”, commit ${'e'.repeat(12)}`))
     // the other rule of the page has nothing of it
     const other = (await made(P.viewer, p, { of: `requirement:${feature.id}/REQ-PRL-006` })).file.part('Requirement REQ-PRL-006: A letter is sent.')
     expect(other).not.toContain(tight('What was decided'))

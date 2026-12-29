@@ -14,6 +14,7 @@ import { platform } from '../../shell/platform'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { FileProgress } from './FileProgress'
+import { canHoldRules, OldSystemRules } from './OldSystemRules'
 import { useVariantChoice } from '../variants/VariantChoice'
 import { askForFile, fileDownloadPath, fileProblem, isFinished, isOfCommonText, partsAtFirst, partsFor, refusedAtOnce, startDownload, usualPaper, variantsOf, type FileTarget } from './model'
 import { useDocumentFile } from './useDocumentFile'
@@ -143,11 +144,13 @@ export interface DocumentFileDialogProps {
   target: FileTarget
   onClose(): void
   client?: FileClient
+  /** The project whose page it was opened on, by its address: the way to the file of its rules needs it. */
+  place?: { orgSlug: string; projectKey: string }
   /** Starts the download of a file that became ready (tests). */
   download?(href: string): void
 }
 
-export function DocumentFileDialog({ orgId, target, onClose, client = platform, download = startDownload }: DocumentFileDialogProps) {
+export function DocumentFileDialog({ orgId, target, onClose, client = platform, place, download = startDownload }: DocumentFileDialogProps) {
   const { t } = useTranslation()
   const [format, setFormat] = useState<DocumentFileFormat>('docx')
   const [include, setInclude] = useState<ReadonlySet<DocumentFilePart>>(() => partsAtFirst(target))
@@ -229,6 +232,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
       }
     >
       <FileChoices target={target} format={format} include={include} module={module} disabled={locked} variant={{ field: variant.field, isChosen: variant.codes.length > 0 }} onFormat={setFormat} onInclude={toggle} onModule={setModule} {...(isForOnePage ? { onePage, onOnePage: setOnePage } : {})} />
+      {place && canHoldRules(target) && <OldSystemRules {...place} {...{ orgId, client }} projectId={target.projectId} />}
       <SpecsProblemNotice problem={refusal ?? problem} {...(refusal ? {} : { onRetry: retry })} />
       {now && !problem && <FileProgress file={now} mayClose={target.of === 'page' || target.of === 'parity' || target.of === 'cutover'} />}
     </SettingsDialog>

@@ -48,6 +48,8 @@ export interface OtherSide {
   commit: string | null
   /** The value that it has, else what it says in short. */
   says: string | null
+  /** Of lines of code: the commit that gave them these words, who made it, when, and what they said about it; null when nobody knows. */
+  changed: { by: string | null; at: Date | null; commit: string; url: string | null; words: string | null } | null
 }
 /** `unknown`: the two say the same since, and what was answered is not kept. */
 export type DecidedAnswer = 'code_wrong' | 'text_wrong' | 'not_a_difference' | 'unknown'
@@ -97,9 +99,16 @@ type Place = z.input<typeof DifferencePlace>
 const fileOf = (code: NonNullable<Place['code']>) => `${code.path}:${code.lineFrom}${code.lineTo === code.lineFrom ? '' : `-${code.lineTo}`}`
 /** A side with its name: the lines of code, or the page and the place in it. */
 function sideOf(p: Place | undefined): OtherSide {
-  if (!p?.readable) return { name: null, url: null, commit: null, says: null }
+  if (!p?.readable) return { name: null, url: null, commit: null, says: null, changed: null }
   const document = p.document ? [p.document.specTitle ?? p.document.title, p.anchor && !p.anchor.startsWith('#') ? writtenAnchorId(p.anchor).id : null].filter(Boolean).join(' ') : null
-  return { name: p.code ? fileOf(p.code) : document, url: p.code?.url ?? null, commit: p.code?.commit ?? null, says: p.value ?? p.says }
+  const change = p.code?.change
+  return {
+    name: p.code ? fileOf(p.code) : document,
+    url: p.code?.url ?? null,
+    commit: p.code?.commit ?? null,
+    says: p.value ?? p.says,
+    changed: change ? { by: p.by?.name ?? null, at: p.since === null ? null : new Date(p.since), commit: change.commit, url: change.url, words: change.words } : null,
+  }
 }
 
 /** The differences of a page that were decided or still wait, by the place of the page they are at. `readable`: the Git repositories the reader can open; null: all. */

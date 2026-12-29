@@ -75,8 +75,15 @@ connected to any of it; when some of its requirements have a test and others do 
   why. A difference that nobody decided yet stands among what is missing. A handbook that the person may not open is written without its name.
 - **For a rule where the code, or another page, says something else** ([drift-checks.md](drift-checks.md)) it has what was decided about it, there or
   at an [open point](open-points.md): which side is right, who said so, when and why, what the other side says with its lines and commit, and the
-  bug with its state. Whoever decided that this text is right agreed to it. As long as the code was not changed, the first page
-  says so as well, and it stands among what is missing. Once the two say the same, the decision stays, with the day since when.
+  bug with its state. Of lines that a commit changed it says who changed them, when and with which words, as far as that is known.
+  Whoever decided that this text is right agreed to it. As long as the code was not changed, it stands among what is missing. Once the two
+  say the same, the decision stays, with the day since when.
+- **Where the code does something else today**, the first page says what it does, what was decided about it and with which bug or card it is to be
+  changed: "The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 4 of “Code and
+  documents”)." Of several requirements it names each. It says so too when nobody has decided yet, when an agent wrote the rule again and nobody
+  accepted the new words, and when the lines were changed and nobody compared the two since.
+- **An [open point](open-points.md) that is a source** says how it ended, or that it is not decided yet. One that waits beside a decision about the
+  same text is another question, and the file says that.
 - **Of a meeting** it has the quoted words, and what somebody else said right after them ("Agreed."), unless the project keeps no names.
 - **A test that nobody took over yet** is called a draft.
 - **When a push changed the lines of the code** it has both places: what was read, and what stands there now, each with its commit.

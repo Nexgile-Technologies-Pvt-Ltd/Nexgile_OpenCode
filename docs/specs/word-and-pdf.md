@@ -22,6 +22,10 @@ approvals of its spec). Knowledge notes have no such file, and an
 or **PDF**, to read, print or keep) and what to put in beside the text. At first only **Where the code does something else today** is
 ticked, for the people of the project: a file about something that the code does as it is written holds the accepted text and nothing else.
 
+In a project with an [old system](old-systems.md) that has rules, the dialog of the requirements and of a feature also names the other file:
+**Publish the rules** leads to [the file of the rules alone](publish-old-system.md), each with how sure it is and its lines of code. The step
+**Publish** names this one in turn.
+
 | Choice | In a Word file | In a PDF |
 |---|---|---|
 | **Open comments** | Each open thread as a Word comment on its words, with its answers and, in front, [what is wrong](comments.md#the-kind-of-a-comment) | A number at the words, in the order of the text, which leads to the thread at the end of the file and back |

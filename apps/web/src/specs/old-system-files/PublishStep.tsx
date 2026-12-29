@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next'
 import type { OldSystemPublication, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_LINK_WRAP } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { ProjectParams } from '../old-system/useOldSystem'
-import { featurePath } from '../paths'
+import { featurePath, requirementsPath } from '../paths'
 import { CheckFile } from './CheckFile'
 import { Publications } from './Publications'
 import { PublishForm } from './PublishForm'
@@ -49,8 +50,19 @@ export function PublishStep({ org, project, client, params, systemId, checkHref,
     <div className="@container flex min-w-0 flex-col gap-5" data-publish-step={view.enabled ? 'on' : 'off'}>
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {view.enabled ? <PublishForm {...{ client, params, systemId, checkHref, view, seq, onPublished }} onNames={(names) => show({ names })} onStale={readAgain} /> : <p className="max-w-3xl text-label-sm" data-publish-off="">{t('specs.oldSystemFiles.form.off')}</p>}
+      {view.enabled && <OtherFile href={requirementsPath(org.slug, project.key)} />}
       <div ref={list} className="min-w-0"><Publications {...{ client, params, systemId }} publications={view.publications} userId={session?.user.id ?? null} featureHref={(name) => featurePath(org.slug, project.key, name)} /></div>
       {view.publications.some((p) => p.files.length > 0) && <CheckFile publications={view.publications} />}
     </div>
+  )
+}
+
+/** QAL-2: the other file that a project can give away has the pages themselves (`doc-files/OldSystemRules.tsx` says it the other way round). */
+export function OtherFile({ href }: { href: string }) {
+  const { t } = useTranslation()
+  return (
+    <p className="max-w-3xl text-label-sm wrap-anywhere text-foreground/70" data-publish-other="">
+      {t('specs.oldSystemFiles.other.text')} <ShellLink href={href} className={SPECS_LINK_WRAP}>{t('specs.oldSystemFiles.other.link')}</ShellLink>
+    </p>
   )
 }

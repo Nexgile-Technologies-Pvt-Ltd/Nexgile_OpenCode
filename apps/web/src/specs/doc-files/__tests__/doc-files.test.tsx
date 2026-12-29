@@ -12,6 +12,7 @@ import { refusedFile, templateProblem, WordTemplateFacts } from '../../templates
 import { documentFileShown } from '..'
 import { FileChoices } from '../DocumentFileDialog'
 import { FileProgress } from '../FileProgress'
+import { canHoldRules, OldSystemRulesLine, systemToPublish } from '../OldSystemRules'
 import { askForFile, failureKey, fileDownloadPath, fileProblem, partsAtFirst, partsFor, refusedAtOnce, variantsOf, type FileTarget } from '../model'
 import { SLOWEST_LOOK_MS, waitBefore } from '../useDocumentFile'
 
@@ -120,6 +121,17 @@ describe('the request', () => {
     const html = render(createElement(FileChoices, { target: folder, format: 'docx', include: new Set<DocumentFilePart>(), module: 'complete', disabled: false, onFormat: () => {}, onInclude: () => {}, onModule: () => {} }))
     expect(html).toContain('The file holds the folder 2.1 Checkout with everything in it.')
     expect(html).toContain('Everything in the folder')
+  })
+
+  test('QAL-2: beside the pages stands the way to the file of the rules alone, where the project has one', () => {
+    expect([SPECS_PAGE, document('feature'), document('feature', true), document('design'), SPEC, PARITY, CUTOVER, { of: 'page', projectId: PROJECT_ID, modules: ['design'] } as FileTarget].map(canHoldRules)).toEqual([true, true, false, false, false, false, false, false])
+    const system = (rules: number | null, reason: string | null = null) => systemToPublish({ system: { id: SPEC_ID, name: 'Policies', steps: [{ step: 'write', numbers: rules === null ? null : { rules } }, { step: 'publish', reason }] } } as unknown as Parameters<typeof systemToPublish>[0])
+    expect(system(89)).toEqual({ id: SPEC_ID, name: 'Policies' })
+    // nothing to publish: no system, no rule yet or its number not known, or the step is switched off
+    expect([systemToPublish({ system: null }), system(0), system(null), system(89, 'switched_off')]).toEqual([null, null, null, null])
+    const html = render(createElement(OldSystemRulesLine, { name: 'Policies', href: '/o/acme/specs/PA/old-system?step=publish' }))
+    expect(textOf(html)).toBe('This file has whole pages. A file with only the rules of “Policies”, each with how sure it is and where it stands in the code, is made elsewhere: Publish the rules')
+    expect(html).toContain('href="/o/acme/specs/PA/old-system?step=publish"')
   })
 
   test('SCP-10: the file of one variant is without comments and suggestions, which are about the common text', async () => {

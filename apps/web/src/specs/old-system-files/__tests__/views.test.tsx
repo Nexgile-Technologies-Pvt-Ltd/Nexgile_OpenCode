@@ -8,6 +8,7 @@ import { CheckResult } from '../CheckFile'
 import { ChangedRules, PublicationItem, Publications } from '../Publications'
 import { publishProblem } from '../model'
 import { Holds, Now, PublishForm } from '../PublishForm'
+import { OtherFile } from '../PublishStep'
 import { AT, CLAIMS, file, holds, OLIVIA, PREMIUMS, publication, SYSTEM, uid, view } from './world'
 
 const nothing = () => {}
@@ -44,6 +45,12 @@ describe('the form', () => {
     expect(on(form({ mayName: true }))).not.toContain('switch')
     expect(on(form({ mayName: true, names: true }))).toContain('switch')
   })
+})
+
+test('the step names the other file, that of whole pages, and leads there (QAL-2)', () => {
+  const html = render(<OtherFile href="/o/acme/specs/PA/requirements" />)
+  expect(textOf(html)).toBe('These files have the rules, each with its proof. Whole pages with all of their text, as a Word file or a PDF, are made on another page: Download the requirements')
+  expect(html).toContain('href="/o/acme/specs/PA/requirements"')
 })
 
 describe('what the files will hold', () => {

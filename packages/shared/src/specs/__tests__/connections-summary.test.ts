@@ -44,7 +44,12 @@ describe('the sentence', () => {
     const page: Node = { ref: 'document:d', kind: 'page', title: 'Overview', state: 'open', place: {} }
     expect(say(about([], { start: page }))).toBe('Nothing is connected yet.')
     // a rule of a feature is what is there already
-    expect(say(about([], { start: { ...criterion, kind: 'requirement', place: {} } }))).toBe('Nobody said where it comes from, no test yet.')
+    const rule: Node = { ...criterion, kind: 'requirement', place: {} }
+    expect(say(about([], { start: rule }))).toBe('Nobody said where it comes from, no test yet.')
+    // and comes from the code it was read from; lines that build the requirement of a spec say nothing about where it comes from
+    const lines = node('code', { title: 'due.cbl' })
+    expect(say(about([lines], { start: rule }))).toBe('Built in due.cbl, no test yet.')
+    expect(say(about([lines]))).toStartWith('Nobody said where it comes from, built in due.cbl')
   })
   test('a page of requirements says that it has no test, once anything is connected to it; another page does not', () => {
     const item = node('work_item', { key: 'SHP-1', state: 'todo' })

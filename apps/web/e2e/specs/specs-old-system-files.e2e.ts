@@ -87,6 +87,18 @@ test('OLD-7: a choice, four files with the same rules, the message, what is diff
   await expect(editor.locator('[data-publications]')).toContainText(w('list.none'))
   await expect(editor.locator('[data-publish-verify]')).toHaveCount(0)
 
+  // these files have the rules, those of whole pages are made elsewhere: each of the two places leads to the other (QAL-2)
+  await editor.locator('[data-publish-other] a').click()
+  await expect(editor).toHaveURL(new RegExp(`/${KEY}/requirements$`))
+  await editor.locator('[data-document-file-button="page"]').click()
+  const other = editor.getByRole('dialog').locator('[data-document-file-rules]')
+  await expect(other).toBeVisible()
+  await isAccessible(editor)
+  await other.locator('a').click()
+  await expect(step(editor)).toHaveAttribute('data-publish-step', 'on')
+  await expect(editor).toHaveURL(new RegExp(`old-system\\?system=${s.systemId}&step=publish$`))
+  await expect(editor.getByRole('dialog')).toHaveCount(0)
+
   // everything is chosen; nobody has confirmed a rule, and that is allowed
   await expect(holds(editor, 6)).toContainText(w('now.rules_other', { number: 6, areas: w('now.areas_other', { number: 2 }) }))
   await expect(editor.locator('[data-publish-confirmed]')).toHaveText(w('now.confirmed', { number: 0, all: 6 }))

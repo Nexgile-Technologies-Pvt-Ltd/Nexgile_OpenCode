@@ -54,7 +54,9 @@ export function connectionsSummary(answer: SummaryOf, { t, locale, day, isFile =
   const decided = (): string[] => {
     const sources = by('decided_in')
     const [one] = sources
-    if (!one) return isPlace && reads('sources') ? [t('specs.connections.summary.noSource')] : []
+    // a rule of a feature was read from its lines of code, which are named further on
+    const isRead = start?.place?.spec === undefined && count('code') > 0
+    if (!one) return isPlace && !isRead && reads('sources') ? [t('specs.connections.summary.noSource')] : []
     if (sources.length > 1) return [t('specs.connections.summary.sources', { count: sources.length })]
     if (one.hidden) return [t(isFile ? 'specs.connections.summary.hiddenFromMaker' : 'specs.connections.summary.hidden')]
     const said = one.fact?.code === 'said' ? (one.fact as { name?: string | null; at?: string }) : null
