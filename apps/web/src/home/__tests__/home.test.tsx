@@ -75,6 +75,17 @@ describe('what waits', () => {
     expect(at({ specSlug: null, documentName: 'glossary', documentKind: 'context' })).toContain('/specs/CHK/')
     expect(at({ specSlug: null, documentName: null })).toBe('/o/acme/specs/CHK')
   })
+  test('answers on two documents of one spec are two different titles; a document of the project itself has its own name', () => {
+    const title = (part: object) => words({ ...WAITING.comments, title: 'Pay by invoice', ...part } as OrgHomeWaitingEntry).title
+    expect(['requirements', 'bugfix', 'design', 'tasks', 'contract'].map((documentKind) => title({ documentKind }))).toEqual([
+      'New answers on the requirements of Pay by invoice',
+      'New answers on the bug analysis of Pay by invoice',
+      'New answers on the design of Pay by invoice',
+      'New answers on the tasks of Pay by invoice',
+      'New answers on Pay by invoice',
+    ])
+    expect(title({ specSlug: null, documentName: 'billing', documentKind: 'design' })).toBe('New answers on Pay by invoice')
+  })
   test('each has a name of its own in the list', () => {
     const ids = Object.values(WAITING).map(waitingId)
     expect(new Set(ids).size).toBe(ids.length)

@@ -506,6 +506,33 @@ test('Not today: the line goes, in a second tab too, and comes back with Undo, f
   await second.close()
 })
 
+test('work whose last day is over is one line: of one the item itself, of several the list of just these, and what is blocked says it itself', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const { url, o, page } = await shopOf(team, 'LATE')
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  // no day here is one of those that are another day in another time zone
+  await makeWaits(o, [['aLateItem', { title: 'Print the receipt', dueOn: day(-4) }], ['aLateItem', { title: 'Next month', dueOn: day(30) }], ['aLateItem', { title: 'Long done', dueOn: day(-9), status: 'done' }]])
+  await openShown(page, team, url, read(page, 1))
+  const late = row(page, 'late_items')
+  await expect(late.locator('[data-wait-title]')).toContainText('Print the receipt')
+  await expect(late.locator('[data-wait-go]')).toHaveText(w('action.finish'))
+  await late.locator('[data-wait-go]').click()
+  await expect(page.locator('[data-item-field="status"]')).toHaveValue('in_progress', { timeout: 20_000 })
+
+  await makeWaits(o, [['aLateItem', { title: 'Send the label', dueOn: day(-6), status: 'backlog' }], ['aBlockedItem', { title: 'Ask the bank', dueOn: day(-3) }]])
+  await openShown(page, team, url, read(page, 2))
+  await expect(late.locator('[data-wait-title]')).toHaveText(w('lateItems_other', { count: 2 }))
+  await expectNoSeriousViolations(page)
+  await late.locator('[data-wait-go]').click()
+  await expect(page).toHaveURL(/\/items\?view=mine&/)
+  const listed = page.locator('[data-work-item-row]')
+  await expect(listed).toHaveCount(2, { timeout: 20_000 })
+  for (const title of ['Print the receipt', 'Send the label']) await expect(page.getByText(title)).toBeVisible()
+  await expect(page.getByText('Ask the bank')).toHaveCount(0)
+})
+
 test('0, 1, 5, 6 and 300 lines, one kind of them, two for the same document, and an address that asks for a kind that is none', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
