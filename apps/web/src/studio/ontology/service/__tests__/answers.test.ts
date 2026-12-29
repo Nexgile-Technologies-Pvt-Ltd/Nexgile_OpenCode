@@ -53,6 +53,17 @@ describe('drafting', () => {
     expect(page.counts).toEqual(command.counts)
   })
 
+  test('a call with a file is possible only when the page takes files, in the list and in the drafts', async () => {
+    const text = 'curl https://shop.acme.test/files -F folder=Letters -F file=@letter.pdf'
+    const draft = { do: 'draft', ref: 'shop', connection: 'shop', readAt: READ_AT, choose: ['POST /files'] } as const
+    const before = await answer(filesOf('', text), { do: 'read' }) as ServiceRead
+    expect(before.operations).toMatchObject([{ place: 'POST /files', cannot: { code: 'body_not_json' } }])
+    expect(await answer(filesOf('', text), draft)).toMatchObject({ ok: true, finds: [], leftOut: [{ place: 'POST /files' }] })
+    const now = await answer(filesOf('', text), { do: 'read', files: true }) as ServiceRead
+    expect(now.operations).toMatchObject([{ place: 'POST /files', cannot: null }])
+    expect(await answer(filesOf('', text), { ...draft, files: true })).toMatchObject({ ok: true, finds: [{ content: { call: { as: 'multipart' } } }], leftOut: [] })
+  })
+
   test('nothing of a key is in an entry', async () => {
     const drafts = await answer(filesOf('', COMMAND), { do: 'draft', ref: 'shop', connection: 'shop', readAt: READ_AT, choose: ['GET /orders/{orderId}'] })
     expect(drafts).toMatchObject({ ok: true, counts: { chosen: 1, reads: 1 } })

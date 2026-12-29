@@ -4,7 +4,8 @@ import { secretPlaces } from '@nexgile/agent-spec/secrets'
 import { asXml } from '@nexgile/agent-spec/xml'
 import { speaksToModel } from '../orders.ts'
 import { field, fieldsOf, listOf, partOf, sayMissing, textOf, type ApiFile, type Fields, type Value } from './file.ts'
-import { flatSchema, shapeOf, type Note, type Shape, type Use } from './shapes.ts'
+import { fileField, heldBy, isFile, isKindOfFile, kindsOf, sentIn, USUAL_MOST, type Sent } from './files.ts'
+import { flatSchema, shapeOf, type Files, type Note, type Shape, type Use } from './shapes.ts'
 import { holdsSecret, isSecretName } from './keep-out.ts'
 import { IDEMPOTENT } from './signs.ts'
 import { soapBody } from './soap-body.ts'
@@ -128,7 +129,15 @@ export type CallNote =
   /** What it needs has a form that no draft can write. */
   | { code: 'not_in_xml'; names: string[]; needed: boolean }
   /** A group that need not be there, and that the draft always sends. */
-  | { code: 'always_sent'; names: string[] }
+  | { code: 'always_sent'; names: string[]; because?: 'file' }
+  /** Files whose kinds the file does not name. */
+  | { code: 'any_file'; names: string[] }
+  /** A form with one file, and nothing that says how its part is called. */
+  | { code: 'part_name'; name: string }
+  /** Parts of a form that go as JSON, because they hold more than one value. */
+  | { code: 'json_parts'; names: string[] }
+  /** It answers with a file. `types`: those that the file names. */
+  | { code: 'answer_is_file'; types: string[] }
   | { code: 'no_address' }
 
 export interface HttpCall {
@@ -136,7 +145,10 @@ export interface HttpCall {
   path: string
   query?: Record<string, string>
   headers?: Record<string, string>
-  body?: string | Record<string, string>
+  /** How a body with a file is sent (docs/agents/http.md#files). */
+  as?: 'multipart' | 'file'
+  body?: Sent | Record<string, Sent | string[] | { file: string } | { json: Sent }>
+  answer?: { kind: 'file' }
   soap?: { version: '1.1' | '1.2'; action?: string; header?: string; body: string }
   is_error?: string
 }
@@ -159,8 +171,8 @@ export type NoCall = { code: 'bad_path' | 'body_not_json' | 'answer_not_json' | 
 export class Shapes {
   private readonly made = new Map<string, Shape>()
   private readonly flats = new WeakMap<object, ReturnType<typeof flatSchema>>()
-  /** `asWritten` as in `shapeOf`. */
-  constructor(readonly root: Fields, private readonly asWritten = false) {}
+  /** `asWritten` as in `shapeOf`. `withFiles`: a file is a field, and not left out. */
+  constructor(readonly root: Fields, private readonly asWritten = false, private readonly withFiles = false) {}
 
   flat(schema: Value | undefined): ReturnType<typeof flatSchema> {
     const key = fieldsOf(schema)
@@ -170,21 +182,38 @@ export class Shapes {
     return flat
   }
 
-  of(schema: Value | undefined, use: Use, anyNameOnTop = false): Shape {
+  /** `isForm`: each field on top is a part of a form, which can be a file. */
+  of(schema: Value | undefined, use: Use, anyNameOnTop = false, isForm = false): Shape {
+    const files: Files = !this.withFiles ? null : isForm ? 'parts' : 'json'
     const ref = fieldsOf(schema) && Object.keys(schema as Fields).length === 1 ? textOf(field(schema, '$ref')) : null
-    if (ref === null) return shapeOf(this.root, schema, use, { anyNameOnTop, asWritten: this.asWritten })
-    const key = `${use} ${anyNameOnTop} ${ref}`
+    if (ref === null) return shapeOf(this.root, schema, use, { anyNameOnTop, asWritten: this.asWritten, files })
+    const key = `${use} ${anyNameOnTop} ${files} ${ref}`
     let shape = this.made.get(key)
-    if (!shape) this.made.set(key, (shape = shapeOf(this.root, schema, use, { anyNameOnTop, asWritten: this.asWritten })))
+    if (!shape) this.made.set(key, (shape = shapeOf(this.root, schema, use, { anyNameOnTop, asWritten: this.asWritten, files })))
     return shape
   }
 }
 
 const JSON_TYPE = /^(?:application|text)\/(?:[\w.+-]*\+)?json$/i
-/** The entry of `content` that is JSON, plain `application/json` first. */
-export function jsonOf(content: Value | undefined): { type: string; schema: Value | undefined } | null {
-  const all = Object.entries(fieldsOf(content) ?? {}).map(([type, media]) => ({ type: type.split(';')[0]!.trim().toLowerCase(), schema: field(media, 'schema') }))
+/** The entry of `content` that is JSON, plain `application/json` first. `files`: those that are a file, whatever their kind is called. */
+export function jsonOf(content: Value | undefined, files: readonly Media[] = []): { type: string; schema: Value | undefined } | null {
+  // "*/*" that says nothing stands beside a picture in many files, and means the picture
+  const isNothing = ({ type, schema }: Media) => files.length > 0 && type.includes('*') && Object.keys(fieldsOf(schema) ?? {}).length === 0
+  const all = mediaIn(content).filter((media) => !files.some((one) => one.type === media.type) && !isNothing(media)).map(({ type, schema }) => ({ type, schema }))
   return all.find(({ type }) => type === 'application/json') ?? all.find(({ type }) => JSON_TYPE.test(type)) ?? all.find(({ type }) => type === '*/*' || type === 'application/*') ?? null
+}
+/** A way in which a body or an answer can stand there, with the kind in small letters and without what is behind ";". */
+interface Media { type: string; schema: Value | undefined; raw: Fields }
+const mediaIn = (content: Value | undefined): Media[] =>
+  Object.entries(fieldsOf(content) ?? {}).map(([type, media]) => ({ type: type.split(';')[0]!.trim().toLowerCase(), schema: field(media, 'schema'), raw: fieldsOf(media) ?? {} }))
+
+/** Whether this whole body, or this whole answer, is a file: the description says so, or it has a kind of which no value can be read. */
+function isWholeFile({ type, schema }: Media, shapes: Shapes): boolean {
+  const flat = shapes.flat(schema)?.schema ?? {}
+  if (type.startsWith('multipart/')) return false
+  if (heldBy(flat, '')?.as === 'bytes') return true
+  const said = field(flat, 'type')
+  return isKindOfFile(type) && (said === undefined || said === 'string') && ['properties', 'items', 'oneOf', 'anyOf', 'allOf'].every((name) => field(flat, name) === undefined)
 }
 const typesOf = (content: Value | undefined): string[] => Object.keys(fieldsOf(content) ?? {}).map((type) => cleanLine(type, 100) ?? '').slice(0, 5)
 const ownType = (type: string): boolean => type !== 'application/json' && !type.includes('*')
@@ -203,23 +232,44 @@ export function signInNames(root: Fields): Set<string> {
   return names
 }
 
+/** How most services call the part of a form that is the file. */
+const USUAL_PART = 'file'
+/** What an operation takes. `type`: a header says it. `as`: a form with parts, or the bytes of one file. */
+interface Body { as?: 'multipart' | 'file'; type: string | null; types: string[]; schema: Value | undefined; raw: Fields; needed: boolean; says?: string }
+
+const isBase64 = (notes: readonly Note[], name: string): boolean => notes.some(({ code, field: at }) => code === 'base64_file' && at === name)
+/** One value, or a list of single ones, which a form sends as several parts with one name. */
+const isOneValue = (schema: DataSchema): boolean => (schema.type === 'array' ? schema.items.type !== 'array' && schema.items.type !== 'object' : schema.type !== 'object')
+const goesAsJson = (media: Fields, name: string): boolean => JSON_TYPE.test(textOf(field(field(field(media, 'encoding'), name), 'contentType')) ?? '')
+/** A file of a form with the kinds that stand beside the form: `encoding: { photo: { contentType: "image/png, image/jpeg" } }`. */
+function withKinds(schema: DataSchema, encoding: Value | undefined): DataSchema {
+  if (schema.type === 'array') return { ...schema, items: withKinds(schema.items, encoding) }
+  return isFile(schema) && schema.types === undefined ? { ...schema, ...kindsOf((textOf(field(encoding, 'contentType')) ?? '').split(',')) } : schema
+}
+/** The files in it that can be of every kind, by their places. */
+const filesOfAnyKind = (schema: DataSchema, at: string): string[] =>
+  isFile(schema) ? (schema.types === undefined ? [at] : []) : schema.type === 'array' ? filesOfAnyKind(schema.items, at) : schema.type === 'object' ? Object.entries(schema.properties).flatMap(([name, inner]) => filesOfAnyKind(inner, `${at}.${name}`)) : []
+
 interface Parameter { name: string; needed: boolean; schema: Value | undefined; raw: Fields }
 
 /** The answer of an operation that went well: the first code of 200 to 299 that has JSON. */
-export function answerOf(root: Fields, raw: Fields): { json: { type: string; schema: Value | undefined } | null; other: string[]; later: boolean } {
+export function answerOf(root: Fields, raw: Fields, shapes: Shapes | null = null): { json: { type: string; schema: Value | undefined } | null; file: Media[] | null; other: string[]; later: boolean } {
   const responses = fieldsOf(field(raw, 'responses')) ?? {}
   const codes = Object.keys(responses).filter((code) => /^2(?:\d\d|XX)$/i.test(code)).sort()
   if (codes.length === 0 && field(responses, 'default') !== undefined) codes.push('default')
   const other: string[] = []
+  const files: Media[] = []
   let json: ReturnType<typeof jsonOf> = null
   for (const code of codes) {
     const response = partOf(root, responses[code])
     if (!response.ok) continue
     const content = field(response.part, 'content')
-    json ??= jsonOf(content)
+    const found = shapes === null ? [] : mediaIn(content).filter((media) => isWholeFile(media, shapes))
+    files.push(...found)
+    json ??= jsonOf(content, found)
     other.push(...typesOf(content))
   }
-  return { json, other: json ? [] : other, later: codes.length > 0 && codes.every((code) => code === '202') }
+  return { json, file: json || files.length === 0 ? null : files, other: json ? [] : other, later: codes.length > 0 && codes.every((code) => code === '202') }
 }
 
 /** What WS-Addressing wants in each message. The program fills the number and the address when it sends one (docs/agents/xml.md). */
@@ -233,9 +283,9 @@ const BAD_PATH: NoCall = { code: 'bad_path', text: 'Its path has a form that a c
 export class Calls {
   readonly shapes: Shapes
   private readonly signIn: ReadonlySet<string>
-  /** `fromExamples`: the file shows calls and describes none. */
-  constructor(private readonly root: Fields, private readonly fromExamples = false, private readonly types: XmlTypes | null = null) {
-    this.shapes = new Shapes(root)
+  /** `fromExamples`: the file shows calls and describes none. `withFiles`: a call can take a file and give one. */
+  constructor(private readonly root: Fields, private readonly fromExamples = false, private readonly types: XmlTypes | null = null, private readonly withFiles = false) {
+    this.shapes = new Shapes(root, false, withFiles)
     this.signIn = signInNames(root)
   }
 
@@ -279,8 +329,8 @@ export class Calls {
     }).join('')
     if (!PathSchema.safeParse(callPath).success) return BAD_PATH
 
-    const answer = answerOf(this.root, raw)
-    if (operation.becomes === 'read' && method !== 'HEAD' && !answer.json && answer.other.length > 0) return { code: 'answer_not_json', text: `It answers with ${answer.other.join(', ')}. A draft can only read JSON.` }
+    const answer = answerOf(this.root, raw, this.withFiles ? this.shapes : null)
+    if (operation.becomes === 'read' && method !== 'HEAD' && !answer.json && !answer.file && answer.other.length > 0) return { code: 'answer_not_json', text: `It answers with ${answer.other.join(', ')}. A draft can only read JSON${this.withFiles ? ' and files' : ''}.` }
     const body = this.body(raw, method, calls)
     if (body && 'code' in body) return body
 
@@ -298,17 +348,31 @@ export class Calls {
       query[one.name] = `\${input.${own}}`
     }
 
-    const bodyFields: Record<string, string> = {}
+    const bodyFields: Exclude<HttpCall['body'], string | undefined> = {}
     let whole: string | undefined
-    if (body) {
-      const { schema, notes } = this.shapes.of(body.schema, 'input', true)
+    if (body?.as === 'file') whole = `\${input.${add('body', 'file', { type: 'string', ...(body.says === undefined ? {} : { description: body.says }), format: 'file', ...kindsOf(body.types) }, true)}}`
+    else if (body) {
+      const { schema, notes } = this.shapes.of(body.schema, 'input', true, body.as === 'multipart')
       inputNotes.push(...notes)
       if (!schema) calls.push({ code: 'body_unknown', needed: body.needed })
-      else if (schema.type === 'object') for (const [name, inner] of Object.entries(schema.properties)) bodyFields[name] = `\${input.${add('body', name, inner, schema.required?.includes(name) ?? false)}}`
-      else {
+      else if (schema.type === 'object') {
+        const groups: string[] = []
+        const asJson: string[] = []
+        for (const [name, given] of Object.entries(schema.properties)) {
+          const isNeeded = schema.required?.includes(name) ?? false
+          const inner = body.as === 'multipart' ? withKinds(given, field(field(body.raw, 'encoding'), name)) : given
+          const own = add('body', name, inner, isNeeded)
+          const sent = sentIn(inner, `input.${own}`)
+          if (typeof sent !== 'string' && !isNeeded) groups.push(name)
+          bodyFields[name] = body.as !== 'multipart' ? sent : isFile(given) && !isBase64(notes, name) || (given.type === 'array' && isFile(given.items)) ? { file: `\${input.${own}}` } : isOneValue(given) && !goesAsJson(body.raw, name) ? sent : { json: sent }
+          if (body.as === 'multipart' && !isOneValue(given)) asJson.push(name)
+        }
+        if (groups.length > 0) calls.push({ code: 'always_sent', names: groups, because: 'file' })
+        if (asJson.length > 0) calls.push({ code: 'json_parts', names: asJson })
+      } else {
         // a call that sends one value as a whole cannot leave it out, also when the service could do without it
         const { nullable: _, ...there } = schema
-        whole = `\${input.${add('body', 'body', there, true)}}`
+        whole = sentIn(there, `input.${add('body', 'body', there, true)}`) as string
       }
     }
 
@@ -325,8 +389,11 @@ export class Calls {
       calls.push({ code: 'too_many_inputs', names: tooMany })
     }
 
-    const key = this.key(parameters.header, body ? this.shapes.of(body.schema, 'input', true).schema : null)
-    const headers = { ...this.headers(parameters.header, key, calls), ...(body && ownType(body.type) ? { 'Content-Type': body.type } : {}), ...(answer.json && ownType(answer.json.type) ? { Accept: answer.json.type } : {}) }
+    const file = answer.file && method !== 'HEAD' ? kindsOf(answer.file.map(({ type }) => type)) : null
+    const anyFile = Object.entries(properties).flatMap(([name, schema]) => filesOfAnyKind(schema, name))
+    if (anyFile.length > 0) calls.push({ code: 'any_file', names: anyFile })
+    const key = this.key(parameters.header, body && body.as !== 'file' ? this.shapes.of(body.schema, 'input', true, body.as === 'multipart').schema : null)
+    const headers = { ...this.headers(parameters.header, key, calls), ...(body && body.type !== null && ownType(body.type) ? { 'Content-Type': body.type } : {}), ...(answer.json && ownType(answer.json.type) ? { Accept: answer.json.type } : {}), ...(file !== null && file.types?.length === 1 && !file.types[0]!.includes('*') ? { Accept: file.types[0]! } : {}) }
     if (key && 'field' in key) {
       const own = Object.keys(from).find((name) => from[name]!.in === 'body' && from[name]!.name === key.field)
       if (own !== undefined) { delete properties[own]; delete from[own]; delete bodyFields[key.field]; if (required.includes(own)) required.splice(required.indexOf(own), 1) }
@@ -335,13 +402,16 @@ export class Calls {
     if (answer.later) calls.push({ code: 'later' })
     if (this.fromExamples && Object.keys(properties).length > 0) calls.push({ code: 'from_example' })
 
-    const { output, notes: outputNotes } = this.output(operation, answer.json, calls)
+    const { output, notes: outputNotes } = file ? this.fileOutput(answer.file!, file, calls) : this.output(operation, answer.json, calls)
+    const as = body?.as !== undefined && (whole !== undefined || Object.keys(bodyFields).length > 0) ? { as: body.as } : {}
     const call: HttpCall = {
       method,
       path: callPath,
       ...(says && Object.keys(query).length > 0 ? { query } : {}),
       ...(Object.keys(headers).length > 0 ? { headers } : {}),
-      ...(whole !== undefined ? { body: whole } : Object.keys(bodyFields).length > 0 && (bodyRenamed || says) ? { body: bodyFields } : {}),
+      ...as,
+      ...(whole !== undefined ? { body: whole } : Object.keys(bodyFields).length > 0 && (bodyRenamed || says || 'as' in as) ? { body: bodyFields } : {}),
+      ...(file ? { answer: { kind: 'file' } as const } : {}),
     }
     return { call, input: { type: 'object', properties, ...(required.length > 0 ? { required } : {}) }, from, output, key, calls, inputNotes, outputNotes }
   }
@@ -407,21 +477,54 @@ export class Calls {
     return this.described(filled as DataSchema, parameter, notes)
   }
 
-  private body(raw: Fields, method: string, calls: CallNote[]): { type: string; schema: Value | undefined; needed: boolean } | NoCall | null {
+  private body(raw: Fields, method: string, calls: CallNote[]): Body | NoCall | null {
     const given = field(raw, 'requestBody')
     if (given === undefined) return null
     const part = partOf(this.root, given)
     if (!part.ok) { calls.push({ code: 'body_unknown', needed: true }); return null }
     const content = field(part.part, 'content')
-    const json = jsonOf(content)
+    const files = this.withFiles ? mediaIn(content).filter((media) => isWholeFile(media, this.shapes)) : []
+    const json = jsonOf(content, files)
     if (method === 'GET' || method === 'HEAD') { if (json) calls.push({ code: 'body_ignored' }); return null }
-    if (json) return { ...json, needed: field(part.part, 'required') === true }
+    const needed = field(part.part, 'required') === true
+    // the form comes first where only it has a place for the file
+    const form = this.withFiles && (!json || this.leavesFileOut(json.schema)) ? this.formIn(content) : null
+    if (form && !form.isNamed) calls.push({ code: 'part_name', name: USUAL_PART })
+    if (form) return { as: 'multipart', type: null, types: [], schema: form.schema, raw: form.raw, needed }
+    if (json) return { ...json, types: [], raw: {}, needed }
+    if (files.length > 0) {
+      const types = files.map(({ type }) => type)
+      const says = cleanText(field(part.part, 'description'), 500)
+      // a service that names only "application/octet-stream" often refuses every other kind
+      return { as: 'file', type: types.length === 1 && types[0] === 'application/octet-stream' ? types[0] : null, types, schema: undefined, raw: {}, needed, ...(says === undefined || speaksToModel(says) ? {} : { says }) }
+    }
     const types = typesOf(content)
     if (types.length === 0) return null
     // A form without any field is no body.
     if (types.every((type) => type.includes('form')) && Object.values(fieldsOf(content)!).every((media) => { const schema = this.shapes.of(field(media, 'schema'), 'input', true); return schema.schema === null && schema.notes.every(({ code }) => code === 'no_names') })) return null
-    const what = types.some((type) => type.startsWith('multipart/') || type === 'application/octet-stream') ? 'It takes a file or a form with parts' : types.every((type) => type === 'application/x-www-form-urlencoded') ? 'It takes a form' : 'It takes something else than JSON'
-    return { code: 'body_not_json', text: `${what} (${types.join(', ')}). A draft can only send JSON.` }
+    const what = types.some((type) => type.startsWith('multipart/') || type === 'application/octet-stream') ? (this.withFiles ? 'It takes a form with parts, and the file does not name them' : 'It takes a file or a form with parts') : types.every((type) => type === 'application/x-www-form-urlencoded') ? 'It takes a form' : 'It takes something else than JSON'
+    return { code: 'body_not_json', text: `${what} (${types.join(', ')}). A draft can only send JSON${this.withFiles ? ' and files' : ''}.` }
+  }
+
+  private leavesFileOut(schema: Value | undefined): boolean {
+    return this.shapes.of(schema, 'input', true).notes.some(({ code }) => code === 'file' || code === 'file_in_list')
+  }
+
+  /** The form with parts, when the file names at least one of them. */
+  private formIn(content: Value | undefined): (Media & { isNamed: boolean }) | null {
+    const form = mediaIn(content).find(({ type }) => type === 'multipart/form-data')
+    if (!form) return null
+    const flat = this.shapes.flat(form.schema)?.schema ?? {}
+    if (heldBy(flat, '')?.as === 'bytes') return { ...form, schema: { type: 'object', properties: { [USUAL_PART]: flat }, required: [USUAL_PART] }, isNamed: false }
+    const { schema } = this.shapes.of(form.schema, 'input', true, true)
+    return schema?.type === 'object' && Object.keys(schema.properties).length > 0 ? { ...form, isNamed: true } : null
+  }
+
+  /** An answer that is a file: the file, and what is known of it. How large it may be stands there, so that a person sees it. */
+  private fileOutput(files: readonly Media[], { types }: { types?: string[] }, calls: CallNote[]): { output: ObjectData; notes: Note[] } {
+    calls.push({ code: 'answer_is_file', types: types ?? [] })
+    const file = fileField(this.shapes.flat(files[0]!.schema)?.schema ?? {}, {}, false)
+    return { output: { type: 'object', properties: { file: { type: 'string', format: 'file', ...(types ? { types } : {}), max_bytes: file.max_bytes ?? USUAL_MOST }, name: { type: 'string' }, sha256: { type: 'string' } }, required: ['file'] }, notes: [] }
   }
 
   private key(headers: Parameter[], body: DataSchema | null): ReadyCall['key'] {

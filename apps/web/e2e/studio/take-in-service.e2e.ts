@@ -6,6 +6,7 @@
  * - No key of a pasted command leaves the page, in twelve forms, and none is kept in the browser or stands in the service's log.
  * - The WSDL file of a SOAP service, from a file and from its address, becomes the same drafts as with the command.
  * - Every address that cannot be read is said in one sentence, with the way by file.
+ * - Calls with files (FIL-8): left out without the switch `studio.gaps.fil`, and with it the entries of `draft-map --files`.
  * - 1,200 operations, a map with 1,000 entries, a file of 40 MB, names of every kind.
  * - Who may do what, the switch off and on, two people, two tabs, lost and slow answers, the keyboard, a phone, both themes.
  */
@@ -26,7 +27,7 @@ import { loseAnswers, serverAway, slowAnswer } from './support/lost-answers.ts'
 import { mapPath, objectDraft, sendDrafts } from './support/map.ts'
 import { makeProject, type TextFile } from './support/projects.ts'
 import { asFile, choose, closeServices, expectService, largeFile, ledgerlyFile, openServices, operation, type OpenApiFile } from './support/service.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, studioPaths } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -52,6 +53,18 @@ async function openPage(page: Page, org: TestOrg, project: { id: string }): Prom
 }
 const giveFile = (page: Page, file: ReturnType<typeof asFile>) => page.locator('[data-service-file]').setInputFiles(file)
 const THREE = ['GET /customers/{customerId}', 'GET /invoices', 'POST /refunds'] as const
+/** An archive whose calls put a file by a form, put its bytes, fetch it, and one that needs no file. */
+const bytes = { type: 'string', format: 'binary' }
+const inPath = (...names: string[]) => names.map((name) => ({ name, in: 'path', required: true, schema: { type: 'string' } }))
+const ARCHIVE = JSON.stringify({
+  openapi: '3.1.0', info: { title: 'The archive', version: '1' }, servers: [{ url: 'https://archive.acme.test' }], paths: {
+    '/files': { post: { operationId: 'fileLetter', summary: 'Files a letter', requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['folder', 'letter'], properties: { folder: { type: 'string', description: 'Where it goes.' }, letter: { ...bytes, description: 'The scanned letter.' } } }, encoding: { letter: { contentType: 'application/pdf, image/png' } } } } }, responses: { 201: { description: 'Filed.' } } } },
+    '/folders/{folder}/{name}': { put: { operationId: 'putFile', summary: 'Puts a file', parameters: inPath('folder', 'name'), requestBody: { required: true, content: { 'application/pdf': { schema: bytes } } }, responses: { 204: { description: 'There.' } } } },
+    '/files/{fileId}': { get: { operationId: 'getFile', summary: 'Says what a file is', parameters: inPath('fileId'), responses: { 200: { description: 'ok', content: { 'application/json': { schema: { type: 'object', required: ['name'], properties: { name: { type: 'string' } } } } } } } } },
+    '/files/{fileId}/content': { get: { operationId: 'getContent', summary: 'Gives a file back', parameters: inPath('fileId'), responses: { 200: { description: 'ok', content: { 'application/pdf': { schema: bytes } } } } } },
+  },
+})
+const WITH_FILES = ['POST /files', 'PUT /folders/{folder}/{name}', 'GET /files/{fileId}/content'] as const
 /** The WSDL files of a made-up freight company. */
 const [DELIVERIES, PLANNING] = YARDLY_SERVICES.map((service) => yardlyWsdl(service, 'https://api.yardly.test')) as [string, string]
 /** Everything that the three operations need: 3 objects, 3 links, 3 reads and the action. */
@@ -185,6 +198,60 @@ test.describe('the normal way', () => {
         expect(plain(sent.entries), name).toBe(plain(entries))
         expect(sent.from).toBe('draft-map')
       }
+    } finally {
+      await rm(folder, { recursive: true, force: true })
+    }
+  })
+})
+
+test.describe('calls with files', () => {
+  test.afterEach(async ({ page, org }) => { await setGaps(page.request, org, 'fil', false) })
+
+  test('without the switch they say why not, and with it they are the entries of the command', async ({ page, org }) => {
+    test.slow()
+    const project = await emptyProject(page, org)
+    const folder = await mkdtemp(join(tmpdir(), 'take-in-files-'))
+    try {
+      const [file, out] = [join(folder, 'archive.json'), join(folder, 'map.json')]
+      await writeFile(file, ARCHIVE)
+      const ofCommand = async (...more: string[]) => {
+        await rm(out, { force: true })
+        await promisify(execFile)('bun', ['--no-env-file', 'apps/agent-runtime/src/main.ts', 'draft-map', '--openapi', file, '--operations', '*', '--connection', 'archive', '--name', 'archive', '--out', out, ...more], { cwd: REPO_ROOT })
+        return (JSON.parse(await readFile(out, 'utf8')) as { entries: StudioMapDrafts['entries'] }).entries
+      }
+      const plain = (all: StudioMapDrafts['entries']) => JSON.stringify(all.map(({ kind, content, open = [] }) => ({ kind, content, open })), null, 1).replaceAll(/"read_at": "[^"]+"/g, '"read_at": ""')
+      const take = async () => {
+        await openPage(page, org, project)
+        await giveFile(page, asFile('archive.json', ARCHIVE))
+        await expect(page.locator('[data-service-operations="4"]')).toBeVisible()
+      }
+
+      await setGaps(page.request, org, 'fil', false)
+      await take()
+      for (const place of WITH_FILES) await expect(operation(page, place).getByRole('checkbox')).toBeDisabled()
+      await expect(operation(page, 'POST /files')).toContainText(en('studio.map.service.cannot.body_not_json'))
+      await expect(operation(page, 'GET /files/{fileId}/content')).toContainText(en('studio.map.service.cannot.answer_not_json'))
+      await choose(page, 'GET /files/{fileId}')
+      await expect(draftButton(page, (await ofCommand()).length)).toBeEnabled()
+
+      await setGaps(page.request, org, 'fil', true)
+      await take()
+      await expect(page.locator('[data-cannot]')).toHaveCount(0)
+      await page.locator('[data-choose-all]').check()
+      const entries = await ofCommand('--files')
+      await expect(draftButton(page, entries.length)).toBeEnabled()
+      await expectNoSeriousViolations(page)
+      await picture(page, '6-files')
+      const [request] = await Promise.all([page.waitForRequest(/\/map\/drafts$/), draftButton(page).click()])
+      expect(plain((request.postDataJSON() as StudioMapDrafts).entries)).toBe(plain(entries))
+      await expect(report(page)).toBeVisible()
+
+      // Studio reads each of them: its page shows what the draft says
+      const drafted = await mapOf(page, org, project)
+      expect(drafted.map(({ kind, id }) => `${kind}/${id}`).toSorted()).toEqual(['action/file-letter', 'action/put-file', 'object/file', 'read/get-content', 'read/get-file'])
+      await page.goto(mapPath(org, project, { entry: { kind: 'action', id: 'file-letter' } }))
+      await expect(page.getByRole('heading', { name: 'Files a letter' })).toBeVisible()
+      await picture(page, '7-file-letter')
     } finally {
       await rm(folder, { recursive: true, force: true })
     }

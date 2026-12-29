@@ -1,12 +1,13 @@
 /** The sentences of a draft: what was left out, what was guessed, and what only the person who is responsible can answer. */
 import type { OpenPoint, Risk } from '../entry/index.ts'
+import { USUAL_MOST } from './files.ts'
 import type { CallNote } from './operations.ts'
 import type { TakenOut } from './requests.ts'
 import type { Note, NoteCode } from './shapes.ts'
 import { agree, cleanLine, sayNames } from './words.ts'
 
 /** Left out by these, so a call that needs the field cannot be made. */
-const LEFT_OUT: ReadonlySet<NoteCode> = new Set(['circle', 'no_names', 'bad_name', 'too_deep', 'too_many', 'missing_part', 'file', 'longest_number'])
+const LEFT_OUT: ReadonlySet<NoteCode> = new Set(['circle', 'no_names', 'bad_name', 'too_deep', 'too_many', 'missing_part', 'file', 'file_in_list', 'longest_number'])
 
 /** `is` for one field, and `are` for several. */
 const be = (notes: readonly Note[], one: string, several: string): string => agree([...new Set(notes.map(({ field }) => field))], one, several)
@@ -23,6 +24,9 @@ const SENTENCES: Record<NoteCode, (names: string, notes: readonly Note[]) => str
   too_many: (names, notes) => `${names} ${be(notes, 'has', 'have')} more fields than a draft can hold. Some are left out.`,
   missing_part: (names, notes) => `The description of ${names} is not in this file (${[...new Set(notes.map(({ more }) => more))].slice(0, 3).join(', ')}). The draft leaves ${be(notes, 'it', 'them')} out.`,
   file: (names, notes) => `${names} ${be(notes, 'is', 'are')} the content of a file. The draft leaves ${be(notes, 'it', 'them')} out.`,
+  file_in_list: (names, notes) => `${names} ${be(notes, 'is', 'are')} a file inside of a list, as Base64. A call can only name a file that stands by itself, so the draft leaves ${be(notes, 'it', 'them')} out.`,
+  base64_file: (names, notes) => `${be(notes, 'Is', 'Are')} ${names} ${be(notes, 'a file', 'files')}? The draft takes ${be(notes, 'it', 'them')} so, and the program makes the Base64. If not, take \`format: file\` out, and \`.base64\` where the call names ${be(notes, 'it', 'them')}.`,
+  base64_text: (names, notes) => `${names} ${be(notes, 'is', 'are')} Base64, and nothing says that ${be(notes, 'it is a file', 'they are files')}. The draft takes ${be(notes, 'it', 'them')} as a text, as the service writes it. Write \`format: file\` if ${be(notes, 'it is one', 'they are files')}.`,
   deprecated: (names, notes) => `The file says that ${names} ${be(notes, 'goes', 'go')} away. The draft leaves ${be(notes, 'it', 'them')} out.`,
   long_number: (names) => `${names} can have up to 19 digits. A program holds at most 15 of a whole number exactly, and refuses a longer one. Ask whether such numbers happen, and take the field out if they do.`,
   longest_number: (names, notes) => `${names} ${be(notes, 'is a whole number', 'are whole numbers')} with more than 15 digits, which a program does not hold exactly. The draft leaves ${be(notes, 'it', 'them')} out, so that no wrong number gets through.`,
@@ -45,6 +49,7 @@ export function pointsOfNotes(notes: readonly Note[], field: 'input' | 'output' 
     const text = `${sentence[0] === '`' ? sentence : sentence[0]!.toUpperCase() + sentence.slice(1)}${stuck ? ' The service needs it, so add it before anybody uses this.' : ''}`
     if (code === 'currency') return { kind: 'guess', code, field, risk, text, value: Object.fromEntries(all.map((note) => [note.field, note.more ?? ''])), reason: 'The two fields stand side by side, and the names say it.' }
     if (code === 'smallest_unit') return { kind: 'question', code, field, risk, text }
+    if (code === 'base64_file') return { kind: 'guess', code, field, risk, text, value: 'file', reason: [...new Set(all.map((note) => note.more))].join(' ') }
     if (code === 'several_kinds') return { kind: 'guess', code, field, risk, text, reason: 'The simplest kind can be read and written without knowing more.' }
     return { kind: 'warning', code, field, risk, text }
   })
@@ -76,7 +81,11 @@ export function pointOfCall(note: CallNote): OpenPoint {
       }
     }
     case 'not_in_xml': return warning('call.soap.body', note.needed ? 'middle' : 'low', `${sayNames(note.names)} ${agree(note.names, 'repeats', 'repeat')} in turns with other elements, or ${agree(note.names, 'is a list that lies', 'are lists that lie')} in several namespaces. The draft leaves ${agree(note.names, 'it', 'them')} out.${note.needed ? ` The service needs ${agree(note.names, 'it', 'them')}, so write the elements into \`call.soap.body\` before anybody uses this.` : ''}`)
-    case 'always_sent': return warning('input', 'low', `The service can do without ${sayNames(note.names)}. The draft always sends ${agree(note.names, 'it', 'them')}, because the elements inside lie in another namespace.`)
+    case 'always_sent': if (note.because === 'file') return warning('input', 'low', `The service can do without ${sayNames(note.names)}. The call names the file inside, so it always sends ${agree(note.names, 'this group', 'these groups')}, also an empty one. Ask whether the service takes that.`); return warning('input', 'low', `The service can do without ${sayNames(note.names)}. The draft always sends ${agree(note.names, 'it', 'them')}, because the elements inside lie in another namespace.`)
+    case 'any_file': return { kind: 'question', code: note.code, field: 'input', risk: 'low', text: `Which kinds of files may ${sayNames(note.names)} be, and how large? The file does not say it. The draft takes every kind that is no program. Write \`types\` and \`max_bytes\` for others.` }
+    case 'part_name': return { kind: 'guess', code: note.code, field: 'call.body', risk: 'middle', text: `It takes a form with a file, and the file of the service does not say how this part is called. Is it \`${note.name}\`?`, value: note.name, reason: 'Most services call it so.' }
+    case 'json_parts': return { kind: 'guess', code: note.code, field: 'call.body', risk: 'low', text: `${sayNames(note.names)} ${agree(note.names, 'holds', 'hold')} more than one value. The draft sends ${agree(note.names, 'it as one part', 'each as one part')} of the form, in JSON. Does the service read ${agree(note.names, 'it', 'them')} so?`, reason: 'OpenAPI says so for a part that is a group.' }
+    case 'answer_is_file': return { kind: 'guess', code: note.code, field: 'output', risk: 'low', text: `It answers with a file${note.types.length === 0 ? ', and the file does not say of which kind' : ` (${note.types.join(', ')})`}. The draft takes at most ${Math.round(USUAL_MOST / 1_000_000)} MB. Is that enough?`, value: USUAL_MOST, reason: 'Without another number the program takes no larger file.' }
     case 'no_address': return warning('call.path', 'middle', 'The file does not say at which address this service is. Ask the people of the service, and write the path of it here.')
     case 'renamed': return warning('input', 'low', `${sayNames(note.names)} ${agree(note.names, 'has another name', 'have other names')} here, because a field cannot be called so, or because two inputs would have the same name. The service gets the right one.`)
   }

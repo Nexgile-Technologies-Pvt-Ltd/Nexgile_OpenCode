@@ -21,7 +21,7 @@ const drafts = await draftFromOpenApi({ text, ref: 'ledgerly', connection: 'ledg
 if (drafts.ok) await mergeDrafts(map, drafts.finds, { kind: 'program', name: 'from-openapi' }, readAt)
 ```
 
-`serviceIn(text)` gives the same list as `operationsIn` with what to look at before somebody chooses ([below](#what-to-look-at)), and what the file says about the service.
+`files: true` also drafts the calls that take or give files, `draft-map` does it with `--files` ([below](#calls-with-files)). `serviceIn(text)` gives the same list as `operationsIn` with what to look at before somebody chooses ([below](#what-to-look-at)), and what the file says about the service.
 
 `choose` is needed when the file has more than 200 operations: nobody can look at so many drafts. `owner`, `valid` and `approval` fill in what a person already said for all of them, and then they are not asked again. The answer has the `finds` for the map, all points that are `open` with the highest risk first, and what was `leftOut` with the reason. A file that cannot be read gives a `code` and a sentence, never an error that is thrown.
 
@@ -74,6 +74,28 @@ A draft is no finished entry. Who approves, who is responsible, from when it hol
 
 An operation that can be no entry has `cannot` with the reason in its place.
 
+## Calls with files
+
+A call can send a file and get one ([files in calls](http.md#files)). `draft-map` and `nexgile-agents map draft` draft such calls with `--files`, and in code it is `files: true`. The page in Studio does it when the switch `studio.gaps.fil` is on for the organisation. Without it such a call is left out with its reason, and every other draft is the same to the byte.
+
+| In the file | In the draft |
+| --- | --- |
+| a form, `multipart/form-data`, with parts that are files (`format: binary`, or a `contentMediaType` without an encoding) | `as: multipart`, and each such part is an input with `format: file` |
+| the types of a part in `encoding`, such as `contentType: image/png, image/jpeg` | the `types` of that input |
+| a body that is one file: `application/octet-stream`, a picture, sound, a film, PDF, ZIP and other files | `as: file`, with the one input `file` and its `types` |
+| `format: byte` or `contentEncoding: base64` in JSON, when its type, its name or its description says that it is a file | an input with `format: file`, and `${input.document.base64}` in the body. It is a guess, `base64_file` |
+| the same without such a sign | a text, as the service writes it, and `base64_text` says so |
+| an answer that is a file | `answer: { kind: file }` with its `types`, and `max_bytes: 25000000`, which a person can change |
+| Swagger 2.0: `type: file` in a form or as an answer | the same |
+| Postman: a file in a form, or as the whole body | the same. The path of the file on somebody's machine is in no draft |
+| cURL: `-F file=@letter.pdf;type=application/pdf`, `--data-binary @letter.pdf`, `-T letter.pdf` | the same. With `Content-Type: application/json`, a file as the body stays JSON that nobody knows |
+
+- **Other fields of the form** are inputs too, with their types. What nobody gives is not sent. A part that is a group or a list goes as JSON, and `json_parts` asks whether the service reads it so.
+- **Several files** in a form, a list with `format: binary`, are one input that takes a list of files, and each one is a part. In JSON a call names each file by itself, so files inside of a list are left out of the draft. `file_in_list` says it, and also when the service cannot do without them.
+- **A file inside of a JSON answer** as Base64 becomes a file of the run as well, so its content is in no answer for a model and in no record.
+- **What may come in:** when the description names no type, every type of file is taken that is no program, and `any_file` asks which ones it should be.
+- A service that takes its files in several steps, or in parts of a few megabytes, needs a person: each step is an action of its own.
+
 ## From a WSDL file
 
 A WSDL file describes a SOAP service: its operations, the elements that each one takes and gives, and the address. How such a call looks in a package stands in [XML and SOAP](xml.md); a Runtime takes it with the switch `connections` of the area.
@@ -105,7 +127,7 @@ A cURL command, or a request of a Postman collection, shows one call that somebo
 - An example cannot say which fields can be left out and what else they can hold. The point `from_example` asks it. Several examples of the same call are one entry, and only what all of them have is needed.
 - An answer is known only when the collection holds one. Without it, `answer_unknown` asks.
 
-cURL commands are read as bash, the command prompt of Windows and PowerShell write them, with any kind of line ends, up to 200 in one text. They are never run, and a file that one names (`--data-binary @refund.json`) is not opened: the draft asks what is in it. Of a collection, its programs, its variables with keys and the values of its sign-in are not read.
+cURL commands are read as bash, the command prompt of Windows and PowerShell write them, with any kind of line ends, up to 200 in one text. They are never run, and a file that one names (`--data-binary @refund.json`) is not opened: the draft asks what is in it, or takes it as [a file](#calls-with-files). Of a collection, its programs, its variables with keys and the values of its sign-in are not read.
 
 ## Links between the objects
 
@@ -137,6 +159,9 @@ On three large public files this gives 82 links: 64 in the one of a payment serv
 | `from_example` | The inputs come from an example: which can be left out, and what else can stand there? |
 | `failed_answer` | An answer with a good code and `ok: false` or `error` |
 | `two_ways` | Two routes that do the same, such as `POST /refunds` and `POST /invoices/{id}/refund` |
+| `any_file`, `answer_is_file` | Which kinds of files may it be, and how large may the one be that comes back? |
+| `base64_file`, `base64_text` | Is a text in Base64 a file? |
+| `part_name`, `json_parts` | How is the part with the file called, and does the service read a group as JSON? |
 | `bank_account`, `rights` | It changes where money goes, or who may do what |
 | `get_that_changes`, `only_a_search` | A `GET` called "cancel", and a `POST` called "search" |
 | `smallest_unit`, `currency` | Whole numbers that may count cents, and which currency an amount has |
@@ -144,7 +169,7 @@ On three large public files this gives 82 links: 64 in the one of a payment serv
 | `guessed_link`, `two_targets` | Do these two belong together, and which of several things does a field name? |
 | `orders` | A text of the file speaks to a model. It is left out of the draft, and nothing that it says is done |
 
-Everything else says what was left out: a field without a description, a file as content, a group in the address, a header without a fixed value, numbers with 19 digits in what is sent, a shape inside itself.
+Everything else says what was left out: a field without a description, a file as content (without `--files`), a file inside of a list, a group in the address, a header without a fixed value, numbers with 19 digits in what is sent, a shape inside itself.
 
 In an answer, a whole number with 19 digits is a text with every digit. So is a number whose own example, default or step (`multipleOf`) has more than six digits behind the point, such as `48.1371079`.
 
@@ -164,7 +189,7 @@ A draft takes every answer that the file allows, except where it can have only o
 
 ## Limits
 
-- **JSON only, except with a WSDL file.** An operation of an OpenAPI file that takes a form or a file, or a read that answers with something else, is left out with the reason. Stripe's file, for example, takes forms in every `POST`.
+- **JSON and files only, except with a WSDL file.** An operation of an OpenAPI file that takes a form in the address style (`application/x-www-form-urlencoded`), or a read that answers with something else, is left out with the reason. Stripe's file, for example, takes forms in every `POST`. Files, and forms with parts, need [`--files`](#calls-with-files).
 - **One file.** A `$ref` to another file or to an address is not followed, nor is an `import` of a WSDL file; the draft says what is missing. Most tools for OpenAPI can put all parts into one file ("bundle").
 - A Postman collection of version 1 is refused: export it again as 2.1. So is a description of version 1.x.
 - A path with `?` or `#` in it, as some OpenAPI files use for variants, cannot be called.

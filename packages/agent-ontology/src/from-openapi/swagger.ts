@@ -23,17 +23,19 @@ function parameterOf(parameter: Fields): Fields {
   return { name, in: place, ...(description === undefined ? {} : { description }), ...(required === undefined ? {} : { required }), ...(isList && place === 'query' ? style : {}), schema: schemaIn(parameter) }
 }
 
-function responseOf(root: Fields, value: Value, produces: readonly string[]): Value {
+const BYTES: Fields = { type: 'string', format: 'binary' }
+
+function responseOf(root: Fields, value: Value, produces: readonly string[], withFiles: boolean): Value {
   const part = partOf(root, value)
   if (!part.ok) return value
   const { schema, ...rest } = part.part
   if (schema === undefined) return rest
   const isFile = field(schema, 'type') === 'file'
   const types = produces.length > 0 ? produces : [isFile ? 'application/octet-stream' : 'application/json']
-  return { ...rest, content: Object.fromEntries(types.map((type): [string, Fields] => [type, isFile ? {} : { schema }])) }
+  return { ...rest, content: Object.fromEntries(types.map((type): [string, Fields] => [type, isFile ? (withFiles ? { schema: BYTES } : {}) : { schema }])) }
 }
 
-function operationOf(root: Fields, raw: Fields, shared: readonly Value[]): Fields {
+function operationOf(root: Fields, raw: Fields, shared: readonly Value[], withFiles: boolean): Fields {
   const { parameters, responses, consumes, produces, schemes: _schemes, ...rest } = raw
   const others: Value[] = []
   let body: Fields | null = null
@@ -54,7 +56,7 @@ function operationOf(root: Fields, raw: Fields, shared: readonly Value[]): Field
     if (place === 'body') body = one
     else if (place === 'formData' && name !== null && name !== '__proto__') {
       if (field(one, 'type') === 'file') hasFile = true
-      form[name] = field(one, 'type') === 'file' ? { type: 'string', format: 'binary' } : { ...schemaIn(one), ...(typeof field(one, 'description') === 'string' ? { description: field(one, 'description')! } : {}) }
+      form[name] = { ...(field(one, 'type') === 'file' ? BYTES : schemaIn(one)), ...(typeof field(one, 'description') === 'string' ? { description: field(one, 'description')! } : {}) }
       if (field(one, 'required') === true) needed.push(name)
     } else others.push(parameterOf(one))
   }
@@ -68,21 +70,21 @@ function operationOf(root: Fields, raw: Fields, shared: readonly Value[]): Field
     ...rest,
     parameters: others,
     ...(content === null ? {} : { requestBody: { required: body ? field(body, 'required') === true : needed.length > 0, content } }),
-    responses: Object.fromEntries(Object.entries(fieldsOf(responses) ?? {}).map(([code, one]) => [code, responseOf(root, one, gives)])),
+    responses: Object.fromEntries(Object.entries(fieldsOf(responses) ?? {}).map(([code, one]) => [code, responseOf(root, one, gives, withFiles)])),
   }
 }
 
 /** How OpenAPI 3 names the ways of OAuth 2 that have another name there. */
 const NEW_FLOWS: ReadonlyMap<string, string> = new Map([['accessCode', 'authorizationCode'], ['application', 'clientCredentials']])
 
-/** The same service in the form of 3.0. */
-export function fromSwagger(root: Fields): Fields {
+/** The same service in the form of 3.0. `withFiles`: an answer with `type: file` says so. Without it, only its kinds stand there. */
+export function fromSwagger(root: Fields, withFiles = false): Fields {
   const paths: Record<string, Value> = Object.create(null) as Record<string, Value>
   for (const [path, value] of Object.entries(fieldsOf(field(root, 'paths')) ?? {})) {
     const item = partOf(root, value)
     if (!item.ok) { paths[path] = value; continue }
     const shared = listOf(field(item.part, 'parameters'))
-    paths[path] = Object.fromEntries(METHODS.flatMap((method) => { const raw = fieldsOf(field(item.part, method)); return raw ? [[method, operationOf(root, raw, shared)]] : [] }))
+    paths[path] = Object.fromEntries(METHODS.flatMap((method) => { const raw = fieldsOf(field(item.part, method)); return raw ? [[method, operationOf(root, raw, shared, withFiles)]] : [] }))
   }
   const schemes: Fields = {}
   for (const [name, value] of Object.entries(fieldsOf(field(root, 'securityDefinitions')) ?? {})) {

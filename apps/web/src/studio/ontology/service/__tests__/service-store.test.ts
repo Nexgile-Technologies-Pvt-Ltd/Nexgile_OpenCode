@@ -46,6 +46,23 @@ const ready = async (over: SetUp = {}, places = ['GET /orders']) => {
   return made
 }
 
+describe('calls with files', () => {
+  test('are asked for in the list and in its drafts, and a switch that is turned meanwhile holds from the next file on', async () => {
+    const { store, questions } = setUp()
+    const asked = () => questions.splice(0).map((one) => (one.do === 'address' ? one.do : [one.do, one.files]))
+    store.setTakesFiles(true)
+    await store.readFile(asFile('shop.json', SHOP))
+    store.setTakesFiles(false)
+    store.choose(['GET /orders'], true)
+    await settled()
+    expect(asked()).toEqual([['read', true], ['draft', true]])
+    await store.readFile(asFile('shop.json', SHOP))
+    store.choose(['GET /orders'], true)
+    await settled()
+    expect(asked()).toEqual([['read', false], ['draft', false]])
+  })
+})
+
 describe('names', () => {
   test.each([['', 'missing'], ['  ', 'missing'], ['shop', null], ['Größe 🙂 <b>', null], ['a\nb', 'wrong'], ['a\u202Eb', 'wrong'], ['x'.repeat(201), 'wrong']] as const)('of a service: %j is %s', (name, problem) => { expect(refProblem(name)).toBe(problem) })
   test.each([['', 'missing'], ['shop', null], ['my-shop-2', null], ['My shop', 'wrong'], ['-', 'wrong'], ['x'.repeat(300), 'wrong']] as const)('of a connection: %j is %s', (name, problem) => { expect(connectionProblem(name)).toBe(problem) })

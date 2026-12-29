@@ -109,6 +109,25 @@ describe('drafts from a WSDL file', () => {
   })
 })
 
+test('a call with a file is left out with its reason, and drafted with --files; the check of the package misses only what a person says', async () => {
+  const bytes = { type: 'string', format: 'binary' }
+  describeAs({
+    openapi: '3.1.0', info: { title: 'Filely', version: '1' }, paths: {
+      '/files': { post: { operationId: 'fileIt', summary: 'Files a letter', requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { folder: { type: 'string' }, file: bytes } } } } }, responses: { 201: { description: 'ok' } } } },
+      '/files/{fileId}/content': { get: { operationId: 'getContent', parameters: [{ name: 'fileId', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'ok', content: { 'application/pdf': { schema: bytes } } } } } },
+    },
+  })
+  const without = await draft(...ALL, '--json')
+  expect([without.exit, without.json.added, without.json.left_out.map(({ place }: { place: string }) => place)]).toEqual([0, [], ['POST /files', 'GET /files/{fileId}/content']])
+  const { exit, json } = await draft(...ALL, '--files', '--json')
+  expect([exit, json.added.toSorted(), json.left_out]).toEqual([0, ['action/file-it', 'read/get-content'], []])
+  expect(read('shop/ontology/actions/file-it.yaml')).toContain('as: multipart')
+  expect(read('shop/ontology/reads/get-content.yaml')).toContain('kind: file')
+  const found = (await cli.call(['check', 'shop'], { cwd })).out.split('\n').filter((line) => line.startsWith('shop/ontology/'))
+  expect(found.length).toBeGreaterThan(0)
+  expect(found.filter((line) => !/:\d+ missing /.test(line))).toEqual([])
+})
+
 describe('what a person did stays', () => {
   /** The service has one field more than before. */
   const withNewField = () => {

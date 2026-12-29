@@ -5,11 +5,14 @@
 import { draftFromOpenApi, keyInAddress, nameOfFile, readCurl, serviceIn, textOfFile, type LeftOut, type OpenApiDrafts, type OpenApiRefusal, type OperationToChoose, type ServiceInFile } from '@nexgile/agent-ontology/from-openapi'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 
+/** Whether calls that take or give files are drafted too (FIL-8). Without it they are left out, as before. */
+interface WithFiles { files?: boolean }
+
 export type ServiceQuestion =
   /** What the file says about its service. */
-  | { do: 'read' }
+  | ({ do: 'read' } & WithFiles)
   /** The entries for what a person chose. */
-  | { do: 'draft'; ref: string; connection: string; readAt: string; choose: readonly string[] }
+  | ({ do: 'draft'; ref: string; connection: string; readAt: string; choose: readonly string[] } & WithFiles)
   /** Whether an address holds a key, before it goes anywhere. */
   | { do: 'address'; address: string }
 
@@ -51,10 +54,10 @@ export async function answer(files: PackageFiles, question: ServiceQuestion): Pr
   if (text === null) return refused({ code: 'no_text', message: 'This is no text.' })
   if (question.do === 'draft') {
     const { ref, connection, readAt, choose } = question
-    const drafts = await draftFromOpenApi({ text, ref, connection, readAt, choose })
+    const drafts = await draftFromOpenApi({ text, ref, connection, readAt, choose, files: question.files })
     return drafts.ok ? { ok: true, do: 'draft', finds: drafts.finds, counts: drafts.counts, leftOut: drafts.leftOut } : refused(drafts)
   }
-  const read = serviceIn(text)
+  const read = serviceIn(text, { files: question.files })
   if (!read.ok) return refused(read)
   const commands = read.service.form === 'curl' ? readCurl(text) : null
   return { ok: true, do: 'read', service: read.service, operations: read.operations, missing: read.missing, ref: nameOf(path, read.service), clean: commands?.ok ? commands.clean : null }

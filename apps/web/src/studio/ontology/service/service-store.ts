@@ -34,7 +34,7 @@ export interface ServiceSnapshot {
   reading: 'text' | 'address' | null
   notRead: NotRead | null
   /** What was read last. `turn` is another one for each text. */
-  taken: { turn: number; name: string; readAt: string; read: ServiceRead } | null
+  taken: { turn: number; name: string; readAt: string; read: ServiceRead; files: boolean } | null
   chosen: ReadonlySet<string>
   /** How the map names this service. */
   ref: string
@@ -104,6 +104,7 @@ export class ServiceStore {
   /** Whether the person named the connection themselves. */
   private hasOwnConnection = false
   private connections: readonly string[] = []
+  private takesFiles = false
 
   constructor(private readonly deps: ServiceDeps) {}
 
@@ -119,6 +120,9 @@ export class ServiceStore {
 
   /** The connections of the package. They can change while the page is open. */
   hasConnections(names: readonly string[]): void { this.connections = names }
+
+  /** Whether calls with files are drafted (FIL-8). It holds for what is read from now on: a list and its drafts always go together. */
+  setTakesFiles(does: boolean): void { this.takesFiles = does }
 
   /** Back to the question where the description comes from. What is read or sent meanwhile is dropped. */
   startAgain(): void {
@@ -183,9 +187,10 @@ export class ServiceStore {
   private async read(turn: number, name: string, bytes: Uint8Array): Promise<void> {
     const readAt = this.deps.now?.() ?? new Date().toISOString()
     this.files = new Map([[name, bytes]])
+    const files = this.takesFiles
     let read: ServiceAnswer | null
     try {
-      read = await this.deps.ask(this.files, { do: 'read' })
+      read = await this.deps.ask(this.files, { do: 'read', files })
     } catch {
       if (turn === this.turn) this.set({ reading: null, notRead: { by: 'worker' } })
       return
@@ -197,7 +202,7 @@ export class ServiceStore {
     // Of a single operation there is nothing to choose
     const [only, ...others] = read.operations
     const chosen = new Set(only && others.length === 0 && only.cannot === null ? [only.place] : [])
-    this.set({ reading: null, taken: { turn, name, readAt, read }, chosen, ref: read.ref, connection: this.connectionFor(read.ref, []) })
+    this.set({ reading: null, taken: { turn, name, readAt, read, files }, chosen, ref: read.ref, connection: this.connectionFor(read.ref, []) })
     this.named(0)
   }
 
@@ -286,7 +291,7 @@ export class ServiceStore {
     if (waitMs > 0) await this.wait(waitMs)
     if (turn !== this.draftTurn) return
     try {
-      const made = await this.deps.ask(this.files, { do: 'draft', ref: ref.trim(), connection, readAt: taken.readAt, choose: [...chosen] })
+      const made = await this.deps.ask(this.files, { do: 'draft', ref: ref.trim(), connection, readAt: taken.readAt, choose: [...chosen], files: taken.files })
       if (turn !== this.draftTurn || made === null) return
       if (!made.ok) this.set({ notDrafted: made })
       else if (made.do === 'draft') this.set({ drafts: made })

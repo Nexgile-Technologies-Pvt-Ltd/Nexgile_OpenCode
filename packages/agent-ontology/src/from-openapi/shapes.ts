@@ -7,7 +7,14 @@
 import { characterCount, DECIMAL_PATTERN, fieldNameProblem, PACKAGE_LIMITS, type DataSchema, type ObjectData, type TextData } from '@nexgile/agent-spec/schema'
 import { speaksToModel } from '../orders.ts'
 import { field, fieldsOf, follow, listOf, textOf, type Fields, type MissingRef, type Value } from './file.ts'
+import { fileField, heldBy } from './files.ts'
 import { cleanText, wordsOf } from './words.ts'
+
+/**
+ * Whether a file has a place (FIL-8). `json`: as Base64, inside of JSON. `parts`: also as a part of a form. Null: every file is left out, as a draft
+ * did before calls could take one.
+ */
+export type Files = 'json' | 'parts' | null
 
 /** `input`: what is sent. `output`: what comes back. A password is only sent, the number of a new record only comes back. */
 export type Use = 'input' | 'output'
@@ -31,6 +38,11 @@ export type NoteCode =
   | 'missing_part'
   /** The bytes of a file. */
   | 'file'
+  /** A file as Base64 in a list, where no call can name it by itself. */
+  | 'file_in_list'
+  /** Base64 that looks like a file, and Base64 that does not. */
+  | 'base64_file'
+  | 'base64_text'
   /** The file says that this field goes away. */
   | 'deprecated'
   /** Whole numbers that can have up to 19 digits, and those that have more than a program holds exactly. */
@@ -229,6 +241,10 @@ interface Place {
   field: string
   needed: boolean
   level: number
+  /** It is an item, or lies inside of one. */
+  isInList?: boolean
+  /** A list whose items are looked at. A form can have several parts with one name, but no list in a list. */
+  isItem?: boolean
 }
 
 class Walk {
@@ -245,6 +261,7 @@ class Walk {
     private readonly levels: number,
     private readonly anyNameOnTop: boolean,
     private readonly asWritten: boolean,
+    private readonly files: Files = null,
   ) {}
 
   private note(code: NoteCode, { field: at, needed }: Pick<Place, 'field' | 'needed'>, more?: string): void {
@@ -302,6 +319,11 @@ class Walk {
     const { kind, also } = kindOf(schema)
     if (also.length > 0) this.note('several_kinds', at, SAY_KIND[kind])
     const base = this.base(schema, at)
+    // 3.1 names the kind of a file, and often no type
+    if (this.files !== null && (kind === 'text' || (kind === 'unknown' && field(schema, 'contentMediaType') !== undefined))) {
+      const file = this.file(schema, base, at)
+      if (file !== undefined) return file
+    }
     switch (kind) {
       case 'text': return this.text(schema, base, at)
       case 'integer': return this.whole(schema, base, at)
@@ -359,6 +381,26 @@ class Walk {
     return { type: 'string', ...says, format: 'decimal', ...(minimum !== undefined && inOrder ? { minimum } : {}), ...(maximum !== undefined && inOrder ? { maximum } : {}), sent_as: 'number' }
   }
 
+  /** The field of a file, or null when it has no place here. Undefined: it holds none. */
+  private file(schema: Fields, base: Base, at: Place): DataSchema | null | undefined {
+    const held = heldBy(schema, at.field.split('.').at(-1)!)
+    switch (held?.as) {
+      case undefined: return undefined
+      case 'text': this.note('base64_text', at); return undefined
+      case 'bytes': {
+        // JSON holds no bytes, and neither does a part of a form that is JSON
+        if (this.files === 'parts' && at.level === 1 && (!at.isInList || at.isItem)) return fileField(schema, base, false)
+        this.note('file', at)
+        return null
+      }
+      case 'base64': {
+        if (this.use === 'input' && at.isInList) { this.note('file_in_list', at); return null }
+        this.note('base64_file', at, held.why)
+        return fileField(schema, base, true)
+      }
+    }
+  }
+
   private text(schema: Fields, given: Base, at: Place): DataSchema | null {
     const format = textOf(field(schema, 'format'))
     if (format === 'binary') { this.note('file', at); return null }
@@ -411,7 +453,7 @@ class Walk {
 
   private list(schema: Fields, base: Base, at: Place): DataSchema | null {
     if (at.field.endsWith('[]'.repeat(MOST_LISTS))) { this.note('too_deep', at); return null }
-    const items = this.convert(field(schema, 'items') ?? {}, { ...at, field: `${at.field}[]` })
+    const items = this.convert(field(schema, 'items') ?? {}, { ...at, field: `${at.field}[]`, isInList: true, isItem: at.isInList !== true })
     if (!items) return null
     const [least, most] = [safeWhole(field(schema, 'minItems')), safeWhole(field(schema, 'maxItems'))]
     const inOrder = (least ?? 0) >= 0 && (least ?? 0) <= (most ?? Infinity) && (most ?? 0) <= PACKAGE_LIMITS.fileBytes
@@ -429,7 +471,7 @@ class Walk {
     const result: Record<string, DataSchema> = {}
     for (const [index, name] of order.entries()) {
       if (Object.keys(result).length >= PACKAGE_LIMITS.fields) { this.note('too_many', at, String(order.length - index)); break }
-      const place: Place = { field: at.field === '' ? name : `${at.field}.${name}`, needed: needed.has(name), level: at.level + 1 }
+      const place: Place = { field: at.field === '' ? name : `${at.field}.${name}`, needed: needed.has(name), level: at.level + 1, ...(at.isInList ? { isInList: true } : {}) }
       if (fieldNameProblem(name) !== null && !(this.anyNameOnTop && at.level === 0)) { this.note('bad_name', place); continue }
       const flat = this.flat(properties[name], place)
       if (!flat) continue
@@ -533,10 +575,10 @@ export function flatSchema(root: Fields, value: unknown): { schema: Fields; name
   return new Walk(root, 'output', 1, false, true).flat(value, { field: '', needed: true, level: 0 })
 }
 
-/** The shape of one schema of the file. The same schema gives the same shape. `anyNameOnTop`: keep names that a field cannot have, for the caller to rename. `asWritten`: only what the file says itself, for whoever compares two files, and not what a draft adds to it. */
-export function shapeOf(root: Fields, value: unknown, use: Use, { anyNameOnTop = false, asWritten = false } = {}): Shape {
+/** The shape of one schema of the file. The same schema gives the same shape. `anyNameOnTop`: keep names that a field cannot have, for the caller to rename. `asWritten`: only what the file says itself, for whoever compares two files, and not what a draft adds to it. `files`: whether a file has a place. */
+export function shapeOf(root: Fields, value: unknown, use: Use, { anyNameOnTop = false, asWritten = false, files = null as Files } = {}): Shape {
   for (let levels = MOST_LEVELS; ; levels--) {
-    const walk = new Walk(root, use, levels, anyNameOnTop, asWritten)
+    const walk = new Walk(root, use, levels, anyNameOnTop, asWritten, files)
     const at = { field: '', needed: true, level: 0 }
     const schema = walk.convert(value, at)
     if (walk.tooMany && levels > 1) continue

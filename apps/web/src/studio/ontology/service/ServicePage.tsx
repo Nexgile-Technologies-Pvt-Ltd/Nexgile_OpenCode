@@ -17,6 +17,7 @@ import { ShellLink } from '../../../shell/ShellLink'
 import { SaidHere } from '../../changes/parts'
 import { FilesWorker, type WorkerLike } from '../../code/files-worker'
 import { idsOf } from '../../edit/new-things'
+import { useGap } from '../../gaps'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { focusLater, usePress, type TakeFocus } from '../../meanwhile'
@@ -85,6 +86,8 @@ function TakeIn({ client, params, files, read, version, roles, services, hrefOf,
   const { taken, chosen, ref, connection, drafts, notDrafted, known, knownError, compared, sending, takingOne, error, report } = snapshot
   const connections = useMemo(() => idsOf(files, 'connections'), [files])
   useEffect(() => store.hasConnections(connections), [store, connections])
+  const takesFiles = useGap('fil', params.orgId)
+  useEffect(() => store.setTakesFiles(takesFiles), [store, takesFiles])
 
   const [form, setForm] = useState<Form>('openapi')
   /** What was wrong with the names at the last press. */
