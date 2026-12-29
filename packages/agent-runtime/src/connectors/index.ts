@@ -255,6 +255,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       // the search asks an index of the company, and no agent does. Whoever has the lines to it tests it
       if (row?.kind === 'index') return (await testIndex?.(asked)) ?? null
       if (row?.kind === 'document_system') return (await testDocuments?.(asked)) ?? null
+      if (row?.kind === 'a2a') return mayAskAgents?.(asked.areaId) ? agents.test(asked) : null
       return (await (row && byKind.get(row.kind))?.test?.(asked)) ?? null
     },
     tryDatabase: sql.tryOut,

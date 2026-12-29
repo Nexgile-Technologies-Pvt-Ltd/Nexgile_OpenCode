@@ -50,7 +50,7 @@ const GUIDES: ReadonlyArray<readonly [string, string]> = [
   ['Guides/Printers.md', guide('Printers', 'Each floor has two printers. Hold the card of the company to the reader and choose what is printed.')],
 ]
 const OF_THE_BOARD = guide('Codes of the server room', 'The door of the server room opens with 4711. Only the owner and the administrator know it.')
-const MODELS = ['Aero 13', 'Aero 15', 'Forge 16'].map((name, at) => [`Models/${name}.md`, guide(name, `The ${name} weighs ${1.1 + at * 0.3} kilograms and works ${14 - at * 3} hours without a cable.`)] as const)
+const MODELS = ['Aero 13', 'Aero 15', 'Forge 16'].map((name, at) => [`Models/${name}.md`, guide(name, `The ${name} weighs ${(1.1 + at * 0.3).toFixed(1)} kilograms and works ${14 - at * 3} hours without a cable.`)] as const)
 const PAGES: ReadonlyArray<{ title: string; under?: string; body: string }> = [
   { title: 'IT help', body: '<p>What everybody asks the IT service.</p>' },
   { title: 'Passwords', under: 'IT help', body: '<p>A password has at least 12 characters. It is changed when somebody else may know it.</p>' },

@@ -202,6 +202,15 @@ test('an administrator connects an account for the area, tests it and takes it b
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('few')
   await expect(main(page)).toContainText('Nobody has changed anything here yet.')
   await looksRight(page)
+
+  // the browser asks for English, and the page of the Runtime on the way speaks what the person has chosen here
+  await german(page)
+  await page.getByRole('link', { name: 'Konten', exact: true }).click()
+  await page.getByRole('link', { name: 'Noch einmal verbinden: to-dos' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Ein Konto für den Bereich „.+“ verbinden$/)
+  await agree(page, 'Olivia Owner')
+  await expect(account(page, 'to-dos')).toContainText('Verbunden')
 })
 
 test('a person connects an account of their own, and nobody without the role can connect, test or take back that of the area', async ({ page, context, bench }) => {

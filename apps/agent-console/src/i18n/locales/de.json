@@ -4817,6 +4817,7 @@
   "connect.app.client": "Client-ID oder Anwendungs-ID",
   "connect.app.count": "({{some}} von {{all}})",
   "connect.app.each": "Alle ankreuzen",
+  "connect.app.example": "Zum Beispiel: {{example}}",
   "connect.app.file": "Oder in der Einstellungsdatei der Runtime",
   "connect.app.here": "Hier verbinden",
   "connect.app.here.more": "Geben Sie den Schlüssel oder die Nummer des Programms auf einer Seite an. Dafür muss niemand an den Server.",

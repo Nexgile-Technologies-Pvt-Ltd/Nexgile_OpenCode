@@ -110,6 +110,11 @@ describe('a problem has its file, its line and its column', () => {
     expect(skill('---\nname: tidy\n')).toEqual(['skills/tidy/SKILL.md:1:1 wrong_value'])
   })
 
+  test('a file without a head says what stands in the head of its kind', () => {
+    expect(onlyMessage(smallest({ 'skills/tidy/SKILL.md': 'Put it away.\n' }))).toBe('This file begins with a head between two lines of "---", with "name" and "description".')
+    expect(onlyMessage(smallest({ 'documents/hours.md': '# Hours\n\nFrom 8 to 17.\n' }))).toBe('This file begins with a head between two lines of "---", with "id" and "title".')
+  })
+
   test('for a problem that another check has found', () => {
     const files = example('v1/refund')
     const place = placeIn(files, { file: 'ontology/actions/book-refund.yaml', path: ['check', 'read'], code: 'wrong_value' })!

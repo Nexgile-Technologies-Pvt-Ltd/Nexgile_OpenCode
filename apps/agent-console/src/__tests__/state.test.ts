@@ -4,7 +4,7 @@ import { Address, areaPath, pathAtWork, placeOf, workPath } from '../state/addre
 import { Answers } from '../state/answers.ts'
 import { Connection, type Answered } from '../state/connection.ts'
 import { createConsole } from '../state/console.tsx'
-import { createMemory } from '../state/storage.ts'
+import { createMemory, languageCookie } from '../state/storage.ts'
 
 const WELL: Answered = { reached: true, signedOut: false, build: 'b1' }
 const AWAY: Answered = { reached: false, signedOut: false, build: null }
@@ -443,5 +443,9 @@ describe('what the browser remembers', () => {
     one.set('area', 'finance')
     two.set('area', 'sales')
     expect(one.get('area')).toBe('finance')
+  })
+  test('the Runtime hears the language for the pages that it shows itself, below its own path only', () => {
+    expect(languageCookie('/', 'de', false)).toBe('nexgile_console_language=de; Path=/; Max-Age=31536000; SameSite=Lax')
+    expect(languageCookie('/agents/', 'en', true)).toBe('nexgile_console_language=en; Path=/agents; Max-Age=31536000; SameSite=Lax; Secure')
   })
 })

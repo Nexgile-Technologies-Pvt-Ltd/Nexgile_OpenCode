@@ -106,7 +106,7 @@ export function readingOf({ model, files, broken }: OpenPackage, problems: reado
     const place = partOfPath(file)
     const bytes = files.get(file)
     const decoded = place && bytes ? decode(bytes) : null
-    const read = decoded?.ok ? contentOf(PACKAGE_PARTS[place!.part].format, decoded.file.text) : null
+    const read = decoded?.ok ? contentOf(PACKAGE_PARTS[place!.part], decoded.file.text) : null
     const content = read && !('message' in read) ? read.value : undefined
     const found = withoutMisspelt(all).map((problem) => ({ problem, forgotten: forgotten(problem, content) }))
     for (const { problem, forgotten: choice } of found) {

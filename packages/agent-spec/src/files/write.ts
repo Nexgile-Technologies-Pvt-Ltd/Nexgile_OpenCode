@@ -35,7 +35,7 @@ const tooLarge = (bytes: Uint8Array) => `A file has at most ${PACKAGE_LIMITS.fil
 
 /** Reads again what was written, before anybody keeps it. */
 function checkWritten(part: PartName, id: string | undefined, value: unknown, text: string): void {
-  const content = contentOf(PACKAGE_PARTS[part].format, text)
+  const content = contentOf(PACKAGE_PARTS[part], text)
   if ('message' in content || !same(content.value, part === 'policies' ? (value as string).replaceAll('\r\n', '\n') : value)) throw new Error(`${filePath(part, id)} would not say what it should.`)
 }
 
@@ -53,7 +53,7 @@ function wrongIn(part: PartName, id: string | undefined, value: unknown): FilePr
 /** Whether a file can be changed field by field. One that is a list, or empty, or a single word, is written anew. */
 function saysFields(part: PartName, text: string): boolean {
   if (isWhole(part)) return true
-  const content = contentOf(PACKAGE_PARTS[part].format, text)
+  const content = contentOf(PACKAGE_PARTS[part], text)
   if ('message' in content || content.yaml?.unreadable) throw new Error('A file that cannot be read is not changed.')
   return typeof content.value === 'object' && content.value !== null && !Array.isArray(content.value)
 }

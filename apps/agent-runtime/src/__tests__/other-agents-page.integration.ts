@@ -27,7 +27,7 @@ let host = ''
 let url = ''
 
 beforeAll(async () => {
-  w = await parcelsWorld({ features: ['a2a', 'settings', 'files'], area: '    connectionHosts: [127.0.0.1, localhost]\n' })
+  w = await parcelsWorld({ features: ['a2a', 'connections', 'settings', 'files'], area: '    connectionHosts: [127.0.0.1, localhost]\n' })
   program = await w.start()
   await w.install(program)
   run = apiOf(program)
@@ -159,6 +159,23 @@ describe('what somebody saves on the page', () => {
     // the one of the settings file stands beside it, and no page changes it
     expect(await row('freight')).toMatchObject({ from: 'file', reads: 1, changes: 1 })
     expect(await save('freight', settingsWith())).toMatchObject({ status: 403, error: { reason: 'locked' } })
+  })
+
+  test('is tested like every other connection: how many skills the card names, and a new secret that the agent refuses while the one before goes on', async () => {
+    const tested = async (who = ada) => {
+      const { status, ok, steps, old } = await api('POST', '/connections/partner-tested/test', undefined, who)
+      return status === 200 ? { ok, old, steps: (steps as Array<{ question: string; state: string; code?: string; count?: number }>).map(({ question, state, code, count }) => [question, state, code ?? count]) } : status
+    }
+    expect((await save('partner-tested', settingsWith())).status).toBe(200)
+    const found = await tested()
+    expect(found).toMatchObject({ ok: true, steps: [['reached', 'yes', undefined], ['certificate', 'not_tested', undefined], ['sign_in', 'yes', undefined], ['can_read', 'yes', 3], ['no_write', 'not_tested', undefined]] })
+    expect(await tested(olga)).toEqual(found)
+    expect([await tested(bea), await tested(otto), await tested(sam)]).toEqual([403, 403, 404])
+
+    const oldUntil = new Date(Date.now() + 7 * 24 * 3_600_000).toISOString()
+    expect((await api('PUT', '/connections/partner-tested/secret', { parts: { key: 'another-one-0123456789' }, oldUntil })).status).toBe(200)
+    const refused = await tested()
+    expect(refused).toMatchObject({ ok: false, old: { works: true, until: oldUntil }, steps: [['reached', 'yes', undefined], ['certificate', 'not_tested', undefined], ['sign_in', 'no', expect.any(String)], ['can_read', 'not_tested', undefined], ['no_write', 'not_tested', undefined]] })
   })
 
   test('a secret that is missing or too much is refused, and then nothing is saved', async () => {

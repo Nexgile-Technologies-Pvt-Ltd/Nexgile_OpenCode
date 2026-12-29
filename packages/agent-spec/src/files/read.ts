@@ -62,14 +62,14 @@ interface Content {
 }
 
 /** What a text says, as a value of the format. */
-export function contentOf(format: PackagePart['format'], text: string): Content | { message: string } {
+export function contentOf({ format, head }: Pick<PackagePart, 'format' | 'head'>, text: string): Content | { message: string } {
   if (format === 'text' || format === 'file') return { value: text, yamlStart: 0 }
   if (format === 'yaml') {
     const yaml = readYaml(text)
     return { value: yaml.value, yaml, yamlStart: 0 }
   }
   const parts = splitMarkdown(text)
-  if (!parts) return { message: 'This file begins with a head between two lines of "---", with "name" and "description".' }
+  if (!parts) return { message: `This file begins with a head between two lines of "---", with ${head}.` }
   const yaml = readYaml(parts.head)
   const { value } = yaml
   const whole = typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value, body: text.slice(parts.bodyStart) } : value
@@ -95,7 +95,7 @@ function sourceOf(files: PackageFiles, file: string): { at: ReturnType<typeof pl
   if (!bytes || !part || part.part === 'templates') return undefined
   const decoded = decode(bytes)
   if (!decoded.ok) return undefined
-  const content = contentOf(PACKAGE_PARTS[part.part].format, decoded.file.text)
+  const content = contentOf(PACKAGE_PARTS[part.part], decoded.file.text)
   return 'message' in content ? undefined : { at: placesOf(decoded.file.text), content }
 }
 /**
@@ -188,7 +188,7 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
       continue
     }
     const { text } = decoded.file
-    const content = contentOf(PACKAGE_PARTS[part].format, text)
+    const content = contentOf(PACKAGE_PARTS[part], text)
     if ('message' in content) {
       refuse(path, 'wrong_value', content.message, { line: 1, column: 1 })
       continue

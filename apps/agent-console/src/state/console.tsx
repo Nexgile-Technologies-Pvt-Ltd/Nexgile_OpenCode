@@ -6,7 +6,7 @@ import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } 
 import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
-import { createMemory, type Memory } from './storage.ts'
+import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
 
 export interface Console {
@@ -54,10 +54,12 @@ const Context = createContext<Shared | null>(null)
 
 /** The texts of `languageNow` have to be loaded before. */
 export function ConsoleProvider({ console, children }: { console: Console; children: ReactNode }) {
-  const { memory, connection, client } = console
+  const { memory, connection, client, address } = console
   const [language, setOwn] = useState<Language>(() => languageNow(console))
   useEffect(() => {
     document.documentElement.lang = language
+    // without a choice of theirs, the Runtime reads the language of the browser as this page does
+    if (memory.get('language') === language) document.cookie = languageCookie(address.base, language, globalThis.location.protocol === 'https:')
   }, [language])
   // Somebody who comes back to the page does not wait for the next question of the clock
   useEffect(() => {

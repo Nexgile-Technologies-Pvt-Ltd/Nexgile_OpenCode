@@ -4817,6 +4817,7 @@
   "connect.app.client": "Client ID, or application ID",
   "connect.app.count": "({{some}} of {{all}})",
   "connect.app.each": "Tick all",
+  "connect.app.example": "For example: {{example}}",
   "connect.app.file": "Or in the settings file of the Runtime",
   "connect.app.here": "Connect it here",
   "connect.app.here.more": "Give the key, or the number of the program, on a page. Nobody has to touch the server for that.",

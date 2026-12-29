@@ -35,7 +35,7 @@ export const draftForApp = (form: Form, app: AppDescription): Draft => ({ ...emp
 
 export function wordsOfApp(app: AppDescription, language: 'en' | 'de'): FormWords {
   const { settings = {}, sign_in: { key, certificate, service_account } } = app
-  const say = (words: Said, hint: string | null = null) => ({ label: null, hint: null, said: { label: words[language], hint } })
+  const say = (words: Said, example: string | null = null) => ({ label: null, hint: null, said: { label: words[language], example } })
   return {
     ...OF_APP,
     way: (way) => (isInstalled(app, way as SignInWay) ? INSTALLED : isKeyMadeThere(app, way as SignInWay) ? KEY_THERE : OF_APP.way(way)),

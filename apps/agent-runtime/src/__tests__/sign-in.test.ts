@@ -4,7 +4,7 @@ import { USUAL_FILES } from '../files-settings.ts'
 import type { RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { pathAfter } from '../sign-in/attempts.ts'
 import type { AreaSettings } from '../settings.ts'
-import { languageOf } from '../sign-in/pages.ts'
+import { LANGUAGE_COOKIE, languageFor, languageOf } from '../sign-in/pages.ts'
 import { rolesFromSettings } from '../sign-in/roles.ts'
 import { open, seal } from '../sign-in/sealed.ts'
 import { cookie, cookieName, readCookie } from '../sign-in/session.ts'
@@ -85,4 +85,11 @@ describe('sealed', () => {
 
 test('the language of the browser, German or English', () => {
   for (const [header, language] of [[null, 'en'], ['', 'en'], ['de', 'de'], ['de-CH,de;q=0.9,en;q=0.8', 'de'], ['en-GB,de;q=0.9', 'en'], ['fr, de;q=0.1', 'de'], ['fr', 'en'], ['de;q=0', 'en'], ['de;q=x', 'de'], ['*', 'en'], ['<script>', 'en']] as const) expect({ header, language: languageOf(header) }).toEqual({ header, language })
+})
+test('who has chosen a language in the Console reads the pages of the Runtime in it, whatever the browser says', () => {
+  const asks = (cookie: string | null, browser: string) => languageFor(new Request('https://agents.example.com/connect', { headers: { 'accept-language': browser, ...(cookie !== null && { cookie }) } }))
+  expect([asks(null, 'en-US'), asks(null, 'de')]).toEqual(['en', 'de'])
+  expect([asks(`a=1; ${LANGUAGE_COOKIE}=de; b=2`, 'en-US'), asks(`${LANGUAGE_COOKIE}=en`, 'de')]).toEqual(['de', 'en'])
+  // another site of the same host may have written anything there
+  expect(['fr', '', '"><script>', 'DE'].map((other) => asks(`${LANGUAGE_COOKIE}=${other}`, 'de'))).toEqual(['de', 'de', 'de', 'de'])
 })

@@ -51,7 +51,7 @@ test('a program with a certificate names its account only where the system has o
   expect(formOfApp(form, todoist).signIn.map(({ way }) => way)).not.toContain('certificate')
   expect(formOfApp(form, salesforce).secretsOf!('certificate').map(({ name }) => name)).toEqual(['key', 'key_password'])
   const words = wordsOfApp(salesforce, 'en')
-  expect(words.field('certificate.user').said).toEqual({ label: salesforce.sign_in.certificate!.account!.title.en, hint: salesforce.sign_in.certificate!.account!.example })
+  expect(words.field('certificate.user').said).toEqual({ label: salesforce.sign_in.certificate!.account!.title.en, example: salesforce.sign_in.certificate!.account!.example })
   expect(words.part({ name: 'key', isLong: true }).label).toBe('connect.part.private_key')
 })
 

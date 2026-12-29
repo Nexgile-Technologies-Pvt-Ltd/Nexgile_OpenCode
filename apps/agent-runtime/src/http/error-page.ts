@@ -2,7 +2,7 @@
  * What a person reads when an address that they open in a browser does not work: the page to print of a decision, a file, or a page of the
  * sign-in. A browser says that it opens a page (`accept`). Programs, and the pages of the Console, do not say so and get JSON.
  */
-import { escape, languageOf, smallPage } from '../sign-in/pages.ts'
+import { escape, languageFor, smallPage } from '../sign-in/pages.ts'
 import { HTTP_ERRORS, type HttpError, type HttpErrorCode } from './errors.ts'
 
 type Words = readonly [title: string, text: string]
@@ -47,7 +47,7 @@ export const isOpenedByPerson = (request: Request): boolean => /\btext\/html\b/.
 /** `base`: the path of this Runtime's address. `wanted`: what stands below it, with its question, to come back to after a sign-in. */
 export function errorPage(error: HttpError, options: { request: Request; requestId: string; base: string; wanted: string }): Response {
   const { request, requestId, base, wanted } = options
-  const texts = TEXTS[languageOf(request.headers.get('accept-language'))]
+  const texts = TEXTS[languageFor(request)]
   const isForm = request.method === 'POST'
   // a person who may not is told so before a form is shown to them. What refuses the form itself is where it came from
   const kind = error.code === 'forbidden' && isForm ? 'elsewhere' : KINDS[error.code]
