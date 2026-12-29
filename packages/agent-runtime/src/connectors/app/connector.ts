@@ -325,8 +325,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   /**
    * The entries with the company's fields that the package wants. One that no entry has may be empty, and some systems leave out what is empty. Or
    * nobody has it here, or the account may not see it. Then it stays missing and a note says so: whoever decides must not take it for empty.
+   * `seen`: a function has seen in the answer itself which fields there are, so nobody is asked.
    */
-  async function withOwnFields(system: System, call: Asker, { own_fields: about }: ActionDescription, input: JsonObject, own: ObjectData['properties'], entries: Json[]): Promise<{ entries: Json[]; notes: string[] }> {
+  async function withOwnFields(system: System, call: Asker, { own_fields: about }: ActionDescription, input: JsonObject, own: ObjectData['properties'], entries: Json[], seen: readonly string[] | null = null): Promise<{ entries: Json[]; notes: string[] }> {
     const group = about?.output
     const inside = (entry: Json) => (entry as JsonObject)[group!] as JsonObject
     const missing = group === undefined ? [] : Object.keys(own).filter((name) => entries.some((entry) => !Object.hasOwn(inside(entry), name)))
@@ -335,8 +336,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const kind = 'kind' in about!.of ? about!.of.kind : String(input[about!.of.field])
     let there: Set<string>
     try {
-      const { fields } = await company.of(app, call, kind, readsOnly(system, { input: {}, run: {} }), missing)
-      there = new Set(fields.map(({ name }) => name))
+      there = new Set(seen ?? (await company.of(app, call, kind, readsOnly(system, { input: {}, run: {} }), missing)).fields.map(({ name }) => name))
     } catch (error) {
       // the answer is there, and counts without this
       if (!(error instanceof CallFailure || error instanceof BadInput || error instanceof TypeError)) throw error
@@ -363,12 +363,12 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** All its entries at once. One more than is wanted says that there are more. */
-  async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[] }> {
+  async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[]; fields: readonly string[] | null }> {
     const { value, at, notes, files } = await doneByFunction(work, call, given, own, 'read', false, most)
     const { entries } = entriesIn(value, work.action.answer ?? {}, reading, given.run, work.system.name)
     // one whose entries cost a request each can give fewer than were wanted, and says so itself
-    const isCut = (value as { more?: Json } | undefined)?.more === true
-    return { entries: entries.slice(0, most), at, notes, more: isCut || entries.length > most, files }
+    const { more: isCut, fields } = (value ?? {}) as { more?: Json; fields?: Json }
+    return { entries: entries.slice(0, most), at, notes, more: isCut === true || entries.length > most, files, fields: Array.isArray(fields) ? fields.map(String) : null }
   }
 
   /** What the system says when it is asked for work of ours. */
@@ -403,8 +403,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const given = await preparedFor(system, call, action.prepare, { input, run: values }, own, kind, early)
         if (isList(action)) {
           const most = ('limit' in operation && operation.limit) || PACKAGE_LIMITS.readRows
-          const { entries, at, notes, more, files } = action.code === undefined ? { ...(await listed(system, { ...reading, request: action.request, answer: action.answer }, given, most)), files: [] } : await listedByFunction(work, call, given, how, most)
-          const whole = await withOwnFields(system, call, action, input, own, entries)
+          const { entries, at, notes, more, files, fields } = action.code === undefined ? { ...(await listed(system, { ...reading, request: action.request, answer: action.answer }, given, most)), files: [], fields: null } : await listedByFunction(work, call, given, how, most)
+          const whole = await withOwnFields(system, call, action, input, own, entries, fields)
           const { output, notes: ofNumbers } = outputFrom(shape, whole.entries, system.name)
           return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...personalIn(action), ...(files.length > 0 && { files }) }
         }

@@ -86,6 +86,7 @@ export async function lookAtSecret(connection: Connection, text: string, now: Da
 const day = (at: Date): string => at.toISOString().slice(0, 10)
 const NOBODY = (): Promise<never> => Promise.reject(new CallFailure('not_sent', 'not_asked', 'Nobody is asked here.'))
 const NOTHING = (): void => {}
+const isStatement = (signed: SignedTokenSettings | StatementSettings): signed is StatementSettings => 'as' in signed && signed.as === 'saml'
 /** These ask a service for a token first. */
 const ASKS_FIRST = ['oauth', 'person', 'area', 'aws']
 
@@ -97,7 +98,7 @@ async function checkHttp(name: string, settings: HttpSettings, text: string, now
   for (const part of ['token', 'secret', 'access_key_id', 'secret_access_key', 'session_token'] as const) if (parts[part] !== undefined) usableSecret(parts[part], name)
   const signed: SignedTokenSettings | StatementSettings | undefined = typeof signIn === 'object' && 'oauth' in signIn ? signIn.oauth.signed : undefined
   const key = signed && signingKey(parts, signed.certificate_as !== undefined, name)
-  if (signed && 'says' in signed && 'as' in signed) signedStatement(signed, key!, { recipient: '', now, system: name })
+  if (signed && isStatement(signed)) signedStatement(signed, key!, { recipient: '', now, system: name })
   else if (signed) signedToken(signed, key!, { usual: {}, now, system: name })
   const access = new SignIns(NOBODY, () => now).of({ settings, secret: text, own: text }, { connection: name, forPerson: way === 'person' ? name : null }, name, NOTHING)
   if (ASKS_FIRST.includes(way)) return
