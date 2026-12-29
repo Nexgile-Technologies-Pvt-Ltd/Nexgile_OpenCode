@@ -357,7 +357,7 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
           {!(record.source === 'person' && record.authorUserId !== null && record.authorUserId === props.me) && (
             <button
               type="button"
-              className="rounded-sm px-1 text-label-sm text-accent underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent disabled:text-foreground/50"
+              className="rounded-sm px-1 text-label-sm text-accent underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent disabled:text-foreground/65"
               disabled={props.busy}
               aria-label={t('specs.suggestions.panel.rejectWhyOne', { name: author })}
               onClick={() => setIsSayingWhy(true)}
