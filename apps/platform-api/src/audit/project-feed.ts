@@ -89,6 +89,7 @@ export const TOLD_IN_PROJECT = {
   'automations.recommended_updated': as('specs.automation.recommended_updated'),
   'automations.enabled': as('specs.automation.enabled'),
   'automations.disabled': as('specs.automation.disabled'),
+  'automations.paused_itself': as('specs.automation.paused_itself'),
   'automations.deleted': as('specs.automation.deleted'),
   'automations.run_as_accepted': as('specs.automation.run_as_accepted'),
   // what people say about the product

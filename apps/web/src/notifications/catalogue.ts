@@ -9,7 +9,7 @@
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
  *   name), always rendered as text.
  */
-import { NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -171,6 +171,8 @@ export interface NotificationDetail {
 const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
 /** A day as the reader writes it, the same day in every time zone. */
 const day = (value: unknown, locale: string): string => (typeof value === 'string' && PLAIN_DAY.test(value) ? formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC', locale }) : '')
+/** Why an automation paused itself. */
+const AUTOMATION_PAUSED_KEYS: ReadonlyMap<unknown, string> = new Map(AUTOMATION_PAUSED_REASONS.map((reason) => [reason, `web.notifications.inbox.automationPaused.${reason}`]))
 const personName = (value: unknown, somebody: string): string => (typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX_SUBJECT) : somebody)
 
 /**
@@ -402,6 +404,20 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'ai.connection_failing': ({ stop }) => {
     const key = AI_STOP_KEYS.get(stop)
     return key ? { key, values: {} } : null
+  },
+  // QAL-1: the automation is the item's subject
+  'automations.paused': ({ reason }) => {
+    const key = AUTOMATION_PAUSED_KEYS.get(reason)
+    return key ? { key, values: {} } : null
+  },
+  'automations.run_waits': ({ kind, count, date }, { locale }) => {
+    if (kind === 'last_day') return day(date, locale) ? { key: 'web.notifications.inbox.automationLastDay', values: { date: day(date, locale) } } : null
+    return typeof count === 'number' ? { key: 'web.notifications.inbox.automationWaits', values: { count } } : null
+  },
+  'automations.needs_look': ({ reason, date }, { locale }) => {
+    if (reason === 'failed') return { key: 'web.notifications.inbox.automationFailed', values: {} }
+    const key = reason === 'month_limit' ? 'web.notifications.inbox.automationMonthLimit' : reason === 'day_limit' ? 'web.notifications.inbox.automationDayLimit' : null
+    return key && day(date, locale) ? { key, values: { date: day(date, locale) } } : null
   },
   'join_request.made': (payload, { somebody }) => {
     const domain = textOf(payload, 'domain')

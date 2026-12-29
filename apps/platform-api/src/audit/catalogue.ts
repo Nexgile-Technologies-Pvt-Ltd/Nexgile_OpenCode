@@ -6574,6 +6574,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person turned an automation off: its triggers start no runs until it is turned on.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
+  'automations.paused_itself': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, reason: z.enum(AUTOMATION_PAUSED_REASONS) }),
+    description: 'An automation was paused without a person (actor `system`): the person it runs as lost access or left, or five runs in a row failed or were refused.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'failing' },
+  },
   'automations.run_requested': {
     targetType: 'automation_run',
     details: z.strictObject({

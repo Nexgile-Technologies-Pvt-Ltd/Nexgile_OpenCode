@@ -543,6 +543,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.automation.recommended_updated': 'specs.project.activity.automationNewer',
   'specs.automation.enabled': 'specs.project.activity.automationOn',
   'specs.automation.disabled': 'specs.project.activity.automationOff',
+  'specs.automation.paused_itself': 'specs.project.activity.automationPaused',
   'specs.automation.deleted': 'specs.project.activity.automationDeleted',
   'specs.automation.run_as_accepted': 'specs.project.activity.automationTakenOver',
   // the phases of the work items

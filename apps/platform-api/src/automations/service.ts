@@ -63,6 +63,7 @@ import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { agentToolWords, toolsThatAlwaysAsk, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import { labelRunEnded, lineChanged } from './label-starts/service.ts'
+import { startOfRun } from './label-starts/store.ts'
 import { settleRunNotes, type NotesChanged } from './notes.ts'
 import { recommendedViewOf, SHIPPED_CATALOGUE, type RecommendedCatalogue } from './recommended-catalogue.ts'
 import { automationState, effectivePermissions, isTimezone, loopGuardTrips, monthRoom, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem, startersWidened, startOfUtcDay, startOfUtcMonth } from './rules.ts'
@@ -82,12 +83,14 @@ import {
   listAutomations,
   peopleNames,
   phaseOfProject,
+  firstUnwatchedFailure,
   projectAdmins,
   projectKeyOf,
   readAutomation,
   readOrgPause,
   repositoryOfProject,
   saveAutomation,
+  skippedForLimitSince,
   specOfProject,
   themeOfProject,
   writeOrgPause,
@@ -352,6 +355,7 @@ type AuditAction =
   | 'automations.deleted'
   | 'automations.enabled'
   | 'automations.disabled'
+  | 'automations.paused_itself'
   | 'automations.run_requested'
   | 'automations.run_as_requested'
   | 'automations.run_as_accepted'
@@ -417,17 +421,75 @@ async function requestRunAs(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, 
   })
 }
 
-/** Pause an automation by itself (its run-as person lost access, or was refused five times) and tell the people who care. */
+/** Who made it and whose rights it has, unless the project is closed to them: a notice would lead them to no page. */
+async function theirPeople(tx: OrgTx, row: AutomationRow, people: ReadonlyArray<string | null> = [row.createdBy, row.runAsUserId]): Promise<string[]> {
+  const theirs: string[] = []
+  for (const id of new Set(people)) if (id && (await projectRoleOf(tx, id, row.projectId))) theirs.push(id)
+  return theirs
+}
+
+/** The day `YYYY-MM-DD` of a moment, in UTC as the limits count. */
+const utcDay = (at: Date): string => at.toISOString().slice(0, 10)
+
+/**
+ * QAL-1: a run that no person started did not do its work, and nobody looks at it: whoever made the automation and whoever it runs as are told
+ * (the project's Admins and Owners when neither is there any more). Of failures the first of a row, and one a day at most for an automation that
+ * fails now and then; of a limit the first time in a month. A thread that failed is told to the person it runs as already (`thread.failed`).
+ */
+async function tellOfRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, run: RunRow, reason: 'failed' | 'month_limit' | 'day_limit'): Promise<void> {
+  const projectKey = await projectKeyOf(tx, row.projectId)
+  if (!projectKey) return
+  const theirs = await theirPeople(tx, row)
+  const told = run.errorCode === 'thread_failed' ? theirs.filter((id) => id !== row.runAsUserId) : theirs
+  const recipients = theirs.length > 0 ? told : await projectAdmins(tx, row.projectId)
+  if (recipients.length === 0) return
+  const now = new Date(env.now())
+  const again = reason === 'failed' ? null : reason === 'month_limit' ? startOfUtcMonth(now, 1) : new Date(startOfUtcDay(now).getTime() + 86_400_000)
+  await env.notifier.notify(tx, {
+    type: 'automations.needs_look',
+    orgId: tx.orgId,
+    recipients,
+    payload: { automationId: row.id, projectId: row.projectId, projectKey, automationName: row.name, runId: run.id, reason, date: again && utcDay(again) },
+    dedupeKey: `automation-${reason}:${row.id}:${reason === 'failed' ? utcDay(now) : utcDay(now).slice(0, 7)}`,
+  })
+}
+
+/**
+ * QAL-1: calls of a run wait for a person (actions/run.ts looks when the answer ends, and hourly): the person it runs as is told once for each
+ * answer of the agent, and on the last day before the run is canceled so are the project's Admins and Owners, who may decide as well.
+ */
+export async function tellOfWaitingCalls(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, run: RunRow, calls: ReadonlyArray<{ messageId: string; expiresAt: Date }>): Promise<void> {
+  const first = Math.min(...calls.map((c) => c.expiresAt.getTime()))
+  const projectKey = calls.length > 0 ? await projectKeyOf(tx, row.projectId) : null
+  if (!projectKey) return
+  const lastDay = first - env.now() <= LAST_DAY_MS
+  const theirs = await theirPeople(tx, row, [row.runAsUserId])
+  const recipients = lastDay || theirs.length === 0 ? [...new Set([...theirs, ...(await projectAdmins(tx, row.projectId))])] : theirs
+  if (recipients.length === 0) return
+  await env.notifier.notify(tx, {
+    type: 'automations.run_waits',
+    orgId: tx.orgId,
+    recipients,
+    payload: { automationId: row.id, projectId: row.projectId, projectKey, automationName: row.name, runId: run.id, kind: lastDay ? 'last_day' : 'first', count: calls.length, date: utcDay(new Date(first)) },
+    dedupeKey: `automation-waits:${run.id}:${calls.at(-1)!.messageId}:${lastDay ? 'last_day' : 'first'}`,
+  })
+}
+
+/** The last day before a waiting run is canceled. */
+const LAST_DAY_MS = 86_400_000
+
+/** Pause an automation by itself (its run-as person lost access or left, or five runs in a row failed or were refused) and tell the people who care. */
 export async function pauseAutomation(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, reason: AutomationPausedReason): Promise<AutomationRow> {
   if (row.pausedReason === reason) return row
   const saved = await saveAutomation(tx, row, { pausedReason: reason, nextRunAt: null, updatedAt: new Date(env.now()) })
   env.log.info('Automation paused', { event: 'automations.paused', automation_id: row.id, project_id: row.projectId, reason })
+  await audit(tx, env, 'automations.paused_itself', { type: 'system', id: null }, { type: 'automation', id: row.id }, { project_id: row.projectId, reason })
   const projectKey = await projectKeyOf(tx, row.projectId)
-  if (!projectKey) return saved
-  // who made it and whose rights it has, unless the project is closed to them: the notice would lead them to no page
-  const theirs: string[] = []
-  for (const id of new Set([row.createdBy, row.runAsUserId])) if (id && (await projectRoleOf(tx, id, row.projectId))) theirs.push(id)
-  const recipients = [...new Set([...theirs, ...(await projectAdmins(tx, row.projectId))])]
+  // one that a person turned off did nothing before either: nobody has to look at it
+  if (!projectKey || !row.enabled) return saved
+  // whoever's account is being deleted is told nothing
+  const theirs = await theirPeople(tx, row, reason === 'run_as_left' ? [row.createdBy] : undefined)
+  const recipients = [...new Set([...theirs, ...(await projectAdmins(tx, row.projectId))])].filter((id) => reason !== 'run_as_left' || id !== row.runAsUserId)
   if (recipients.length > 0) {
     await env.notifier.notify(tx, {
       type: 'automations.paused',
@@ -854,7 +916,9 @@ export async function startRun(tx: OrgTx, env: AutomationsEnv, row: AutomationRo
   if (reason === 'run_as_no_access' || reason === 'run_as_left') {
     automation = await pauseAutomation(tx, env, automation, reason)
   } else if (reason && REFUSALS.includes(reason)) {
-    automation = await noteRefusal(tx, env, automation)
+    automation = await noteRefusal(tx, env, automation, run)
+  } else if ((reason === 'month_limit' || reason === 'daily_limit') && !manual && !trigger.test && !(await skippedForLimitSince(tx, run, reason, startOfUtcMonth(now)))) {
+    await tellOfRun(tx, env, automation, run, reason === 'month_limit' ? 'month_limit' : 'day_limit')
   }
 
   if (reason) {
@@ -880,7 +944,7 @@ export async function endRun(tx: OrgTx, env: AutomationsEnv, run: Pick<RunRow, '
     if (reason === 'run_as_no_access' || reason === 'run_as_left') {
       if (!automation.pausedReason) automation = await pauseAutomation(tx, env, automation, reason)
     } else if (ended.status === 'failed' || (reason && REFUSALS.includes(reason))) {
-      automation = await noteRefusal(tx, env, automation)
+      automation = await noteRefusal(tx, env, automation, ended)
     } else if (ended.status === 'succeeded' && automation.failureStreak > 0) {
       automation = await saveAutomation(tx, automation, { failureStreak: 0 })
     }
@@ -930,11 +994,16 @@ export function observeRunEnd(env: AutomationsEnv, automation: Pick<AutomationRo
   })
 }
 
-/** One more failure or refusal in a row; the fifth pauses the automation `failing`. */
-export async function noteRefusal(tx: OrgTx, env: AutomationsEnv, row: AutomationRow): Promise<AutomationRow> {
+/** One more failure or refusal in a row: the first that nobody watched is told (QAL-1), the fifth pauses the automation `failing`. */
+export async function noteRefusal(tx: OrgTx, env: AutomationsEnv, row: AutomationRow, run: RunRow): Promise<AutomationRow> {
   const streak = row.failureStreak + 1
   const saved = await saveAutomation(tx, row, { failureStreak: streak })
-  return streak >= AUTOMATION_LIMITS.failuresToPause ? pauseAutomation(tx, env, saved, 'failing') : saved
+  if (streak >= AUTOMATION_LIMITS.failuresToPause) return pauseAutomation(tx, env, saved, 'failing')
+  if (run.requestedBy || run.test || !(await firstUnwatchedFailure(tx, run, streak, REFUSALS))) return saved
+  // CWK-6: as many runs of the organisation wait as may: a start with a label stays in its line, and `labelRunEnded` takes the failure back
+  if (run.skippedReason === 'quota_exceeded' && (await startOfRun(tx, run.id))) return saved
+  await tellOfRun(tx, env, saved, run, 'failed')
+  return saved
 }
 
 /** The `automations.run_finished` row of a run that ended (actor `system`). */

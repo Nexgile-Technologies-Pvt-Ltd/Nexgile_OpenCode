@@ -767,6 +767,11 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.note.named': (data, ctx) => studioNoteEmail(data, ctx),
   'studio.answer.not_right': (data, ctx) => studioAnswerEmail(data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
+  'automations.run_waits': (data, ctx) => automationRunEmail(`run_waits.${data.kind}`, `${P}.automations.run_waits.action`, automationRunPath(ctx, data), data, ctx, { count: data.count, date: longDate(data.date) }),
+  'automations.needs_look': (data, ctx) =>
+    data.reason === 'failed'
+      ? automationRunEmail('needs_look.failed', `${P}.automations.needs_look.failed.action`, automationRunPath(ctx, data), data, ctx)
+      : automationRunEmail(`needs_look.${data.reason}`, `${P}.automations.action`, automationPath(ctx, data), data, ctx, { date: data.date ? longDate(data.date) : '' }),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
     const subject: Msg = { key: `${P}.automations.paused.subject`, params: { projectKey: data.projectKey } }
@@ -788,6 +793,19 @@ export function automationPath(ctx: RenderContext, data: { projectKey: string; a
 /** A run of an automation, `/o/<slug>/specs/<KEY>/automations/runs/<id>`: what a webhook links to for an event without a record. */
 export function automationRunPath(ctx: PathContext, data: { projectKey: string; runId: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations/runs/${enc(data.runId)}`
+}
+
+/** QAL-1: what an automation that nobody watches needs: its name (left out when the organisation keeps emails minimal) and the link. */
+function automationRunEmail(base: string, action: string, href: string, data: { projectKey: string; automationName: string }, ctx: RenderContext, params: Record<string, string | number> = {}): EmailBody {
+  const subject: Msg = { key: `${P}.automations.${base}.subject`, params: { projectKey: data.projectKey } }
+  const full = ctx.detail === 'full'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.automations.${base}.${full ? 'body' : 'bodyMinimal'}`, params: { projectKey: data.projectKey, ...(full ? { automationName: data.automationName } : {}), ...params } }],
+    action: { label: { key: action }, href },
+    reason: reason(ctx),
+  }
 }
 
 /**

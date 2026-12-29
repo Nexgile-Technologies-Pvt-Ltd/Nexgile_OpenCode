@@ -636,14 +636,14 @@ describe('privacy', () => {
     }
     expect(refused).toContain('automations')
 
-    registerAutomationDeletionStep()
+    registerAutomationDeletionStep(() => ({ ...automationsEnvOf(w.deps), log: w.deps.logger }))
     const names = stepsFor('user').map((s) => s.name)
     expect(names.indexOf(AUTOMATIONS_DELETION_STEP)).toBeGreaterThan(names.indexOf('credentials'))
     expect(names.indexOf(AUTOMATIONS_DELETION_STEP)).toBeLessThan(names.indexOf('rows'))
 
-    expect(await automationsPersonLeft(w.t.db, person.userId)).toEqual({ paused: 1, requestsWithdrawn: 1 })
+    expect(await automationsPersonLeft(w.t.db, { ...automationsEnvOf(w.deps), log: w.deps.logger }, person.userId)).toEqual({ paused: 1, requestsWithdrawn: 1 })
     // idempotent: a step run again changes nothing
-    expect(await automationsPersonLeft(w.t.db, person.userId)).toEqual({ paused: 0, requestsWithdrawn: 0 })
+    expect(await automationsPersonLeft(w.t.db, { ...automationsEnvOf(w.deps), log: w.deps.logger }, person.userId)).toEqual({ paused: 0, requestsWithdrawn: 0 })
     expect([(await rowOf(theirs.id))!.paused_reason, (await rowOf(theirs.id))!.next_run_at]).toEqual(['run_as_left', null])
     expect([(await rowOf(asked.id))!.paused_reason, (await rowOf(asked.id))!.pending_run_as_user_id, (await rowOf(asked.id))!.run_as_user_id]).toEqual([null, null, P.editor.userId])
     expect((await rowOf(other.id))!.paused_reason).toBeNull()

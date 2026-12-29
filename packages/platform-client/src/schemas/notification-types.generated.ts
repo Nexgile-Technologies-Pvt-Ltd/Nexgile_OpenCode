@@ -153,6 +153,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.overlap.asked', 'specs', true, true, false),
   entry('automations.run_as_requested', 'specs', true, true, false),
   entry('automations.paused', 'specs', true, true, false),
+  entry('automations.run_waits', 'specs', true, true, false),
+  entry('automations.needs_look', 'specs', true, true, false),
   entry('specs.deputy.changed', 'specs', true, true, false),
   entry('specs.member.added', 'specs', true, true, false),
   entry('specs.document.shared', 'specs', true, true, false),

@@ -382,6 +382,15 @@ describe('automationsNotificationLink (SAG-04)', () => {
     expect(alink(type, { ...AUTOMATION_PAYLOAD, reason: 'failing' })).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
   })
 
+  test('what waits for approval and what failed opens the page of the run, a limit the automation', () => {
+    const RUN = '00000000-0000-4000-8000-000000000777'
+    expect(alink('automations.run_waits', { ...AUTOMATION_PAYLOAD, runId: RUN, kind: 'first' })).toBe(`/o/acme-dev/specs/NEX/automations/runs/${RUN}`)
+    expect(alink('automations.run_waits', { ...AUTOMATION_PAYLOAD, runId: RUN, kind: 'last_day' })).toBe(`/o/acme-dev/specs/NEX/automations/runs/${RUN}`)
+    expect(alink('automations.needs_look', { ...AUTOMATION_PAYLOAD, runId: RUN, reason: 'failed' })).toBe(`/o/acme-dev/specs/NEX/automations/runs/${RUN}`)
+    for (const reason of ['month_limit', 'day_limit']) expect(alink('automations.needs_look', { ...AUTOMATION_PAYLOAD, runId: RUN, reason })).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
+    for (const runId of [undefined, '../x', `${RUN}/x`]) expect(alink('automations.run_waits', { ...AUTOMATION_PAYLOAD, runId })).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
+  })
+
   test('a missing or invalid id gives the project automations; a missing or invalid key the Specs home', () => {
     expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, automationId: undefined })).toBe('/o/acme-dev/specs/NEX/automations')
     expect(alink('automations.paused', { ...AUTOMATION_PAYLOAD, automationId: '../x' })).toBe('/o/acme-dev/specs/NEX/automations')

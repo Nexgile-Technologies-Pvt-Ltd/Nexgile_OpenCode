@@ -6,9 +6,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
-import { formatDateTime } from '../../format'
+import { formatDate, formatDateTime } from '../../format'
 import { descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -181,6 +181,24 @@ describe('linesOf', () => {
     expect((said('quota.warning', { limitKey: 'ai.cost_estimate_microusd.monthly', threshold: 'grace', percent: 111, stopsAt: '2026-12-26T13:30:00.000Z' }))[1]).toBe('inbox.quota.aiStops')
     for (const stopsAt of [null, 'soon', 5]) expect((said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: '100', percent: 100, stopsAt }))[1]).toBe('inbox.quota.runner')
     for (const k of ['ai', 'runner']) expect(en[`web.notifications.inbox.quota.${k}Stops`]).toContain('{{when}}')
+  })
+
+  test('QAL-1: an automation that nobody watches says what it needs', () => {
+    const of = (type: string, rest: Record<string, unknown>) => said(type, { projectKey: 'PAY', automationName: 'Nightly check', runId: 'x', ...rest })
+    const date = formatDate('2027-01-01T00:00:00Z', { timeZone: 'UTC', locale: 'en' })
+    expect(of('automations.run_waits', { kind: 'first', count: 2, date: '2027-01-05' })).toEqual(['Nightly check', 'inbox.automationWaits', { count: 2 }])
+    expect(of('automations.run_waits', { kind: 'last_day', count: 2, date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationLastDay', { date }])
+    expect(of('automations.needs_look', { reason: 'failed', date: null })).toEqual(['Nightly check', 'inbox.automationFailed', {}])
+    expect(of('automations.needs_look', { reason: 'month_limit', date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationMonthLimit', { date }])
+    expect(of('automations.needs_look', { reason: 'day_limit', date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationDayLimit', { date }])
+    for (const reason of AUTOMATION_PAUSED_REASONS) {
+      expect(of('automations.paused', { reason })).toEqual(['Nightly check', `inbox.automationPaused.${reason}`, {}])
+      expect(en[`web.notifications.inbox.automationPaused.${reason}`]).toBeString()
+    }
+    expect(of('automations.paused', { reason: 'other' })).toEqual(['Nightly check', null, null])
+    // what a newer server says, or a date that is none, is left out and never shown as it came
+    for (const rest of [{ reason: 'other', date: '2027-01-01' }, { reason: 'month_limit', date: 'soon' }, { reason: 'day_limit' }]) expect(of('automations.needs_look', rest)).toEqual(['Nightly check', null, null])
+    for (const rest of [{ kind: 'last_day', count: 1 }, { kind: 'first', count: '2' }]) expect(of('automations.run_waits', rest)).toEqual(['Nightly check', null, null])
   })
 
   test('an item says which thing it is about', () => {

@@ -262,6 +262,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const reason of ['run_as_no_access', 'run_as_left', 'failing'] as const) {
     for (const detail of ['full', 'minimal'] as const) one('automations.paused', { ...SAMPLE_PAYLOADS['automations.paused'], reason }, { ...ctx, detail })
   }
+  for (const detail of ['full', 'minimal'] as const) {
+    for (const kind of ['first', 'last_day'] as const) for (const count of [1, 2]) one('automations.run_waits', { ...SAMPLE_PAYLOADS['automations.run_waits'], kind, count }, { ...ctx, detail })
+    one('automations.needs_look', SAMPLE_PAYLOADS['automations.needs_look'], { ...ctx, detail })
+    for (const reason of ['month_limit', 'day_limit'] as const) one('automations.needs_look', { ...SAMPLE_PAYLOADS['automations.needs_look'], reason, date: '2027-01-01' }, { ...ctx, detail })
+  }
   digest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
   digest([{ type: 'specs.comment.replied', data: SAMPLE_PAYLOADS['specs.comment.replied'] }], ctx)
@@ -328,6 +333,34 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
     expect(digest.text).toContain(`${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}`)
     expect(digest.text).not.toContain('/o/')
   })
+})
+
+test('an automation that nobody watches: the email names it, says what to do by when, and leads to the run or to the automation; a careful organisation reads no name (QAL-1)', () => {
+  const { automationId, runId, automationName } = SAMPLE_PAYLOADS['automations.run_waits']
+  const of = <T extends 'automations.run_waits' | 'automations.needs_look'>(type: T, more: object, detail: 'full' | 'minimal' = 'full') => renderEmail(type, { ...SAMPLE_PAYLOADS[type], ...more } as never, { ...ctxRecording().ctx, detail })
+  const run = `/o/${SAMPLE_ORG.slug}/specs/NEX/automations/runs/${runId}`
+  const page = `/o/${SAMPLE_ORG.slug}/specs/NEX/automations/${automationId}`
+  const first = of('automations.run_waits', {})
+  expect(first.subject).toBe('An automation in NEX waits for your approval')
+  expect(first.text).toContain(`The agent of the automation “${automationName}” in NEX wants to do 2 things that it must ask about first.`)
+  expect(first.text).toContain('If nobody does by 5 January 2027 (UTC), the run is cancelled.')
+  expect(first.text).toContain(run)
+  expect(of('automations.run_waits', { count: 1 }).text).toContain('wants to do 1 thing that it must ask about first')
+  const last = of('automations.run_waits', { kind: 'last_day' })
+  expect(last.subject).toBe('Last day to answer: an automation in NEX waits for approval')
+  expect(last.text).toContain('The run is cancelled on 5 January 2027 (UTC), and nothing of it is done.')
+  const failed = of('automations.needs_look', {})
+  expect(failed.text).toContain(run)
+  expect(failed.text).toContain('Open the run')
+  for (const reason of ['month_limit', 'day_limit']) {
+    const limit = of('automations.needs_look', { reason, date: '2027-01-01' })
+    expect(limit.text).toContain('1 January 2027 (UTC)')
+    expect(limit.text).toContain(page)
+    expect(limit.text).not.toContain('/runs/')
+  }
+  for (const e of [of('automations.run_waits', {}, 'minimal'), of('automations.run_waits', { kind: 'last_day' }, 'minimal'), of('automations.needs_look', {}, 'minimal'), of('automations.needs_look', { reason: 'month_limit', date: '2027-01-01' }, 'minimal')]) {
+    expect(`${e.subject}${e.text}${e.html}`).not.toContain(automationName)
+  }
 })
 
 test('the email on Mondays says each number that is there, and none that no Runtime tells (OBS-5)', () => {

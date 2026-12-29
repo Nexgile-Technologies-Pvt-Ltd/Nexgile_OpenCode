@@ -7,7 +7,7 @@
  *
  * 1. checks it again: the address is not suppressed; for a person, they are still a member, their address is still
  *    their verified primary address, email is still on for the type, and they may still see the resource; for an
- *    invitation, it is still open with the same token; for an agent's suggestions, at least one still waits. A row
+ *    invitation, it is still open with the same token; for an agent's suggestions and an automation's calls, at least one still waits. A row
  *    that fails a check ends `cancelled` (or `suppressed`);
  * 2. applies the limits: 3 invitation emails per address a day (a fourth is `cancelled`, `daily_invitation_limit`),
  *    20 emails per person an hour (the rest join their next digest), 1,000 per organisation an hour (the rest wait),
@@ -253,6 +253,13 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       // the theme came back, or the person's address was deleted since
       const may = await mayStillTell(tx, (data as NotificationPayload<'feedback.live'>).toldId, row.to_address)
       if (!may.ok) return { ok: false, status: 'cancelled', reason: may.reason }
+    }
+    if (type === 'automations.run_waits') {
+      // somebody has approved or rejected all of it since, or the run ended (QAL-1)
+      const { runId } = data as NotificationPayload<typeof type>
+      const [waits] = await tx.named('email.automation_call_waits')<{ id: string }>`
+        select id from automation_pending_calls where org_id = ${tx.orgId} and run_id = ${runId}::uuid and status = 'pending' limit 1`
+      if (!waits) return { ok: false, status: 'cancelled', reason: 'nothing_waits' }
     }
     if (type === 'specs.suggestion.proposed' && (data as NotificationPayload<typeof type>).reason === 'proposed') {
       // the email tells of all that was suggested there in its window: somebody has decided the last one since (QAL-1)

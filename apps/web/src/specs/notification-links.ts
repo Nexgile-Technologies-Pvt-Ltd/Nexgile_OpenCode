@@ -76,7 +76,8 @@
  * - meetings that arrive by themselves (KNW-6, `specs.meeting.waits`, `.sign_in`): the recipient's own, `/o/<slug>/specs/<KEY>/
  *   knowledge?meetings=arriving`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
- *   project's automations without a usable id (the same page the email links to).
+ *   project's automations without a usable id (the same page the email links to). A call that waits for approval, and a run
+ *   that failed, open the run's page: `/o/<slug>/specs/<KEY>/automations/runs/<id>`.
  *
  * A value that fails its check (project key `^[A-Z][A-Z0-9]{1,5}$`, spec slug `SPEC_NAME_REGEX`, document kind one of
  * a spec's documents, item key `<KEY>-<number>`, thread id) gives the next shorter link.
@@ -87,7 +88,7 @@
 import { PAGE_ALERT_KINDS } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, automationPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
+import { alertHref, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -295,6 +296,9 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
 export function automationsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
   const key = payloadString(item, 'projectKey')
   if (!key || !isProjectKey(key)) return specsHomePath(org.slug)
+  // what waits for a person, and why a run failed, is on the run's page
+  const runId = payloadString(item, 'runId')
+  if (runId && isAutomationId(runId) && (item.type === 'automations.run_waits' || payloadString(item, 'reason') === 'failed')) return automationRunPath(org.slug, key, runId)
   const id = payloadString(item, 'automationId')
   return id && isAutomationId(id) ? automationPath(org.slug, key, id) : automationsPath(org.slug, key)
 }

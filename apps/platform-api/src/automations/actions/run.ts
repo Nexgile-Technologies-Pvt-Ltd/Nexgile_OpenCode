@@ -51,7 +51,7 @@ import type { CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
 import { copyNames, shippedSkills } from '../../specs/builtin-skills.ts'
 import { projectRoleOf } from '../authz.ts'
-import { endRun, knowledgeFileReadable, type AutomationsEnv } from '../service.ts'
+import { endRun, knowledgeFileReadable, tellOfWaitingCalls, type AutomationsEnv } from '../service.ts'
 import type { AgentChatTurnStart, AutomationTurnInput } from '../../specs/agent-chat/service.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { AGENT_FEEDBACK_WRITE_TOOLS, agentPromptMessage } from '../agent-prompt.ts'
@@ -660,6 +660,7 @@ async function waitingRun(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automat
       await endRun(tx, env, run, { status: 'canceled', errorCode: 'approval_expired' })
       return { status: 'canceled' }
     }
+    await tellOfWaitingCalls(tx, env, automation, run, open.filter((c) => c.status === 'pending'))
     const staleAt = Math.min(...open.filter((c) => c.status === 'approving').map((c) => (c.decidedAt?.getTime() ?? nowMs) + APPROVING_STALE_MS))
     await enqueueWatchdog(tx, run.id, nowMs, Math.max(1000, Math.min(WAITING_LOOK_EVERY_MS, first - nowMs, staleAt - nowMs)))
     return { status: 'approval' }

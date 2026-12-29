@@ -59,6 +59,10 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `automations.run_held` (other work of the agent holds the rest of the day's cost: tried again every minute for half an hour), `automations.run_stopped`,
   `automations.webhook_refused` (`reason`, the host only), `automations.scheduler_lag` (`seconds`, at most once a
   minute per instance), `automations.org_paused`, `automations.paused` (one automation paused, `reason`).
+- Who was told what: `select user_id, type, payload ->> 'reason' as reason, payload ->> 'kind' as kind, created_at from notifications
+  where type like 'automations.%' and payload ->> 'automationId' = '<automation>' order by created_at;` (as the organisation).
+  `automations.needs_look` is a failure or a used up limit, `automations.run_waits` calls that wait. An email of the latter
+  that ends `cancelled` with `nothing_waits` was not needed any more.
 
 ## First 5 minutes
 

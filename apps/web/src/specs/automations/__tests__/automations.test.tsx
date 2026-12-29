@@ -213,7 +213,7 @@ describe('state, status and reasons', () => {
     expect(stateWords({ state: 'active', pausedReason: null })).toEqual({ key: 'specs.automations.state.active', tone: 'good' })
     expect(stateWords({ state: 'disabled', pausedReason: null }).tone).toBe('muted')
     expect(en(stateWords({ state: 'paused', pausedReason: 'run_as_left' }).key)).toBe('Paused: its person left')
-    expect(en(stateWords({ state: 'paused', pausedReason: null }).key)).toBe('Paused after repeated refusals')
+    expect(en(stateWords({ state: 'paused', pausedReason: null }).key)).toBe('Paused after five failures in a row')
     expect(en(stateWords({ state: 'org_paused', pausedReason: null }).key)).toBe('Paused for the organisation')
   })
 

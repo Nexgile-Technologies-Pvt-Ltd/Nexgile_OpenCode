@@ -520,6 +520,30 @@ export async function projectKeyOf(tx: OrgTx, projectId: string): Promise<string
   return rows[0]?.key ?? null
 }
 
+/**
+ * QAL-1: whether nobody was told of this row of failures yet: of the last `streak` runs that failed or were refused, this one is the first
+ * that no person started. Whoever presses Run now or Test looks at the run themselves.
+ */
+export async function firstUnwatchedFailure(tx: OrgTx, run: Pick<RunRow, 'id' | 'automationId'>, streak: number, refusals: readonly string[]): Promise<boolean> {
+  const rows = await tx.named('automations.unwatched_failures')<{ id: string }>`
+    select id from (
+      select id, requested_by, test from automation_runs
+      where org_id = ${tx.orgId} and automation_id = ${run.automationId}
+        and (status = 'failed' or (status = 'skipped' and skipped_reason = any(${`{${refusals.join(',')}}`}::text[])))
+      order by created_at desc, id desc limit ${Math.max(1, streak)}) of_row
+    where requested_by is null and not test and id <> ${run.id} limit 1`
+  return rows.length === 0
+}
+
+/** QAL-1: whether a run that no person started was skipped for this limit since `since` already, so that whoever is told has heard of it. */
+export async function skippedForLimitSince(tx: OrgTx, run: Pick<RunRow, 'id' | 'automationId'>, reason: AutomationSkipReason, since: Date): Promise<boolean> {
+  const rows = await tx.named('automations.limit_told')<{ id: string }>`
+    select id from automation_runs
+    where org_id = ${tx.orgId} and automation_id = ${run.automationId} and created_at >= ${since} and status = 'skipped'
+      and skipped_reason = ${reason} and requested_by is null and not test and id <> ${run.id} limit 1`
+  return rows.length > 0
+}
+
 /** The project's Owners and Admins (members with those roles), for notices. */
 export async function projectAdmins(tx: OrgTx, projectId: string): Promise<string[]> {
   const rows = await tx.named('automations.project_admins')<{ userId: string }>`

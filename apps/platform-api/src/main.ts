@@ -1202,7 +1202,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSkillProposalsExportPart()
     registerArrivingMeetingsExportPart()
     registerRunChangesExportPart()
-    registerAutomationDeletionStep()
+    registerAutomationDeletionStep(() => ({ ...automationsEnvOf(deps), log: logger }))
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
