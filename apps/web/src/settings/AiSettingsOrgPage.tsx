@@ -47,6 +47,7 @@ import { AgentLimitsPanel } from './AgentLimitsPanel'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
 import { HostedModelPanel } from './AiHostedModelPanel'
 import { LastError } from './AiConnectionLastError'
+import { savedWords } from './ai-key-check'
 import { ConfirmByTyping } from './components/ConfirmByTyping'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
@@ -325,10 +326,10 @@ function AiSettings() {
             const id = dialog.kind === 'edit' ? dialog.connection.id : null
             return id ? list.getSnapshot().items.find(c => c.id === id) ?? null : null
           }}
-          onSaved={(connection, mode) => {
+          onSaved={(connection, mode, check) => {
             closeAdded()
             list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name)))
-            const said = t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name })
+            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }))
             setNotice(said)
             void list.refresh()
             if (mode !== 'add') return
@@ -336,7 +337,7 @@ function AiSettings() {
             setPolicyReads(n => n + 1)
             setHostedReads(n => n + 1)
             void platform.call('ai.policy.get', { params: { orgId: org.orgId } }).then(
-              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? t('web.settings.ai.addedAsDefault', { name: connection.name }) : now)) },
+              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name })) : now)) },
               () => undefined,
             )
           }}
@@ -346,10 +347,10 @@ function AiSettings() {
         <ReplaceKeyDialog
           connection={dialog.connection}
           onClose={() => setDialog(null)}
-          onSaved={(connection) => {
+          onSaved={(connection, check) => {
             setDialog(null)
             list.update(items => items.map(c => (c.id === connection.id ? connection : c)))
-            setNotice(t('web.settings.ai.keyReplaced', { name: connection.name }))
+            setNotice(savedWords(t, connection.name, check, t('web.settings.ai.keyReplaced', { name: connection.name })))
           }}
         />
       )}

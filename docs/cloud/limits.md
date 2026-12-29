@@ -13,6 +13,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `activity.list` (GET /api/v1/orgs/:orgId/activity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `ai.agentLimits.get` (GET /api/v1/orgs/:orgId/agent-limits) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.agentLimits.put` (PUT /api/v1/orgs/:orgId/agent-limits) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.connections.check` (POST /api/v1/orgs/:orgId/ai-connections/:connectionId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.create` (POST /api/v1/orgs/:orgId/ai-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.delete` (DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.list` (GET /api/v1/orgs/:orgId/ai-connections) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |

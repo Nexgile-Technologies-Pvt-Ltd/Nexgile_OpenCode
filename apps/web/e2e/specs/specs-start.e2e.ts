@@ -342,6 +342,8 @@ test('who goes to the settings in the middle finds what was begun, also after a 
   await expect(dialog).toHaveCount(0, { timeout: 30_000 })
   await expect(page.locator('[data-no-model]')).toHaveCount(0)
   await expect(go(page)).toHaveText(en('specs.start.go'))
+  // and the page says what is known of the key: only a workspace reaches this address
+  await expect(page.getByText(en('web.settings.ai.check.notTried'))).toBeVisible()
   await expect(go(page)).toBeFocused()
   await expect(box(page)).toHaveValue(words)
   await isAt('/specs/start')

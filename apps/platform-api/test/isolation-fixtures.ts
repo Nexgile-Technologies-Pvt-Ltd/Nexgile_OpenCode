@@ -420,14 +420,14 @@ async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
  * and the reconciler would), so B's calls name A's workspace id, name and repository.
  */
 /** WEB-17: a shared AI connection of A (for every workspace), made through the service with A's owner. */
-async function aAiConnection(ctx: TwoOrgContext, models: string[] = []): Promise<{ id: string; slug: string }> {
+async function aAiConnection(ctx: TwoOrgContext, models: string[] = [], provider: { presetId: string; providerType: 'pi' | 'pi_compat'; baseUrl?: string } = { presetId: 'deepseek', providerType: 'pi' }): Promise<{ id: string; slug: string }> {
   const owner = ctx.members.A.owner.userId
   const slug = `iso-a-${++n}`
   const actor = { userId: owner, requestId: `iso-${n}`, ip: '127.0.0.1', userAgent: null }
   const service = new AiSettingsService({ keys: ctx.world.deps.keys, audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, env: 'test' })
   const connection = await ctx.world.t.db.withOrg(
     ctx.orgA.id,
-    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all', ...(models.length > 0 ? { models, defaultModel: models[0] } : {}) }),
+    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, ...provider, apiKey: guardedValue(), workspaceScope: 'all', ...(models.length > 0 ? { models, defaultModel: models[0] } : {}) }),
     { userId: owner },
   )
   return { id: connection.id, slug }
@@ -5408,6 +5408,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
         ids: [c.id, c.slug],
         mixed: { params: { orgId: B(ctx), connectionId: c.id }, body: { apiKey: guardedValue() } },
       }
+    },
+  },
+  // an address that only a workspace reaches, so that no key of this test is ever sent to a provider
+  'ai.connections.check': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx, ['house-model'], { presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://llm.iso-a.example/v1' })
+      return { input: { params: { orgId: A(ctx), connectionId: c.id } }, ids: [c.id, c.slug], mixed: { params: { orgId: B(ctx), connectionId: c.id } } }
     },
   },
   'ai.connections.delete': {

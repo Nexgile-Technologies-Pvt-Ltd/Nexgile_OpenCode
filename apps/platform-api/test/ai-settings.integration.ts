@@ -919,8 +919,8 @@ describe("the runner's ai-settings", () => {
 
 describe("Cowork's chat", () => {
   const models = (who: Person, orgId: string) => app.call(who, 'GET', `/api/v1/orgs/${orgId}/ai/cowork/models`)
-  /** One message, with the provider's answer made up, so that nothing leaves the test. The keys and hosts it was asked with come back too. */
-  async function say(who: Person, orgId: string, answer: () => Response, message: Record<string, unknown> = { message: 'hello', turns: [] }) {
+  /** Runs with the provider's answer made up, so that nothing leaves the test. The keys and hosts it was asked with come back too. */
+  async function withProvider<T>(answer: () => Response | Promise<Response>, run: () => Promise<T>): Promise<{ out: T; asked: { host: string; key: string }[] }> {
     const asked: { host: string; key: string }[] = []
     const before = globalThis.fetch
     globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
@@ -929,11 +929,14 @@ describe("Cowork's chat", () => {
       return answer()
     }, { preconnect: before.preconnect }) as typeof fetch
     try {
-      const res = await app.call(who, 'POST', `/api/v1/orgs/${orgId}/ai/cowork`, message)
-      return { status: res.status, events: res.text.split('\n').filter(Boolean).map((line) => JSON.parse(line)), asked }
+      return { out: await run(), asked }
     } finally {
       globalThis.fetch = before
     }
+  }
+  async function say(who: Person, orgId: string, answer: () => Response, message: Record<string, unknown> = { message: 'hello', turns: [] }) {
+    const { out: res, asked } = await withProvider(answer, () => app.call(who, 'POST', `/api/v1/orgs/${orgId}/ai/cowork`, message))
+    return { status: res.status, events: res.text.split('\n').filter(Boolean).map((line) => JSON.parse(line)), asked }
   }
   const chunk = (choice: object, usage?: object) => `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: 'deepseek-chat', choices: [{ index: 0, ...choice }], ...(usage && { usage }) })}\n\n`
   const spoken = (finish = 'stop') => () => new Response(
@@ -992,5 +995,89 @@ describe("Cowork's chat", () => {
     // A model that the connection does not list is not asked for
     const other = await say(o.editor, o.org.id, spoken(), { message: 'hello', turns: [], modelId: 'gpt-9' })
     expect([other.events, other.asked]).toEqual([[{ error: 'no_model' }], []])
+  })
+
+  describe('the check of a key (QAL-1)', () => {
+    const check = async (who: Person, orgId: string, connectionId: string, answer: () => Response | Promise<Response> = spoken()) => {
+      const { out, asked } = await withProvider(answer, () => app.call(who, 'POST', `/api/v1/orgs/${orgId}/ai-connections/${connectionId}/check`))
+      return { status: out.status, body: out.body, text: out.text, headers: out.headers, asked }
+    }
+    const refuses = (status: number, message: string) => () => Response.json({ error: { message } }, { status })
+
+    test('asks the provider one question with the key, says that it works, and counts what it cost', async () => {
+      const o = await newOrg()
+      const made = await created(o.admin, o.org.id)
+      const said = await check(o.admin, o.org.id, made.id)
+      expect([said.status, said.body]).toEqual([200, { result: 'works', model: 'deepseek-chat' }])
+      expect(said.headers.get('cache-control')).toBe('no-store')
+      expect(said.asked).toEqual([{ host: 'api.deepseek.com', key: made.key }])
+      expect(await counted(o.org.id, 2)).toEqual([['ai.tokens.input', 12, 'deepseek-chat'], ['ai.tokens.output', 3, 'deepseek-chat']])
+    })
+
+    test('says what is wrong: the key, the credit, the limit, the model, or that nobody answered; never the words of the provider', async () => {
+      const o = await newOrg()
+      const made = await created(o.admin, o.org.id)
+      const cases: [() => Response | Promise<Response>, string][] = [
+        [refuses(401, `Authentication Fails, your api key: ${made.key} is invalid`), 'credentials'],
+        [refuses(403, 'Forbidden'), 'credentials'],
+        [refuses(402, 'Insufficient Balance'), 'balance'],
+        [refuses(429, 'Rate limit reached'), 'limited'],
+        [refuses(404, 'The model deepseek-chat does not exist'), 'model'],
+        [refuses(500, 'Internal error'), 'no_answer'],
+        [() => Promise.reject(new TypeError('connect ECONNREFUSED')), 'no_answer'],
+      ]
+      for (const [answer, result] of cases) {
+        const said = await check(o.owner, o.org.id, made.id, answer)
+        expect([said.status, said.body]).toEqual([200, { result, model: 'deepseek-chat' }])
+        expect(said.text).not.toContain(made.key)
+      }
+    }, 60_000)
+
+    test('nobody is asked where only a workspace reaches the address, and none of the models that the organisation does not allow', async () => {
+      const o = await newOrg()
+      const own = await created(o.admin, o.org.id, { presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://models.acme.test/v1', models: ['own-1'], defaultModel: 'own-1' })
+      const there = await check(o.admin, o.org.id, own.id)
+      expect([there.status, there.body, there.asked]).toEqual([200, { result: 'not_tried', model: null }, []])
+
+      const made = await created(o.admin, o.org.id)
+      const { policy } = (await app.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/ai-policy`)).body
+      const put = await app.call(o.owner, 'PUT', `/api/v1/orgs/${o.org.id}/ai-policy`, {
+        expectedVersion: policy.version, allowedModels: ['claude-*'], allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: true, defaultConnectionSlug: policy.defaultConnectionSlug,
+      })
+      expect(put.status).toBe(200)
+      const barred = await check(o.admin, o.org.id, made.id)
+      expect([barred.body, barred.asked]).toEqual([{ result: 'not_tried', model: null }, []])
+    })
+
+    test('a connection for chosen workspaces is checked too; an editor, a viewer, another organisation and a deleted one are refused before anybody is asked', async () => {
+      const o = await newOrg()
+      const ws = await aWorkspace(o.org.id, o.owner)
+      const made = await created(o.admin, o.org.id, { workspaceScope: 'selected', workspaceIds: [ws] })
+      expect((await check(o.admin, o.org.id, made.id)).body.result).toBe('works')
+      for (const who of [o.editor, o.viewer]) {
+        const refused = await check(who, o.org.id, made.id)
+        expect([refused.status, refused.asked]).toEqual([403, []])
+      }
+      const other = await newOrg()
+      for (const orgId of [o.org.id, other.org.id]) {
+        const refused = await check(other.owner, orgId, made.id)
+        expect([refused.status, refused.asked]).toEqual([404, []])
+      }
+      expect((await app.call(o.owner, 'DELETE', `/api/v1/orgs/${o.org.id}/ai-connections/${made.id}`)).status).toBe(204)
+      expect((await check(o.admin, o.org.id, made.id)).status).toBe(404)
+    })
+
+    test('it changes nothing: the version, the last error and the audit stay; the eleventh in a minute is refused', async () => {
+      const o = await newOrg()
+      const made = await created(o.admin, o.org.id)
+      const before = (await app.call(o.admin, 'GET', `/api/v1/orgs/${o.org.id}/ai-connections`)).body.items
+      const audits = async () => ((await w.t.admin`select count(*)::int as n from audit_events where org_id = ${o.org.id}`) as { n: number }[])[0]!.n
+      const audited = await audits()
+      for (let i = 0; i < 10; i++) expect((await check(o.owner, o.org.id, made.id, refuses(401, 'no'))).status).toBe(200)
+      const last = await check(o.owner, o.org.id, made.id)
+      expect([last.status, last.asked]).toEqual([429, []])
+      expect((await app.call(o.admin, 'GET', `/api/v1/orgs/${o.org.id}/ai-connections`)).body.items).toEqual(before)
+      expect(await audits()).toBe(audited)
+    })
   })
 })

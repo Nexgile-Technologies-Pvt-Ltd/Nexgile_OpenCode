@@ -509,6 +509,12 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const { connection } = await o.c.call('ai.connections.create', { params: { orgId: o.orgId }, body: { slug: 'contract-rotate', name: 'Rotate', presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' } })
     return o.c.call('ai.connections.rotateKey', { params: { orgId: o.orgId, connectionId: connection.id }, body: { apiKey: guardedValue() } })
   },
+  // an address that only a workspace reaches: nobody is asked
+  'ai.connections.check': async () => {
+    const o = await shared()
+    const { connection } = await o.c.call('ai.connections.create', { params: { orgId: o.orgId }, body: { slug: 'contract-check', name: 'Check', presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://llm.contract.example/v1', models: ['house-model'], defaultModel: 'house-model', apiKey: guardedValue(), workspaceScope: 'all' } })
+    return o.c.call('ai.connections.check', { params: { orgId: o.orgId, connectionId: connection.id } })
+  },
   'ai.connections.delete': async () => {
     const o = await shared()
     const { connection } = await o.c.call('ai.connections.create', { params: { orgId: o.orgId }, body: { slug: 'contract-delete', name: 'Delete', presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all' } })

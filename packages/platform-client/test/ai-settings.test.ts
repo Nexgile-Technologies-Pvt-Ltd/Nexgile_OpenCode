@@ -56,6 +56,7 @@ describe('routes', () => {
       'ai.connections.update': 'PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId',
       'ai.connections.rotateKey': 'PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key',
       'ai.connections.delete': 'DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId',
+      'ai.connections.check': 'POST /api/v1/orgs/:orgId/ai-connections/:connectionId/check',
       'ai.policy.get': 'GET /api/v1/orgs/:orgId/ai-policy',
       'ai.policy.put': 'PUT /api/v1/orgs/:orgId/ai-policy',
       'ai.hostedModel.get': 'GET /api/v1/orgs/:orgId/ai-hosted-model',
