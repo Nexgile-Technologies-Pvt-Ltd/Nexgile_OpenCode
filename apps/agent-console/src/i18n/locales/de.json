@@ -4713,6 +4713,8 @@
   "computers.all": "Alles, was er getan hat",
   "computers.asks": "Er will {{on}} drücken",
   "computers.asks.buy": "Das kostet Geld, darum sagt erst ein Mensch Ja oder Nein.",
+  "computers.asks.changed": "Er wartet noch auf ein Ja oder Nein",
+  "computers.asks.changed.more": "Die Seite hat sich geändert, seit der Agent gefragt hat. Nach einem Ja sieht er die Seite noch einmal an. Ist dort etwas anders, drückt er nichts und fragt noch einmal.",
   "computers.asks.decide": "Ja oder Nein sagen",
   "computers.asks.delete": "Das löscht etwas, darum sagt erst ein Mensch Ja oder Nein.",
   "computers.asks.look": "Frage ansehen",

@@ -4713,6 +4713,8 @@
   "computers.all": "Everything it did",
   "computers.asks": "It wants to press {{on}}",
   "computers.asks.buy": "That costs money, so a person says yes or no first.",
+  "computers.asks.changed": "It still waits for a yes or a no",
+  "computers.asks.changed.more": "The page has changed since the agent asked. After a yes it looks at the page again. If something is different there, it presses nothing and asks once more.",
   "computers.asks.decide": "Say yes or no",
   "computers.asks.delete": "That deletes something, so a person says yes or no first.",
   "computers.asks.look": "Look at the question",

@@ -215,6 +215,15 @@ function Asks({ computer: { state, approval, question, questionFor, mayTake }, s
       </div>
     )
   }
+  // a person worked on the page after the agent had asked. A yes to that is no yes to this page
+  if (approval !== null && state === 'asks') return (
+    <div className="mt-4">
+      <Notice title={t('computers.asks.changed')}>
+        <p>{t('computers.asks.changed.more')}</p>
+        {way(approval, mayTake ? 'computers.asks.decide' : 'computers.asks.look')}
+      </Notice>
+    </div>
+  )
   if (question === null || questionFor === null) return null
   return (
     <div className="mt-4">
