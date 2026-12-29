@@ -449,6 +449,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           problem={cloudRuns.problem}
           onStop={run => void cloudRuns.stop(run).then(() => load())}
           onRetry={() => void cloudRuns.reload()}
+          onOlder={cloudRuns.older}
         />
       ) : newest && (
         <CloudRunPanelView
@@ -467,6 +468,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           problem={cloudRuns.problem}
           onStop={run => void cloudRuns.stop(run).then(() => load())}
           onRetry={() => void cloudRuns.reload()}
+          onOlder={cloudRuns.older}
         />
       )}
     </>

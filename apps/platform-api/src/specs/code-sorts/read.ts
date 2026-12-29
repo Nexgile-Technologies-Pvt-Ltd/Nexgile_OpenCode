@@ -16,7 +16,7 @@
  * No agent is asked here, and no line of code is kept. Logs hold ids, codes and counts, never a path.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import { CODE_SORT_LIMITS, PROJECT_REPOSITORIES_MAX } from '@nexgile/platform-client'
+import { CODE_SORT_LIMITS } from '@nexgile/platform-client'
 import { codeFileOf, isCodeToSort } from '@nexgile/shared/codebase-index/code-pieces'
 import { leftOutLabel } from '@nexgile/shared/codebase-index/file-rules'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
@@ -24,7 +24,8 @@ import { exclusionsOf, headCode, isFile, leftOutOf, readProject, unreadable } fr
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { knownBlob } from '../design-docs/tree-store.ts'
 import { errorOrWait } from '../recovery/jobs.ts'
-import { atMost, CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
+import { atMost } from '../at-most.ts'
+import { CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
 import { codeFileText } from '../rule-evidence/file-text.ts'
 import type { CodeSortsEnv } from './env.ts'
 import { said } from './events.ts'
@@ -224,7 +225,7 @@ export async function readCode(env: CodeSortsEnv, orgId: string, id: string, job
     orgId,
     async (tx) => {
       const row = await readRepository(tx, id)
-      return row && { row, project: await readProject(tx, row.projectId, PROJECT_REPOSITORIES_MAX) }
+      return row && { row, project: await readProject(tx, row.projectId) }
     },
     { name: 'specs.code_sorts.read_repository' },
   )

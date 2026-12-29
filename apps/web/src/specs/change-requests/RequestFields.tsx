@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFlag } from '../../shell/flags'
 import { describedBy, FIELD, Labelled } from '../demands/parts'
+import { everyPage, pageAt } from '../every-page'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import type { Faults, Field, RequestForm } from './model'
 import { PlacesField, type Documents, type PlacesFieldProps } from './PlacesField'
@@ -21,8 +22,8 @@ export function useFrozenReleases(client: ChangesClient, orgId: string, projectI
   useEffect(() => {
     if (!isOn) return
     let live = true
-    client.call('specs.releases.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      (page) => live && setItems(page.items.filter((r) => r.state === 'frozen')),
+    everyPage((cursor) => client.call('specs.releases.list', { params: { orgId, projectId }, query: { ...pageAt(cursor), state: 'frozen' } })).then(
+      (frozen) => live && setItems(frozen),
       () => undefined,
     )
     return () => {

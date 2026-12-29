@@ -32,9 +32,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { MessageSquarePlus } from 'lucide-react'
 import type { Editor } from '@tiptap/core'
-import type { DecideSuggestionsResult, PlatformClient, RequirementSource, Suggestion, SuggestionSource } from '@nexgile/platform-client'
+import { SUGGESTION_LIMITS, type DecideSuggestionsResult, type PlatformClient, type RequirementSource, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
@@ -92,8 +93,11 @@ import { serverNow } from '../../server-clock'
 import { useNow } from '../../shell/use-now'
 import { slideThere } from '@nexgile/ui/reduced-motion'
 
-/** How many decided and outdated suggestions the Decided list shows (newest first). */
+/** How many decided and outdated suggestions the Decided list shows (newest first), and how many more each press shows. */
 export const DECIDED_SHOWN = 20
+const DECIDED_MORE = 100
+/** The newest ones that can be read here; what is older stands in the history of the document. */
+const DECIDED_MOST = SUGGESTION_LIMITS.pendingPerDocument
 /** After marks leave the document, the records are read again this long after (the server marks outdated ones once it stored the change). */
 export const VANISHED_REREADS_MS = [300, 3000, 8000] as const
 
@@ -107,6 +111,9 @@ export interface SuggestionsPanelViewProps {
   pending: readonly Suggestion[]
   /** Decided and outdated ones, newest first. */
   decided: readonly Suggestion[]
+  /** There are older ones: `onMoreDecided` shows more of them, and without it they are too many for this list. */
+  hasMoreDecided?: boolean
+  onMoreDecided?: (() => void) | undefined
   /** RVW-4: the decided one that a link led to. */
   asked?: string | null
   /** Ids whose marks are in the document now (the others cannot be shown there). */
@@ -508,6 +515,9 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
               <DecidedItem key={r.id} record={r} now={props.now} chatHref={props.chatHref?.(r) ?? null} isAsked={r.id === props.asked} />
             ))}
           </ol>
+          {props.hasMoreDecided && (props.onMoreDecided
+            ? <SecondaryButton className="self-start" onClick={props.onMoreDecided} data-suggestions-decided-more="">{t('specs.suggestions.panel.moreDecided')}</SecondaryButton>
+            : <p className="text-label-sm text-foreground/70" data-suggestions-decided-newest="">{t('common.newestOnly', { max: formatNumber(props.decided.length) })}</p>)}
         </>
       )}
     </section>
@@ -558,6 +568,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const positions = useMemo(() => new Map([...marks].map(([id, m]) => [id, m.from])), [marks])
   const [loaded, setLoaded] = useState(false)
   const [decided, setDecided] = useState<Suggestion[]>([])
+  const [decidedMost, setDecidedMost] = useState(DECIDED_SHOWN)
+  const [hasMoreDecided, setHasMoreDecided] = useState(false)
   // EDT-2: shared with the review bar and the address
   const review = useReviewStore(ctx.documentId, deps.review)
   const filter: PanelFilter = useMemo(() => ({ author: review.filters.author, source: review.filters.source }), [review.filters.author, review.filters.source])
@@ -599,16 +611,26 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const loadDecided = useCallback(async () => {
     try {
       const [done, outdated] = await Promise.all([
-        client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'decided', limit: DECIDED_SHOWN, order: 'desc' } }),
-        client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'outdated', limit: DECIDED_SHOWN, order: 'desc' } }),
+        client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'decided', limit: decidedMost, order: 'desc' } }),
+        client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'outdated', limit: decidedMost, order: 'desc' } }),
       ])
       if (!alive.current) return
       const both = [...done.items, ...outdated.items].sort((a, b) => ((b.decidedAt ?? b.updatedAt) < (a.decidedAt ?? a.updatedAt) ? -1 : 1))
-      setDecided(both.slice(0, DECIDED_SHOWN))
+      setDecided(both.slice(0, decidedMost))
+      setHasMoreDecided(both.length > decidedMost || Boolean(done.nextCursor || outdated.nextCursor))
     } catch {
       // the Decided list is a convenience: the pending list and the document stay usable without it
     }
-  }, [client, ctx.documentId, ctx.orgId])
+  }, [client, ctx.documentId, ctx.orgId, decidedMost])
+  // the button moves away under the entries that it brought: the first of them gets the focus
+  const moreFrom = useRef<string | null>(null)
+  useEffect(() => {
+    const at = decided.findIndex((r) => r.id === moreFrom.current)
+    const next = at < 0 ? undefined : decided[at + 1]
+    if (!next) return
+    moreFrom.current = null
+    focusSoon(() => decidedItem(next.id))
+  }, [decided])
 
   const reload = useCallback(async () => {
     await Promise.all([records.refresh(), loadDecided()])
@@ -741,6 +763,15 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       now={now}
       pending={pending}
       decided={found && !decided.some((r) => r.id === found.id) ? [found, ...decided] : decided}
+      hasMoreDecided={hasMoreDecided}
+      onMoreDecided={
+        decidedMost < DECIDED_MOST
+          ? () => {
+              moreFrom.current = decided.at(-1)?.id ?? null
+              setDecidedMost((most) => Math.min(most + DECIDED_MORE, DECIDED_MOST))
+            }
+          : undefined
+      }
       asked={foundId}
       inDocument={inDocument}
       filter={shownFilter}

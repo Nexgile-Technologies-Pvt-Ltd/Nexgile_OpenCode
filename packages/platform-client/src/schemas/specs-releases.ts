@@ -67,6 +67,8 @@ export const RELEASE_LIMITS = {
   /** Characters of a criterion a comparison shows. */
   comparedChars: 1000,
   pageMax: 100,
+  /** The newest deleted ones that the list of releases names. */
+  deletedListed: 50,
 } as const
 
 /** A baseline (a state everybody agreed on) or a release (what ships). Both are the same thing; the word is the team's. */
@@ -247,8 +249,8 @@ export const ReleasePage = z.strictObject({
   /** Newest first: by when it was frozen, planned ones before all others. */
   items: z.array(Release).max(RELEASE_LIMITS.pageMax),
   nextCursor: z.string().min(1).max(512).nullable(),
-  /** The newest 50 deleted ones; on the first page only (empty on later ones). */
-  deleted: z.array(DeletedRelease).max(50),
+  /** The newest deleted ones; on the first page only (empty on later ones). */
+  deleted: z.array(DeletedRelease).max(RELEASE_LIMITS.deletedListed),
   policy: ReleasePolicy,
   allowed: Allowed,
 })

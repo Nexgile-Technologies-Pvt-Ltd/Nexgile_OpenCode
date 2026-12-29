@@ -19,6 +19,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { RunVideoSettings } from './cloud-run-film.ts'
 import { GIT_PROVIDERS } from './git.ts'
+import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 import { PullRequestRef, WORK_ITEM_LIMITS, WORK_ITEM_LINK_ORIGINS, WorkItemRef } from './specs-work-items.ts'
 
 /** Minutes between two re-scans of one repository. */
@@ -63,7 +64,7 @@ export const ProjectSettings = z.strictObject({
   pullRequests: z.strictObject({
     /** The last webhook delivery applied for one of the project's repositories (kept 7 days). */
     lastDeliveryAt: Timestamp.nullable(),
-    repositories: z.array(PrSyncRepository).max(100),
+    repositories: z.array(PrSyncRepository).max(PROJECT_REPOSITORIES_MAX),
   }),
 })
 export type ProjectSettings = z.infer<typeof ProjectSettings>

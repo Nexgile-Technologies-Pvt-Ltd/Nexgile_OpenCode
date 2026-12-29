@@ -4,6 +4,7 @@
  */
 import { createIdempotencyKey, KNOWLEDGE_FOLDER_NAME_MAX_CHARS, type KnowledgeFile } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
+import { everyPage, pageAt } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { ProjectParams } from './useOldSystem'
 
@@ -13,9 +14,8 @@ export type LooseFile = Pick<KnowledgeFile, 'id' | 'name'>
 export const canBeHandbook = (file: Pick<KnowledgeFile, 'kind' | 'status' | 'source' | 'folderId' | 'withdrawn' | 'attachedTo' | 'recording' | 'meeting'>): boolean =>
   file.kind === 'file' && file.status === 'ready' && file.source === null && file.folderId === null && file.withdrawn === null && file.attachedTo === null && !file.recording && !file.meeting
 
-/** The first hundred, by name: whoever has more has put them in order, or finds the others under Knowledge. */
 export async function readLooseFiles(client: SpecsClient, params: ProjectParams): Promise<LooseFile[]> {
-  const { items } = await client.call('specs.knowledge.project.list', { params, query: { folderId: 'none', kind: 'file', limit: 100 } })
+  const items = await everyPage((cursor) => client.call('specs.knowledge.project.list', { params, query: { ...pageAt(cursor), folderId: 'none', kind: 'file' } }))
   return items.filter(canBeHandbook).map(({ id, name }) => ({ id, name }))
 }
 

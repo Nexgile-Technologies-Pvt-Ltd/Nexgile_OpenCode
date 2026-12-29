@@ -16,7 +16,6 @@
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import {
-  PROJECT_REPOSITORIES_MAX,
   RECOVERY_ENDED,
   RECOVERY_LIMITS,
   type CreateRecoveryRunBody,
@@ -250,7 +249,7 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
   if (body.budgetUsd !== undefined && !viewer.maySetBudget) throw new ApiError('forbidden', 'Only an owner or admin of the project says what a run may cost.')
   const checks = body.kind === 'check'
   if (checks && !viewer.mayCheck) throw new ApiError('feature_disabled', undefined, { details: { flag: RULE_VERDICTS_FLAG } })
-  const connected = await projectRepositories(tx, projectId, PROJECT_REPOSITORIES_MAX)
+  const connected = await projectRepositories(tx, projectId)
   const chosen = body.repositoryIds ? [...new Set(body.repositoryIds.map((id) => id.toLowerCase()))] : null
   if (chosen?.some((id) => !connected.some((r) => r.id === id))) throw invalid('body.repositoryIds', 'names a repository that is not connected to this project')
   if (connected.length === 0) throw refused('recovery_no_repository', 'Connect a repository to the project first.')

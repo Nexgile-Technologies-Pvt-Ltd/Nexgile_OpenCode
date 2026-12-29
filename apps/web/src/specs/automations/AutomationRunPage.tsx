@@ -25,6 +25,7 @@ import { STATUS_KEYS as JOB_STATUS_KEYS } from '../agent/model'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
+import { allRepositories } from '../every-page'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openThreadHref, RUN_STATUS_KEYS as CLOUD_RUN_STATUS_KEYS } from '../items/cloud-run-model'
@@ -304,8 +305,8 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
   useEffect(() => {
     if (!pushed) return
     let live = true
-    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then(
-      (page) => live && setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName]))),
+    allRepositories(client, { orgId: org.orgId, projectId: project.id }).then(
+      (items) => live && setRepositories(new Map(items.map((r) => [r.gitRepositoryId, r.fullName]))),
       () => undefined,
     )
     return () => {

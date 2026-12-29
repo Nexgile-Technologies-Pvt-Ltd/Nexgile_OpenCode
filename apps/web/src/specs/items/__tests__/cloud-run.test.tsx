@@ -145,8 +145,8 @@ function form(overrides: FormOverrides = {}, isNew: boolean | 'folded' = false):
   return render(isNew ? <RunInCloudFields {...props} showFolded={isNew === 'folded'} /> : <RunInCloudForm {...props} />)
 }
 
-function panel(runs: CloudRun[], overrides: { me?: string; allowed?: readonly string[]; stopping?: boolean } = {}): string {
-  return render(<CloudRunPanelView client={CLIENT} orgId="org" orgSlug="acme-dev" projectKey="NEX" runs={runs} me={overrides.me ?? ME} allowed={overrides.allowed ?? ALLOWED.editor} now={now} stopping={overrides.stopping} onStop={noop} />)
+function panel(runs: CloudRun[], overrides: { me?: string; allowed?: readonly string[]; stopping?: boolean; onOlder?: () => void } = {}): string {
+  return render(<CloudRunPanelView client={CLIENT} orgId="org" orgSlug="acme-dev" projectKey="NEX" runs={runs} me={overrides.me ?? ME} allowed={overrides.allowed ?? ALLOWED.editor} now={now} stopping={overrides.stopping} onOlder={overrides.onOlder} onStop={noop} />)
 }
 
 describe('the Run in cloud button', () => {
@@ -734,8 +734,14 @@ describe('the run panel', () => {
     const html = panel([run({ workspaceName: null, threadId: 'thread-2' }), older])
     expect(html).toContain('data-run-history=""')
     expect(html).toContain(`data-run-history-row="${older.id}"`)
+    // QAL (#1865): only the newest were read: a button reads the others, and the heading does not call them all
+    expect(html).not.toContain('data-run-history-older')
+    const part = panel([run({}), older], { onOlder: () => undefined })
+    expect(part).toContain('data-run-history-older')
+    expect(textOf(part)).toContain(en('specs.cloudRun.panel.older'))
+    expect(textOf(part)).toContain(en('specs.cloudRun.panel.history', { runs: '1+' }))
     const text = textOf(html)
-    expect(text).toContain(en('specs.cloudRun.panel.history', { count: 1 }))
+    expect(text).toContain(en('specs.cloudRun.panel.history', { runs: 1 }))
     expect(text).toContain(en('specs.cloudRun.panel.workspaceGone'))
     expect(text).toContain(en('specs.cloudRun.panel.deletedUser'))
     // the workspace is gone: no way to its thread

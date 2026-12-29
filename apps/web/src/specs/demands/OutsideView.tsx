@@ -6,7 +6,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CONTRACT_SCOPE_MARKS, CONTRACT_SCOPE_TYPES, DEMAND_LIMITS, type ChangeRequestSummary, type ContractScope, type ContractScopeItem, type ContractScopeMark, type ContractScopeType, type MarkContractScopeBody, type SpecProjectDetail } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_LIMITS, CONTRACT_SCOPE_MARKS, CONTRACT_SCOPE_TYPES, DEMAND_LIMITS, type ChangeRequestSummary, type ContractScope, type ContractScopeItem, type ContractScopeMark, type ContractScopeType, type MarkContractScopeBody, type SpecProjectDetail } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { FileCheck2 } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -18,6 +18,7 @@ import { navigateShell } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { everyPage, pageAt } from '../every-page'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectEvents } from '../hooks/useSpecsProject'
@@ -182,8 +183,8 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
     if (!isChoosing || requests !== null) return
     let live = true
     // without them the mark is made without its request
-    client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then(
-      (list) => live && setRequests(list.items.map((r) => ({ number: r.number, title: r.title }))),
+    everyPage((cursor) => client.call('specs.changeRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: pageAt(cursor, CHANGE_REQUEST_LIMITS.page) }), 40).then(
+      (items) => live && setRequests(items.map((r) => ({ number: r.number, title: r.title }))),
       () => live && setRequests([]),
     )
     return () => {

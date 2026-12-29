@@ -8,7 +8,8 @@ import type { CommitChanges, CommitComparison } from '../../modules/git/github/c
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
-import { atMost, CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
+import { atMost } from '../at-most.ts'
+import { CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
 import { answerOf, fileKeys, sameThere, type Place } from './change.ts'
 import type { AnsweredPlace } from './store.ts'
 

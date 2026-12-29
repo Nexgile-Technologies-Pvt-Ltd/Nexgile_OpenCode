@@ -25,6 +25,7 @@ import { documentPath } from '../agent/chat/answer-changes'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { useVersionTimes } from '../versions/parts'
+import { someOf } from '../some-of'
 import { askForDrawing, drawingRequest, useDrawingAgent, type DrawingWay } from './ask-agent'
 import type { DrawingWish } from './bridge'
 import { CommentsAreBeside, DrawingAbout, DrawingVersions } from './DrawingAbout'
@@ -272,7 +273,7 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
           {(trouble !== null || failed !== null) && (
             <ItDidNotWork trouble={trouble} words={failed} onRepair={canAsk ? (from) => ask('repair', from) : null} onAgain={() => setRound((now) => now + 1)} />
           )}
-          {version.reaches.length > 0 && <Notice tone="info">{t('specs.drawings.reaches', { count: version.reaches.length, hosts: version.reaches.slice(0, 5).join(', ') })}</Notice>}
+          {version.reaches.length > 0 && <Notice tone="info">{t('specs.drawings.reaches', { count: version.reaches.length, hosts: someOf(version.reaches, t) })}</Notice>}
         </div>
 
         <div className="drawing-both">

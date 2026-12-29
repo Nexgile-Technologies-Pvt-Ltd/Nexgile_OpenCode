@@ -42,6 +42,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
+import { allMembers, allRepositories, allSpecs } from '../every-page'
 import { useChoicesRound } from '../hooks/use-choices'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
@@ -264,20 +265,20 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   useEffect(() => {
     let live = true
     const params = { orgId, projectId }
-    client.call('specs.members.list', { params, query: { limit: 100 } }).then(
-      (page) => live && setMembers(page.items.filter((m) => m.role !== 'viewer').map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
+    allMembers(client, params).then(
+      (items) => live && setMembers(items.filter((m) => m.role !== 'viewer').map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
       () => undefined,
     )
-    client.call('specs.specs.list', { params, query: { limit: 100 } }).then(
-      (page) => live && setSpecs(page.items.map((s) => ({ id: s.id, title: s.title }))),
+    allSpecs(client, params).then(
+      (items) => live && setSpecs(items.map((s) => ({ id: s.id, title: s.title }))),
       () => undefined,
     )
     client.call('specs.phases.list', { params }).then(
       (list) => live && setPhases([...list.items].sort((a, b) => a.position - b.position).map((x) => ({ id: x.id, name: x.name }))),
       () => undefined,
     )
-    client.call('specs.repositories.list', { params, query: { limit: 100 } }).then(
-      (page) => live && setRepositories(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName, provider: r.provider }))),
+    allRepositories(client, params).then(
+      (items) => live && setRepositories(hostedRepositories(items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName, provider: r.provider }))),
       () => undefined,
     )
     if (releases) {

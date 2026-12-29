@@ -31,6 +31,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 
 const MiB = 1024 * 1024
 const GiB = 1024 * MiB
@@ -402,7 +403,7 @@ export const CodeComparison = z.strictObject({
       different: listOf(DifferentRoutine),
       onlyInDatabase: listOf(ComparedRoutine),
       unreadable: listOf(ComparedRoutine),
-      repositories: z.array(ComparedRepository).max(100),
+      repositories: z.array(ComparedRepository).max(PROJECT_REPOSITORIES_MAX),
     })
     .nullable(),
 })

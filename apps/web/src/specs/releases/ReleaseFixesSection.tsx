@@ -226,6 +226,7 @@ export function ReleaseFixesView({ view, write, automations, orgSlug, projectKey
               ))}
             </ul>
           )}
+          {showClosed && view.closed.length >= RELEASE_FIX_LIMITS.closed && <p className="text-label-sm text-foreground/70" data-release-fixes-newest="">{t('common.newestOnly', { max: formatNumber(view.closed.length) })}</p>}
         </div>
       )}
     </section>

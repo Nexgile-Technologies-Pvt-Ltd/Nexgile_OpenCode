@@ -14,7 +14,7 @@
  * - A weakness in the code goes to the project's security contacts and into no suggestion (`../job-weaknesses.ts`).
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import { PROJECT_REPOSITORIES_MAX, RECHECK_LIMITS } from '@nexgile/platform-client'
+import { RECHECK_LIMITS } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { buildRecheckPrompt, parseRecheckReply, recheckRulesOf, type RecheckEvidence, type RecheckFile, type RecheckRule } from '@nexgile/spec-model/feature-recheck'
 import { ApiError } from '../../http/errors.ts'
@@ -269,7 +269,7 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
       if (!synced || !doc) throw new AgentJobTargetGone('document_deleted')
       const { rules, left } = recheckRulesOf(doc.markdown)
       const known = await knownRules(tx, item.documentId, rules)
-      const repositories = await projectRepositories(tx, job.projectId, PROJECT_REPOSITORIES_MAX)
+      const repositories = await projectRepositories(tx, job.projectId)
       const others = await titlesOfSameFiles(tx, item)
       const context: RecheckContext = { itemId: item.id, document: { id: item.documentId, title: doc.title, markdown: doc.markdown, approved: doc.approved }, commits: item.commits, rules: [], known, files: [], partly: null }
       return {

@@ -82,6 +82,7 @@ import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { dateTimeFormat, listFormat } from '../../format'
 import { serverNow } from '../../server-clock'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
+import { everyPage, pageAt } from '../every-page'
 import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { BUG_STATUS_KEYS } from '../tests/bugs-model'
 import { STATUS_KEYS as TEST_CASE_STATUS_KEYS } from '../tests/model'
@@ -1888,8 +1889,8 @@ export interface KnowledgeFileOption {
   origin: 'project' | 'organisation'
 }
 
-/** SYNC-5: how many of the project's files, and of the organisation's, the pickers list (the newest first). */
-export const KNOWLEDGE_FILE_OPTIONS_PER_LIST = 100
+/** SYNC-5: pages of the project's files, and of the organisation's, that the pickers list: as many files as a project can have. */
+const KNOWLEDGE_FILE_PAGES = 20
 
 /**
  * SYNC-5: the knowledge files an automation may check against, as its pickers list them: the project's Ready files,
@@ -1898,21 +1899,20 @@ export const KNOWLEDGE_FILE_OPTIONS_PER_LIST = 100
  * The server checks the one picked again.
  */
 export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void): Promise<KnowledgeFileOption[] | null> {
-  const query = { limit: KNOWLEDGE_FILE_OPTIONS_PER_LIST }
   let isUnknown = false
   const missing = (error: unknown) => {
     if (specsProblem(error).retryable) isUnknown = true
     return null
   }
   const [own, org] = await Promise.all([
-    client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query }).catch(missing),
-    client.call('specs.knowledge.org.list', { params: { orgId }, query: { ...query, inProject: projectId } }).catch(missing),
+    everyPage((cursor) => client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query: pageAt(cursor) }), KNOWLEDGE_FILE_PAGES).catch(missing),
+    everyPage((cursor) => client.call('specs.knowledge.org.list', { params: { orgId }, query: { ...pageAt(cursor), inProject: projectId } }), KNOWLEDGE_FILE_PAGES).catch(missing),
   ])
-  if (isUnknown && !own?.items.length && !org?.items.length) onUnknown?.()
+  if (isUnknown && !own?.length && !org?.length) onUnknown?.()
   if (!own && !org) return null
   const seen = new Set<string>()
   const out: KnowledgeFileOption[] = []
-  for (const f of [...(own?.items ?? []), ...(org?.items ?? [])]) {
+  for (const f of [...(own ?? []), ...(org ?? [])]) {
     if (f.status !== 'ready' || seen.has(f.id)) continue
     seen.add(f.id)
     out.push({ id: f.id, name: f.name, origin: f.projectId === null ? 'organisation' : 'project' })

@@ -210,6 +210,14 @@ describe('the Standards page', () => {
     }
   })
 
+  test('QAL: a list of the overview that is not whole says how many are left', () => {
+    const some = overview({ mostBroken: [{ rule: { ...rule('1') }, designs: 2, exceptions: 0 }] as never })
+    expect(show(standards(), some)).not.toContain('data-standards-more')
+    const cut = show(standards(), { ...some, more: { mostBroken: 1240, requests: 0, ending: 0 } })
+    expect([...cut.matchAll(/data-standards-more="(\d+)"/g)].map((m) => m[1])).toEqual(['1240'])
+    expect(textOf(cut)).toContain('and 1,240 more')
+  })
+
   test('off, and without a file: each says what to do next', () => {
     expect(textOf(show(standards({ enabled: false })))).toContain(en('specs.standards.off'))
     expect(textOf(show(standards({ enabled: false, mayManage: true })))).toContain(en('specs.standards.offManage'))

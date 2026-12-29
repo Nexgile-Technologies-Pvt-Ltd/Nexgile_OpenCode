@@ -12,6 +12,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useTranslation } from 'react-i18next'
 import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectRepository, type SpecStarterTemplate } from '@nexgile/platform-client'
 import { hostedRepositories } from '../database/model'
+import { allRepositories } from '../every-page'
 import { FeaturePicker, type PickableFeature } from '../features/FeatureDialogs'
 import { SpecReadersNote } from '../areas/PartReaders'
 import { SpecFlowPicker } from '@/components/specs/SpecFlowPicker'
@@ -198,10 +199,10 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
   // The connected repositories, for the Repository choice (none: the choice is not shown)
   useEffect(() => {
     open.current = true
-    client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      (page) => {
+    allRepositories(client, { orgId, projectId }).then(
+      (items) => {
         if (!open.current) return
-        const hosted = hostedRepositories(page.items)
+        const hosted = hostedRepositories(items)
         setRepositories(hosted)
         setValues(now => ({ ...now, repositoryId: now.repositoryId || onlyRepository(hosted) }))
       },

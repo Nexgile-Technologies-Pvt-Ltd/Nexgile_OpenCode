@@ -54,6 +54,7 @@ import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
+import { allMembers } from '../../every-page'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { KeepQuestions } from '../../open-points/KeepQuestions'
@@ -1574,15 +1575,15 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   else if (ref) (ref as { current: T | null }).current = value
 }
 
-/** AGT-4.3: the project's members the picker offers, read when it first opens (the first 100, by name). */
+/** AGT-4.3: the project's members the picker offers, read when it first opens, by name. */
 function usePeople(pick: PickSource | undefined, wanted: boolean): MentionPerson[] | null {
   const [people, setPeople] = useState<MentionPerson[] | null>(null)
   useEffect(() => {
     if (!wanted || !pick || people !== null) return
     let stale = false
-    pick.client.call('specs.members.list', { params: { orgId: pick.orgId, projectId: pick.projectId }, query: { limit: 100 } }).then(
-      (page) => {
-        if (!stale) setPeople(page.items.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName }] : [])))
+    allMembers(pick.client, pick).then(
+      (items) => {
+        if (!stale) setPeople(items.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName }] : [])))
       },
       () => {
         // the items can still be picked

@@ -19,6 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
+import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 
 export const PLATFORM_LIMITS = {
   /** Files of one repository whose text is read; what is beyond is named with the repository. */
@@ -141,7 +142,7 @@ const Inventory = z.strictObject({
   objects: Count,
   /** More components than an inventory holds: the first are kept. */
   cut: z.boolean(),
-  repositories: z.array(PlatformRepository).max(50),
+  repositories: z.array(PlatformRepository).max(PROJECT_REPOSITORIES_MAX),
   platforms: z.array(z.strictObject({ platform: z.enum(PLATFORMS), objects: Count, ways: z.array(PlatformWayCount).max(PLATFORM_WAYS.length) })).max(PLATFORMS.length),
   /** Null without a component of Salesforce. */
   apiVersions: PlatformApiVersions.nullable(),
@@ -244,7 +245,7 @@ export const PlatformUpgrade = PlatformUpgradeSummary.extend({
   mayEdit: z.boolean(),
   notes: z.array(PlatformUpgradeNote).max(PLATFORM_LIMITS.notes),
   comparedAt: Timestamp.nullable(),
-  repositories: z.array(PlatformRepository).max(50),
+  repositories: z.array(PlatformRepository).max(PROJECT_REPOSITORIES_MAX),
   /** Against the inventory of the upgrade before; null for the first one. */
   before: z
     .strictObject({

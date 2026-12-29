@@ -663,8 +663,8 @@ The base tables:
   `org_git_settings` on the tenant convention (`agent_reads_person_access`, off by default; no row is off);
   `workspaces.spec_access_key` (the SHA-256 of the sorted repository ids of an agent workspace that holds only the
   repositories a person may read; null for the project's own); and `spec_agent_chat_messages.workspace_id` (the
-  workspace an answer ran on, `on delete set null`) and `repositories_not_read` (at most 20 `{id, fullName,
-  reason}`). Checks are added `not valid` and validated afterwards. Expand only.
+  workspace an answer ran on, `on delete set null`) and `repositories_not_read` (`{id, fullName, reason}`, at most
+  20 until 0545). Checks are added `not valid` and validated afterwards. Expand only.
 - `0149_brn4_indexes.sql` (BRN-4, no transaction) builds `workspaces_spec_access_idx` on `(org_id, spec_project_id,
   spec_access_key) where spec_access_key is not null` and `spec_agent_chat_messages_workspace` on `(workspace_id)
   where workspace_id is not null` concurrently, each dropped concurrently first. Expand only.
@@ -2069,6 +2069,8 @@ The base tables:
   somebody reported. Row-level security keeps them to their own organisation, as everywhere. Another one reads through four functions
   (`studio_given_shown`, `_files`, `_writers`, `_origin`), and they return only versions that a person at Nexgile has approved. It adds `given_id` to
   `studio_project_origins`, and two checks that let it in. Expand only.
+- `0545_chat_repositories_not_read.sql` (QAL, [../specs/ask-the-agent.md](../specs/ask-the-agent.md)) lets `spec_agent_chat_messages.repositories_not_read`
+  hold all 200 repositories of a project instead of 20. Only wider: the release before it writes at most what the old check let through.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

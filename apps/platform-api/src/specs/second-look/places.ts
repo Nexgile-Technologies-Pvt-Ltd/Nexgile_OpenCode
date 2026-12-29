@@ -7,7 +7,6 @@
  * either has the code links of its design documents. Without any the agent looks for the code by the feature's name.
  */
 import type { OrgTx } from '@nexgile/db'
-import { PROJECT_REPOSITORIES_MAX } from '@nexgile/platform-client'
 import { connectedRepositories, readingSplit } from '../agent-jobs/project-repositories.ts'
 import { exclusionsOf, readProject, type ProjectLinks } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
@@ -53,7 +52,7 @@ const EVIDENCE_WEIGHT = 1_000
 
 /** `openOnDemand`: also repositories that the agent workspace opens when they are needed (RPO-5.1). */
 export async function codeOfFeature(tx: OrgTx, projectId: string, documentId: string, openOnDemand: boolean): Promise<FeatureCode> {
-  const project = await readProject(tx, projectId, PROJECT_REPOSITORIES_MAX)
+  const project = await readProject(tx, projectId)
   const { main, reading } = readingSplit(await connectedRepositories(tx, projectId))
   const order = new Map([...main, ...(openOnDemand ? reading : [])].map((r, i) => [r.id, i]))
   const place = (r: ProjectRepository) => order.get(r.gitRepositoryId)!

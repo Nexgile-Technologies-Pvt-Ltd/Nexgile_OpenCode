@@ -85,7 +85,8 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   it what you decided; it takes back its own suggestions only, never yours or a colleague's.
 - A suggestion inside the text of another one that still waits belongs to that one: accepted, its words wait with it.
   They come into the document when the outer one is accepted, and go when it is rejected.
-- **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when. When somebody
+- **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when: 20 at first,
+  and **Show more decided ones** for the ones before them, up to 500. When somebody
   changed the words of an agent's suggestion before accepting it, the list has the words that were accepted, and says "Accepted by
   Ann Owner, with changed words".
 - A suggestion becomes **Outdated** when the text it changed was deleted or rewritten by someone else; it can no longer

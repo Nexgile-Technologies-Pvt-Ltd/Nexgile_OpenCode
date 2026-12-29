@@ -21,6 +21,7 @@ import type { DesignDocumentSummary, RepositoryPath, SpecProjectRepository } fro
 import { SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import { platform } from '../../shell/platform'
+import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { HOST_ACCESS_REASONS } from '../../shell/git-host-name'
@@ -252,8 +253,8 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
   useEffect(() => {
     if (mode !== 'code' || !repositoryId) return
     let stale = false
-    client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      page => !stale && setRepositories(pickerRepositories(page.items, repositoryId)),
+    allRepositories(client, { orgId, projectId }).then(
+      items => !stale && setRepositories(pickerRepositories(items, repositoryId)),
       // the document's own repository can be searched without the list
       () => undefined,
     )

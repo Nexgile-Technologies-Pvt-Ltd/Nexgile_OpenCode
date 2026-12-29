@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import type { Member, SpecProjectDetail, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
 import { peopleOf } from './areas/model'
+import { allMembers } from './every-page'
 import { changesPeople, useChoicesRound } from './hooks/use-choices'
 import type { SpecsClient } from './hooks/useSpecsProject'
 import { loadOrgPeople } from './org-people'
@@ -104,7 +105,7 @@ export function useManagerNames(client: SpecsClient, orgId: string, { id: projec
   const [names, setNames] = useState<readonly string[]>([])
   useEffect(() => {
     let live = true
-    const members = client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100 } }).then((answer) => answer.items, () => [])
+    const members = allMembers(client, { orgId, projectId }).catch(() => [])
     const people = guest ? Promise.resolve([]) : loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
     void Promise.all([members, people]).then(([inProject, inOrg]) => {
       if (live) setNames(managersOf(inProject, inOrg).flatMap((one) => one.displayName ?? []))

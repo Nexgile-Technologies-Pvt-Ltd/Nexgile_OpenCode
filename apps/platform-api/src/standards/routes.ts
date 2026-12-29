@@ -206,10 +206,9 @@ async function overviewJson(tx: OrgTx, reader: Reader & { orgRole: OrgRole }, jo
     .map((r) => ({ rule: ruleRef(r), designs: counts.broken.get(r.ruleId) ?? 0, exceptions: counts.exceptions.get(r.ruleId) ?? 0 }))
     .filter((r) => r.designs > 0)
     .sort((a, b) => b.designs - a.designs)
-    .slice(0, L.overviewRows)
-  const { requests, ending } = await exceptionsOverview(tx, reader)
+  const { requests, ending, more: left } = await exceptionsOverview(tx, reader)
   const { again, more } = settings.enabled ? await lookAgain(tx, reader, mine) : { again: [], more: 0 }
-  return { view: all ? 'all' : 'own', mostBroken, requests: requests.map((e) => exceptionJson(e, reader)), ending: ending.map((e) => exceptionJson(e, reader)), again, againMore: more, ...base }
+  return { view: all ? 'all' : 'own', mostBroken: mostBroken.slice(0, L.overviewRows), requests: requests.map((e) => exceptionJson(e, reader)), ending: ending.map((e) => exceptionJson(e, reader)), again, againMore: more, more: { mostBroken: Math.max(0, mostBroken.length - L.overviewRows), ...left }, ...base }
 }
 
 /** Designs that were checked before and have a rule that is new or has new words since. */

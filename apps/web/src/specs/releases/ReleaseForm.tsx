@@ -22,6 +22,7 @@ import { codeOf } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { useLiveForm } from '../edit-version'
+import { allRepositories } from '../every-page'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
@@ -274,8 +275,8 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
       (list) => open.current && setFeatures(list.items.map((d) => ({ id: d.id, title: d.title })).sort((a, b) => a.title.localeCompare(b.title))),
       () => open.current && setFeatures([]),
     )
-    client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      async ({ items }) => {
+    allRepositories(client, { orgId, projectId }).then(
+      async (items) => {
         // without the list of uploads the rest can still be chosen
         const imports = items.some((r) => r.provider === 'import') ? await client.call('specs.codeImports.list', { params: { orgId, projectId } }).then((list) => list.items, () => []) : []
         if (open.current) setRepositories(codeChoices(items, imports))

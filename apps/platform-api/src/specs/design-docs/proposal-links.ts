@@ -26,12 +26,13 @@
 import type { OrgTx } from '@nexgile/db'
 import { repositoryReference } from '@nexgile/spec-model/code-reference'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
+import { atMost } from '../at-most.ts'
 import type { RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
-import { projectRepositories, unreadable, type CoverageEnv } from './coverage.ts'
+import { projectRepositories, TREES_AT_ONCE, unreadable, type CoverageEnv } from './coverage.ts'
 import { defaultBranchTree, failureOf } from './link-check.ts'
 import { candidatePaths, linksOfMarkdown, namedTargets, resolveLink, type FoundLink } from './links.ts'
 import type { RepositoryTree } from './tree-cache.ts'
@@ -175,21 +176,30 @@ export async function linkProblemsOf(links: readonly FoundLink[], documentPath: 
   const own = names.length > 0 ? await treeOf(0) : null
   const has = (tree: Tree, p: string): 'file' | 'folder' | null => (tree.files.has(p) ? 'file' : tree.folders.has(p) ? 'folder' : null)
   const lost = own && !own.truncated && names.length > 1 ? candidatePaths(links, documentPath).filter((p) => !has(own, p)) : []
+  const slot = atMost(TREES_AT_ONCE)
+  // a project can have 200 of them: they are read side by side, and of each only what is asked is kept
+  const read = await Promise.all(
+    names.map((fullName, i) => slot(async () => {
+      const isNamed = named.has(fullName.toLowerCase())
+      if (i > 0 && !isNamed && lost.length === 0) return null
+      const tree = i === 0 ? own : await treeOf(i)
+      if (!tree) return null
+      const paths = [...(i === 0 ? offBranchLinks(links, documentPath, tree) : []), ...(isNamed ? offBranchLinks(links, documentPath, tree, fullName) : [])]
+      const elsewhere = i === 0 ? [] : lost.flatMap((path) => {
+        const inside = path.toLowerCase().startsWith(`${fullName.toLowerCase()}/`) ? path.slice(fullName.length + 1) : path
+        const kind = has(tree, inside)
+        return kind ? [{ path, reference: repositoryReference(kind, fullName, inside) }] : []
+      })
+      return { paths, elsewhere }
+    })),
+  )
   const places = new Map<string, Array<{ repository: string; reference: string }>>()
   for (const [i, fullName] of names.entries()) {
-    const isNamed = named.has(fullName.toLowerCase())
-    if (i > 0 && !isNamed && lost.length === 0) continue
-    const tree = i === 0 ? own : await treeOf(i)
-    if (!tree) continue
-    const paths = [...(i === 0 ? offBranchLinks(links, documentPath, tree) : []), ...(isNamed ? offBranchLinks(links, documentPath, tree, fullName) : [])]
-    if (i === 0) out.own = { fullName, paths }
-    else if (paths.length > 0) out.others.push({ fullName, paths })
-    if (i === 0) continue
-    for (const p of lost) {
-      const inside = p.toLowerCase().startsWith(`${fullName.toLowerCase()}/`) ? p.slice(fullName.length + 1) : p
-      const kind = has(tree, inside)
-      if (kind) places.set(p, [...(places.get(p) ?? []), { repository: fullName, reference: repositoryReference(kind, fullName, inside) }])
-    }
+    const found = read[i]
+    if (!found) continue
+    if (i === 0) out.own = { fullName, paths: found.paths }
+    else if (found.paths.length > 0) out.others.push({ fullName, paths: found.paths })
+    for (const { path, reference } of found.elsewhere) places.set(path, [...(places.get(path) ?? []), { repository: fullName, reference }])
   }
   out.elsewhere = lost.flatMap((p) => (places.get(p)?.length === 1 ? [{ path: p, ...places.get(p)![0]! }] : []))
   return out

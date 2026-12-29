@@ -433,6 +433,20 @@ test('a story of five items, the runs before, a run without steps, and the scree
   await expect(page.getByRole('link', { name: /pull request/i })).toHaveAttribute('href', PULL_REQUEST)
   await expectNoSeriousViolations(page)
 
+  // QAL (#1865): an item with 26 runs: the newest twenty are read, the box does not call them all, and a press shows the others
+  answers.runs = [story, ...Array.from({ length: 25 }, (_, i) => readyRun(at, { id: `01a2bb6e-0000-7000-8000-00000000d1${10 + i}`, createdAt: ago(3_000 + i), finishedAt: ago(2_900 + i) }))]
+  await openShown(page, team, item, box(page))
+  const earlier = box(page).locator('[data-run-history]')
+  await expect(earlier.locator('summary')).toHaveText('Earlier runs (19+)')
+  await earlier.locator('summary').click()
+  await expect(earlier.locator('[data-run-history-row]')).toHaveCount(19)
+  await expectNoSeriousViolations(page)
+  await earlier.locator('[data-run-history-older]').press('Enter')
+  await expect(earlier.locator('[data-run-history-row]')).toHaveCount(25)
+  await expect(earlier.locator('summary')).toHaveText('Earlier runs (25)')
+  await expect(earlier.locator('[data-run-history-older]')).toHaveCount(0)
+  await expect(earlier.locator('summary')).toBeFocused()
+
   // The newest run has no steps: the item shows it as it always did
   answers.runs = [old]
   await openShown(page, team, item, page.locator('[data-cloud-run]'))

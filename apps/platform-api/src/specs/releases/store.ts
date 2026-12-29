@@ -147,7 +147,7 @@ export async function listReleases(tx: OrgTx, projectId: string, query: Required
         select r.id, r.name, r.kind, r.state, r.frozen_at as "frozenAt", r.deleted_at as "deletedAt", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`r.deleted_by`)} as "deletedByName", r.delete_reason as reason
         from spec_releases r left join users u on u.id = r.deleted_by
         where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is not null
-        order by r.deleted_at desc, r.id desc limit 50`
+        order by r.deleted_at desc, r.id desc limit ${RELEASE_LIMITS.deletedListed}`
   return {
     items: items.map(releaseJson),
     nextCursor: rows.length > query.limit && last ? Buffer.from(`r.${last.orderKey}.${last.id}`, 'utf8').toString('base64url') : null,

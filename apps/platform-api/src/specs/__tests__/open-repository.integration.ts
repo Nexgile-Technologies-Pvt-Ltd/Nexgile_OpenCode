@@ -32,6 +32,7 @@ import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { agentChatEnvOf, configureAgentChat } from '../agent-chat/env.ts'
 import type { AgentChatEnv } from '../agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle } from '../agent-chat/turns.ts'
+import { personScopeCheck } from '../agent-jobs/person-scope.ts'
 import { projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { forgetRunnerWorkspace } from '../agent-jobs/runner-workspace.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -278,6 +279,7 @@ beforeAll(async () => {
     runnerCalls: runner.deps,
     runners: api.deps.runners,
     toolFlag: (key, who) => w.deps.flags.isEnabled(key, who),
+    personScope: personScopeCheck({ db: api.deps.db, git: api.deps.git }),
     mcpUrl: 'http://runner-reachable.test:4100/mcp',
     flushMs: 50,
     statusPollMs: 200,
@@ -488,6 +490,20 @@ describe('specs.repositories.update', () => {
     expect(requests.find((r) => r.messageId === messageId)!.prompt).toContain(' and 95 more (get_code_index_status names them)')
     const listed = CodeRepositories.parse((await api.call(P.viewer, 'GET', projectPath('code-repositories', own.id))).body)
     expect(listed.repositories).toHaveLength(PROJECT_REPOSITORIES_MAX)
+    // QAL (#1865): a person who may open none of them can still ask: the table took 20 of them, and more ended each question in an error
+    const setting = (on: boolean) => api.call(P.admin, 'PUT', `${org()}/git/settings`, { agentReadsPersonAccess: on })
+    expect((await setting(true)).status).toBe(200)
+    // the machines of the tests before this one would leave no room for the person's own
+    const held = await w.t.admin<{ id: string; state: string; wanted: string }[]>`select id, state, desired_state as wanted from workspaces where org_id = ${A}`
+    await w.t.admin`update workspaces set state = 'stopped', desired_state = 'stopped' where org_id = ${A}`
+    try {
+      const asked = await send(P.editor, chatId, 'And how many of them can I open?')
+      const answer = await ended(P.editor, chatId, asked)
+      expect([answer.status, answer.repositoriesNotRead?.length, new Set(answer.repositoriesNotRead?.map((r) => r.reason))]).toEqual(['done', PROJECT_REPOSITORIES_MAX, new Set(['not_linked'])])
+    } finally {
+      for (const m of held) await w.t.admin`update workspaces set state = ${m.state}, desired_state = ${m.wanted} where id = ${m.id}`
+      expect((await setting(false)).status).toBe(200)
+    }
   })
 })
 

@@ -10,9 +10,10 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DeletedRelease, Release, ReleasePage as ReleaseList, ReleasePolicy, ReleasesAction, SpecProjectDetail } from '@nexgile/platform-client'
+import { RELEASE_LIMITS, type DeletedRelease, type Release, type ReleasePage as ReleaseList, type ReleasePolicy, type ReleasesAction, type SpecProjectDetail } from '@nexgile/platform-client'
 import { CalendarDays, GitBranch, Package, Plus, ShieldCheck, Snowflake } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { formatNumber } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -129,7 +130,7 @@ export function DeletedReleases({ deleted }: { deleted: readonly DeletedRelease[
   if (deleted.length === 0) return null
   return (
     <details className={`${SPECS_PANEL} px-4 py-3 sm:px-5`} data-releases-deleted={deleted.length}>
-      <summary className="cursor-pointer text-label-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.releases.list.deleted', { count: deleted.length })}</summary>
+      <summary className="cursor-pointer text-label-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{deleted.length >= RELEASE_LIMITS.deletedListed ? t('specs.releases.list.deletedNewest', { max: formatNumber(deleted.length) }) : t('specs.releases.list.deleted', { count: deleted.length })}</summary>
       <ul className="mt-3 flex min-w-0 flex-col gap-3">
         {deleted.map((d) => (
           <li key={d.id} className="flex min-w-0 flex-col gap-0.5 text-label-sm" data-release-deleted={d.id}>

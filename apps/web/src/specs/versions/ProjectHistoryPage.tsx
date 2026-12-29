@@ -22,6 +22,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { FilterFold } from '../components/FilterFold'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { allMembers } from '../every-page'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
@@ -103,10 +104,10 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
 
   useEffect(() => {
     let live = true
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then((list) => {
+    allMembers(client, { orgId: org.orgId, projectId: project.id }).then((items) => {
       if (!live) return
-      setMembers(list.items)
-      setPeople(new Map(peopleOf(list).flatMap(({ userId, displayName }) => (displayName ? [[userId, displayName]] : []))))
+      setMembers(items)
+      setPeople(new Map(peopleOf({ items }).flatMap(({ userId, displayName }) => (displayName ? [[userId, displayName]] : []))))
     }, () => undefined).then(() => live && setNamed((now) => ({ ...now, people: true })))
     return () => {
       live = false

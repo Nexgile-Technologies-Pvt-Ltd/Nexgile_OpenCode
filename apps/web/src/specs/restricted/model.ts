@@ -2,7 +2,7 @@
  * TRC-9: the words for text that rests on restricted sources (docs/specs/restricted-sources.md), without React. They say how many
  * people may read the files and the strictest label, never a file's name.
  */
-import type { HeldText, RestrictedQuestion, RestrictedSources } from '@nexgile/platform-client'
+import { HELD_TEXTS_WAITING_MAX, type HeldText, type HeldTextDecision, type RestrictedQuestion, type RestrictedSources } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import { formatNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -84,6 +84,24 @@ export function withNames(value: unknown, names: HeldText['names']): unknown {
 }
 
 export const isWaiting = (text: Pick<HeldText, 'state'>): boolean => text.state === 'waiting' || text.state === 'sending'
+
+/**
+ * "Send all" is for all that the list shows, which can be more than one request takes. `error`: a request was refused; those
+ * before it are decided, and `decision` has them.
+ */
+export async function decideInParts(ids: readonly string[], decide: (part: string[]) => Promise<HeldTextDecision>): Promise<{ decision: HeldTextDecision; error: unknown }> {
+  const decision: HeldTextDecision = { texts: [], jobIds: [] }
+  try {
+    for (let at = 0; at < ids.length; at += HELD_TEXTS_WAITING_MAX) {
+      const part = await decide(ids.slice(at, at + HELD_TEXTS_WAITING_MAX))
+      decision.texts.push(...part.texts)
+      decision.jobIds.push(...part.jobIds)
+    }
+  } catch (error) {
+    return { decision, error }
+  }
+  return { decision, error: null }
+}
 
 export interface Outcome {
   said: string

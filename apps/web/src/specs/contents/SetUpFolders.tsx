@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { SetUpFoldersDialog, type SetUpFoldersDialogProps } from './SetUpFoldersDialog'
+import { allRepositories } from '../every-page'
 
 export function SetUpFolders({ client, orgId, projectId, ...dialog }: Omit<SetUpFoldersDialogProps, 'features' | 'repositories'> & { client: Pick<PlatformClient, 'call'>; orgId: string; projectId: string }) {
   const [features, setFeatures] = useState<SetUpFoldersDialogProps['features']>(null)
@@ -11,7 +12,7 @@ export function SetUpFolders({ client, orgId, projectId, ...dialog }: Omit<SetUp
     const params = { orgId, projectId }
     // what cannot be read offers no structure of its own; the others do not wait for it
     client.call('specs.features.tree', { params }).then((tree) => isHere && setFeatures(tree.items), () => undefined)
-    client.call('specs.repositories.list', { params, query: { limit: 100 } }).then((page) => isHere && setRepositories(page.items), () => undefined)
+    allRepositories(client, params).then((items) => isHere && setRepositories(items), () => undefined)
     return () => {
       isHere = false
     }

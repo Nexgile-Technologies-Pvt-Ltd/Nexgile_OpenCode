@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Network } from 'lucide-react'
 import type { ProjectRequestSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -25,6 +26,7 @@ export function SpecRequestsField({ org, project, client, spec, refreshKey }: { 
   const { t } = useTranslation()
   const on = useFlag('specs.project_requests', org.orgId)
   const [requests, setRequests] = useState<readonly ProjectRequestSummary[]>([])
+  const [isPart, setPart] = useState(false)
   const [sent, setSent] = useState(0)
   /** The request that was just sent from here, until it is seen in the list. */
   const [toShow, setToShow] = useState<string | null>(null)
@@ -35,7 +37,11 @@ export function SpecRequestsField({ org, project, client, spec, refreshKey }: { 
     if (!on) return
     let live = true
     read().then(
-      page => live && setRequests(page.items),
+      page => {
+        if (!live) return
+        setRequests(page.items)
+        setPart(page.nextCursor !== null)
+      },
       // the header stays as it was: the requests have their own page
       () => {},
     )
@@ -68,6 +74,7 @@ export function SpecRequestsField({ org, project, client, spec, refreshKey }: { 
             <RequestState state={r.state} />
           </span>
         ))}
+        {isPart && <span className="text-foreground/70" data-spec-requests-newest="">{t('common.newestOnly', { max: formatNumber(SHOWN) })}</span>}
         {ask}
       </dd>
     </div>

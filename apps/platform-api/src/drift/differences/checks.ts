@@ -13,7 +13,7 @@
  *   answer of the Git host or no document that links code it is not known yet.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS, type DifferenceChecks, type DifferenceChecksCost, type SwitchChecksOnBody } from '@nexgile/platform-client'
+import { DIFFERENCE_LIMITS, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS, type DifferenceChecks, type DifferenceChecksCost, type SwitchChecksOnBody } from '@nexgile/platform-client'
 import { FIRST_RUN_DOCUMENT_KINDS } from '@nexgile/spec-model/automations/recommended'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import type { z } from 'zod'
@@ -68,7 +68,7 @@ export async function differenceChecks(tx: OrgTx, env: Pick<ChecksEnv, 'automati
           where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind = any(${textArray(tx, KINDS)})) as "hasDocuments",
         exists (select 1 from spec_project_repositories c where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.checks_asked_at is null
           and c.git_repository_id = any(${uuidArray(of.map((r) => r.repositoryId))}::uuid[])) as "isNew"`
-    if (known!.hasDocuments) offer = { repositories: of.slice(0, 100).map((r) => r.fullName), isNew: known!.isNew && !(await isOfferHidden(tx, env.automations, projectId)) }
+    if (known!.hasDocuments) offer = { repositories: of.slice(0, DIFFERENCE_LIMITS.checkedRepositories).map((r) => r.fullName), isNew: known!.isNew && !(await isOfferHidden(tx, env.automations, projectId)) }
   }
   return { hasCode, pullRequests, merges, offer, mayAnswer, people: mayAnswer ? [] : await whoMayTurnOn(tx, projectId, ['owner', 'admin']) }
 }

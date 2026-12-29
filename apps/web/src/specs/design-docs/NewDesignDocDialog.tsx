@@ -15,6 +15,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf, detailString } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
+import { allRepositories } from '../every-page'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { followTitle } from '../product-docs/NewProjectDocDialog'
@@ -138,10 +139,10 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, onClose,
   const open = useRef(true)
   useEffect(() => {
     open.current = true
-    client.call('specs.repositories.list', { params: { orgId, projectId }, query: {} }).then(
-      page => {
+    allRepositories(client, { orgId, projectId }).then(
+      items => {
         if (!open.current) return
-        const live = hostedRepositories(page.items).filter(r => !r.removed)
+        const live = hostedRepositories(items).filter(r => !r.removed)
         setRepositories(live)
         setValues(v => (v.repositoryId || !live[0] ? v : { ...v, repositoryId: live[0].id }))
       },

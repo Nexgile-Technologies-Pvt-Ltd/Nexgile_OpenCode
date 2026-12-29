@@ -87,7 +87,8 @@ export const DIFFERENCE_LIMITS = {
   /** Answers for several whose changes are written or wait for a review, that the list names. */
   atWork: 5,
   others: 10,
-  checkedRepositories: 100,
+  /** As many as a project can have. */
+  checkedRepositories: 200,
   /** Repositories that cannot be read now: as many as a project can have. */
   unread: 200,
 } as const

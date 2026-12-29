@@ -22,6 +22,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { Plus, Zap } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { hostedRepositories } from '../database/model'
+import { allRepositories } from '../every-page'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -156,11 +157,11 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
   }, AUTOMATIONS_REFRESH_MS)
   useEffect(() => {
     let live = true
-    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then(
-      (page) => {
+    allRepositories(client, { orgId: org.orgId, projectId: project.id }).then(
+      (items) => {
         if (!live) return
-        setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName])))
-        setConnected(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
+        setRepositories(new Map(items.map((r) => [r.gitRepositoryId, r.fullName])))
+        setConnected(hostedRepositories(items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
       },
       (error: unknown) => live && setConnected(specsProblem(error).retryable ? 'failed' : []),
     )

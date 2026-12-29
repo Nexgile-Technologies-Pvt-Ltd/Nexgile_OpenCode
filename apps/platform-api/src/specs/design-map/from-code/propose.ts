@@ -23,9 +23,10 @@ import { addToComponentSource, componentNameOf, componentSource, type ComponentU
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { nextFreeSpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../../http/errors.ts'
+import { atMost } from '../../at-most.ts'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../../authz.ts'
 import type { ProjectRepository } from '../../design-docs/code-rules.ts'
-import { coverageErrorOf, hostIn, projectRepositories, unreadable, type CoverageEnv } from '../../design-docs/coverage.ts'
+import { coverageErrorOf, hostIn, projectRepositories, TREES_AT_ONCE, unreadable, type CoverageEnv } from '../../design-docs/coverage.ts'
 import { defaultBranchTree } from '../../design-docs/link-check.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { readFilesOnce, textOfSource } from '../../repo-sync/files-once.ts'
@@ -291,8 +292,9 @@ export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & 
     { userId, name: 'specs.design_map.from_code' },
   )
   const out: DesignMapFromCode = { document: null, isDocumentNew: false, suggested: [], known: 0, waiting: 0, rejected: 0, read: 0, notRead: [], more: false }
+  const slot = atMost(TREES_AT_ONCE)
   const read = await Promise.all(
-    repositories.map(async (repo): Promise<FoundPart[]> => {
+    repositories.map((repo) => slot(async (): Promise<FoundPart[]> => {
       const why = unreadable(env, orgId, repo)
       if (why) {
         out.notRead.push({ fullName: repo.fullName, ...hostIn(repo), error: why })
@@ -308,7 +310,7 @@ export async function updateFromCode(env: FromCodeEnv, actor: SuggestionActor & 
         out.notRead.push({ fullName: repo.fullName, ...hostIn(repo), error: f.error })
         return []
       }
-    }),
+    })),
   )
   out.notRead.sort((a, b) => (a.fullName < b.fullName ? -1 : 1))
 

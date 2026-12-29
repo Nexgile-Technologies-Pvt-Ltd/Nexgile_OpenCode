@@ -13,7 +13,7 @@
  * Logs hold ids, codes and counts, never a path or a name.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import { FORK_LIMITS, PROJECT_REPOSITORIES_MAX, type ForkError, type ForkFiles } from '@nexgile/platform-client'
+import { FORK_LIMITS, type ForkError, type ForkFiles } from '@nexgile/platform-client'
 import { isWorthDocumenting } from '@nexgile/shared/codebase-index/worth-documenting'
 import { codeLinesOf } from '@nexgile/spec-model/code-evidence'
 import type { FeatureRule } from '@nexgile/spec-model/feature-rules'
@@ -28,7 +28,8 @@ import { renamesOf } from '../new-code/changes.ts'
 import { compare, earlierFiles } from '../new-code/look.ts'
 import { errorOrWait } from '../recovery/jobs.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
-import { atMost, CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
+import { atMost } from '../at-most.ts'
+import { CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
 import { codeFileText } from '../rule-evidence/file-text.ts'
 import { compareItems, type ReadBefore, type ReadPair, type ReadPairs, type Room, type Seen, type Sides, type StoredPair } from './cells.ts'
 import { said, type ForkEvents } from './events.ts'
@@ -159,7 +160,7 @@ async function readAll(tx: OrgTx, comparisonId: string): Promise<Read | null> {
   if (comparison?.state !== 'looking') return null
   const { projectId } = comparison
   const named = (await readForks(tx, projectId)).find((f) => f.repositoryId === comparison.repositoryId)!
-  const project = await readProject(tx, projectId, PROJECT_REPOSITORIES_MAX)
+  const project = await readProject(tx, projectId)
   const [base, fork] = [project.repositories.find((r) => r.id === named.baseId)!, project.repositories.find((r) => r.id === named.repositoryId)!]
   // RPO-10: a feature about a release says what that release does, whatever the code of today does
   const ofReleases = await documentsAboutReleases(tx, projectId)

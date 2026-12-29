@@ -31,6 +31,7 @@ import { relayProblem } from '../../shell/relay-state'
 import { placeOf, repositoryChoices } from '../../shell/repository-choices'
 import { formatList } from '../../format'
 import { DatabaseImports } from '../database/DatabaseImports'
+import { allRepositories } from '../every-page'
 import { lostWithout } from '../forks/model'
 import { isUploadedCode } from '../uploads/model'
 import { UploadedCode } from '../uploads/UploadedCode'
@@ -106,8 +107,7 @@ async function loadChoices(client: SpecsClient, orgId: string, projectId: string
     const projects = (await projectsStore(orgId, client).refresh().then(() => projectsStore(orgId, client).getSnapshot().items)).filter(p => p.id !== projectId).slice(0, SHARED_NOTE_MAX_PROJECTS)
     for (let index = 0; index < projects.length; index += 4) {
       await Promise.all(projects.slice(index, index + 4).map(async (project) => {
-        const page = await client.call('specs.repositories.list', { params: { orgId, projectId: project.id }, query: { limit: 100 } })
-        for (const connection of page.items) elsewhere.set(connection.gitRepositoryId, [...(elsewhere.get(connection.gitRepositoryId) ?? []), project.name])
+        for (const connection of await allRepositories(client, { orgId, projectId: project.id })) elsewhere.set(connection.gitRepositoryId, [...(elsewhere.get(connection.gitRepositoryId) ?? []), project.name])
       }))
     }
   } catch {

@@ -115,6 +115,7 @@ export function coverageText(projectKey: string, coverage: CodeCoverage, url?: s
       if (r.foldersTruncated) out.push(`  - The repository has more folders than the ${r.folders.length} listed.`)
     }
   }
+  if (coverage.notCounted) out.push(`Not counted: ${coverage.notCounted} more connected repositor${coverage.notCounted === 1 ? 'y' : 'ies'}. The first ${coverage.repositories.length} connected ones are counted, so say that the figure is not of the whole project.`)
   out.push(`In all: ${coverage.totals.covered} of ${files(coverage.totals.files)} covered by ${documents(coverage.totals.documents)}.`)
   if (url) out.push(`The Code coverage page (on the project's Design page): ${url}`)
   return out.join('\n')

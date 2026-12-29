@@ -609,3 +609,22 @@ describe('the decided suggestion that a link led to (RVW-4)', () => {
     expect(render(<SuggestionsPanelView {...props({ pending: [], decided })} />)).not.toContain('aria-current')
   })
 })
+
+describe('QAL (#1865): the decided suggestions that are not shown', () => {
+  const decided = [record(20, { status: 'accepted' }), record(21, { status: 'rejected' })]
+
+  test('all of them: neither a button nor a sentence', () => {
+    const html = render(<SuggestionsPanelView {...props({ decided })} />)
+    expect(html).not.toContain('data-suggestions-decided-more')
+    expect(html).not.toContain('data-suggestions-decided-newest')
+  })
+
+  test('older ones: a button shows them, and where the list holds no more it says so', () => {
+    const more = render(<SuggestionsPanelView {...props({ decided, hasMoreDecided: true, onMoreDecided: () => undefined })} />)
+    expect(textOf(more)).toContain('Show more decided ones')
+    expect(more).not.toContain('data-suggestions-decided-newest')
+    const full = render(<SuggestionsPanelView {...props({ decided, hasMoreDecided: true })} />)
+    expect(full).not.toContain('data-suggestions-decided-more')
+    expect(textOf(full)).toContain('The newest 2 are listed.')
+  })
+})

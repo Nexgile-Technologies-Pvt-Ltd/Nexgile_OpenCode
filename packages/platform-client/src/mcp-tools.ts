@@ -3367,7 +3367,7 @@ const GetWorkItemOutput = z.strictObject({
     })
     .nullable(),
   /** The story of its spec it is a task of, with all the story's tasks in their order (the item among them, canceled ones left out). */
-  story: StoryRefOut.extend({ tasks: z.array(ItemRefOut.extend({ assignee: Person.nullable() })).max(SPECS_MCP_LIMITS.storyTasks) }).optional(),
+  story: StoryRefOut.extend({ tasks: z.array(ItemRefOut.extend({ assignee: Person.nullable() })).max(SPECS_MCP_LIMITS.storyTasks), /** Tasks after those listed. */ moreTasks: z.number().int().min(1).optional() }).optional(),
   /** An agent in the cloud works on it, or waits to. Its own pull request is among the links. */
   cloudRun: z
     .strictObject({
@@ -3382,7 +3382,7 @@ const GetWorkItemOutput = z.strictObject({
     .optional(),
   /** Where the person can hand it to an agent in the cloud: the web page that asks them. `story`: the same for the whole story. */
   startInCloud: z.strictObject({ item: Url, story: Url.nullable() }).optional(),
-  repositories: z.array(z.strictObject({ fullName: z.string().max(512), defaultBranch: z.string().max(256).nullable() })).max(100),
+  repositories: z.array(z.strictObject({ fullName: z.string().max(512), defaultBranch: z.string().max(256).nullable() })).max(PROJECT_REPOSITORIES_MAX),
   url: Url,
   version: z.number().int().min(1),
 })
@@ -5328,6 +5328,7 @@ const GetCodeCoverageOutput = z.strictObject({
   /** RUL-2: the rules of the project's feature documents, by how far they can be relied on: the numbers the project's home has. Absent while nobody said anything of them. */
   rules: z.strictObject({ features: z.number().int().min(0), counts: RuleCertaintyCounts }).optional(),
   repositories: CodeCoverage.shape.repositories,
+  notCounted: CodeCoverage.shape.notCounted,
   totals: CodeCoverage.shape.totals,
   paused: CodeCoverage.shape.paused,
   url: Url,

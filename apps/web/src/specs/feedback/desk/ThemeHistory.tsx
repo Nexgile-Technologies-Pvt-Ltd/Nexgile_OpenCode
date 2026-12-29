@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Gavel, Sparkles } from 'lucide-react'
-import type { ThemeAnswerGiven, ThemeVerdict } from '@nexgile/platform-client'
-import { formatDateTime } from '../../../format'
+import { THEME_ANSWER_LIMITS, THEME_VERDICT_LIMITS, type ThemeAnswerGiven, type ThemeVerdict } from '@nexgile/platform-client'
+import { formatDateTime, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { SkeletonRows } from '../../components/parts'
@@ -20,10 +20,11 @@ export function historyOf(answers: readonly ThemeAnswerGiven[], verdicts: readon
   return [...answers.map((given): Entry => ({ at: given.decidedAt, id: given.id, given })), ...verdicts.map((verdict): Entry => ({ at: verdict.madeAt, id: verdict.id, verdict }))].sort((a, b) => b.at.localeCompare(a.at))
 }
 
-export function HistoryList({ entries, orgSlug, projectKey }: { entries: readonly Entry[]; orgSlug: string; projectKey: string }) {
+export function HistoryList({ entries, orgSlug, projectKey, isPart = false }: { entries: readonly Entry[]; orgSlug: string; projectKey: string; /** There are older ones. */ isPart?: boolean }) {
   const { t } = useTranslation()
   if (entries.length === 0) return <p className="text-label-sm text-secondary">{t('specs.feedback.desk.history.none')}</p>
   return (
+    <>
     <ol className="flex min-w-0 flex-col divide-y divide-border" data-desk-history={entries.length}>
       {entries.map(({ id, at, given, verdict }) => (
         <li key={id} className="flex min-w-0 gap-3 py-3 text-label-sm" data-desk-history-row={given ? given.answer : verdict!.verdict}>
@@ -37,25 +38,31 @@ export function HistoryList({ entries, orgSlug, projectKey }: { entries: readonl
         </li>
       ))}
     </ol>
+    {isPart && <p className="border-t border-border pt-3 text-label-sm text-secondary" data-desk-history-newest="">{t('common.newestOnly', { max: formatNumber(entries.length) })}</p>}
+    </>
   )
 }
 
 export function ThemeHistory({ orgId, themeId, orgSlug, projectKey, client, onClose }: { orgId: string; themeId: string; orgSlug: string; projectKey: string; client: SpecsClient; onClose(): void }) {
   const { t } = useTranslation()
   const [entries, setEntries] = useState<Entry[] | null>(null)
+  const [isPart, setIsPart] = useState(false)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const read = useCallback(() => {
     setProblem(null)
     const params = { orgId, themeId }
     Promise.all([client.call('specs.themeAnswers.list', { params }), client.call('specs.themeVerdicts.list', { params })]).then(
-      ([answers, verdicts]) => setEntries(historyOf(answers.items, verdicts.items)),
+      ([answers, verdicts]) => {
+        setEntries(historyOf(answers.items, verdicts.items))
+        setIsPart(answers.items.length >= THEME_ANSWER_LIMITS.history || verdicts.items.length >= THEME_VERDICT_LIMITS.history)
+      },
       (error: unknown) => setProblem(feedbackProblem(error)),
     )
   }, [client, orgId, themeId])
   useEffect(read, [read])
   return (
     <SettingsDialog title={t('specs.feedback.desk.history.title')} name="theme-history" wide scrollBody onClose={onClose} actions={<SecondaryButton type="button" onClick={onClose}>{t('specs.feedback.desk.history.close')}</SecondaryButton>}>
-      {problem ? <FeedbackProblemNotice problem={problem} onRetry={read} /> : entries ? <HistoryList entries={entries} orgSlug={orgSlug} projectKey={projectKey} /> : <SkeletonRows rows={3} label={t('specs.feedback.desk.history.loading')} />}
+      {problem ? <FeedbackProblemNotice problem={problem} onRetry={read} /> : entries ? <HistoryList entries={entries} orgSlug={orgSlug} projectKey={projectKey} isPart={isPart} /> : <SkeletonRows rows={3} label={t('specs.feedback.desk.history.loading')} />}
     </SettingsDialog>
   )
 }

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Scale } from 'lucide-react'
 import type { PlatformClient, StandardException, StandardRule, Standards, StandardsFile, StandardsOverview } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
@@ -101,6 +102,7 @@ function OverviewSections(p: StandardsViewProps & { overview: StandardsOverview 
   const { t } = useTranslation()
   const { overview, orgSlug } = p
   if (overview.view === 'none') return null
+  const left = (count = 0) => count > 0 && <p className="text-label-sm text-foreground/70" data-standards-more={count}>{t('common.andMore', { count, formatted: formatNumber(count) })}</p>
   const exceptions = (name: 'requests' | 'ending') =>
     overview[name].length > 0 && (
       <section aria-labelledby={`standards-${name}`} className={SECTION} data-standards-overview={name}>
@@ -108,6 +110,7 @@ function OverviewSections(p: StandardsViewProps & { overview: StandardsOverview 
         <ul className={SPECS_LIST}>
           {overview[name].map((e) => <ExceptionCard key={e.id} orgSlug={orgSlug} exception={e} showProject busy={p.busy} onDecide={p.onDecide} onWithdraw={p.onWithdraw} />)}
         </ul>
+        {left(overview.more?.[name])}
       </section>
     )
   return (
@@ -126,6 +129,7 @@ function OverviewSections(p: StandardsViewProps & { overview: StandardsOverview 
               </li>
             ))}
           </ol>
+          {left(overview.more?.mostBroken)}
         </section>
       )}
       {(overview.again.length > 0 || overview.againMore > 0) && (

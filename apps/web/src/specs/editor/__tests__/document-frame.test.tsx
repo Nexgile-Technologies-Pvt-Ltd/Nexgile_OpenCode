@@ -230,6 +230,7 @@ describe('the frame', () => {
     const mark = (one: SideTabMark) => render(<TabMark mark={one} />)
     expect(textOf(mark({ count: 3, words: '3 open comments' }))).toBe('3 . 3 open comments')
     expect(textOf(mark({ count: 120, isNew: true, words: '120 new versions' }))).toBe('99+ . 120 new versions')
+    expect(textOf(mark({ count: 25, isMore: true, isNew: true, words: '25 or more new versions' }))).toBe('25+ . 25 or more new versions')
     expect(mark({ isNew: true, words: 'An answer' })).toContain('frame-mark-new')
     expect(mark({ count: 2, isUnsent: true, words: 'Not sent' })).toContain('data-tab-unsent')
     expect(render(<TabMark mark={undefined} />)).toBe('')
@@ -242,6 +243,7 @@ describe('the frame', () => {
     expect(nameWithMark('Comments', both)).toBe('Comments 5. 1 open comment. 4 open suggestions')
     expect(nameWithMark('Comments', { count: 15, words: '5 open comments. 10 open suggestions' })).toBe('Comments 15. 5 open comments. 10 open suggestions')
     expect(nameWithMark('History', { count: 120, words: '120 new versions' })).toBe('History 99+. 120 new versions')
+    expect(nameWithMark('History', { count: 25, isMore: true, words: '25 or more new versions' })).toBe('History 25+. 25 or more new versions')
     expect(nameWithMark('Agent', { isUnsent: true, words: 'A question is not sent' })).toBe('Agent. A question is not sent')
     // on an open tab the number is read when the words do not have it
     expect(render(<TabMark mark={both} />)).not.toContain('frame-mark-count" aria-hidden')

@@ -209,6 +209,13 @@ test.describe('the four tabs beside a document', () => {
     await clientOf(team).call('specs.versions.create', { params: { orgId: team.orgId, documentId: documents.requirements! }, body: { name: 'My own' } })
     await expect(section(page, 'history')).toContainText('My own', { timeout: 20_000 })
     await showTab(page, 'comments')
+    // QAL (#1865): the newest 25 are read. When all of them are new there may be more, and the number says so
+    for (let i = 1; i <= 25; i++) await clientOf(team, team.people[EDDIE]).call('specs.versions.create', { params: { orgId: team.orgId, documentId: documents.requirements! }, body: { name: `Step ${i}` } })
+    await expect(count(page, 'history')).toHaveText('25+', { timeout: 20_000 })
+    await expect(tab(page, 'history')).toHaveAttribute('title', /25 or more new versions since your last visit/)
+    await showTab(page, 'history')
+    await expect(tab(page, 'history').locator('.frame-mark')).toHaveCount(0)
+    await showTab(page, 'comments')
     await reloadShown(page, team, ready(page))
     await expect(count(page, 'comments')).toHaveText('1')
     await expect(tab(page, 'history').locator('.frame-mark')).toHaveCount(0)

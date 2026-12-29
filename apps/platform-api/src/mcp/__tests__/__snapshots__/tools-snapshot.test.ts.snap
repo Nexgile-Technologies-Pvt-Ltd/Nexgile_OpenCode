@@ -1698,7 +1698,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 100,
+              "maxItems": 200,
               "type": "array",
             },
             "spec": {
@@ -1840,6 +1840,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "id": {
                   "maxLength": 100,
                   "type": "string",
+                },
+                "moreTasks": {
+                  "minimum": 1,
+                  "type": "integer",
                 },
                 "tasks": {
                   "items": {
@@ -18946,6 +18950,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "more",
               ],
               "type": "object",
+            },
+            "notCounted": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
             },
             "paused": {
               "type": "boolean",

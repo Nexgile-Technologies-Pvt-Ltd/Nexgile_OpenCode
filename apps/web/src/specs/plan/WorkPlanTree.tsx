@@ -6,12 +6,12 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, ChevronDown, Circle, CircleCheck, CircleDot, CirclePause, CircleSlash, GitPullRequest } from 'lucide-react'
 import type { SpecWorkPlan, WorkItemStatus, WorkPlanItem, WorkPlanRun, WorkPlanStory, WorkPlanTask } from '@nexgile/platform-client'
-import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
 import { ItemLink } from '../items/ItemLink'
 import { initialsOf } from '../items/model'
 import { statusLabel } from '../items/statuses'
 import { TicketLink } from '../items/ticket'
+import { andMore, NAMED_IN_SENTENCE, someOf } from '../some-of'
 import { leftOf, nobodyBuilds, runOf, runWord, waitsForReview } from './build-model'
 import { openAtFirst, storyProgress, type Progress } from './model'
 import type { TicketAt } from './tickets-model'
@@ -94,7 +94,7 @@ function StoryNow({ story, run, alone, place }: { story: WorkPlanStory; run: Wor
   if (!run && !waitsForReview(story)) return null
   const word = run ? runWord(run) : 'review'
   const key = run ? run.itemKeys[0] : leftOf(story)[0]?.key
-  const words = run ? t(RUN_WORDS[runWord(run)], { keys: formatList(run.waitsFor.slice(0, 5)), count: run.waitsFor.length }) : t('specs.plan.run.review')
+  const words = run ? t(RUN_WORDS[runWord(run)], { keys: someOf(run.waitsFor, t), count: run.waitsFor.length }) : t('specs.plan.run.review')
   const Icon = run ? Bot : GitPullRequest
   return (
     <>
@@ -108,7 +108,7 @@ function StoryNow({ story, run, alone, place }: { story: WorkPlanStory; run: Wor
           {/* one piece of text: the line is a row of pieces, and the keys would stand beside the sentence */}
           <span>
             {t('specs.plan.run.nobody', { count: alone.length })}{' '}
-            {alone.slice(0, 5).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ItemLink orgSlug={place.orgSlug} projectKey={place.projectKey} itemKey={task.key}>{task.key}</ItemLink></span>)}
+            {alone.slice(0, NAMED_IN_SENTENCE).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ItemLink orgSlug={place.orgSlug} projectKey={place.projectKey} itemKey={task.key}>{task.key}</ItemLink></span>)}{andMore(alone.length, NAMED_IN_SENTENCE, t)}
           </span>
         </p>
       )}

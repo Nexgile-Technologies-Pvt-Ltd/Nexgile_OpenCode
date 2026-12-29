@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
+import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FIELD, type Place } from './parts'
 import { checkPlace, emptyPlace, isEmptyPlace, mayAddPlace, type PlaceValues } from './places'
@@ -15,8 +16,8 @@ export function useRepositoryNames(client: SpecsClient, orgId: string, projectId
   const [names, setNames] = useState<readonly string[] | null>(null)
   useEffect(() => {
     let open = true
-    client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      (page) => open && setNames(page.items.map((r) => r.fullName)),
+    allRepositories(client, { orgId, projectId }).then(
+      (items) => open && setNames(items.map((r) => r.fullName)),
       // the field for the repository is left out: the server takes the project's first one
       () => {},
     )

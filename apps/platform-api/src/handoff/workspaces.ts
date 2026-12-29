@@ -6,7 +6,7 @@
  * when an automation names no workspace.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgRole, WorkspaceRole } from '@nexgile/platform-client'
+import { PROJECT_REPOSITORIES_MAX, type OrgRole, type WorkspaceRole } from '@nexgile/platform-client'
 import { effectiveRole } from '../modules/runners/access.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
 
@@ -38,7 +38,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
     select r.id, r.full_name as "fullName", r.default_branch as "defaultBranch"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and r.provider <> 'import'
-    order by c.created_at, c.id limit 100`
+    order by c.created_at, c.id limit ${PROJECT_REPOSITORIES_MAX}`
 }
 
 /**
