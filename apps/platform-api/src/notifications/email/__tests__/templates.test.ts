@@ -412,10 +412,10 @@ describe('every type', () => {
       const present = key in EN || `${key}_one` in EN || `${key}_other` in EN
       expect([key, present]).toEqual([key, true])
     }
-    // and no email string in en.json is left unused (a personal space's wording goes with its sentence: see below)
+    // and no email string in en.json is left unused (the wording for a personal space, and for an organisation without AI, goes with its sentence: see below)
     const unused = Object.keys(EN)
       .filter((k) => k.startsWith('web.notifications.email.'))
-      .map((k) => k.replace(/_(one|other)$/, '').replace(/_personalSpace$/, ''))
+      .map((k) => k.replace(/_(one|other)$/, '').replace(/_(personalSpace|noAi)$/, ''))
       .filter((k) => !keys.has(k))
     expect(unused).toEqual([])
   })
@@ -834,4 +834,59 @@ test('one day, one file, one of anything is not written as several', () => {
     return [subject, ...text.split('\n')].filter((line) => /(?<![\w.,:-])1 (?:days|hours|minutes|months|weeks|files|folders|people|documents|items|cases|rules|requirements|sources|places|versions|members|questions|workspaces|errors|findings|changes)\b/.test(line)).map((line) => `${type}: ${line}`)
   })
   expect(wrong).toEqual([])
+})
+
+describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () => {
+  /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
+  const OF_AGENTS = (type: string) =>
+    ['thread.', 'studio.', 'automations.', 'specs.recovery_run.'].some((group) => type.startsWith(group)) ||
+    ['ai.connection_failing', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+  /** What the others may say, and why. */
+  const STAYS: Readonly<Record<string, RegExp>> = {
+    'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected
+    'quota.warning': /monthly AI spending/, // nothing is spent there
+    'specs.suggestion.proposed': /spec agent/, // it made them before AI was turned off
+    'setup.step_received': /which AI models/, // that step is not handed over there (setup-steps.ts of the web app)
+    'setup.handover_finished': /what agents may use/, // the same step
+    'knowledge.connection_ending': /the agent/, // a system that only an agent asks: nobody is told while none may (connections/care.ts)
+  }
+  const VARIANT = /_noAi(_(?:one|other))?$/
+  const without = (o: Partial<RenderContext> = {}) => ctxRecording({ usesAi: false, ...o }).ctx
+
+  test('no email offers its people an agent', () => {
+    const speaks: string[] = []
+    for (const { type, email } of renderEveryBranch(without())) {
+      if (type === 'digest' || OF_AGENTS(type)) continue
+      const lines = `${email.subject}\n${email.text}`.replace(/https?:\S+/g, '').split('\n')
+      for (const line of lines) if (/\b(agents?|AI|chats?)\b/i.test(line) && !STAYS[type]?.test(line)) speaks.push(`${type}: ${line}`)
+    }
+    expect([...new Set(speaks)]).toEqual([])
+  })
+
+  test('every such wording in en.json is the one its email shows, and nobody else reads it', () => {
+    const variants = Object.keys(EN).filter((k) => k.startsWith('web.notifications.email.') && VARIANT.test(k))
+    expect(variants.length).toBeGreaterThan(5)
+    const base = emailTranslator()
+    const shown = new Set<string>()
+    const t: TranslateFn = (key, options) => {
+      const text = base(key, options)
+      if (options?.context === 'noAi' && text !== base(key, { ...options, context: undefined })) shown.add(`${key}_noAi`)
+      return text
+    }
+    renderEveryBranch({ ...without(), t })
+    expect([...shown].sort()).toEqual([...new Set(variants.map((k) => k.replace(/_(one|other)$/, '')))].sort())
+    for (const usesAi of [true, undefined]) {
+      expect(renderEmail('invitation.received', SAMPLE_PAYLOADS['invitation.received'], without({ usesAi })).text).toContain('to work with its agents and specs.')
+    }
+    const invited = renderEmail('invitation.received', SAMPLE_PAYLOADS['invitation.received'], without())
+    for (const part of [invited.text, invited.html]) expect([part.includes('to work on its specs.'), part.includes('agents')]).toEqual([true, false])
+  })
+
+  test('a personal space without AI is still called one, also in a digest', () => {
+    const personal = without({ personal: true, orgName: 'Stored', orgSlug: 'personal-abcdefghijkl' })
+    expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], personal).subject).toBe('Your personal space has used 80% of its monthly runner time')
+    const digest = renderDigest([{ type: 'specs.repositories.unread', data: SAMPLE_PAYLOADS['specs.repositories.unread'] }, { type: 'specs.work_item.assigned', data: SAMPLE_PAYLOADS['specs.work_item.assigned'] }], personal)
+    expect(digest.subject).toBe(renderDigest([{ type: 'specs.repositories.unread', data: SAMPLE_PAYLOADS['specs.repositories.unread'] }, { type: 'specs.work_item.assigned', data: SAMPLE_PAYLOADS['specs.work_item.assigned'] }], { ...personal, usesAi: true }).subject)
+    expect(digest.subject).not.toContain('Stored')
+  })
 })

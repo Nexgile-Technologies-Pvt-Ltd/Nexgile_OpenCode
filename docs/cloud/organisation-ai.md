@@ -99,6 +99,8 @@ Some companies may not use AI at all: a contract, a regulator or the works counc
   workspace learns of it at its next heartbeat.
 - **The pages leave out what needs an agent**, and ask nobody to connect a provider. Everything can be done by people: write, check, approve,
   plan, test, release.
+- **Its emails offer no agent either**, also one that waited while the switch was turned (`<key>_noAi` of `web.notifications.email.*`). A system with an
+  MCP server, which only agents ask, is not called, and nobody is told that its sign-in ends.
 - **What our own servers do stays**, because nothing leaves them: search by meaning, text recognition in scans, transcripts of recordings, the checks of
   the texts and of personal data.
 - **Nothing is lost.** The connections, their keys and the policies stay as they are and work again once the switch is on.

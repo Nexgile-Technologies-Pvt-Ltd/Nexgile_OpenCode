@@ -8,10 +8,11 @@
  *
  * An email about a person's personal space (ADR 0014) does not call it an organisation or show its stored name: a
  * sentence that names the space has a second wording in en.json, `<key>_personalSpace`, which `inSpaceWording` asks
- * for on every lookup.
+ * for on every lookup. The same way an email of an organisation that uses no AI (docs/cloud/organisation-ai.md) offers
+ * nobody an agent: there a sentence reads its `<key>_noAi` where it has one.
  */
 import { i18n, keepTypedValues, LOCALE_REGISTRY, quantityFormatter } from '@nexgile/shared/i18n'
-import { PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
+import { NO_AI_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
 import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
 
@@ -31,6 +32,8 @@ export interface RenderContext {
   orgSlug: string
   /** The organisation is a person's personal space (`organizations.personal`): its emails say so (`inSpaceWording`). */
   personal: boolean
+  /** False where the organisation uses no AI (`org_ai_policies.uses_ai`): its emails offer no agent (`inSpaceWording`). */
+  usesAi?: boolean
   /** The name that emails come from (`PLATFORM_EMAIL_FROM`). */
   product?: string
   /** The organisation's `notifications.emailDetail`: `minimal` leaves thread titles out. */
@@ -100,12 +103,19 @@ export function emailTranslator(): TranslateFn {
 /**
  * `ctx` with the wording of its space. In a personal space every sentence is asked for with the `personalSpace`
  * context, so one that has a second wording (`<key>_personalSpace`, plural forms after it) reads it, and every other
- * sentence reads as it does in an organisation. `renderEmail` and `renderDigest` call this once, so a template and
+ * sentence reads as it does in an organisation. Where the space uses no AI, a sentence that has a `noAi` wording reads
+ * that one first, as on the pages (`SpaceWording` in apps/web/src/shell/space-wording.tsx). `renderEmail` and `renderDigest` call this once, so a template and
  * the layout use `ctx.t` and never choose between the two.
  */
 export function inSpaceWording(ctx: RenderContext): RenderContext {
-  if (!ctx.personal) return ctx
-  const t: TranslateFn = (key, options) => ctx.t(key, { ...options, context: PERSONAL_SPACE_CONTEXT })
+  if (!ctx.personal && ctx.usesAi !== false) return ctx
+  const own: TranslateFn = ctx.personal ? (key, options) => ctx.t(key, { ...options, context: PERSONAL_SPACE_CONTEXT }) : ctx.t
+  if (ctx.usesAi !== false) return { ...ctx, t: own }
+  const t: TranslateFn = (key, options) => {
+    // A key without the wording answers with its own sentence, and then the space's wording is the one to read
+    const noAi = ctx.t(key, { ...options, context: NO_AI_CONTEXT })
+    return noAi === ctx.t(key, options) ? own(key, options) : noAi
+  }
   return { ...ctx, t }
 }
 

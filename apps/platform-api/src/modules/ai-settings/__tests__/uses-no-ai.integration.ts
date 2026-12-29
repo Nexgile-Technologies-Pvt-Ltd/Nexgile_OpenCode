@@ -7,10 +7,12 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { AiPolicyAnswer, FLAG_KEYS } from '@nexgile/platform-client'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
-import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService } from '../../../flags/flags.ts'
 import { FLAGS, type FlagDefinition } from '../../../flags/registry.ts'
 import { dbFlagSource } from '../../../flags/store.ts'
+import { MemoryEmailProvider } from '../../../notifications/email/providers/memory.ts'
+import { createEmailSender } from '../../../notifications/email/sender.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../../specs/store.ts'
 import { AiSettingsService } from '../service.ts'
@@ -186,4 +188,32 @@ test("anybody's coding agent gets nothing of that organisation, is told why, and
   const rest = await words({})
   expect(rest).toContain('nai6 B')
   expect(rest).not.toContain('nai6 A')
+})
+
+test('an email from there offers no agent, not even one that waited while AI was turned off; the emails of others go on as they were', async () => {
+  const { A, B, of } = await world('nai-mail')
+  const invite = async (who: Person, org: string) => {
+    const email = uniqueEmail('asked', 'client.test')
+    expect((await app.call(who, 'POST', `/api/v1/orgs/${org}/invitations`, { email, role: 'editor' })).status).toBe(201)
+    return email
+  }
+  const early = await invite(of.A.owner, A)
+  expect((await say(app, of.A.owner, A, false)).status).toBe(200)
+  const [late, elsewhere] = [await invite(of.A.owner, A), await invite(of.B.owner, B)]
+  const mailbox = new MemoryEmailProvider()
+  const send = () =>
+    createEmailSender({
+      db: w.t.db, provider: mailbox, authorizer: w.deps.authorizer, decryptForOrg: (tx, label, value) => w.deps.keys.decryptForOrg(tx, label, value), auditSink: w.deps.auditSink,
+      log: w.deps.logger, from: 'Nexgile <no-reply@nexgile.test>', replyTo: null, publicUrl: w.config.publicUrl, maxPerMinute: 6000, now: () => new Date(w.clock.now + 60_000),
+    }).run()
+  await send()
+  const lineFor = (to: string) => mailbox.messages.filter((m) => m.to === to).map((m) => m.text.split('\n').find((line) => line.startsWith('Join ')))
+  expect(lineFor(early)).toEqual([expect.stringMatching(/ as an? editor to work on its specs\.$/i)])
+  expect(lineFor(late)).toEqual(lineFor(early))
+  expect(lineFor(elsewhere)).toEqual([expect.stringMatching(/ to work with its agents and specs\.$/)])
+  // the day it changes its mind
+  expect((await say(app, of.A.owner, A, true)).status).toBe(200)
+  const again = await invite(of.A.owner, A)
+  await send()
+  expect(lineFor(again)).toEqual([expect.stringMatching(/ to work with its agents and specs\.$/)])
 })

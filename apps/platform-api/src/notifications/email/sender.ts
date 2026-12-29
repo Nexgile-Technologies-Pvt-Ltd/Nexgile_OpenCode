@@ -128,6 +128,8 @@ interface OrgInfo {
   /** A person's personal space (ADR 0014): its emails say "your personal space", not its stored name. */
   personal: boolean
   detail: EmailDetail
+  /** False where the organisation uses no AI: its emails offer no agent. */
+  usesAi: boolean
 }
 
 const HOUR = 3_600_000
@@ -213,10 +215,12 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
   /** The organisation of an email; null when it is deleted, unless the type is sent for a deleted one (OPS-07). */
   async function orgInfo(tx: OrgTx, type: NotificationType): Promise<OrgInfo | null> {
     const deletedToo = notificationTypeSpec(type).sentForDeletedOrg === true
-    const [org] = await tx.named('email.org')<{ name: string; slug: string; personal: boolean; detail: string | null }>`
-      select name, slug, personal, settings->'notifications'->>'emailDetail' as detail from organizations where id = ${tx.orgId} and (deleted_at is null or ${deletedToo})`
+    const [org] = await tx.named('email.org')<{ name: string; slug: string; personal: boolean; detail: string | null; uses_ai: boolean }>`
+      select name, slug, personal, settings->'notifications'->>'emailDetail' as detail,
+        not exists (select from org_ai_policies p where p.org_id = organizations.id and not p.uses_ai) as uses_ai
+      from organizations where id = ${tx.orgId} and (deleted_at is null or ${deletedToo})`
     if (!org) return null
-    return { name: org.name, slug: org.slug, personal: org.personal, detail: org.detail === 'minimal' ? 'minimal' : 'full' }
+    return { name: org.name, slug: org.slug, personal: org.personal, detail: org.detail === 'minimal' ? 'minimal' : 'full', usesAi: org.uses_ai }
   }
 
   async function dataOf(tx: OrgTx, row: OutboxRow): Promise<unknown> {
@@ -452,6 +456,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         orgName: org.name,
         orgSlug: org.slug,
         personal: org.personal,
+        usesAi: org.usesAi,
         ...(product ? { product } : {}),
         // a guest's email names no spec and no project of an organisation that is not theirs
         detail: leaderCheck.guest ? 'minimal' : org.detail,

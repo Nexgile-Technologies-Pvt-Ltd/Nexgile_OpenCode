@@ -3,7 +3,8 @@
  *
  * - **Each is checked once a day** (`knowledge.connection_check`), as a person would with "Check now", so that its page says
  *   the truth also when nothing is copied through it. One that was refused since its last check is checked within the hour.
- *   A paused one is left alone.
+ *   A paused one is left alone, and so is a system with an MCP server while no agent may ask it (`specs.connected_systems`, which
+ *   is off too where the organisation uses no AI): nobody has to make a credential that nothing uses.
  * - **Before its credential ends**, 30, 14, 7 and 1 day before and on the day, the person who looks after it and the
  *   organisation's Owners are told, in the inbox and by email. When a credential is refused before its end, or has none that
  *   we know of, they are told once that the access ended, after a check found the same.
@@ -95,6 +96,7 @@ export async function careForConnections(deps: CareDeps, db: Db): Promise<{ chec
   const { connections } = deps
   const now = new Date(connections.now())
   const cares = (orgId: string) => careOn(orgId) && connections.enabled(orgId)
+  const isAsked = ({ orgId, kind }: Due) => kind !== 'mcp' || connections.systems?.(orgId) !== false
   const live = (tx: Parameters<Parameters<Db['system']>[1]>[0]) => tx.fragment`knowledge_connections c join organizations o on o.id = c.org_id where c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null`
   const [toCheck, toTell] = await db.system(
     'knowledge.connections',
@@ -113,14 +115,16 @@ export async function careForConnections(deps: CareDeps, db: Db): Promise<{ chec
     { name: 'knowledge.connections.due' },
   )
   let checks = 0
-  for (const { orgId, id } of toCheck!) {
-    if (!cares(orgId)) continue
+  for (const due of toCheck!) {
+    const { orgId, id } = due
+    if (!cares(orgId) || !isAsked(due)) continue
     await db.withOrg(orgId, (tx) => enqueueConnectionCheck(tx, id, now), { name: 'knowledge.connections.queue_check' })
     checks++
   }
   let told = 0
-  for (const { orgId, id } of toTell!) {
-    if (!cares(orgId)) continue
+  for (const due of toTell!) {
+    const { orgId, id } = due
+    if (!cares(orgId) || !isAsked(due)) continue
     try {
       told += await db.withOrg(
         orgId,

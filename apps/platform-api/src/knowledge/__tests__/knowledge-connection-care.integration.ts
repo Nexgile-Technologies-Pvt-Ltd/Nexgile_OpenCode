@@ -251,6 +251,19 @@ describe('before the access ends', () => {
     expect((await care()).told).toBe(2)
   })
 
+  test('a system that only an agent asks, while no agent may: it is not called and nobody has to make a credential; the others go on', async () => {
+    const mine = await connect(P.admin, { credentialExpiresAt: iso(w.clock.now + 3 * DAY) })
+    const asked = await connect(P.admin, { credentialExpiresAt: iso(w.clock.now + 3 * DAY) })
+    await w.t.admin`update knowledge_connections set kind = 'mcp' where id = ${asked.id}`
+    w.clock.now += 21 * HOUR
+    const systems = (orgId: string) => orgId !== A
+    expect(await care({ systems })).toEqual({ checks: 1, told: 2 })
+    expect((await notices()).map((n) => n.payload.connectionId)).toEqual([mine.id, mine.id])
+    // agents may ask it again: it is said with the days that are left
+    expect((await care({ systems: () => true })).told).toBe(2)
+    expect((await notices()).slice(2).map((n) => n.payload.connectionId)).toEqual([asked.id, asked.id])
+  })
+
   test('another organisation is told of its own only', async () => {
     await connect(P.outsider, { credentialExpiresAt: iso(w.clock.now + 3 * DAY) }, B)
     expect((await care()).told).toBe(1)
