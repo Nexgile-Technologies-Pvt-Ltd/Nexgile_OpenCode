@@ -9,6 +9,12 @@
   height: 4rem;
 }
 
+/* As wide as the page: a bar as wide as what is in it takes two rows on a phone, and the first one is cut off. */
+[data-shell-frame]:has(.legal-page) > .shell-header > .shell-bar {
+  flex: 1;
+  min-width: 0;
+}
+
 [data-shell-frame]:has(.legal-page) [data-help-menu] {
   min-height: 2.125rem;
   padding-inline: min(1rem, 2.5vw);

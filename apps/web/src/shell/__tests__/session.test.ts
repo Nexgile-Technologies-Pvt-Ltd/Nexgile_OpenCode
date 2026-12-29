@@ -533,6 +533,35 @@ describe('legal_not_accepted (OPS-14)', () => {
     expect(h.store.snapshot().state).toBe('signed-out')
   })
 
+  test('signing out from the acceptance screen before its documents came, or when they did not load: they bring the CSRF token, and the session ends', async () => {
+    const refused = () => new PlatformApiError({ status: 403, code: 'csrf_invalid', message: 'auth.signOut: no token', routeId: 'auth.signOut' })
+    const h = harness()
+    h.fail(legal())
+    await h.store.ensureLoaded()
+    h.fail(refused())
+    h.answer({ required: [], csrfToken: 'csrf-legal' })
+    h.answer({ endSessionUrl: 'https://accounts.example/logout' })
+    await h.store.signOut()
+    expect(h.calls.map(c => c.id)).toEqual(['me.get', 'auth.signOut', 'legal.required', 'auth.signOut'])
+    expect(h.csrf[0]).toBe('csrf-legal')
+    expect(h.assigned).toEqual(['https://accounts.example/logout'])
+    // it is asked once more and not for ever, and a tab that is signed in leaves it to the client
+    for (const state of ['legal', 'signed-in'] as const) {
+      const k = harness()
+      if (state === 'legal') k.fail(legal())
+      else k.answer(me())
+      await k.store.ensureLoaded()
+      k.fail(refused())
+      if (state === 'legal') {
+        k.answer({ required: [], csrfToken: 'csrf-legal' })
+        k.fail(refused())
+      }
+      await k.store.signOut()
+      expect(k.calls.filter(c => c.id === 'auth.signOut')).toHaveLength(state === 'legal' ? 2 : 1)
+      expect(k.assigned).toEqual(['/sign-in'])
+    }
+  })
+
   test('a 401 on the acceptance screen (the session ended): signed out, and the other tabs told', async () => {
     const h = harness()
     h.fail(legal())
