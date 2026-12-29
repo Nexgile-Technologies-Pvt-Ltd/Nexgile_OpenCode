@@ -74,8 +74,8 @@ On 25 December 2026, and company C on 26 December, on one Linux machine with 4 p
 | Company D, on 29 December from the sources | 1 of 1 (1.8 minutes) | 1 of 1 (2.2 minutes) | 1 of 1 (2.2 minutes) |
 | Company E, on 29 December from the sources, four ways without Studio | 4 of 4 (7.8 minutes) | 4 of 4 (7.7 minutes) | 4 of 4 (7.6 minutes) |
 | Company E, on 29 December from the sources, through Studio | 1 of 1 (3.9 minutes) | | |
-| Company F, on 29 December from the sources, two ways without Studio | 2 of 2 (4.6 minutes) | | |
-| Company F, on 29 December from the sources, through Studio | 1 of 1 (2.4 minutes) | | |
+| Company F, on 29 December from the sources, two ways without Studio | 6 of 6, each way three times (2.6 minutes for both) | 2 of 2 (5.1 minutes for both) | 2 of 2 (5.3 minutes for both) |
+| Company F, on 29 December from the sources, through Studio | 3 of 3 (2.5 minutes each) | | |
 
 The image was built from b17e59b7a, and for company C from d86a2bb13. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder; company C had two steps fewer then. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
 
@@ -357,6 +357,8 @@ The IT service gives everybody an agent to talk with. It answers from the guides
 | Adam, administrator | takes the release out of Studio | 2.5 |
 
 From there it goes on as step 4 to 19 of the way on a phone.
+
+By hand, in a browser and from an organisation that had nothing, the whole way took 12 minutes for somebody who knew it, and 54 minutes the first time.
 
 **In the Console alone,** beginning with a release that somebody has signed (`apps/agent-console/e2e/walk-help-desk.e2e.ts`), two ways are played. In the first one Mia has a phone. In the second one their page is in German, they use nothing but the keyboard, and each request of every page takes 300 milliseconds longer.
 

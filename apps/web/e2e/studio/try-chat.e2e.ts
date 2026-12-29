@@ -5,6 +5,7 @@
  *
  * - From the switch to a test: two models answer one message, the sources, one that is missing, what the model read, and the file that is made of it.
  * - A change in the project is in the next message. A yes, a no with its reason. One model fails and is asked again alone. Stop. A file.
+ * - The way there from the picture of a project without a workflow.
  * - No Runtime, one that has nobody to talk with, an agent with whom nobody talks. Another model, another person.
  * - Two people in one conversation, a viewer, another organisation. The conversations so far, 1,000 of them.
  * - A phone (390 and 320 px), the keyboard, axe in both themes, reload and back, and all of it with the switch off.
@@ -19,7 +20,7 @@ import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { example, makeProject, type TextFile } from './support/projects.ts'
+import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 import { ASK, FOUR_MODELS, REAL_AREA, triesPath, tryArea, TryRuntime, value, type ToldStep, type TryOrder } from './support/tries.ts'
 
@@ -661,6 +662,21 @@ test('on a phone one model shows at a time, the keyboard reaches everything, and
   await box(page).fill('   ')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-chat-hint]')).toHaveText(en('studio.try.chat.write.empty'))
+})
+
+test('a project without a workflow leads to a talk with its agent, and does not while this part is off (#2087)', async ({ page, org }) => {
+  const project = await helpdesk(page, org)
+  await connect(page, org)
+  const tryIt = page.locator('[data-talk-try]')
+  await page.goto(projectPath(org, project))
+  await tryIt.click()
+  await expect(page.locator('[data-try-view="chat"]')).toBeVisible()
+  await expect(box(page)).toBeVisible()
+  await setGaps(page.request, org, 'cht', false)
+  await page.goto(projectPath(org, project))
+  await expect(page.getByRole('heading', { name: /^People talk with: / })).toBeVisible()
+  await expect(page.locator('[data-talk-open]').first()).toBeVisible()
+  await expect(tryIt).toHaveCount(0)
 })
 
 test('with the switch off nothing of it is there', async ({ page, org }) => {

@@ -97,6 +97,8 @@ const MOST_OPENED = 3
 export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  // a talk is tried in the part of the page Try that has a switch of its own
+  const hasChat = useGap('cht', org.orgId)
   const choice = useId()
   const [offersData, offersRemember, offersComputer] = [useGap('flw', org.orgId), useGap('mem', org.orgId), useGap('sbx', org.orgId)]
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
@@ -497,7 +499,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
               {notes}
               <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
                 {talking.length > 0 ? (
-                  <TalkInstead agents={talking} tryPath={studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT }))}>
+                  <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null}>
                     {talking.slice(0, MOST_OPENED).map(({ id, title }) => <SecondaryButton key={id} onClick={() => openThing({ part: 'agents', id })} data-talk-open={id}>{t('studio.canvas.talk.open', { name: written(title) })}</SecondaryButton>)}
                     <SecondaryButton onClick={() => setMaking({ part: 'workflows', problem: null })} disabled={isLocked} data-first-workflow="">{t('studio.edit.firstWorkflow')}</SecondaryButton>
                   </TalkInstead>
