@@ -165,7 +165,8 @@ async function summaryBehind({ tx, projectId, ids, reader }: Question): Promise<
 
 /**
  * The design of a spec whose requirements were written again after it was, and after it was approved, unless they say now what they said
- * then. A text of before migration 0502 has no such moment, and is not judged.
+ * then. A design that was not written since migration 0502, or that came with its text (a copy, an import), has no `text_changed_at`: it was
+ * written when the first version with its words was kept, or else when it was made.
  */
 async function olderThanRequirements({ tx, ids }: Question): Promise<FoundAlert[]> {
   const rows = await tx.named('specs.alerts.design_behind')<{ documentId: string; since: Date; revision: string; sourceId: string; sourceKind: 'requirements' | 'bugfix'; versionId: string | null }>`
@@ -174,10 +175,13 @@ async function olderThanRequirements({ tx, ids }: Question): Promise<FoundAlert[
     join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
     join spec_documents r on r.org_id = d.org_id and r.spec_id = s.id and r.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and r.deleted_at is null
     left join lateral (select max(a.created_at) as at from spec_phase_approvals a where a.org_id = d.org_id and a.spec_id = s.id and a.phase = 'design' and a.withdrawn_at is null) a on true
+    cross join lateral (
+      select coalesce(d.text_changed_at, (
+        select min(w.created_at) from spec_document_versions w where w.org_id = d.org_id and w.document_id = d.id and w.markdown_sha256 = d.markdown_sha256), d.created_at) as at) t
     left join lateral (
-      select w.id, w.markdown_sha256 from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and w.created_at <= greatest(d.text_changed_at, a.at) order by w.created_at desc, w.id desc limit 1) v on true
+      select w.id, w.markdown_sha256 from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and w.created_at <= greatest(t.at, a.at) order by w.created_at desc, w.id desc limit 1) v on true
     where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.kind = 'design' and d.deleted_at is null and d.is_written
-      and d.text_changed_at is not null and r.text_changed_at > greatest(d.text_changed_at, a.at) and v.markdown_sha256 is distinct from r.markdown_sha256`
+      and r.text_changed_at > greatest(t.at, a.at) and v.markdown_sha256 is distinct from r.markdown_sha256`
   return rows.map((r) => ({
     kind: 'design_behind',
     documentId: r.documentId,

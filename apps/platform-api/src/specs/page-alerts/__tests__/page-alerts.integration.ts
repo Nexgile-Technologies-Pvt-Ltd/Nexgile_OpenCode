@@ -187,6 +187,30 @@ describe('the eight kinds', () => {
     expect(await alertsOf(behind.design)).toEqual(NOTHING)
   })
 
+  test('a design from before the moment of a text was kept, or that came with its text: it is behind the requirements that are written after it', async () => {
+    const p = await newProject()
+    const page = await newPage(p, 'From last month')
+    const write = (documentId: string, markdown: string) => inA((tx) => materializeInTx(tx, { audit: w.deps.auditSink } as never, { documentId, markdown, actorUserId: P.mia.userId, maxBytes: 1_000_000 }), P.mia)
+    const kept = async (documentId: string, days: number) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
+        select ${id}, org_id, id, project_id, 'auto', markdown, markdown_sha256, ${P.mia.userId}, now() - ${days} * interval '1 day' from spec_documents where id = ${documentId}`
+      return id
+    }
+    await w.t.admin`update spec_documents set text_changed_at = null, created_at = now() - interval '40 days' where id = any(${`{${page.requirements},${page.design}}`}::uuid[])`
+    expect(await alertsOf(page.design)).toEqual(NOTHING)
+    await kept(page.requirements, 39)
+    // what the design was written from, and what the requirements said later, before anything changed today
+    const from = await kept(page.requirements, 31)
+    await kept(page.design, 30)
+    await kept(page.design, 2)
+    expect((await write(page.requirements, REQUIREMENTS.replace('90 days', '60 days'))).status).toBe('changed')
+    expect(one(await alertsOf(page.design), 'design_behind')).toMatchObject({ because: 'requirements', source: { documentId: page.requirements, versionId: from } })
+    // somebody writes the design again: it is of today
+    expect((await write(page.design, `${DESIGN}\nAfter 60 days nobody pays.\n`)).status).toBe('changed')
+    expect(await alertsOf(page.design)).toEqual(NOTHING)
+  })
+
   test('the heaviest first, five at most and the number of all; one that is settled gives its place to the next', async () => {
     const p = await newProject()
     const page = await newPage(p)
