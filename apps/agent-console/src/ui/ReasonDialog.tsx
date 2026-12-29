@@ -101,12 +101,14 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
   const isBusy = useRef(false)
   const isClosed = useRef(false)
   /** For the end of the dialog: what is true then, and not what was when it opened. */
-  const ending = useRef({ said, wasSent: false })
-  ending.current = { said, wasSent: isSending || failure?.error === null }
+  const ending = useRef(said)
+  ending.current = said
+  /** It may be done: it was sent, and nobody has refused it. This does not wait for the drawing, with which a slow computer takes the whole dialog away at once. */
+  const wasSent = useRef(false)
 
   const toHeading = (): void => (typeof goesAway === 'function' ? goesAway() : document.querySelector<HTMLElement>('main h1'))?.focus()
   useEffect(() => {
-    openDialog(dialog.current)
+    openDialog(dialog.current, voice)
     // where there is nothing to write, the browser begins at the first button. Of a deletion that is the one that deletes
     ;((isForm ? null : field.current) ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea') ?? (look === 'danger' ? dialog.current?.querySelector<HTMLElement>('[data-leaves]') : null))?.focus()
     const here = address.here()
@@ -114,8 +116,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
       // the page took the button away while the dialog was open, because what it does was done already
       if (!goesAway || isClosed.current) return
       toHeading()
-      const { said, wasSent } = ending.current
-      if (address.here() === here) voice.say(wasSent ? (said() ?? '') : t('reason.gone'))
+      if (address.here() === here) voice.say(wasSent.current ? (ending.current() ?? '') : t('reason.gone'))
     }
   }, [])
   const done = (): void => {
@@ -130,7 +131,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
   }
   const closed = (): void => {
     // the focus is on the button again, and Firefox does not say it
-    if (!isClosed.current && !ending.current.wasSent) voice.say(t('reason.closed'))
+    if (!isClosed.current && !wasSent.current) voice.say(t('reason.closed'))
     isClosed.current = true
     close()
   }
@@ -150,10 +151,12 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
     if (lacks) return field.current?.focus()
     isBusy.current = true
     setSending(true)
+    wasSent.current = true
     try {
       await send(why)
       done()
     } catch (error) {
+      wasSent.current = !(error instanceof ApiError)
       setLast({ error: error instanceof ApiError ? error : null, reason: why, since: Date.now() })
       refresh()
     } finally {

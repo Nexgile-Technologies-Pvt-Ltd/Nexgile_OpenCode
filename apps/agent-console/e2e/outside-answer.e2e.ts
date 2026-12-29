@@ -48,7 +48,7 @@ test('from the link to the answer on a phone: the link alone shows nothing of th
   await page.goto(asked.page)
   await expect(heading(page, 'Envoy asks you for an answer')).toBeVisible()
   await expect(page).toHaveTitle(/Envoy/)
-  await expect(page.getByText(/j…\u2060@weber\.test/)).toBeVisible()
+  await expect(page.getByRole('main').getByText(/j…\u2060@weber\.test/)).toBeVisible()
   await expect(page.locator('body')).not.toContainText(/4711|Jonas|address of|Sign in/i)
   await expectAccessible(page)
   await fits(page)

@@ -25,12 +25,18 @@ const BETWEEN_SAVES_MS = 400
 type Left = Answer<'files.delete'>['left'][number]['why']
 const WHY: Record<Left, TextKey> = { gone: 'areaFiles.left.gone', open: 'areaFiles.left.open', held: 'areaFiles.left.held', base: 'areaFiles.left.base', try: 'areaFiles.left.try' }
 
+/**
+ * Says from what is ticked at that moment what is ticked then. What the page shows can be older for a moment on a slow computer: whoever ticks a file
+ * right after others were deleted does not tick those again.
+ */
+export type OnChosen = (next: (before: ReadonlyMap<string, ListedFile>) => ReadonlyMap<string, ListedFile>) => void
+
 interface ChosenProps {
   area: AreaOfMe
   chosen: ReadonlyMap<string, ListedFile>
   /** Those that the page shows now. */
   listed: readonly ListedFile[]
-  onChosen(files: ReadonlyMap<string, ListedFile>): void
+  onChosen: OnChosen
   refresh(): void
 }
 
@@ -91,7 +97,7 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
   }, [choice])
   const finish = (): void => {
     setOutcome(done.current.outcome)
-    onChosen(new Map())
+    onChosen(() => new Map())
     refresh()
   }
   const lookAgain = (): void => {

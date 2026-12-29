@@ -5,6 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useConsole } from '../state/console.tsx'
+import { wordsOf } from './words-of.ts'
 
 /** It outlives every page: a sentence about the last page is read out on the next one. */
 export function VoiceBox() {
@@ -60,7 +61,11 @@ export function useHeard(words: () => string | null, { when, isAside = false, is
   const from = useRef({})
   useEffect(() => {
     const text = words()
-    if (text === null) return
+    if (text === null) {
+      // what comes next is new, also when the person has changed the language meanwhile
+      if (last.current) last.current.language = language
+      return
+    }
     const key = text === '' ? null : (when ?? text)
     const before = last.current
     last.current = { key, language }
@@ -89,14 +94,4 @@ export function useHeldVoice(isComing: boolean): void {
       letGo.current = null
     }
   }, [isComing, voice])
-}
-
-/** Each line as a sentence of its own: a title has no full stop, and would run into what follows. */
-function wordsOf(box: HTMLElement): string {
-  return box.innerText
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-    .map((line) => (/[.!?:…]["”“»«]?$/.test(line) ? line : `${line}.`))
-    .join(' ')
 }

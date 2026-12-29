@@ -16,7 +16,7 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn, momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { addressText, ageIn, isLooking, type ListedFile, type Looked, nameOfFile, placeText, type Space, whoText } from '../look.ts'
-import { ChosenFiles } from './ChosenFiles.tsx'
+import { ChosenFiles, type OnChosen } from './ChosenFiles.tsx'
 import { Look } from './Look.tsx'
 import { roomText } from './Room.tsx'
 
@@ -45,7 +45,9 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
   const lookKey = addressText(looked)
   /** What is ticked, also on the other pages of the list. Another look begins anew: nobody deletes what they do not see any more. */
   const [ticked, setTicked] = useState<{ of: string; files: ReadonlyMap<string, ListedFile> }>({ of: lookKey, files: new Map() })
-  const chosen = ticked.of === lookKey ? ticked.files : new Map<string, ListedFile>()
+  const ofThisLook = ({ of, files }: typeof ticked): ReadonlyMap<string, ListedFile> => (of === lookKey ? files : new Map<string, ListedFile>())
+  const chosen = ofThisLook(ticked)
+  const onChosen: OnChosen = (next) => setTicked((before) => ({ of: lookKey, files: next(ofThisLook(before)) }))
   // the numbers stay while the next ones are on their way
   const last = useRef<Space | null>(null)
   if (space.data) last.current = space.data
@@ -71,7 +73,7 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
                 )}
               </Notice>
             )}
-            {data && data.files.length > 0 && <Files area={area.id} files={data.files} timeZone={data.timeZone} chosen={chosen} onChosen={(files) => setTicked({ of: lookKey, files })} />}
+            {data && data.files.length > 0 && <Files area={area.id} files={data.files} timeZone={data.timeZone} chosen={chosen} onChosen={onChosen} />}
             {data && (
               <ListPages
                 label={t('areaFiles.pages')}
@@ -86,7 +88,7 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
           area={area}
           chosen={chosen}
           listed={data?.files ?? []}
-          onChosen={(files) => setTicked({ of: lookKey, files })}
+          onChosen={onChosen}
           refresh={refresh}
         />
         <div className="min-w-0 flex-1 basis-80">{beside}</div>
@@ -100,7 +102,7 @@ interface FilesProps {
   files: readonly ListedFile[]
   timeZone: string
   chosen: ReadonlyMap<string, ListedFile>
-  onChosen(files: ReadonlyMap<string, ListedFile>): void
+  onChosen: OnChosen
 }
 
 function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
@@ -109,11 +111,12 @@ function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
   const now = useNow()
   // one that is being deleted cannot be ticked any more
   const there = files.filter(({ kept }) => kept.why !== 'deleting')
-  const tick = (some: readonly ListedFile[], isOn: boolean): void => {
-    const next = new Map(chosen)
-    for (const file of some) isOn ? next.set(file.id, file) : next.delete(file.id)
-    onChosen(next)
-  }
+  const tick = (some: readonly ListedFile[], isOn: boolean): void =>
+    onChosen((before) => {
+      const next = new Map(before)
+      for (const file of some) isOn ? next.set(file.id, file) : next.delete(file.id)
+      return next
+    })
   return (
     <Table
       look="many"

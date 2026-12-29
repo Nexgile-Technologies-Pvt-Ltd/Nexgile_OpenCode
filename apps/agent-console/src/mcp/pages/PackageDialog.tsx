@@ -1,7 +1,7 @@
 /** What the Runtime writes for a package, such as a tool of a server or a skill of an agent, to be copied. `first`: what has to be filled in before. */
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import { useTexts } from '../../state/console.tsx'
+import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
@@ -22,6 +22,7 @@ const LONGEST_MS = 65_000
 export function PackageDialog({ title, about, ask, first, close }: PackageDialogProps) {
   const { t } = useTexts()
   const id = useId()
+  const { voice } = useConsole()
   const dialog = useRef<HTMLDialogElement>(null)
   const text = useRef<HTMLPreElement>(null)
   const [got, setGot] = useState<Got | 'asks' | 'lost' | null>(null)
@@ -34,7 +35,7 @@ export function PackageDialog({ title, about, ask, first, close }: PackageDialog
     setGot(await ask({ timeoutMs: LONGEST_MS }).catch(() => 'lost' as const))
   }
   useEffect(() => {
-    openDialog(dialog.current)
+    openDialog(dialog.current, voice)
     if (!asksFirst) void send()
   }, [])
   const copy = async (written: string): Promise<void> => {

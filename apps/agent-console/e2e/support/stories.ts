@@ -130,6 +130,28 @@ export const STORIES: Record<string, Story> = {
     hears: [/^Die Liste zeigt 1 Eintrag\./],
     not: /^The list/,
   },
+  'a search whose answer comes when the language is another one': {
+    async open(bench, context) {
+      const { page, search } = await crowd(bench, context)
+      let answer = (): void => {}
+      const answered = new Promise<void>((done) => (answer = done))
+      await page.route(/\/people\?.*search=/, async (route) => {
+        await answered
+        await route.continue()
+      })
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        const searched = search('Person 0007', 1)
+        await expect(page.getByRole('main').getByText('Loading…')).toBeVisible()
+        await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+        await expect(page.getByRole('main').getByText('Wird geladen …')).toBeVisible()
+        await listened()
+        answer()
+        await searched
+      }
+      return { page, act }
+    },
+    hears: [/^Die Liste zeigt 1 Eintrag\./],
+  },
   'another view of a run': {
     async open(bench, context) {
       const { id } = await bench.tell('run', { caseKey: unique('INV'), isOver: false })
@@ -260,7 +282,7 @@ export const STORIES: Record<string, Story> = {
         await listened()
         isOver = false
         await expect(page.getByRole('dialog')).toHaveCount(0)
-        await expect(page.getByRole('alert').filter({ hasText: 'send it once more' })).toBeVisible()
+        await expect(page.getByRole('main').getByText('send it once more')).toBeVisible()
       }
       return { page, act }
     },

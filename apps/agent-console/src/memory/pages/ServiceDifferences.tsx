@@ -36,14 +36,16 @@ export function ServiceDifferences({ area: { id: area, roles } }: { area: AreaOf
   /** Also from the other pages of the list. */
   const [chosen, setChosen] = useState<ReadonlyMap<string, Which>>(new Map())
   const path = areaPath(area, 'memory', 'service')
-  const choose = (some: readonly Which[], isOn: boolean): void => {
-    const next = new Map(chosen)
-    for (const one of some) {
-      if (!isOn) next.delete(nameOf(one))
-      else if (next.size < MOST_AT_ONCE) next.set(nameOf(one), one)
-    }
-    setChosen(next)
-  }
+  // from what is chosen at that moment: on a slow computer the page can still show for a moment what was settled just now
+  const choose = (some: readonly Which[], isOn: boolean): void =>
+    setChosen((before) => {
+      const next = new Map(before)
+      for (const one of some) {
+        if (!isOn) next.delete(nameOf(one))
+        else if (next.size < MOST_AT_ONCE) next.set(nameOf(one), one)
+      }
+      return next
+    })
   const here = data?.entries.map(whichOf) ?? []
   const isAll = here.length > 0 && here.every((one) => chosen.has(nameOf(one)))
   const shared = {

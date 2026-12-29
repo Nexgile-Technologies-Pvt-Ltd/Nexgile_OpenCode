@@ -42,11 +42,11 @@ export function Notices({ children }: { children?: ReactNode }) {
 /** The session ended while a page is open. The page stays behind it with what somebody wrote, and goes on after the sign-in in another tab. */
 export function SignedOutDialog() {
   const { t } = useTexts()
-  const { address } = useConsole()
+  const { address, voice } = useConsole()
   const { signedOut } = useConnection()
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    if (signedOut) openDialog(dialog.current)
+    if (signedOut) openDialog(dialog.current, voice)
     else dialog.current?.close()
   }, [signedOut])
   return (

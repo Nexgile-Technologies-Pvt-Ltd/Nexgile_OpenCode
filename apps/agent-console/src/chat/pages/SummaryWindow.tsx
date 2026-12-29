@@ -36,7 +36,7 @@ export function SummaryWindow({ area, conversation, mayCorrect, times, onClose, 
   const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
   /** The person comes back from the field to the button. */
   const wasCorrecting = useRef(false)
-  useEffect(() => openDialog(dialog.current), [])
+  useEffect(() => openDialog(dialog.current, voice), [])
   const isOther = draft !== null && data !== undefined && data.number !== draft.instead
   const done = (): void => {
     dialog.current?.close()

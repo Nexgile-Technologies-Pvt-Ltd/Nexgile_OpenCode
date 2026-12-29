@@ -358,9 +358,9 @@ test('two people, two tabs and a second press: it happens once, and the second o
   await Promise.all([page, theirs].map((one) => one.getByRole('button', { name: 'Delete for ever' }).dblclick()))
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(theirs.getByRole('dialog')).toHaveCount(0)
-  const said = await Promise.all([page, theirs].map((one) => chosen(one).innerText()))
-  expect(said.filter((text) => text.includes('1 file deleted.'))).toHaveLength(1)
-  expect(said.filter((text) => text.includes('both.txt: It is not there any more.'))).toHaveLength(1)
+  const said = (words: string) => expect.poll(async () => (await Promise.all([page, theirs].map((one) => chosen(one).innerText()))).filter((text) => text.includes(words)).length)
+  await said('1 file deleted.').toBe(1)
+  await said('both.txt: It is not there any more.').toBe(1)
   const events = async (type: string) => (await (await ask(bench, context, 'satchel', 'GET', `runs/${made[0]!.run}/events?limit=200`)).json()).events.filter(({ event }: any) => event.type === type)
   expect(await events('file.deleted')).toHaveLength(1)
   // the other tab of the same person shows it as soon as it is looked at
