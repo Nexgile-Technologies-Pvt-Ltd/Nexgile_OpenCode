@@ -97,6 +97,7 @@ async function says(page: Page, question: string, words: string | RegExp): Promi
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-chat-column=""] [data-answer]')).toHaveCount(before + 1, { timeout: 40_000 })
   await expect(lastAnswer(page)).toContainText(words, { timeout: 40_000 })
+  await expect(lastAnswer(page)).toHaveAttribute('data-answer-state', 'done')
 }
 /** The lines of the last table, each as the texts of its cells. */
 async function linesOf(page: Page): Promise<string[][]> {

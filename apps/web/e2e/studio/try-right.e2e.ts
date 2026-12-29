@@ -63,6 +63,8 @@ async function ask(page: Page, runtime: TryRuntime, question: string, text: stri
   const [order] = await runtime.take()
   await answers(runtime, order!, text, tools)
   await expect(last(page)).toContainText(text)
+  // until it is over the table stands in the closed line of its read
+  await expect(last(page)).toHaveAttribute('data-answer-state', 'done')
 }
 async function answers(runtime: TryRuntime, { id }: Pick<TryOrder, 'id'>, text: string, tools: Tool[]): Promise<void> {
   const step = { key: 'answer', kind: 'agent', state: 'done', endedAt: '2027-01-04T10:00:04.000Z', tools, talk: { text, by: 'agent', sources: [], firstWordMs: 420, waitedMs: 0 } } as unknown as ToldStep

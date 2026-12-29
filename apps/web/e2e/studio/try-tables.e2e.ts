@@ -68,6 +68,8 @@ async function ask(page: Page, runtime: TryRuntime, question: string, text: stri
   const [order] = await runtime.take()
   await answers(runtime, order!, text, tools)
   await expect(lastAnswer(page)).toContainText(text)
+  // until it is over the table stands in the closed line of its read
+  await expect(lastAnswer(page)).toHaveAttribute('data-answer-state', 'done')
 }
 async function expectAccessible(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
