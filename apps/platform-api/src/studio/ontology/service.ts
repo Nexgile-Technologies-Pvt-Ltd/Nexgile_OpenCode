@@ -260,10 +260,10 @@ async function rejectEntry(at: Situation, body: Extract<Decide, { decision: 'rej
 
 /** The content with what the page sent. The id stays, and so does the source, which a person cannot make up here. */
 function changedContent(entry: MapEntry, sent: Record<string, unknown>): EntryContent {
-  const { id, source: _source, state: _state, approved: _approved, ...fields } = sent
+  const { id, source: _source, state: _state, approved: _approved, version: _version, ...fields } = sent
   if (id !== undefined && id !== entry.content.id) refuse({ reason: 'changed' })
-  const { source } = entry.content
-  return { id: entry.content.id, ...fields, title: typeof fields.title === 'string' ? fields.title : '', ...(source !== undefined && { source }) }
+  const { source, version } = entry.content
+  return { id: entry.content.id, ...fields, title: typeof fields.title === 'string' ? fields.title : '', ...(source !== undefined && { source }), ...(version !== undefined && { version }) }
 }
 
 /** Refuses an owner that nobody could be: a person who is not here, or who may not approve in this project. */

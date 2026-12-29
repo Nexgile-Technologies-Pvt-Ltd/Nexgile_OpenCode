@@ -235,6 +235,7 @@ would find then. **Take version 5** makes a new version of the project. Whoever 
 the library, which names the projects that are behind first. A [release](releases.md) says what it said when it was signed.
 
 What a project says for itself stays in it: who answers for the rule there, from when it is valid, where it comes from, and whether it is approved.
+What somebody decides about the rule in the [business map](business-map.md) leaves the number of the version in the file as it is.
 
 ### When a project has changed its copy
 
