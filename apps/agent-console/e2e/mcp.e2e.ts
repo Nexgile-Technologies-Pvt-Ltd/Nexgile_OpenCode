@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
@@ -264,8 +265,8 @@ test('another address needs a second administrator, until then everything stays,
   await second.close()
 })
 
-test('for a package: a tool, a text and a prompt with a value that is always the same, copied with one press', async ({ context, bench, browserName }) => {
-  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('for a package: a tool, a text and a prompt with a value that is always the same, copied with one press', async ({ context, bench }) => {
+  await allowClipboard(context)
   const { page, urls } = await open(bench, context, 'saddlery')
   await lookAt(page, urls.parts!)
   await expect(tools(page).getByRole('heading')).toHaveText('Tools: 7 found')
@@ -284,10 +285,8 @@ test('for a package: a tool, a text and a prompt with a value that is always the
   await expect(text).toContainText(/# ontology\/reads\/part-stock\.yaml[\s\S]+connection: parts\s+call:\s+tool: part_stock\s+digest: sha256:[0-9a-f]{64}/)
   await expectAccessible(builder)
   await dialog(builder).getByRole('button', { name: 'Copy the text' }).click()
-  if (browserName === 'chromium') {
-    await expect(dialog(builder)).toContainText('Copied')
-    expect(await builder.evaluate(() => navigator.clipboard.readText())).toContain('tool: part_stock')
-  }
+  await expect(dialog(builder)).toContainText('Copied')
+  expect(await pasted(builder)).toContain('tool: part_stock')
   await builder.keyboard.press('Escape')
   await expect(button(builder, 'For a package: part_stock')).toBeFocused()
   await button(builder, 'For a package: How to word a complaint').click()

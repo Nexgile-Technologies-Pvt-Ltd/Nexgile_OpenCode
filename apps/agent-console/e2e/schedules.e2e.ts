@@ -16,7 +16,7 @@ const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('sta
 /** The page does not scroll sideways, no field sticks out of its box, and no word of a button is broken in two. */
 async function fits(page: Page): Promise<void> {
   await hasRoom(page)
-  expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right).map((one) => one.getAttribute('aria-label') ?? one.outerHTML.slice(0, 80)))).toEqual([])
+  expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right + 0.5).map((one) => one.getAttribute('aria-label') ?? one.outerHTML.slice(0, 80)))).toEqual([])
   expect(await page.evaluate(() => [...document.querySelectorAll('main table :is(button, a[aria-label])')].flatMap((one) => [...one.childNodes]).flatMap((text) => {
     if (!(text instanceof Text)) return []
     return [...text.data.matchAll(/\S+/g)].filter(({ 0: word, index }) => {

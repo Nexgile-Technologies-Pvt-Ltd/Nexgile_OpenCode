@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { answerOf, read, talking } from './support/talk.ts'
 
@@ -66,7 +67,7 @@ const sendAnswer = async (page: Page, choice: string) => {
 const marks = (list: Locator) => list.locator('[data-sentence]').allTextContents()
 
 test('in a conversation each sentence says where it stands, and the one that stands nowhere says so', async ({ bench, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   const talk = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-says' })
   const { page } = talk
   const answer = lastAnswer(page)
@@ -93,7 +94,7 @@ test('in a conversation each sentence says where it stands, and the one that sta
 
   // whoever takes the answer along takes along which sentence has no source
   await answer.getByRole('button', { name: 'Copy this answer' }).click()
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('The money is on your account within two days. (no source says this)')
+  await expect.poll(() => pasted(page)).toContain('The money is on your account within two days. (no source says this)')
 
   // a list and a table, and what a system said
   await talk.write('And when something is broken?')

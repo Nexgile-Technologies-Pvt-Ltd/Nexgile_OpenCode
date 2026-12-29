@@ -3,6 +3,7 @@ import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 
 /** What is read out to a person who does not see the page. */
@@ -291,7 +292,7 @@ test('the account stands first until somebody has connected one, and below the s
 })
 
 test('a program with a certificate: the command that makes it, whose certificate goes where, and the lines with the account', async ({ page, context, bench }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=salesforce')
   await main(page).getByRole('link', { name: 'Set up a connection' }).click()
@@ -300,16 +301,16 @@ test('a program with a certificate: the command that makes it, whose certificate
   await expect(setUp).not.toContainText('/connect/callback')
   await setUp.getByRole('button', { name: 'Copy the command' }).click()
   await expect(voice(page)).toContainText('The command is copied.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^openssl req -x509 /)
+  expect(await pasted(page)).toMatch(/^openssl req -x509 /)
   await expect(setUp).toContainText('You write down below which one it is: User name of the account that the agents work as.')
   await setUp.getByRole('button', { name: 'Copy the lines' }).click()
   await expect(voice(page)).toContainText('The lines are copied.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('salesforce:\n  kind: app\n  settings:\n    app: salesforce\n    sign_in: { certificate: { client_id: the-id-of-your-program, user: agents@example.com } }\n    fields:\n      site: "acme"\n  secret: { env: SALESFORCE_KEY }')
+  expect(await pasted(page)).toBe('salesforce:\n  kind: app\n  settings:\n    app: salesforce\n    sign_in: { certificate: { client_id: the-id-of-your-program, user: agents@example.com } }\n    fields:\n      site: "acme"\n  secret: { env: SALESFORCE_KEY }')
   await looksRight(page)
 })
 
 test('an area without a connection to the system gets the lines for its settings, and somebody else the words of a request', async ({ page, context, bench }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=todoist')
   await expect(main(page)).toContainText('No connection of this area leads to Todoist yet.')
@@ -321,7 +322,7 @@ test('an area without a connection to the system gets the lines for its settings
   await expect(setUp).toContainText('It is called “Personal API token” there.')
   await setUp.getByRole('button', { name: 'Copy the lines' }).click()
   await expect(voice(page)).toContainText('The lines are copied.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('todoist:\n  kind: app\n  settings:\n    app: todoist\n    sign_in: key\n  secret: { env: TODOIST_KEY }')
+  expect(await pasted(page)).toBe('todoist:\n  kind: app\n  settings:\n    app: todoist\n    sign_in: key\n  secret: { env: TODOIST_KEY }')
   await looksRight(page)
   for (const tab of ['Test', 'Used by', 'Changes']) {
     await page.getByRole('link', { name: tab, exact: true }).click()
@@ -340,7 +341,7 @@ test('an area without a connection to the system gets the lines for its settings
   await looksRight(page)
   await dialog.getByRole('button', { name: 'Copy the request' }).click()
   await expect(dialog).toContainText('The request is copied.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Please add Zoë’s <b>Lager</b> 📦 to the catalogue of ready connections.\nWhat agents should do there: Count the boxes')
+  expect(await pasted(page)).toBe('Please add Zoë’s <b>Lager</b> 📦 to the catalogue of ready connections.\nWhat agents should do there: Count the boxes')
 })
 
 test('Google Workspace: each person signs in with their own account, and a service account reaches only the people on the list', async ({ page, context, bench }) => {
@@ -446,7 +447,7 @@ test('Slack, Discord, Telegram and Calendly: what each one can do, that it is fo
 })
 
 test('the page says which rights a program needs at Microsoft, and that they reach every mailbox, in both languages', async ({ page, context, bench }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=microsoft-365')
   await main(page).getByRole('link', { name: 'Set up a connection' }).click()
@@ -456,9 +457,9 @@ test('the page says which rights a program needs at Microsoft, and that they rea
     await expect(setUp).toContainText('These rights reach everybody')
     await setUp.getByRole('button', { name: 'Copy the rights' }).click()
     // the names for a program, without a person: nothing of a shared mailbox
-    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'Tasks.ReadWrite.All', 'User.Read.All'])
+    expect((await pasted(page)).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'Tasks.ReadWrite.All', 'User.Read.All'])
     await setUp.getByRole('button', { name: 'Copy the lines' }).click()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('acts_for: [service-desk@example.com]')
+    expect(await pasted(page)).toContain('acts_for: [service-desk@example.com]')
     await looksRight(page)
   }
   // a person agrees to rights that hold for them alone, so nothing warns there
@@ -471,7 +472,7 @@ test('the page says which rights a program needs at Microsoft, and that they rea
 })
 
 test('the page warns that the key of a service account reaches everybody, and has the rights and the list to copy, in both languages', async ({ page, context, bench }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=google-workspace')
   await main(page).getByRole('link', { name: 'Set up a connection' }).click()
@@ -480,10 +481,10 @@ test('the page warns that the key of a service account reaches everybody, and ha
   await expect(setUp).toContainText('This key reaches everybody')
   await expect(setUp).toContainText('because Google Workspace does not hold it to a few people')
   await setUp.getByRole('button', { name: 'Copy the rights' }).click()
-  const rights = (await page.evaluate(() => navigator.clipboard.readText())).split(',\n')
+  const rights = (await pasted(page)).split(',\n')
   expect(rights).toContain('https://www.googleapis.com/auth/gmail.modify')
   await setUp.getByRole('button', { name: 'Copy the lines' }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('sign_in: { service_account: { acts_for: [')
+  expect(await pasted(page)).toContain('sign_in: { service_account: { acts_for: [')
   await looksRight(page)
   await german(page)
   await expect(main(page)).toContainText('Dieser Schlüssel erreicht alle')

@@ -85,7 +85,9 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
     const lost = await page.evaluate(() => {
       const { parts, over, contrast, area, line, isSeen, name, marks } = (window as InPage).contrastTheme
       const sheet = area(null)
-      const least = { mark: Math.min(3, contrast(parts('Highlight'), sheet)), words: Math.min(4.5, contrast(parts('HighlightText'), parts('Highlight'))) }
+      // no more than the theme itself gives. Firefox's own colours in the dark fill what is chosen with one that lets most of the page through
+      const chosen = over(parts('Highlight'), sheet)
+      const least = { mark: Math.min(3, contrast(chosen, sheet)), words: Math.min(4.5, contrast(over(parts('HighlightText'), chosen), chosen)) }
       const all: string[] = []
       for (const { one, pseudo } of marks) {
         if (!one.isConnected || !isSeen(one)) continue

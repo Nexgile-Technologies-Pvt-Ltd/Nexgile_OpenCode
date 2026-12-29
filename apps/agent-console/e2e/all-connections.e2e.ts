@@ -698,9 +698,14 @@ test('with the keyboard alone: add, test, a new secret, the old one ends, and re
   const tabTo = async (name: string | RegExp, role: 'button' | 'link' | 'textbox' | 'radio' = 'button') => {
     const wanted = page.getByRole(role, { name, exact: true }).first()
     await expect(wanted).toBeVisible()
+    let [key, stays] = ['Tab', 0]
     for (let step = 0; step < 120; step++) {
       if (await wanted.evaluate((node) => node === document.activeElement)) return
-      await page.keyboard.press('Tab')
+      const before = await page.evaluateHandle(() => document.activeElement)
+      await page.keyboard.press(key)
+      // a day has a few parts of its own. Firefox without a window stays at the last one of the page: from there it goes back
+      stays = (await before.evaluate((node) => node === document.activeElement && node !== document.body)) ? stays + 1 : 0
+      if (stays === 6) key = 'Shift+Tab'
       // behind the last one comes the browser itself, and then the first one again
       expect([name, (await isSeen()) || (await page.evaluate(() => document.activeElement === document.body))]).toEqual([name, true])
     }

@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { PROGRAM_LIBRARIES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
@@ -351,8 +352,8 @@ test('a hundred addresses and a thousand calls: each page is there in less than 
   await expect(card(page)).toContainText('No address fits.')
 })
 
-test('the libraries for programs: a run in each language with the names of this area, to copy, and what such a program needs', async ({ page, context, bench, browserName }) => {
-  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('the libraries for programs: a run in each language with the names of this area, to copy, and what such a program needs', async ({ page, context, bench }) => {
+  await allowClipboard(context)
   await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
   await open(page, bench, 'buoy')
   const libraries = main(page).getByRole('region', { name: 'Libraries for your programs', exact: true })
@@ -372,7 +373,7 @@ test('the libraries for programs: a run in each language with the names of this 
     await expect(shown).toContainText('"letter-104"'.replaceAll('"', library === 'typescript' ? "'" : '"'))
     await libraries.getByRole('button', { name: 'Copy the example' }).press('Enter')
     await expect(saidIn(libraries)).toHaveText('The example is in the clipboard.')
-    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(programExample(library, 'buoy').trimEnd())
+    expect(await pasted(page)).toBe(programExample(library, 'buoy').trimEnd())
     await way.focus()
   }
   expect(new URL(page.url()).search).toBe('?library=csharp')

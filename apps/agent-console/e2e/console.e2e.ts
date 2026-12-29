@@ -1,8 +1,8 @@
 /** What everybody meets in the Console: the start, the areas, the languages, and a new version. */
-import { devices } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { fits as hasRoom } from './support/fits.ts'
+import { phone } from './support/phone.ts'
 
 const ALL_AREAS = ['finance', 'sales', 'purchasing', 'legal', 'support', 'logistics', 'personnel', 'quality', 'marketing', 'services']
 const LONG_NAME = 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost'
@@ -169,8 +169,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 test('on a phone, everything to press is large enough for a finger', async ({ bench, browser, browserName }) => {
-  test.skip(browserName === 'firefox', 'Playwright has no phone with Firefox')
-  const context = await browser.newContext({ ...devices[browserName === 'webkit' ? 'iPhone 13' : 'Pixel 7'], locale: 'en-GB' })
+  const context = await browser.newContext({ ...phone(browserName), locale: 'en-GB' })
   await bench.signInAs(context, 'Ada', { finance: ['administrator'], sales: ['auditor'] })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/finance/access`)
