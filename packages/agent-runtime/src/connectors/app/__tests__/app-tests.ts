@@ -378,6 +378,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     }
 
     test.concurrent('too many calls, a failure of the server, a broken line: a read is asked again, and a change only when the system knows its key', async () => {
+      // after a change of which nobody knows the end, it may look for what is left behind over there, and do nothing more before it knows
+      const howOften = (seen: Seen[]) => requests(seen).filter((one, at) => !action.changes || at === 0 || one.method !== 'GET' || isAsked(one, example)).length
       const good = playing(action, example)
       const busy = connect((seen, count) => (count <= 2 ? { status: 429, headers: { 'retry-after': '0' } } : good(seen, count - 2)))
       const outcome = await askOf(busy.connector, id, call())
@@ -386,12 +388,12 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       for (const broken of [{ status: 500 }, { status: 503 }, { lost: true }] as Reply[]) {
         const { connector, seen } = connect((one, count) => (count <= 2 ? broken : good(one, count - 2)))
         const again = await askOf(connector, id, call())
-        if (action.changes && !goesAgain(example)) expect([again.kind, requests(seen).length]).toEqual([unclear, 1])
+        if (action.changes && !goesAgain(example)) expect([again.kind, howOften(seen)]).toEqual([unclear, 1])
         else expect(outputOf(again)?.output).toEqual(example.output as Json)
       }
       const dead = connect(() => ({ status: 500 }))
       expect((await askOf(dead.connector, id, call())).kind).toBe(unclear)
-      expect(requests(dead.seen).length).toBe(action.changes && !goesAgain(example) ? 1 : 3)
+      expect(howOften(dead.seen)).toBe(action.changes && !goesAgain(example) ? 1 : 3)
     }, 30_000)
 
     test.concurrent('an answer that never comes ends in time, and one that is too large is not read', async () => {
