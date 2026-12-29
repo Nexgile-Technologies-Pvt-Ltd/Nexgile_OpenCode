@@ -4,7 +4,7 @@
  * as well as for a second run.
  */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { CallMemory, FoundWrite, Json, JsonObject, SentFile, ToolCall, ToolOutcome } from '../../contracts/index.ts'
+import type { CallMemory, FoundWrite, Json, JsonObject, PlacedFile, SentFile, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import { placeOfFile } from '../../contracts/index.ts'
 import { type Arrived, arriving, placeOfOneFile } from '../coming-files.ts'
 import { CallFailure } from '../failure.ts'
@@ -77,7 +77,7 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
     const file = await beforehand(() => keeper.one(work.file, work.from))
     if (!file) return said({ id: work.file }, ['The file was not there any more.'])
     await keeper.remove(file)
-    return said(known(file))
+    return { ...said(known(file)), takenAway: file.id }
   }
 
   const { file, place, whenThere } = work
@@ -85,10 +85,11 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
   if (!keeper.allowsTwins && whenThere === 'both') throw refused('bad_operation', `Two files with one name cannot stand in a folder. Write "rename", "replace" or "refuse" into "when_there".`)
   const wanted = nameThere(work.name, keeper.names)
   const notes = wanted === work.name.normalize('NFC') ? [] : [`The file has another name there: "${wanted}". The system does not take the name as it is here.`]
-  const labelled = async (there: There, isNew: boolean, more: string[] = []): Promise<Done> => {
-    const label = await keeper.labelOf(place).catch(() => null)
-    return { ...said(known(there, { sha256: file.digest, is_new: isNew }), [...notes, ...more], there.version), placed: { file: file.id, ...('table' in place ? { table: place.table, record: label ?? place.record } : { folder: there.folder ?? '/' }), name: there.name, address: there.address } }
-  }
+  /** `isMine`: this call has put it there. `was`: another file stood there before under this name. */
+  const labelled = async (there: There, { isMine, was, more = [] }: { isMine: boolean; was: boolean; more?: string[] }): Promise<Done> => ({
+    ...said(known(there, { sha256: file.digest, is_new: isMine }), [...notes, ...more], there.version),
+    placed: await placedAt(keeper, work, there, isMine && !was),
+  })
 
   let remembered = memory?.known ?? null
   const { name: leftAs, draft: left } = remembered ?? {}
@@ -97,7 +98,7 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
   for (let round = 0; ; round++) {
     const target = await beforehand(() => targetOf(keeper, work, wanted, remembered))
     // what this same call has put there before is as new as if it had heard the answer
-    if ('same' in target) return labelled(target.same, remembered !== null, remembered === null ? ['This file was there already, with the same name and the same bytes. It was not sent again.'] : [])
+    if ('same' in target) return labelled(target.same, remembered === null ? { isMine: false, was: true, more: ['This file was there already, with the same name and the same bytes. It was not sent again.'] } : { isMine: true, was: isText(remembered['before']) })
     // a look after a lost answer has to know under which name it left
     const leaves: JsonObject = { name: target.name, before: target.inPlaceOf ? markOf(target.inPlaceOf) : null, ...(keeper.draft !== undefined && { draft: keeper.draft }) }
     if (memory) await beforehand(() => memory.write(leaves))
@@ -106,15 +107,21 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
       const there = await keeper.send(place, target.name, file, target.inPlaceOf)
       const hasOther = there.size !== null && there.size !== file.size
       if (hasOther && !keeper.mayWriteInto(file) && !(await keeper.hasBytesOf(there, file))) throw new CallFailure('unusable', 'changed_on_the_way', `${keeper.system} has the file, and it is not as large as the one that was sent.`)
-      return labelled(there, true, [
+      return labelled(there, { isMine: true, was: target.inPlaceOf !== null, more: [
         ...(whenThere === 'rename' && target.name !== wanted ? [`A file with the name "${wanted}" was there, so this one is called "${target.name}".`] : []),
         ...(hasOther ? [`${keeper.system} writes the fields of its library into a file of this kind, so it has other bytes there than here.`] : []), ...(there.note === undefined ? [] : [there.note]),
-      ])
+      ] })
     } catch (error) {
       // somebody was faster, or the first try of this same call has arrived after all
       if (!(error instanceof NameTaken) || round >= 3) throw error instanceof NameTaken ? refused('exists', `A file with this name is in ${keeper.say(place)} now. Nothing was put there.`) : error
     }
   }
+}
+
+/** For the record and the people of the case. A place without a name is still the place: its number says it. */
+async function placedAt(keeper: Keeper, { file, place }: Put, there: There, isNew: boolean): Promise<PlacedFile> {
+  const where = 'table' in place ? { table: place.table, record: (await keeper.labelOf(place).catch(() => null)) ?? place.record } : { folder: there.folder ?? '/' }
+  return { file: file.id, ...where, name: there.name, there: there.id, address: there.address, isNew }
 }
 
 /** What stood there before, as the attempt remembers it. */
@@ -154,23 +161,23 @@ const WRITTEN_INTO_BYTES = 64 * 1024
 
 /** Whether an attempt has done what it was for. Nothing is changed. Null: this is no action. */
 export async function findDone(work: FileWork, { keeper, schema }: AtWork, memory: CallMemory | undefined): Promise<FoundWrite | null> {
-  const found = (output: JsonObject): FoundWrite => {
+  const found = (output: JsonObject, about: Pick<Done, 'placed' | 'takenAway'> = {}): FoundWrite => {
     const notes: string[] = []
-    return { kind: 'found', times: 1, output: answered(schema, output, keeper.system, notes), notes }
+    return { kind: 'found', times: 1, output: answered(schema, output, keeper.system, notes), notes, ...about }
   }
   // a folder and a file that is gone are the same after one time and after two, whoever did it
   if (work.do === 'folder') {
     const folder = await keeper.folder(work.folder)
     return folder ? found(known(folder, { is_new: true })) : { kind: 'not_found' }
   }
-  if (work.do === 'remove') return (await keeper.one(work.file, work.from)) ? { kind: 'not_found' } : found({ id: work.file })
+  if (work.do === 'remove') return (await keeper.one(work.file, work.from)) ? { kind: 'not_found' } : found({ id: work.file }, { takenAway: work.file })
   if (work.do !== 'put') return null
   const remembered = memory?.known ?? null
   // it is written down before the first byte leaves
   if (memory && !remembered) return { kind: 'not_found' }
   const wanted = isText(remembered?.['name']) ? remembered['name'] : nameThere(work.name, keeper.names)
   const there = await sameOf(keeper, await keeper.called(work.place, wanted), work.file, remembered)
-  return there ? found(known(there, { sha256: work.file.digest, is_new: true })) : { kind: 'not_found' }
+  return there ? found(known(there, { sha256: work.file.digest, is_new: true }), { placed: await placedAt(keeper, work, there, !isText(remembered?.['before'])) }) : { kind: 'not_found' }
 }
 
 /** That it was done must not be lost with an answer that does not fit. */

@@ -8,7 +8,7 @@ import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { lookAtApproval } from '../inbox/cards/approval.ts'
 import { CardWriter } from '../inbox/cards/values.ts'
 import { call } from './callers.ts'
-import { AREA, ChangesDesk, HIDDEN } from './changes-desk.ts'
+import { AREA, ChangesDesk, HIDDEN, SITE } from './changes-desk.ts'
 import { everyRow } from './killed-letters.ts'
 
 setDefaultTimeout(90_000)
@@ -16,7 +16,7 @@ setDefaultTimeout(90_000)
 const paper = (...lines: string[]): Uint8Array => pdfFile([{ lines }])
 let desk: ChangesDesk
 beforeAll(async () => {
-  desk = await ChangesDesk.open()
+  desk = await ChangesDesk.open({ tickets: 12 })
   expect(await desk.activate()).toBeNull()
   await desk.connect(desk.mia, 'mia')
   await desk.connect(desk.victor, 'victor')
@@ -48,6 +48,12 @@ test('the last contract is fetched, compared, and what was found stands in the f
   expect(desk.atTicket()).toMatchObject([{ name: 'Comparison Nordwind.docx', sha256: written.digest }])
   expect(sha256(desk.inArchive('Nordwind.pdf')!)).toBe(sha256(mine))
   expect((await sent(runId)).map(({ connection, name, digest }) => [connection, name, digest])).toEqual([['contracts', 'Comparison Nordwind.docx', written.digest], ['tickets', 'Comparison Nordwind.docx', written.digest], ['archive', 'New contract.pdf', sha256(mine)]])
+  // where they are now, for the people of the case
+  expect(events.filter(({ type }) => type === 'file.placed')).toMatchObject([
+    { connection: 'contracts', kind: 'sharepoint', file: written.file, folder: 'Comparisons Nordwind', table: null, record: null, name: 'Comparison Nordwind.docx', address: `${SITE}/Contracts/Comparisons%20Nordwind/Comparison%20Nordwind.docx`, isNew: true },
+    { connection: 'tickets', kind: 'servicenow', file: written.file, folder: null, table: 'incident', record: 'INC0010001', name: 'Comparison Nordwind.docx', address: expect.stringContaining('/incident.do?sys_id='), isNew: true },
+    { connection: 'archive', kind: 'sftp', folder: '/', table: null, record: null, name: 'Nordwind.pdf', there: 'Nordwind.pdf', address: null, isNew: true },
+  ])
   // the last contract is as it was
   expect(desk.inSharePoint().get('Contracts/Nordwind/Contract.pdf')!.sha256).toBe(sha256(last))
   // nobody of another area gets the run or a file of it
@@ -63,6 +69,19 @@ test('whoever may read there and not write gets the contract, and nothing is lef
   expect([...desk.inSharePoint().keys()].filter((path) => path.includes('Comparison Eastwind'))).toEqual([])
   expect(desk.atTicket().filter(({ name }) => name.includes('Eastwind'))).toEqual([])
   expect(desk.inArchive('Eastwind.pdf')).toBeNull()
+})
+
+test('the archive says no at the end: what was put into the folder and beside the ticket is taken away again, and the record says both', async () => {
+  await supplierWith('Northwind')
+  desk.sftp.fault('OPEN', 'no_right')
+  const runId = await desk.begin('Northwind', paper('Northwind delivers.'), { ticket: 'INC0010005' })
+  expect((await desk.toTheEnd(runId)).state).toBe('failed')
+  expect([...desk.inSharePoint().keys()].filter((path) => path.includes('Comparison Northwind'))).toEqual([])
+  expect(desk.atTicket().filter(({ name }) => name.includes('Northwind'))).toEqual([])
+  const events = await desk.events(runId)
+  const [placed, gone] = ['file.placed', 'file.taken_away'].map((which) => events.filter(({ type }) => type === which).map(({ connection, there }) => `${connection} ${there}`).sort())
+  expect(placed).toHaveLength(2)
+  expect(gone).toEqual(placed!)
 })
 
 test('a name that is there already, and one with signs that the systems do not take', async () => {

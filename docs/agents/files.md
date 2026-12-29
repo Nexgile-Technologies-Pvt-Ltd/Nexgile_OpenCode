@@ -380,7 +380,8 @@ A read or an action can hand a file of the case to its system, and get files bac
 - **A file that nobody can read as a whole**, such as a photo, or one with a text of more than 2,000,000 characters, waits for a person where the checks refuse something or ask about it. Where they only hide, it goes out, and the record says that nobody could look into it.
 - **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. An agent whose own tool has brought it [opens it](#files-that-an-agent-opens). `types` and `max_bytes` of its field hold for it too. One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
-- **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came.
+- **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came. `file.placed` says where a file is now, by the word of the system: the folder, or the table and the number of the record, its name there and its address. `file.taken_away` says that an action has taken one away there. What the area hides is hidden in these too.
+- **On the page of a run**, below its files, stands where they went: "Put into SharePoint, folder Claims/2026, at 09:12", with a way to the page over there. A person opens it with their own account.
 
 ## Files that agents and workflows make
 

@@ -3,12 +3,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { filePlaces } from '../../files/index.ts'
 import type { Action, AgentPackage, DataSchema, Read } from '@nexgile/agent-spec/schema'
 import { DEFAULT_CONTENT_POLICY, NOTHING_ASKED, type ContentPolicy, rulesForFiles } from '../../content-checks/index.ts'
-import { type ActionRequest, type ActionResult, type CameAlong, type JsonObject, placeOfFile, type RunScope, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type ActionRequest, type ActionResult, type CameAlong, type JsonObject, type PlacedFile, placeOfFile, type RunScope, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { Files, StoredCameAlong, USUAL_FILE_RULES } from '../../files/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
 import { MOST_TO_LOOK_THROUGH } from '../../people/files-to-send.ts'
 import { reasonQuestion } from '../../people/__tests__/world.ts'
-import { giveFilesToRun, sha256 } from '../../store/index.ts'
+import { giveFilesToRun, sha256, StoreError } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { refundsPackage } from './package.ts'
 import { codeOf, type GatewayWorld, gatewayWorld } from './world.ts'
@@ -25,6 +25,10 @@ class MadeUpArchive implements ToolConnector {
   readonly calls: ToolCall[] = []
   /** What it answers to a read: the output, with the places of its files, and those files. */
   answer: { output: JsonObject; files: CameAlong[] } = { output: {}, files: [] }
+  /** What it says of a write beside its answer, and what of a write whose answer was lost. */
+  says: (call: ToolCall) => Partial<Extract<ToolOutcome, { kind: 'done' }>> = () => ({})
+  findWrite?: ToolConnector['findWrite']
+  isAnswerLost = false
   /** While the bytes leave. */
   onRead: () => Promise<void> = async () => {}
   opens: ToolConnector['opens'] = ({ input }) => filePlaces(PUT, input).map(({ id }) => String(id))
@@ -45,7 +49,8 @@ class MadeUpArchive implements ToolConnector {
       all.push({ name: file.name, type: file.mediaType, digest: hash.digest('hex') })
     }
     this.kept.set(String(call.input.folder), all)
-    return { ...this.done(call.operation.path === '/scan' ? { copy: placeOfFile(0) } : { number: 'A-1' }), ...(call.operation.path === '/scan' && { files: [{ name: 'copy.txt', mediaType: 'text/plain', bytes: utf8('a copy') }] }) }
+    if (this.isAnswerLost) return { kind: 'not_known', code: 'connection_lost', message: 'The line broke.' }
+    return { ...this.says(call), ...this.done(call.operation.path === '/scan' ? { copy: placeOfFile(0) } : { number: 'A-1' }), ...(call.operation.path === '/scan' && { files: [{ name: 'copy.txt', mediaType: 'text/plain', bytes: utf8('a copy') }] }) }
   }
 
   private done(output: JsonObject): Extract<ToolOutcome, { kind: 'done' }> {
@@ -346,5 +351,68 @@ describe('a file comes with an answer', () => {
     } finally {
       w.parts.cameAlong = cameAlong
     }
+  })
+})
+
+describe('where a file of the case is now', () => {
+  const IBAN = 'DE89370400440532013000'
+  const placed = (file: string, more: Partial<PlacedFile> = {}): PlacedFile => ({ file, folder: 'Claims/2026', name: 'note (2).txt', there: '01ABC', address: 'https://files.example.com/01ABC', isNew: true, ...more })
+  const event = { type: 'file.placed', v: 1, connection: 'archive', kind: 'http', folder: 'Claims/2026', table: null, record: null, name: 'note (2).txt', there: '01ABC', address: 'https://files.example.com/01ABC', isNew: true }
+
+  test('stands in the record once, by the word of the system, and so does that it is gone again', async () => {
+    await begin()
+    const paper = await fileIn(scope, 'note.txt', 'Hello.')
+    archive.says = () => ({ placed: placed(paper) })
+    const request = put('placed once', { paper })
+    expect(await act(request)).toMatchObject({ kind: 'done' })
+    w.restart()
+    expect(await act(request)).toMatchObject({ kind: 'done' })
+    expect(await eventsOf('file.placed')).toEqual([{ ...event, requestKey: 'work/placed once', file: paper }])
+    archive.says = () => ({ takenAway: '01ABC' })
+    expect(await act(put('taken away', { paper }))).toMatchObject({ kind: 'done' })
+    expect(await eventsOf('file.taken_away')).toEqual([{ type: 'file.taken_away', v: 1, requestKey: 'work/taken away', connection: 'archive', kind: 'http', there: '01ABC' }])
+    // a system that says nothing about it leaves nothing there
+    archive.says = () => ({})
+    await act(put('says nothing', { paper }))
+    expect(await eventsOf('file.placed')).toHaveLength(1)
+  })
+  test('also when the answer was lost and a look has found it', async () => {
+    await begin()
+    const paper = await fileIn(scope, 'note.txt', 'Hello.')
+    archive.isAnswerLost = true
+    archive.findWrite = async () => ({ kind: 'found', times: 1, output: { number: 'A-1' }, notes: [], placed: placed(paper, { folder: undefined, table: 'incident', record: 'INC0012', isNew: false }) })
+    expect(await act(put('lost', { paper }))).toMatchObject({ kind: 'done' })
+    expect(await eventsOf('file.placed')).toEqual([{ ...event, requestKey: 'work/lost', file: paper, folder: null, table: 'incident', record: 'INC0012', isNew: false }])
+  })
+  test('what the area hides is hidden in it, and an address with that in it leads nowhere', async () => {
+    await begin()
+    const paper = await fileIn(scope, 'note.txt', 'Hello.')
+    archive.says = () => ({ placed: placed(paper, { folder: `Claims/${IBAN}`, there: `Claims/${IBAN}/note.txt`, address: `https://files.example.com/Claims/${IBAN}` }) })
+    expect(await act(put('hidden', { paper }))).toMatchObject({ kind: 'done' })
+    const [told] = await eventsOf('file.placed')
+    expect(told).toMatchObject({ address: null, name: 'note (2).txt' })
+    expect(JSON.stringify(told)).not.toContain(IBAN)
+    expect(told!.folder).toMatch(/^Claims\/.+/)
+    // the same sign in both, so that whoever takes the file away names the same one
+    archive.says = () => ({ takenAway: `Claims/${IBAN}/note.txt` })
+    await act(put('hidden, gone', { paper }))
+    expect((await eventsOf('file.taken_away'))[0]!.there).toBe(told!.there)
+  })
+  test('the database is away for a moment after the system has answered: nothing is lost, and nothing is sent twice', async () => {
+    await begin()
+    const paper = await fileIn(scope, 'note.txt', 'Hello.')
+    archive.says = () => ({ placed: placed(paper) })
+    const { record } = w.parts
+    const append = record.append.bind(record)
+    let refused = 0
+    w.parts.record = new Proxy(record, { get: (target, name) => (name === 'append' ? (entry: Parameters<typeof append>[0]) => (entry.event.type === 'file.placed' && refused++ < 2 ? Promise.reject(new StoreError('unreachable', 'gone')) : append(entry)) : (Reflect.get(target, name) as unknown)) })
+    w.restart()
+    try {
+      expect(await act(put('away', { paper }))).toMatchObject({ kind: 'done' })
+    } finally {
+      w.parts.record = record
+    }
+    expect([refused, (await eventsOf('file.placed')).length]).toEqual([3, 1])
+    expect(archive.calls.filter(({ operation }) => operation.path === '/papers')).toHaveLength(1)
   })
 })

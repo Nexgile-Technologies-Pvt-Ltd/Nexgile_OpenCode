@@ -102,6 +102,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const { connection, name, mediaType, size } = event
       return say('plain', sentence('runs.story.fileSent', { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }), fact('runs.fact.file', name || null))
     }
+    case 'file.placed': {
+      const { connection, name, folder, table, record, address, isNew } = event
+      const place = [fact('runs.fact.folder', folder), fact('runs.fact.record', record === null ? null : table === null ? record : `${table} ${record}`)]
+      return say('good', sentence(isNew ? 'runs.story.filePlaced' : 'runs.story.filePlacedAgain', { connection: words.quoted(connection) }), fact('runs.fact.file', name || null), ...place, fact('runs.fact.address', address))
+    }
+    case 'file.taken_away':
+      return say('plain', sentence('runs.story.fileTakenAway', { connection: words.quoted(event.connection) }), fact('runs.fact.there', event.there || null))
     case 'database.asked': {
       const { connection, person, sql, values, tables, limits } = event
       const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables)]

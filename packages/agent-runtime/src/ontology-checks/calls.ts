@@ -70,7 +70,7 @@ export async function checkCalls(options: CallOptions): Promise<Called> {
     facts: { isForTests: async () => true },
     log: { warn: () => {} },
   })
-  const asking: Asking = { scope: { areaId: '', runId: 'check', caseId: 'check', releaseDigest: '' }, requestKey: 'check', accounts: new Map([...systems.keys()].map((name) => [name, name])), onlyForTests: false, signal, note: async () => {}, sends: async () => {} }
+  const asking: Asking = { scope: { areaId: '', runId: 'check', caseId: 'check', releaseDigest: '' }, requestKey: 'check', accounts: new Map([...systems.keys()].map((name) => [name, name])), onlyForTests: false, signal, note: async () => {}, sends: async () => {}, tellsPlace: async () => {} }
 
   const silent = new Map<string, number>()
   const all = known.filter(({ entry }) => isWanted(entry)).length

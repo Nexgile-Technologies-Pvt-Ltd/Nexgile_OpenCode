@@ -38,6 +38,24 @@ exports[`every event has a sentence in every language en 1`] = `
     File: ask-freight.files.1 Papers of Ada Example.pdf"
 ,
   
+"file.placed: A file is in “contracts” now.
+    (good)
+    File: Papers of Ada Example (2).pdf
+    Folder: Claims/Ada Example
+    Address: https://example.sharepoint.com/papers"
+,
+  
+"file.placed: A file is in “tickets” now, where one with its name was before.
+    (good)
+    File: Papers of Ada Example.pdf
+    Record: incident INC0012"
+,
+  
+"file.taken_away: A file was taken away from “contracts”.
+    (plain)
+    What it was called there: 01ADA"
+,
+  
 "file.sent: A file goes to “freight”: PDF, 1 kB.
     (plain)
     File: Papers of Ada Example.pdf"
@@ -2090,6 +2108,24 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.came: Mit einer Antwort von „freight“ ist eine Datei gekommen: PDF, 1 kB. Niemand hat darin nach Viren gesucht.
     (plain)
     Datei: ask-freight.files.1 Papers of Ada Example.pdf"
+,
+  
+"file.placed: Eine Datei liegt jetzt in „contracts“.
+    (good)
+    Datei: Papers of Ada Example (2).pdf
+    Ordner: Claims/Ada Example
+    Adresse: https://example.sharepoint.com/papers"
+,
+  
+"file.placed: Eine Datei liegt jetzt in „tickets“, wo vorher eine mit ihrem Namen lag.
+    (good)
+    Datei: Papers of Ada Example.pdf
+    Datensatz: incident INC0012"
+,
+  
+"file.taken_away: Eine Datei wurde aus „contracts“ entfernt.
+    (plain)
+    So hieß sie dort: 01ADA"
 ,
   
 "file.sent: Eine Datei geht an „freight“: PDF, 1 kB.
