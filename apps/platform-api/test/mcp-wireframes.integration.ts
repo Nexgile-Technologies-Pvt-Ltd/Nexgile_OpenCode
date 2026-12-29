@@ -419,7 +419,7 @@ describe('a wireframe and its versions', () => {
     expect((await htmlOf(reader, v3.structuredContent.wireframe.attachment.id)).body.wireframe.earlier.map((e: { version: number }) => e.version)).toEqual([2, 1])
   })
 
-  test('two changes at once (two tabs of the chat): one is version 2, the other is refused with version_conflict and leaves no file', async () => {
+  test('two changes at once (two tabs of the chat): one is version 2, the other is refused and leaves no file', async () => {
     const doc = await freshDocument('Parallel')
     const turn = await turnOf(f.people.editor)
     const v1 = await withTurn(turn, (c) => call(c, firstArgs(doc)))
@@ -427,9 +427,10 @@ describe('a wireframe and its versions', () => {
     const id = v1.structuredContent.wireframe.attachment.id as string
     const before = await stored(doc)
     const [a, b] = await Promise.all([withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Save') }))), withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Keep') })))])
-    const codes = [codeOf(a), codeOf(b)].sort((x, y) => String(x).localeCompare(String(y)))
-    expect(codes).toEqual([null, 'version_conflict'].sort((x, y) => String(x).localeCompare(String(y))))
-    const won = codeOf(a) === null ? a : b
+    const [won, refused] = codeOf(a) === null ? [a, b] : [b, a]
+    expect(codeOf(won)).toBeNull()
+    // the other one met it in the middle, or came when it was through already and waits for the person
+    expect(['version_conflict', 'needs_person']).toContain(codeOf(refused) as string)
     expect(won.structuredContent.wireframe.version).toBe(2)
     // one new version, its file and its suggestion; nothing of the refused one
     expect(await stored(doc)).toEqual({ attachments: before.attachments + 1, objects: before.objects + 1, suggestions: before.suggestions + 1 })
