@@ -117,7 +117,9 @@ test('somebody changes from one team to the other while pages are open: they clo
     if (path.includes(SECRET)) await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
     else if (words.includes(SECRET)) told.push(`${path}: the page`)
     // before the page is left: it takes its answers along. The browser now and then never gives the text of one
-    await Promise.race([Promise.all(looks), page.waitForTimeout(3_000)])
+    let isRead = false
+    void Promise.all(looks).then(() => { isRead = true })
+    await expect.poll(() => isRead, { timeout: 3_000 }).toBe(true).catch(() => undefined)
     looks = []
   }
   expect(told).toEqual([])
