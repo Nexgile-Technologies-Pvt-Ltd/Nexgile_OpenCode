@@ -169,7 +169,7 @@ export const WriteFilesSchema = z
       .array(z.enum(KINDS_OF_AGENT))
       .min(1)
       .superRefine(noneTwice)
-      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", a table as "xlsx" or "csv". "picture" adds the tool "make-picture", where the area names a model for the role "picture".')
+      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture".')
       .optional(),
     templates: z
       .array(TemplateOfAgentSchema)
@@ -182,7 +182,7 @@ export const WriteFilesSchema = z
       })
       .describe('The templates that it fills, each with a tool of its own.')
       .optional(),
-    language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28.').optional(),
+    language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, as in the data: 1234.50 and 2026-12-28.').optional(),
   })
   .superRefine((value, ctx) => {
     if (value.kinds === undefined && value.templates === undefined) ctx.addIssue({ code: 'custom', message: 'Say what the agent writes: "kinds" for files in its own words, "templates" for files of the package that it fills, or both.' })
@@ -220,7 +220,7 @@ export const ChatSchema = z.strictObject({
     .min(1)
     .max(CHAT_KNOWS.length)
     .superRefine(noneTwice)
-    .describe('What the model is told of the person who writes: [name, email]. It stands as data of the case beside their message, from the list of people of this Runtime. Without it, the model does not hear who writes. Its actions can use the person in both cases: "from_person" in a field of an action.')
+    .describe('What the model is told of the person who writes, out of the list of people of this Runtime: [name, email]. It stands beside their message, as data of the case. Without it, the model does not hear who writes. "from_person" in a field of an action works in both cases.')
     .optional(),
   examples: z
     .array(text({ max: PACKAGE_LIMITS.chatExample, lines: 'one' }))
@@ -281,7 +281,7 @@ export const AgentSchema = z
     prompts: PromptsSchema.describe('Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do.').optional(),
     memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
     calculate: CalculateSchema.describe('The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is "calculate". The files of its input are inside, and charts and tables that a program writes become files of the case.').optional(),
-    write_files: WriteFilesSchema.describe('The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files.').optional(),
+    write_files: WriteFilesSchema.describe('The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
     sources: AnswerSourcesSchema.describe('Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent.').optional(),
