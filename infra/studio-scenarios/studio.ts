@@ -38,9 +38,17 @@ export const atTheEnd = (close: () => Promise<unknown>) => void closing.push(clo
 
 export async function cleanUp(): Promise<void> {
   await Promise.all(closing.splice(0).map(close => close().catch(() => {})))
+  await deleteProjects()
+}
+
+/** An organisation has at most 500 projects, and all scenarios together make more. One that cannot go yet, since a release of it is out, goes with `cleanUp`. */
+export async function deleteProjects(): Promise<void> {
   const by = await owner()
   const base = await studio(by)
-  await Promise.all(made.splice(0).map(id => by.ask(`${base}/projects/${id}`, { method: 'DELETE' }).catch(() => {})))
+  await Promise.all(made.splice(0).map(async id => {
+    const gone = await by.ask(`${base}/projects/${id}`, { method: 'DELETE' }).catch(() => null)
+    if (!gone || gone.status >= 300) made.push(id)
+  }))
 }
 
 /** A token for programs, in the name of this person. It goes away when the last scenario is over. */

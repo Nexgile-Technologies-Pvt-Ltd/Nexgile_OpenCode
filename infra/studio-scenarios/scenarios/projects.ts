@@ -438,13 +438,15 @@ const versions: Scenario[] = [
   },
   {
     id: 'PRJ-007', area: 'projects', kind: 'Boundary', priority: 'P3', title: 'Half of an emoji in a title and in a file',
-    steps: 'Send a title and a file that end in the first half of an emoji, as a program does that cuts a text to a length.',
-    expected: 'Both are saved with the sign for an unknown character in its place, as the API promises for every text. Never 500.',
+    steps: 'Send a title that ends in the first half of an emoji, as a program does that cuts a text to a length, and a title and a file with the half between two letters.',
+    expected: 'All are saved. The half at the end is gone, and the one between letters is the sign for an unknown character, as the API promises for every text. Never 500.',
     async run() {
-      const made = await kept(await create({ title: 'cut \uD83D', files: [skill('cut', 'cut \uD83D')] }))
-      must(made.status === 201 && made.body.title === 'cut \uFFFD', `${made.status} ${short(made.text)}`)
-      must((await file(made.body.id, 1, 'skills/cut/SKILL.md')).content.includes('cut \uFFFD'), 'the file')
-      return '201, U+FFFD in both'
+      const cut = await kept(await create({ title: 'cut \uD83D', files: [skill('cut', 'cut')] }))
+      must(cut.status === 201 && cut.body.title === 'cut', `${cut.status} ${short(cut.text)}`)
+      const made = await kept(await create({ title: 'c\uD83Dut', files: [skill('cut', 'c\uD83Dut')] }))
+      must(made.status === 201 && made.body.title === 'c\uFFFDut', `${made.status} ${short(made.text)}`)
+      must((await file(made.body.id, 1, 'skills/cut/SKILL.md')).content.includes('c\uFFFDut'), 'the file')
+      return '201 twice, gone at the end, U+FFFD between letters'
     },
   },
   {

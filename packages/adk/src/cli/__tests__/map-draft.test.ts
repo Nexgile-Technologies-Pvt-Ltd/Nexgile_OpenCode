@@ -249,4 +249,5 @@ test('wrong use is said in one sentence, and an address is never repeated', asyn
   )
   const elsewhere = await cli.call(['map', 'draft', '--from-openapi', 'shop/models.yaml'], { cwd })
   expect([elsewhere.exit, elsewhere.error]).toEqual([2, expect.stringContaining('is no folder of a package: there is no agent-package.yaml.')])
-})
+  // more than twenty programs one after the other
+}, 60_000)
