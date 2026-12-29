@@ -368,8 +368,13 @@ def read(
     value = {
         **_head(id, "a read", title, description),
         **written(
-            object=used.id(object), connection=used.id(connection), call=call.value, use=use, needs_all=needs_all,
-            input=shape_of(input), output=shape_of(output),
+            object=used.id(object),
+            connection=used.id(connection),
+            call=call.value,
+            use=use,
+            needs_all=needs_all,
+            input=shape_of(input),
+            output=shape_of(output),
         ),
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }

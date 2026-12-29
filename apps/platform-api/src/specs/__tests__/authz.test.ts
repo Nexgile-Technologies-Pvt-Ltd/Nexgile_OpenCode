@@ -154,7 +154,7 @@ function fakeTx(w: World, queries: string[] = []): OrgTx {
         return w.archived ? [] : [{ id: PROJECT, visibility: w.visibility, kind: w.kind ?? 'project' }]
       case 'specs.authz.any_project':
         return (w.kind ?? 'project') === 'project' ? [{ id: PROJECT, visibility: w.visibility }] : []
-      case 'specs.authz.project_key':
+      case 'specs.project.of_key':
         return w.archived ? [] : [{ id: PROJECT }]
       case 'specs.authz.spec':
         return [{ projectId: PROJECT }]

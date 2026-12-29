@@ -34,6 +34,7 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     specId: null,
     kind: 'skill',
     name: 'write-api-errors',
+    formerNames: [],
     title: 'Write API errors',
     markdown,
     markdownSha256: '0'.repeat(64),
