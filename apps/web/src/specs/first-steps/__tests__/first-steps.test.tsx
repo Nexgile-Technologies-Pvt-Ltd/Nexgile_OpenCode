@@ -94,7 +94,7 @@ describe('where a step leads', () => {
 })
 
 describe('the drawer', () => {
-  const steps = (over: Partial<FirstSteps>): FirstSteps => ({ now: answer([]), isFailed: false, hasEntry: true, isShown: true, retry() {}, open() {}, close() {}, goOn() {}, ...over })
+  const steps = (over: Partial<FirstSteps>): FirstSteps => ({ now: answer([]), isFailed: false, hasEntry: true, isShown: true, retry() {}, open() {}, close() {}, leave() {}, goOn() {}, ...over })
   const view = (over: Partial<FirstSteps>, props: Partial<FirstStepsViewProps> = {}) =>
     render(<FirstStepsView steps={steps(over)} mayConnect takesRecordings={false} ways={waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople: true })} oldSystemHref="/o/acme/specs/SHOP/recovery" code={null} {...props} />)
   const count = (html: string, what: string) => html.split(what).length - 1

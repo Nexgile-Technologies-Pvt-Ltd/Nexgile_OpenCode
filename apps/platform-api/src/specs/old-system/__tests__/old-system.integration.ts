@@ -454,7 +454,7 @@ describe('one page with the seven steps', () => {
     const { kinds } = sort
     expect(numbers(now, 'sort')).toEqual({ pieces: sort.all.pieces, sorted: kinds.business.pieces + kinds.mixed.pieces + kinds.technical.pieces, waiting: sort.waiting.pieces, person: sort.person.pieces, businessShare: sort.businessShare!.lines, sortIds: [sortId] })
     expect(numbers(now, 'sort')).toMatchObject({ pieces: 6, sorted: 4, waiting: 1, person: 1, businessShare: 50 })
-    expect(numbers(now, 'read')).toEqual({ files: 2, programs: 2, jobs: 0, lines: 48, unreadable: 0, truncated: false, languages: [{ language: 'COBOL', files: 2, lines: 48 }], repositories: { all: 1, read: 1, failed: 0 } })
+    expect(numbers(now, 'read')).toEqual({ files: 2, programs: 2, jobs: 0, lines: 48, unreadable: 0, truncated: false, unknown: [], languages: [{ language: 'COBOL', files: 2, lines: 48 }], repositories: { all: 1, read: 1, failed: 0 } })
 
     const run = RecoveryRun.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}`)).body)
     const counts = await inOrg((tx) => projectRuleCounts(tx, s.projectId))

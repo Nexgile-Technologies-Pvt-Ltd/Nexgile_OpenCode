@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { forgetDraft, handOver, takeDraft } from '../draft'
 import { greetingFor, greetingKey } from '../greeting'
 import { productsFor, startPath } from '../products'
-import { isAboutCode, suggestProduct, type HomeProduct } from '../suggest-product'
+import { isAboutCode, isAboutOldSystem, suggestProduct, type HomeProduct } from '../suggest-product'
 import { TITLE_MAX, titleOf } from '../title-of'
 
 const ALL: HomeProduct[] = ['agents', 'specs', 'studio']
@@ -29,6 +29,8 @@ describe('suggestProduct', () => {
     ['Whenever a letter of a customer arrives, answer it', 'studio'],
     ['When a customer writes, look up the order and pay small refunds', 'studio'],
     ['Automate our refund procedure', 'studio'],
+    ['We took over an old administration system from another firm. I want to know what it does.', 'specs'],
+    ['What does our legacy billing software do?', 'specs'],
   ] as const)('%s: %s', (text, product) => {
     expect(suggestProduct(text, ALL)).toBe(product)
   })
@@ -58,6 +60,11 @@ describe('suggestProduct', () => {
 test('isAboutCode: work on code, and nothing that only sounds like it', () => {
   for (const text of ['The basket is empty after a customer signs in. Find out why and fix it.', 'Review the last pull request', 'Which endpoints have no test?', 'Refactor the C# importer']) expect(isAboutCode(text)).toBe(true)
   for (const text of ['Compare these two supplier contracts', 'How do customers react to the new prices?', 'Plan the store opening', 'Encode the letter']) expect(isAboutCode(text)).toBe(false)
+})
+
+test('isAboutOldSystem: a system that is there and that nobody knows, not a mistake in it and nothing else that is old', () => {
+  for (const text of ['We take over the software that another firm wrote: an old policy administration system', 'Which rules are in the OLD system?', 'Our mainframe is switched off next year', 'The application we took over has no documents', 'An undocumented Delphi / SQL application']) expect(isAboutOldSystem(text)).toBe(true)
+  for (const text of ['Fix the bug in our old billing system', 'The old price list', 'Who takes over from Anna?', 'Systems of old', 'A legacy of our founder', 'An older customer asks for a program', '']) expect(isAboutOldSystem(text)).toBe(false)
 })
 
 describe('titleOf', () => {

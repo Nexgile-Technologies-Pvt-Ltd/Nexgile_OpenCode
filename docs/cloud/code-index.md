@@ -59,6 +59,10 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   by their names, a rule of several bodies once. Scala's methods are found by `def`, its `case class` and `object` as classes.
   Drupal's PHP files that do not end in `.php` (`.module`, `.install`, `.theme`) are read as PHP when they begin with
   `<?php`: a hook is a function (#1272).
+- Pascal, Delphi and Lazarus (`.pas`, `.dpr`, `.dpk`, `.lpr`) and their windows (`.dfm`, `.lfm`, `.fmx`, `.xfm`). A routine is
+  where it is written out, not where a class or the first half of a unit announces it. Of a window the index knows the
+  parts, the routine that each event calls, and the queries. `.pp` is not read: Puppet uses it too
+  (`pascal-symbols.ts`).
 - What builds, starts and describes a system beside its programs: Bazel (`.bazel`, `.bzl`, `.build`, `BUILD`, `WORKSPACE`), `go.mod`,
   the builds of Scala (`.sbt`), `Dockerfile` and `Makefile` also with something behind the name (`Dockerfile.mme`), systemd's units (`.service`, `.timer`,
   `.socket`), templates of Helm and of install scripts (`.tpl`, `.template`), an application of Erlang (`.app.src`), and the messages of

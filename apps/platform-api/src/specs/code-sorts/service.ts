@@ -230,7 +230,7 @@ async function sortsJson(tx: OrgTx, sorts: readonly SortRow[], viewer: CodeSorts
       startedBy: person(sort.startedBy),
       endedAt: iso(sort.endedAt),
       repositories: mine.map(
-        (r): CodeSortRepository => ({ id: r.repositoryId, fullName: r.fullName, state: r.state, error: r.error, commitSha: r.commitSha, files: r.files, unreadable: r.unreadable, truncated: r.truncated, pieces: pieces.get(r.id) ?? 0, readAt: iso(r.readAt) }),
+        (r): CodeSortRepository => ({ id: r.repositoryId, fullName: r.fullName, state: r.state, error: r.error, commitSha: r.commitSha, files: r.files, unreadable: r.unreadable, truncated: r.truncated, unknown: r.unknown, pieces: pieces.get(r.id) ?? 0, readAt: iso(r.readAt) }),
       ),
       ...numbers,
       estimate: numbers.waiting.pieces === 0 ? null : estimateOf(await looksLeft(tx, sort.id), await jobCosts(tx, sort.id)),

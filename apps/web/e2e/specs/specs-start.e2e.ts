@@ -238,6 +238,41 @@ test('on the new screens: the project and its documents are made here, and the w
   expect(await specs()).toHaveLength(1)
 })
 
+test('an old system: Home suggests Specs, and the project that is made goes on with reading its code', async ({ page, browser, specsTeam, fakeGithub }) => {
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  const [repo] = (await fakeGithub.installApp(team.org, { repositories: ['policy-demo'] })).repositories
+  const home = page.locator('[data-home-box] textarea')
+  await openShown(page, team, `/o/${team.orgSlug}`, home)
+  await home.fill('We took over an old administration system from another firm. I want to know what it does.')
+  await expect(page.locator('[data-home-reason]')).toHaveText(en('web.home.products.specs.reasonOldSystem'))
+  await page.locator('[data-home-start]').click()
+  await expect(box(page)).toHaveValue(/^We took over an old administration system/)
+  const old = page.locator('[data-spec-start-old]')
+  await expect(old).toContainText(en('specs.start.oldSystem.says'))
+  // other words are another matter
+  await box(page).fill('Customers should keep their basket')
+  await expect(old).toHaveCount(0)
+  await box(page).fill('What does our old policy system do?')
+  await expectNoSeriousViolations(page)
+  // without a name nothing is made
+  const name = page.getByLabel(en('specs.start.projectName'))
+  await name.fill('')
+  await old.getByRole('button').click()
+  await expect(name).toBeFocused()
+  await name.fill('Policies')
+  await already(page, 'code').click()
+  await page.locator(`[data-code-choice="${repo!.fullName}"] input`).check()
+  await old.getByRole('button').focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/specs\/[A-Z0-9]+\/old-system$/)
+  // its code is there, so the first step can begin at once
+  await expect(page.locator('[data-empty-ways]').getByRole('button', { name: en('specs.oldSystem.first.button') })).toBeVisible()
+  const [project] = (await clientOf(team).call('specs.projects.list', { params: { orgId: team.orgId }, query: {} })).items
+  expect([project!.name, project!.visibility]).toEqual(['Policies', 'private'])
+  expect((await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId: project!.id }, query: {} })).items).toEqual([])
+})
+
 test.describe('with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 

@@ -52,6 +52,8 @@ export interface FirstSteps {
   /** `from`: what gets the focus back. */
   open(from?: Element | null): void
   close(): void
+  /** Closes it for a page that the person goes to, which gets the focus. */
+  leave(): void
   goOn(step: ProjectFirstStep, from: Element | null): void
 }
 
@@ -145,6 +147,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
     choose(isDone ? 'finished' : 'closed')
     focusSoon(() => [from, ...document.querySelectorAll<HTMLElement>('[data-place="getStarted"], [data-project-menu-open], main h1[tabindex]')].find((one) => one?.isConnected && one.getClientRects().length > 0) ?? null)
   }, [choose, isDone])
+  const leave = useCallback(() => choose('closed'), [choose])
   const goOn = (step: ProjectFirstStep, from: Element | null) => {
     if (!mine || !now) return
     const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage') })
@@ -171,5 +174,5 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   }, [isAskedFor, open])
 
   if (!mine) return null
-  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isDone && choice === 'closed'), isShown, retry: ask, open, close, goOn }
+  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isDone && choice === 'closed'), isShown, retry: ask, open, close, leave, goOn }
 }

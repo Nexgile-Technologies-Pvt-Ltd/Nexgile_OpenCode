@@ -262,11 +262,12 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
   // who came from "What the old system does" for its code finds the way back beside what was connected
-  const goOn = isForOldSystem(useShellSearch()) && <ShellLink href={oldSystemPath(org.slug, project.key)} className={`w-fit ${SPECS_LINK_WRAP}`} data-old-system-go-on="">{t('specs.oldSystem.first.goOn')}</ShellLink>
+  const isOldSystem = isForOldSystem(useShellSearch())
+  const goOn = isOldSystem && <ShellLink href={oldSystemPath(org.slug, project.key)} className={`w-fit ${SPECS_LINK_WRAP}`} data-old-system-go-on="">{t('specs.oldSystem.first.goOn')}</ShellLink>
 
   return (
     <div ref={pageRef} className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
-      <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
+      <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t(isOldSystem ? 'specs.oldSystem.connect.description' : 'specs.project.repositories.description')} />
       {notice && <Notice tone="info">{notice}</Notice>}
       {choosesReads && <p className="text-label-sm text-foreground/70" data-agent-reads-note="">{t(opensOthers ? 'specs.project.repositories.readsNote' : 'specs.project.repositories.readsNoteOff', { max: AGENT_WORKSPACE_REPOSITORIES })}{keptWithoutRow.length > 0 && ` ${t('specs.project.repositories.readsNoteImports', { names: keptWithoutRow.join(', ') })}`}</p>}
       <SpecsProblemNotice problem={changeProblem} />
@@ -287,7 +288,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
                       )}
                 </>
               )
-            : <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.emptyConnect')}</p>}
+            : <p className="text-label-sm text-foreground/70">{t(isOldSystem ? 'specs.oldSystem.connect.empty' : 'specs.project.repositories.emptyConnect')}</p>}
         </ProjectEmpty>
       )}
       {(connected.status !== 'ready' || hosted.length > 0) && (
@@ -319,6 +320,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           connected={connectedIds}
           elsewhere={choices.elsewhere}
           truncated={choices.truncated}
+          isOldSystem={isOldSystem}
           onConnected={(connection) => {
             connectedList.update(items => [...items.filter(r => r.id !== connection.id), connection])
             // it may have taken the place of another one that was kept open
@@ -413,7 +415,7 @@ function useRepositorySearch(client: SpecsClient, orgId: string, on: boolean) {
 }
 
 /** Connect: a repository of the organisation and its two folders. */
-export function RepositoryPicker({ org, project, client, repositories, connected, elsewhere, truncated, onConnected }: {
+export function RepositoryPicker({ org, project, client, repositories, connected, elsewhere, truncated, isOldSystem, onConnected }: {
   org: CurrentOrg
   project: SpecProjectDetail
   client: SpecsClient
@@ -421,6 +423,8 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   connected: ReadonlySet<string>
   elsewhere: ReadonlyMap<string, string[]>
   truncated: boolean
+  /** It is connected for its code only ("What the old system does"). */
+  isOldSystem: boolean
   onConnected(connection: SpecProjectRepository): void
 }) {
   const { t } = useTranslation()
@@ -435,6 +439,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   const finding = useMemo(() => search.found && searchFinding(search.found, search.hasMore, connected), [search.found, search.hasMore, connected])
   const [specsRoot, setSpecsRoot] = useState(DEFAULT_SPECS_ROOT)
   const [steeringRoot, setSteeringRoot] = useState(DEFAULT_STEERING_ROOT)
+  const [showsFolders, setShowsFolders] = useState(false)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -452,7 +457,9 @@ export function RepositoryPicker({ org, project, client, repositories, connected
     event?.preventDefault()
     if (submitter.busy) return
     setTouched(true)
-    if (!chosen || rootFault(specsRoot) || steeringRootFault(specsRoot, steeringRoot)) return
+    const isFolderWrong = rootFault(specsRoot) !== null || steeringRootFault(specsRoot, steeringRoot) !== null
+    if (isFolderWrong) setShowsFolders(true)
+    if (!chosen || isFolderWrong) return
     setBusy(true)
     setProblem(null)
     const outcome = await submitter.submit({ gitRepositoryId: chosen.id, specsRoot: specsRoot.trim(), steeringRoot: steeringRoot.trim() })
@@ -466,6 +473,13 @@ export function RepositoryPicker({ org, project, client, repositories, connected
       setProblem(specsProblem(outcome.error))
     }
   }
+
+  const folders = (
+    <div className="grid gap-4 @lg:grid-cols-2">
+      <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} hint={t('specs.project.repositories.specsFolderHint')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />
+      <RootField id={`${id}-steering`} label={t('specs.project.repositories.steeringFolder')} hint={t('specs.project.repositories.steeringFolderHint')} value={steeringRoot} onChange={setSteeringRoot} fault={steeringFault} disabled={busy} />
+    </div>
+  )
 
   if (offered.length === 0 && !truncated) {
     return (
@@ -522,10 +536,13 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         {sharedWith.length > 0 && <p id={`${id}-shared`} className="text-label-sm text-foreground/70" data-shared-note="">{t('specs.project.repositories.sharedNote', { projects: sharedWith.join(', ') })}</p>}
         <NotInTheList org={org} />
       </div>
-      <div className="grid gap-4 @lg:grid-cols-2">
-        <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} hint={t('specs.project.repositories.specsFolderHint')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />
-        <RootField id={`${id}-steering`} label={t('specs.project.repositories.steeringFolder')} hint={t('specs.project.repositories.steeringFolderHint')} value={steeringRoot} onChange={setSteeringRoot} fault={steeringFault} disabled={busy} />
-      </div>
+      {isOldSystem ? (
+        // the code of an old system is only read: two folders for texts would ask what does not matter for it
+        <details open={showsFolders} onToggle={event => setShowsFolders(event.currentTarget.open)} data-connect-folders="">
+          <summary className="w-fit cursor-pointer text-label-sm text-foreground/70">{t('specs.oldSystem.connect.folders')}</summary>
+          <div className="pt-3">{folders}</div>
+        </details>
+      ) : folders}
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void submit() : undefined} retrying={busy} />
       <div>
         <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-connect-button="">

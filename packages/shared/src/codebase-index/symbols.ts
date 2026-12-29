@@ -7,7 +7,8 @@
  * The statements of a database span lines: sql-symbols.ts reads those. The pages and settings of .NET are markup:
  * dotnet-symbols.ts reads them, and Visual Basic. Of the pages and templates of other languages, template-symbols.ts
  * reads the rules, the forms and what they define. The code of SAP and Salesforce is in platform-code.ts, and the rules
- * in their configuration in metadata-symbols.ts. The code of mainframes is in mainframe-code.ts.
+ * in their configuration in metadata-symbols.ts. The code of mainframes is in mainframe-code.ts, and Delphi in
+ * pascal-symbols.ts.
  */
 import {
   modelSymbols, pageSymbols, projectSymbols, resourceSymbols, settingsSymbols, visualBasicSymbols, xamlSymbols,
@@ -15,6 +16,7 @@ import {
 import { fileTypeOf } from './file-types.ts'
 import { canBeMember, languageByContent, MAINFRAME_READERS } from './mainframe-code.ts'
 import { metadataPlatform, metadataSymbols } from './metadata-symbols.ts'
+import { DELPHI_FORM, formSymbols, PASCAL, pascalSymbols } from './pascal-symbols.ts'
 import { PLATFORM_READERS } from './platform-code.ts'
 import { sqlSymbols, withPackagesAndTriggers } from './sql-symbols.ts'
 import { TEMPLATE_LANGUAGES, templateSymbols } from './template-symbols.ts'
@@ -340,6 +342,8 @@ const READERS: Record<string, (relPath: string, lines: readonly string[]) => Cod
   'SQL': (_, lines) => sqlSymbols(lines),
   'PL/SQL': (_, lines) => sqlSymbols(lines),
   'Visual Basic': (_, lines) => visualBasicSymbols(lines),
+  [PASCAL]: (_, lines) => pascalSymbols(lines),
+  [DELPHI_FORM]: (_, lines) => formSymbols(lines),
   'ASP.NET Web Forms': (relPath, lines) => pageSymbols(relPath, lines, cSharpSymbol),
   'Razor': (relPath, lines) => pageSymbols(relPath, lines, cSharpSymbol),
   'XAML': (_, lines) => xamlSymbols(lines),

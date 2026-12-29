@@ -5,8 +5,9 @@
  * - **going**: agents work, or it goes on by itself the next day. **needs you**: nothing goes on until a person does something.
  * - A step that has nothing to do yet has not begun, whatever the one before it is doing.
  */
-import { OLD_SYSTEM_LIMITS, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type OldSystemNumbers, type OldSystemReason, type OldSystemState, type OldSystemStepName, type OldSystemStepOf, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
+import { OLD_SYSTEM_LIMITS, type CodeSortPause, type CodeSortState, type CodeSortUnknown, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type OldSystemNumbers, type OldSystemReason, type OldSystemState, type OldSystemStepName, type OldSystemStepOf, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { goalStand } from '@nexgile/spec-model/rule-samples'
+import { unknownKinds } from '../code-sorts/unknown.ts'
 
 const said = <N extends OldSystemStepName>(step: N, numbers: OldSystemNumbers<N> | null, state: OldSystemState, reason: OldSystemReason | null = null) => ({ step, state, reason, numbers }) as OldSystemStepOf<N>
 const sum = <T>(rows: readonly T[], of: (row: T) => number) => rows.reduce((n, r) => n + of(r), 0)
@@ -30,7 +31,7 @@ export interface ReadFacts {
   isOn: boolean
   repositories: number
   /** Those whose code is cut into pieces, or will be. */
-  sorted: ReadonlyArray<{ state: 'waiting' | 'reading' | 'read' | 'failed'; unreadable: number; truncated: boolean }>
+  sorted: ReadonlyArray<{ state: 'waiting' | 'reading' | 'read' | 'failed'; unreadable: number; truncated: boolean; unknown: readonly CodeSortUnknown[] }>
   languages: readonly LanguageCount[]
   /** Files that a recovery run found in repositories without a sorting. */
   planned: { files: number; repositories: number; truncated: boolean } | null
@@ -55,6 +56,7 @@ export function readStep({ isOn, repositories, sorted, languages, planned }: Rea
     lines: sum(languages, (l) => l.lines),
     unreadable: sum(sorted, (r) => r.unreadable),
     truncated: sorted.some((r) => r.truncated) || (byPlan?.truncated ?? false),
+    unknown: unknownKinds(sorted.flatMap((r) => r.unknown)),
     languages: shownLanguages(languages),
     repositories: { all: repositories, read: of('read') + (byPlan?.repositories ?? 0), failed: of('failed') },
   }

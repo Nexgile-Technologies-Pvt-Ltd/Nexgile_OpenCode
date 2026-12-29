@@ -1,8 +1,9 @@
 /** OLD-1: what was read: the languages with their files and lines, and each repository with the commit whose code it is. */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { OldSystem } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import type { OldSystem, OldSystemNumbers } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
+import { Notice } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_LIST } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -13,6 +14,21 @@ import type { ProjectParams } from './useOldSystem'
 import { useSorts } from './useSorts'
 
 const REPOSITORY_KEYS = { waiting: 'specs.oldSystem.read.state.waiting', reading: 'specs.oldSystem.read.state.reading', read: 'specs.oldSystem.read.state.read', failed: 'specs.oldSystem.read.state.failed' } as const
+
+/** What was not read, because nothing knows its kind: without it, the page would say that what it names is all there is. */
+export function UnknownKinds({ kinds }: { kinds: OldSystemNumbers<'read'>['unknown'] }) {
+  const { t } = useTranslation()
+  const files = kinds.reduce((n, k) => n + k.files, 0)
+  const said = kinds.map((k) => {
+    const number = formatNumber(k.files)
+    return k.ending === null ? t('specs.oldSystem.read.unknown.others', { number }) : k.ending === '' ? t('specs.oldSystem.read.unknown.noEnding', { number }) : t('specs.oldSystem.read.unknown.kind', { number, ending: k.ending })
+  })
+  return (
+    <Notice tone="info">
+      <span className="wrap-anywhere" data-old-read-unknown={files}>{t('specs.oldSystem.read.unknown.files', { count: files, number: formatNumber(files), kinds: formatList(said) })}</span>
+    </Notice>
+  )
+}
 
 export function ReadStep({ client, params, system, seq }: { client: SpecsClient; params: ProjectParams; system: Pick<OldSystem, 'steps' | 'repositories'>; seq: number }) {
   const { t } = useTranslation()
@@ -33,6 +49,7 @@ export function ReadStep({ client, params, system, seq }: { client: SpecsClient;
           {numbers.unreadable > 0 && <Fact name="unreadable" label={t('specs.oldSystem.read.unreadable')}>{formatNumber(numbers.unreadable)}</Fact>}
         </Facts>
       )}
+      {numbers && numbers.unknown.length > 0 && <UnknownKinds kinds={numbers.unknown} />}
       {numbers?.truncated && <p className="text-label-sm" data-old-read-truncated="">{t('specs.oldSystem.read.truncated')}</p>}
       {numbers && numbers.languages.length > 0 && (
         <table className="w-full min-w-0 max-w-xl text-label-sm" data-old-languages={numbers.languages.length}>

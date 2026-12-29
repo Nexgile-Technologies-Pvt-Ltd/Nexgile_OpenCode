@@ -16,7 +16,7 @@ export const kinds = (of: Partial<Record<OldSpecDifferenceKind, number | [open: 
 
 type Numbers = { [N in OldSystemStepName]?: Partial<OldSystemNumbers<N>> | null }
 const DONE: { [N in OldSystemStepName]: OldSystemNumbers<N> } = {
-  read: { files: 2_200, programs: 1_900, jobs: 240, lines: 1_812_345, unreadable: 0, truncated: false, languages: [{ language: 'COBOL', files: 1_700, lines: 1_500_000 }, { language: 'Assembly', files: 500, lines: 312_345 }], repositories: { all: 1, read: 1, failed: 0 } },
+  read: { files: 2_200, programs: 1_900, jobs: 240, lines: 1_812_345, unreadable: 0, truncated: false, unknown: [], languages: [{ language: 'COBOL', files: 1_700, lines: 1_500_000 }, { language: 'Assembly', files: 500, lines: 312_345 }], repositories: { all: 1, read: 1, failed: 0 } },
   sort: { pieces: 48_000, sorted: 48_000, waiting: 0, person: 0, businessShare: 60.6, sortIds: [uid(60)] },
   write: { rules: 8_420, features: 610, runId: uid(70), areas: { all: 40, done: 40, failed: 0 }, toReview: 0, toReviewBy: null, toAccept: 0, firstToAccept: null },
   check: { rules: { withCode: 8_420, agree: 8_102, again: 318, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0 }, runId: uid(71), features: 610, looked: 610, same: 8_102, different: 200, onlyDocument: 100, onlyCode: 18 },
@@ -47,7 +47,7 @@ export const sort = (over: Partial<CodeSort> = {}): CodeSort => ({
   startedAt: null,
   startedBy: null,
   endedAt: null,
-  repositories: [{ ...POLICY, state: 'read', error: null, commitSha: 'a'.repeat(40), files: 26, unreadable: 0, truncated: false, pieces: 160, readAt: AT }],
+  repositories: [{ ...POLICY, state: 'read', error: null, commitSha: 'a'.repeat(40), files: 26, unreadable: 0, truncated: false, unknown: [], pieces: 160, readAt: AT }],
   all: { pieces: 160, lines: 1_165 },
   kinds: { business: none, technical: none, mixed: none },
   settledBy: { two: none, three: none, person: none },
