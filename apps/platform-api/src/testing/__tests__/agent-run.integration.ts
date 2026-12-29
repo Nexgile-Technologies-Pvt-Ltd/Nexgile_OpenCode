@@ -964,6 +964,29 @@ describe("a turn's token", () => {
     expect(await agentRow(agent.id)).toMatchObject({ status: 'finished' })
   })
 
+  test('a password that the case itself says is refused in the comment and in a bug, however it is put; the same without it is taken', async () => {
+    const { run, executions } = await aRun(1)
+    const said = ['hunter2', 'staging'].join('-')
+    await w.t.admin`update test_executions set case_preconditions = ${`The admin password is ${said}.`} where id = ${executions[0]!.id}`
+    const execution = executions[0]!.id
+    const comment = 'No account was chosen for this run, and the preconditions hold a password, which I may not type.'
+    plan = () => ({
+      before: async (client) => {
+        await callTool(client, 'record_test_result', { execution, result: 'blocked', comment: `The preconditions give the admin password as plain text ("${said}"), which I am not allowed to type.` }, 'quoted')
+        await callTool(client, 'file_bug', { execution, title: 'Sign-in needs a code', description: `Signed in as admin with ${said}` }, 'quoted-bug')
+        await callTool(client, 'file_bug', { execution, title: `${said} is refused`, description: 'Broken' }, 'quoted-title')
+      },
+      record: { result: 'blocked', comment },
+      files: [screenshot()],
+    })
+    await started(P.editor, run.id)
+    await drive()
+    const by = (id: string) => answers.filter((a) => a.executionId === id).at(-1)?.answer
+    for (const id of ['quoted', 'quoted-bug', 'quoted-title']) expect([id, codeOf(by(id)), textOf(by(id)).includes(said)]).toEqual([id, 'secret_found', false])
+    expect(await getExec(execution)).toMatchObject({ result: 'blocked', comment })
+    expect(await w.t.admin`select id from test_bugs where org_id = ${A} and execution_id = ${execution}`).toHaveLength(0)
+  })
+
   test('a call once the agent run was stopped is refused', async () => {
     configureTestAgent({ ...env, waitPollMs: 1_000 })
     const { run, executions } = await aRun(2)

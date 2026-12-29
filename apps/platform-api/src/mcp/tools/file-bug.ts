@@ -26,7 +26,8 @@ import { ApiError } from '../../http/errors.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { createTestBug } from '../../testing/bugs.ts'
-import { readExecution } from '../../testing/run-store.ts'
+import { repeatsSecretOfCase } from '../../testing/case-secrets.ts'
+import { readExecution, type ExecutionRow } from '../../testing/run-store.ts'
 import type { TestsEnv } from '../../testing/service.ts'
 import { agentTurnOf, checkTurnWrite } from '../agent-turn.ts'
 import { checkTestTurnWrite, testTurnBugRef, testTurnOf } from '../test-turn.ts'
@@ -52,12 +53,12 @@ function testsEnvOf(deps: McpToolDeps, ctx: McpToolContext): TestsEnv {
 }
 
 /** A live execution of a live run in a project whose tests the person may read, or null. */
-async function visibleExecution(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, executionId: string): Promise<{ id: string; projectId: string; projectKey: string } | null> {
+async function visibleExecution(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, executionId: string): Promise<{ id: string; projectId: string; projectKey: string; row: ExecutionRow } | null> {
   const row = await readExecution(tx, executionId)
   if (!row) return null
   const project = await findVisibleProject(deps, tx, ctx.actor, row.projectId)
   if (!project || !(await mayOnTests(tx, ctx.actor.userId, row.projectId, 'tests.read'))) return null
-  return { id: row.id, projectId: row.projectId, projectKey: project.key }
+  return { id: row.id, projectId: row.projectId, projectKey: project.key, row }
 }
 
 export const fileBugTool = defineSpecsTool('file_bug', async (deps, input, ctx) => {
@@ -70,6 +71,9 @@ export const fileBugTool = defineSpecsTool('file_bug', async (deps, input, ctx) 
   const testTurn = testTurnOf(ctx)
   if (testTurn && found.org.id !== testTurn.orgId) throw new McpToolFailure('forbidden', `This turn runs the execution ${testTurn.executionId} only: file bugs for that execution, never for another one.`)
   await checkTestTurnWrite(deps, ctx, found.hit.id)
+  if (repeatsSecretOfCase(found.hit.row, [input.title, input.description])) {
+    throw new McpToolFailure('secret_found', 'The bug repeats a password that stands in the case, so it was not filed: say that the case holds one, and where, never its value.', { rule: 'secret.of-case' })
+  }
   const turn = agentTurnOf(ctx)
   const sourceRef = turn ? fileBugRefOf(turn) : testTurn ? testTurnBugRef(testTurn) : undefined
   const out = await inOrg(deps, ctx, found.org, 'file_bug', async (tx) => {

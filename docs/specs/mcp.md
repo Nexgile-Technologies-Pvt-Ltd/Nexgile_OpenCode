@@ -2559,8 +2559,9 @@ automation's turn (AUTO-1) never has it. At
 most 10 bugs an answer, and the project's 20,000. A test agent's turn (TST-4) lists it too, and files only from the
 one execution it runs (any other is `forbidden`), as the person who started the agent run, with reference
 `test-agent:<agent run id>:<execution id>`. Never put credentials or personal data in it ([tests.md](tests.md#bugs)).
-Errors: `not_found`, `ambiguous_item`, `forbidden`, `invalid_input` (`details.field`), `limit_reached`
-(`details.limit` `bugs_per_turn` or `bugs_per_project`), `feature_disabled` (`specs.tests` off), `request_id_reused`.
+Errors: `not_found`, `ambiguous_item`, `forbidden`, `invalid_input` (`details.field`), `secret_found` (it repeats a
+password of the case), `limit_reached` (`details.limit` `bugs_per_turn` or `bugs_per_project`), `feature_disabled`
+(`specs.tests` off), `request_id_reused`.
 
 ### `record_test_result`
 
@@ -2577,8 +2578,9 @@ Calling it again in the same turn replaces the result and the comment.
 A test turn's token lists exactly `get_test_case`, `record_test_result` and `file_bug`, for the turn's project and
 execution: another execution's id, a call after the agent run was stopped or moved on, and every call while the kill
 switch `specs.tests_agent` is off are `forbidden`. A comment that looks like it holds a credential is refused
-(`secret_found`, with the rule, never the value): a test account is named by its fill name, never its password. The
-audit and activity rows carry ids, the result and counts, never the comment. Errors: `not_found`, `forbidden`,
+(`secret_found`, with the rule, never the value): a test account is named by its fill name, never its password. So is one
+that repeats a password that the case itself says ("The admin password is …"), and a bug of `file_bug` that does: the agent
+says that the case holds one, and where. The audit and activity rows carry ids, the result and counts, never the comment. Errors: `not_found`, `forbidden`,
 `invalid_input` (`details.field`, `details.rule`), `secret_found`, `feature_disabled` (`specs.tests` off),
 `request_id_reused`.
 
