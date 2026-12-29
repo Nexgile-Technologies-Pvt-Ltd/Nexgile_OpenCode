@@ -628,6 +628,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.skills.builtinList', 'SSK-3.1'],
   ['specs.skills.addBuiltin', 'SSK-3.1'],
   ['specs.skills.updateBuiltin', 'SSK-3.1'],
+  ['specs.skills.updateBuiltins', 'QAL'],
   ['specs.skills.keepBuiltin', 'SSK-3.1'],
   ['specs.skills.publish', 'SSK-4'],
   ['specs.skills.libraryList', 'SSK-4'],

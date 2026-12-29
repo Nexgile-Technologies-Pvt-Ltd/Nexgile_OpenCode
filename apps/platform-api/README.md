@@ -677,6 +677,13 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
     `specs.skill.builtin_updated`.
   - `keepBuiltin` `{ version }` records the kept version (409 `skill_up_to_date` when nothing is offered or the version
     is above the shipped one). Audit `specs.skill.builtin_kept`.
+  - `updateBuiltins` `{ update: [{ id, revision }], add: [source] }` (`src/specs/builtin-skills-all.ts`, `specs.spec.create`) is **Bring
+    skills up to date**: the copies that nobody changed (`changedCopies`) take the shipped text as an `import` version "Built-in version N"
+    by the person, and the asked missing skills are added, all or none (422 `limit_reached`, before anything is changed). A copy
+    without a live state (`spec_document_snapshots`) is written directly in its row, under a lock its first opening waits for; an opened one
+    goes through `applyServerChange`. Answers `{ updated, added, left }`; `left` are the ones that changed meanwhile, have a suggestion
+    waiting, or are gone. Audit `specs.project.builtin_skills_updated`, one for all. `builtinList` marks a skill whose copy the team
+    deleted in the last 30 days (`deleted`).
   - Copies made with the project record no event of their own. Tests swap the catalogue with `useCatalogueForTests`.
 - **Shared through the Skills Library** (SSK-4, `src/specs/library-skills.ts`, `library-merge.ts`). A library skill
   has a `target` (migration 0139): `coding_agent` (every skill before; desktop apps and cloud workspaces load it) or

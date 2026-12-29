@@ -15,6 +15,7 @@
  *
  * GET    …/spec-projects/:projectId/skills/builtin                        specs.skills.builtinList    specs.document.read  (the ones the project lacks)
  * POST   …/spec-projects/:projectId/skills/builtin                        specs.skills.addBuiltin     specs.spec.create    (Add built-in skill; 409 `skill_present`)
+ * POST   …/spec-projects/:projectId/skills/builtin/update                 specs.skills.updateBuiltins specs.spec.create    (Bring skills up to date: every copy that nobody changed, and the missing ones)
  * POST   …/spec-projects/:projectId/skills/:documentId/builtin/update     specs.skills.updateBuiltin  specs.document.edit  (Update: the shipped text as a new version)
  * POST   …/spec-projects/:projectId/skills/:documentId/builtin/keep       specs.skills.keepBuiltin    specs.document.edit  (Keep mine: no notice until a higher version)
  *
@@ -148,6 +149,8 @@ export const BuiltinSkillSummary = z.strictObject({
   category: SkillCategorySchema,
   version: z.number().int().min(1),
   protected: z.boolean(),
+  /** The team deleted its copy in the last 30 days. */
+  deleted: z.literal(true).optional(),
 })
 
 export const BuiltinSkillList = z.strictObject({
@@ -158,11 +161,22 @@ export const BuiltinSkillList = z.strictObject({
 export const AddBuiltinSkillBody = z.strictObject({ source: z.string().min(3).max(101) })
 /** The document's revision the person saw (409 `stale_revision` when it changed meanwhile). */
 export const UpdateBuiltinSkillBody = z.strictObject({ revision: z.number().int().min(1) })
+/** **Bring skills up to date**: the copies to update, each at the revision the person saw, and the sources of the skills to add. */
+export const UpdateBuiltinSkillsBody = z
+  .strictObject({
+    update: z.array(z.strictObject({ id: Id, revision: z.number().int().min(1) })).max(MAX_SKILLS_PER_PROJECT),
+    add: z.array(z.string().min(3).max(101)).max(MAX_SKILLS_PER_PROJECT),
+  })
+  .refine((body) => body.update.length + body.add.length > 0, 'Name at least one skill.')
+/** `left`: what stays as it is, because somebody changed, kept or deleted it meanwhile or a suggestion for it waits, and what somebody else added. */
+export const UpdatedBuiltinSkills = z.strictObject({ updated: z.number().int().min(0), added: z.number().int().min(0), left: z.number().int().min(0) })
 /** The version the notice offered. */
 export const KeepBuiltinSkillBody = z.strictObject({ version: z.number().int().min(1).max(1_000_000_000) })
 
 export type BuiltinSkillSummary = z.infer<typeof BuiltinSkillSummary>
 export type BuiltinSkillList = z.infer<typeof BuiltinSkillList>
+export type UpdateBuiltinSkillsBody = z.infer<typeof UpdateBuiltinSkillsBody>
+export type UpdatedBuiltinSkills = z.infer<typeof UpdatedBuiltinSkills>
 
 /** SSK-4: the source of a copy of a library skill (`library/<skill id>`). */
 export const LIBRARY_SKILL_SOURCE_PREFIX = 'library/'
@@ -391,6 +405,16 @@ export const SPECS_SKILLS_ROUTES = {
     response: SkillSummary,
     status: 201,
     idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.updateBuiltins': defineRoute({
+    id: 'specs.skills.updateBuiltins',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin/update',
+    params: ProjectParams,
+    body: UpdateBuiltinSkillsBody,
+    response: UpdatedBuiltinSkills,
     auth: 'session',
     scope: 'org',
   }),

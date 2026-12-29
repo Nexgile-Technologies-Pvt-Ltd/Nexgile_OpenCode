@@ -761,6 +761,12 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin`, { source: 'builtin/test-phase-plan' })),
   },
+  'specs.skills.updateBuiltins': {
+    action: 'spec.create',
+    ok: 200,
+    fresh: {},
+    call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin/update`, { update: [], add: ['builtin/test-phase-plan'] })),
+  },
   'specs.skills.updateBuiltin': {
     action: 'document.edit',
     ok: 200,

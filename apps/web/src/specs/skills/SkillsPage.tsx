@@ -15,6 +15,9 @@
  * (at once; the notice comes back for the next version). **Add built-in skill** (people allowed `spec.create`) lists
  * the built-in skills the project has no copy of, including one the team deleted.
  *
+ * QAL (#1865): **Bring skills up to date** (`BringUpToDate.tsx`) does both for every copy that nobody changed and every skill the project never
+ * had, in one press; a notice above the list says how many there are.
+ *
  * SSK-4: sharing through the organisation's Skills Library (while its kill switch is on). People allowed `document.edit`
  * get **Publish** on each skill (a version of a Specs agent skill of the library, after a question); people allowed
  * `spec.create` get **Add from library** (the library's approved Specs agent skills the project lacks). A copy, or the
@@ -31,8 +34,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type SkillSummary, type SpecProjectDetail } from '@nexgile/platform-client'
+import { type BuiltinSkillSummary, type SkillSummary, type SpecProjectDetail } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
@@ -47,6 +51,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { librarySkillPath, skillPath, skillsLibraryPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { BehindNotice, BringUpToDateDialog, skillsBehind, type SkillsBehind } from './BringUpToDate'
 import { SkillRatingsSection } from './SkillRatings'
 import { AddBuiltinSkillDialog, AddLibrarySkillDialog, DeleteSkillDialog, MergeLibrarySkillDialog, NewSkillDialog, PublishSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
 import { SkillsBar, SkillsHome, useSkillsShown, type SkillDeeds } from './SkillsHome'
@@ -65,6 +70,7 @@ type Dialog =
   | { kind: 'rename'; skill: SkillSummary }
   | { kind: 'delete'; skill: SkillSummary }
   | { kind: 'addBuiltin' }
+  | { kind: 'bring'; behind: SkillsBehind }
   | { kind: 'update'; skill: SkillSummary }
   | { kind: 'publish'; skill: SkillSummary }
   | { kind: 'addLibrary' }
@@ -80,13 +86,20 @@ class KeepRefused extends Error {
 const keepProblemOf = (error: unknown): SpecsProblem => (error instanceof KeepRefused ? error.problem : specsProblem(error))
 
 function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
   const [state, setState] = useState<SkillListState>({ status: 'loading' })
+  const [missing, setMissing] = useState<readonly BuiltinSkillSummary[]>([])
   const [dialog, setDialog] = useState<Dialog>(null)
   const [said, setSaid] = useState<string | null>(null)
+  /** What the press on the notice did: it is said where the notice stood, in sight above the long list. */
+  const [brought, setBrought] = useState<string | null>(null)
   const libraryOn = useFlag('specs.skills_library', org.orgId)
   const [shown, show] = useSkillsShown(org.slug, project.key)
   const { state: numbers, reload: readNumbers } = useSkillUses(client, org.orgId, project.id)
+  const mayCreate = projectAllows(project, 'spec.create')
+  const mayEdit = projectAllows(project, 'document.edit')
+  const mayBring = mayCreate && mayEdit
   const round = useRef(0)
   const mounted = useRef(true)
 
@@ -95,14 +108,18 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       const mine = ++round.current
       if (!quiet) setState({ status: 'loading' })
       try {
-        const list = await client.call('specs.skills.list', { params: { orgId: org.orgId, projectId: project.id } })
-        if (mine === round.current && mounted.current) setState({ status: 'ready', items: list.items, error: null })
+        const params = { orgId: org.orgId, projectId: project.id }
+        // the skills that the project lacks only add a notice: without them the list is there all the same
+        const [list, lacks] = await Promise.all([client.call('specs.skills.list', { params }), mayBring ? client.call('specs.skills.builtinList', { params }).catch(() => null) : null])
+        if (mine !== round.current || !mounted.current) return
+        if (lacks) setMissing(lacks.items)
+        setState({ status: 'ready', items: list.items, error: null })
       } catch (error) {
         if (mine !== round.current || !mounted.current) return
         setState((prev) => (quiet && prev.status === 'ready' ? { ...prev, error } : { status: 'error', error }))
       }
     },
-    [client, org.orgId, project.id],
+    [client, org.orgId, project.id, mayBring],
   )
 
   useEffect(() => {
@@ -123,6 +140,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const keepMine = async (skill: SkillSummary) => {
     if (skill.newerVersion === null) return
     setSaid(null)
+    setBrought(null)
     const library = isLibraryCopy(skill)
     try {
       const params = { orgId: org.orgId, projectId: project.id, documentId: skill.id }
@@ -138,8 +156,6 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   }
 
   const base = { orgId: org.orgId, projectId: project.id, client, onClose: () => setDialog(null) }
-  const mayCreate = projectAllows(project, 'spec.create')
-  const mayEdit = projectAllows(project, 'document.edit')
   const deeds: SkillDeeds = {
     ...(mayCreate && {
       onNew: () => setDialog({ kind: 'new' }),
@@ -157,6 +173,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
     }),
   }
   const items = state.status === 'ready' ? state.items : null
+  const behind = mayBring && items !== null && items.length > 0 ? skillsBehind(items, missing) : null
   const lists = useRef<HTMLDivElement>(null)
   useKeptRoom(lists, `skills:${project.id}`, state.status === 'loading')
   return (
@@ -172,6 +189,8 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       <div ref={lists} className="min-w-0">
         {state.status === 'loading' && <SkeletonRows rows={12} label={t('specs.skills.page.loading')} />}
         {state.status !== 'loading' && state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
+        {brought !== null && <p className="mb-3 text-label-sm" role="status" data-skills-brought="">{brought}</p>}
+        {behind && <BehindNotice projectId={project.id} behind={behind} onLook={() => { setSaid(null); setBrought(null); setDialog({ kind: 'bring', behind }) }} />}
         {items !== null && <SkillsHome org={org} project={project} items={items} numbers={numbers} onReadNumbers={readNumbers} shown={shown} onShow={show} deeds={deeds} keepProblemOf={keepProblemOf} />}
       </div>
       {said !== null && (
@@ -200,6 +219,23 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         />
       )}
       {dialog?.kind === 'addBuiltin' && <AddBuiltinSkillDialog {...base} onAdded={() => void load(true)} />}
+      {dialog?.kind === 'bring' && (
+        <BringUpToDateDialog
+          {...base}
+          behind={dialog.behind}
+          onRefused={() => void load(true)}
+          onDone={({ updated, added, left }) => {
+            setDialog(null)
+            const words = [
+              updated > 0 && t('specs.skills.behind.doneUpdated', { count: updated, shown: formatNumber(updated, { locale }) }),
+              added > 0 && t('specs.skills.behind.doneAdded', { count: added, shown: formatNumber(added, { locale }) }),
+              left > 0 && t('specs.skills.behind.doneLeft', { count: left, shown: formatNumber(left, { locale }) }),
+            ]
+            setBrought(words.filter(Boolean).join(' '))
+            refresh()
+          }}
+        />
+      )}
       {dialog?.kind === 'addLibrary' && <AddLibrarySkillDialog {...base} libraryHref={skillsLibraryPath(org.slug)} onAdded={() => void load(true)} />}
       {dialog?.kind === 'publish' && <PublishSkillDialog {...base} skill={dialog.skill} libraryHref={(skillId) => librarySkillPath(org.slug, skillId)} onPublished={() => void load(true)} />}
       {dialog?.kind === 'merge' && (

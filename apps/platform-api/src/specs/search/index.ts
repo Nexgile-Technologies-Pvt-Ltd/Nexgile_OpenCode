@@ -29,7 +29,7 @@ const SKILL_BATCH = 20
 const DOCUMENT_VERBS = ['specs.project_document.created', 'specs.design_document.created', 'specs.contract.created', 'specs.contract.updated'] as const
 
 /** Activity that gives a project skills nobody made one by one (SSK-3.1): they have no activity of their own. */
-const PROJECT_SKILL_VERBS = ['specs.project.created', 'specs.project.copied', 'specs.project.writing_rules_added'] as const
+const PROJECT_SKILL_VERBS = ['specs.project.created', 'specs.project.copied', 'specs.project.writing_rules_added', 'specs.project.builtin_skills_updated'] as const
 
 /** The activity that changes what search finds (full names: SPC-01 allows no wildcard). */
 export const SEARCH_ACTIVITY_VERBS = [

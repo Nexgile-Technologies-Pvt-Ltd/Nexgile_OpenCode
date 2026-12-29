@@ -103,6 +103,8 @@ or you type `/` in the question box.
 - **Skills** in the menu lists them. Open one to read or change it, like every document. A change holds for this project.
 - **Make one for your team:** **Skills** > **New skill** (Editors and above). Give it a name, say when it is used, and write
   the steps in plain words. **More actions** has **Upload skills** and **Add from library**.
+- **Bring skills up to date**, above the list, gives an older project the texts and the new skills that Nexgile has now, in one press
+  (Editors and above). A skill that your team changed stays as it is; update that one from its row.
 - Skills for all projects of the organisation are in the **Skills library** on the page **Specs**.
 
 ## What it sees

@@ -2858,6 +2858,13 @@ export const AUDIT_ACTIONS = {
     description: 'The system added the writing-rules skills a project made before them lacked (how many).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', count: 3 },
   },
+  // QAL: Bring skills up to date, one press for all of them (builtin-skills-all.ts).
+  'specs.project.builtin_skills_updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, updated: z.number().int().min(0).max(200), added: z.number().int().min(0).max(200) }),
+    description: "A person brought a project's built-in skills up to date in one step: how many copies that nobody had changed took the text Nexgile ships now, and how many skills were added.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', updated: 19, added: 16 },
+  },
   // SSK-3.1: a project's copy of a built-in skill and the newer version the catalogue ships (its source and version, never the text).
   'specs.skill.builtin_updated': {
     targetType: 'spec_document',

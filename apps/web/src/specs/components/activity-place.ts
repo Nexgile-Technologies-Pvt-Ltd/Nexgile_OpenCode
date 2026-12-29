@@ -9,7 +9,7 @@ import { SETTINGS_TAB_KEYS } from '../pages/settings-groups'
 import {
   aiTestSetPath, automationPath, changePath, configTablesPath, cutoverPath, databaseImportPath, demandsPath, designPath, differencePath, drawingPath, feedbackConnectPath, feedbackItemPath, knowledgeDeletedPath,
   knowledgeFilePath, knowledgeFolderPath, knowledgeSourcePath, lostProgramPath, mergePath, oldSpecsPlanPath, oldSystemPath, openPointPath, parityPath, programmeReleasesPath, projectHistoryPath, projectPath, projectRequestPath, projectSettingsPath, questionSetPath,
-  releasePath, releasesPath, type SettingsTab, sharedRequirementsPath, skillProposalPath, testBugPath, testCasePath, testDataSetPath, testRunPath, themePath, unusedCodePath, uploadedCodePath, urgentFixPath, workItemPath,
+  releasePath, releasesPath, type SettingsTab, sharedRequirementsPath, skillProposalPath, skillsPath, testBugPath, testCasePath, testDataSetPath, testRunPath, themePath, unusedCodePath, uploadedCodePath, urgentFixPath, workItemPath,
   workItemsPath,
 } from '../paths'
 import { seesLess, visibleSettingsTabs } from '../permissions'
@@ -137,6 +137,7 @@ export function thingOfEntry(entry: SpecActivityEntry, at: ActivityPlaceAt): Act
   const { about, objectType, objectId, data, verb } = entry
   // a difference between the text and the code has a number and no name
   if (objectType === 'drift_difference' && typeof data.number === 'number') return { label: at.t('specs.differences.sheetTitle', { number: String(data.number) }), href: differencePath(at.orgSlug, at.projectKey, data.number) }
+  if (verb === 'specs.project.builtin_skills_updated') return { label: at.t('specs.project.tabs.skills'), href: skillsPath(at.orgSlug, at.projectKey) }
   if (!about) return settingOf(entry, at)
   const prefix = PREFIX[objectType]
   const labelled = (name: string) =>

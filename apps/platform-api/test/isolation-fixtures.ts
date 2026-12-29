@@ -6149,6 +6149,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.skills.uses': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.skills.usesOf': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id } })),
   'specs.skills.addBuiltin': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { source: 'writing-rules/design' } })),
+  'specs.skills.updateBuiltins': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { update: [], add: ['writing-rules/design'] } })),
   'specs.skills.updateBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { revision: 1 } })),
   'specs.skills.keepBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { version: 1 } })),
   // SSK-4: publishing A's skill, the Specs agent skills of A's library, adding one to A's project, and Update, Merge and

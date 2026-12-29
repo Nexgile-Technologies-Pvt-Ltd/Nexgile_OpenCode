@@ -249,6 +249,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.contract_scope.marked': 'specs.project.activity.contractScopeMarked',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
+  // Bring skills up to date: updated copies, added ones, or both (`activityWords`)
+  'specs.project.builtin_skills_updated': 'specs.project.activity.builtinSkillsBoth',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',
   'specs.skill.builtin_kept': 'specs.project.activity.skillBuiltinKept',
   // SSK-4: sharing a skill through the Skills Library
@@ -798,6 +800,12 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const inSpec = IN_SPEC_KEYS[entry.verb]
   if (inSpec && entry.specId) return { key: inSpec, values: { ...values, spec: cut(lookup.spec(entry.specId) || t('specs.project.activity.aSpec')) } }
   if (entry.verb === 'specs.knowledge.withdrawal_set' && entry.data.withdrawn === false) return { key: 'specs.project.activity.knowledgeFileWithdrawalBack', values }
+  if (entry.verb === 'specs.project.builtin_skills_updated') {
+    const [updated, added] = [Number(entry.data.updated) || 0, Number(entry.data.added) || 0]
+    const counted = { ...values, updated: String(updated), added: String(added) }
+    if (added === 0) return { key: 'specs.project.activity.builtinSkillsUpdated', values: counted }
+    return { key: updated === 0 ? 'specs.project.activity.builtinSkillsAdded' : key, values: counted }
+  }
   if (entry.verb === 'specs.systems.changed' && entry.data.on === true) return { key: 'specs.project.activity.systemOn', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }

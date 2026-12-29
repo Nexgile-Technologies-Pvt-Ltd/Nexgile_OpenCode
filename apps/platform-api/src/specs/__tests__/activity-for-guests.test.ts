@@ -24,7 +24,7 @@ describe('the activity of a guest', () => {
     const hidden = /^specs\.(guest|member|area_member|repository|repo|tracker|pr_sync|new_code|code_\w+|drift|difference|systems|publishing|figma|feedback|demand|demands|demand_list|scope|release|release_\w+|change_request|urgent_fix|question_set|expert_interview|old_\w+|parity\w*|recovery_run|programme\w*|restricted|private_area|approval_policy|approval_template|test_agent_run|test_accounts)\./
     expect(VERBS_FOR_GUESTS.filter((verb) => hidden.test(verb))).toEqual([])
     // of groups that hold both: the roadmap, the shares, and where the files of Knowledge come from
-    for (const verb of ['specs.phase.created', 'specs.document.shared', 'specs.document.share_changed', 'specs.project.writing_rules_added', 'specs.knowledge.connection_created', 'specs.knowledge.source_created', 'specs.knowledge.mail_address_made', 'specs.knowledge.file_kept_private'])
+    for (const verb of ['specs.phase.created', 'specs.document.shared', 'specs.document.share_changed', 'specs.project.writing_rules_added', 'specs.project.builtin_skills_updated', 'specs.knowledge.connection_created', 'specs.knowledge.source_created', 'specs.knowledge.mail_address_made', 'specs.knowledge.file_kept_private'])
       expect({ verb, isAction: Object.hasOwn(AUDIT_ACTIONS, verb), isShown: shown.has(verb) }).toEqual({ verb, isAction: true, isShown: false })
   })
 })

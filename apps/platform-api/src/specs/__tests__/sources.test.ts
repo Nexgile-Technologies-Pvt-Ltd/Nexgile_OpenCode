@@ -616,6 +616,8 @@ describe('the specs module sources', () => {
         // EDT-8: the ratings per skill are an Admin's
         'specs.skills.ratings specs.project.manage spec_project',
         'specs.skills.updateBuiltin specs.document.edit spec_document',
+        // all of them in one press, and the missing ones: as adding one
+        'specs.skills.updateBuiltins specs.spec.create spec_project',
         'specs.skills.updateFromLibrary specs.document.edit spec_document',
         // LRN-2: how often the skills are used is for everybody who may read them
         'specs.skills.uses specs.document.read spec_project',

@@ -438,6 +438,13 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.project.writing_rules_added', source: 'system', actorUserId: null, data: { project_id: 'p', count: 3 } }))).toBe("Nexgile added the project's writing rules")
   })
 
+  test('the built-in skills brought up to date in one step: how many took the newer text, how many are new', () => {
+    const brought = (updated: number, added: number) => say(entry({ verb: 'specs.project.builtin_skills_updated', objectType: 'spec_project', objectId: 'p', data: { project_id: 'p', updated, added } }))
+    expect(brought(19, 16)).toBe("Alice updated the project's built-in skills (19) and added new ones (16)")
+    expect(brought(3, 0)).toBe("Alice updated the project's built-in skills (3)")
+    expect(brought(0, 1)).toBe('Alice added new built-in skills (1)')
+  })
+
   test('unknown people and specs, agents and GitHub', () => {
     expect(say(entry({ actorUserId: null }))).toBe('Someone created the project')
     expect(say(entry({ actorUserId: '00000000-0000-4000-8000-0000000000ff' }))).toBe('A former member created the project')

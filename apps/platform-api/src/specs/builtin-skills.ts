@@ -16,6 +16,7 @@
  *     the text before stays in the history as "Before restore", open editors get the change, and a stale revision is
  *     refused with 409 `stale_revision` (the version is then removed again). The copy then holds version N.
  *   - **Keep mine** (`keepBuiltinVersion`) records the version offered, which hides the notice until a higher one.
+ * - **Bring skills up to date** (`builtin-skills-all.ts`) does both, Update for every copy that nobody changed and Add, in one press.
  * - Events: a person's **Add built-in skill** is `specs.project_document.created` (kind `skill`), as for any skill they
  *   make, so automations see it; **Update** is `specs.skill.builtin_updated` (besides the restore's own), **Keep mine**
  *   `specs.skill.builtin_kept`. A copy made with the project records nothing of its own (the project's creation is one
@@ -146,6 +147,15 @@ export async function missingBuiltinSkills(tx: OrgTx, projectId: string): Promis
   const skills = shippedSkills()
   const present = await presentSources(tx, projectId, skills.map((s) => s.source))
   return skills.filter((s) => !present.has(s.source))
+}
+
+/** The sources of `sources` whose copy somebody of the project deleted (for the 30 days that a deleted document is kept). */
+export async function deletedSources(tx: OrgTx, projectId: string, sources: readonly string[]): Promise<Set<string>> {
+  if (sources.length === 0) return new Set()
+  const rows = await tx.named('specs.builtin_skills.deleted')<{ source: string }>`
+    select distinct skill_source as source from spec_documents
+    where project_id = ${projectId} and org_id = ${tx.orgId} and skill_source = any(${`{${sources.join(',')}}`}::text[]) and deleted_at is not null`
+  return new Set(rows.map((r) => r.source))
 }
 
 /**
