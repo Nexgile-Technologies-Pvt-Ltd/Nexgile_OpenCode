@@ -8,10 +8,12 @@ import type { OrgTx } from '@nexgile/db'
 import { createTestDatabase, LATE_STATISTICS, lateStatistics, type TestDatabase } from '@nexgile/db/src/testing.ts'
 import { SQL } from 'bun'
 import { evidenceOf as comparedEvidence } from '../comparisons/store.ts'
+import { walkConnections } from '../connections/reader.ts'
 import { rulesTouched } from '../impact/nexgile.ts'
 import { evidenceOf as impactEvidence } from '../impact/starts.ts'
 import { evidenceOf as pointEvidence } from '../open-points/behaviour-rows.ts'
 import { checkableRules, projectRuleCounts, rulesOfFeature, rulesOfNow } from '../rule-certainty.ts'
+import { codeOf } from '../rule-evidence/rows.ts'
 import { linesOfRules } from '../second-look/places.ts'
 
 setDefaultTimeout(120_000)
@@ -22,6 +24,7 @@ let t: TestDatabase
 let admin: SQL
 let paths: string[]
 let ruleIds: string[]
+let sourceIds: string[]
 
 beforeAll(async () => {
   t = await createTestDatabase()
@@ -47,12 +50,14 @@ beforeAll(async () => {
   }
   paths = ((await admin`select path from requirement_source_code order by path limit 50`) as Array<{ path: string }>).map((r) => r.path)
   ruleIds = ((await admin`select id from feature_rules order by id limit 200`) as Array<{ id: string }>).map((r) => r.id)
+  sourceIds = ((await admin`select id from requirement_sources`) as Array<{ id: string }>).map((r) => r.id)
 })
 afterAll(async () => {
   await admin?.end()
   await t?.drop()
 })
 
+const reader = { userId: user, sources: true, tests: true, feedback: true, knowledge: true }
 const touched = () => new Map([[git, new Map(paths.map((path) => [path, []]))]])
 const READS: Record<string, [(tx: OrgTx) => Promise<number>, number]> = {
   'the rules of a feature': [async (tx) => (await rulesOfFeature(tx, documents[0]!)).length, 100],
@@ -63,6 +68,8 @@ const READS: Record<string, [(tx: OrgTx) => Promise<number>, number]> = {
   'the rules that rest on fifty files': [async (tx) => (await rulesTouched(tx, new Set(), touched())).size, 50],
   'the code of 200 rules with an open point': [async (tx) => (await pointEvidence(tx, [...(await rulesOfNow(tx, ruleIds)).values()])).size, 200],
   'the lines that a second look reads': [async (tx) => (await linesOfRules(tx, documents[0]!)).length, 100],
+  'the code of all rules at once': [async (tx) => (await codeOf(tx, sourceIds)).size, 2000],
+  'what a feature is connected with': [async (tx) => (await walkConnections(tx, reader, project, { kind: 'document', id: documents[0]! }, { depth: 2 })).rows.length, 100],
 }
 
 for (const known of LATE_STATISTICS) {

@@ -76,11 +76,14 @@ export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fra
 /**
  * The keys of the words that the rules of these documents have now, by document and number, for a left join as `w` with a row `s` of
  * `requirement_sources` (`WORDS_OF`), and whether `s` was named for words that its rule no longer has (`NAMED_FOR_EARLIER`). A place that
- * is no rule of a feature, and a rule without a key, say nothing about that.
+ * is no rule of a feature, and a rule without a key, say nothing about that. The rules are read once: as a part of the join, PostgreSQL
+ * goes through all of them again for each source while its statistics do not know rows that were just written.
  */
 export const WORDS_OF_RULES = (tx: OrgTx, documentIds: SqlFragment) => tx.fragment`(
-  select f.document_id, f.ref, array_agg(f.text_key) as keys from feature_rules f
-  where f.org_id = ${tx.orgId} and f.gone_at is null and f.document_id in (${documentIds}) group by f.document_id, f.ref)`
+  with words as materialized (
+    select f.document_id, f.ref, array_agg(f.text_key) as keys from feature_rules f
+    where f.org_id = ${tx.orgId} and f.gone_at is null and f.document_id = any(array(${documentIds})) group by f.document_id, f.ref
+  ) select * from words)`
 export const WORDS_OF = (tx: OrgTx, s: SqlFragment) => tx.fragment`w.document_id = ${s}.document_id and w.ref = split_part(${s}.anchor, '~', 1)`
 export const NAMED_FOR_EARLIER = (tx: OrgTx, s: SqlFragment) => tx.fragment`coalesce(${s}.wording_key <> all(w.keys), false)`
 
