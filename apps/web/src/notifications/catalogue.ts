@@ -410,11 +410,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const key = AUTOMATION_PAUSED_KEYS.get(reason)
     return key ? { key, values: {} } : null
   },
-  'automations.run_waits': ({ kind, count, date }, { locale }) => {
+  'automations.run_waits': ({ kind, count, date }, { locale }): NotificationDetail | null => {
     if (kind === 'last_day') return day(date, locale) ? { key: 'web.notifications.inbox.automationLastDay', values: { date: day(date, locale) } } : null
     return typeof count === 'number' ? { key: 'web.notifications.inbox.automationWaits', values: { count } } : null
   },
-  'automations.needs_look': ({ reason, date }, { locale }) => {
+  'automations.needs_look': ({ reason, date }, { locale }): NotificationDetail | null => {
     if (reason === 'failed') return { key: 'web.notifications.inbox.automationFailed', values: {} }
     const key = reason === 'month_limit' ? 'web.notifications.inbox.automationMonthLimit' : reason === 'day_limit' ? 'web.notifications.inbox.automationDayLimit' : null
     return key && day(date, locale) ? { key, values: { date: day(date, locale) } } : null
