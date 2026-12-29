@@ -9,7 +9,7 @@ import { visible } from '../../ui/outside.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { OVER } from '../follow.ts'
 import { nameIn } from '../types.ts'
-import { indentOf, moneyIn } from './StepsView.tsx'
+import { indentOf, moneyIn } from '../step-words.ts'
 
 type Run = Answer<'runs.get'>
 type Asked = Answer<'runs.agents'>['asked'][number]

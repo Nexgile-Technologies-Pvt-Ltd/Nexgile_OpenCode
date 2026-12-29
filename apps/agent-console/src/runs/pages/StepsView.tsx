@@ -1,26 +1,23 @@
 /** The second depth: every step with its state, its time and what its models cost. What stands inside of another step is set in. */
-import type { Language, TextKey } from '../../i18n/index.ts'
+import { useMemo } from 'react'
+import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
-import type { StepLine } from '../steps.ts'
+import { indentOf, lasted, moneyIn } from '../step-words.ts'
+import { type StepLine, stepLines } from '../steps.ts'
 import type { Tone } from '../sentence.ts'
 import type { Times } from '../times.ts'
 import { Dot } from './StateMark.tsx'
 import { LongRows } from './LongRows.tsx'
 
 const TONES: Record<StepLine['state'], Tone> = { open: 'waiting', done: 'good', failed: 'bad', skipped: 'plain', canceled: 'plain', back: 'plain', taken: 'good' }
-/** Tailwind sees whole names only. Deeper ones stand below each other. */
-const DEPTHS = ['', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20'] as const
-export const indentOf = (depth: number): string => DEPTHS[Math.min(depth, DEPTHS.length - 1)]!
 const CELL = 'px-3 py-2 align-top'
 
-/** What models cost is often less than a cent. */
-export const moneyIn = (language: Language): Intl.NumberFormat => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
-
 /** `repeat`: the address from which the run is repeated from a step. Null: nobody can from there. Without it, this person repeats none. */
-export function StepsView({ steps, times, now, repeat }: { steps: readonly StepLine[]; times: Times; now: number; repeat?: ((step: StepLine) => string | null) | undefined }) {
+export function StepsView({ events, words, times, now, repeat }: { events: Parameters<typeof stepLines>[0]; words: Parameters<typeof stepLines>[1]; times: Times; now: number; repeat?: ((step: StepLine) => string | null) | undefined }) {
   const { t, language } = useTexts()
   const cost = moneyIn(language)
+  const steps = useMemo(() => stepLines(events, words), [events, words])
   const to = (step: StepLine) => {
     const path = repeat?.(step)
     return path && (
@@ -76,17 +73,4 @@ export function StepsView({ steps, times, now, repeat }: { steps: readonly StepL
       </table>
     </div>
   )
-}
-
-/** `0.3 s`, `4 min 12 s`, `2 d 3 h`: the two largest parts. */
-export function lasted(language: string, ms: number): string {
-  const seconds = Math.max(ms, 0) / 1000
-  const part = (value: number, unit: string, digits = 0): string => new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: digits }).format(value)
-  if (seconds < 10) return part(seconds, 'second', 1)
-  const units = [[86_400, 'day'], [3600, 'hour'], [60, 'minute'], [1, 'second']] as const
-  const first = units.findIndex(([size]) => seconds >= size)
-  const [size, unit] = units[first]!
-  const next = units[first + 1]
-  const rest = next ? Math.floor((seconds % size) / next[0]) : 0
-  return `${part(Math.floor(seconds / size), unit)}${next && rest > 0 ? ` ${part(rest, next[1])}` : ''}`
 }

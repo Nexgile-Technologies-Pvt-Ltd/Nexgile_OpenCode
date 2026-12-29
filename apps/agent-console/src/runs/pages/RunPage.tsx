@@ -24,7 +24,7 @@ import { mayRepeat } from '../may-repeat.ts'
 import { nameOfRun } from '../name.ts'
 import type { RunPictureProps } from '../picture/RunPicture.tsx'
 import { indexRun } from '../run-index.ts'
-import { type StepLine, stepLines } from '../steps.ts'
+import type { StepLine } from '../steps.ts'
 import { storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import { nameIn } from '../types.ts'
@@ -35,7 +35,6 @@ import { Proof } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
 import { RunTags } from './RunTags.tsx'
 import { StateMark } from './StateMark.tsx'
-import { StepsView } from './StepsView.tsx'
 import { StoryView } from './StoryView.tsx'
 import { useRunEvents } from './useRunEvents.ts'
 import { useWords } from './useWords.ts'
@@ -46,7 +45,8 @@ type Run = Answer<'runs.get'>
 const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 /** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
 const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'inside', 'made', 'paper', 'written')).FilesView }
-/** Few people go down to these two. */
+/** Not everybody goes down to these three, and the picture needs none of them. */
+const STEPS = { path: 'runs/steps', load: async () => (await import('./StepsView.tsx')).StepsView }
 const AGENTS = { path: 'runs/agents', load: async () => (await import('./AgentsView.tsx')).AgentsView }
 const EVENTS = { path: 'runs/events', load: async () => (await import('./EventsView.tsx')).EventsView }
 /** Only in an area where work is judged. */
@@ -347,7 +347,7 @@ function Told({ area, run, followed, times, depth, rest, starts, again }: { area
   const { events } = followed
   const words = useWords(area.id, run, followed, times)
   const shown = useMemo(() => {
-    if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} repeat={run.endedAt !== null && !run.door && mayRepeat(area) ? (step) => repeatFrom(area.id, run.id, step) : undefined} />
+    if (depth === 'steps') return <OpenPage page={STEPS} events={events} words={words} times={times} now={now} repeat={run.endedAt !== null && !run.door && mayRepeat(area) ? (step) => repeatFrom(area.id, run.id, step) : undefined} />
     if (depth === 'picture') return null
     if (depth === 'agents') return <OpenPage page={AGENTS} area={area.id} run={run} />
     if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
