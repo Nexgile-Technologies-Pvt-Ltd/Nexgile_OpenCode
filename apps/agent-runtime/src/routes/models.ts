@@ -134,7 +134,7 @@ const Connection = z.object({
   from: z.enum(['file', 'page']),
   /** `machine`: the Runtime signs in as who it is in the cloud, and no key is stored. `client`: as a program that the cloud knows. */
   signIn: z.enum(WAYS_IN),
-  /** The name that the cloud has for the Runtime. Null: it has none, or nobody has signed in since this program began. */
+  /** The name that the cloud has for the Runtime. Null: it has none, or nobody has tested the connection yet. */
   signsInAs: z.string().nullable(),
   /** `missing`: an administrator has to give it, and calls do not leave. `elsewhere`: the settings file names its place. */
   key: z.enum(KEY_STATES),

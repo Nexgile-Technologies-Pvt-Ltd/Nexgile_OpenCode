@@ -166,8 +166,8 @@ test('the address for a finance program, and a key that opens it and nothing els
   const { page } = await open(bench, context, area, { asked: '?by=person' })
   await main(page).getByRole('button', { name: 'For programs' }).click()
   await expect(box(page).getByRole('heading')).toBeFocused()
-  const address = (await box(page).getByRole('group', { name: 'The address of this report' }).textContent())!
-  expect(address).toBe(`${bench.address}/api/v1/areas/${area}/usage?month=${thisMonth()}&by=person&format=csv`)
+  const address = `${bench.address}/api/v1/areas/${area}/usage?month=${thisMonth()}&by=person&format=csv`
+  await expect(box(page).getByRole('group', { name: 'The address of this report' })).toHaveText(address)
   await box(page).getByRole('link', { name: 'Make such a key' }).click()
   await main(page).getByRole('button', { name: 'Make an access key' }).click()
   await main(page).getByLabel('What is the program called?').fill('SAP')

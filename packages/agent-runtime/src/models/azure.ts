@@ -115,10 +115,17 @@ export function withAzureToken(send: Fetch, login: AzureToken, first: string, on
   }
 }
 
-/** The name of the identity with which the program has signed in for this connection. Null: it has none, or nobody has signed in since the program began. */
-export function signedInAs(tokens: AzureTokens, name: string, connection: ConnectionSettings): string | null {
+/** A page waits so long for the name of an identity, and then does without it. */
+const NAME_WITHIN_MS = 1000
+
+/**
+ * The name of the identity with which the program signs in for this connection. Null: it has none, or nobody knows it. `wasTested`: the program signs in
+ * for the name if it has to. Another copy of it can have made the test, or this one before it began again.
+ */
+export async function signedInAs(tokens: AzureTokens, name: string, connection: ConnectionSettings, wasTested: boolean): Promise<string | null> {
   if (connection.kind !== 'azure-openai' || connection.access === undefined) return null
-  const token = tokens(name, { ...connection, access: connection.access }).held()
+  const login = tokens(name, { ...connection, access: connection.access })
+  const token = login.held() ?? (wasTested ? await Promise.race([login.token().catch(() => null), Bun.sleep(NAME_WITHIN_MS).then(() => null)]) : null)
   return token === null ? null : nameInToken(token).name
 }
 
