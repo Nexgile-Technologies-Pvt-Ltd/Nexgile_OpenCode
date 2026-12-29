@@ -21,11 +21,12 @@ test('a site is named, read at once, and answers; what changes there comes with 
   const base = await madeBase(bench, { area: SITE_AREA, title: 'Customer help' })
   await asOwner(bench, context)
   await page.goto(sourcesOf(bench, base))
-  await expect(main(page)).toContainText('This knowledge base reads no website yet')
+  await expect(main(page)).toContainText('This knowledge base has no source yet')
   await expectAccessible(page)
-  await main(page).getByRole('link', { name: 'Add a website' }).click()
+  await main(page).getByRole('link', { name: 'Add a source' }).last().click()
+  // this area has accounts of document systems too (`document-sources.e2e.ts`)
+  await expect(main(page).getByRole('radio', { name: /^A website/ })).toBeChecked()
   const start = main(page).getByLabel('Address of the website')
-  await expect(start).toBeFocused()
 
   // what is wrong is said beside its field before anything is sent, and the keyboard goes to the first of them
   await main(page).getByLabel('Clicks deep, at most').fill('21')
@@ -176,7 +177,7 @@ test('a source is paused and goes on, and when it is deleted its pages stay or g
   await remove()
   await expectAccessible(page)
   await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(main(page)).toContainText('This knowledge base reads no website yet')
+  await expect(main(page)).toContainText('This knowledge base has no source yet')
   expect(await site.get()).toMatchObject({ documents: 8, latest: 1 })
 
   // the same site once more, and this time its pages go with it
@@ -186,7 +187,7 @@ test('a source is paused and goes on, and when it is deleted its pages stay or g
   await remove()
   await dialog(page).getByLabel(/^They are taken out too/).check()
   await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(main(page)).toContainText('This knowledge base reads no website yet')
+  await expect(main(page)).toContainText('This knowledge base has no source yet')
 })
 
 test('whoever changes documents reads and pauses a site, the owner says which there are, and whoever only searches is told nothing of it', async ({ page, context, bench }) => {
@@ -202,9 +203,9 @@ test('whoever changes documents reads and pauses a site, the owner says which th
 
   // a page that somebody has taken out stays out until somebody wants it back
   await page.goto(`${bench.address}/areas/${SITE_AREA}/knowledge-bases/${site.base}/document?${new URLSearchParams({ name: `${site.origin}/prices` })}`)
-  await expect(main(page)).toContainText('It comes from a website that this base reads by itself: Help pages')
+  await expect(main(page)).toContainText('It comes from a source that this base reads by itself: Help pages')
   await button(page, 'Take out').click()
-  await expect(dialog(page)).toContainText('It comes from a website and stays out, also when the page changes.')
+  await expect(dialog(page)).toContainText('It comes from a source and stays out, also when it changes there.')
   await dialog(page).getByRole('button', { name: 'Take out now' }).click()
   await expect(dialog(page)).toHaveCount(0)
   await site.send('POST', `/sources/${site.id}/read`)
@@ -309,7 +310,7 @@ test('on a phone and in German nothing is cut off, and each word is there', asyn
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
   for (const path of ['', '/new', `/${site.id}`]) {
     await page.goto(sourcesOf(bench, site.base, path))
-    await expect(main(page)).toContainText(path === '/new' ? 'Website hinzufügen' : path === '' ? 'Weitere Einstellungen' : 'Was aus jeder Seite wurde')
+    await expect(main(page)).toContainText(path === '/new' ? 'Was soll gelesen werden?' : path === '' ? 'Weitere Einstellungen' : 'Was aus jeder Seite wurde')
     if (path === '') await main(page).getByText('Weitere Einstellungen').click()
     for (const width of [1280, 640, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })

@@ -80,7 +80,7 @@ export interface Settled {
 }
 
 /** `isWhole` false: the site has ended the reading in the middle. What was read comes in, and nothing goes. */
-export function settle(pages: readonly PageNow[], { isWhole }: { isWhole: boolean }): Settled {
+export function settle(pages: readonly PageNow[], { isWhole, goneAfter = GONE_AFTER }: { isWhole: boolean; /** So many readings in a row for one that is not there. A document system knows what it has. */ goneAfter?: number }): Settled {
   const byAddress = new Map(pages.map((page) => [page.address, page]))
   const keepers = keepersOf(pages)
   const ends: PageEnd[] = []
@@ -115,11 +115,12 @@ export function settle(pages: readonly PageNow[], { isWhole }: { isWhole: boolea
         else end('same', { why: page.stoppedBy })
       } else {
         const missed = page.missed + (isWhole ? 1 : 0)
-        const { why, isPassing, group } = outcome
+        const { why, isPassing, isGone, group } = outcome
+        const patience = isPassing ? LOST_AFTER : isGone ? goneAfter : GONE_AFTER
         if (!page.hasDocument) {
           if (isWhole && !page.isLinked && missed >= FORGOTTEN_AFTER) forgotten.push(page.address)
           else end(group, { why, missed })
-        } else if (missed < (isPassing ? LOST_AFTER : GONE_AFTER) || !isWhole || isRefused) end('missing', { why: isRefused ? 'refused' : why, missed })
+        } else if (missed < patience || !isWhole || isRefused) end('missing', { why: isRefused ? 'refused' : why, missed })
         else end('gone', { why, missed, does: 'remove' })
       }
     }
@@ -127,7 +128,7 @@ export function settle(pages: readonly PageNow[], { isWhole }: { isWhole: boolea
   return { ends, forgotten }
 }
 
-type Outcome = { kind: 'read'; page: PageNow } | { kind: 'lost'; why: string | null; isPassing: boolean; group: 'closed' | 'broken' | 'unreadable' }
+type Outcome = { kind: 'read'; page: PageNow } | { kind: 'lost'; why: string | null; isPassing: boolean; isGone?: boolean; group: 'closed' | 'broken' | 'unreadable' }
 const PASSING = new Set(['status', 'timeout', 'no_host', 'connection', 'certificate', 'robots_away', 'busy'])
 
 /** What stands at the end of the way from one address to the next. */
@@ -142,7 +143,7 @@ function outcomeOf(page: PageNow, byAddress: ReadonlyMap<string, PageNow>): Outc
       case 'page':
       case 'same': return { kind: 'read', page: at }
       case 'moved': continue
-      case 'gone': return { kind: 'lost', why: at.why, isPassing: false, group: 'broken' }
+      case 'gone': return { kind: 'lost', why: at.why, isPassing: false, isGone: true, group: 'broken' }
       case 'closed': return { kind: 'lost', why: at.why, isPassing: false, group: 'closed' }
       case 'other': return { kind: 'lost', why: at.why, isPassing: false, group: 'unreadable' }
       default: return { kind: 'lost', why: at.why, isPassing: PASSING.has(at.why ?? 'status'), group: 'broken' }

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { comparable } from '@nexgile/agent-spec/documents'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { BaseDocumentRow, BaseRow, MadeBy } from './knowledge-bases.ts'
-import { documentColumns, type RawDocument, toDocument } from './knowledge-rows.ts'
+import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 
 export interface Mark {
@@ -118,12 +118,20 @@ export interface QuestionFilter {
   state: KnownQuestionRow['state']
   /** A part of the question, or of the title of a document that is marked. */
   words?: string | null
+  /** Documents whose titles find nothing: whoever asks does not see them. */
+  unseen?: readonly string[]
 }
 const like = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')}%`
-const whichQuestions = (tx: AreaTx, base: string, { state, words = null }: QuestionFilter) => {
+const whichQuestions = (tx: AreaTx, base: string, { state, words: wanted = null, unseen = [] }: QuestionFilter) => {
   const part = partOf(tx)
-  const marked = words === null ? part`` : part`and (q.question ilike ${like(words)} or exists (select 1 from knowledge_marks m where m.area_id = q.area_id and m.question_id = q.id and m.title ilike ${like(words)}))`
+  const marked = wanted === null ? part`` : part`and (q.question ilike ${like(wanted)} or exists (select 1 from knowledge_marks m where m.area_id = q.area_id and m.question_id = q.id and m.title ilike ${like(wanted)} and not (m.name = any(${words(tx, unseen)}))))`
   return part`q.area_id = ${tx.area} and q.base_id = ${base} and q.state = ${state} ${marked}`
+}
+
+/** The documents with this in their titles that a question of the base has marked. */
+export async function documentsMarked(tx: AreaTx, base: string, wanted: string): Promise<string[]> {
+  return all(await sqlOf(tx)<{ name: string }>`
+    select distinct m.name from knowledge_questions q join knowledge_marks m on m.area_id = q.area_id and m.question_id = q.id where q.area_id = ${tx.area} and q.base_id = ${base} and m.title ilike ${like(wanted)} order by m.name`).map(({ name }) => name)
 }
 
 /** The newest first, those behind `after`. */

@@ -1,15 +1,18 @@
 /** The end of a reading: everything that is new comes into the base with one change, in the transaction that writes the report. So a program that is killed has done both or nothing. */
 import type { Clock, Json } from '../contracts/index.ts'
+import { NOBODY } from '../knowledge-bases/rights.ts'
 import { peopleNamed } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addChange, addNotices, type AreaTx, endReading, getBase, getSource, holdReading, type HeldReading, type KnownPage, lastOf, type MadeBy, type NewItem, noteSourceTold, type PageResult, pagesBesideBase, reportPages, type SourceAbout, type SourceRow, type Store,
+  addChange, addNotices, type AreaTx, type BaseRow, dropUnusedReaders, endReading, getBase, getOpenReading, getSource, holdReading, type HeldReading, type KnownPage, lastOf, type MadeBy, type NewItem, noteSourceTold, type PageResult, pagesBesideBase, reportPages, rightsFrom, setAddresses, type SourceAbout, type SourceRow, type Store,
 } from '../store/index.ts'
 import { isTaken } from './addresses.ts'
 import { addressesOf, websiteOf } from './settings.ts'
 import { type PageNow, type PageSaid, settle } from './settle.ts'
 import { canBeRead } from './site.ts'
-import { type Ended, noStartOf } from './website.ts'
+import type { Ended } from './ending.ts'
+import { isSystem, systemOf } from './there.ts'
+import { noStartOf } from './website.ts'
 
 /** So many readings in a row came to no good end before the owner hears it: a site is down for a night. */
 export const TELL_AFTER = 2
@@ -34,20 +37,29 @@ export function finishReading({ store, clock }: { store: Store; clock: Pick<Cloc
     const first = await getSource(tx, id)
     const base = first && (await getBase(tx, first.base, { holds: true }))
     const source = base && (await getSource(tx, id, { holds: true }))
-    if (!source || !(await holdReading(tx, held, now))) return null
+    const reading = source && (await getOpenReading(tx, id))
+    if (!source || !reading || !(await holdReading(tx, held, now))) return null
     const all = await pagesBesideBase(tx, base, source)
     const isAsked = ({ asked }: KnownPage) => asked === number
-    const why = ended.kind === 'given_up' ? ended.why : noStartOf(startsOf(all.filter(isAsked))) === null ? null : 'no_answer'
-    const aboutWhy = ended.kind === 'given_up' ? ended.aboutWhy : why === null ? null : noStartOf(startsOf(all.filter(isAsked)))
+    const isOfSystem = isSystem(source.kind)
+    // a document system says itself what it has, so it has no first pages that could be away
+    const noStart = isOfSystem ? null : noStartOf(startsOf(all.filter(isAsked)))
+    const why = ended.kind === 'given_up' ? ended.why : noStart === null ? null : 'no_answer'
+    const aboutWhy = ended.kind === 'given_up' ? ended.aboutWhy : noStart
     const isWhole = why === null
     const isNothing = !isWhole && (ended.kind === 'read' || !all.some((page) => isAsked(page) && (page.said === 'page' || page.said === 'same')))
     let finished: Finished
     if (isNothing) finished = { state: 'failed', change: null, counts: {} }
     else {
-      const { change, counts } = await take(tx, { source, number, all, isWhole }, now)
+      const { change, counts } = await take(tx, { source, base, number, all, isWhole }, now)
       finished = { state: isWhole ? 'done' : 'in_part', change, counts }
     }
     const { state, change, counts } = finished
+    if (isOfSystem && !isNothing) await setAddresses(tx, base, id)
+    if (isOfSystem && isWhole) {
+      await rightsFrom(tx, id, reading.begunAt)
+      await dropUnusedReaders(tx, id)
+    }
     await endReading(tx, id, number, { state, why, aboutWhy, counts: isNothing ? null : counts, change }, now)
     if (!isWhole) await tellOwner(tx, id, base.owner, now)
     // one that has found nothing new says nothing that somebody would look for in ten years
@@ -66,22 +78,34 @@ function startsOf(asked: readonly KnownPage[]): KnownPage[] {
   })
 }
 
-async function take(tx: AreaTx, { source, number, all, isWhole }: { source: SourceRow; number: number; all: KnownPage[]; isWhole: boolean }, now: Date): Promise<{ change: number | null; counts: Record<string, number> }> {
-  const settings = websiteOf(source.settings)
+/** How the pages of a website are now, and which of them the settings take. */
+function pagesOfSite({ settings: given }: SourceRow, number: number, all: readonly KnownPage[]): PageNow[] {
+  const settings = websiteOf(given)
   const { hosts } = addressesOf(settings.start)
   const takes = (address: string) => ((url) => hosts.has(url.host) && canBeRead(url, settings.files) && isTaken(settings, url))(new URL(address))
-  const pages = all.map((page): PageNow => {
-    // its file came, and the look for viruses has refused it
-    const isRefused = page.file?.state === 'refused'
-    return {
-      ...page, isAsked: page.asked === number, isLinked: page.linked === number, isTaken: takes(page.address),
-      said: isRefused ? 'other' : (page.said as PageSaid | null), why: isRefused ? (page.file!.why ?? 'unreadable') : page.why,
-    }
+  return all.map((page) => ({ ...page, ...saidNow(page), isAsked: page.asked === number, isLinked: page.linked === number, isTaken: takes(page.address) }))
+}
+/** The same for the files of a document system: what this reading does not want is not there any more, or it is somewhere else now. */
+function filesOfSystem(number: number, all: readonly KnownPage[]): PageNow[] {
+  return all.map((page): PageNow => {
+    const isWanted = page.reading === number
+    return { ...page, ...(isWanted ? saidNow(page) : { said: 'gone' as const, why: page.isThere ? 'elsewhere' : 'not_found' }), digest: null, isAsked: !isWanted || page.asked === number, isLinked: isWanted, isTaken: true }
   })
+}
+/** Its file came, and the look for viruses can have refused it. */
+const saidNow = ({ file, said, why }: KnownPage): { said: PageSaid | null; why: string | null } => (file?.state === 'refused' ? { said: 'other', why: file.why ?? 'unreadable' } : { said: said as PageSaid | null, why })
+
+async function take(tx: AreaTx, { source, base, number, all, isWhole }: { source: SourceRow; base: BaseRow; number: number; all: KnownPage[]; isWhole: boolean }, now: Date): Promise<{ change: number | null; counts: Record<string, number> }> {
+  const isOfSystem = isSystem(source.kind)
+  const hasRights = isOfSystem && systemOf(source.settings).rights === 'there'
+  // a file that no document ever came from, and that is not there any more, is nothing that somebody has to know
+  const isPast = (page: KnownPage) => isOfSystem && isWhole && page.reading !== number && !page.hasDocument && !page.isLeftOut
+  const pages = isOfSystem ? filesOfSystem(number, all.filter((page) => !isPast(page) && (isWhole || page.reading === number))) : pagesOfSite(source, number, all)
   const byAddress = new Map(all.map((page) => [page.address, page]))
-  const { ends, forgotten } = settle(pages, { isWhole })
+  const { ends, forgotten } = settle(pages, { isWhole, ...(isOfSystem && { goneAfter: 1 }) })
+  forgotten.push(...all.filter(isPast).map(({ address }) => address))
   const puts = ends.filter(({ does }) => does === 'put').map(({ address }) => address)
-  const last = await lastOf(tx, { id: source.base, shelf: (await getBase(tx, source.base))!.shelf }, puts)
+  const last = await lastOf(tx, base, puts)
   const items: NewItem[] = []
   for (const end of ends) {
     if (end.does === 'remove') items.push({ what: 'remove', name: end.address })
@@ -94,7 +118,9 @@ async function take(tx: AreaTx, { source, number, all, isWhole }: { source: Sour
     }
     const { isFile = false, notes = [], noticed = [], anchors = {} } = (page.about ?? {}) as Partial<SourceAbout> & { isFile?: boolean }
     items.push({
-      what: 'put', name: page.address, title: isFile ? null : page.title, address: page.address, changedOn: page.changedOn, source: source.id, readers: null, fields: last.get(page.address)?.fields ?? {}, file: page.file.id,
+      what: 'put', name: page.address, title: isFile && !isOfSystem ? null : page.title, address: isOfSystem ? page.url : page.address, changedOn: page.changedOn, source: source.id,
+      // nobody has said yet who may read it there, so nobody may
+      readers: !hasRights || page.readersAt !== null ? page.readers : [NOBODY], fields: last.get(page.address)?.fields ?? {}, file: page.file.id,
       about: { mark: page.mark!, notes, noticed, anchors, marks: page.marks },
     })
   }

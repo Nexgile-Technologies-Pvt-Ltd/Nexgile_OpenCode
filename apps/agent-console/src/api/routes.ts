@@ -605,11 +605,11 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       forms: Array<{
-        kind: "app" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
+        kind: "app" | "document_system" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
         system: {
           id: string
           title: string
-          port: number
+          port: number | null
         } | null
         fields: Array<{
           name: string
@@ -772,7 +772,7 @@ export interface ApiRoutes {
       test: boolean
       replaces: number | null
       reason: string
-      kind: "app" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker"
+      kind: "app" | "document_system" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker"
     }
     answer: {
       state: "changed" | "waits"
@@ -1309,11 +1309,11 @@ export interface ApiRoutes {
       hosts: Array<string>
       form: {
         forms: Array<{
-          kind: "app" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
+          kind: "app" | "document_system" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
           system: {
             id: string
             title: string
-            port: number
+            port: number | null
           } | null
           fields: Array<{
             name: string
@@ -5644,10 +5644,12 @@ export interface ApiRoutes {
         isInPart: boolean
         marks: Array<string>
         readers?: Array<string> | null
+        isReadAsThere: boolean
         fields: Record<string, Array<string>>
         said: Array<string>
       }>
       next: string | null
+      notAsked: Array<string>
     }
   }
   /** Brings one document: the body is its file, as PDF, Word, web page, Markdown, table or text. A document with this name gets a new version. It is read in the background, and answers when `version` of the change is there. For the owner, the editors and an administrator. */
@@ -5720,6 +5722,7 @@ export interface ApiRoutes {
       isInPart: boolean
       marks: Array<string>
       readers?: Array<string> | null
+      isReadAsThere: boolean
       fields: Record<string, Array<string>>
       said: Array<string>
       inVersion: number
@@ -6727,6 +6730,8 @@ export interface ApiRoutes {
         index: string
         said: Array<string>
       } | null
+      notAsked: Array<string>
+      onlyOwn: Array<string>
       ms: number
     }
   }
@@ -7749,8 +7754,8 @@ export interface ApiRoutes {
         id: string
         question: string
         right: Array<{
-          name: string
-          title: string
+          name: string | null
+          title: string | null
         }>
         ways: Array<{
           place: number | null
@@ -7917,7 +7922,7 @@ export interface ApiRoutes {
       at: string
     }
   }
-  /** The websites that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents. */
+  /** The websites and the places in document systems that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents. */
   'knowledge_bases.sources': {
     params: {
       area: string
@@ -7939,7 +7944,15 @@ export interface ApiRoutes {
           most: number
           files: boolean
           connection: string | null
-        }
+        } | null
+        system: {
+          connection: string
+          place: string
+          placeKind: string
+          names: Array<string>
+          url: string | null
+          rights: "there" | "base"
+        } | null
         repeats: string | null
         nextAt: string | null
         pausedAt: string | null
@@ -7949,6 +7962,11 @@ export interface ApiRoutes {
         } | null
         failures: number
         documents: number
+        closed: Array<{
+          why: string
+          message: string
+          count: number
+        }>
         last: {
           number: number
           state: "open" | "done" | "in_part" | "failed" | "stopped"
@@ -8003,9 +8021,14 @@ export interface ApiRoutes {
         }
       }>
       mayAdd: boolean
+      systems: Array<{
+        connection: string
+        system: string
+        title: string
+      }> | null
     }
   }
-  /** Adds a website to a knowledge base. It is read at once in the background, by the rules of its robots.txt, and then as often as `repeats` says: each page is a document, and only pages that are new, changed or gone make a new version. For the owner of the base and an administrator; only an administrator lets it sign in with a connection. */
+  /** Adds a website, or a place in a document system, to a knowledge base. It is read at once in the background, and then as often as `repeats` says: each page is a document, and only pages that are new, changed or gone make a new version. For the owner of the base and an administrator; only an administrator lets it sign in with a connection, and chooses a place in a document system. */
   'knowledge_bases.add_source': {
     params: {
       area: string
@@ -8015,7 +8038,7 @@ export interface ApiRoutes {
     body: {
       title?: string
       repeats?: string | null
-      website: {
+      website?: {
         start: Array<string>
         take?: Array<string>
         leave?: Array<string>
@@ -8023,6 +8046,11 @@ export interface ApiRoutes {
         most?: number
         files?: boolean
         connection?: string | null
+      }
+      system?: {
+        connection: string
+        place: string
+        rights?: "there" | "base"
       }
     }
     answer: {
@@ -8037,7 +8065,15 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
-      }
+      } | null
+      system: {
+        connection: string
+        place: string
+        placeKind: string
+        names: Array<string>
+        url: string | null
+        rights: "there" | "base"
+      } | null
       repeats: string | null
       nextAt: string | null
       pausedAt: string | null
@@ -8047,6 +8083,11 @@ export interface ApiRoutes {
       } | null
       failures: number
       documents: number
+      closed: Array<{
+        why: string
+        message: string
+        count: number
+      }>
       last: {
         number: number
         state: "open" | "done" | "in_part" | "failed" | "stopped"
@@ -8101,7 +8142,39 @@ export interface ApiRoutes {
       }
     }
   }
-  /** One website of a knowledge base, with its last reading and the one that goes on. */
+  /** What an administrator can choose from in a document system: its sites, drives and spaces, and with `within` what is in one of them. The names are those that the account of the connection sees. Nothing of the texts is read. */
+  'knowledge_bases.source_places': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      connection: string
+      within?: string
+      page?: string
+      search?: string
+    }
+    body: undefined
+    answer: {
+      system: string
+      hasRights: boolean
+      isSearched: boolean
+      places: Array<{
+        id: string
+        kind: string
+        name: string
+        url: string | null
+        access: "read" | "none"
+        holds?: {
+          count: number
+          more: boolean
+        }
+      }>
+      next: string | null
+      more?: boolean
+    }
+  }
+  /** One source of a knowledge base, with its last reading and the one that goes on. */
   'knowledge_bases.source': {
     params: {
       area: string
@@ -8122,7 +8195,15 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
-      }
+      } | null
+      system: {
+        connection: string
+        place: string
+        placeKind: string
+        names: Array<string>
+        url: string | null
+        rights: "there" | "base"
+      } | null
       repeats: string | null
       nextAt: string | null
       pausedAt: string | null
@@ -8132,6 +8213,11 @@ export interface ApiRoutes {
       } | null
       failures: number
       documents: number
+      closed: Array<{
+        why: string
+        message: string
+        count: number
+      }>
       last: {
         number: number
         state: "open" | "done" | "in_part" | "failed" | "stopped"
@@ -8186,7 +8272,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** Changes the name of a source, how often it is read, or which pages it takes. With other pages it is read once more at once, and pages that it does not take any more go with that reading. For the owner of the base and an administrator. */
+  /** Changes the name of a source, how often it is read, or what it takes. With other pages or another place it is read once more at once, and pages that it does not take any more go with that reading. For the owner of the base and an administrator. */
   'knowledge_bases.set_source': {
     params: {
       area: string
@@ -8206,6 +8292,11 @@ export interface ApiRoutes {
         files?: boolean
         connection?: string | null
       }
+      system?: {
+        connection?: string
+        place?: string
+        rights?: "there" | "base"
+      }
       seen?: string
     }
     answer: {
@@ -8220,7 +8311,15 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
-      }
+      } | null
+      system: {
+        connection: string
+        place: string
+        placeKind: string
+        names: Array<string>
+        url: string | null
+        rights: "there" | "base"
+      } | null
       repeats: string | null
       nextAt: string | null
       pausedAt: string | null
@@ -8230,6 +8329,11 @@ export interface ApiRoutes {
       } | null
       failures: number
       documents: number
+      closed: Array<{
+        why: string
+        message: string
+        count: number
+      }>
       last: {
         number: number
         state: "open" | "done" | "in_part" | "failed" | "stopped"
@@ -8284,7 +8388,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** The knowledge base does not read this website any more. `documents`: `go` takes out everything that it has brought, in one change that can be undone like any other; `stay` keeps it as it is now. For the owner of the base and an administrator. */
+  /** The knowledge base does not read this source any more. `documents`: `go` takes out everything that it has brought, in one change that can be undone like any other; `stay` keeps it as it is now, which cannot be with documents that have the rights of another system. For the owner of the base and an administrator. */
   'knowledge_bases.delete_source': {
     params: {
       area: string
@@ -8299,7 +8403,7 @@ export interface ApiRoutes {
       change: number | null
     }
   }
-  /** Reads the website now, in the background, also while it is paused. When it is being read already, nothing else begins. For whoever changes the documents of the base. */
+  /** Reads the source now, in the background, also while it is paused. When it is being read already, nothing else begins. For whoever changes the documents of the base. */
   'knowledge_bases.read_source': {
     params: {
       area: string
@@ -8320,7 +8424,15 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
-      }
+      } | null
+      system: {
+        connection: string
+        place: string
+        placeKind: string
+        names: Array<string>
+        url: string | null
+        rights: "there" | "base"
+      } | null
       repeats: string | null
       nextAt: string | null
       pausedAt: string | null
@@ -8330,6 +8442,11 @@ export interface ApiRoutes {
       } | null
       failures: number
       documents: number
+      closed: Array<{
+        why: string
+        message: string
+        count: number
+      }>
       last: {
         number: number
         state: "open" | "done" | "in_part" | "failed" | "stopped"
@@ -8384,7 +8501,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** The website is not read any more by itself until somebody lets it go on. A reading that goes on ends, and its documents stay as they are. For whoever changes the documents of the base. */
+  /** The source is not read any more by itself until somebody lets it go on. A reading that goes on ends, and its documents stay as they are. For whoever changes the documents of the base. */
   'knowledge_bases.pause_source': {
     params: {
       area: string
@@ -8405,7 +8522,15 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
-      }
+      } | null
+      system: {
+        connection: string
+        place: string
+        placeKind: string
+        names: Array<string>
+        url: string | null
+        rights: "there" | "base"
+      } | null
       repeats: string | null
       nextAt: string | null
       pausedAt: string | null
@@ -8415,6 +8540,11 @@ export interface ApiRoutes {
       } | null
       failures: number
       documents: number
+      closed: Array<{
+        why: string
+        message: string
+        count: number
+      }>
       last: {
         number: number
         state: "open" | "done" | "in_part" | "failed" | "stopped"
@@ -8469,7 +8599,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** The website is read by itself again, at the next time of its schedule. */
+  /** The source is read by itself again, at the next time of its schedule. */
   'knowledge_bases.resume_source': {
     params: {
       area: string
@@ -8490,7 +8620,15 @@ export interface ApiRoutes {
         most: number
         files: boolean
         connection: string | null
-      }
+      } | null
+      system: {
+        connection: string
+        place: string
+        placeKind: string
+        names: Array<string>
+        url: string | null
+        rights: "there" | "base"
+      } | null
       repeats: string | null
       nextAt: string | null
       pausedAt: string | null
@@ -8500,6 +8638,11 @@ export interface ApiRoutes {
       } | null
       failures: number
       documents: number
+      closed: Array<{
+        why: string
+        message: string
+        count: number
+      }>
       last: {
         number: number
         state: "open" | "done" | "in_part" | "failed" | "stopped"
@@ -8591,11 +8734,13 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
+        url: string | null
+        folder: string | null
       }>
       next: string | null
     }
   }
-  /** A page whose document somebody has taken out comes back: the website is read now, and from then on it is kept up to date like the others. For whoever changes the documents of the base. */
+  /** A page whose document somebody has taken out comes back: the source is read now, and from then on it is kept up to date like the others. For whoever changes the documents of the base. */
   'knowledge_bases.take_page_again': {
     params: {
       area: string
@@ -8608,7 +8753,7 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** The last readings of a website, the newest first: who asked for each, how it ended, and how many pages were new, changed and gone. */
+  /** The last readings of a source, the newest first: who asked for each, how it ended, and how many pages were new, changed and gone. */
   'knowledge_bases.source_readings': {
     params: {
       area: string
@@ -18268,6 +18413,7 @@ knowledge_bases.people GET ~/knowledge-bases/{base}/people *
 knowledge_bases.search_of_run GET ~/runs/{run}/searches/{receipt} *
 knowledge_bases.sources GET ~/knowledge-bases/{base}/sources *
 knowledge_bases.add_source POST ~/knowledge-bases/{base}/sources *
+knowledge_bases.source_places GET ~/knowledge-bases/{base}/source-places administrator
 knowledge_bases.source GET ~/knowledge-bases/{base}/sources/{source} *
 knowledge_bases.set_source PATCH ~/knowledge-bases/{base}/sources/{source} *
 knowledge_bases.delete_source DELETE ~/knowledge-bases/{base}/sources/{source} *

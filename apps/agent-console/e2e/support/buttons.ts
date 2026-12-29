@@ -3126,7 +3126,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a website that is read now': {
     route: 'knowledge_bases.read_source',
-    hears: /^The site is being read\./,
+    hears: /^The source is being read\./,
     async open(bench, context) {
       const { page, button, site, readings } = await withSite(bench, context)
       await site.change({ path: '/prices', text: 'A parcel within Germany costs 5.90 euros.' })
@@ -3135,7 +3135,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a website that is paused': {
     route: 'knowledge_bases.pause_source',
-    hears: /^The site is not read any more until somebody lets it go on\./,
+    hears: /^The source is not read any more until somebody lets it go on\./,
     async open(bench, context) {
       const { page, button, its } = await withSite(bench, context)
       return { page, button: button('Pause: Help pages'), shows: () => expect(button('Go on: Help pages')()).toBeVisible(), count: async () => ((await its()).pausedAt === null ? 0 : 1) }
@@ -3143,7 +3143,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a website that goes on': {
     route: 'knowledge_bases.resume_source',
-    hears: /^The site is read by itself again\./,
+    hears: /^The source is read by itself again\./,
     async open(bench, context) {
       const { page, button, its } = await withSite(bench, context, { first: ({ send, id }) => send('POST', `/sources/${id}/pause`) })
       return { page, button: button('Go on: Help pages'), shows: () => expect(button('Pause: Help pages')()).toBeVisible(), count: async () => ((await its()).pausedAt === null ? 1 : 0) }

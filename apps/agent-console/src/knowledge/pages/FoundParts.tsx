@@ -13,8 +13,9 @@ import { changedDayIn, dateIn } from '../../ui/time.ts'
 import { documentPath } from '../address.ts'
 import { nameOfIndex } from '../name-of-index.ts'
 import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
-import { type OneBase, standsOutside } from '../words.ts'
+import { type OneBase, quotedList, standsOutside } from '../words.ts'
 import { placeText } from './DocumentText.tsx'
+import { NotAsked } from './NotAsked.tsx'
 import { Refused } from './Refused.tsx'
 
 interface FoundProps {
@@ -52,6 +53,8 @@ export function FoundParts(props: FoundProps) {
           <Notice>{outside ? t('bases.test.heldOutside') : t('bases.test.held', { version: found.version })}</Notice>
         </div>
       )}
+      <NotAsked sources={found.notAsked} />
+      {found.onlyOwn.length > 0 && <p className="mb-3 text-label text-secondary">{t('bases.onlyOwn', { sources: quotedList(texts, found.onlyOwn) })}</p>}
       {waiting > 0 && <p className="mb-3 text-label font-medium">{t('bases.test.waiting', { count: waiting })}</p>}
       {lacks.length > 0 && (
         <ul className="mb-3 space-y-1 text-label font-medium">

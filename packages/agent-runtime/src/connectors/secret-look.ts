@@ -5,10 +5,12 @@
  */
 import { mayOverlap, partsOfKind, type SecretPart } from '@nexgile/agent-connectors/secrets'
 import type { ConnectionRow } from '../store/index.ts'
+import { SystemProblem } from '../knowledge-sources/document-system.ts'
 import { usableSecret } from './access.ts'
 import { openApp } from './app/settings.ts'
 import { shownCertificate, type ShownCertificate } from './certificates.ts'
 import { type CompanyIndexSettings, settingsOfSecret } from './company-index/index.ts'
+import { checkSecret, type DocumentSystemSettings } from './document-systems/index.ts'
 import { CallFailure } from './failure.ts'
 import { SignIns } from './http/sign-ins/index.ts'
 import { partsIn, signingKey } from './http/sign-ins/secret.ts'
@@ -45,7 +47,7 @@ export function secretText(connection: Pick<Connection, 'kind' | 'settings'>, gi
   return { text: parts.length === 1 ? filled[0]![1] : JSON.stringify(Object.fromEntries(filled)) }
 }
 
-const isOfSecret = (error: unknown): error is Error => error instanceof CallFailure || error instanceof SqlFailure
+const isOfSecret = (error: unknown): error is Error => error instanceof CallFailure || error instanceof SqlFailure || error instanceof SystemProblem
 
 /** With which certificate it signs in, also one that has ended. Null: with none. `problem`: why nobody can say. */
 export function certificateIn(connection: Connection, text: string): { certificate: ShownCertificate | null; problem: string | null } {
@@ -70,6 +72,7 @@ export async function lookAtSecret(connection: Connection, text: string, now: Da
     }
     // the key of the search, which goes into a header
     else if (connection.kind === 'web') usableSecret(text, connection.name)
+    else if (connection.kind === 'document_system') checkSecret(connection.settings as unknown as DocumentSystemSettings, text)
     // what a function gets is a matter between it and its system
     else if (connection.kind !== 'worker') await checkHttp(connection.name, settingsOnTheWay(connection) as unknown as HttpSettings, text, now)
     return { ok: true, certificate }

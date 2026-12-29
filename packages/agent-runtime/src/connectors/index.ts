@@ -58,6 +58,8 @@ export interface ConnectorsParts {
   dayLimits?: DayLimitsHeard
   /** Tests a connection of the kind `index`: the lines to it belong to the search. */
   testIndex?(asked: TestAsked): Promise<ConnectionTest | null>
+  /** The document systems from which knowledge bases read (KBS-8). No agent calls them either. */
+  testDocuments?(asked: TestAsked): Promise<ConnectionTest | null>
   /** With what the program shows at a sign-in service that its client is its own. */
   sign?: McpConnectorOptions['sign']
   /** When something was read. The actions of a run have the same time, so that it is known what was read before and after them. */
@@ -132,7 +134,7 @@ export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms,
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testDocuments, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -248,6 +250,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       const row = await rowOf(asked.areaId, asked.connection)
       // the search asks an index of the company, and no agent does. Whoever has the lines to it tests it
       if (row?.kind === 'index') return (await testIndex?.(asked)) ?? null
+      if (row?.kind === 'document_system') return (await testDocuments?.(asked)) ?? null
       return (await (row && byKind.get(row.kind))?.test?.(asked)) ?? null
     },
     tryDatabase: sql.tryOut,

@@ -37,7 +37,7 @@ export function MainFields({ written: { taken, depth, most, repeats }, wrong, on
 /** On the line of the list that opens a day and a time. No schedule is called like this. */
 const [NEVER, OTHER] = ['-', '+']
 
-function RepeatsField({ repeats, error, onChange }: { repeats: string | null; error: string | null; onChange(repeats: string | null): void }) {
+export function RepeatsField({ repeats, error, onChange }: { repeats: string | null; error: string | null; onChange(repeats: string | null): void }) {
   const texts = useTexts()
   const { t } = texts
   const id = useId()

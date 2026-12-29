@@ -845,6 +845,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.measurement': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1?only=missed` }) },
   'knowledge_bases.stop_measuring': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/stop` }) },
   'knowledge_bases.measurement_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/file?language=en` }) },
+  // the area has no such connection to a document system: document-systems.integration.ts has one
+  'knowledge_bases.source_places': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameBase(program)).path}/source-places?connection=nobodys` }) },
   'knowledge_bases.sources': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameSource(program)).path}/sources` }) },
   'knowledge_bases.add_source': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/sources`, body: { title: 'Help pages', repeats: '0 3 * * 1', website: { start: [NO_SITE], take: ['/guides/*'], leave: [], depth: 2, most: 50, files: true, connection: null } } }) },
   'knowledge_bases.source': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '') },

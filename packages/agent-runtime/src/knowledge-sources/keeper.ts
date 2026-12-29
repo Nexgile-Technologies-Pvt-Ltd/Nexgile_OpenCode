@@ -11,13 +11,16 @@ import type { Clock } from '../contracts/index.ts'
 import type { Files } from '../files/index.ts'
 import type { Fetch, InsideRules } from '../http/index.ts'
 import { whileHeld } from '../knowledge-bases/held.ts'
-import { getArea, holdReading, letGoReadings, listOtherTimeZones, openReading, type ReadingRow, setNextReading, type SourceRow, type Store, takeDueSources, takeReading } from '../store/index.ts'
+import { filesWithOldRights, getArea, getSource, holdReading, letGoReadings, listOtherTimeZones, newHolder, openReading, type ReadingRow, setNextReading, setOldRights, type SourceRow, type Store, takeDueSources, takeOldRights, takeReading } from '../store/index.ts'
 import { nextTime } from '../triggers/schedule.ts'
 import { finishReading, madeBySource } from './finish.ts'
 import { Gates } from './gates.ts'
 import { createPageReader, type PageReader } from './page-reader.ts'
+import type { SourceRights } from './rights.ts'
 import { addressesOf, websiteOf } from './settings.ts'
 import type { SiteParts, SiteSignIn } from './site.ts'
+import { readSystem, type SystemParts, waitOf } from './system.ts'
+import { isSystem } from './there.ts'
 import { readWebsite } from './website.ts'
 
 /** Without a bell, so often somebody looks for sources whose time has come, and for what another Runtime has left behind. */
@@ -25,6 +28,13 @@ const LOOK_EVERY_MS = 5_000
 const HELD_MS = 60_000
 /** Readings of one program at the same time. */
 const AT_ONCE = 4
+/** Who may read a document is asked for once more after this time, a few at a time beside the readings: whoever got a right there finds the document here without a question about it. */
+const RIGHTS_RENEWED_MS = 18 * 3_600_000
+const RIGHTS_AT_ONCE = 100
+const NEXT_RIGHTS_MS = 60_000
+/** Until somebody looks again whether there are old ones, or whether the system answers now. */
+const LATER_RIGHTS_MS = 30 * 60_000
+const RIGHTS_WITHIN_MS = 5 * 60_000
 
 export interface SourceKeeperParts {
   store: Store
@@ -42,6 +52,8 @@ export interface SourceKeeperParts {
   /** There is a change to be read. */
   onChange(areaId: string): void
   reader?: PageReader
+  /** The document systems from which sources read, and who may read there. Null: there are none. */
+  documents?: Pick<SystemParts, 'systems' | 'rights' | 'sealer' | 'mostFiles'> | null
   /** Tests: shorter times than the usual ones. */
   site?: Pick<SiteParts, 'gates' | 'answerWithinMs' | 'onceMoreAfterMs'>
   heldMs?: number
@@ -50,15 +62,17 @@ export interface SourceKeeperParts {
 /** When a source is read the next time. Null: only when somebody asks for it. */
 export const nextReading = ({ repeats, pausedAt }: Pick<SourceRow, 'repeats' | 'pausedAt'>, timeZone: string, after: Date): Date | null => (repeats === null || pausedAt !== null ? null : nextTime({ cron: repeats, timeZone }, after))
 
-export const hostsToAsk = ({ settings }: Pick<SourceRow, 'settings'>): string[] => [...addressesOf(websiteOf(settings).start).hosts]
+/** One program at a time asks a site. A document system has many answers at once, and says itself when it wants a rest. */
+export const hostsToAsk = ({ id, kind, settings }: Pick<SourceRow, 'id' | 'kind' | 'settings'>): string[] => (isSystem(kind) ? [`source:${id}`] : [...addressesOf(websiteOf(settings).start).hosts])
 
 export class SourceKeeper {
   /** Names this program among those that share the database. */
-  private readonly holder = Bun.randomUUIDv7()
+  private readonly holder = newHolder()
   private readonly heldMs: number
   private readonly reader: PageReader
   private readonly site: Pick<SiteParts, 'gates' | 'answerWithinMs' | 'onceMoreAfterMs'>
   private readonly going = new Set<Promise<void>>()
+  private renewing: Promise<unknown> | null = null
   private bell = Promise.withResolvers<void>()
 
   constructor(private readonly parts: SourceKeeperParts) {
@@ -82,7 +96,7 @@ export class SourceKeeper {
       await Promise.race([this.bell.promise, pause(clock, Math.min(LOOK_EVERY_MS, this.heldMs), AbortSignal.any([signal, over.signal])).catch(() => {})])
       over.abort()
     }
-    await Promise.all(this.going)
+    await Promise.all([...this.going, this.renewing])
     for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoReadings(tx, this.holder), 'sources.let_go').catch(() => {})
   }
 
@@ -101,6 +115,28 @@ export class SourceKeeper {
       const work = this.read(areaId, reading, signal).then(() => this.ring(), (err: unknown) => this.said(areaId, err, signal)).finally(() => this.going.delete(work))
       this.going.add(work)
     }
+    this.renewing ??= this.renewRights(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)).finally(() => (this.renewing = null))
+  }
+
+  /** Asks once more who may read the documents of one source whose rights are from yesterday. So many it has asked for. Null: there is no such source now. */
+  async renewRights(areaId: string, signal: AbortSignal): Promise<number | null> {
+    const { store, clock, documents } = this.parts
+    if (!documents) return null
+    const at = (ms: number) => new Date(clock.now().getTime() + ms)
+    const found = await store.inArea(areaId, async (tx) => {
+      const id = await takeOldRights(tx, at(0), at(LATER_RIGHTS_MS))
+      const source = id === null ? null : await getSource(tx, id)
+      return source && { source, files: await filesWithOldRights(tx, source.id, at(-RIGHTS_RENEWED_MS), RIGHTS_AT_ONCE) }
+    }, 'sources.old_rights')
+    if (!found) return null
+    const { source, files } = found
+    if (files.length === 0) return 0
+    const answer = await documents.rights.ask(areaId, source, files, { signal: AbortSignal.any([signal, AbortSignal.timeout(RIGHTS_WITHIN_MS)]) })
+    if (answer === 'taken') return 0
+    // what stops it is said by the next reading. Until then each document is closed after an hour, unless the system answers a question about it
+    const wait = answer.stopped ? Math.max(LATER_RIGHTS_MS, waitOf(answer.stopped.retryAfter, clock.now()) ?? 0) : files.length < RIGHTS_AT_ONCE ? LATER_RIGHTS_MS : NEXT_RIGHTS_MS
+    await store.inArea(areaId, (tx) => setOldRights(tx, source.id, at(wait)), 'sources.next_rights')
+    return answer.asked.size
   }
 
   /** All the work that is there for an area now, one reading after the other. For tests, and for whoever has no program that goes on. */
@@ -141,7 +177,8 @@ export class SourceKeeper {
     const letGo = () => store.inArea(areaId, (tx) => letGoReadings(tx, this.holder, held), 'sources.let_go')
     return whileHeld({ clock, heldMs: this.heldMs }, outer, { hold, letGo }, async (signal, until) => {
       const parts = { store, clock, files, fetch, insideOf, signInOf, reader: this.reader, ...this.site }
-      const ended = await readWebsite(parts, { areaId, reading, held, signal, until, isStopped: () => isStopped(areaId) })
+      const work = { areaId, reading, held, signal, until, isStopped: () => isStopped(areaId) }
+      const ended = await (!isSystem(reading.kind) ? readWebsite(parts, work) : this.parts.documents ? readSystem({ ...parts, ...this.parts.documents }, work) : ({ kind: 'given_up', why: 'connection', aboutWhy: null } as const))
       if (ended.kind === 'taken') return void (await letGo())
       if (ended.kind === 'rest') return log.info('source_rests', { area: areaId, source: reading.source, reading: reading.number, until: ended.until.toISOString() })
       const finished = await finishReading({ store, clock }, areaId, held, ended)

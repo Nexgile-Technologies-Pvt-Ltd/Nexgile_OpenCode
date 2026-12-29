@@ -118,7 +118,7 @@ describe('a page can set up every kind completely', () => {
     }
   })
   test('there is a form for each kind that the settings file knows', () => {
-    expect([...new Set(connectionForms().forms.map(({ kind }) => kind))].sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
+    expect([...new Set(connectionForms().forms.map(({ kind }) => kind))].sort()).toEqual(['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'])
   })
 })
 
@@ -170,7 +170,7 @@ describe('a form that is filled in is right', () => {
     expect([partsOfKind('web', whole), partsOfKind('web', { sites: ['customs.example.net'] })]).toEqual([[{ name: 'key', isRequired: true, isLong: false }], []])
   })
   test('without a browser nobody is asked about one, and nothing else is missing', () => {
-    const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser: false })]
+    const [whole, less] = [connectionForms(), formsOfArea({ hasFiles: true, hasBrowser: false, hasKnowledge: true })]
     const gone = whole.forms.flatMap(({ kind, fields }, at) => fields.filter(({ name }) => !less.forms[at]!.fields.some((one) => one.name === name)).map(({ name }) => `${kind}.${name}`))
     expect(gone).toEqual(['web.browser', 'web.forms'])
   })

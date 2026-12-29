@@ -58,8 +58,8 @@ describe('A knowledge base', () => {
     expect(await refused(w.bases.make(AREA, OLGA, { id: 'other', ...RULES }))).toBe('not_allowed')
     expect((await w.record()).at(-1)).toEqual({ type: 'base.made', by: 'britta', details: { base, owner: 'finance-head', editors: ['editors'], searchers: ['clerk'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 } })
     // an empty one answers with nothing
-    expect(await w.searching.search(AREA, SVEN, base, { question: 'refund', by: 'both' })).toEqual({ version: 0, mayNot: false, known: null, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], waiting: 0, without: null, sortedBy: null, notSorted: null, draft: null, notDrafted: null, outside: null, ms: 0 })
-    expect(await w.bases.documents(AREA, SVEN, base)).toEqual({ version: 0, documents: [], count: 0 })
+    expect(await w.searching.search(AREA, SVEN, base, { question: 'refund', by: 'both' })).toEqual({ version: 0, mayNot: false, known: null, parts: [], more: false, isHeld: false, under: [], underCount: 0, least: 0, alike: [], waiting: 0, without: null, sortedBy: null, notSorted: null, draft: null, notDrafted: null, outside: null, notAsked: [], onlyOwn: [], ms: 0 })
+    expect(await w.bases.documents(AREA, SVEN, base)).toEqual({ version: 0, documents: [], count: 0, next: null, notAsked: [] })
     expect(await w.bases.versions(AREA, OLGA, base)).toEqual([])
   })
 

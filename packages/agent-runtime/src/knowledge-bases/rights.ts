@@ -59,6 +59,13 @@ export const readerOf = ({ kind, id, roles }: Asker): string[] => [...[...roles]
 /** An agent or a workflow that works for nobody finds only what everybody in the base may read. */
 export const NO_READER: readonly string[] = []
 
+/** As a document names a reader of another system, from which it comes (KBS-8). */
+export const THERE = 'there:'
+/** Stands for nobody at all. */
+export const NOBODY = `${THERE}nobody`
+/** Its rights are those of another system: nobody changes them here, and whoever does not have them does not hear that it exists. */
+export const isFromThere = (readers: readonly string[] | null): boolean => readers !== null && readers.some((one) => one.startsWith(THERE))
+
 export const mayRead = (readers: readonly string[] | null, reader: readonly string[]): boolean => readers === null || readers.some((one) => reader.includes(one))
 
 export const isOpenTo = ({ agents }: Pick<BaseRow, 'agents'>, packageName: string): boolean => agents.includes(EVERY_AGENT) || agents.includes(packageName)

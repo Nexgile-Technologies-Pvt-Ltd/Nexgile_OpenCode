@@ -161,6 +161,10 @@ A page that asks for a sign-in with a form cannot be read. An address in your ow
 | It takes long | A site with `Crawl-delay: 10` gives six pages in a minute. Nothing else is held up by that |
 | `state: stopped`, `changed` | Somebody has changed the settings of the source while it was read. The next reading has begun already |
 
+## Document systems as a source
+
+A base can read a site, a library or a folder of SharePoint, a shared drive of Google, a space of Confluence or a page of Notion in the same way: [document-systems.md](document-systems.md). Two things are different from a website. **Each document keeps the readers that it has there:** whoever may not open it in its system finds nothing of it here. And only an administrator of the area chooses the place, because the names of folders tell something already.
+
 ## Search in it from a package
 
 The package names the base, and never an address:
@@ -375,7 +379,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
 | Answers of a search | 50 parts |
-| Websites of a base | 20, each with up to 10 first pages and 50 entries in `take` and in `leave` |
+| Sources of a base | 20. Of [document systems](document-systems.md#limits) each with up to 50,000 files, and of websites each with up to 10 first pages and 50 entries in `take` and in `leave` |
 | Pages of one reading of a website / clicks from a first page | 10,000 / 20 |
 | A page of a website / a file behind a link | 5 MB / 50 MB |
 | One reading of a website | 24 hours |

@@ -20,6 +20,7 @@ import { settingsOutside } from '../../knowledge-bases/allowed.ts'
 import { choose, documentsIn } from '../../knowledge-bases/for-decision.ts'
 import { addressOfPart } from '../../knowledge-bases/part-address.ts'
 import { isOpenTo, NO_READER, readerOf, rightsOf } from '../../knowledge-bases/rights.ts'
+import { ONLY_HERE, readAsThere, type RightsThere } from '../../knowledge-bases/there.ts'
 import { dayOf } from '../../ledger/index.ts'
 import type { DocumentSearch, OutsideIndex, OutsideOfBases } from '../../search/index.ts'
 import { IndexAway, StoreProblem } from '../../search/stores/index.ts'
@@ -41,6 +42,8 @@ export interface KnowledgeConnectorParts {
   search: Pick<DocumentSearch, 'ask'>
   /** That index of a base. Null: its documents lie here. */
   outside?: Pick<OutsideOfBases, 'of'> & { search: Pick<OutsideOfBases['search'], 'one'> }
+  /** Who may read the documents that come from another system with their rights. Left out: there are none. */
+  there?: RightsThere
   /** Without it, no model writes drafts for the search here. */
   drafts?: Pick<Drafts, 'of'>
   /** Where a person reads a document of a base in a version. */
@@ -64,7 +67,7 @@ type Asking = { areaId: string; connection: string; forPerson: string | null; fr
 /** So much sooner ends the time of an index of the company than that of the whole read: what says then which system gave no answer is still heard. */
 const TO_SAY_IT_MS = 100
 
-export function createKnowledgeConnector({ store, clock, search, outside, drafts, addressOf }: KnowledgeConnectorParts): ToolConnector {
+export function createKnowledgeConnector({ store, clock, search, outside, there = ONLY_HERE, drafts, addressOf }: KnowledgeConnectorParts): ToolConnector {
   /** The base as this work may see it. Throws when it is not there, or not for this work. */
   const open = ({ areaId, connection, forPerson, from }: Asking): Promise<Open> =>
     store.inArea(areaId, async (tx) => {
@@ -138,6 +141,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, drafts
           notes: [
             version ? `Read in version ${version.number} of ${system}.` : `Read in the index "${index!.index}" of ${index!.title}, where the company keeps ${system}.`,
             ...(answer?.said ?? []),
+            ...(answer?.notAsked ?? []).map(notAsked),
             ...(left.length > 0 && chosen.length === 0 ? [] : isAllUnder(answer) ? [nothingFits(system, settings!.least)] : notesOf(nothing, by, answer, found)),
             ...whichDocuments([...(settings?.where ?? []), ...where].map(({ field }) => field), system),
             ...(answer ? howItWent(answer, { least: settings?.least ?? 0, notDrafted }) : []),
@@ -159,10 +163,14 @@ export function createKnowledgeConnector({ store, clock, search, outside, drafts
           if (!one) return { kind: 'done' as const, at, document: null, notes: [] }
           return { kind: 'done' as const, at, document: foundOf({ ...aboutOf(asking.areaId, here)(one.of), title: one.of.title, parts: [] }, null, withText ? [{ place: '', text: one.text }] : []), notes: [] }
         }
-        const found = version === null || !page.startsWith(before) ? null : await store.inArea(asking.areaId, async (tx) => {
-          const row = await getBaseDocument(tx, base.shelf, { name: page.slice(before.length), edition: version.number, reader })
+        const name = page.slice(before.length)
+        const read = () => version === null || !page.startsWith(before) ? Promise.resolve(null) : store.inArea(asking.areaId, async (tx) => {
+          const row = await getBaseDocument(tx, base.shelf, { name, edition: version.number, reader: await there.namesOf(tx, base, reader) })
           return row && { row, parts: withText ? await readDocumentParts(tx, row.id) : [] }
         }, 'bases.document')
+        // the system from which it comes says first who may read it now. Work without a person finds only what is for everybody
+        const { found: known, closed, gone } = await readAsThere(there, asking.areaId, base.id, read, () => (page.startsWith(before) ? [name] : []), { withinMs: Math.min(timeoutMs / 2, 5_000), signal })
+        const found = closed.has(name) || gone.has(name) ? null : known
         if (!found) return { kind: 'done' as const, at, document: null, notes: [] }
         const about = aboutOf(asking.areaId, here)(found.row)
         const approved = approvedOf(here)
@@ -174,6 +182,9 @@ export function createKnowledgeConnector({ store, clock, search, outside, drafts
     },
   }
 }
+
+/** Whoever hears this could read them there an hour ago. */
+const notAsked = (title: string): string => `Nobody could say now who may read some documents of "${title}", so they are left out. Say that something can be missing.`
 
 const whyNotApproved = ({ base, version }: Open): LeftOut => (base.needsApproval && version !== null && version.approvedUntil !== null ? 'not_now' : 'not_approved')
 

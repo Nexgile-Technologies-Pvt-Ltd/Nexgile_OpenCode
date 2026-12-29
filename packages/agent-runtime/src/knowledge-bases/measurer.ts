@@ -24,7 +24,7 @@ import { isSameText, placesOf, saidOfPart } from './known.ts'
 import { beginMeasurement, differenceTo } from './measurements.ts'
 import { tellBaseOwners } from './owners.ts'
 import { LONGEST_QUESTION, MOST_QUESTIONS } from './questions.ts'
-import { NO_READER } from './rights.ts'
+import { NO_READER, NOBODY } from './rights.ts'
 
 /** Without a bell, so often somebody looks for what another Runtime has begun, or has left behind. */
 const LOOK_EVERY_MS = 5_000
@@ -332,7 +332,8 @@ async function placesIn(tx: AreaTx, { shelf }: Pick<BaseRow, 'shelf'>, version: 
   const readers: Array<readonly string[] | null> = []
   for (const [name, those] of Map.groupBy(right, (mark) => mark.name)) {
     const document = await getBaseDocument(tx, shelf, { name, edition: version, reader: null })
-    if (!document) continue
+    // nobody may read it for now, so nobody finds it
+    if (!document || document.readers?.includes(NOBODY)) continue
     const isIn = those.some(({ passage }) => passage === null) || (await readDocumentParts(tx, document.id)).some(({ text }) => those.some(({ passage }) => isSameText(passage!, text)))
     if (!isIn) {
       if (why === 'gone') why = 'text_gone'

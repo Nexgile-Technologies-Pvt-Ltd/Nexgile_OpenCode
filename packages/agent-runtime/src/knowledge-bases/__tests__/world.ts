@@ -8,6 +8,7 @@ import { giveRole, putPerson } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
 import type { DraftWanted } from '../drafts.ts'
+import { ONLY_HERE, type RightsThere } from '../there.ts'
 import { type Asker, BaseKeeper, type BaseKeeperParts, BaseSearching, type BaseUser, KnowledgeBases, KnownQuestions, Measurements, Measurer, type MeasurerParts } from '../index.ts'
 
 export const AREA = 'finance'
@@ -59,8 +60,11 @@ export interface BasesWorld {
   drop(): Promise<void>
 }
 
-export async function basesWorld(options: Parameters<typeof createTestStore>[0] & { models?: VectorModels } = {}): Promise<BasesWorld> {
-  const { models = madeUpModels(madeUpVectorModel()), ...ofStore } = options
+/** Some documents of a base have their rights from another system. */
+export type AsThere = (parts: { store: TestStore['store']; clock: Clock; search: DocumentSearch; isStopped(area: string): Promise<boolean>; log: { info(event: string, details: Record<string, string | number>): void; warn(event: string, details: Record<string, string | number>): void } }) => { there: RightsThere; asks: Pick<DocumentSearch, 'ask'> }
+
+export async function basesWorld(options: Parameters<typeof createTestStore>[0] & { models?: VectorModels; asThere?: AsThere } = {}): Promise<BasesWorld> {
+  const { models = madeUpModels(madeUpVectorModel()), asThere, ...ofStore } = options
   const t = await createTestStore({ connections: 12, acquireTimeoutMs: 60_000, ...ofStore })
   const sql = new SQL(t.ownerUrl, { max: 2 })
   let ahead = 0
@@ -79,17 +83,19 @@ export async function basesWorld(options: Parameters<typeof createTestStore>[0] 
   const drafts: DraftWanted[] = []
   const lines: BasesWorld['lines'] = []
   const log = { info: (event: string, details: Record<string, string | number>) => void lines.push([event, details]), warn: (event: string, details: Record<string, string | number>) => void lines.push([event, details]) }
-  const program = (more: Partial<BaseKeeperParts> = {}) => new BaseKeeper({ store: t.store, clock, files, areas: () => [AREA, 'sales'], isStopped: async (area) => stopped.has(area), modelOf: (area) => models.of(area)?.model.name ?? null, log, ...more })
+  const isStopped = async (area: string) => stopped.has(area)
+  const { there, asks } = asThere?.({ store: t.store, clock, search, isStopped, log }) ?? { there: ONLY_HERE, asks: search }
+  const program = (more: Partial<BaseKeeperParts> = {}) => new BaseKeeper({ store: t.store, clock, files, areas: () => [AREA, 'sales'], isStopped, modelOf: (area) => models.of(area)?.model.name ?? null, log, ...more })
   const keeper = program()
-  const measurer = (more: Partial<MeasurerParts> = {}) => new Measurer({ store: t.store, clock, search, areas: () => [AREA, 'sales'], isStopped: async (area) => stopped.has(area), modelOf: (area) => models.of(area)?.model.name ?? null, wakeSorting: (area) => void woken.push(area), log, ...more })
+  const measurer = (more: Partial<MeasurerParts> = {}) => new Measurer({ store: t.store, clock, search: asks, areas: () => [AREA, 'sales'], isStopped, modelOf: (area) => models.of(area)?.model.name ?? null, wakeSorting: (area) => void woken.push(area), log, ...more })
   const indexer = new SearchIndexer({ store: t.store, clock: systemClock, models, areas: () => [AREA], forVendor: async (_area, one) => one, isStopped: async () => false, hasPgvector: async () => true, releases: async () => [], log })
   return {
     t, sql, files, search, keeper, indexer, clock, rules, users, stopped, lines, woken, drafts, program, measurer,
-    questions: new KnownQuestions({ store: t.store, clock, ring: () => {} }),
-    measurements: new Measurements({ store: t.store, clock, ring: () => {} }),
+    questions: new KnownQuestions({ store: t.store, clock, there, ring: () => {} }),
+    measurements: new Measurements({ store: t.store, clock, there, ring: () => {} }),
     later: (ms) => void (ahead += ms),
-    bases: new KnowledgeBases({ store: t.store, clock, files, usersOf: async () => users, ring: () => {} }),
-    searching: new BaseSearching({ store: t.store, clock, search, drafts: { of: async (wanted) => (drafts.push(wanted), { why: 'no_model' }) }, modelsOf: (area) => ({ meaning: models.of(area)?.model.name ?? null, sorts: models.sorting(area) !== null, drafts: false }), ring: () => {}, wakeSorting: (area) => void woken.push(area) }),
+    bases: new KnowledgeBases({ store: t.store, clock, files, there, usersOf: async () => users, ring: () => {} }),
+    searching: new BaseSearching({ store: t.store, clock, search: asks, there, drafts: { of: async (wanted) => (drafts.push(wanted), { why: 'no_model' }) }, modelsOf: (area) => ({ meaning: models.of(area)?.model.name ?? null, sorts: models.sorting(area) !== null, drafts: false }), ring: () => {}, wakeSorting: (area) => void woken.push(area) }),
     read: (area = AREA) => keeper.round(area, new AbortController().signal),
     record: async (area = AREA) => (await sql`select type, actor_kind as kind, actor_id as id, details::text as details from area_events where area_id = ${area} and type like 'base.%' order by number`).map((row: { type: string; kind: string; id: string | null; details: string }) => ({ type: row.type, by: row.id ?? row.kind, details: JSON.parse(row.details) })),
     async drop() {

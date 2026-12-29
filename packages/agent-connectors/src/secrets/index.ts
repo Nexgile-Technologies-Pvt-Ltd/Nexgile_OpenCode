@@ -16,7 +16,7 @@ export interface SignsIn {
   client_certificate?: boolean | undefined
 }
 
-export type PartName = 'token' | 'key' | 'password' | 'secret' | 'key_password' | 'certificate' | 'certificate_key' | 'certificate_password' | 'access_key_id' | 'secret_access_key' | 'session_token'
+export type PartName = 'token' | 'key' | 'password' | 'secret' | 'key_password' | 'certificate' | 'certificate_key' | 'certificate_password' | 'access_key_id' | 'secret_access_key' | 'session_token' | 'organisation_key'
 interface Part extends SecretPart {
   name: PartName
 }
@@ -106,6 +106,23 @@ function ofIndex({ store, sign_in: signIn }: Readonly<Record<string, unknown>>):
   return signIn === 'key' ? [need('key')] : signIn === 'password' ? [need('password')] : signIn === 'certificate' ? withCertificate(store === 'mongodb-atlas') : []
 }
 
+/** What says which document system it is, and who reads there. Which of its sites may be read leads nowhere else: more of them is another matter (`allowsMore` of the Runtime). */
+const WAY_OF_DOCUMENTS = ['system', 'tenant', 'client_id', 'url', 'email', 'sign_in', 'tls', 'ca']
+/** Of a connection to a document system, the same as `wayOfDatabase`. */
+export const wayOfDocuments = (settings: Readonly<Record<string, unknown>>): Array<[field: string, value: unknown]> => WAY_OF_DOCUMENTS.map((field) => [field, settings[field] ?? (field === 'tls' ? 'verify' : null)])
+
+/** Of a document system: SharePoint, Google Drive, Confluence or Notion. */
+function ofDocuments({ system, sign_in: signIn }: Readonly<Record<string, unknown>>): SecretPart[] {
+  // the machine has an identity of its own in the cloud of Microsoft
+  if (typeof signIn === 'object' && signIn !== null) return []
+  if (signIn === 'certificate') return withCertificate(true)
+  if (signIn === 'secret') return [need('secret')]
+  // the whole file that Google makes for a service account
+  if (signIn === 'key') return [need('key', true)]
+  // the names of people whose address is hidden come from their organisation at Atlassian
+  return signIn === 'token' ? [need('token'), ...(system === 'confluence' ? [may('organisation_key')] : [])] : []
+}
+
 /** With these, a database lets the password of before go on beside the new one: https://dev.mysql.com/doc/refman/8.4/en/password-management.html (dual passwords), and "gradual database password rollover" of Oracle. */
 const TWO_PASSWORDS: readonly unknown[] = ['mysql', 'oracle']
 
@@ -141,6 +158,7 @@ export function partsOfKind(kind: string, settings: Readonly<Record<string, unkn
   // the same two forms as those of a database
   if (kind === 'sftp') return ofDatabase(settings.sign_in === 'key' ? 'key_pair' : 'password')
   if (kind === 'index') return ofIndex(settings)
+  if (kind === 'document_system') return ofDocuments(settings)
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
   // whoever only opens pages signs in nowhere
   if (kind === 'web') return settings.search === undefined ? [] : [{ name: 'key', isRequired: true, isLong: false }]

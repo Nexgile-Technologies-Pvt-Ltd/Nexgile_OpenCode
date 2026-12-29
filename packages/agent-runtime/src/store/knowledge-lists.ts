@@ -4,6 +4,7 @@
  */
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { type BaseDocumentRow, type BaseRow, beginChange, type MadeBy, type NamedDocument } from './knowledge-bases.ts'
+import { isSeenBy } from './source-readers.ts'
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 
 /** Which documents of a version: those for which all of this is true. */
@@ -11,6 +12,8 @@ export interface DocumentFilter {
   edition: number
   /** What the reader is, such as `role:hr`: only those that they may read. Null: whoever may see all of them. */
   reader?: readonly string[] | null
+  /** The same for documents that have the rights of another system: only those that this one may read there. Null: all of them. */
+  readerThere?: readonly string[] | null
   /** A part of the title or of the name. */
   words?: string | null
   /** The media types of their files. `image/*` stands for all that begin so. */
@@ -22,12 +25,13 @@ export interface DocumentFilter {
 }
 
 const like = (text: string): string => text.replace(/[\\%_]/g, '\\$&')
-const whichOnes = (tx: AreaTx, shelf: string, { edition, reader = null, words: some = null, types = null, only = null, names = null }: DocumentFilter) => {
+const whichOnes = (tx: AreaTx, shelf: string, { edition, reader = null, readerThere = null, words: some = null, types = null, only = null, names = null }: DocumentFilter) => {
   const part = partOf(tx)
   const pattern = some === null ? null : `%${like(some)}%`
   return part`d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int
     ${pattern === null ? part`` : part`and (d.title ilike ${pattern} or d.name ilike ${pattern})`}
     ${reader === null ? part`` : part`and (d.readers is null or d.readers && ${words(tx, reader)})`}
+    ${readerThere === null ? part`` : part`and ${isSeenBy(tx, part`d.readers`, readerThere)}`}
     ${types === null ? part`` : part`and d.about->>'type' like any (${words(tx, types.map((type) => like(type).replace(/\*$/, '%')))})`}
     ${names === null ? part`` : part`and d.name in (select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))`}
     ${only === 'own_readers' ? part`and d.readers is not null` : only === 'in_part' ? part`and coalesce((d.about->>'isInPart')::boolean, jsonb_array_length(d.about->'notes') > 0)` : part``}`
@@ -67,7 +71,7 @@ export interface Differences {
 }
 
 /** What the version `to` has other than the version `from`. A document that was only cut into other parts is the same. `among`: only of these documents, which stand in this other version. */
-export async function compareEditions(tx: AreaTx, shelf: string, { from, to, after = null, limit, among = null }: { from: number; to: number; after?: string | null; limit?: number; among?: DocumentFilter | null }): Promise<Differences> {
+export async function compareEditions(tx: AreaTx, shelf: string, { from, to, after = null, limit, among = null, readerThere = null }: { from: number; to: number; after?: string | null; limit?: number; among?: DocumentFilter | null } & Pick<DocumentFilter, 'readerThere'>): Promise<Differences> {
   const part = partOf(tx)
   // the digest is that of the parts. A document that was cut in another way has the same file
   const said = part`jsonb_build_array(d.title, d.about->'address', coalesce(d.about->'fields', '{}'), coalesce(d.about->'set', '{}'))::text`
@@ -77,6 +81,7 @@ export async function compareEditions(tx: AreaTx, shelf: string, { from, to, aft
         min(d.digest) = max(d.digest) or coalesce(min(d.about->>'file') = max(d.about->>'file'), false) as is_same_text, min(${said}) = max(${said}) as is_said_the_same
       from search_documents d
       where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and (d.editions @> ${from}::int) <> (d.editions @> ${to}::int)
+        ${readerThere === null ? part`` : part`and ${isSeenBy(tx, part`d.readers`, readerThere)}`}
         ${among === null ? part`` : part`and d.name in (select d.name from search_documents d where ${whichOnes(tx, shelf, among)})`}
       group by d.name
     ), other as materialized (

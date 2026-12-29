@@ -83,7 +83,7 @@ const WAITING = 20
 export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
 /** An agent of another platform has a page of its own (other-agents.ts). */
-const KINDS = ['app', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
+const KINDS = ['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
 const FIELD_TYPES = ['text', 'number', 'choice', 'long_text', 'yes', 'list', 'words', 'group', 'entries'] as const
 /**
  * What a page asks for. `list`: several texts. `words`: names with a value each. `group`: fields of its own, which are there together or not at all.
@@ -113,8 +113,8 @@ export const ConnectionForms = z.object({
   forms: z.array(
     z.object({
       kind: z.enum([...KINDS, 'a2a']),
-      /** Of a database: which one it is, with the port when nobody writes one. */
-      system: z.object({ id: z.string(), title: z.string(), port: z.number() }).nullable(),
+      /** Of a database or a document system: which one it is, with the port when nobody writes one. Null: a document system has no such port. */
+      system: z.object({ id: z.string(), title: z.string(), port: z.number().nullable() }).nullable(),
       /** Where it is and how it is asked. */
       fields: Fields,
       /** What says who signs in, whatever the way. */
@@ -331,7 +331,7 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in.',
     answer: ConnectionForms,
-    handle: async ({ runtime, area }) => formsOfArea({ hasFiles: hasFeature(runtime.settings, area, 'files'), hasBrowser: (await runtime.hasBrowser?.()) === true }),
+    handle: async ({ runtime, area }) => formsOfArea({ hasFiles: hasFeature(runtime.settings, area, 'files'), hasBrowser: (await runtime.hasBrowser?.()) === true, hasKnowledge: hasFeature(runtime.settings, area, 'knowledge') }),
   }),
   route({
     id: 'connections.get',

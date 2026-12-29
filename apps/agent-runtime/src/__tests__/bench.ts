@@ -6,7 +6,8 @@
  *
  * It needs `TEST_DATABASE_URL`, as every test with a database does, and the built Console.
  */
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
@@ -72,6 +73,8 @@ import { FIGURE_AREAS, FiguresDesk } from './figures-desk.ts'
 import { askedParts, AskedRunsDesk, askedSettings, type AskedTrouble, PLAIN_QUESTION_AREAS } from './asked-runs-desk.ts'
 import { startFakeWeb } from '../../../../infra/dev/fake-web.ts'
 import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../../../../infra/dev/fake-web/searches.ts'
+import { startDocumentCompany } from '../../../../infra/dev/fake-document-company.ts'
+import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../../../infra/dev/fake-document-company/connections.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
 import { SCORED_AREAS, ScoredLettersDesk } from './scored-letters-desk.ts'
 import { CITED_AREAS, SourcesDesk } from './sources-desk.ts'
@@ -422,7 +425,11 @@ const newWebsite = (options: Parameters<typeof startFakeWebsite>[0]): FakeWebsit
   return site
 }
 const membersSite = newWebsite({ pages: helpSite({ guides: 2 }) })
-const sitesIn = (area: string): string => (area === SITE_AREA ? `      members: { kind: http, settings: { url: '${membersSite.origin}/members/', sign_in: { basic: { user: ${FAKE_SITE_USER} } } }, secret: { env: MEMBERS_PASSWORD } }\n` : '')
+const sitesIn = (area: string): string => (area === SITE_AREA ? `      members: { kind: http, settings: { url: '${membersSite.origin}/members/', sign_in: { basic: { user: ${FAKE_SITE_USER} } } }, secret: { env: MEMBERS_PASSWORD } }\n${documentsIn}` : '')
+/** Its bases also read the made-up document systems (KBS-8), each test a library, a drive or a space of its own there. */
+const companyFolder = mkdtempSync(join(tmpdir(), 'bench-documents-'))
+const company = await startDocumentCompany({ folder: companyFolder })
+const documentsIn = Object.entries(COMPANY_CONNECTIONS).map(([name, { settings, file }]) => `      ${name}: { kind: document_system, settings: ${JSON.stringify(settings)}, secret: { file: '${join(companyFolder, file)}' } }\n`).join('')
 // and those whose bases are searched in an index of the company (KBS-7)
 BASE_AREAS.push(...INDEX_AREAS, INDEX_OF_FILE)
 BOOKING_AREAS.push(...BASE_AREAS)
@@ -649,6 +656,8 @@ const installation = await createInstallation(
       .replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`)
       .replace('https://sign-in.example.com', service.issuer)
       .replace(/^( {2})issuer: .*\n/m, '$&$1programs: { audience: "https://agents.acme.test", scopes: [agents.ask] }\n')
+      // the made-up document systems have their real names, and are reached through a proxy with an authority of its own
+      .replace(/^network: \{ (noProxy: .*) \}\n/m, (_, before: string) => `network: { ${before}, otherProxies: [{ hosts: [${COMPANY_HOSTS.join(', ')}], proxy: '${company.url}' }], certificates: ['${join(companyFolder, 'authority.pem')}'] }\n`)
       .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}office: { address: "${office.url}", requireTls: false, key: { file: office-key } }\nareas:\n`),
 )
 await Bun.write(join(installation.folder, 'office-key'), OFFICE_KEY)
@@ -928,6 +937,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (path !== undefined && text !== undefined) one.pages.set(path, { ...one.pages.get(path), main: `<h1>${one.pages.get(path)?.title ?? 'New'}</h1><p>${text}</p>` })
     Object.assign(one, site)
     return { asked: one.log.map((request) => request.path) }
+  },
+  /** Changes something in the made-up document systems. `command`: one of `infra/dev/fake-documents.ts`, with what it takes. */
+  async documents({ command, ...given }: { command: string } & Record<string, unknown>) {
+    const answer = await fetch(`${company.url}/_dev/${command}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(given) })
+    if (!answer.ok) throw new Error(await answer.text())
+    return (await answer.json()) as object
   },
   /** The report of a source as it stands after a reading of so many pages, written at once. */
   async longReport({ area, source, count }: { area: string; source: string; count: number }) {
@@ -2020,6 +2035,8 @@ await service.close()
 await holdable.stop(true)
 await embeddings.close()
 await Promise.all([...websites.values()].map((site) => site.stop()))
+await company.close()
+rmSync(companyFolder, { recursive: true, force: true })
 await collector.stop(true)
 await bookings.stop()
 await repairBooks.stop()

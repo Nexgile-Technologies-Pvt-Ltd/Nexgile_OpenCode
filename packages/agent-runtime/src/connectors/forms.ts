@@ -6,6 +6,7 @@ import type { z } from 'zod'
 import { WorkerSettingsSchema } from '../workers/settings.ts'
 import { A2aSettingsSchema } from './a2a/settings.ts'
 import { appSettingsSchema } from './app/settings.ts'
+import { documentSystemForms } from './document-systems/forms.ts'
 import { type Described, describe, formField, type FormField, formFields } from './form-fields.ts'
 import { HttpSettingsSchema } from './http/settings.ts'
 import { McpSettingsSchema } from './mcp/settings.ts'
@@ -28,9 +29,9 @@ export interface WayToSignIn {
 }
 
 export interface ConnectionForm {
-  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sftp' | 'sharepoint' | 'sql' | 'web' | 'worker'
-  /** Of a database: which one it is, with the port when nobody writes one. */
-  system: { id: string; title: string; port: number } | null
+  kind: 'a2a' | 'app' | 'document_system' | 'http' | 'mcp' | 'servicenow' | 'sftp' | 'sharepoint' | 'sql' | 'web' | 'worker'
+  /** Of a database or a document system: which one it is, with the port when nobody writes one. Null: it has none, or no usual one. */
+  system: { id: string; title: string; port: number | null } | null
   /** Where it is and how it is asked. */
   fields: FormField[]
   /** What says who signs in, whatever the way. */
@@ -58,18 +59,18 @@ const OF_WEB = ['hide']
 
 let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */
-export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), forFiles(), worker()], entra: ENTRA })
+export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), ...forDocuments(), forFiles(), worker()], entra: ENTRA })
 
-/** Without the switch "files", nobody is asked about files in another system. */
-export function formsOfArea({ hasFiles, hasBrowser }: { hasFiles: boolean; hasBrowser: boolean }): ConnectionForms {
+/** Without the switch "files", nobody is asked about files in another system, and without "knowledge" not about the documents of one. */
+export function formsOfArea({ hasFiles, hasBrowser, hasKnowledge }: { hasFiles: boolean; hasBrowser: boolean; hasKnowledge: boolean }): ConnectionForms {
   const all = connectionForms()
   const isLeftOut = (kind: string, field: string): boolean => (kind === 'sharepoint' && field === 'files' && !hasFiles) || (kind === 'web' && OF_BROWSER.includes(field) && !hasBrowser)
-  return { ...all, forms: all.forms.filter(({ kind }) => hasFiles || kind !== 'sftp').map((form) => (form.fields.some(({ name }) => isLeftOut(form.kind, name)) ? { ...form, fields: form.fields.filter(({ name }) => !isLeftOut(form.kind, name)) } : form)) }
+  return { ...all, forms: all.forms.filter(({ kind }) => (hasFiles || kind !== 'sftp') && (hasKnowledge || kind !== 'document_system')).map((form) => (form.fields.some(({ name }) => isLeftOut(form.kind, name)) ? { ...form, fields: form.fields.filter(({ name }) => !isLeftOut(form.kind, name)) } : form)) }
 }
 const OF_BROWSER = ['browser', 'forms']
 
 /** What people call the system of a database: `Oracle` for `oracle`. */
-export const titleOfDatabase = (id: unknown): string | null => connectionForms().forms.find(({ system }) => system !== null && system.id === id)?.system?.title ?? null
+export const titleOfDatabase = (id: unknown): string | null => connectionForms().forms.find(({ kind, system }) => kind === 'sql' && system!.id === id)?.system?.title ?? null
 
 /** An agent of another platform is added on a page of its own, which shows its card (docs/agents/other-agents.md). */
 let ofAgents: ConnectionForms | null = null
@@ -100,6 +101,13 @@ const databases = (): ConnectionForm[] =>
     fields: fields.filter(({ name }) => name !== 'user'),
     account: fields.filter(({ name }) => name === 'user'),
     signIn: signIn.map(({ way, fields: own }, at) => ({ way, isOne: false, isUsual: at === 0, ...(own.length > 0 && { isBeside: true as const }), fields: own })),
+  }))
+
+/** The accounts with which sources of knowledge bases read. The settings always say the way, because each system has its own. */
+const forDocuments = (): ConnectionForm[] =>
+  documentSystemForms().map(({ system: id, title, fields, signIn }) => ({
+    kind: 'document_system', system: { id, title, port: null }, fields, account: [],
+    signIn: signIn.map(({ way, fields: own }) => ({ way, isOne: false, isUsual: false, ...(own.length > 0 && { isBeside: true as const }), fields: own })),
   }))
 
 /** Files over SFTP: who signs in stands beside the way, as for a database. */

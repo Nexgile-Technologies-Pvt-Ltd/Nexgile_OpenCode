@@ -106,6 +106,8 @@ export interface SearchAnswer {
   ms: number
   /** So long the model took for the vectors that this search did not have to ask for, because it had them already. The first question with these words waits so much longer. */
   savedMs: number
+  /** The titles of sources of which nobody could say now who may read some of their documents. Whoever asks could read those an hour ago, and they are left out. */
+  notAsked?: string[]
   /** What whoever reads the answer has to know about the index, in whole sentences: what it could not do. */
   said?: string[]
 }

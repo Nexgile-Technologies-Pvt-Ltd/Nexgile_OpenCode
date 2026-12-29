@@ -19,6 +19,7 @@ import { type AskedDocument, basePath, documentPath, sourcePath } from '../addre
 import { desksOf } from '../adding.ts'
 import { type Kept, useKept } from '../kept.ts'
 import { nameOfIndex } from '../name-of-index.ts'
+import { systemCalled, systemOfDocument } from '../systems.ts'
 import { type OneBase, type OneDocument, readerName, standsOutside } from '../words.ts'
 import { AboutDocument, ReadersOfDocument } from './DocumentDialogs.tsx'
 import { Differences, DocumentText } from './DocumentText.tsx'
@@ -116,7 +117,8 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
-  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, fields, hasFile, readers, people, source, marks } = document
+  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, fields, hasFile, readers, isReadAsThere, people, source, marks } = document
+  const system = systemOfDocument(name)
   // a document from before there were codes has only the sentences for the agent
   const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
   const others = noticed === null ? [] : noticedTexts(texts, noticed.filter((one) => !isNotInText(one)))
@@ -127,7 +129,8 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
         {index ? t('bases.outside.in', { index: nameOfIndex(index) }) : t('bases.document.version', { version: inVersion, base: visible(of) })}
         {version !== inVersion && ` · ${t('bases.document.sinceVersion', { version })}`}
         {changedOn !== null && ` · ${t('documents.changed', { day: changedDayIn(language, changedOn, timeZone) })}`}
-        {name !== title && !index && (
+        {/* that of another system says nothing to people */}
+        {name !== title && system === null && !index && (
           <>
             {' · '}
             <bdi>{visible(name)}</bdi>
@@ -146,7 +149,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
         <p className="wrap-anywhere">
           {t('bases.document.fromSource')}{' '}
           {seesReaders ? (
-            <Link to={sourcePath(area, of, source.id, { search: name })} className="underline underline-offset-2">
+            <Link to={sourcePath(area, of, source.id, { search: system === null ? name : title })} className="underline underline-offset-2">
               <bdi>{visible(source.title)}</bdi>
             </Link>
           ) : (
@@ -166,12 +169,18 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
           <Notes notes={others} />
         </div>
       )}
-      {(known.length > 0 || (seesReaders && readers)) && (
+      {(known.length > 0 || (seesReaders && (readers || isReadAsThere))) && (
         <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
           {seesReaders && readers && (
             <>
               <dt className="text-secondary">{t('bases.document.readers')}</dt>
               <dd className="min-w-0 wrap-anywhere">{new Intl.ListFormat(language, { type: 'unit' }).format(readers.map((one) => readerName(texts, one, people)))}</dd>
+            </>
+          )}
+          {seesReaders && isReadAsThere && (
+            <>
+              <dt className="text-secondary">{t('bases.document.readers')}</dt>
+              <dd className="min-w-0 wrap-anywhere">{t('bases.document.readThere', { system: systemCalled(system ?? '').title })}</dd>
             </>
           )}
           {known.map(([field, values]) => (
@@ -294,7 +303,8 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
         }}
       />
       <AboutDocument {...of} {...ofChange} onSaved={onSaved} />
-      <ReadersOfDocument {...of} />
+      {/* its system says who may read it */}
+      {!of.document.isReadAsThere && <ReadersOfDocument {...of} />}
       <ReasonDialog
         label={t('bases.takeOut')}
         confirmLook="danger"

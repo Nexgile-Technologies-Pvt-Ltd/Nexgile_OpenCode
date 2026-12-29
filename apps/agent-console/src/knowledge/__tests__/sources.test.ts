@@ -2,12 +2,12 @@
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import {
-  addressIn, changedSource, countsOf, cronOf, dayAndTime, DAYS, givenOf, newSource, numberOf, readsAnew, REPEATS, repeatText, siteOf, type Source, stateOfSource, takenOf, takenText, whyOfPage, whyOfReading, type WrittenSource, writtenOf, wrongSource,
+  addressIn, changedSource, countsOf, cronOf, dayAndTime, DAYS, givenOf, newSource, numberOf, readsAnew, REPEATS, repeatText, siteOf, type Source, stateOfSource, takenOf, takenText, type Website, type WebsiteSource, whyOfPage, whyOfReading, type WrittenSource, writtenOf, wrongSource,
 } from '../sources.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
-const WEBSITE: Source['website'] = { start: ['https://help.example.test/'], take: [], leave: [], depth: 4, most: 2_000, files: false, connection: null }
-const source = (more: Partial<Source> = {}): Source => ({ id: 's1', title: 'Help', repeats: '0 2 * * *', website: WEBSITE, open: null, last: null, pausedAt: null, pausedBy: null, failures: 0, ...more }) as Source
+const WEBSITE: Website = { start: ['https://help.example.test/'], take: [], leave: [], depth: 4, most: 2_000, files: false, connection: null }
+const source = (more: Partial<WebsiteSource> = {}): WebsiteSource => ({ id: 's1', kind: 'website', title: 'Help', repeats: '0 2 * * *', website: WEBSITE, system: null, closed: [], open: null, last: null, pausedAt: null, pausedBy: null, failures: 0, ...more }) as WebsiteSource
 const written = (more: Partial<WrittenSource> = {}): WrittenSource => ({ ...newSource(en), start: 'help.example.test', ...more })
 const wrong = (more: Partial<WrittenSource>, isNew = true) => wrongSource(written(more), { isNew })
 
@@ -82,10 +82,10 @@ describe('what somebody writes about a site', () => {
 describe('how a source stands', () => {
   const now = Date.parse('2026-12-28T10:00:00Z')
   const reading = (more: object) => ({ number: 1, state: 'done', begunAt: '2026-12-28T08:30:00Z', endedAt: '2026-12-28T08:40:00Z', restsUntil: null, asked: 9, known: 9, marked: 0, why: null, aboutWhy: null, message: null, pages: null, ...more }) as unknown as NonNullable<Source['open']>
-  const said = (texts: typeof en, more: Partial<Source>) => stateOfSource(texts, source(more), now, 'Europe/Berlin').text
+  const said = (texts: typeof en, more: Partial<WebsiteSource>) => stateOfSource(texts, source(more), now, 'Europe/Berlin').text
 
   test('is one short sentence, in both languages', () => {
-    const all: Array<[Partial<Source>, string, string]> = [
+    const all: Array<[Partial<WebsiteSource>, string, string]> = [
       [{}, 'Not read yet', 'Noch nicht gelesen'],
       [{ last: reading({}) }, 'Read today, 09:40', 'Heute, 09:40 gelesen'],
       [{ last: reading({ endedAt: '2026-12-27T08:40:00Z' }) }, 'Read yesterday', 'Gestern gelesen'],
@@ -95,7 +95,7 @@ describe('how a source stands', () => {
       [{ open: reading({ state: 'open', asked: 0, known: 1 }) }, 'Reading begins', 'Das Lesen beginnt'],
       [{ open: reading({ state: 'open', asked: 12, known: 1_240 }), last: reading({}) }, 'Being read: 12 of 1,240 so far', 'Wird gelesen: 12 von bisher 1.240'],
       [{ open: reading({ state: 'open', restsUntil: '2026-12-28T10:05:00Z' }) }, 'The site wants a pause until 28 December 2026 at 11:05', 'Die Website will eine Pause bis 28. Dezember 2026 um 11:05'],
-      [{ pausedAt: '2026-12-28T09:00:00Z', pausedBy: { kind: 'user', id: 'u1', name: 'Adam Admin' }, last: reading({}) } as Partial<Source>, 'Paused by Adam Admin', 'Angehalten von Adam Admin'],
+      [{ pausedAt: '2026-12-28T09:00:00Z', pausedBy: { kind: 'user', id: 'u1', name: 'Adam Admin' }, last: reading({}) } as Partial<WebsiteSource>, 'Paused by Adam Admin', 'Angehalten von Adam Admin'],
     ]
     for (const [more, english, german] of all) expect([said(en, more), said(de, more)]).toEqual([english, german])
   })

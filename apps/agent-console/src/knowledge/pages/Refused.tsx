@@ -12,7 +12,7 @@ const WORDS: Readonly<Record<string, TextKey>> = {
   bad_day: 'bases.refused.badDay', changed: 'bases.refused.changed', not_there: 'bases.refused.notThere', not_allowed: 'shell.error.forbidden', bad_file: 'bases.refused.badFile',
   bad_question: 'bases.refused.badQuestion', bad_place: 'bases.refused.noPlace', too_many_questions: 'bases.refused.tooManyQuestions', nothing_to_measure: 'bases.refused.nothingToMeasure', bad_settings: 'bases.refused.badSettings', no_search: 'bases.refused.noSearch', deleted: 'bases.refused.deleted',
   has_index: 'bases.refused.hasIndex', stands_outside: 'bases.refused.standsOutside', index_away: 'bases.refused.indexAway', index_wrong: 'bases.refused.indexWrong',
-  bad_source: 'bases.refused.badSource', host_inside: 'bases.refused.hostInside', host_never: 'bases.refused.hostNever', bad_sign_in: 'bases.refused.badSignIn', source_exists: 'bases.refused.sourceExists', too_many_sources: 'bases.refused.tooManySources', from_source: 'bases.refused.fromSource',
+  bad_source: 'bases.refused.badSource', host_inside: 'bases.refused.hostInside', host_never: 'bases.refused.hostNever', bad_sign_in: 'bases.refused.badSignIn', source_exists: 'bases.refused.sourceExists', system_away: 'bases.refused.systemAway', system_wrong: 'bases.refused.systemWrong', place_gone: 'bases.refused.placeGone', rights_there: 'bases.refused.rightsThere', too_many_sources: 'bases.refused.tooManySources', from_source: 'bases.refused.fromSource',
 }
 
 const OF_INDEX: readonly string[] = ['index_away', 'index_wrong']

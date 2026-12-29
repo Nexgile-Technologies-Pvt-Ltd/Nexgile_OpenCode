@@ -109,11 +109,15 @@ function Questions({ area, base, measurement: { version, ways }, questions }: { 
               <span className="block text-secondary">
                 {t('bases.measured.right')}{' '}
                 {question.right.map(({ name, title }, index) => (
-                  <span key={name}>
+                  <span key={name ?? index}>
                     {index > 0 && ', '}
-                    <Link to={pageOf(name)} className="underline underline-offset-2">
-                      <bdi>{visible(title)}</bdi>
-                    </Link>
+                    {name === null || title === null ? (
+                      t('bases.measured.notForYou')
+                    ) : (
+                      <Link to={pageOf(name)} className="underline underline-offset-2">
+                        <bdi>{visible(title)}</bdi>
+                      </Link>
+                    )}
                   </span>
                 ))}
               </span>

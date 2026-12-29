@@ -26,9 +26,9 @@ export interface MadeUpMicrosoft {
   close(): Promise<void>
 }
 
-/** On a machine with openssl: `hasOpenssl`. */
-export async function openMicrosoft(): Promise<MadeUpMicrosoft> {
-  const [docs, company] = [await startFakeDocuments({ port: 0 }), (await openCompany({ names: ['graph.microsoft.com', 'login.microsoftonline.com', 'fabrikam.sharepoint.com'], login: PROXY_LOGIN }))!]
+/** On a machine with openssl: `hasOpenssl`. `also`: other systems of `docs`, by the names of their hosts. */
+export async function openMicrosoft({ also = [] }: { also?: readonly string[] } = {}): Promise<MadeUpMicrosoft> {
+  const [docs, company] = [await startFakeDocuments({ port: 0 }), (await openCompany({ names: ['graph.microsoft.com', 'login.microsoftonline.com', 'fabrikam.sharepoint.com', ...also], login: PROXY_LOGIN }))!]
   const tokens: string[] = []
   const door = Bun.serve({
     port: 0,
@@ -46,6 +46,8 @@ export async function openMicrosoft(): Promise<MadeUpMicrosoft> {
     },
   })
   company.leadTo(door.port!)
+  // a program that was started with another `env` than the one of the process would go past the proxy, to the real systems. So this proxy refuses it
+  for (const name of ['HTTPS_PROXY', 'https_proxy']) process.env[name] = company.address
   return {
     docs,
     tokens,

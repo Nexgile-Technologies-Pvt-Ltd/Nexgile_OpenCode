@@ -4774,6 +4774,7 @@
                             "type": "string",
                             "enum": [
                               "app",
+                              "document_system",
                               "http",
                               "mcp",
                               "servicenow",
@@ -4797,7 +4798,10 @@
                                     "type": "string"
                                   },
                                   "port": {
-                                    "type": "number"
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -5906,6 +5910,7 @@
                     "type": "string",
                     "enum": [
                       "app",
+                      "document_system",
                       "http",
                       "mcp",
                       "servicenow",
@@ -10450,6 +10455,7 @@
                                 "type": "string",
                                 "enum": [
                                   "app",
+                                  "document_system",
                                   "http",
                                   "mcp",
                                   "servicenow",
@@ -10473,7 +10479,10 @@
                                         "type": "string"
                                       },
                                       "port": {
-                                        "type": "number"
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
                                       }
                                     },
                                     "required": [
@@ -46205,6 +46214,9 @@
                               }
                             ]
                           },
+                          "isReadAsThere": {
+                            "type": "boolean"
+                          },
                           "fields": {
                             "type": "object",
                             "propertyNames": {
@@ -46239,6 +46251,7 @@
                           "noticed",
                           "isInPart",
                           "marks",
+                          "isReadAsThere",
                           "fields",
                           "said"
                         ],
@@ -46250,13 +46263,20 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "notAsked": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
                     "version",
                     "count",
                     "documents",
-                    "next"
+                    "next",
+                    "notAsked"
                   ],
                   "additionalProperties": false
                 }
@@ -46885,6 +46905,9 @@
                         }
                       ]
                     },
+                    "isReadAsThere": {
+                      "type": "boolean"
+                    },
                     "fields": {
                       "type": "object",
                       "propertyNames": {
@@ -46982,6 +47005,7 @@
                     "noticed",
                     "isInPart",
                     "marks",
+                    "isReadAsThere",
                     "fields",
                     "said",
                     "inVersion",
@@ -54661,6 +54685,18 @@
                         }
                       ]
                     },
+                    "notAsked": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "onlyOwn": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "ms": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -54685,6 +54721,8 @@
                     "draft",
                     "notDrafted",
                     "outside",
+                    "notAsked",
+                    "onlyOwn",
                     "ms"
                   ],
                   "additionalProperties": false
@@ -62560,10 +62598,16 @@
                               "type": "object",
                               "properties": {
                                 "name": {
-                                  "type": "string"
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 },
                                 "title": {
-                                  "type": "string"
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -63950,7 +63994,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources": {
       "get": {
         "operationId": "knowledge_bases.sources",
-        "summary": "The websites that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents.",
+        "summary": "The websites and the places in document systems that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -63999,56 +64043,112 @@
                             "type": "string"
                           },
                           "website": {
-                            "type": "object",
-                            "properties": {
-                              "start": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "start": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "take": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "leave": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "depth": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "most": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "files": {
+                                    "type": "boolean"
+                                  },
+                                  "connection": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "start",
+                                  "take",
+                                  "leave",
+                                  "depth",
+                                  "most",
+                                  "files",
+                                  "connection"
+                                ],
+                                "additionalProperties": false
                               },
-                              "take": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              },
-                              "leave": {
-                                "type": "array",
-                                "items": {
-                                  "type": "string"
-                                }
-                              },
-                              "depth": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "most": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "files": {
-                                "type": "boolean"
-                              },
-                              "connection": {
-                                "type": [
-                                  "string",
-                                  "null"
-                                ]
+                              {
+                                "type": "null"
                               }
-                            },
-                            "required": [
-                              "start",
-                              "take",
-                              "leave",
-                              "depth",
-                              "most",
-                              "files",
-                              "connection"
-                            ],
-                            "additionalProperties": false
+                            ]
+                          },
+                          "system": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "connection": {
+                                    "type": "string"
+                                  },
+                                  "place": {
+                                    "type": "string"
+                                  },
+                                  "placeKind": {
+                                    "type": "string"
+                                  },
+                                  "names": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "url": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "rights": {
+                                    "type": "string",
+                                    "enum": [
+                                      "there",
+                                      "base"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "connection",
+                                  "place",
+                                  "placeKind",
+                                  "names",
+                                  "url",
+                                  "rights"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "repeats": {
                             "type": [
@@ -64115,6 +64215,31 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "closed": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "why": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "why",
+                                "message",
+                                "count"
+                              ],
+                              "additionalProperties": false
+                            }
                           },
                           "last": {
                             "anyOf": [
@@ -64529,12 +64654,14 @@
                           "kind",
                           "title",
                           "website",
+                          "system",
                           "repeats",
                           "nextAt",
                           "pausedAt",
                           "pausedBy",
                           "failures",
                           "documents",
+                          "closed",
                           "last",
                           "open",
                           "madeBy",
@@ -64548,12 +64675,43 @@
                     },
                     "mayAdd": {
                       "type": "boolean"
+                    },
+                    "systems": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "connection": {
+                                "type": "string"
+                              },
+                              "system": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "connection",
+                              "system",
+                              "title"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "timeZone",
                     "sources",
-                    "mayAdd"
+                    "mayAdd",
+                    "systems"
                   ],
                   "additionalProperties": false
                 }
@@ -64636,7 +64794,7 @@
       },
       "post": {
         "operationId": "knowledge_bases.add_source",
-        "summary": "Adds a website to a knowledge base. It is read at once in the background, by the rules of its robots.txt, and then as often as `repeats` says: each page is a document, and only pages that are new, changed or gone make a new version. For the owner of the base and an administrator; only an administrator lets it sign in with a connection.",
+        "summary": "Adds a website, or a place in a document system, to a knowledge base. It is read at once in the background, and then as often as `repeats` says: each page is a document, and only pages that are new, changed or gone make a new version. For the owner of the base and an administrator; only an administrator lets it sign in with a connection, and chooses a place in a document system.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -64737,11 +64895,35 @@
                       "start"
                     ],
                     "additionalProperties": false
+                  },
+                  "system": {
+                    "type": "object",
+                    "properties": {
+                      "connection": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "place": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "rights": {
+                        "type": "string",
+                        "enum": [
+                          "there",
+                          "base"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "connection",
+                      "place"
+                    ],
+                    "additionalProperties": false
                   }
                 },
-                "required": [
-                  "website"
-                ],
                 "additionalProperties": false
               }
             }
@@ -64768,56 +64950,112 @@
                       "type": "string"
                     },
                     "website": {
-                      "type": "object",
-                      "properties": {
-                        "start": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "take": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "leave": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "depth": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "files": {
+                              "type": "boolean"
+                            },
+                            "connection": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "take",
+                            "leave",
+                            "depth",
+                            "most",
+                            "files",
+                            "connection"
+                          ],
+                          "additionalProperties": false
                         },
-                        "take": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "leave": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "depth": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "most": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "files": {
-                          "type": "boolean"
-                        },
-                        "connection": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                        {
+                          "type": "null"
                         }
-                      },
-                      "required": [
-                        "start",
-                        "take",
-                        "leave",
-                        "depth",
-                        "most",
-                        "files",
-                        "connection"
-                      ],
-                      "additionalProperties": false
+                      ]
+                    },
+                    "system": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "connection": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            },
+                            "placeKind": {
+                              "type": "string"
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "rights": {
+                              "type": "string",
+                              "enum": [
+                                "there",
+                                "base"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "connection",
+                            "place",
+                            "placeKind",
+                            "names",
+                            "url",
+                            "rights"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "repeats": {
                       "type": [
@@ -64884,6 +65122,31 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "closed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "why": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "why",
+                          "message",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "last": {
                       "anyOf": [
@@ -65298,12 +65561,14 @@
                     "kind",
                     "title",
                     "website",
+                    "system",
                     "repeats",
                     "nextAt",
                     "pausedAt",
                     "pausedBy",
                     "failures",
                     "documents",
+                    "closed",
                     "last",
                     "open",
                     "madeBy",
@@ -65432,10 +65697,251 @@
         "x-feature": "knowledge"
       }
     },
+    "/api/v1/areas/{area}/knowledge-bases/{base}/source-places": {
+      "get": {
+        "operationId": "knowledge_bases.source_places",
+        "summary": "What an administrator can choose from in a document system: its sites, drives and spaces, and with `within` what is in one of them. The names are those that the account of the connection sees. Nothing of the texts is read.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "within",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "system": {
+                      "type": "string"
+                    },
+                    "hasRights": {
+                      "type": "boolean"
+                    },
+                    "isSearched": {
+                      "type": "boolean"
+                    },
+                    "places": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "none"
+                            ]
+                          },
+                          "holds": {
+                            "type": "object",
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "more": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "more"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "name",
+                          "url",
+                          "access"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "system",
+                    "hasRights",
+                    "isSearched",
+                    "places",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "knowledge"
+      }
+    },
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}": {
       "get": {
         "operationId": "knowledge_bases.source",
-        "summary": "One website of a knowledge base, with its last reading and the one that goes on.",
+        "summary": "One source of a knowledge base, with its last reading and the one that goes on.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -65487,56 +65993,112 @@
                       "type": "string"
                     },
                     "website": {
-                      "type": "object",
-                      "properties": {
-                        "start": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "take": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "leave": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "depth": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "files": {
+                              "type": "boolean"
+                            },
+                            "connection": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "take",
+                            "leave",
+                            "depth",
+                            "most",
+                            "files",
+                            "connection"
+                          ],
+                          "additionalProperties": false
                         },
-                        "take": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "leave": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "depth": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "most": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "files": {
-                          "type": "boolean"
-                        },
-                        "connection": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                        {
+                          "type": "null"
                         }
-                      },
-                      "required": [
-                        "start",
-                        "take",
-                        "leave",
-                        "depth",
-                        "most",
-                        "files",
-                        "connection"
-                      ],
-                      "additionalProperties": false
+                      ]
+                    },
+                    "system": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "connection": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            },
+                            "placeKind": {
+                              "type": "string"
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "rights": {
+                              "type": "string",
+                              "enum": [
+                                "there",
+                                "base"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "connection",
+                            "place",
+                            "placeKind",
+                            "names",
+                            "url",
+                            "rights"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "repeats": {
                       "type": [
@@ -65603,6 +66165,31 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "closed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "why": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "why",
+                          "message",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "last": {
                       "anyOf": [
@@ -66017,12 +66604,14 @@
                     "kind",
                     "title",
                     "website",
+                    "system",
                     "repeats",
                     "nextAt",
                     "pausedAt",
                     "pausedBy",
                     "failures",
                     "documents",
+                    "closed",
                     "last",
                     "open",
                     "madeBy",
@@ -66112,7 +66701,7 @@
       },
       "patch": {
         "operationId": "knowledge_bases.set_source",
-        "summary": "Changes the name of a source, how often it is read, or which pages it takes. With other pages it is read once more at once, and pages that it does not take any more go with that reading. For the owner of the base and an administrator.",
+        "summary": "Changes the name of a source, how often it is read, or what it takes. With other pages or another place it is read once more at once, and pages that it does not take any more go with that reading. For the owner of the base and an administrator.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -66222,6 +66811,29 @@
                     },
                     "additionalProperties": false
                   },
+                  "system": {
+                    "type": "object",
+                    "properties": {
+                      "connection": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "place": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "rights": {
+                        "type": "string",
+                        "enum": [
+                          "there",
+                          "base"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
                   "seen": {
                     "type": "string",
                     "maxLength": 100
@@ -66253,56 +66865,112 @@
                       "type": "string"
                     },
                     "website": {
-                      "type": "object",
-                      "properties": {
-                        "start": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "take": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "leave": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "depth": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "files": {
+                              "type": "boolean"
+                            },
+                            "connection": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "take",
+                            "leave",
+                            "depth",
+                            "most",
+                            "files",
+                            "connection"
+                          ],
+                          "additionalProperties": false
                         },
-                        "take": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "leave": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "depth": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "most": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "files": {
-                          "type": "boolean"
-                        },
-                        "connection": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                        {
+                          "type": "null"
                         }
-                      },
-                      "required": [
-                        "start",
-                        "take",
-                        "leave",
-                        "depth",
-                        "most",
-                        "files",
-                        "connection"
-                      ],
-                      "additionalProperties": false
+                      ]
+                    },
+                    "system": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "connection": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            },
+                            "placeKind": {
+                              "type": "string"
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "rights": {
+                              "type": "string",
+                              "enum": [
+                                "there",
+                                "base"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "connection",
+                            "place",
+                            "placeKind",
+                            "names",
+                            "url",
+                            "rights"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "repeats": {
                       "type": [
@@ -66369,6 +67037,31 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "closed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "why": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "why",
+                          "message",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "last": {
                       "anyOf": [
@@ -66783,12 +67476,14 @@
                     "kind",
                     "title",
                     "website",
+                    "system",
                     "repeats",
                     "nextAt",
                     "pausedAt",
                     "pausedBy",
                     "failures",
                     "documents",
+                    "closed",
                     "last",
                     "open",
                     "madeBy",
@@ -66908,7 +67603,7 @@
       },
       "delete": {
         "operationId": "knowledge_bases.delete_source",
-        "summary": "The knowledge base does not read this website any more. `documents`: `go` takes out everything that it has brought, in one change that can be undone like any other; `stay` keeps it as it is now. For the owner of the base and an administrator.",
+        "summary": "The knowledge base does not read this source any more. `documents`: `go` takes out everything that it has brought, in one change that can be undone like any other; `stay` keeps it as it is now, which cannot be with documents that have the rights of another system. For the owner of the base and an administrator.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -67058,7 +67753,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/read": {
       "post": {
         "operationId": "knowledge_bases.read_source",
-        "summary": "Reads the website now, in the background, also while it is paused. When it is being read already, nothing else begins. For whoever changes the documents of the base.",
+        "summary": "Reads the source now, in the background, also while it is paused. When it is being read already, nothing else begins. For whoever changes the documents of the base.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -67110,56 +67805,112 @@
                       "type": "string"
                     },
                     "website": {
-                      "type": "object",
-                      "properties": {
-                        "start": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "take": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "leave": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "depth": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "files": {
+                              "type": "boolean"
+                            },
+                            "connection": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "take",
+                            "leave",
+                            "depth",
+                            "most",
+                            "files",
+                            "connection"
+                          ],
+                          "additionalProperties": false
                         },
-                        "take": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "leave": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "depth": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "most": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "files": {
-                          "type": "boolean"
-                        },
-                        "connection": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                        {
+                          "type": "null"
                         }
-                      },
-                      "required": [
-                        "start",
-                        "take",
-                        "leave",
-                        "depth",
-                        "most",
-                        "files",
-                        "connection"
-                      ],
-                      "additionalProperties": false
+                      ]
+                    },
+                    "system": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "connection": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            },
+                            "placeKind": {
+                              "type": "string"
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "rights": {
+                              "type": "string",
+                              "enum": [
+                                "there",
+                                "base"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "connection",
+                            "place",
+                            "placeKind",
+                            "names",
+                            "url",
+                            "rights"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "repeats": {
                       "type": [
@@ -67226,6 +67977,31 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "closed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "why": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "why",
+                          "message",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "last": {
                       "anyOf": [
@@ -67640,12 +68416,14 @@
                     "kind",
                     "title",
                     "website",
+                    "system",
                     "repeats",
                     "nextAt",
                     "pausedAt",
                     "pausedBy",
                     "failures",
                     "documents",
+                    "closed",
                     "last",
                     "open",
                     "madeBy",
@@ -67737,7 +68515,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/pause": {
       "post": {
         "operationId": "knowledge_bases.pause_source",
-        "summary": "The website is not read any more by itself until somebody lets it go on. A reading that goes on ends, and its documents stay as they are. For whoever changes the documents of the base.",
+        "summary": "The source is not read any more by itself until somebody lets it go on. A reading that goes on ends, and its documents stay as they are. For whoever changes the documents of the base.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -67789,56 +68567,112 @@
                       "type": "string"
                     },
                     "website": {
-                      "type": "object",
-                      "properties": {
-                        "start": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "take": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "leave": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "depth": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "files": {
+                              "type": "boolean"
+                            },
+                            "connection": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "take",
+                            "leave",
+                            "depth",
+                            "most",
+                            "files",
+                            "connection"
+                          ],
+                          "additionalProperties": false
                         },
-                        "take": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "leave": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "depth": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "most": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "files": {
-                          "type": "boolean"
-                        },
-                        "connection": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                        {
+                          "type": "null"
                         }
-                      },
-                      "required": [
-                        "start",
-                        "take",
-                        "leave",
-                        "depth",
-                        "most",
-                        "files",
-                        "connection"
-                      ],
-                      "additionalProperties": false
+                      ]
+                    },
+                    "system": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "connection": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            },
+                            "placeKind": {
+                              "type": "string"
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "rights": {
+                              "type": "string",
+                              "enum": [
+                                "there",
+                                "base"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "connection",
+                            "place",
+                            "placeKind",
+                            "names",
+                            "url",
+                            "rights"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "repeats": {
                       "type": [
@@ -67905,6 +68739,31 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "closed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "why": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "why",
+                          "message",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "last": {
                       "anyOf": [
@@ -68319,12 +69178,14 @@
                     "kind",
                     "title",
                     "website",
+                    "system",
                     "repeats",
                     "nextAt",
                     "pausedAt",
                     "pausedBy",
                     "failures",
                     "documents",
+                    "closed",
                     "last",
                     "open",
                     "madeBy",
@@ -68416,7 +69277,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/resume": {
       "post": {
         "operationId": "knowledge_bases.resume_source",
-        "summary": "The website is read by itself again, at the next time of its schedule.",
+        "summary": "The source is read by itself again, at the next time of its schedule.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -68468,56 +69329,112 @@
                       "type": "string"
                     },
                     "website": {
-                      "type": "object",
-                      "properties": {
-                        "start": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "start": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "take": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "leave": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "depth": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "files": {
+                              "type": "boolean"
+                            },
+                            "connection": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "take",
+                            "leave",
+                            "depth",
+                            "most",
+                            "files",
+                            "connection"
+                          ],
+                          "additionalProperties": false
                         },
-                        "take": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "leave": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "depth": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "most": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "files": {
-                          "type": "boolean"
-                        },
-                        "connection": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                        {
+                          "type": "null"
                         }
-                      },
-                      "required": [
-                        "start",
-                        "take",
-                        "leave",
-                        "depth",
-                        "most",
-                        "files",
-                        "connection"
-                      ],
-                      "additionalProperties": false
+                      ]
+                    },
+                    "system": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "connection": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            },
+                            "placeKind": {
+                              "type": "string"
+                            },
+                            "names": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "rights": {
+                              "type": "string",
+                              "enum": [
+                                "there",
+                                "base"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "connection",
+                            "place",
+                            "placeKind",
+                            "names",
+                            "url",
+                            "rights"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "repeats": {
                       "type": [
@@ -68584,6 +69501,31 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "closed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "why": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "why",
+                          "message",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "last": {
                       "anyOf": [
@@ -68998,12 +69940,14 @@
                     "kind",
                     "title",
                     "website",
+                    "system",
                     "repeats",
                     "nextAt",
                     "pausedAt",
                     "pausedBy",
                     "failures",
                     "documents",
+                    "closed",
                     "last",
                     "open",
                     "madeBy",
@@ -69346,6 +70290,18 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "folder": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -69362,7 +70318,9 @@
                           "missed",
                           "marks",
                           "change",
-                          "leftOutBy"
+                          "leftOutBy",
+                          "url",
+                          "folder"
                         ],
                         "additionalProperties": false
                       }
@@ -69464,7 +70422,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/take-again": {
       "post": {
         "operationId": "knowledge_bases.take_page_again",
-        "summary": "A page whose document somebody has taken out comes back: the website is read now, and from then on it is kept up to date like the others. For whoever changes the documents of the base.",
+        "summary": "A page whose document somebody has taken out comes back: the source is read now, and from then on it is kept up to date like the others. For whoever changes the documents of the base.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -69618,7 +70576,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings": {
       "get": {
         "operationId": "knowledge_bases.source_readings",
-        "summary": "The last readings of a website, the newest first: who asked for each, how it ended, and how many pages were new, changed and gone.",
+        "summary": "The last readings of a source, the newest first: who asked for each, how it ended, and how many pages were new, changed and gone.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {

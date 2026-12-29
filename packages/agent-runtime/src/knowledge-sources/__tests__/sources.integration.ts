@@ -645,7 +645,7 @@ describe('who may what', () => {
     expect(await w.documents()).toEqual(['/members/', '/members/gold', '/prices'])
     expect(w.site.log.filter(({ headers }) => headers.authorization !== undefined).map(({ path }) => path).toSorted()).toEqual(['/members/', '/members/gold'])
     // the owner can change the rest of it without choosing the connection once more
-    expect((await w.sources.set(AREA, OLGA, BASE, id, { depth: 2 })).website.connection).toBe('members')
+    expect((await w.sources.set(AREA, OLGA, BASE, id, { depth: 2 })).website!.connection).toBe('members')
     // the password has changed: that says nothing about the pages, so they stay however often it is tried
     w.signIns.set('members', { below: `${w.origin}/members/`, headers: { authorization: 'Basic b2xkOm9sZA==' } })
     for (let times = 0; times < 3; times++) await readAgain(w, id)

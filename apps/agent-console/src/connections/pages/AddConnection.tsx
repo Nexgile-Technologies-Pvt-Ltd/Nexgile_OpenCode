@@ -64,7 +64,8 @@ export function Choose({ area, above }: { area: AreaOfMe; above: ReactNode }) {
   const forms = useAnswer('connections.forms', { params: { area: area.id } })
   const known = new Set<string>(forms.data?.forms.map(({ kind }) => kind))
   // each of these has a switch of its own
-  const isOff = (kind: string): boolean => (kind === 'mcp' || kind === 'a2a' || kind === 'web') && !isHere({ feature: kind }, area)
+  // the form for a document system comes with the next part of KBS-8 (#2001). Until then the settings file names it
+  const isOff = (kind: string): boolean => kind === 'document_system' || (kind === 'mcp' || kind === 'a2a' || kind === 'web') && !isHere({ feature: kind }, area)
   const kinds = [...IN_ORDER.filter((kind) => known.has(kind) || kind === 'a2a'), ...[...known].filter((kind) => !IN_ORDER.includes(kind))].filter((kind) => !isOff(kind))
   const pathOf = (kind: string): string =>
     kind === 'app' ? cataloguePath(area.id) : kind === 'sql' ? databasePath(area.id, null) : kind === 'mcp' ? newServerPath(area.id) : kind === 'a2a' ? agentPath(area.id, null) : addPath(area.id, { kind })

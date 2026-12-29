@@ -641,7 +641,7 @@ test('in an area without the part, no page and no route says anything of an inde
   const area = 'parchment'
   const base = await madeBase(bench, { area, title: 'Help desk' })
   const page = await open(bench, context, `knowledge-bases/${base}/sources`, { area })
-  await expect(link(page, 'Add a website')).toBeVisible()
+  await expect(link(page, 'Add a source').first()).toBeVisible()
   await expect(main(page).getByText('Where the index is kept')).toHaveCount(0)
   await page.goto(`${bench.address}/areas/${area}/knowledge-bases/${base}/index?store=qdrant`)
   await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('There is no such knowledge base')

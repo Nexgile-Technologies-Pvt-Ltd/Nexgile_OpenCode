@@ -10,7 +10,8 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
-import { KnowledgeSources, SourceKeeper } from '@nexgile/agent-runtime/knowledge-sources'
+import { createSealer } from '@nexgile/agent-runtime/content-checks'
+import { FreshRights, FreshSearch, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import { type DocumentSearch, OwnIndexWriter } from '@nexgile/agent-runtime/search'
@@ -18,6 +19,7 @@ import type { Store } from '@nexgile/agent-runtime/store'
 import { hostsInside } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { CompanyIndexes } from './company-indexes.ts'
+import type { DocumentSystemsOfAreas } from './document-systems.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { LabelsOfAgents } from './model-labels.ts'
@@ -33,6 +35,8 @@ interface Base {
   search: Pick<SearchInProgram, 'search' | 'ring' | 'models' | 'forModel'>
   /** The indexes that the company has already (KBS-7). */
   indexes: CompanyIndexes
+  /** SharePoint, Google Drive, Confluence and Notion, from which sources read (KBS-8). */
+  systems: Pick<DocumentSystemsOfAreas, 'open'>
   /** Writes the drafts with which a base is searched. */
   models: ModelClient
   labelsOf: LabelsOfAgents
@@ -52,7 +56,7 @@ export interface KnowledgeInProgram {
   /** The questions whose answer is known, and how many of them find it (KBS-5). */
   questions: KnownQuestions
   measurements: Measurements
-  /** The websites that are read again by themselves (KBS-6). */
+  /** The websites (KBS-6) and the places in document systems (KBS-8) that are read again by themselves. */
   sources: KnowledgeSources
   /** Fills the indexes that bases keep in a store of the company (KBS-7). */
   ownIndexes: OwnIndexWriter
@@ -67,7 +71,7 @@ export const documentPath = ({ areaId, base, name, version }: { areaId: string; 
   // what stands in an index of the company has no version here
   `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}${version === 0 ? '' : `&version=${version}`}`
 
-export function createKnowledge({ settings, areaSettings, store, files, search, indexes, models, labelsOf, releases, stops, network, signInOf, clock, log }: Base): KnowledgeInProgram {
+export function createKnowledge({ settings, areaSettings, store, files, search, indexes, systems, models, labelsOf, releases, stops, network, signInOf, clock, log }: Base): KnowledgeInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
@@ -78,25 +82,28 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   })
   const modelOf = (area: string): string | null => search.models.of(area)?.model.name ?? null
   const own = search.search
-  /** Everybody who asks a base asks here: an agent, a person, and a program. */
-  const asks: Pick<DocumentSearch, 'ask'> = {
+  const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
+  const rights = new SourceRights({ store, clock, systems, log })
+  const there = new FreshRights({ store, log, isStopped }, rights)
+  const here: Pick<DocumentSearch, 'ask'> = {
     ask(question) {
       const index = question.shelf.kind === 'base' ? indexes.of(question.areaId, question.shelf.owner) : null
       return index ? indexes.search.ask(index, question) : own.ask(question)
     },
   }
-  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, drafts, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
-  const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
+  /** Everybody who asks a base asks here: an agent, a person, and a program. */
+  const asks = new FreshSearch(store, here, there)
+  const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
   const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files') })
-  const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, outside: indexes, ring: () => keeper.ring() })
-  const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
+  const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, outside: indexes, there, ring: () => keeper.ring() })
+  const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })
   const ring = () => measurer.ring()
   const hostsOf = new Map(settings.areas.map(({ id, connectionHosts }) => [id, [...hostsInside(settings), ...connectionHosts]]))
   const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [] })
   const onChange = () => keeper.ring()
-  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas: () => areas, isStopped, insideOf, signInOf, onChange })
+  const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas: () => areas, isStopped, insideOf, signInOf, onChange, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
   const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas, isStopped, isHeld: indexes.isHeld })
   indexes.onOwnProblem = (areaId, base) => ownIndexes.notAnswering(areaId, base)
   const over = new AbortController()
@@ -105,9 +112,9 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
     bases,
     ownIndexes,
     searching,
-    questions: new KnownQuestions({ store, clock, outside: indexes, ring }),
-    measurements: new Measurements({ store, clock, outside: indexes, ring }),
-    sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, ring: () => reader.ring(), onChange }),
+    questions: new KnownQuestions({ store, clock, outside: indexes, there, ring }),
+    measurements: new Measurements({ store, clock, outside: indexes, there, ring }),
+    sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there }, ring: () => reader.ring(), onChange }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: areas.length === 0 ? null : {
       name: 'knowledge',

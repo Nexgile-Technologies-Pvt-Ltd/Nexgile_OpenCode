@@ -18,12 +18,9 @@
  * Usage: bun infra/dev/fake-web.ts [--port 4158] [--keep <folder>]
  * With `--keep` the authority stays the same over starts: `authority.pem` in the folder is its certificate.
  */
-import { createPrivateKey, createPublicKey, X509Certificate } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import { type AddressInfo, connect, type Socket } from 'node:net'
-import { join } from 'node:path'
-import { createCertificateDer, derToPem, newRsaKeyPair } from './certificates.ts'
+import { type Authority, authorityIn, certificateFor, newAuthority } from './authority.ts'
 import { escaped, type WebAnswer } from './fake-web/core.ts'
 import { isHere, listed, OUTSIDE } from './fake-web/pages.ts'
 import { HOSTS, KEYS, MODELS, SEARCH_AT, SEARCH_FAULTS, SEARCH_NAMES, type SearchFault, type SearchName } from './fake-web/searches.ts'
@@ -33,42 +30,11 @@ import { refuseOutsideDevelopment } from './guard.ts'
 export const FAKE_WEB_PORT = 4158
 const PORT_VARIABLE = 'NEXGILE_DEV_MADE_UP_WEB_PORT'
 const HOST = '127.0.0.1'
-const DAY = 86_400_000
 const MOST_BODY = 256 * 1024
 const MOST_SEEN = 2_000
 /** The names that the certificate of the sites is for. */
-const NAMES = ['example.test', '*.example.test', '*.post.example.test']
-
-export interface Authority { certificate: string; key: string }
-
-function newAuthority(): Authority {
-  const { publicKey, privateKey } = newRsaKeyPair()
-  const certificate = createCertificateDer({ ...issuerOf(publicKey), signingKey: privateKey, notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + 730 * DAY), isCa: true })
-  return { certificate: derToPem(certificate), key: privateKey.export({ type: 'pkcs8', format: 'pem' }) as string }
-}
-const issuerOf = (publicKey: ReturnType<typeof newRsaKeyPair>['publicKey']) => ({ commonName: 'Made-up web of the local stack', organization: 'Nexgile development', publicKey })
-
-/** The one of the folder, as long as it holds for another month. */
-export function authorityIn(folder: string): Authority {
-  const [certificateAt, keyAt] = [join(folder, 'authority.pem'), join(folder, 'authority.key')]
-  if (existsSync(certificateAt) && existsSync(keyAt)) {
-    const kept = { certificate: readFileSync(certificateAt, 'utf8'), key: readFileSync(keyAt, 'utf8') }
-    if (Date.parse(new X509Certificate(kept.certificate).validTo) > Date.now() + 30 * DAY) return kept
-  }
-  const made = newAuthority()
-  mkdirSync(folder, { recursive: true })
-  writeFileSync(keyAt, made.key, { mode: 0o600 })
-  writeFileSync(certificateAt, made.certificate)
-  return made
-}
-
-function certificateOfSites({ key: given }: Authority): { cert: string; key: string } {
-  const signingKey = createPrivateKey(given)
-  const { publicKey, privateKey } = newRsaKeyPair()
-  const issuer = issuerOf(createPublicKey(signingKey))
-  const certificate = createCertificateDer({ commonName: NAMES[0]!, organization: 'Nexgile development', publicKey, signingKey, issuer, notBefore: new Date(Date.now() - DAY), notAfter: new Date(Date.now() + 90 * DAY), isCa: false, dnsNames: NAMES })
-  return { cert: derToPem(certificate), key: privateKey.export({ type: 'pkcs8', format: 'pem' }) as string }
-}
+const NAMES = ['example.test', '*.example.test', '*.post.example.test'] as const
+const AUTHORITY = 'Made-up web of the local stack'
 
 export interface FakeWeb {
   /** The address of the proxy, and of what stands under its own name. */
@@ -81,7 +47,7 @@ export interface FakeWeb {
 }
 
 /** With `port` 0 it takes a free one. */
-export async function startFakeWeb({ port = 0, authority = newAuthority(), web = createMadeUpWeb() }: { port?: number; authority?: Authority; web?: MadeUpWeb } = {}): Promise<FakeWeb> {
+export async function startFakeWeb({ port = 0, authority = newAuthority(AUTHORITY), web = createMadeUpWeb() }: { port?: number; authority?: Authority; web?: MadeUpWeb } = {}): Promise<FakeWeb> {
   const refused: string[] = []
   const refuse = (host: string): void => {
     refused.push(host.slice(0, 300))
@@ -94,7 +60,7 @@ export async function startFakeWeb({ port = 0, authority = newAuthority(), web =
     port: 0,
     hostname: HOST,
     idleTimeout: 60,
-    tls: certificateOfSites(authority),
+    tls: certificateFor(authority, NAMES),
     async fetch(request) {
       const { pathname, search } = new URL(request.url)
       const host = (request.headers.get('host') ?? '').toLowerCase().replace(/:\d+$/, '')
@@ -237,7 +203,7 @@ export function parseArgs(argv: readonly string[], env: Readonly<Record<string, 
 if (import.meta.main) {
   refuseOutsideDevelopment('fake-web')
   const { port, keep } = parseArgs(process.argv.slice(2))
-  const web = await startFakeWeb({ port, ...(keep !== null && { authority: authorityIn(keep) }) })
+  const web = await startFakeWeb({ port, ...(keep !== null && { authority: authorityIn(keep, AUTHORITY) }) })
   console.log(`[fake-web] listening on ${web.url}: the searches at /brave, /tavily, /anthropic and /openai, the sites through it as a proxy, and what was asked at ${web.url}/_dev`)
   const stop = () => void web.close().then(() => process.exit(0))
   // (the cast: the type settings that check this file know no signal names)

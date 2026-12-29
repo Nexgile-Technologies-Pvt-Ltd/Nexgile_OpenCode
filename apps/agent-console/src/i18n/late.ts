@@ -40,6 +40,7 @@ export const LATE = [
   'content.change',
   'content.checks',
   'content.clouds',
+  'content.harm',
   'content.kind',
   'content.limit',
   'content.notPossible',

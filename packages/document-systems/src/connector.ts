@@ -79,6 +79,8 @@ export interface SourceFolder {
   folder: true
   name: string
   parentId: string | null
+  /** Who may read what is below it is another matter than before. Only where whoever lists has asked for it, and a list of changes does not name the files. */
+  readersChanged?: true
 }
 
 /** One line of a listing: an original or a folder that is there (new, changed, or in a full listing any), or the id of one that is gone. */

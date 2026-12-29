@@ -1,13 +1,16 @@
 /**
- * The websites that a knowledge base reads again by itself (KBS-6, #1999): which pages, how often, and what became of each page the last time.
- * Whoever changes the documents of the base sees them, reads them now and pauses them; its owner and an administrator say which there are.
- * docs/agents/knowledge-bases.md is the page.
+ * The websites (KBS-6, #1999) and the places in document systems (KBS-8, #2001) that a knowledge base reads again by itself: which pages, how often,
+ * and what became of each page the last time. Whoever changes the documents of the base sees them, reads them now and pauses them; its owner and an
+ * administrator say which websites there are, and only an administrator chooses a place in a document system.
+ * docs/agents/knowledge-bases.md and docs/agents/document-systems.md are the pages.
  */
-import { DEEPEST, MOST_PAGES, MOST_PATTERNS, MOST_STARTS, PAGE_GROUPS, type SourceView, whyOfPage, whyOfReading } from '@nexgile/agent-runtime/knowledge-sources'
+import { DEEPEST, MOST_PAGES, MOST_PATTERNS, MOST_STARTS, PAGE_GROUPS, type SourceView, whyClosed, whyOfPage, whyOfReading } from '@nexgile/agent-runtime/knowledge-sources'
 import type { ReadingRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Name, Search, Time } from '../http/fields.ts'
+import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
+import { rolesOf } from '../runs/may-see.ts'
 import { asked, at, BasePath, type Context, feature, limit, Maker, makersIn, ONE, timeZoneOf, VersionNumber, who } from './knowledge-bases.ts'
 
 /** `name` null: a program with an access key, or nobody knows them here any more. */
@@ -23,9 +26,9 @@ const Reading = z.object({
   endedAt: Time.nullable(),
   /** While the site is left alone for a while: until then nobody asks it. */
   restsUntil: Time.nullable(),
-  /** A word for programs: `no_answer`, `busy`, `connection`, `too_long`, `no_room`, `changed`, `paused`. */
+  /** A word for programs: `no_answer`, `busy`, `connection`, `too_long`, `no_room`, `changed`, `paused`, and of a document system `refused` and `place_gone`. */
   why: z.string().nullable(),
-  /** What the site has said, in a word or a number such as 500. */
+  /** What the site has said, in a word or a number such as 500, or what is wrong with the connection to a document system, such as `credential_refused`. */
   aboutWhy: z.string().nullable(),
   message: z.string().nullable(),
   /** There were more pages than the source may take. */
@@ -53,11 +56,28 @@ const Website = z.object({
   /** The connection of the area whose sign-in goes along, below its address only. Null: none does. */
   connection: z.string().nullable(),
 })
+const System = z.object({
+  /** The connection of the area with whose account it is read. */
+  connection: z.string(),
+  /** The `id` of the place, as `knowledge_bases.source_places` has given it. */
+  place: z.string(),
+  /** What it is: `library`, `folder`, `list`, `pages`, `drive`, `space`, `page` or `database`. */
+  placeKind: z.string(),
+  /** From the top, as people know it: the site, the library and the folders. */
+  names: z.array(z.string()),
+  url: z.string().nullable(),
+  /** `there`: each document has the readers that it has in its system. `base`: whoever may search in the knowledge base may read all of them. */
+  rights: z.enum(['there', 'base']),
+})
 const Source = z.object({
   id: Id,
+  /** `website`, `sharepoint`, `google_drive`, `confluence`, `confluence_data_center` or `notion`. */
   kind: z.string(),
   title: z.string(),
-  website: Website,
+  /** Null: it reads a document system. */
+  website: Website.nullable(),
+  /** Null: it reads a website. */
+  system: System.nullable(),
   /** Five fields of a schedule, in the time zone of the area. Null: only when somebody asks for it. */
   repeats: z.string().nullable(),
   /** Null: it is paused, or does not repeat. */
@@ -68,6 +88,8 @@ const Source = z.object({
   failures: z.int(),
   /** Documents of the newest version that it has brought. */
   documents: z.int(),
+  /** Of those, the ones that nobody may read for now, because the system does not say who may, with a word for programs and a sentence. */
+  closed: z.array(z.object({ why: z.string(), message: z.string(), count: z.int() })),
   /** The last one that has ended. */
   last: Reading.nullable(),
   /** The one that goes on, with how many pages it has asked for and how many it knows by now. */
@@ -103,6 +125,9 @@ const ReportedPage = z.object({
   /** The change of the base in which its text came or went. */
   change: z.int().nullable(),
   leftOutBy: Somebody.nullable(),
+  /** Of a document system: where a person opens it, and the names of its folders. */
+  url: z.string().nullable(),
+  folder: z.string().nullable(),
 })
 
 const given = {
@@ -117,15 +142,24 @@ const given = {
     files: z.boolean(),
     connection: z.string().min(1).max(200).nullable(),
   }).partial(),
+  system: z.strictObject({
+    /** A connection of the area of the kind `document_system`. */
+    connection: z.string().min(1).max(200),
+    place: z.string().min(1).max(2000),
+    /** Left out: as in the system. Notion does not say who may read a page, so there everybody who searches in the base reads all of them. */
+    rights: z.enum(['there', 'base']),
+  }).partial(),
 }
 const NewSource = z.strictObject({
-  /** Left out: the name of the first host. */
+  /** Left out: the name of the first host, or of the place. */
   title: given.title.optional(),
-  /** `0 2 * * *`, or null for only when somebody asks. No more often than once in an hour. Left out: every night at two. */
+  /** `0 2 * * *`, or null for only when somebody asks. No more often than once in an hour. Left out: every night at two, and every hour where the system says what has changed. */
   repeats: given.repeats.optional(),
   /** What is left out is as usual: every page of these hosts that is at most four clicks away, up to 2,000 of them, and no files. */
-  website: given.website.required({ start: true }),
-})
+  website: given.website.required({ start: true }).optional(),
+  /** A place in a document system in the place of a website. */
+  system: given.system.required({ connection: true, place: true }).optional(),
+}).refine(({ website, system }) => (website === undefined) !== (system === undefined), 'has either a "website" or a "system"')
 const ChangedSource = z.strictObject({ ...given, seen: z.string().max(100) }).partial().refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
 
 const SourcePath = BasePath.extend({ source: Id })
@@ -136,17 +170,18 @@ const ofSource = (ctx: Context & { params: { source: string } }) => [...at(ctx),
 const said = <T extends object>(all: T): { [K in keyof T]?: Exclude<T[K], undefined> } => Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)) as never
 
 type MakerOf = Awaited<ReturnType<typeof makersIn>>
-const readingOf = ({ askedBy, counts, source: _source, fromNew: _new, startedAt: _started, rests: _rests, ...reading }: ReadingRow, maker: MakerOf): z.input<typeof Reading> => {
+const readingOf = ({ askedBy, counts, kind, source: _source, fromNew: _new, startedAt: _started, rests: _rests, ...reading }: ReadingRow, maker: MakerOf): z.input<typeof Reading> => {
   const { marked = 0, ...pages } = counts ?? {}
-  return { ...reading, by: maker(askedBy), message: whyOfReading(reading), pages: counts && pages, marked }
+  return { ...reading, by: maker(askedBy), message: whyOfReading({ kind, ...reading }), pages: counts && pages, marked }
 }
 const person = (id: string | null) => (id === null ? null : ({ kind: 'person', id } as const))
 const somebody = (id: string | null, maker: MakerOf): z.input<typeof Somebody> | null => id === null ? null : { id, name: maker({ kind: 'person', id }).name }
 
 async function viewsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly SourceView[]): Promise<Array<z.input<typeof Source>>> {
   const maker = await makersIn(runtime, area, all.flatMap(({ madeBy, pausedBy, last, open }) => [madeBy, person(pausedBy), last?.askedBy ?? null, open?.askedBy ?? null]))
-  return all.map(({ base: _base, timeZone: _zone, asked: isAsked, known, last, open, madeBy, pausedBy, ...source }) => ({
-    ...source, website: { ...source.website, start: [...source.website.start], take: [...source.website.take], leave: [...source.website.leave] },
+  return all.map(({ base: _base, timeZone: _zone, asked: isAsked, known, last, open, madeBy, pausedBy, website, closed, ...source }) => ({
+    ...source, website: website && { ...website, start: [...website.start], take: [...website.take], leave: [...website.leave] },
+    closed: Object.entries(closed).map(([why, count]) => ({ why, message: whyClosed(why), count })),
     madeBy: maker(madeBy), pausedBy: somebody(pausedBy, maker), last: last && readingOf(last, maker), open: open && { ...readingOf(open, maker), asked: isAsked, known },
   }))
 }
@@ -159,13 +194,63 @@ export const knowledgeSourceRoutes = [
     path: SOURCES,
     who,
     feature,
-    summary: 'The websites that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents.',
+    summary: 'The websites and the places in document systems that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents.',
     params: BasePath,
-    answer: z.object({ /** Of the area: the schedules and the times are in it. */ timeZone: z.string(), sources: z.array(Source), /** The caller may add one. */ mayAdd: z.boolean() }),
+    answer: z.object({
+      /** Of the area: the schedules and the times are in it. */
+      timeZone: z.string(),
+      sources: z.array(Source),
+      /** The caller may add a website. */
+      mayAdd: z.boolean(),
+      /** The connections to document systems from which the caller may choose a place. Null: only an administrator who may set up the base does. */
+      systems: z.array(z.object({ connection: z.string(), system: z.string(), title: z.string() })).nullable(),
+    }),
     async handle(ctx) {
       const { may } = await asked(ctx.runtime.bases.get(...at(ctx)))
-      return { timeZone: timeZoneOf(ctx.runtime, ctx.area), sources: await viewsOf(ctx, await asked(ctx.runtime.sourcesOfBases.list(...at(ctx)))), mayAdd: may.set }
+      const isChooser = may.set && rolesOf(ctx.caller, ctx.area).has('administrator')
+      return { timeZone: timeZoneOf(ctx.runtime, ctx.area), sources: await viewsOf(ctx, await asked(ctx.runtime.sourcesOfBases.list(...at(ctx)))), mayAdd: may.set, systems: isChooser ? ctx.runtime.documentSystems.connectionsOf(ctx.area) : null }
     },
+  }),
+  route({
+    id: 'knowledge_bases.source_places',
+    method: 'GET',
+    path: `${ONE}/source-places`,
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    feature,
+    summary: 'What an administrator can choose from in a document system: its sites, drives and spaces, and with `within` what is in one of them. The names are those that the account of the connection sees. Nothing of the texts is read.',
+    params: BasePath,
+    query: z.object({
+      /** A connection of the area of the kind `document_system`. */
+      connection: z.string().min(1).max(200),
+      /** The `id` of a place. Left out: what there is at the top. */
+      within: z.string().min(1).max(2000).optional(),
+      /** `next` of the answer before. */
+      page: z.string().min(1).max(4000).optional(),
+      /** A part of the name, where the system finds places by it (`isSearched`). */
+      search: Search.optional(),
+    }),
+    answer: z.object({
+      system: z.string(),
+      /** It says who may read each document. False: whoever searches in the knowledge base reads all of what a source takes. */
+      hasRights: z.boolean(),
+      /** It finds places by a part of their name. */
+      isSearched: z.boolean(),
+      places: z.array(z.object({
+        id: z.string(),
+        kind: z.string(),
+        name: z.string(),
+        url: z.string().nullable(),
+        /** `none`: the connection names it, and its account may not read it. */
+        access: z.enum(['read', 'none']),
+        /** So many rows or pages are in it, where the system says so. */
+        holds: z.object({ count: z.int(), more: z.boolean() }).optional(),
+      })),
+      next: z.string().nullable(),
+      /** There may be others that the list cannot name. Search finds them. */
+      more: z.boolean().optional(),
+    }),
+    errors: ['conflict', 'unavailable'],
+    handle: ({ query: { connection, within, page, search }, ...ctx }) => asked(ctx.runtime.sourcesOfBases.places(...at(ctx), { connection, within: within ?? null, page: page ?? null, words: search, signal: ctx.request.signal })),
   }),
   route({
     id: 'knowledge_bases.add_source',
@@ -173,13 +258,16 @@ export const knowledgeSourceRoutes = [
     path: SOURCES,
     who,
     feature,
-    summary: 'Adds a website to a knowledge base. It is read at once in the background, by the rules of its robots.txt, and then as often as `repeats` says: each page is a document, and only pages that are new, changed or gone make a new version. For the owner of the base and an administrator; only an administrator lets it sign in with a connection.',
+    summary: 'Adds a website, or a place in a document system, to a knowledge base. It is read at once in the background, and then as often as `repeats` says: each page is a document, and only pages that are new, changed or gone make a new version. For the owner of the base and an administrator; only an administrator lets it sign in with a connection, and chooses a place in a document system.',
     params: BasePath,
     body: NewSource,
     answer: Source,
     status: 201,
-    errors: ['conflict', 'too_many'],
-    handle: ({ body: { title, repeats, website }, ...ctx }) => viewOf(ctx, ctx.runtime.sourcesOfBases.add(...at(ctx), { ...said({ title, repeats }), ...said(website), start: website.start })),
+    errors: ['conflict', 'too_many', 'unavailable'],
+    handle: ({ body: { title, repeats, website, system }, ...ctx }) =>
+      viewOf(ctx, system
+        ? ctx.runtime.sourcesOfBases.addSystem(...at(ctx), { ...said({ title, repeats }), ...said(system), connection: system.connection, place: system.place })
+        : ctx.runtime.sourcesOfBases.add(...at(ctx), { ...said({ title, repeats }), ...said(website!), start: website!.start })),
   }),
   route({
     id: 'knowledge_bases.source',
@@ -187,7 +275,7 @@ export const knowledgeSourceRoutes = [
     path: SOURCE,
     who,
     feature,
-    summary: 'One website of a knowledge base, with its last reading and the one that goes on.',
+    summary: 'One source of a knowledge base, with its last reading and the one that goes on.',
     params: SourcePath,
     answer: Source,
     handle: (ctx) => viewOf(ctx, ctx.runtime.sourcesOfBases.get(...ofSource(ctx))),
@@ -198,12 +286,15 @@ export const knowledgeSourceRoutes = [
     path: SOURCE,
     who,
     feature,
-    summary: 'Changes the name of a source, how often it is read, or which pages it takes. With other pages it is read once more at once, and pages that it does not take any more go with that reading. For the owner of the base and an administrator.',
+    summary: 'Changes the name of a source, how often it is read, or what it takes. With other pages or another place it is read once more at once, and pages that it does not take any more go with that reading. For the owner of the base and an administrator.',
     params: SourcePath,
     body: ChangedSource,
     answer: Source,
-    errors: ['conflict'],
-    handle: ({ body: { seen, title, repeats, website }, ...ctx }) => viewOf(ctx, ctx.runtime.sourcesOfBases.set(...ofSource(ctx), { ...said({ title, repeats }), ...said(website ?? {}) }, said({ seen }))),
+    errors: ['conflict', 'unavailable'],
+    async handle({ body: { seen, title, repeats, website, system }, ...ctx }) {
+      if (website && system) throw new HttpError('bad_request', 'A source reads either a website or a place in a document system.')
+      return viewOf(ctx, ctx.runtime.sourcesOfBases.set(...ofSource(ctx), { ...said({ title, repeats }), ...said(website ?? {}), ...(system && { system: said(system) }) }, said({ seen })))
+    },
   }),
   route({
     id: 'knowledge_bases.delete_source',
@@ -211,7 +302,7 @@ export const knowledgeSourceRoutes = [
     path: SOURCE,
     who,
     feature,
-    summary: 'The knowledge base does not read this website any more. `documents`: `go` takes out everything that it has brought, in one change that can be undone like any other; `stay` keeps it as it is now. For the owner of the base and an administrator.',
+    summary: 'The knowledge base does not read this source any more. `documents`: `go` takes out everything that it has brought, in one change that can be undone like any other; `stay` keeps it as it is now, which cannot be with documents that have the rights of another system. For the owner of the base and an administrator.',
     params: SourcePath,
     query: z.object({ documents: z.enum(['go', 'stay']) }),
     answer: z.object({ /** The one that takes the documents out. Null: there were none, or they stay. */ change: z.int().nullable() }),
@@ -223,7 +314,7 @@ export const knowledgeSourceRoutes = [
     path: `${SOURCE}/read`,
     who,
     feature,
-    summary: 'Reads the website now, in the background, also while it is paused. When it is being read already, nothing else begins. For whoever changes the documents of the base.',
+    summary: 'Reads the source now, in the background, also while it is paused. When it is being read already, nothing else begins. For whoever changes the documents of the base.',
     params: SourcePath,
     answer: Source,
     handle: (ctx) => viewOf(ctx, ctx.runtime.sourcesOfBases.read(...ofSource(ctx))),
@@ -234,7 +325,7 @@ export const knowledgeSourceRoutes = [
     path: `${SOURCE}/pause`,
     who,
     feature,
-    summary: 'The website is not read any more by itself until somebody lets it go on. A reading that goes on ends, and its documents stay as they are. For whoever changes the documents of the base.',
+    summary: 'The source is not read any more by itself until somebody lets it go on. A reading that goes on ends, and its documents stay as they are. For whoever changes the documents of the base.',
     params: SourcePath,
     answer: Source,
     handle: (ctx) => viewOf(ctx, ctx.runtime.sourcesOfBases.pause(...ofSource(ctx), true)),
@@ -245,7 +336,7 @@ export const knowledgeSourceRoutes = [
     path: `${SOURCE}/resume`,
     who,
     feature,
-    summary: 'The website is read by itself again, at the next time of its schedule.',
+    summary: 'The source is read by itself again, at the next time of its schedule.',
     params: SourcePath,
     answer: Source,
     handle: (ctx) => viewOf(ctx, ctx.runtime.sourcesOfBases.pause(...ofSource(ctx), false)),
@@ -276,7 +367,7 @@ export const knowledgeSourceRoutes = [
       const maker = await makersIn(ctx.runtime, ctx.area, pages.map(({ leftOutBy }) => person(leftOutBy)))
       return {
         ...found,
-        pages: pages.map(({ group: of, why, leftOutBy, ...page }) => ({ ...page, group: of as (typeof PAGE_GROUPS)[number], why, message: whyOfPage(why), leftOutBy: somebody(leftOutBy, maker) })),
+        pages: pages.map(({ group: of, why, leftOutBy, ...page }) => ({ ...page, group: of as (typeof PAGE_GROUPS)[number], why, message: whyOfPage(why, page.address), leftOutBy: somebody(leftOutBy, maker) })),
       }
     },
   }),
@@ -286,7 +377,7 @@ export const knowledgeSourceRoutes = [
     path: `${SOURCE}/take-again`,
     who,
     feature,
-    summary: 'A page whose document somebody has taken out comes back: the website is read now, and from then on it is kept up to date like the others. For whoever changes the documents of the base.',
+    summary: 'A page whose document somebody has taken out comes back: the source is read now, and from then on it is kept up to date like the others. For whoever changes the documents of the base.',
     params: SourcePath,
     body: z.strictObject({ address: z.string().min(1).max(2000) }),
     answer: null,
@@ -298,7 +389,7 @@ export const knowledgeSourceRoutes = [
     path: `${SOURCE}/readings`,
     who,
     feature,
-    summary: 'The last readings of a website, the newest first: who asked for each, how it ended, and how many pages were new, changed and gone.',
+    summary: 'The last readings of a source, the newest first: who asked for each, how it ended, and how many pages were new, changed and gone.',
     params: SourcePath,
     query: z.object({ /** The number of the last one of the page before. */ after: VersionNumber.optional(), limit: limit(20, 100) }),
     answer: z.object({ readings: z.array(Reading) }),

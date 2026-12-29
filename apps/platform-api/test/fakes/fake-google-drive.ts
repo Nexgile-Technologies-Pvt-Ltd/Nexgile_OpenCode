@@ -15,7 +15,8 @@
  * - **Files:** `drives.list|get`, `files.list` of a drive (`trashed`, `in parents` and `mimeType` in `q`), `files.get` with
  *   its bytes (`alt=media`), and `files.export` of what Google's own programs made. Only the asked `fields` are answered.
  * - **Changes:** `changes.getStartPageToken` and `changes.list` of a drive. A file is in the list once, where it changed
- *   last. A change of a folder names the folder and not what is in it.
+ *   last. A change of a folder names the folder and not what is in it, but for one of who may open it: "The change log records a
+ *   separate entry for the modified item and for each affected descendant" (developers.google.com/drive/api/v3/about-changes).
  * - **Errors** as Google documents them: 404 for what is gone and for what is closed to the account, 403 with a `reason`.
  *
  * What Google's pages leave open is marked `Not documented` where it is decided here, for the hardest case.
@@ -332,13 +333,12 @@ export function createFakeGoogle(options: { now?: () => number } = {}): FakeGoog
       limit(path, limited = true) {
         const e = find(path)
         e.limited = limited
-        changed(e)
+        for (const one of below(e)) changed(one)
       },
       share(path, who, role = 'reader', o) {
         const e = find(path)
         grant(e.shared, who, role, o)
-        // Not documented: whether a permission is a change of the file. Here it is one, as moving a file is.
-        changed(e)
+        for (const one of below(e)) changed(one)
       },
       block(path, blocked = true) {
         const e = find(path)

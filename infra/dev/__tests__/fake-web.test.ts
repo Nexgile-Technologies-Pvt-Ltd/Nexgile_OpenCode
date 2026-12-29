@@ -3,12 +3,13 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { authorityIn, type FakeWeb, outsideOf, parseArgs, startFakeWeb } from '../fake-web.ts'
+import { authorityIn } from '../authority.ts'
+import { type FakeWeb, outsideOf, parseArgs, startFakeWeb } from '../fake-web.ts'
 import { KEYS, SEARCH_AT } from '../fake-web/searches.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'fake-web-'))
 let web: FakeWeb
-beforeAll(async () => void (web = await startFakeWeb({ authority: authorityIn(folder) })))
+beforeAll(async () => void (web = await startFakeWeb({ authority: authorityIn(folder, 'Made-up web of a test') })))
 beforeEach(() => void ((web.web.seen.length = 0), (web.refused.length = 0)))
 afterAll(async () => {
   await web.close()
@@ -81,7 +82,7 @@ test('its own pages', async () => {
 })
 
 test('the authority stays the same over starts, and nobody else on the machine reads its key', () => {
-  expect(authorityIn(folder)).toEqual(web.authority)
+  expect(authorityIn(folder, 'Another name')).toEqual(web.authority)
   expect(readFileSync(join(folder, 'authority.pem'), 'utf8')).toBe(web.authority.certificate)
   if (process.platform !== 'win32') expect(statSync(join(folder, 'authority.key')).mode & 0o077).toBe(0)
 })

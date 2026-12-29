@@ -130,7 +130,7 @@ describe('What somebody has seen', () => {
     await w.searching.set(AREA, EDDIE, base, { length: 400 })
     for (let i = 0; i < 5; i++) await w.read(), await w.indexer.round(AREA, new AbortController().signal)
     expect(await w.bases.get(AREA, ADA, base)).toMatchObject({ inUse: 2 })
-    expect(await w.bases.compare(AREA, EDDIE, base, { from: 1, to: 2 })).toEqual({ added: 0, changed: 0, removed: 0, documents: [] })
+    expect(await w.bases.compare(AREA, EDDIE, base, { from: 1, to: 2 })).toEqual({ added: 0, changed: 0, removed: 0, documents: [], next: null })
     expect(await change({ removeAll: { words: 'a' }, seen: 1 })).toMatchObject({ version: 3, removed: 1 })
   })
 })
@@ -142,10 +142,11 @@ describe('What is different between two versions', () => {
     const forward = await w.bases.compare(AREA, EDDIE, base, { from: 1, to: 2 })
     expect(forward).toEqual({
       added: 1, changed: 2, removed: 1,
+      next: null,
       documents: [{ name: 'a', title: 'a', what: 'changed', isOtherText: true }, { name: 'b', title: 'b', what: 'changed', isOtherText: false }, { name: 'c', title: 'c', what: 'removed', isOtherText: true }, { name: 'new', title: 'Brand new', what: 'added', isOtherText: true }],
     })
     expect(await w.bases.compare(AREA, EDDIE, base, { from: 2, to: 1 })).toMatchObject({ added: 1, changed: 2, removed: 1 })
-    expect(await w.bases.compare(AREA, EDDIE, base, { from: 2, to: 2 })).toEqual({ added: 0, changed: 0, removed: 0, documents: [] })
+    expect(await w.bases.compare(AREA, EDDIE, base, { from: 2, to: 2 })).toEqual({ added: 0, changed: 0, removed: 0, documents: [], next: null })
     // before the first version there was nothing
     expect(await w.bases.compare(AREA, EDDIE, base, { from: 0, to: 1 })).toMatchObject({ added: 4, changed: 0, removed: 0 })
     // the numbers are those of all pages

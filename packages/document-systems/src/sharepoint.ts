@@ -154,8 +154,10 @@ export function linesOf(item: Json, columns: DayColumns | null = null, ownerColu
   if (item.deleted !== undefined) return [{ externalId, gone: true }]
   const parentId = textOf(recordOf(item.parentReference).id)
   const name = textOf(item.name) ?? '-'
-  if (item.root !== undefined) return [{ externalId, folder: true, name, parentId: null }]
-  if (item.folder !== undefined && item.package === undefined) return [{ externalId, folder: true, name, parentId }]
+  // said only when it was asked for (`SHOWS_SHARING`)
+  const readers = textOf(item['@microsoft.graph.sharedChanged'])?.toLowerCase() === 'true' ? { readersChanged: true as const } : {}
+  if (item.root !== undefined) return [{ externalId, folder: true, name, parentId: null, ...readers }]
+  if (item.folder !== undefined && item.package === undefined) return [{ externalId, folder: true, name, parentId, ...readers }]
   const published = publishedOf(item)
   const size = typeof item.size === 'number' ? item.size : null
   const original: SourceItem = {
@@ -297,8 +299,8 @@ class Library implements GraphCalls {
   }
 
   /** `about`: what a 403 or a 404 is about, the library or one file of it. */
-  async get(address: string, about: { siteId: string; one?: boolean }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
-    const res = await this.reader.request(address, { signal, ...(timeoutMs ? { timeoutMs } : {}) })
+  async get(address: string, about: { siteId: string; one?: boolean; headers?: Record<string, string> }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
+    const res = await this.reader.request(address, { signal, ...(about.headers && { headers: about.headers }), ...(timeoutMs ? { timeoutMs } : {}) })
     await this.refuse(res.status, about)
     try {
       return recordOf(res.json())
@@ -321,7 +323,7 @@ class Library implements GraphCalls {
   }
 
   /** `get` with the approval state of each file and the columns with its days, as far as Graph gives them. */
-  async getWithFields(address: string, about: { siteId: string; one?: boolean }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
+  async getWithFields(address: string, about: { siteId: string; one?: boolean; headers?: Record<string, string> }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
     for (;;) {
       try {
         return await this.get(address + this.asks[0]!, about, signal, timeoutMs)
@@ -385,25 +387,30 @@ export interface SharePointChoices {
   ownerColumn?: string | null
   /** SRC-15: whether the names of sensitivity labels are asked for. */
   labels?: boolean
+  /** Whether a list of changes names the files and folders whose readers have changed, too. */
+  sharing?: boolean
   /** The lines of a library without the files that the product has put there itself. */
   withoutOurs?(driveId: string, lines: SourceChange[]): Promise<SourceChange[]>
 }
 
 /** What a source with these settings reads. `reader`: the calls of its connection. */
-export function sharePointReader(host: SystemHost, reader: ConnectionReader, settings: unknown, { columns = null, ownerColumn = null, labels = false, withoutOurs }: SharePointChoices = {}): SourceReader {
+export function sharePointReader(host: SystemHost, reader: ConnectionReader, settings: unknown, { columns = null, ownerColumn = null, labels = false, sharing = false, withoutOurs }: SharePointChoices = {}): SourceReader {
   const [place, list, pages] = [placeOf(settings), listSettingsOf(settings), pagesSettingsOf(settings)]
   const siteId = (place ?? list ?? pages)?.siteId
   const library = new Library(host, reader, columns, ownerColumn, labels)
   // Whoever takes a site from the connection ends the reading of it, whatever the app may still open
   if (!siteId || !library.site(siteId)) throw new ConnectorError('unauthorized')
-  if (place) return filesReader(library, place, async (lines) => (withoutOurs ? withoutOurs(place.driveId, lines) : lines))
+  if (place) return filesReader(library, place, sharing, async (lines) => (withoutOurs ? withoutOurs(place.driveId, lines) : lines))
   // a file here is a whole list, or a page, and neither names who keeps it
   const team = teamOf(library, `/sites/${part(siteId)}/drive`)
   if (list) return { ...listReader(library, list), team, ...library.readersOf(siteId, (calls) => listPlaces(calls, list)) }
   return { ...pagesReader(library, pages!), team, ...library.readersOf(siteId, (calls) => pagePlaces(calls, pages!)) }
 }
 
-function filesReader(library: Library, { siteId, driveId, rootId }: SharePointSettings, withoutOurs: (lines: SourceChange[]) => Promise<SourceChange[]>): SourceReader {
+/** https://learn.microsoft.com/onedrive/developer/rest-api/concepts/scan-guidance, read on 29 December 2026. Of a folder, the list names the folder alone and none of the files in it. */
+const SHOWS_SHARING = { prefer: 'deltashowsharingchanges' }
+
+function filesReader(library: Library, { siteId, driveId, rootId }: SharePointSettings, sharing: boolean, withoutOurs: (lines: SourceChange[]) => Promise<SourceChange[]>): SourceReader {
   const drive = `/drives/${part(driveId)}`
   const itemAt = (id: string) => `${drive}/items/${part(id)}`
   let worked = false
@@ -413,7 +420,8 @@ function filesReader(library: Library, { siteId, driveId, rootId }: SharePointSe
     async changes(marker, { signal }) {
       if (marker !== null && !marker.startsWith(`${GRAPH}/`)) throw new ConnectorError('marker_expired')
       // the address it gives for the next page and for later changes asks for the same
-      const page = marker === null ? await library.getWithFields(`${drive}/root/delta?$select=${LISTED}&$top=${PAGE_SIZE}`, { siteId }, signal, PAGE_TIMEOUT_MS) : await library.get(marker, { siteId }, signal, PAGE_TIMEOUT_MS)
+      const about = { siteId, ...(sharing && { headers: SHOWS_SHARING }) }
+      const page = marker === null ? await library.getWithFields(`${drive}/root/delta?$select=${LISTED}&$top=${PAGE_SIZE}`, about, signal, PAGE_TIMEOUT_MS) : await library.get(marker, about, signal, PAGE_TIMEOUT_MS)
       const more = textOf(page['@odata.nextLink'])
       const next = more ?? textOf(page['@odata.deltaLink'])
       if (!next?.startsWith(`${GRAPH}/`)) throw new ConnectorError('unavailable')
