@@ -62,7 +62,7 @@ export class RemoteBoxes implements Boxes {
     close: async (id) => void (await this.post('/v1/computers/close', { id }, AbortSignal.timeout(STATE_MS * 10)).catch(() => {})),
   }
 
-  private async openComputer(call: ComputerCall, signal?: AbortSignal): Promise<ComputerOpened> {
+  private async openComputer({ of: _of, ...call }: ComputerCall, signal?: AbortSignal): Promise<ComputerOpened> {
     const noBox = (message: string): ComputerOpened => ({ kind: 'refused', code: 'no_box', message })
     try {
       const response = await this.post('/v1/computers', call, within(signal, (this.options.waitMs ?? WAY_MS) + OPEN_MS))

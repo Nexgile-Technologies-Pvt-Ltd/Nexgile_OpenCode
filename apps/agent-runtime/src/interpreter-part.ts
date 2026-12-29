@@ -13,6 +13,7 @@ import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversa
 import type { OpensOldFiles, Printer } from '@nexgile/agent-runtime/documents'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
+import type { StoredComputers } from '@nexgile/agent-runtime/computers'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { type CasePicturesOptions, type PicturesOfCases, type StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
@@ -58,6 +59,8 @@ export interface InterpreterBase {
   code: CodeDesk
   /** The folders of agents that calculate with code, and what is kept of their programs. */
   calculations: Calculations
+  /** The computers on which agents work with a browser. */
+  computers: StoredComputers
   hashKeys: HashKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
@@ -91,7 +94,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const { pages, papers, shower, shownToModels } = base.files
   const kept = new StoredKeptValues({ store, clock, content: base.content, keys: base.settings.encryptionKeys })
-  const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs }, request)
+  const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs, computers: base.computers }, request)
   const services: InterpreterServices = {
     ...base,
     functions: base.around?.functions(functions) ?? functions,

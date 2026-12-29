@@ -27,7 +27,8 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   if (view.state !== 'open') return over(view, writer, link)
   const hasSaidYes = view.you.why === 'said_yes'
   if (!view.you.may && !hasSaidYes) return { kind: 'none' }
-  if (!maySayYesThere(there, view)) return { kind: 'none', link }
+  // nobody presses a button at a site whose page they have not seen, and a card has no picture of it
+  if (view.computer !== null || !maySayYesThere(there, view)) return { kind: 'none', link }
 
   const person = looksAgain && !hasSaidYes ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))

@@ -36,6 +36,7 @@ const Said = z.object({
   file: z.object({ name: Text.max(1_000), bytes: z.base64() }).nullable(),
   refused: z.array(Text.max(1_000)).max(10_000),
   notes: z.array(Text.max(30_000)).max(1_000),
+  hadUnseen: z.boolean(),
   saved: z.unknown(),
 })
 

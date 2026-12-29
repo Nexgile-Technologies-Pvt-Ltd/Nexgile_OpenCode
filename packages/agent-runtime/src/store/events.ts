@@ -196,12 +196,12 @@ export async function placesOfSentences(tx: AreaTx, runId: string, { before = nu
   return rows.map(({ number }) => number)
 }
 
-/** The steps that decided by a rule, used a memory, ran a program or made a file, are over, and rest on none of these observations. One that has failed does not say on what it rests, so it is none of them. */
+/** The steps that decided by a rule, used a memory, ran a program, made a file or worked on a computer, are over, and rest on none of these observations. One that has failed does not say on what it rests, so it is none of them. */
 export async function rulesWithout(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<Set<string>> {
   const rows = await sqlOf(tx)<{ step: string }>`
     select r.details->>'step' as step
     from run_events r join run_events f on f.area_id = r.area_id and f.run_id = r.run_id and f.type = 'step.finished' and f.details->>'step' = r.details->>'step'
-    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'sentences.checked', 'memory.used', 'memory.proposed', 'code.asked', 'file.made', 'file.written')
+    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'answer.scored', 'sentences.checked', 'memory.used', 'memory.proposed', 'code.asked', 'file.made', 'file.written', 'computer.acted')
     group by r.details->>'step'
     having not bool_or(f.details->>'result' = 'failed' or case when f.details->'observationIds' is not null then exists (
       select from jsonb_array_elements_text(f.details->'observationIds') one where jsonb_exists((select ${namesOf(observationIds)}::text::jsonb), one)) else false end)`
@@ -277,7 +277,7 @@ export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly s
 
 /**
  * What in this run rests on these reads alone. `steps`: they are over, and whatever they have read is one of `own`. `before`: the number of the
- * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, or what an agent remembers or a workflow has kept from other cases. A
+ * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, a page on the computer of an agent, or what an agent remembers or a workflow has kept from other cases. A
  * step says on which reads it rests, and does not name those others: the kinds of steps below bring what a system, a person, an event, a function
  * or another run has answered. Null: there is none. `foreign`: that of the first read which is none of `own`. A program of an agent can use whatever
  * was there before it, so what it has given is one of `own` when it ended before both, and before `until`.
@@ -289,7 +289,8 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person,
       (select min(number) from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'action.done'
         and jsonb_exists((select ${namesOf(reads)}::text::jsonb), details->>'receipt') and not jsonb_exists((select ${namesOf(own)}::text::jsonb), details->>'receipt')) as foreign,
       (select min(e.number) from run_events e where e.area_id = ${tx.area} and e.run_id = ${runId} and (
-        e.type in ('approval.said', 'approval.decided', 'action.looked_for')
+        -- a site shows to the account of the area what it does not show to everybody
+        e.type in ('approval.said', 'approval.decided', 'action.looked_for', 'computer.acted')
         or (e.type = 'memory.used' and (e.details->>'does' = 'recall' or e.details->>'refused' = 'changed') and e.details->'entries' <> '[]'::jsonb)
         or e.type = 'steps.taken'
         or (e.type = 'kept.found' and e.details->'found' <> '[]'::jsonb)

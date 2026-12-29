@@ -75,6 +75,11 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     case 'outside.opened':
     case 'outside.answered':
       return false
+    // the page about its computer has every act. Here stands what a person had a hand in, and what did not go well
+    case 'computer.opened':
+      return event.times > 1
+    case 'computer.acted':
+      return event.end !== 'done' || event.asks !== null || event.act === 'sign_in'
     case 'approval.said':
       // the word that ends an approval is told by `approval.decided`, which comes next
       return event.moreNeeded > 0

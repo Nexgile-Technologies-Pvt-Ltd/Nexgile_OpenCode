@@ -12,7 +12,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { answeringBoxes } from './made-up-boxes.ts'
 import { type MadeUpMicrosoft, openMicrosoft } from './made-up-microsoft.ts'
-import { ACCOUNTS, DOOR, FUNCTIONS, MadeUpValues, type Marks, SITE, WORKFLOWS } from './made-up-values.ts'
+import { ACCOUNTS, DOOR, FUNCTIONS, MadeUpValues, type Marks, PORTAL, SITE, WORKFLOWS } from './made-up-values.ts'
 import { activate } from './orders.ts'
 import { createInstallation, quietSignInService, type TestInstallation, withFeatures } from './test-program.ts'
 
@@ -37,10 +37,11 @@ beforeAll(async () => {
   values = new MadeUpValues(SEED, microsoft)
   const { url } = values
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${withFeatures('answer_sources', 'files', 'memory', 'sealed_box')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+  t = await createInstallation((text) => `${withFeatures('answer_sources', 'computers', 'files', 'memory', 'sealed_box', 'web')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
+      portal: { kind: web, settings: { sites: [${PORTAL}], forms: [${PORTAL}], browser: true } }
 ${microsoft.connection('books', [SITE])}    pageOwners: [shop-lead]
     roles:
       administrator: { people: [owner@acme.test] }
@@ -53,12 +54,12 @@ ${microsoft.network}${boxes.settings}`)
   // the proxy is a setting of the whole process, and this file has one of its own
   Object.assign(t.env, boxes.env)
   Object.assign(process.env, t.env, microsoft.env, { CLIENT: 'made-up', ACCOUNT: 'token-ours' })
-  program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), env: process.env as Record<string, string> })
+  program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), computers: values.computers, env: process.env as Record<string, string> })
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
   await call(program, admin, 'PUT', `${AREA}/box`, { isOn: true, reason: 'For the scripts.' })
   await activate(program, values.files())
   const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-  for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker', 'agent/orders/decider']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far', books: 'books' } })).status).toBe(200)
+  for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker', 'agent/orders/surfer', 'agent/orders/decider']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far', books: 'books' } })).status).toBe(200)
 
   who.mia = await addPerson(program, 'Mia', { finance: ['builder', 'staff'] }) // starts runs, and has no role for values
   who.otto = await addPerson(program, 'Otto', { finance: ['operator', 'staff'] }) // starts runs, and is an operator
@@ -201,6 +202,7 @@ const NAME = /\.(subject|caseKey)$/
 const PAGE = /^\/pages \.pages\.(title|address|note)$|^\/pages\/answers \.answers\.(said\.(title|address)|note)$/
 /** Whoever looks at a decision again sees on what it rests, and nothing else of the run. */
 const DECISION = /^\/runs\/[^/ ]+\/decision(\/page)? /
+const COMPUTER = /^\/runs\/[^/ ]+\/computers /
 /** Lea decides, so she reads on what it rests, on the page and in the files of the case. `asked`: the role that this question is for, when it is the page of one. */
 function mayRead(name: Name, mark: string, place: string, asked: string | null): boolean {
   if (AUDITORS.has(name)) return true
@@ -209,6 +211,8 @@ function mayRead(name: Name, mark: string, place: string, asked: string | null):
   // the text of a question is for whoever is asked, and whoever has the same role reads what was answered
   if (asked !== null && ASKED[asked]!.includes(name)) return true
   if (name === 'rita') return DECISION.test(place)
+  // whoever is asked before an agent sends something may take its computer over, so she watches it
+  if (name === 'lea' && COMPUTER.test(place)) return true
   if (!OPERATORS.has(name) && !(name === 'lea' && /^\/(approvals|files)\//.test(place))) return false
   return cls !== 'own' || CALLED_WITH.test(place) || (asked?.startsWith('role:') === true && /^\S+ \.(text|title)\b/.test(place))
 }
@@ -244,7 +248,7 @@ async function lookAt(run: string): Promise<void> {
     if (event.type === 'sources.compared') compared.set(event.result, (compared.get(event.result) ?? new Set()).add(`${run} ${event.step}`))
   }
   for (const name of Object.keys(who) as Name[]) {
-    for (const part of ['', '/events', '/agents', '/check', '/export', '/decision', '/decision/page', '/files']) await look(name, `/runs/${run}${part}`)
+    for (const part of ['', '/events', '/agents', '/check', '/export', '/decision', '/decision/page', '/files', '/computers']) await look(name, `/runs/${run}${part}`)
     for (const id of approvals) for (const part of ['', '/now', '/steps', '/alike']) await look(name, `/approvals/${id}${part}`)
     for (const [id, role] of questions) await look(name, `/questions/${id}`, role)
     for (const id of actions) await look(name, `/actions/${id}`)

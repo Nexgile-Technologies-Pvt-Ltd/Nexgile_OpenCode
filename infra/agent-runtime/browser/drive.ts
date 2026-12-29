@@ -13,9 +13,10 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BrowserContext, Frame, Locator, Page, Response, Route } from 'playwright-core'
 import {
-  aboutField, answered, type Control, choose, find, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, left, lists, NOT_WHOLE, notEncrypted, PAGE_MS, PAYS, plain, quoted, see, SEE_MS, type Seen, settle, Silent, STEP_MS, Stopped, time,
+  aboutField, answered, type Control, choose, find, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, left, lists, NOT_WHOLE, notEncrypted, PAGE_MS, plain, quoted, see, SEE_MS, type Seen, settle, Silent, STEP_MS, Stopped, time,
   whyElsewhere, within,
 } from './page.ts'
+import { PAYS } from './words.ts'
 
 /** `packages/agent-runtime/src/connectors/web/box-browser.ts` writes it. */
 export interface Task {

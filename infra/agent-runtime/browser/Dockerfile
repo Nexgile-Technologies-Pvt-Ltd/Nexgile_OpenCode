@@ -23,7 +23,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     tar -xzf "playwright-core-${PLAYWRIGHT_VERSION}.tgz" --strip-components=1 -C /box/node_modules/playwright-core; \
     # what only installs browsers, records and shows
     rm -rf /box/node_modules/playwright-core/bin /box/node_modules/playwright-core/lib/vite
-COPY infra/agent-runtime/browser/drive.ts infra/agent-runtime/browser/computer.ts infra/agent-runtime/browser/page.ts /box/
+COPY infra/agent-runtime/browser/drive.ts infra/agent-runtime/browser/computer.ts infra/agent-runtime/browser/page.ts infra/agent-runtime/browser/words.ts /box/
 COPY infra/agent-runtime/box/inside.py /box/
 COPY LICENSE NOTICE TRADEMARK.md /licenses/
 COPY infra/agent-runtime/browser/notices.mjs ./

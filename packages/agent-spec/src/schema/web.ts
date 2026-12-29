@@ -59,6 +59,9 @@ export const BrowseReadCallSchema = z.strictObject({
   steps: TemplateSchema.describe('What it does there, one after the other: "${input.steps}", a field of the input that holds a list. Without it, the page is only opened, with its scripts.').optional(),
 })
 
+/** What a page of a test sends when somebody goes there. Each of them needs the yes of a person, as at a real site. */
+export const COMPUTER_SENDS = ['send', 'buy', 'delete', 'terms'] as const
+
 /** One page of the made-up web of a test. */
 export const TestPageSchema = z.strictObject({
   address: z
@@ -69,6 +72,7 @@ export const TestPageSchema = z.strictObject({
   title: TitleSchema,
   text: text({ max: PACKAGE_LIMITS.documentText }).describe('Its text. A line with "#" is a heading, and "[words](address)" is a link that a browser can click.'),
   changed_at: MomentSchema.describe('The date that the search says for it.').optional(),
+  sends: z.enum(COMPUTER_SENDS).describe('A link to this page is a button that sends something to the site, such as an order. An agent with a computer presses it only after a person has said yes.').optional(),
   leads_to: z.string().max(2_000).refine((value) => URL.canParse(value), { error: 'Write the whole address.' }).describe('Where it sends whoever opens it.').optional(),
 })
 export type TestPage = z.infer<typeof TestPageSchema>

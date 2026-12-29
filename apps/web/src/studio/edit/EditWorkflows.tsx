@@ -37,6 +37,7 @@ import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
+import { useComputerMarks } from '../classes/ComputerMarks'
 import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
 import { usePinMarks } from '../try/Pins'
 import { usePins } from '../try/use-pins'
@@ -92,7 +93,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
-  const [offersData, offersRemember] = [useGap('flw', org.orgId), useGap('mem', org.orgId)]
+  const [offersData, offersRemember, offersComputer] = [useGap('flw', org.orgId), useGap('mem', org.orgId), useGap('sbx', org.orgId)]
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
   const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, hasScripts: offersScripts, hasFiles } = editing
   // a test holds only made-up files
@@ -126,7 +127,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const notesOf = useNotes({ client, projectId: project.id, files, model, workflows, workflow: shownId, picture, noteId: wantedNote, editing, asFile, go })
   const closeNotes = notesOf?.closePage
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
-  const marks = useJoinedMarks(usePinMarks(usePins(client, params, true), model, shownId), useScoreMarks({ client, projectId: project.id, model, workflow: shownId, picture }))
+  const marks = useJoinedMarks(useJoinedMarks(usePinMarks(usePins(client, params, true), model, shownId), useScoreMarks({ client, projectId: project.id, model, workflow: shownId, picture })), useComputerMarks({ client, projectId: project.id, workflow: shownId, picture, mayStop: true }))
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */
@@ -406,7 +407,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   }
   const onNew: OnNew = (part, use, forWhat) => setMaking({ part, use, forWhat, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} hasOthers={editing.hasOthers} kinds={kindsOffered({ data: offersData, classify: offersData, rank: offersData, improve: offersData, plan: offersData, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} hasOthers={editing.hasOthers} kinds={kindsOffered({ data: offersData, classify: offersData, rank: offersData, improve: offersData, plan: offersData, computer: offersComputer, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
       ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (

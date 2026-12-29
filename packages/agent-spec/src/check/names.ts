@@ -119,6 +119,12 @@ export function checkNames(known: Known, add: Add): void {
       if (step.kind === 'agent' && step.sources?.model !== undefined) inside(from, [...path, 'sources', 'model'], 'models', step.sources.model)
       if (step.kind === 'classify' || step.kind === 'rank') inside(from, [...path, 'model'], 'models', step.model)
       if (step.kind === 'plan' && step.worker?.model !== undefined) inside(from, [...path, 'worker', 'model'], 'models', step.worker.model)
+      if (step.kind === 'computer') {
+        const kind = inside(from, [...path, 'browser', 'connection'], 'connections', step.browser.connection)
+        if (kind !== null && kind !== 'web') {
+          add({ code: 'WRONG_CONNECTION', file: from, path: [...path, 'browser', 'connection'], message: `A computer opens pages with a connection of the kind "web", and "${step.browser.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "web" ${HERE}. Its settings say which sites may be opened.` })
+        }
+      }
       if (step.kind === 'improve') {
         if ('rule' in step.score) file(from, [...path, 'score', 'rule'], 'rules', step.score.rule)
         else step.score.judges.forEach((name, index) => file(from, [...path, 'score', 'judges', index], 'judges', name))
@@ -294,7 +300,8 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
   switch (step.kind) {
     case 'agent':
     case 'improve':
-    case 'plan': return { part: 'agents', id: step.agent, field: 'agent' }
+    case 'plan':
+    case 'computer': return { part: 'agents', id: step.agent, field: 'agent' }
     case 'read': return { part: 'reads', id: step.read, field: 'read' }
     case 'rule': return { part: 'rules', id: step.rule, field: 'rule' }
     case 'action': return { part: 'actions', id: step.action, field: 'action' }

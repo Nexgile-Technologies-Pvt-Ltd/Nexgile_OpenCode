@@ -22,6 +22,7 @@ from nexgile_adk import (
     calculate,
     call,
     check,
+    computing,
     connection,
     content,
     data,
@@ -78,6 +79,7 @@ papers = connection("papers", "documents", access="itself")
 rules = connection("rules", "knowledge", base="shop-rules", access="person")
 desk = connection("desk", "servicenow", access="itself")
 own = connection("own", "worker", access="itself")
+pages = connection("pages", "web", sites=["shop.example.test", "*.shop.example.test"], access="itself")
 
 small = model("small", tested_with="maker/model-small-1")
 main = model("main", description="Does the work.", tested_with="maker/model-large-1", reserve=small)
@@ -531,7 +533,16 @@ def everything(w: Steps) -> Mapping[str, Value]:
         approval=planning.looked_at(LEAD, "2h", stand_in=HEAD, give_up="3h"), budget=money("1.00", "EUR"), budget_tokens=200_000, timeout="10m",
         on_failure="stop",
     )  # fmt: skip
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[shared], when=True, on_failure="stop")
+    office = w.computer(
+        "office", helper, {"orderId": "a"}, description="Then.", after=[shared], when=True, goal="Look at the page.",
+        browser=computing.browser(
+            pages, sites=["shop.example.test", "*.shop.example.test"], start=f"https://shop.example.test/{w.input.orderId}", sign_in="person",
+            without_asking=["Search"],
+        ),
+        files=True, commands=calculate(seconds=20, memory_mb=256), ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
+        budget=money("0.50", "EUR"), budget_tokens=50_000, timeout="5m", on_failure="stop",
+    )  # fmt: skip
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[office], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")

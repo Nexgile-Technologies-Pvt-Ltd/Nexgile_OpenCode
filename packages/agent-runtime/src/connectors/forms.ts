@@ -54,8 +54,8 @@ const ONLY_IN_FILE = ['access']
 const OF_DESCRIPTION = ['app', 'fields', 'only']
 /** Of an agent of another platform: its skills and what it is not told have places of their own on its page. */
 const OF_CARD = ['skills', 'hide']
-/** Of the web: what it is not told has a card of its own on the page. */
-const OF_WEB = ['hide']
+/** Of the web: what it is not told has a card of its own on the page. An account of an agent with a computer needs its password beside the settings. */
+const OF_WEB = ['hide', 'sign_ins']
 
 let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */

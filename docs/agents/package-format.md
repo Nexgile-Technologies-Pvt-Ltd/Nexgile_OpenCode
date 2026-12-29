@@ -637,7 +637,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `computer`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -663,20 +663,20 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
 
-For `classify`, `rank`, `improve`, `plan`:
+For `classify`, `rank`, `improve`, `plan`, `computer`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -938,6 +938,30 @@ For `classify`, `rank`, `improve`, `plan`:
 | `approval.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `budget` | yes | fields | What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together. |
 | `timeout` |  | text | The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together. |
+
+**`kind: computer`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/, without helpers. It works on the computer with its instructions, its model and its tools, and what its "output" says is the result. |
+| `goal` | yes | text | What has to be done: "Fetch the price of every article from the price list, and write them into prices.csv." |
+| `browser` | yes | fields | Where its browser may go. |
+| `browser.connection` | yes | text | A connection of the kind "web" in connections.yaml. The settings of the area say there which sites may be opened at all. |
+| `browser.sites` | yes | list: text | Nothing else is ever opened, also no picture and no file: ["portal.example.com"]. "*.example.com" is everything below it. |
+| `browser.start` |  | text | The address with which it begins: "https://portal.example.com/prices". Without it, the agent opens the first page itself. |
+| `browser.sign_in` |  | `person`, `vault` | "person": somebody signs in once, in this browser. "vault": the area keeps the sign-in of the site, and the agent never sees it. Without it, nobody signs in. |
+| `browser.without_asking` |  | list: text | Buttons that send something and need no question, by their words on the page: ["Search"]. One that buys, deletes or accepts terms is always asked about. |
+| `files` |  | `true` | It has a folder: what the browser loads and what the agent writes is in it, and at the end its files belong to the case. Without it, no file is loaded or written. |
+| `commands` |  | fields | It writes small programs in Python for the files of its folder. They run in a second box, without any network. |
+| `commands.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
+| `commands.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
+| `ask` |  | fields | Who sees the page and says yes, each time before something is sent, bought, deleted or accepted. They also give a code, and they can take over. Without it, the agent only reads: whatever would send something is refused. |
+| `ask.to` | yes | text | Who is asked: "role:purchasing". |
+| `ask.deadline` | yes | text | After this time the stand-in is asked too. |
+| `ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `ask.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `budget` | yes | fields | What the work may cost. It ends before the call that would pass it. |
+| `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
 **`kind: remember`**
 

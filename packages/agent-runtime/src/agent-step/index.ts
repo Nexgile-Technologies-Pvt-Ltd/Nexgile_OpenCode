@@ -7,7 +7,7 @@ export { type CaseFiles, type FileOfCase, type InputFile, MOST_FILES, type Pictu
 export { type CasePictures, MOST_PICTURES, type ShownFile } from './pictures.ts'
 export type { StepHelper } from './helper-step.ts'
 export type { AsksOther, OtherAnswer, OtherAsked, OtherHelper } from './other-helper.ts'
-export { asMoney, moneyToBillionths, type LimitCode, type StepLimits, type StepUse } from './limits.ts'
+export { asMoney, moneyToBillionths, outOfTime, type LimitCode, type StepLimits, type StepUse } from './limits.ts'
 export type { RulesInUse, RuleStanding, RunTime, StepRule } from './own-tools.ts'
 export type { StepSkill } from './skills.ts'
 export { type KnowledgeEntry, type SourceText, type WithheldEntry, type WrittenName } from './prompt.ts'

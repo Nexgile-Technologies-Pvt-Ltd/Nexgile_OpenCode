@@ -12,7 +12,7 @@ const open: Array<() => unknown> = []
 afterEach(() => Promise.all(open.splice(0).map((close) => close())))
 
 const PAGE = { address: 'https://shop.example.com/', title: 'Shop', text: 'Prices', controls: [{ kind: 'link', name: 'Next page' }], tabs: [{ title: 'Shop', address: 'https://shop.example.com/' }], here: 1 }
-const answerTo = (key: string, more: object = {}) => ({ key, end: 'done', why: null, asks: null, page: PAGE, sight: null, focus: null, file: null, refused: [], notes: [], saved: null, ...more })
+const answerTo = (key: string, more: object = {}) => ({ key, end: 'done', why: null, asks: null, page: PAGE, sight: null, focus: null, file: null, refused: [], notes: [], hadUnseen: false, saved: null, ...more })
 const CALL: ComputerCall = { id: 'finance/run-1/step/1', sites: ['shop.example.com'], never: [], forms: [], free: [], language: null, saved: null, keepSeconds: 60 }
 const PRESS: ComputerAsk = { do: 'press', on: 'Next page', by: 'agent' }
 

@@ -28,6 +28,7 @@ export const USUAL_PLACE: Readonly<Record<SearchName, { url: string; signIn: 'be
 export const USUALLY_HIDDEN: readonly ContentShape[] = ['card', 'iban', 'us_ssn', 'email', 'secret']
 
 const MOST_SITES = 100
+const MOST_SIGN_INS = 20
 const site = z.string().max(255)
 const named = site.superRefine((value, ctx) => {
   const problem = siteProblem(value)
@@ -62,6 +63,8 @@ export const WebSettingsSchema = z
     browser: z.literal(true, { error: 'Write "browser: true", or leave it out.' }).optional(),
     /** Only on these sites the browser may send something that somebody filled in. Everywhere else it only opens and reads. */
     forms: z.array(named).max(MOST_SITES).optional(),
+    /** For an agent with a computer of its own: with which account it signs in on a site. The password is a secret of the area, and no agent ever reads it. */
+    sign_ins: z.record(named.refine((value) => !value.startsWith('*.'), 'Name one site, such as "portal.example.com". A password goes to no other one.'), z.strictObject({ name: z.string().trim().min(1).max(200) })).refine((all) => Object.keys(all).length <= MOST_SIGN_INS, `Name at most ${MOST_SIGN_INS}.`).optional(),
     /** What never goes out: neither in a search nor in an address nor in a field. Without it, card numbers, bank accounts, email addresses and keys. */
     hide: z.array(z.enum(CONTENT_SHAPES)).max(CONTENT_SHAPES.length).optional(),
     /** Searches at the same time. The others wait. */
@@ -69,7 +72,7 @@ export const WebSettingsSchema = z
     /** Searches that begin within one second. Without it, as many as there are. */
     per_second: z.int().min(1).max(1000).optional(),
   })
-  .superRefine(({ search, model, url, tls, sites, never = [], inside = [], browser, forms = [] }, ctx) => {
+  .superRefine(({ search, model, url, tls, sites, never = [], inside = [], browser, forms = [], sign_ins: signIns = {} }, ctx) => {
     const issue = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', message, path })
     if (search !== undefined && BY_MODEL.includes(search) && model === undefined) issue(['model'], 'Here a model searches. Say which one, as its provider calls it.')
     if (model !== undefined && (search === undefined || !BY_MODEL.includes(search))) issue(['model'], 'Only the search of a provider of models has a model.')
@@ -84,6 +87,8 @@ export const WebSettingsSchema = z
       for (const [at, one] of list.entries()) if (!isAllowed(one) || never.includes(one)) issue([name, at], 'Name this site in "sites" too.')
     }
     if (browser && sites.includes(EVERY_SITE)) issue(['browser'], 'A browser opens only sites with a name. Name them in "sites", or make a second connection for the browser.')
+    for (const one of Object.keys(signIns)) if (!isOfSites(one, sites) || isOfSites(one, never)) issue(['sign_ins', one], 'Name this site in "sites" too.')
+    if (Object.keys(signIns).length > 0 && !browser) issue(['sign_ins'], 'Only a browser signs in on a page: write "browser: true" too.')
     if (forms.length > 0 && !browser) issue(['forms'], 'Only a browser fills in forms: write "browser: true" too.')
   })
 export type WebSettings = z.infer<typeof WebSettingsSchema>

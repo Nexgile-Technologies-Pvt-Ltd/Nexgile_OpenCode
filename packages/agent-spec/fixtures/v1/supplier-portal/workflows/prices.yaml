@@ -1,0 +1,46 @@
+id: prices
+title: Fetch the prices of a supplier
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-shop, kind: api }
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the case, minLength: 1, maxLength: 60 }
+    order:
+      type: object
+      title: What to order
+      properties:
+        article: { type: string, title: Number of the article, maxLength: 40 }
+        pieces: { type: integer, title: Pieces, minimum: 1, maximum: 10000 }
+      required: [article, pieces]
+  required: [number]
+deadline: 2d
+steps:
+  - id: fetch
+    title: Fetch prices from the portal
+    kind: computer
+    agent: buyer
+    goal: Fetch the price of every article from the price list and write them into prices.csv. Then order what the input asks for, if it does.
+    with: { order: "${input.order}" }
+    browser:
+      connection: portal
+      sites: [portal.example.test]
+      start: https://portal.example.test/prices
+      sign_in: vault
+      # the search of the portal is a form, and it changes nothing
+      without_asking: [Search]
+    # prices.csv belongs to the case at the end
+    files: true
+    commands: { seconds: 30 }
+    # a person sees each order before it is sent
+    ask: { to: role:purchasing, deadline: 4h, stand_in: role:purchasing-head }
+    budget: { money: { amount: "1.00", currency: USD } }
+    timeout: 15m
+  - { id: ready, title: The prices are here, kind: end, result: ready }
+output:
+  prices: ${steps.fetch.output.result.prices}
+  files: ${steps.fetch.output.files}
+  order: ${steps.fetch.output.result.order}

@@ -86,6 +86,7 @@ export function AgainButton({ area, known, times, onDone }: RunAgainProps) {
         <p>{t('runs.again.effect')}</p>
         {['agent', 'improve'].includes(kind) && <p>{t('runs.again.agent')}</p>}
         {kind === 'plan' && <p>{t('runs.again.plan')}</p>}
+        {kind === 'computer' && <p>{t('runs.again.computer')}</p>}
         {effect && <p>{t(effect)}</p>}
         {effect === 'runs.again.action_unknown' && (
           <p>

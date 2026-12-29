@@ -401,6 +401,7 @@ export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { ke
 
 export const writer = agent('writer', { role: 'You answer the customers of a shop.', instructions: 'Answer the letter in at most eight sentences.', model: 'main', mode: 'read', tools: [], input: { letter: 'text' }, output: { text: 'text' }, budget: { money: money('0.20', 'EUR') }, maxModelCalls: 2 })
 export const bookkeeper = agent('bookkeeper', { role: 'You know the invoices of the customers.', instructions: 'Say what is open.', model: 'main', mode: 'read', tools: [listInvoices, getInvoice], input: { customerId: 'text' }, output: { text: 'text' }, budget: { money: money('0.50', 'EUR') }, maxModelCalls: 8 })
+export const buyer = agent('buyer', { role: 'You work in the purchasing team.', instructions: 'Never guess a price.', model: 'main', mode: 'act', tools: [], input: { supplier: 'text' }, output: { text: 'text' }, budget: { money: money('1.00', 'EUR') }, maxModelCalls: 60 })
 export const goodReply = judge('good-reply', { question: 'How good is the answer to this letter?', scale: { levels: ['Bad', 'It helps a little', 'It helps', 'Good', 'Very good', 'Nothing can be better'] }, goodFrom: 4 })
 
 /** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
@@ -516,6 +517,14 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
     worker: { model: 'small', maxModelCalls: 8 }, budget: { money: money('2.00', 'EUR') },
   })
   w.end('not-whole', { when: overview.output.complete.not() })
+  // @end
+  // @example workflow.ts StepBuilder.computer
+  const prices = w.computer('prices', buyer, { supplier: 'Nordwind Parts' }, {
+    goal: 'Fetch the price of every article and write them into prices.csv.',
+    browser: { connection: 'portal', sites: ['portal.example.com'], start: 'https://portal.example.com/prices', signIn: 'vault' },
+    files: true, ask: { to: role('purchasing'), deadline: '4h' }, budget: { money: money('1.00', 'EUR') }, timeout: '15m',
+  })
+  w.end('no-prices', { when: prices.output.files.length().is(0) })
   // @end
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })

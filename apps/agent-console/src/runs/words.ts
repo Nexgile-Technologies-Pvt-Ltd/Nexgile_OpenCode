@@ -118,7 +118,7 @@ export class Words {
   role = (role: string): string => role.startsWith('person:') ? this.person(role.slice('person:'.length)) : this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
 
   /** What a rule or a policy is called. */
-  rule = (id: string): string => isOwnCheck(id) ? this.t(`runs.asker.${id}`) : this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
+  rule = (id: string): string => id.startsWith('computer:') ? this.t('runs.asker.computer') : isOwnCheck(id) ? this.t(`runs.asker.${id}`) : this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
 
   stepTitle(stepKey: string): string {
     const { id } = placeOf(stepKey)

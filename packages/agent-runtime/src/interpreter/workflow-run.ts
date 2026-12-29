@@ -626,6 +626,7 @@ export class WorkflowRun {
       case 'agent':
       case 'improve':
       case 'plan':
+      case 'computer':
         return { ...question, agentId: step.agent }
       default:
         return question

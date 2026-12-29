@@ -61,7 +61,7 @@ import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from 
 import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
 import type { AskModel } from '../claims/index.ts'
-import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, StepEnds, StepTool } from './types.ts'
+import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, OwnTool, StepEnds, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
 const MOST_REPAIRS = 2
@@ -283,6 +283,7 @@ class AgentStep {
     if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
     const calculates = agent.calculate && this.freeName('calculate', '-with-code')
     if (calculates !== undefined) this.offer(this.calculateTool(calculates, agent.calculate!))
+    for (const tool of request.own ?? []) this.offer(this.ownTool(tool))
     if (agent.opensFiles) this.offer(this.fileTool(this.freeName('open-file', '-of-case')))
     const writing = agent.writes && (agent.writes.kinds.length > 0 || agent.writes.templates.length > 0) ? this.offerWriting(agent.writes) : undefined
     const skillTool = this.freeName(SKILL_TOOLS.read, '-text')
@@ -923,6 +924,19 @@ class AgentStep {
         this.folder = folder
         return outcome
       }),
+    }
+  }
+
+  /** What a page says is a source like what a system answers. */
+  private ownTool({ name, title, description, input, call }: OwnTool): Omit<Offered, 'check'> {
+    return {
+      ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives: 'read',
+      call: async (key, given) => {
+        const outcome = await call(key, given)
+        if (outcome.kind === 'unknown') return outcome
+        const { files, ...told } = outcome
+        return this.nowInFolder(told, files)
+      },
     }
   }
 

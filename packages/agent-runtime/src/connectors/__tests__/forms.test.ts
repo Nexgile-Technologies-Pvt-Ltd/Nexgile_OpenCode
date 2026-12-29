@@ -99,8 +99,8 @@ describe('a page can set up every kind completely', () => {
     http: ['sign_in.aws.access'],
     // from the description of the system, which the page shows
     app: ['app', 'fields', 'only'],
-    // a card of its own on the page
-    web: ['hide'],
+    // a card of its own on the page, and accounts, whose passwords stand beside the settings
+    web: ['hide', 'sign_ins', 'sign_ins.name'],
   }
   test.each(Object.entries(SCHEMAS))('%s: each field and each way of the settings is in the form', (kind, schema) => {
     const [form] = formsOf(kind as keyof typeof SCHEMAS)

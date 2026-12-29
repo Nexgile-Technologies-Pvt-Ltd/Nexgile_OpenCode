@@ -19,11 +19,12 @@ import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import type { BrowserContext, Download, Frame, Locator, Page, Request, Route } from 'playwright-core'
+import type { BrowserContext, Download, ElementHandle, Frame, Locator, Page, Request, Route } from 'playwright-core'
 import {
-  aboutField, answered, choose, type Control, find, framesOf, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, lists, NOT_WHOLE, notEncrypted, PAGE_MS, type Part, PAYS, plain, quoted, see, SEE_MS, settle, Silent, STEP_MS, Stopped,
+  aboutField, answered, choose, type Control, find, framesOf, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, lists, NOT_WHOLE, notEncrypted, PAGE_MS, type Part, plain, quoted, see, SEE_MS, settle, Silent, STEP_MS, Stopped,
   time, whyElsewhere, within,
 } from './page.ts'
+import { DELETES, DOES, ORDERS, PAYS, SENDS, TERMS } from './words.ts'
 
 /** `packages/agent-runtime/src/box/computers.ts` writes it. */
 export interface ComputerTask {
@@ -54,7 +55,7 @@ export type Act =
   | { do: 'type'; text: string }
   | { do: 'key'; name: string; yes?: Yes }
   | { do: 'scroll'; down: number }
-export type Line = Act & { key: string; by: 'agent' | 'person'; /** Only find and show what the act is about. */ aim?: boolean; ms: number }
+export type Line = Act & { key: string; /** `self`: a person who may say yes to nothing here, because they have started the work. */ by: 'agent' | 'person' | 'self'; /** Only find and show what the act is about. */ aim?: boolean; ms: number }
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Asks {
@@ -81,6 +82,7 @@ export interface Said {
   file: { name: string; bytes: string } | null
   refused: string[]
   notes: string[]
+  hadUnseen: boolean
   saved: Saved | null
 }
 export interface Saved {
@@ -125,13 +127,6 @@ let here: Page | null = null
 let coming: Download[] = []
 const DOWNLOADS = mkdtempSync(join(tmpdir(), 'downloads-'))
 
-const DELETES = /(?<!\p{L})(?:delete|remove|erase|discard|destroy|terminate|unsubscribe|deactivate|close (?:my |the |this )?account|cancel (?:my |the |this )?(?:order|subscription|booking|contract|account|membership)|löschen|entfernen|vernichten|stornieren|kündigen|abbestellen|verwerfen|konto schließen|supprimer|effacer|résilier|se désabonner|eliminar|borrar|anular|darse de baja|elimina|cancella|disdici|verwijderen|opzeggen|usuń|skasuj|ta bort|radera|slet|smazat)(?!\p{L})/iu
-const TERMS = /(?<!\p{L})(?:accept|agree|consent|i have read|sign (?:the |this )?(?:contract|document|agreement)|e-?sign|akzeptier\p{L}*|zustimm\p{L}*|stimme .{0,40}zu|einverstanden|einwillig\p{L}*|gelesen und|unterschreib\p{L}*|unterzeichn\p{L}*|accepter|j['’]accepte|consentir|signer|aceptar|acepto|firmar|accetta|accetto|akkoord|accepteren|akceptuj\p{L}*|zgadzam|godkänn|accepterer?|souhlasím)(?!\p{L})/iu
-const SENDS = /(?<!\p{L})(?:send|submit|publish|post|reply|confirm|book|reserve|apply|register|sign up|create|save|upload|transfer|approve|order|request|update|senden|absenden|abschicken|einreichen|veröffentlichen|antworten|bestätigen|buchen|reservieren|beantragen|registrieren|anlegen|erstellen|speichern|hochladen|überweisen|freigeben|bestellen|envoyer|soumettre|publier|répondre|confirmer|réserver|enregistrer|enviar|publicar|responder|confirmar|reservar|guardar|invia|pubblica|conferma|prenota|salva|versturen|verzenden|bevestigen|opslaan|wyślij|potwierdź|zapisz|skicka|bekräfta|odeslat)(?!\p{L})/iu
-/** As the whole name of a button, it means the same as "Buy". */
-const ORDERS = /^(?:order|bestellen|commander|pedir|ordina|bestellen?|zamów|beställ|bestil|objednat|encomendar)(?: (?:now|this|it|all|\d+))?$/iu
-/** Whoever opens such an address does something. */
-const DOES = /[/?&=._-](?:delete|remove|destroy|buy|purchase|pay|place-?order|order-?now|checkout|confirm|accept|approve|unsubscribe|cancel|terminate|logout|sign-?out|löschen|loeschen|kaufen|bestellen|kuendigen|stornieren)(?:$|[/?&=._#-])/i
 
 const isFree = (name: string): boolean => task.free.some((one) => one.trim().toLowerCase() === name.replace(/ \(\d{1,3}\)$/, '').trim().toLowerCase())
 const hide = (text: string): string => [...secrets].reduce((said, secret) => said.replaceAll(secret, HIDDEN), text)
@@ -208,6 +203,8 @@ function aboutPress(element: Part & { innerText?: string; value?: string; href?:
   const input = (tag === 'label' ? ((control as unknown as { control?: Field | null }).control ?? null) : control) as Field | null
   return {
     words: clean([control.innerText ?? '', tag === 'input' ? control.value : '', control.getAttribute('aria-label'), control.getAttribute('title'), input ? nameOf(input) : ''].join(' ')).slice(0, 2_000),
+    /** As a person reads it. */
+    name: (clean(control.getAttribute('aria-label')) || clean(control.innerText) || (tag === 'input' && isButton ? clean(control.value) : '') || (input ? nameOf(input) : tag)).slice(0, 200),
     isButton,
     isChoice: /^(?:checkbox|radio)$/.test((input?.type ?? '').toLowerCase()) || /^(?:checkbox|switch|radio|menuitemcheckbox)$/.test(control.getAttribute('role') ?? ''),
     // one that leads to a page is only read
@@ -222,7 +219,7 @@ function aboutPress(element: Part & { innerText?: string; value?: string; href?:
 declare const document: { body: { innerText: string } | null }
 
 /** Whether somebody has to be asked before this is pressed. `isKey`: Enter in a field, which presses the button of its form. */
-async function asksOf(found: Locator, name: string, isKey: boolean, says: string[], held: string[]): Promise<Asks | null> {
+async function asksOf(found: Pick<ElementHandle<Part>, 'evaluate'>, name: string, isKey: boolean, says: string[], held: string[]): Promise<Asks | null> {
   const about = await found.evaluate(aboutPress)
   const words = isKey ? '' : `${name} ${about.words}`
   const short = about.words.length <= 60
@@ -316,18 +313,52 @@ async function aimAt(line: Line): Promise<Aimed> {
     }
     return { found: null, frame: null, asks: null }
   }
+  if (line.by === 'self' && (line.do === 'point' || (line.do === 'key' && (line.name === 'Enter' || line.name === 'Space')))) {
+    const under = await controlUnder(here!, line.do === 'point' ? line : null)
+    if (under === null) return { found: null, frame: null, asks: null }
+    const { form, own } = await under.evaluate(aboutField)
+    const { submits, name } = await under.evaluate(aboutPress)
+    // with their own name and password anybody may sign in
+    if (form === 'password' && (submits || line.do === 'key')) return { found: null, frame: null, asks: null, signsIn: true }
+    return { found: null, frame: null, asks: await asksOf(under, name, line.do === 'key' && own !== null, [], []) }
+  }
   if (!('on' in line)) return { found: null, frame: null, asks: null }
   const { found, frame } = await find(here!, line.do === 'press' || line.do === 'attach' ? 'click' : line.do === 'choose' ? 'list' : 'field', line.on)
   await found.scrollIntoViewIfNeeded({ timeout: within(STEP_MS) }).catch(() => {})
   if (line.do === 'fill' || line.do === 'choose') await mayFill(found, frame, line.on, line.by)
-  if ((line.do !== 'press' && line.do !== 'enter') || line.by === 'person') return { found, frame, asks: null }
+  if ((line.do !== 'press' && line.do !== 'enter') || line.by !== 'agent') return { found, frame, asks: null }
   const { form, own } = await found.evaluate(aboutField)
   if (form === 'password' && (own !== null || line.do === 'enter' || (await found.evaluate(aboutPress)).submits)) throw new Stopped(`${line.do === 'enter' ? 'This form' : `The button ${quoted(line.on)}`} signs in. A sign-in is done with the tool for it, or by a person.`)
   return { found, frame, asks: await asksOf(found, line.on, line.do === 'enter', line.yes?.says ?? [], []) }
 }
-interface Aimed { found: Locator | null; frame: Frame | null; asks: Asks | null }
+interface Aimed { found: Locator | null; frame: Frame | null; asks: Asks | null; signsIn?: boolean }
 
-async function work(context: BrowserContext, line: Line, { found, frame, asks }: Aimed): Promise<void> {
+/** What lies at a place of the picture, or has the focus. A part of a page of its own is looked into, and null is a part that nobody can look into: what it sends is held back all the same. */
+async function controlUnder(page: Page, at: { x: number; y: number } | null): Promise<ElementHandle<Part> | null> {
+  let frame = page.mainFrame()
+  let [x, y] = [at?.x ?? 0, at?.y ?? 0]
+  for (let depth = 0; depth < 5; depth++) {
+    const found = (await frame.evaluateHandle(({ x, y, isPlace }) => {
+      const doc = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown; activeElement: unknown } }).document
+      let one = (isPlace ? doc.elementFromPoint(x, y) : doc.activeElement) as { shadowRoot?: typeof doc | null } | null
+      while (one?.shadowRoot) {
+        const inner = (isPlace ? one.shadowRoot.elementFromPoint(x, y) : one.shadowRoot.activeElement) as typeof one
+        if (!inner || inner === one) break
+        one = inner
+      }
+      return one
+    }, { x, y, isPlace: at !== null })).asElement() as ElementHandle<Part> | null
+    const inside = found && (await found.contentFrame())
+    if (!inside) return found
+    const place = await found.boundingBox()
+    if (!isThere(page) || !framesOf(page).includes(inside) || place === null) return null
+    ;[x, y] = [(at?.x ?? 0) - place.x, (at?.y ?? 0) - place.y]
+    frame = inside
+  }
+  return null
+}
+
+async function work(context: BrowserContext, line: Line, { found, frame, asks, signsIn = false }: Aimed): Promise<void> {
   const page = here!
   const mayAll = line.by === 'person'
   const yes = 'yes' in line ? (line.yes ?? null) : null
@@ -338,7 +369,7 @@ async function work(context: BrowserContext, line: Line, { found, frame, asks }:
     if (again?.seal !== yes.seal) throw new Asked({ ...(again ?? { for: 'send', on: 'on' in line ? line.on : '', fields: [], to: null, says: [], seal: '' }) }, 'The page is not any more as it was when a person said yes, so nothing was pressed.')
   }
   now.isFree = 'on' in line && isFree(line.on)
-  now.maySend = mayAll || yes !== null || now.isFree
+  now.maySend = mayAll || signsIn || yes !== null || now.isFree
   now.yes = yes
   const remember = (what: Filled) => filled.set(page, [...(filled.get(page) ?? []).filter(({ on }) => on !== what.on), what])
   switch (line.do) {
@@ -733,7 +764,7 @@ async function answer(context: BrowserContext, line: Line): Promise<Said> {
       address: hide(seen.address), title: hide(seen.title), text: hide(text), controls: seen.controls.map((one) => ({ ...one, name: hide(one.name), ...(one.value !== undefined && { value: hide(one.value) }) })),
       tabs, here: context.pages().indexOf(page) + 1,
     },
-    sight, focus, file, refused: [...refused], notes: [...new Set(notes)].map(hide), saved,
+    sight, focus, file, refused: [...refused], notes: [...new Set(notes)].map(hide), hadUnseen: invisible.length > 0, saved,
   }
 }
 
@@ -748,7 +779,7 @@ async function silent(context: BrowserContext, { key }: Line, why: string): Prom
   now.told = now.held.length
   return {
     key, end: 'stopped', why: `${hide(why)} It was closed.`, asks: null, page: { address: here.url(), title: '', text: '', controls: [], tabs: await tabsOf(context), here: context.pages().indexOf(here) + 1 },
-    sight: null, focus: null, file: null, refused: [...refused], notes: [...new Set(notes)].map(hide), saved: null,
+    sight: null, focus: null, file: null, refused: [...refused], notes: [...new Set(notes)].map(hide), hadUnseen: false, saved: null,
   }
 }
 

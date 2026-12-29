@@ -412,7 +412,12 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       ...THEN, after: [better], goal: 'Look at it.', tools: [oneOrder], atOnce: 2, max: 6, rounds: 2, worker: { model: 'main', maxModelCalls: 5, timeout: '2m', budget: { money: money('0.10', 'EUR'), tokens: 50_000 } },
       approval: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
     })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [shared], onFailure: 'stop' })
+    const office = w.computer('office', helper, { orderId: 'a' }, {
+      ...THEN, after: [shared], goal: 'Look at the page.',
+      browser: { connection: 'pages', sites: ['shop.example.test', '*.shop.example.test'], start: `https://shop.example.test/${w.input.orderId}`, signIn: 'person', withoutAsking: ['Search'] },
+      files: true, commands: { seconds: 20, memoryMb: 256 }, ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('0.50', 'EUR'), tokens: 50_000 }, timeout: '5m', onFailure: 'stop',
+    })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [office], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },
@@ -478,6 +483,7 @@ export default agentPackage({
     own: { kind: 'worker', access: 'itself' },
     papers: { kind: 'documents', access: 'itself' },
     rules: { kind: 'knowledge', base: 'shop-rules', access: 'person' },
+    pages: { kind: 'web', sites: ['shop.example.test', '*.shop.example.test'], access: 'itself' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
   contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],

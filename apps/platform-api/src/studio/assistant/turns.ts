@@ -150,7 +150,7 @@ async function promptsOf(env: AssistantEnv, turn: AssistantTurn): Promise<Pick<S
         files: (await filesOf(tx, project.id, project.version)).map(({ path }) => path),
         draft: draft && { summary: draft.summary, files: draft.files.map(([path]) => path) },
         documents, found: found && { rules: found.rules.length, objects: found.finds.length - found.rules.length }, hasSystems: env.hasSystems(turn.orgId, turn.userId),
-        hasScripts: env.hasScripts(turn.orgId, turn.userId), hasScores: env.hasScores(turn.orgId, turn.userId), hasOthers: env.hasScores(turn.orgId, turn.userId), hasFiles: env.hasFiles(turn.orgId, turn.userId), hasSources: env.hasSources(turn.orgId, turn.userId),
+        hasScripts: env.hasScripts(turn.orgId, turn.userId), hasComputers: env.hasScripts(turn.orgId, turn.userId), hasScores: env.hasScores(turn.orgId, turn.userId), hasOthers: env.hasScores(turn.orgId, turn.userId), hasFiles: env.hasFiles(turn.orgId, turn.userId), hasSources: env.hasSources(turn.orgId, turn.userId),
       }
       // an answer that failed before it said something is not a part of the conversation
       const messages = (await listMessages(tx, turn.chatId)).filter(({ id, role, text, questions, proposals }) => id !== turn.messageId && (role !== 'assistant' || text !== '' || questions !== null || proposals !== null)) satisfies PromptMessage[]

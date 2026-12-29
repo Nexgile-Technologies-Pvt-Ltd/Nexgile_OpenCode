@@ -578,3 +578,15 @@ exports[`a new step of the kind "plan" says what it is, and asks for everything 
   ],
 }
 `;
+
+exports[`a new step of the kind "computer" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "agent",
+    "goal",
+    "browser",
+    "budget",
+    "timeout",
+  ],
+}
+`;

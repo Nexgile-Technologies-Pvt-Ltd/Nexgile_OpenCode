@@ -103,7 +103,7 @@ const steps = (value: unknown): Fields[] => [
 const stepsOf = (workflow: Fields): Fields[] => [...steps(workflow.steps), ...steps(at(workflow, ['on_failure', 'steps']))]
 /** The steps at which a person can answer in a run of this workflow, its own first: those of the workflows that it starts are asked there too. */
 function askingSteps(here: Here, workflow: string): Fields[] {
-  const asks = ({ kind, rule }: Fields) => ['ask', 'action', 'agent', 'improve', 'plan'].includes(String(kind)) || (kind === 'rule' && textAt(here.value('rules', String(rule)), ['decided_by']) !== '')
+  const asks = ({ kind, rule }: Fields) => ['ask', 'action', 'agent', 'improve', 'plan', 'computer'].includes(String(kind)) || (kind === 'rule' && textAt(here.value('rules', String(rule)), ['decided_by']) !== '')
   const ids = new Set<string>()
   return [...workflowsOf(here.known.workflows!, workflow).values()].flatMap((one) => stepsOf(one as unknown as Fields)).filter((step) => {
     if (!asks(step) || typeof step.id !== 'string' || !isNamed(step.id) || ids.has(step.id)) return false
@@ -198,12 +198,12 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last === 'package') return offering(here, 'workflow')
       if (last === 'release') return rangesOf(here, beside('package'), 'workflow', beside('workflow'))
       if (last === 'workflow' && beside('package') !== '') return offered(here, beside('package'), 'workflow')
-      if (last === 'connection') return connections(here, 'worker')
+      if (last === 'connection') return connections(here, path.at(-2) === 'browser' ? 'web' : 'worker')
       if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
       if (last === 'template') return things(here, 'templates')
       if (last === 'name' && beside('kind') === 'remember') return keptIn(file)
       if (last === 'model') return models(here)
-      if (last === 'agent' && (beside('kind') === 'improve' || beside('kind') === 'plan')) return things(here, 'agents')
+      if (last === 'agent' && ['improve', 'plan', 'computer'].includes(beside('kind'))) return things(here, 'agents')
       // While the kind of the step is not whole, the name of the field says enough
       const kind = beside('kind')
       return typeof last === 'string' && last !== 'object' && PART_OF[last] && (last === kind || !isKind(kind)) ? things(here, PART_OF[last]) : null
@@ -318,7 +318,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last !== 'with') return null
       const step = fieldsAt(file, path.slice(0, -1))
       if (path.at(-2) === 'score') return inputOf(here, 'rules', textAt(step, ['rule']))
-      if (step.kind === 'improve' || step.kind === 'plan') return inputOf(here, 'agents', textAt(step, ['agent']))
+      if (step.kind === 'improve' || step.kind === 'plan' || step.kind === 'computer') return inputOf(here, 'agents', textAt(step, ['agent']))
       if (step.kind === 'workflow' && textAt(step, ['package']) !== '') return fieldsOf(at(step, ['expects', 'input']))
       const part = PART_OF[String(step.kind)]
       return part ? inputOf(here, part, textAt(step, [String(step.kind)])) : null

@@ -103,7 +103,7 @@ const idOf = (entry: string): string => entry.slice(entry.indexOf('/') + 1)
  * The people at the beginning: a run that another run started was started by whoever started that one, a run that repeats another one also by
  * whoever started that, and what an access key started by whoever made the key.
  */
-async function startersOf(tx: AreaTx, runId: string): Promise<string[]> {
+export async function startersOf(tx: AreaTx, runId: string): Promise<string[]> {
   const people = new Set<string>()
   for (const { runId: at, kind, id } of await listStarters(tx, runId)) {
     if (kind === 'person') people.add(id)

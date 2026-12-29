@@ -38,6 +38,8 @@ export interface RunIndex {
   wasUnknown(requestKey: string): boolean
   /** The step that an event belongs to, or null for one of the run itself. */
   stepOf(event: RunEventView['event']): string | null
+  /** What an agent wanted to press on its computer, when an approval was asked for that (SBX-4). Null: this person may not read it. Undefined: it was for something else. */
+  pressOf(requestKey: string): string | null | undefined
   /** The title of a job in the plan of a step. Undefined: this person may not read it. */
   titleOfJob(planKey: string, job: string): string | undefined
   /** Whether a request has its answer. */
@@ -90,6 +92,10 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const answered = new Set<string>()
   const unknown = new Set<string>()
   const openLoops: StepState[] = []
+  /** By the approval that was asked for it. */
+  const presses = new Map<string, { step: string; on: string | null }>()
+  /** By the request that an approval is for. */
+  const asked = new Map<string, string>()
   /** By the step that plans and the id of the job. */
   const jobs = new Map<string, string>()
   /** For each role, the model that answers in the place of the first one. */
@@ -202,6 +208,10 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         break
       case 'approval.asked':
         approvals.set(event.approvalId, event.requestKey)
+        asked.set(event.requestKey, event.approvalId)
+        break
+      case 'computer.acted':
+        if (event.approvalId !== null) presses.set(event.approvalId, { step: event.step, on: event.on })
         break
       case 'outside.asked':
         outside.set(event.outsideId, event.about === 'question' ? { step: questions.get(event.askedId) } : { requestKey: approvals.get(event.askedId) })
@@ -222,8 +232,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     }
   }
 
+  const pressOf = (requestKey: string) => presses.get(asked.get(requestKey) ?? '')
   const stepOfOutside = (about: NonNullable<ReturnType<typeof outside.get>>): string | null => {
-    const key = 'step' in about ? about.step : actions.get(about.requestKey ?? '')?.step
+    const key = 'step' in about ? about.step : actions.get(about.requestKey ?? '')?.step ?? pressOf(about.requestKey ?? '')?.step
     return key === undefined ? null : stepOfKey(key)
   }
   return {
@@ -231,6 +242,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     action: (requestKey) => actions.get(requestKey),
     wasUnknown: (requestKey) => unknown.has(requestKey),
     isAnswered: (id) => answered.has(id),
+    pressOf: (requestKey) => pressOf(requestKey)?.on,
     titleOfJob: (planKey, job) => jobs.get(`${planKey} ${job}`),
     channelsOf: (approvalId) => [...(channels.get(approvalId) ?? [])],
     isOtherModel: (event) => otherModel.has(event),
@@ -242,7 +254,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       if (event.type === 'newer') return null
       const about = 'outsideId' in event ? outside.get(event.outsideId) : undefined
       if (about) return stepOfOutside(about)
-      const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event ? questions.get(event.questionId) : 'requestKey' in event && event.requestKey !== null ? actions.get(event.requestKey)?.step : undefined
+      const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event ? questions.get(event.questionId) : 'requestKey' in event && event.requestKey !== null ? (actions.get(event.requestKey)?.step ?? pressOf(event.requestKey)?.step) : undefined
       return key === undefined ? null : stepOfKey(key)
     },
   }

@@ -27,6 +27,7 @@ export type { ActionCall, ActionEntry, ActionSpec, Answer, AskedColumn, AskTable
 export { otherAgent, otherWorkflow } from './others.ts'
 export type { Other, OtherAgent, OtherAnswerSpec, OtherSpec, OtherWorkflow } from './others.ts'
 export { agentPackage } from './package.ts'
+export type { ComputerWork, WorkedOn } from './computers.ts'
 export type { Planned, Planning } from './plans.ts'
 export type { Classified, Classifying, ClassSpec, Improved, Improving, Ranked, Ranking, ScoreSpec, StepBudgetSpec } from './scores.ts'
 export { script } from './scripts.ts'

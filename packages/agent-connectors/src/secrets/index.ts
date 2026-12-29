@@ -3,6 +3,8 @@
  * parts, and the Runtime looks for the same ones. For most ways it is one word, which is the secret as it stands. Several parts are JSON with a
  * field for each.
  */
+export { siteSecretName, sitesWithSignIn } from './sites.ts'
+
 export interface SecretPart {
   name: string
   isRequired: boolean

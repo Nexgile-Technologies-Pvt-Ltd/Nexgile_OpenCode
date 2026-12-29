@@ -2295,6 +2295,94 @@ The workers of a plan would search in documents for a decision. The answer of an
 
 <!-- end -->
 
+## Steps on a computer
+
+A step can [let an agent work on a computer of its own](computer.md): a browser that opens only the sites of the step, a folder, and programs for
+its files. What it sends, buys, deletes or accepts, a person has seen first. The check says where a step could not do its work, or does something
+else than it says.
+
+<!-- codes: computers -->
+
+### COMPUTER_SITE_UNKNOWN
+
+A step on a computer would open a site that its connection does not allow. Only what stands in both places is opened, so the agent would find a closed door in every run.
+
+`connections.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: web
+-sites: [portal.example.test]
++sites: [portal.example.test, pictures.example.test]
+ title: The portal of the supplier
+```
+
+- **The check says:** The computer of the step "fetch" would open "pictures.example.test", and the connection "portal" allows only "portal.example.test".
+- **Repair:** Add "pictures.example.test" to "sites" in connections.yaml, or take it out in line 30 of workflows/prices.yaml.
+
+### COMPUTER_STARTS_ELSEWHERE
+
+A step on a computer would begin at an address that is not on its sites. The first page would be refused in every run.
+
+`workflows/prices.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ sites: [portal.example.test]
+-start: https://www.portal.example.test/prices
++start: https://portal.example.test/prices
+ sign_in: vault
+```
+
+- **The check says:** The computer of the step "fetch" would begin with "https://www.portal.example.test/prices". This step opens only "portal.example.test".
+- **Repair:** Add "www.portal.example.test" to "sites" in line 31 of workflows/prices.yaml, or begin on one of them.
+
+### COMPUTER_ALWAYS_ASKS
+
+A step on a computer would press a button that buys, deletes or accepts terms, without a question. A person always sees such a page first. Whoever reads this step would believe that nobody is asked.
+
+`workflows/prices.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   # the search of the portal is a form, and it changes nothing
+-  without_asking: [Search, Order now]
++  without_asking: [Search]
+ # prices.csv belongs to the case at the end
+```
+
+- **The check says:** The step "fetch" would press "Order now" without a question. By its words, this button costs money, and then a person is always asked.
+- **Repair:** Take it out in line 34 of workflows/prices.yaml. Only what sends something harmless, such as "Search", needs no question.
+
+### COMPUTER_WITH_HELPERS
+
+An agent with helpers would work on a computer. Two agents on one page would undo what the other one does, so a computer has one agent. Nobody would ever ask the helpers.
+
+`agents/buyer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 60
+-team: { helpers: [{ agent: clerk }] }
+```
+
+- **The check says:** The agent "buyer" works on a computer in the step "fetch", and it has helpers in "team". A computer has one agent, and nobody would ask the helpers.
+- **Repair:** Take "team" out of agents/buyer.yaml. Or let the helpers work in a step of the kind "agent" before or after this one.
+
+### COMPUTER_ONLY_READS
+
+**A warning.** A step on a computer says who is asked before something is sent, and its agent may only read. An agent with "mode: read" never sends anything, whoever would say yes. So the step does less than it seems to do.
+
+`agents/buyer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ model: main
+-mode: read
++mode: act
+ tools: []
+```
+
+- **The check says:** The step "fetch" says who is asked before something is sent, and the agent "buyer" may only read. It never sends anything, so nobody is ever asked.
+- **Repair:** Write "mode: act" into agents/buyer.yaml, when it has to send something. Or take "ask" out in line 39 of workflows/prices.yaml.
+
+<!-- end -->
+
 ## Agents that calculate with code
 
 An agent with [`calculate`](calculate.md) writes programs while it works, so no check can read them. What it can see is where a number of

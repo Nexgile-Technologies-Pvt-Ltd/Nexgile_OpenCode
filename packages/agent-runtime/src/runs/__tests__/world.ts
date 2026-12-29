@@ -33,7 +33,7 @@ import { StoredKeptValues } from '../../kept-values/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { StoredOthers } from '../../others/index.ts'
-import { known, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
+import { known, MemoryComputers, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { LiveTalks, type LiveTalksOptions, StoredChatTurns } from '../../conversations/index.ts'
 import { Repeats, StoredRepeatSupport } from '../../repeats/index.ts'
 import { StoredWrittenFiles } from '../../written-files/index.ts'
@@ -113,6 +113,8 @@ export class RunsWorld {
   repeats!: Repeats
   approvals!: PostgresApprovals
   questions!: PostgresQuestions
+  /** Those of agents. Like a service of their own, they are still there when the program is another one. */
+  readonly computers = new MemoryComputers()
   readonly stops: StoredStops
   readonly switches: StopSwitches
   keeper!: StopKeeper
@@ -190,7 +192,7 @@ export class RunsWorld {
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
-      content, harm: this.harm, chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
+      content, harm: this.harm, computers: this.computers, chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

@@ -9,6 +9,7 @@ import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
+import { someAct } from './act-words.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
 import { sentenceFacts, sentencesText } from './sentenced.ts'
@@ -38,6 +39,8 @@ export interface Asked {
   isOtherModel(event: RunEvent): boolean
   /** The first event of a run that repeats another one. */
   repeats?: RunEvent | null
+  /** What an agent wanted to press on its computer, for the request of an approval. */
+  pressOf?(requestKey: string): string | null | undefined
   /** The title of a job in the plan of a step. */
   titleOfJob?(planKey: string, job: string): string | undefined
 }
@@ -71,7 +74,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
   /** The tool that a request was about. An event can come without the request, when only a part of the record is there. */
   const toolOf = (requestKey: string): string => {
     const request = asked.action(requestKey)
-    return request ? words.tool(request.tool) : words.t('runs.anAction')
+    return request ? words.tool(request.tool) : words.t(asked.pressOf?.(requestKey) === undefined ? 'runs.anAction' : 'runs.aPress')
   }
   const isRead = (requestKey: string): boolean => asked.action(requestKey)?.tool.kind === 'read'
 
@@ -297,6 +300,23 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       }
       return missing(event)
     }
+    case 'computer.opened':
+      return say('plain', sentence(event.times === 1 ? 'runs.story.computerOpened' : 'runs.story.computerAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites))
+    case 'computer.acted': {
+      const { act, on, end, says, page, why, refused } = event
+      const who = 'id' in actor ? (actor.kind === 'agent' ? words.agent(actor.id) : words.person(actor.id)) : ''
+      const text = end === 'done' ? 'runs.story.computerDid' : end === 'asks' ? 'runs.story.computerAsks' : end === 'code' ? 'runs.story.computerCode' : 'runs.story.computerNot'
+      return say(end === 'done' ? 'plain' : end === 'asks' || end === 'code' ? 'waiting' : 'bad', sentence(text, { who, what: someAct(act, words) }),
+        // what was pressed or filled in may say something of the case: beside the sentence
+        fact('runs.fact.actedOn', act === 'key' ? event.with : on), fact('runs.fact.reason', why), fact('runs.fact.said', says), fact('runs.fact.filledIn', act === 'fill' || act === 'choose' ? event.with : null), fact('runs.fact.page', page && [page.title, page.address].filter((one) => one !== '').join(' · ')),
+        fact('runs.fact.refusedSites', refused.length > 0 ? refused : null), fact('runs.fact.file', event.file))
+    }
+    case 'computer.taken':
+      return say('plain', sentence(COMPUTER_TAKEN[event.for], { who: words.person(event.person), step: words.step(event.step) }))
+    case 'computer.given_back':
+      return say('plain', sentence(COMPUTER_BACK[event.because], { who: words.person(event.person), step: words.step(event.step) }))
+    case 'computer.ended':
+      return say('plain', sentence('runs.story.computerEnded', { step: words.step(event.step), count: event.acts }))
     case 'answer.scored': {
       const { number, round, most, judges } = event
       const score = words.number(event.score)
@@ -465,6 +485,9 @@ const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.fa
 /** What each judge said, on its own scale: "4 of 5: The letter names no date." With one judge the reason of the answer says it already. */
 const judgesFact = (judges: Extract<RunEvent, { type: 'answer.scored' }>['judges'], words: Words): Fact | null =>
   judges.length < 2 ? null : named(words, 'runs.fact.judges', judges.map(({ judge, result, most, reason }) => ({ name: judge, value: words.t('runs.value.judged', { result: words.number(String(result)), most: words.number(String(most)), reason }) })))
+
+const COMPUTER_TAKEN: Record<EventOf<'computer.taken'>['for'], TextKey> = { own: 'runs.story.computerTaken', sign_in: 'runs.story.computerTaken.signIn', code: 'runs.story.computerTaken.code' }
+const COMPUTER_BACK: Record<EventOf<'computer.given_back'>['because'], TextKey> = { person: 'runs.story.computerBack', quiet: 'runs.story.computerBack.quiet', over: 'runs.story.computerBack.over' }
 
 /** Why nobody works on a plan any more. */
 const PLAN_ENDS: Record<EventOf<'plan.ended'>['stopped'], TextKey> = {

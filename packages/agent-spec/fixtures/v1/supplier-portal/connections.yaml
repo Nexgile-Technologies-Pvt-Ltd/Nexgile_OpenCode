@@ -1,0 +1,7 @@
+# Names only. The settings of the area say which sites may be opened, and keep the sign-in of the portal.
+connections:
+  portal:
+    kind: web
+    sites: [portal.example.test]
+    title: The portal of the supplier
+    access: itself

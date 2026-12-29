@@ -26,6 +26,110 @@ change the tab, hand in a file. After each act the agent gets the text of the pa
 A project can name controls that send something and need no question, such as "Search" on a site whose search is a form. Buying, deleting and
 accepting terms always need one.
 
+## How it is written
+
+```yaml
+- id: fetch
+  title: Fetch prices from the portal
+  kind: computer
+  agent: buyer
+  goal: Fetch the price of every article from the price list and write them into prices.csv. Then order what the input asks for, if it does.
+  with: { order: "${input.order}" }
+  browser:
+    connection: portal
+    sites: [portal.example.com]
+    start: https://portal.example.com/prices
+    sign_in: vault
+    without_asking: [Search]
+  files: true
+  commands: { seconds: 30 }
+  ask: { to: role:purchasing, deadline: 4h, stand_in: role:purchasing-head }
+  budget: { money: { amount: "1.00", currency: USD } }
+  timeout: 15m
+```
+
+| Field | What it says |
+| --- | --- |
+| `agent` | Who works there. Its file says how it works, and the shape of the result is its `output`. It keeps its own tools, and has no helpers |
+| `goal` | What has to be there at the end. What comes from outside stands in `with`, never here |
+| `browser.connection`, `browser.sites` | A connection for [the web](web.md) with `browser: true`, and those of its sites that this step opens. The step can only name fewer sites than the area allows |
+| `browser.start` | The first page. Left out: the agent opens it |
+| `browser.sign_in` | `vault`: the area keeps the sign-in. `person`: somebody signs in once, in this browser. Left out: nobody signs in |
+| `browser.without_asking` | Buttons that send something and need no question, by their words |
+| `files` | It has a folder. What the sites give and what the agent writes [belongs to the case](files.md) at the end |
+| `commands` | It writes [small programs](calculate.md) for the files of its folder. They run in another box, which reaches nothing |
+| `ask` | Who sees the page and says yes, who gives a code, and who may take the computer over. Left out: the agent only reads |
+| `budget`, `timeout` | For the whole step. The time in which it waits for a person does not count |
+
+`${steps.fetch.output.result}` is what the agent answers in the shape of its `output`, and `${steps.fetch.output.files}` are the numbers of the files.
+
+The agent goes through the same rules as in every other step: the [content rules](content-rules.md) read each page before it does, the limits of the
+area count what it costs, a stop holds it before the next act, and each act is in the [record](record.md).
+
+## Watch it, stop it, do a step yourself
+
+The page of the run has a card for each computer, and the card opens the computer: the picture of the page, what the agent does and why, how long it
+works and what it has cost, and its files. The picture changes after each act.
+
+- **Stop** holds the run before the next act. **Go on** lets it work again, on the same page.
+- **I do this step myself** gives you the computer. You press and write in the picture, and the agent waits. Give it back, and it looks where it is
+  before it goes on. What you did is in the record with your name. A computer that nobody touches for 30 minutes goes back by itself.
+
+Who sees the values of a run sees the pictures. The pages that open with the account of the area are different: somebody who starts a run and may not
+see what this account sees gets no picture and no text of them. Only somebody who is asked by this step, or who may decide for them, can take the
+computer over.
+
+## Sign in
+
+| `sign_in` | What happens |
+| --- | --- |
+| `vault` | The name and the password stand in the connection of the area. The box fills them in, on the page of this very site, and nobody reads them: no agent, no picture and no record |
+| `person` | The agent comes to a page that asks for a password. The people of `ask` get a question, open the computer, sign in there and give it back. What they write into a field for a password is shown as dots, and is kept nowhere |
+
+When the site asks for a second step, such as a code from a phone, the people of `ask` are asked for it. They write it into the question. The agent does
+not see it.
+
+In the connection of the area, each site has its sign-in:
+
+```yaml
+kind: web
+sites: [portal.example.com]
+browser: true
+forms: [portal.example.com]
+sign_ins:
+  portal.example.com: { name: purchasing@example.com }
+```
+
+The password is a secret of the area with the name `site:<connection>:<site>`, such as `site:portal:portal.example.com`.
+
+## Turn it on
+
+An area has it with `features: [computers, web]` in its settings, and `files` for the folder. Without `computers`, a release that has such a step is not
+activated there, and nothing else changes.
+
+## Tests
+
+A [test](tests.md) of a package needs no browser and no site. The pages stand in the test, as [for the web](web.md#in-a-test), and a link to a page with
+`sends: buy` is a button that a person has to say yes to:
+
+```yaml
+start:
+  portal:
+    - address: https://portal.example.com/prices
+      title: Prices
+      text: |
+        NW-1001 Screw M8x40, box of 100: EUR 12.40
+
+        [Next page](https://portal.example.com/prices?page=2) [Order](https://portal.example.com/ordered)
+    - address: https://portal.example.com/ordered
+      title: Thank you
+      text: Your order has the number B-1.
+      sends: buy
+```
+
+A try in Studio works in the same way: with its made-up pages it opens no site. A try with the connections of a test area opens them, and nothing is sent
+without a yes there either.
+
 ## Install it
 
 It needs the [service of the sealed boxes](sealed-box.md#install-it) with [the browser](web.md#install-the-browser), and there gVisor. The computers

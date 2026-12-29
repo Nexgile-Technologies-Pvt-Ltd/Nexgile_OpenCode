@@ -17,7 +17,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, a test that compares groups, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, systems that speak XML, and places that keep files. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/lending', 'v1/talks', 'v1/incoming-letters', 'v1/parts-offer', 'v1/supplier-portal', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/credit-check', 'v1/new-offer', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels', 'v1/contract-changes', 'v1/delays'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 /** A skill with every field that one can have. What else its package has, the others have too. */
 const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
@@ -45,7 +45,7 @@ const LIKE: [RegExp, string[]][] = [
 /** Words of which one can stand where another one does. */
 const GROUPS = [
   ['hour', 'day', 'week', 'month', 'case'], ['agent', 'workflow', 'person', 'area'], ['read', 'act'], ['draft', 'tested', 'approved', 'outdated'], ['reversible', 'compensated', 'final'], ['stop', 'continue'],
-  ['person', 'itself'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
+  ['person', 'itself'], ['person', 'vault'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
   ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'],
@@ -183,6 +183,10 @@ export function* largerChanges(): Generator<OneChange> {
   const expects = { input: { type: 'object', properties: {} } }
   yield pair('a flow of another package', flow({}), flow({ package: 'credit-check', release: '^3.2', expects }))
   yield pair('another release of that package', flow({ package: 'credit-check', release: '^3.2', expects }), flow({ package: 'credit-check', release: '^4', expects }))
+  const computer = (more: object) => step({ kind: 'computer', agent: 'a', goal: 'Look.', browser: { connection: 'c', sites: ['a.example.com'] }, budget: {}, timeout: '5m', ...more })
+  yield pair('it may send something when a person says yes', computer({}), computer({ ask: { to: 'role:a', deadline: '1h' } }))
+  yield pair('it has a folder', computer({}), computer({ files: true }))
+  yield pair('somebody signs in and not the area', computer({ browser: { connection: 'c', sites: ['a.example.com'], sign_in: 'person' } }), computer({ browser: { connection: 'c', sites: ['a.example.com'], sign_in: 'vault' } }))
   const kept = (one: object) => versionOf({ workflows: { w: { id: 'w', title: 'W', kept: { k: { keep: '9d', ...one } }, steps: [] as Step[], triggers: [] } as unknown as Workflow } })
   yield pair('it keeps a long list', kept({ schema: { type: 'string' } }), kept({ entries: { type: 'string', maxLength: 9 } }))
   const action = (call: object) => versionOf({ actions: { a: { ...whole.actions['open-order'], call } } as unknown as AgentPackage['actions'] })

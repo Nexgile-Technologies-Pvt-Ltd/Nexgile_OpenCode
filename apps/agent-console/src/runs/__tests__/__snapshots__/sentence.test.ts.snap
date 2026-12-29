@@ -318,6 +318,309 @@ exports[`every event has a sentence in every language en 1`] = `
     Missing: The price for Ada Example"
 ,
   
+"computer.opened: A computer with a browser is ready for “Read the letter”.
+    (plain)
+    Sites that it may reach: portal.example.test"
+,
+  
+"computer.opened: The browser of “Read the letter” had ended, and another one goes on with what the sites remember.
+    (plain)
+    Sites that it may reach: portal.example.test"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Look again.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Look again.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Open a page.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Open a page.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press something.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press something.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press Enter in a field.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press Enter in a field.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Fill in a field.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Filled in: Ada Example
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Fill in a field.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Choose from a list.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Choose from a list.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Hand in a file.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Hand in a file.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Go back.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Go back.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Go to another tab.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Go to another tab.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Sign in.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Sign in.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Enter a code.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Enter a code.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press on a place of the page.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press on a place of the page.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Type into a field.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Type into a field.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press a key.
+    (plain)
+    What it was: Enter
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press a key.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Move the page.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Move the page.
+    (plain)
+    Reason: Ada Example wants it.
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: “Letter reader” did this on the computer: Press something.
+    (plain)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    What it said: Ada Example says no.
+    Page: Ada Example · https://portal.example.test/ada
+    Sites that it did not reach: collect.example.test
+    File: file-7"
+,
+  
+"computer.acted: “Letter reader” wants to do this on the computer, and a person says yes or no first: Press something.
+    (waiting)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    What it said: Ada Example says no.
+    Page: Ada Example · https://portal.example.test/ada
+    Sites that it did not reach: collect.example.test
+    File: file-7"
+,
+  
+"computer.acted: “Letter reader” wanted to do this on the computer, and it was not done: Press something.
+    (bad)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    What it said: Ada Example says no.
+    Page: Ada Example · https://portal.example.test/ada
+    Sites that it did not reach: collect.example.test
+    File: file-7"
+,
+  
+"computer.acted: The site asked for a code that only a person gets. “Letter reader” was at: Press something.
+    (waiting)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    What it said: Ada Example says no.
+    Page: Ada Example · https://portal.example.test/ada
+    Sites that it did not reach: collect.example.test
+    File: file-7"
+,
+  
+"computer.acted: “Letter reader” wanted to do this on the computer, and it was not done: Press something.
+    (bad)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    What it said: Ada Example says no.
+    Page: Ada Example · https://portal.example.test/ada
+    Sites that it did not reach: collect.example.test
+    File: file-7"
+,
+  
+"computer.acted: “Letter reader” wanted to do this on the computer, and it was not done: Press something.
+    (bad)
+    What it was: Order for Ada Example
+    Reason: Ada Example wants it.
+    What it said: Ada Example says no.
+    Page: Ada Example · https://portal.example.test/ada
+    Sites that it did not reach: collect.example.test
+    File: file-7"
+,
+  
+"computer.acted: Olivia Owner did this on the computer: Press on a place of the page.
+    (plain)
+    Page: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.taken: Olivia Owner took over the computer of “Read the letter”.
+    (plain)"
+,
+  
+"computer.taken: Olivia Owner took over the computer of “Read the letter” to sign in.
+    (plain)"
+,
+  
+"computer.taken: Olivia Owner took over the computer of “Read the letter” to enter a code.
+    (plain)"
+,
+  
+"computer.given_back: Olivia Owner gave the computer of “Read the letter” back, and the agent went on.
+    (plain)"
+,
+  
+"computer.given_back: Olivia Owner did nothing on the computer of “Read the letter” for a while, so the agent went on.
+    (plain)"
+,
+  
+"computer.given_back: The step “Read the letter” was over while Olivia Owner had its computer.
+    (plain)"
+,
+  
+"computer.ended: The computer of “Read the letter” was closed after 1 act.
+    (plain)"
+,
+  
+"computer.ended: The computer of “Read the letter” was closed after 12 acts.
+    (plain)"
+,
+  
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
     (plain)"
 ,
@@ -2583,6 +2886,309 @@ exports[`every event has a sentence in every language de 1`] = `
 "plan.ended: „offer“: Der Planer konnte die Ergebnisse nicht noch einmal ansehen. Zusammengestellt wird, was da ist.
     (plain)
     Es fehlt: The price for Ada Example"
+,
+  
+"computer.opened: Ein Computer mit einem Browser ist für „Read the letter“ bereit.
+    (plain)
+    Seiten, die es erreichen darf: portal.example.test"
+,
+  
+"computer.opened: Der Browser von „Read the letter“ war beendet, und ein anderer macht mit dem weiter, was die Seiten sich gemerkt haben.
+    (plain)
+    Seiten, die es erreichen darf: portal.example.test"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Noch einmal hinsehen.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Noch einmal hinsehen.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Eine Seite öffnen.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Eine Seite öffnen.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Etwas drücken.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Etwas drücken.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Eingabetaste in einem Feld drücken.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Eingabetaste in einem Feld drücken.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Ein Feld ausfüllen.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Eingetragen: Ada Example
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Ein Feld ausfüllen.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Aus einer Liste auswählen.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Aus einer Liste auswählen.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Eine Datei abgeben.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Eine Datei abgeben.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Zurückgehen.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Zurückgehen.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Zu einem anderen Tab gehen.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Zu einem anderen Tab gehen.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Anmelden.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Anmelden.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Einen Code eingeben.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Einen Code eingeben.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Auf eine Stelle der Seite drücken.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Auf eine Stelle der Seite drücken.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: In ein Feld tippen.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: In ein Feld tippen.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Eine Taste drücken.
+    (plain)
+    Was es war: Enter
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Eine Taste drücken.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Die Seite verschieben.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Die Seite verschieben.
+    (plain)
+    Begründung: Ada Example wants it.
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.acted: „Letter reader“ hat das am Computer getan: Etwas drücken.
+    (plain)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Was er gesagt hat: Ada Example says no.
+    Seite: Ada Example · https://portal.example.test/ada
+    Seiten, die er nicht erreicht hat: collect.example.test
+    Datei: file-7"
+,
+  
+"computer.acted: „Letter reader“ will das am Computer tun, und ein Mensch sagt erst Ja oder Nein: Etwas drücken.
+    (waiting)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Was er gesagt hat: Ada Example says no.
+    Seite: Ada Example · https://portal.example.test/ada
+    Seiten, die er nicht erreicht hat: collect.example.test
+    Datei: file-7"
+,
+  
+"computer.acted: „Letter reader“ wollte das am Computer tun, und es wurde nicht getan: Etwas drücken.
+    (bad)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Was er gesagt hat: Ada Example says no.
+    Seite: Ada Example · https://portal.example.test/ada
+    Seiten, die er nicht erreicht hat: collect.example.test
+    Datei: file-7"
+,
+  
+"computer.acted: Die Seite hat nach einem Code gefragt, den nur ein Mensch bekommt. „Letter reader“ war dabei: Etwas drücken.
+    (waiting)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Was er gesagt hat: Ada Example says no.
+    Seite: Ada Example · https://portal.example.test/ada
+    Seiten, die er nicht erreicht hat: collect.example.test
+    Datei: file-7"
+,
+  
+"computer.acted: „Letter reader“ wollte das am Computer tun, und es wurde nicht getan: Etwas drücken.
+    (bad)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Was er gesagt hat: Ada Example says no.
+    Seite: Ada Example · https://portal.example.test/ada
+    Seiten, die er nicht erreicht hat: collect.example.test
+    Datei: file-7"
+,
+  
+"computer.acted: „Letter reader“ wollte das am Computer tun, und es wurde nicht getan: Etwas drücken.
+    (bad)
+    Was es war: Order for Ada Example
+    Begründung: Ada Example wants it.
+    Was er gesagt hat: Ada Example says no.
+    Seite: Ada Example · https://portal.example.test/ada
+    Seiten, die er nicht erreicht hat: collect.example.test
+    Datei: file-7"
+,
+  
+"computer.acted: Olivia Owner hat das am Computer getan: Auf eine Stelle der Seite drücken.
+    (plain)
+    Seite: Ada Example · https://portal.example.test/ada"
+,
+  
+"computer.taken: Olivia Owner hat den Computer von „Read the letter“ übernommen.
+    (plain)"
+,
+  
+"computer.taken: Olivia Owner hat den Computer von „Read the letter“ übernommen, um sich anzumelden.
+    (plain)"
+,
+  
+"computer.taken: Olivia Owner hat den Computer von „Read the letter“ übernommen, um einen Code einzugeben.
+    (plain)"
+,
+  
+"computer.given_back: Olivia Owner hat den Computer von „Read the letter“ zurückgegeben, und der Agent hat weitergemacht.
+    (plain)"
+,
+  
+"computer.given_back: Olivia Owner hat am Computer von „Read the letter“ eine Weile nichts getan, darum hat der Agent weitergemacht.
+    (plain)"
+,
+  
+"computer.given_back: Der Schritt „Read the letter“ war zu Ende, während Olivia Owner seinen Computer hatte.
+    (plain)"
+,
+  
+"computer.ended: Der Computer von „Read the letter“ wurde nach 1 Handgriff geschlossen.
+    (plain)"
+,
+  
+"computer.ended: Der Computer von „Read the letter“ wurde nach 12 Handgriffen geschlossen.
+    (plain)"
 ,
   
 "code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.

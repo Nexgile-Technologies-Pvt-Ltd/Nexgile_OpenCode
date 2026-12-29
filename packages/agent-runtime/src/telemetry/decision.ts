@@ -277,7 +277,7 @@ export class DecisionReader {
   private wroteIn(step: Step, fields: JsonObject): string[] {
     const agent = agentOfStep(step)
     if (agent === null) return Object.keys(fields).filter((field) => field !== 'scores' && field !== 'said').map((field) => inWords(field))
-    const written = step.kind === 'improve' ? fields.best : step.kind === 'plan' ? fields.result : fields
+    const written = step.kind === 'improve' ? fields.best : step.kind === 'plan' || step.kind === 'computer' ? fields.result : fields
     const answer = written !== null && typeof written === 'object' && !Array.isArray(written) ? written : {}
     return Object.keys(answer).map((field) => nameOf(field, own(this.pkg.agents, agent)?.output))
   }
@@ -301,7 +301,7 @@ export class DecisionReader {
       if (isThere(this.decidedAt)) this.decision = null
     }
     // It asks for everything anew
-    if (['agent', 'improve', 'plan'].includes(this.steps.get(idOf(name))?.kind ?? '')) {
+    if (['agent', 'improve', 'plan', 'computer'].includes(this.steps.get(idOf(name))?.kind ?? '')) {
       this.drop(({ place, reason }) => place === placeOf(name) && ((reason.kind === 'action' && reason.result !== 'unknown') || (reason.kind === 'approval' && reason.result !== 'given')))
     }
   }

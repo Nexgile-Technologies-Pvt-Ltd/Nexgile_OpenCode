@@ -123,6 +123,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "agents input.properties.order.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "agents output.field": [
     "string",
     "integer",
@@ -180,6 +187,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "agents output.properties.papers.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents output.properties.prices.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents output.properties.prices.items.field": [
     "string",
     "integer",
     "boolean",
@@ -720,6 +741,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "workflows input.properties.order.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "workflows kept.customers.entries": [
     "string",
     "integer",
@@ -802,6 +830,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "rank",
     "improve",
     "plan",
+    "computer",
     "remember",
     "workflow",
     "end",

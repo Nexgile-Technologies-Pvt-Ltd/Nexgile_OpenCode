@@ -33,6 +33,14 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
         <div className="max-w-3xl space-y-6">
           <Standing view={view} times={times} />
           {view.connects !== null && <Connect area={place.area.id} connection={view.connects} />}
+          {view.computer !== null && view.run.mayOpen && (
+            <Notice title={t(`inbox.computer.${view.computer}`)}>
+              <p>{t('inbox.computer.more')}</p>
+              <p className="mt-1">
+                <Link to={areaPath(place.area.id, 'runs', view.run.id, 'computer')} className="font-medium underline underline-offset-2">{t('inbox.computer.open')}</Link>
+              </p>
+            </Notice>
+          )}
           {view.sentences ? (
             <SentenceList view={view.sentences} isOver={view.state !== 'open'} />
           ) : view.text && (

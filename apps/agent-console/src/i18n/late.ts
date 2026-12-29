@@ -34,6 +34,7 @@ export const LATE = [
   'changes',
   'channels',
   'chat',
+  'computers',
   'connect',
   'connections',
   'connections.account',

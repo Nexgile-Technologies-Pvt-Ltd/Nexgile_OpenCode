@@ -76,7 +76,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.team.at_once call.steps step.at_once step.good_from step.max', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
-  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
+  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.ask.deadline step.ask.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
@@ -108,7 +108,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],
   // people and lists
-  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to step.approval.stand_in step.approval.to agent.chat.open_to trigger.open_to', { as: v.who }),
+  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to step.approval.stand_in step.approval.to step.ask.stand_in step.ask.to agent.chat.open_to trigger.open_to', { as: v.who }),
   ...all('action.depends_on agent.always_read data.enum data.types form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
   ...all('agent.knows agent.team.tools agent.tools', { as: v.named }),
   // words of the format
@@ -223,6 +223,16 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.tools', { as: v.tools }],
   ['step.worker', {}],
   ['step.worker.budget', { as: inside('money', v.money) }],
+  // the computer of an agent: where its browser may go, what it may do there and who is asked
+  ['step.browser', {}],
+  ...all('step.browser.connection step.browser.sites step.browser.without_asking', PLAIN),
+  ['step.browser.start', { as: v.any }],
+  ['step.browser.sign_in', { as: v.word('signIn') }],
+  ['step.commands', { as: v.calculates }],
+  ['step.commands.seconds', { as: v.seconds }],
+  ['step.commands.memory_mb', { as: v.megabytes }],
+  ['step.files', { as: v.yesNo }],
+  ['step.ask', { as: inside('to', v.who) }],
   ['step.set_right', { as: v.setRight }],
   ['step.without_gain', { as: v.count('rounds') }],
   ['trigger', { as: v.trigger }],

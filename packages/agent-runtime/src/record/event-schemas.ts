@@ -10,7 +10,7 @@
 
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, COMPUTER_DOES, COMPUTER_ENDS, COMPUTER_REASONS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
@@ -64,6 +64,10 @@ const codeFiles = z.array(z.strictObject({ name, bytes: count, digest: name })).
 const milliseconds = z.number().min(0)
 /** Characters of a test that is made of a case: more than a file of a package has. */
 const MOST_GIVEN_OUT = 20_000_000
+const computerPicture = z.strictObject({
+  digest: name, bytes: count, width: count, height: count, covered: count, mark: z.strictObject({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).nullable(),
+})
+const hosts = z.array(name).max(1_000)
 const modelCalled = { step: name, role: name, model: model.nullable(), usage: usage.nullable(), costUsd: decimal.nullable(), failure: name.nullable() }
 const decision = z.strictObject({
   person: name,
@@ -409,6 +413,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'code.kept': { 1: z.strictObject({ type: z.literal('code.kept'), v: v1, step: name, requestKey: name, receipt: name }) },
+  'computer.opened': { 1: z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds }) },
+  'computer.acted': {
+    1: z.strictObject({
+      type: z.literal('computer.acted'), v: v1, step: name, number: count, act: z.enum(COMPUTER_DOES),
+      on: personal(words.nullable()), with: personal(words.nullable()), why: personal(words.nullable()),
+      end: z.enum(COMPUTER_ENDS), says: personal(words.nullable()), asks: z.enum(COMPUTER_REASONS).nullable(), approvalId: name.nullable(),
+      page: personal(z.strictObject({ address: words, title: words, text: z.string().max(200_000) }).nullable()),
+      before: computerPicture.nullable(), picture: computerPicture.nullable(),
+      refused: hosts, file: name.nullable(), ms: milliseconds,
+    }),
+  },
+  'computer.taken': { 1: z.strictObject({ type: z.literal('computer.taken'), v: v1, step: name, person: name, for: z.enum(['own', 'sign_in', 'code']) }) },
+  'computer.given_back': { 1: z.strictObject({ type: z.literal('computer.given_back'), v: v1, step: name, person: name, because: z.enum(['person', 'quiet', 'over']) }) },
+  'computer.ended': { 1: z.strictObject({ type: z.literal('computer.ended'), v: v1, step: name, acts: count, times: count }) },
   'model.called': {
     1: z.strictObject({ type: z.literal('model.called'), v: v1, ...modelCalled }),
     2: z.strictObject({

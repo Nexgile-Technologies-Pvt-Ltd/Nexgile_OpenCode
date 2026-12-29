@@ -8,6 +8,7 @@ import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { likeness, wordsOf } from '@nexgile/agent-runtime/documents'
 import type { Fetch } from '@nexgile/agent-runtime/http'
 import { isOfSites, type TestPage } from '@nexgile/agent-spec/schema'
+import { ComputersOfTest } from './computers.ts'
 import { FaultsOfReads, htmlOf, type Shelf } from './documents.ts'
 
 /** The service that searches. No request leaves the program, and the name leads nowhere. */
@@ -63,6 +64,19 @@ export class TestPages {
     browserFor: (areaId, connection): WebBrowser => new BrowserOfTest(this.open.get(keyOf(areaId, connection))?.pages ?? []),
   } satisfies Pick<WebConnectorOptions, 'browserFor' | 'fetch' | 'pagesFor'>
 
+  /** The computers of the agents in these tests. */
+  readonly computers = new ComputersOfTest(
+    ({ areaId, connection }) => {
+      const web = this.open.get(keyOf(areaId, connection))
+      return web ? { pages: web.pages, failure: () => web.faults.next() } : null
+    },
+    (pages, to) => {
+      const address = whereTo(pages, to)
+      const page = pageAt(pages, address)
+      return { address, page: page ? { title: page.title, text: inLines(page.text), links: linksOf(page).map((one) => ({ ...one, sends: pageAt(pages, one.address)?.sends })) } : { title: 'Not found', text: 'There is no such page.', links: [] } }
+    },
+  )
+
   private async page(web: Open | undefined, address: string): Promise<Response> {
     const failure = await web?.faults.next()
     if (failure) return failure
@@ -76,6 +90,17 @@ export class TestPages {
 
 const escaped = (text: string): string => text.replace(/[&<>]/g, (sign) => `&#${sign.charCodeAt(0)};`)
 const pageAt = (pages: readonly TestPage[], address: string): TestPage | undefined => pages.find((one) => placeOf(one.address) === placeOf(address))
+
+/** Where a page leads in the end. Pages that lead to each other in a circle end where they began. */
+function whereTo(pages: readonly TestPage[], to: string): string {
+  const seen = new Set<string>()
+  let next = to
+  for (let page = pageAt(pages, to); page?.leads_to !== undefined && !seen.has(next); page = pageAt(pages, next)) {
+    seen.add(next)
+    next = page.leads_to
+  }
+  return next
+}
 
 interface SearchRequest {
   query: string
@@ -102,7 +127,8 @@ function found(pages: readonly TestPage[], { query, max_results: most, include_d
     .sort((a, b) => b.count - a.count)
   return { results: hits.slice(0, most).map(({ page: { title, address, text, changed_at: changedAt } }) => ({ title, url: address, content: plain(text).slice(0, 500), published_date: changedAt ?? null })) }
 }
-const plain = (text: string): string => text.replace(/^#{1,6}\s+/gm, '').replace(LINK, '$1').replace(/\s+/g, ' ').trim()
+const inLines = (text: string): string => text.replace(/^#{1,6}[^\S\n]+/gm, '').replace(LINK, '$1').trim()
+const plain = (text: string): string => inLines(text).replace(/\s+/g, ' ')
 
 /** Clicks the links of the pages. A page of a test is a text, so it has no field and no button, and there is nothing to draw. */
 class BrowserOfTest implements WebBrowser {
@@ -113,8 +139,7 @@ class BrowserOfTest implements WebBrowser {
     let stopped: string | null = null
     const refused: string[] = []
     const go = (to: string): void => {
-      let next = to
-      for (let page = pageAt(this.pages, to); page?.leads_to !== undefined && next !== at; page = pageAt(this.pages, next)) next = page.leads_to
+      const next = whereTo(this.pages, to)
       const { hostname } = new URL(next)
       if (allowed.has(hostname)) at = next
       else {

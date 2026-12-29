@@ -366,6 +366,21 @@ w.end('not-whole', { when: overview.output.complete.not() })
 
 `overview.output.result.text` is the text of the agent, and `overview.output.missing` says in words what nobody could find out. `tools` can only name what the agent has itself. An empty list lets the workers think and nothing more. With `approval: { to: role('finance-lead'), deadline: '4h' }` a person looks at the plan before anybody begins.
 
+## Work on a computer
+
+Some systems have only a page. In [a step on a computer](computer.md) an agent works there with a browser of its own, in a sealed box that opens the named sites and nothing else:
+
+```ts
+const prices = w.computer('prices', buyer, { supplier: 'Nordwind Parts' }, {
+  goal: 'Fetch the price of every article and write them into prices.csv.',
+  browser: { connection: 'portal', sites: ['portal.example.com'], start: 'https://portal.example.com/prices', signIn: 'vault' },
+  files: true, ask: { to: role('purchasing'), deadline: '4h' }, budget: { money: money('1.00', 'EUR') }, timeout: '15m',
+})
+w.end('no-prices', { when: prices.output.files.length().is(0) })
+```
+
+`prices.output.result` is what the agent answers, and `prices.output.files` are the files of its folder. Without `ask` it only reads: whatever would send, buy, delete or accept something is refused.
+
 ## What the kit does not do
 
 - It does not run a package. [`nexgile-agents dev`](dev.md) does that on your machine.

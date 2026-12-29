@@ -117,6 +117,9 @@ function stepOf(value: Fields, name: string): Step {
     case 'plan':
       if (Array.isArray(value.tools)) step.tools = texts(value.tools)
       break
+    case 'computer':
+      step.browser = { ...fieldsOf(value.browser), start: textOf(fieldsOf(value.browser).start), sites: texts(fieldsOf(value.browser).sites) }
+      break
     case 'workflow': {
       // one of another package: its shapes stand in the step itself
       const { input: takes, output: gives } = fieldsOf(value.expects)

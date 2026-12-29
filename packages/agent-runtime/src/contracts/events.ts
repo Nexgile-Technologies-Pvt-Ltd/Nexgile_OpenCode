@@ -2,6 +2,7 @@ import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } 
 import type { ApprovalDecision } from './approvals.ts'
 import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
+import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
@@ -54,6 +55,11 @@ export type RunEvent =
   | CodeAsked
   | CodeEnded
   | CodeKept
+  | ComputerOpenedNow
+  | ComputerActed
+  | ComputerTaken
+  | ComputerGivenBack
+  | ComputerEnded
   | ModelCalled
   | ModelLevelSaid
   | ActionAsked
@@ -743,6 +749,98 @@ interface CodeKept {
   receipt: string
 }
 
+/** A box with a browser began for a step `computer` (SBX-4). `times`: 1 is the first one, and each later one goes on where the one before was. */
+interface ComputerOpenedNow {
+  type: 'computer.opened'
+  v: 1
+  step: string
+  times: number
+  sites: string[]
+  /** Out of `sites`, these are left alone. */
+  never: string[]
+  /** Only these get what is filled in. */
+  forms: string[]
+  /** Until it was ready. */
+  ms: number
+}
+
+/** What people see of the page. The bytes lie with the values of the run under this digest, encrypted with the key of the case. */
+export interface ComputerPicture {
+  digest: string
+  bytes: number
+  width: number
+  height: number
+  /** How many words are black in it, because the area hides them. */
+  covered: number
+  /** What the act is about, in dots of the picture. */
+  mark: { x: number; y: number; w: number; h: number } | null
+}
+/** `refused`: a rule or a person did not let it be done. `gone`: the browser had ended, and nobody knows whether it was done. */
+export const COMPUTER_ENDS = ['done', 'asks', 'stopped', 'code', 'refused', 'gone'] as const
+export type ComputerEnd = (typeof COMPUTER_ENDS)[number]
+export const COMPUTER_DOES = ['look', 'open', 'press', 'enter', 'fill', 'choose', 'attach', 'back', 'tab', 'sign_in', 'code', 'point', 'type', 'key', 'scroll'] as const
+export type ComputerDoes = (typeof COMPUTER_DOES)[number]
+
+/** One act on a computer, by the agent or by a person who has taken over (`actor`). */
+interface ComputerActed {
+  type: 'computer.acted'
+  v: 1
+  step: string
+  /** Counts the acts of the step from 1 on. */
+  number: number
+  act: ComputerDoes
+  /** The address, or what stands on the page, as a person reads it. */
+  on: string | null
+  /** What was filled in or chosen. Null too for what a person types, and for a sign-in: it could be a secret. */
+  with: string | null
+  /** Why the agent does it, in its own words. */
+  why: string | null
+  end: ComputerEnd
+  /** Why it was not done, or what is left to know about it. */
+  says: string | null
+  /** Why a person had to say yes, and which approval that was. */
+  asks: ComputerReason | null
+  approvalId: string | null
+  /** The page afterwards, as the agent read it. Null: there is none, or the rules of the area do not let it in. */
+  page: { address: string; title: string; text: string } | null
+  /** The page before, with a mark at what the act is about. */
+  before: ComputerPicture | null
+  picture: ComputerPicture | null
+  /** The hosts that the pages wanted and that are on no list. */
+  refused: string[]
+  /** The number of a file of the case that the site gave. */
+  file: string | null
+  ms: number
+}
+
+/** A person works on it in place of the agent, who waits. `for`: they were asked to sign in or to give a code. */
+interface ComputerTaken {
+  type: 'computer.taken'
+  v: 1
+  step: string
+  person: string
+  for: 'own' | 'sign_in' | 'code'
+}
+
+/** `quiet`: the person did nothing for a while, so the agent goes on. */
+interface ComputerGivenBack {
+  type: 'computer.given_back'
+  v: 1
+  step: string
+  person: string
+  because: 'person' | 'quiet' | 'over'
+}
+
+/** Its box is gone with everything in it. */
+interface ComputerEnded {
+  type: 'computer.ended'
+  v: 1
+  step: string
+  acts: number
+  /** How often a box was begun. */
+  times: number
+}
+
 type ModelCalled = ModelCalled1 | ModelCalled2 | ModelCalled3
 
 interface ModelCalled1 {
@@ -1310,6 +1408,11 @@ export const RUN_EVENTS = {
   'code.asked': [1],
   'code.ended': [1],
   'code.kept': [1],
+  'computer.opened': [1],
+  'computer.acted': [1],
+  'computer.taken': [1],
+  'computer.given_back': [1],
+  'computer.ended': [1],
   'model.called': [1, 2, 3],
   'model.level': [1],
   'action.asked': [1],

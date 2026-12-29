@@ -5,7 +5,7 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-ch
 import { SPECS_STUDIO_TOOLS } from '../../../mcp/client-tools.ts'
 import { assistantPrompt, nextMessage, noteText, type PromptMessage, type PromptProject } from '../prompt.ts'
 
-const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, hasSystems: true, hasOthers: true, hasScripts: true, hasScores: true, hasFiles: true, hasSources: true }
+const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, hasSystems: true, hasOthers: true, hasScripts: true, hasComputers: true, hasScores: true, hasFiles: true, hasSources: true }
 const person = (text: string): PromptMessage => ({ role: 'person', text, questions: null, note: null })
 const assistant = (text: string, questions: PromptMessage['questions'] = null): PromptMessage => ({ role: 'assistant', text, questions, note: null })
 const note = (kind: 'accepted' | 'refused' | 'outdated', files: string[]): PromptMessage => ({ role: 'note', text: '', questions: null, note: kind === 'accepted' ? { kind, version: 4, files } : { kind, files } })
@@ -37,7 +37,14 @@ describe('what a new session of the assistant is told', () => {
     }
     const off = { ...PROJECT, hasScripts: false }
     expect([has(PROJECT), has(off), has({ ...off, files: [...PROJECT.files, 'scripts/days-late.py'] })]).toEqual([true, false, true])
-    expect(assistantPrompt(off, [person('Hi')])).toContain('only when the person asks for one.\n- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.\n- A letter,')
+    expect(assistantPrompt(off, [person('Hi')])).toContain('only when the person asks for one.\n- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.\n- Work in the web page')
+  })
+
+  test('it lets an agent work on a computer only where Studio offers it, and never writes a password', () => {
+    const [on, off] = [PROJECT, { ...PROJECT, hasComputers: false }].map((project) => assistantPrompt(project, [person('Fetch the prices from the portal.')])) as [string, string]
+    expect([on.includes('  - computers: '), off.includes('  - computers: ')]).toEqual([true, false])
+    for (const words of ['is a step of the kind "computer"', 'write "ask" as soon as something is sent, ordered, deleted or accepted', 'Never write a password into a file, an instruction or an input.']) expect([on.includes(words), off.includes(words)]).toEqual([true, false])
+    expect(off).toContain('- Do not write a step of the kind "computer" into a package that has none: this organisation cannot use it yet.\n')
   })
 
   test('it writes steps with a score only where Studio offers them', () => {

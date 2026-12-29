@@ -20,14 +20,14 @@ const kindsWhere = (of: (step: Step) => unknown) => STEP_KINDS.filter((kind) => 
 
 describe('the shapes of a step', () => {
   test('a step has a form for its input when the package names the fields of its `with`', () => {
-    expect(kindsWhere((step) => inputOfStep(pkg, step))).toEqual(['agent', 'read', 'rule', 'action', 'script', 'improve', 'plan', 'workflow'])
+    expect(kindsWhere((step) => inputOfStep(pkg, step))).toEqual(['agent', 'read', 'rule', 'action', 'script', 'improve', 'plan', 'computer', 'workflow'])
     for (const step of steps) {
       const form = inputOfStep(pkg, step)
       if (form && 'with' in step) expect(Object.keys(form.properties), step.id).toEqual(expect.arrayContaining(Object.keys(step.with ?? {})))
     }
   })
   test('what it gives has the fields that the steps after it can use', () => {
-    expect(kindsWhere((step) => outputOfStep(pkg, step))).toEqual(['agent', 'read', 'rule', 'action', 'ask', 'wait', 'script', 'code', 'classify', 'improve', 'plan'])
+    expect(kindsWhere((step) => outputOfStep(pkg, step))).toEqual(['agent', 'read', 'rule', 'action', 'ask', 'wait', 'script', 'code', 'classify', 'improve', 'plan', 'computer'])
     const compared = new Set<string>()
     for (const workflow of Object.values(pkg.workflows)) {
       const known = new Map(placesOfWorkflow(workflow, pkg).flatMap(({ types }) => Object.entries(types.steps ?? {})))
@@ -40,7 +40,7 @@ describe('the shapes of a step', () => {
         compared.add(step.kind)
       })
     }
-    expect([...compared].sort()).toEqual(['action', 'agent', 'ask', 'classify', 'code', 'improve', 'plan', 'read', 'rule', 'script', 'wait'])
+    expect([...compared].sort()).toEqual(['action', 'agent', 'ask', 'classify', 'code', 'computer', 'improve', 'plan', 'read', 'rule', 'script', 'wait'])
   })
   test('a workflow of another package has the shapes that stand in the step', () => {
     const shape: ObjectData = { type: 'object', properties: { invoiceId: { type: 'string' } } }
@@ -53,7 +53,7 @@ describe('the shapes of a step', () => {
     const nothing: ObjectData = { type: 'object', properties: {} }
     const step = (kind: string, rest: object) => ({ id: 'one', title: 'One', kind, ...rest }) as unknown as Step
     for (const one of [step('read', { read: 'constructor' }), step('action', { action: 'gone' }), step('rule', { rule: 'gone' }), step('workflow', { workflow: 'toString' })]) expect([inputOfStep(none, one), outputOfStep(none, one)], one.kind).toEqual([null, null])
-    for (const one of [step('agent', { agent: 'constructor' }), step('improve', { agent: 'gone' }), step('plan', { agent: 'gone' })]) expect([inputOfStep(none, one), outputOfStep(none, one)], one.kind).toEqual([nothing, null])
+    for (const one of [step('agent', { agent: 'constructor' }), step('improve', { agent: 'gone' }), step('plan', { agent: 'gone' }), step('computer', { agent: 'gone' })]) expect([inputOfStep(none, one), outputOfStep(none, one)], one.kind).toEqual([nothing, null])
     expect(inputOfStep(none, step('script', { output: nothing }))).toEqual(nothing)
   })
 })

@@ -70,6 +70,15 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
   { type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: { seconds: 60, memory: 536_870_912, processes: 64, disk: 104_857_600, output: 1_048_576, files: 100 }, times: { waitedMs: 0, startMs: 240, tookMs: 60_000 }, exit: null, output: 'Ada Example', errors: 'Ada Example is missing', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] },
   { type: 'code.kept', v: 1, step: 'add-up', requestKey: 'add-up/tool-1', receipt: 'observation-2' },
+  { type: 'computer.opened', v: 1, step: 'fetch', times: 1, sites: ['portal.acme.test'], never: [], forms: ['portal.acme.test'], ms: 2_400 },
+  {
+    type: 'computer.acted', v: 1, step: 'fetch', number: 7, act: 'press', on: 'Order for Ada Example', with: null, why: 'Ada Example asked for it', end: 'asks', says: 'Ada Example has to say yes', asks: 'buy', approvalId: 'approval-1',
+    page: { address: 'https://portal.acme.test/orders?for=Ada+Example', title: 'Order of Ada Example', text: 'Ada Example, 12 pieces' },
+    before: { digest: 'd'.repeat(64), bytes: 48_000, width: 1_280, height: 800, covered: 2, mark: { x: 640, y: 420, w: 120, h: 40 } }, picture: null, refused: ['ads.example.test'], file: null, ms: 820,
+  },
+  { type: 'computer.taken', v: 1, step: 'fetch', person: 'person-4', for: 'sign_in' },
+  { type: 'computer.given_back', v: 1, step: 'fetch', person: 'person-4', because: 'person' },
+  { type: 'computer.ended', v: 1, step: 'fetch', acts: 12, times: 1 },
   {
     type: 'sources.compared', v: 1, step: 'decide', result: 'decided', person: 'person-4',
     sources: [

@@ -157,6 +157,12 @@ export const everyStep: Step[] = [
     worker: { model: 'small', max_model_calls: 5, timeout: '2m', budget: { money: { amount: '0.10', currency: 'EUR' } } }, approval: { to: 'role:finance-lead', deadline: '4h', stand_in: 'role:finance-head' },
     budget: { money: { amount: '2.00', currency: 'EUR' } }, timeout: '10m', on_failure: 'stop',
   },
+  {
+    kind: 'computer', id: 'prices', title: 'Fetch prices', agent: 'writer', goal: 'Fetch the price of every article.', with: { letter: '${steps.find.output.text}' },
+    browser: { connection: 'portal', sites: ['portal.example.com', '*.shop.example.com'], start: 'https://portal.example.com/${input.orderId}', sign_in: 'vault', without_asking: ['Search'] },
+    files: true, commands: { seconds: 60, memory_mb: 256 }, ask: { to: 'role:finance-lead', deadline: '4h', stand_in: 'role:finance-head', give_up: '6h' },
+    budget: { money: { amount: '1.00', currency: 'EUR' }, tokens: 100_000 }, timeout: '15m', on_failure: 'stop',
+  },
   { kind: 'remember', id: 'keep-last', title: 'Keep how far this run came', name: 'last-letter', key: '${input.orderId}', set: { number: '${steps.invoice.output.amount}' }, only_if: '${kept.last-letter}', on_failure: 'stop' },
   { kind: 'remember', id: 'count', title: 'Count', name: 'count', add: 1 },
   { kind: 'remember', id: 'known', title: 'Was it here before?', name: 'seen', put: '${input.invoiceId}' },

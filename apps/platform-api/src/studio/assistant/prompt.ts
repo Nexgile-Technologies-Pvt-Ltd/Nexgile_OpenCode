@@ -37,6 +37,8 @@ export interface PromptProject {
   hasSystems?: boolean
   /** The assistant may write steps with code of their own (`studio.gaps.sbx`). It also may where the package has some already. */
   hasScripts?: boolean
+  /** The assistant may let an agent work on a computer of its own (`studio.gaps.sbx`): the step `computer`. */
+  hasComputers?: boolean
   /** The assistant may write the steps with a score and those that plan their own work (`studio.gaps.flw`): `classify`, `rank`, `improve` and `plan`. */
   hasScores?: boolean
   /** The assistant may use flows and agents of other projects (`studio.gaps.flw`). */
@@ -70,6 +72,11 @@ const WITH_CODE = `- A step with a few lines of code of its own (kind "script") 
 const WITHOUT_CODE = `- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.
 `
 
+const WITH_COMPUTERS = `- Work in the web page of another company or in a program without an interface, such as fetching prices from the portal of a supplier, is a step of the kind "computer": an agent works there in a browser of its own. When the system has an interface, use a read and an action instead: they are cheaper, faster and do not depend on how a page looks. Name only the sites that the work needs, begin with "start", and write "ask" as soon as something is sent, ordered, deleted or accepted: a person sees the page and says yes each time. Without "ask" the agent only reads. Never write a password into a file, an instruction or an input. With "sign_in: vault" the settings of the area keep it, with "sign_in: person" somebody signs in at the computer.
+`
+const WITHOUT_COMPUTERS = `- Do not write a step of the kind "computer" into a package that has none: this organisation cannot use it yet.
+`
+
 const WITH_SCORES = `- When a model decides between fixed classes, such as what a letter is about, use a step of the kind "classify" and not an agent: it says how sure it is. Behind it a step "choose" asks a person when the score is low, such as \${steps.kind.output.score} < 0.8. An agent never says itself how sure it is. A list that a model puts in order is a step "rank". A text that has to be good, such as a letter to a customer, can be a step "improve": an agent answers several times, and a judge or a rule scores each answer.
 - Work of many small jobs that nobody knows before the case is there, such as an offer for all parts in a mail, can be a step "plan": an agent writes the list of jobs, workers do them side by side, and it puts the results together. When a step before gives the list already, use "each", which is cheaper and easier to follow. A plan never gets more tools, more workers or more money than the step says, so write these limits as small as the work allows, and let a person look at the first plan ("approval") when the work is dear.
 `
@@ -93,14 +100,14 @@ const WITH_SOURCES = `- An agent whose sentences somebody relies on, such as a l
 const WITHOUT_SOURCES = `- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.
 `
 
-type Offered = Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasScores' | 'hasOthers' | 'hasFiles' | 'hasSources'>
-const rules = ({ hasSystems = false, hasScripts = false, hasScores = false, hasOthers = false, hasFiles = false, hasSources = false }: Offered): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
+type Offered = Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasComputers' | 'hasScores' | 'hasOthers' | 'hasFiles' | 'hasSources'>
+const rules = ({ hasSystems = false, hasScripts = false, hasComputers = false, hasScores = false, hasOthers = false, hasFiles = false, hasSources = false }: Offered): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
 # What you can do
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout({ hasScripts, hasFiles, hasOthers, hasGroups: hasSources }).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasComputers, hasFiles, hasOthers, hasGroups: hasSources }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions, numbers with one meaning and examples of right answers that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
@@ -171,7 +178,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 ${hasScores ? WITH_SCORES : WITHOUT_SCORES}${hasOthers ? WITH_OTHERS : WITHOUT_OTHERS}- A team of agents only when the person asks for one.
-${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasComputers ? WITH_COMPUTERS : WITHOUT_COMPUTERS}${hasFiles ? WITH_FILES : WITHOUT_FILES}${hasSources ? WITH_SOURCES : WITHOUT_SOURCES}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.

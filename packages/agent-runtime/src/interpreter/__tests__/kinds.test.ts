@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
-import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { MemoryComputers, MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, planReply, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 
@@ -232,6 +232,15 @@ const KINDS: Record<string, Kind> = {
       jobs: [{ id: 'letters', title: 'Letters', state: 'done', workers: 2 }, { id: 'order', title: 'Order', state: 'done', workers: 1 }],
     },
     fails: { options: () => ({ models: new ScriptedModel(() => ({ fails: 'not_set_up' })) }), code: 'not_set_up' },
+  },
+  computer: {
+    steps: '- { id: it, title: Prices, kind: computer, agent: letter-reader, goal: Read the prices., with: { invoiceId: R-1, letter: Please. }, browser: { connection: portal, sites: [portal.example.com], start: "https://portal.example.com/prices" }, timeout: 5m, budget: { money: { amount: "5.00", currency: EUR } } }',
+    options: () => ({
+      computers: new MemoryComputers(),
+      models: new ScriptedModel([{ calls: [{ name: 'press', input: { on: 'Next page', why: 'There is more.' } }] }, { calls: [{ name: 'press', input: { on: 'Next page', why: 'There is more.' } }] }, '{"amount":"40.00","reason":"late"}']),
+    }),
+    output: { result: { amount: '40.00', reason: 'late' }, files: [] },
+    fails: { options: () => ({ computers: new MemoryComputers({ whyNot: 'This area has no computers for agents.' }) }), code: 'no_computer' },
   },
   remember: {
     steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}" }',

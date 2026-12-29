@@ -281,6 +281,21 @@ export const TryStep = z.object({
     /** So many more jobs than those in `jobs`. */
     more: z.int().min(0),
   }).optional(),
+  /** What the agent of a step does on its computer. The pictures stay with the Runtime: this is the text that the agent itself reads. A Runtime from before #2075 does not say it. */
+  computer: z.object({
+    /** `asks`: a person has to say yes, to sign in or to enter a code. `taken`: a person works on it with their own hands. `waits`: nobody works on it for another reason. */
+    state: z.enum(['works', 'waits', 'asks', 'taken', 'over']),
+    /** So long it has worked, without the time in which it waited for a person. With `since`, it works now, and the time goes on from there. */
+    workedMs: Milliseconds,
+    since: At.nullable(),
+    acts: z.int().min(0),
+    /** What stands in its browser. Null: nothing yet. `lines`: the last ones of the page. */
+    page: z.object({ site: Name, address: Text, title: Name, lines: z.array(Name).max(3) }).nullable(),
+    /** The newest act: what it is, on what, why, and how it ended. */
+    act: z.object({ does: z.string().max(40), on: Name.nullable(), why: Text.nullable(), end: z.string().max(40) }).nullable(),
+    /** Those that it has written, loaded or got. */
+    files: list(z.object({ name: Name })),
+  }).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
   /** Of the step that answers in a chat. */
@@ -318,6 +333,7 @@ export type TryAsk = TryStep['asks'][number]
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
 export type TrySentences = NonNullable<TryStep['sentences']>
+export type TryComputer = NonNullable<TryStep['computer']>
 export type TryPlan = NonNullable<TryStep['plan']>
 export type TryTool = TryStep['tools'][number]
 export type TryCode = NonNullable<TryStep['code']>[number]

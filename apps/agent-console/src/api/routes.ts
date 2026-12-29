@@ -80,7 +80,7 @@ export interface ApiRoutes {
           bases?: boolean
           alerts?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
       }>
       version: string
       development: boolean
@@ -464,7 +464,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -4505,6 +4505,169 @@ export interface ApiRoutes {
           state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
         } | null
       }>
+    }
+  }
+  /** The computers on which the agents of a run work: what each one shows now, how long it has worked and what it has cost, and who works on it. For whoever sees the values of the run, and for whoever may take a computer over. Others who see the run get an empty list. */
+  'runs.computers': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      computers: Array<{
+        step: string
+        title: string
+        sites: Array<string>
+        state: "works" | "asks" | "taken" | "waits" | "over"
+        acts: number
+        times: number
+        activeMs: number
+        mostMs: number
+        costUsd: string
+        mostUsd: string | null
+        startedAt: string
+        endedAt: string | null
+        takenBy: {
+          id: string
+          name: string | null
+        } | null
+        mayTake: boolean
+        approval: string | null
+        question: string | null
+        questionFor: "sign_in" | "code" | null
+        seen: {
+          at: string
+          address: string
+          title: string
+          picture: {
+            digest: string
+            bytes: number
+            width: number
+            height: number
+            mark: {
+              x: number
+              y: number
+              w: number
+              h: number
+            } | null
+            covered: number
+          } | null
+          says: string | null
+          focus: {
+            name: string
+            isSecret: boolean
+          } | null
+          tabs: number
+          asks: {
+            for: "send" | "buy" | "delete" | "terms"
+            on: string
+            fields: Array<{
+              name: string
+              value: string
+            }>
+            to: string | null
+            says: Array<string>
+          } | null
+        } | null
+      }>
+    }
+  }
+  /** A picture of what a computer of the run has shown, as the record of the run names it. What the rules of the area hide is black in it, and so is every field for a password. For whoever may watch the computers of the run. */
+  'runs.computer_picture': {
+    params: {
+      area: string
+      run: string
+      digest: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** The caller works on the computer with their own hands, and its agent waits. For the people whom the step names in "ask". To take over twice is no error. Whoever does nothing for 30 minutes gives it back. */
+  'runs.take_computer': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+    }
+    answer: null
+  }
+  /** The agent goes on from where the caller has left the computer. A question to sign in or to enter a code is answered with it. To give it back twice is no error. */
+  'runs.give_computer_back': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+    }
+    answer: null
+  }
+  /** One act of the person who has taken the computer over: a press on a place of the picture, a text for the field that waits for one, a key or a turn of the wheel. Answers with what the page shows then. What is typed into a field for a password stands in no record. Whoever has started the run cannot send, buy, delete or accept anything there: that needs somebody else. With the header Idempotency-Key the same request twice is done once. */
+  'runs.use_computer': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+      act: {
+        do: "point"
+        x: number
+        y: number
+      } | {
+        do: "type"
+        text: string
+      } | {
+        do: "key"
+        name: "Enter" | "Tab" | "Shift+Tab" | "Escape" | "Backspace" | "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "PageUp" | "PageDown" | "Space"
+      } | {
+        do: "scroll"
+        down: number
+      }
+    }
+    answer: {
+      seen: {
+        at: string
+        address: string
+        title: string
+        picture: {
+          digest: string
+          bytes: number
+          width: number
+          height: number
+          mark: {
+            x: number
+            y: number
+            w: number
+            h: number
+          } | null
+          covered: number
+        } | null
+        says: string | null
+        focus: {
+          name: string
+          isSecret: boolean
+        } | null
+        tabs: number
+        asks: {
+          for: "send" | "buy" | "delete" | "terms"
+          on: string
+          fields: Array<{
+            name: string
+            value: string
+          }>
+          to: string | null
+          says: Array<string>
+        } | null
+      } | null
     }
   }
   /** Says something to the planner of a step that plans its own work. No other worker begins, the ones at work go on, and then the planner reads it and looks at its plan once more. The name and the words stand in the record of the run. With the header Idempotency-Key the same request twice is written once. */
@@ -16372,6 +16535,22 @@ export interface ApiRoutes {
         }>
         isUnread: boolean
       }>
+      computer: {
+        step: string
+        picture: {
+          digest: string
+          bytes: number
+          width: number
+          height: number
+          mark: {
+            x: number
+            y: number
+            w: number
+            h: number
+          } | null
+          covered: number
+        } | null
+      } | null
       takenBack: {
         person: string | null
         at: string
@@ -16736,6 +16915,22 @@ export interface ApiRoutes {
           }>
           isUnread: boolean
         }>
+        computer: {
+          step: string
+          picture: {
+            digest: string
+            bytes: number
+            width: number
+            height: number
+            mark: {
+              x: number
+              y: number
+              w: number
+              h: number
+            } | null
+            covered: number
+          } | null
+        } | null
         takenBack: {
           person: string | null
           at: string
@@ -17075,6 +17270,22 @@ export interface ApiRoutes {
           }>
           isUnread: boolean
         }>
+        computer: {
+          step: string
+          picture: {
+            digest: string
+            bytes: number
+            width: number
+            height: number
+            mark: {
+              x: number
+              y: number
+              w: number
+              h: number
+            } | null
+            covered: number
+          } | null
+        } | null
         takenBack: {
           person: string | null
           at: string
@@ -17412,6 +17623,22 @@ export interface ApiRoutes {
           }>
           isUnread: boolean
         }>
+        computer: {
+          step: string
+          picture: {
+            digest: string
+            bytes: number
+            width: number
+            height: number
+            mark: {
+              x: number
+              y: number
+              w: number
+              h: number
+            } | null
+            covered: number
+          } | null
+        } | null
         takenBack: {
           person: string | null
           at: string
@@ -17771,6 +17998,7 @@ export interface ApiRoutes {
         askedBy: string
       } | null
       connects: string | null
+      computer: "sign_in" | "code" | null
       system: string | null
       sentences: {
         step: string
@@ -17922,6 +18150,7 @@ export interface ApiRoutes {
           askedBy: string
         } | null
         connects: string | null
+        computer: "sign_in" | "code" | null
         system: string | null
         sentences: {
           step: string
@@ -19271,6 +19500,11 @@ runs.in_trouble GET ~/runs/in-trouble builder,operator,auditor,administrator
 runs.retry_step POST ~/runs/{run}/retry-step operator
 runs.failed GET ~/runs/failed builder,operator,auditor,administrator
 runs.retry_steps POST ~/runs/retry-steps operator
+runs.computers GET ~/runs/{run}/computers *
+runs.computer_picture GET ~/runs/{run}/computers/pictures/{digest} *
+runs.take_computer POST ~/runs/{run}/computers/take *
+runs.give_computer_back POST ~/runs/{run}/computers/give-back *
+runs.use_computer POST ~/runs/{run}/computers/hand *
 runs.tell_plan POST ~/runs/{run}/plan/words operator
 runs.stop_worker POST ~/runs/{run}/plan/stop-worker operator
 runs.repeat_look GET ~/runs/{run}/repeat operator

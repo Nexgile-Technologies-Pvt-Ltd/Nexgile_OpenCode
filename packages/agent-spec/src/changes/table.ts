@@ -676,6 +676,18 @@ const scored = { budget: { as: 'group', shape: budget('step.budget') }, retry, t
 /** What one worker of a plan may use up, and who looks at the plan first. */
 const WORKER: Shape = { name: 'step.worker', fields: { model: value(unclear, optional), max_model_calls: value(neutral, optional), timeout: time(neutral, optional), budget: { as: 'group', shape: budget('step.worker.budget'), risk: guards(), optional: true } } }
 const PLAN_APPROVAL: Shape = { name: 'step.approval', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
+/** Where the browser of a computer may go, and what it presses without a question. Then who is asked about the rest. */
+const COMPUTER_BROWSER: Shape = {
+  name: 'step.browser',
+  fields: {
+    connection: value(unclear),
+    sites: { as: 'set', one: more(yes) },
+    start: value(neutral, optional),
+    sign_in: value(more(yes), optional),
+    without_asking: { as: 'set', one: more(yes), optional: true },
+  },
+}
+const COMPUTER_ASKS: Shape = { name: 'step.ask', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
 const branch = (fields: Shape['fields']): Shape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
 const byWeight: RiskRule = (before, after, around) => {
   if (around.weight === 'none') return 'neutral'
@@ -769,6 +781,18 @@ export const STEP: Shape = {
         worker: { as: 'group', shape: WORKER, optional: true },
         approval: { as: 'group', shape: PLAN_APPROVAL, risk: guards(), optional: true },
         budget: scored.budget, timeout: scored.timeout, on_failure,
+      }),
+      computer: step({
+        agent: value(unclear),
+        goal: { as: 'text', risk: unclear },
+        with: with_,
+        browser: { as: 'group', shape: COMPUTER_BROWSER },
+        files: value(neutral, absent(false)),
+        // a box has no way out, so a program gives the agent no more rights
+        commands: { as: 'group', shape: { name: 'step.commands', fields: { seconds: value(neutral), memory_mb: value(neutral, optional) } }, optional: true },
+        // without it nothing is sent at all, and with it somebody can say yes
+        ask: { as: 'group', shape: COMPUTER_ASKS, risk: more(yes), optional: true },
+        budget: scored.budget, timeout: time(more(duration)), on_failure,
       }),
       // several runs share it, so another way to change it is another behaviour of the runs after this one
       remember: step({

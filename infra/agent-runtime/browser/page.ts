@@ -189,9 +189,6 @@ export function aboutField(element: Part): { own: 'password' | 'payment' | null;
   }
 }
 
-/** What stands on a button that costs money. A link is only read, and "How to pay duties" is a page. */
-export const PAYS = /(?<!\p{L})(?:pay|buy|purchase|donate|check ?out|order now|place (?:your |my |the )?order|(?:jetzt |kosten|zahlungs)pflichtig|jetzt bestellen|jetzt kaufen|kaufen|bezahlen|zur kasse|spenden|payer|acheter|commander|passer (?:la |ma )?commande|pagar|comprar|finalizar compra|realizar pedido|paga|pagare|acquista|ordina ora|betalen|kopen|afrekenen|bestelling plaatsen|zapłać|kup teraz|kupuję|zamawiam|betala|köp|betal|køb|zaplatit|koupit)(?!\p{L})/iu
-
 export async function choose(page: Page, list: Locator, frame: Frame, name: string, entry: string): Promise<void> {
   if ((await list.evaluate(({ tagName }: Part) => tagName)) === 'SELECT') {
     const entries = await list.evaluate(({ options }: Part) => [...options].map(({ label, value }) => ({ label: label.trim(), value })))

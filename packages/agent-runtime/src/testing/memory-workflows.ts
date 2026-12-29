@@ -38,6 +38,8 @@ export interface MemoryWorkflowsOptions {
   content?: Partial<ContentChecks>
   stops?: Stops
   tries?: InterpreterServices['tries']
+  /** The computers on which agents work. Left out: there are none. */
+  computers?: InterpreterServices['computers']
   agents?: InterpreterServices['agents']
   /** What people gave with an answer, by the number of the file. */
   files?: MemoryCaseFiles['all']
@@ -146,6 +148,7 @@ export class MemoryWorkflows {
       engine: { signal: input => this.engine.signal(input) },
       clock: this.clock,
       ...(options.hearsPeople && { plans: this.talk }),
+      ...(options.computers && { computers: options.computers }),
     }
     const { boxes } = options
     if (boxes) {

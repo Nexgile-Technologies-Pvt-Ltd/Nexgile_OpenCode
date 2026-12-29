@@ -31,6 +31,7 @@ import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, itemsOfKept, kindToWrite, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow, WriteFileStep } from '../schema/workflows.ts'
+import { outputOfComputer } from '../computers/output.ts'
 import { PLAN_FORM } from '../plans/look.ts'
 import { outputOfPlan } from '../plans/output.ts'
 import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
@@ -309,6 +310,13 @@ class WorkflowPlaces {
         const agent = own(this.known.agents, step.agent)
         input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
         this.outputs.set(step.id, surely(agent ? typeOfData(outputOfPlan(agent)) : UNKNOWN))
+        return
+      }
+      case 'computer': {
+        const agent = own(this.known.agents, step.agent)
+        input(step.with, agent && (agent.input ?? { type: 'object', properties: {} }))
+        if (step.browser.start !== undefined) this.places.push({ form: 'template', path: [...path, 'browser', 'start'], text: step.browser.start, types, result: ONE_VALUE })
+        this.outputs.set(step.id, surely(agent ? typeOfData(outputOfComputer(agent)) : UNKNOWN))
         return
       }
       case 'workflow': {

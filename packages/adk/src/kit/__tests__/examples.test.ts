@@ -75,10 +75,10 @@ describe('the examples of the functions', () => {
 
   const RESULTS = [...new Set([...bodyOf(source('workflow.ts'), 'ResultBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!))]
 
-  test('the kit exports its functions, and the builder of a workflow has its twenty-one kinds of step', () => {
+  test('the kit exports its functions, and the builder of a workflow has its twenty-two kinds of step', () => {
     expect(exported.length).toBeGreaterThanOrEqual(39)
     for (const name of ['action', 'agent', 'agentPackage', 'build', 'money', 'not', 'testCase', 'text', 'workflow', 'DescriptionError']) expect(exported).toContain(name)
-    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'classify', 'code', 'data', 'each', 'end', 'improve', 'parallel', 'plan', 'rank', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workflow', 'writeFile'])
+    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'classify', 'code', 'computer', 'data', 'each', 'end', 'improve', 'parallel', 'plan', 'rank', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workflow', 'writeFile'])
   })
 
   for (const name of exported) {
@@ -124,7 +124,7 @@ describe('the examples of the functions', () => {
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 36, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 37, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)

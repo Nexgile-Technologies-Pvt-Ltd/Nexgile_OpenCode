@@ -45,6 +45,7 @@ const deliveries = look(fixture('deliveries'), 'late-delivery')
 const letters = look(fixture('letters'), 'letters-of-a-day')
 const offer = look(fixture('parts-offer'), 'offer')
 const newOffer = look(fixture('new-offer'), 'new-offer')
+const portal = look(fixture('supplier-portal'), 'prices')
 
 // React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
 const { error } = console
@@ -239,8 +240,26 @@ describe('the words about a step', () => {
     expect(rowsOf(offer.context, { ...plan, value: { ...plan.value, approval: undefined } }).find(({ label }) => label === 'Who looks at the plan first')!.text).toBe('Nobody. The workers begin at once.')
     expect(mostOfPlan(t, half)).toEqual({ workers: null, money: null })
   })
+  test('a step on a computer says how long and for how much on how many sites, where it may go, who signs in, and who says yes before anything is sent', () => {
+    const fetch = portal.step('fetch')
+    expect(factsInWords(portal.context, fetch).map(({ name, text }) => [name, text])).toEqual([['what', expect.stringMatching(/^Sealed · 1 site · 15 minutes · USD\s1\.00$/)]])
+    const rows = Object.fromEntries(rowsOf(portal.context, fetch).map(({ label, text }) => [label, text]))
+    expect(rows).toMatchObject({
+      'What has to be done': expect.stringMatching(/^Fetch the price of every article/), 'Sites that it may open': ['portal.example.test'], 'Begins at': 'https://portal.example.test/prices', 'Goes out through': 'portal',
+      'Who signs in': 'The area keeps the sign-in, and the agent never sees it', 'May press without asking': ['Search'], Files: 'What it loads and writes belongs to the case at the end', 'Small programs': expect.stringContaining('30'),
+      'Who says yes before something is sent': ['Asks purchasing. After 4 hours without an answer purchasing-head is asked too.'], 'What it may cost': expect.stringMatching(/^USD\s1\.00$/), 'Longest time at work': '15 minutes',
+    })
+    expect(Object.keys(rows).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
+    // without anybody who is asked, nothing is ever sent
+    const alone = Object.fromEntries(rowsOf(portal.context, { ...fetch, value: { ...fetch.value, ask: undefined, files: undefined, browser: { connection: 'portal', sites: ['a.example.test', 'b.example.test'] } } }).map(({ label, text }) => [label, text]))
+    expect(alone).toMatchObject({ 'Who says yes before something is sent': 'Nobody. So nothing is ever sent, bought, deleted or accepted.', 'Who signs in': 'Nobody. The agent sees what everybody sees.', Files: 'None are loaded or written' })
+    // what somebody has not finished is no mistake of the page
+    const half = { ...fetch, value: { kind: 'computer', id: 'x', browser: 7, ask: {}, files: 'yes', budget: 'much', commands: [] } }
+    expect(factsInWords(portal.context, half)[0]!.text).toBe('Sealed · 0 sites · … · …')
+    expect(Object.fromEntries(rowsOf(portal.context, half).map(({ label, text }) => [label, text]))).toMatchObject({ 'Who says yes before something is sent': ['Asks …. Time to answer: ….'] })
+  })
   test('every field of every step is on the side page, and no key of a text', () => {
-    for (const { picture, context } of [refund, everything, orders, bulk, deliveries, letters, offer]) {
+    for (const { picture, context } of [refund, everything, orders, bulk, deliveries, letters, offer, portal]) {
       for (const step of picture.steps) {
         const rows = rowsOf(context, step)
         const labels = rows.map(({ label }) => label)

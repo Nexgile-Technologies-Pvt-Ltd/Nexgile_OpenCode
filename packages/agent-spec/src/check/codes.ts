@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always' | 'computers'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -43,6 +43,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
   scores: { title: 'Steps that work with scores', about: 'A step can decide with a score, put a list in order, or let an agent answer again until an answer is good enough ([Steps with scores](scores.md)). A score that nobody can give, or that nobody has measured, helps nobody.' },
   plans: { title: 'Steps that plan their own work', about: 'An agent can write a plan, let several workers do it, and put the results together ([Plan, share out, put together](plans.md)). The plan is free, and what a worker may do is not.' },
+  computers: { title: 'Steps on a computer', about: 'An agent can work on a computer of its own, with a browser that opens only the sites of the step ([A computer for an agent](computer.md)). What it sends, buys, deletes or accepts, a person has seen first.' },
   calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
   sources: { title: 'Answers that rest on their sources', about: 'With `sources`, every sentence of an answer is held against what the agent has read ([Every sentence has a source](sources-of-answers.md)).' },
   written: { title: 'Files that a step writes', about: 'The places of a template are compared with the shape of the data that the step gives them. [The guide of the templates](written-files.md) says what stands between the braces.' },
@@ -661,6 +662,31 @@ export const CODES = codes({
     group: 'plans', severity: 'error',
     says: 'The workers of a plan would search in documents for a decision.',
     why: 'The answer of an agent that decides by documents is held to what they say. In a plan each worker reads other documents and hands on only what it has understood, so the result could say something that no document says, and nobody would notice.',
+  },
+  COMPUTER_SITE_UNKNOWN: {
+    group: 'computers', severity: 'error',
+    says: 'A step on a computer would open a site that its connection does not allow.',
+    why: 'Only what stands in both places is opened, so the agent would find a closed door in every run.',
+  },
+  COMPUTER_STARTS_ELSEWHERE: {
+    group: 'computers', severity: 'error',
+    says: 'A step on a computer would begin at an address that is not on its sites.',
+    why: 'The first page would be refused in every run.',
+  },
+  COMPUTER_ALWAYS_ASKS: {
+    group: 'computers', severity: 'error',
+    says: 'A step on a computer would press a button that buys, deletes or accepts terms, without a question.',
+    why: 'A person always sees such a page first. Whoever reads this step would believe that nobody is asked.',
+  },
+  COMPUTER_WITH_HELPERS: {
+    group: 'computers', severity: 'error',
+    says: 'An agent with helpers would work on a computer.',
+    why: 'Two agents on one page would undo what the other one does, so a computer has one agent. Nobody would ever ask the helpers.',
+  },
+  COMPUTER_ONLY_READS: {
+    group: 'computers', severity: 'warning',
+    says: 'A step on a computer says who is asked before something is sent, and its agent may only read.',
+    why: 'An agent with "mode: read" never sends anything, whoever would say yes. So the step does less than it seems to do.',
   },
   IMPROVES_AN_ACTION: {
     group: 'scores', severity: 'error',

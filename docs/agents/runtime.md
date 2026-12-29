@@ -249,6 +249,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
+| `computers` | [Computers for agents](computer.md): an agent works in a browser on the sites that the area allows, people watch it, stop it and take it over. Needs a [sealed box](sealed-box.md) with the image of the browser |
 | `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
 | `event_addresses` | [Addresses for the events of any system](event-addresses.md): administrators say how another system signs, make and renew its secret and choose what the run gets, and everybody sees what arrived |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |

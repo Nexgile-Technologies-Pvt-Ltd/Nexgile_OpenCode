@@ -18,6 +18,7 @@ import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
 import type { ScriptEntry } from './scripts.ts'
+import { BROWSER_FIELDS, COMPUTER_FIELDS, computerFields, type ComputerWork, type WorkedOn } from './computers.ts'
 import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
@@ -44,6 +45,8 @@ export const STEP_FIELDS = {
   rank: RANK_FIELDS,
   improve: IMPROVE_FIELDS,
   plan: PLAN_FIELDS,
+  computer: COMPUTER_FIELDS,
+  browser: BROWSER_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -375,6 +378,19 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.writeFile('note', { name: 'Note', content: 'Invoice **{{invoice}}**: {{amount}} go back.', with: { invoice: facts.output.invoiceId, amount: facts.output.amount } })
    */
   writeFile<const What extends FileWithPlaces>(id: string, what: What & WritingOptions<I>): Step<WrittenFile<What>>
+  /**
+   * Lets an agent work on a computer of its own, as a person does who has only a page: a browser that opens the named sites and nothing else, a
+   * folder, and small programs for its files. It is a sealed box. A person sees the page before it sends, buys, deletes or accepts something.
+   *
+   * @example
+   * const prices = w.computer('prices', buyer, { supplier: 'Nordwind Parts' }, {
+   *   goal: 'Fetch the price of every article and write them into prices.csv.',
+   *   browser: { connection: 'portal', sites: ['portal.example.com'], start: 'https://portal.example.com/prices', signIn: 'vault' },
+   *   files: true, ask: { to: role('purchasing'), deadline: '4h' }, budget: { money: money('1.00', 'EUR') }, timeout: '15m',
+   * })
+   * w.end('no-prices', { when: prices.output.files.length().is(0) })
+   */
+  computer<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: ComputerWork & Omit<StepOptions<I>, 'timeout'>): Step<WorkedOn<AO>>
   /**
    * Calls a function of the company that only reads or calculates.
    *
@@ -866,11 +882,11 @@ class Builder {
   }
 
   /** What the step itself says, without what every step can say. */
-  private scored(id: string, kind: 'classify' | 'rank' | 'improve' | 'plan', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
+  private scored(id: string, kind: 'classify' | 'rank' | 'improve' | 'plan' | 'computer', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
     only(how, `The step "${id}" (${kind})`, [...own, ...known])
     const { fields, output } = write()
     const options = Object.fromEntries(Object.entries(how).filter(([name]) => !own.includes(name)))
-    return this.add(id, kind, options, () => fields, () => this.out(id, output, kind === 'plan' ? 'what it has put together' : 'its answer with the score'), known)
+    return this.add(id, kind, options, () => fields, () => this.out(id, output, kind === 'plan' ? 'what it has put together' : kind === 'computer' ? 'its answer with the files of its folder' : 'its answer with the score'), known)
   }
   classify(id: string, of: unknown, what: Record<string, unknown>) {
     if (!isGroup(what)) throw new DescriptionError(`The step "${id}" decides between classes: w.classify('${id}', w.input.letter, { classes: { … }, model: 'small', budget: … }).`)
@@ -887,6 +903,10 @@ class Builder {
   plan(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
     if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says what has to be there at the end: w.plan('${id}', writer, { request: w.input.request }, { goal: 'One offer with a price for each part.', atOnce: 8, max: 40, budget: … }).`)
     return this.scored(id, 'plan', how, PLAN_FIELDS, IMPROVING, () => planFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how, this.whole.compiler))
+  }
+  computer(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
+    if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says what has to be done and where: w.computer('${id}', buyer, {}, { goal: 'Fetch all prices.', browser: { connection: 'portal', sites: ['portal.example.com'] }, budget: …, timeout: '15m' }).`)
+    return this.scored(id, 'computer', how, COMPUTER_FIELDS, IMPROVING, () => computerFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how))
   }
 
   remember(id: string, what: unknown, way: Record<string, unknown> & StepOptions) {

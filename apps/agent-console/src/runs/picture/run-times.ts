@@ -109,6 +109,10 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
         step.asksPerson = true
         if (!index.isAnswered(event.questionId)) step.waitsFor = event.role
         break
+      case 'computer.taken':
+        // a person worked on the computer of the agent for a while
+        step.asksPerson = true
+        break
     }
   }
   const isOver = index.finished !== null

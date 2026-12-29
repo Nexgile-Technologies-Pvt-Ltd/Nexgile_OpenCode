@@ -116,6 +116,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'job.asked':
     case 'plan.told':
     case 'plan.ended':
+    // what an agent fills in at a site, and what stands there, is about what was said
+    case 'computer.acted':
       return true
     // how many words, and none of them
     case 'file.read':
@@ -140,6 +142,10 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'run.continued':
     case 'case.kept_back':
     case 'job.stopped':
+    case 'computer.opened':
+    case 'computer.taken':
+    case 'computer.given_back':
+    case 'computer.ended':
       return false
     // whoever adds a kind of event decides here whether it says something of what was said
     default:
@@ -213,6 +219,8 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'code.ended':
         case 'file.made':
         case 'file.written':
+        // what an agent has read goes into the forms of a site, and stands on its pages then
+        case 'computer.acted':
           return isAll(number) || (number > begun && !free.has(event.step))
         // a plan is written after its agent has seen what the workers have read, and does not say on what it rests
         case 'plan.made':
@@ -293,7 +301,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
       if (event.type === 'rule.decided' || event.type === 'answer.scored' || event.type === 'sentences.checked' || event.type === 'sources.compared' || event.type === 'file.written') return isBefore(number) && steps.has(event.step)
       // a program names nothing on which it rests: it is theirs as long as nothing else has come into the run
       // and a plan neither
-      if (event.type === 'plan.made' || event.type === 'job.asked' || event.type === 'plan.ended' || event.type === 'code.asked' || event.type === 'code.ended' || event.type === 'code.kept' || event.type === 'file.made') return isBefore(number) && number < (foreign ?? Infinity)
+      if (event.type === 'plan.made' || event.type === 'job.asked' || event.type === 'plan.ended' || event.type === 'code.asked' || event.type === 'code.ended' || event.type === 'code.kept' || event.type === 'file.made' || event.type === 'computer.acted') return isBefore(number) && number < (foreign ?? Infinity)
       // the end of a run does not name the reads on which it rests
       return event.type === 'run.finished' && event.problem === null && isBefore(number) && own.length === reads.length
     },

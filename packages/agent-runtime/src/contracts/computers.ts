@@ -37,8 +37,12 @@ export type ComputerHand =
 export const COMPUTER_KEYS = ['Enter', 'Tab', 'Shift+Tab', 'Escape', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Space'] as const
 export type ComputerKey = (typeof COMPUTER_KEYS)[number]
 
-/** One act. `by: 'person'`: they press it themselves, so nobody is asked. `aim`: it only shows what the act is about, and does nothing. */
-export type ComputerAsk = ComputerAct & { by: 'agent' | 'person'; aim?: boolean }
+/**
+ * One act. `by: 'person'`: they press it themselves, so nobody is asked. `self`: a person who may say yes to nothing here, because they have started
+ * the work: they can sign in, and what would send, buy, delete or accept something asks as it does with an agent. `aim`: it only shows what the act is
+ * about, and does nothing.
+ */
+export type ComputerAsk = ComputerAct & { by: 'agent' | 'person' | 'self'; aim?: boolean }
 
 export const COMPUTER_REASONS = ['send', 'buy', 'delete', 'terms'] as const
 export type ComputerReason = (typeof COMPUTER_REASONS)[number]
@@ -93,6 +97,8 @@ export interface ComputerSaid {
   /** Hosts that the pages wanted and that are on no list. */
   refused: readonly string[]
   notes: readonly string[]
+  /** The page held words that nobody can see, such as white ones on white. They are left out of its text. */
+  hadUnseen: boolean
   /** What another box needs to go on from here: it holds what a site remembers of the visitor, so it is kept like a secret. Null: nothing new. */
   saved: string | null
 }
@@ -102,6 +108,8 @@ export type ComputerAnswer = ComputerSaid | { kind: 'gone'; why: string } | { ki
 export interface ComputerCall {
   /** Of the area, the run, the step and how often it was begun. */
   id: string
+  /** Through which connection it goes out. The service does not get to know it: only a web that is made up for a test asks whose it is. */
+  of?: { areaId: string; connection: string }
   sites: readonly string[]
   never: readonly string[]
   /** The sites that get what is filled in. */

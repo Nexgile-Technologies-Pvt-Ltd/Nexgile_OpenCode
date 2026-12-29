@@ -46,7 +46,8 @@ import type { CodeDesk } from '../code/index.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { StepCalculate } from './calculate-step.ts'
 import type { Calculations } from '../calculations/index.ts'
-import type { StepWrites } from './write-step.ts'
+import type { ToolOutcome } from './tool-step.ts'
+import type { StepWrites, WroteFile } from './write-step.ts'
 import type { LookedAt, StepSources } from './sentences-step.ts'
 import type { ReadThing } from './read-here.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -241,6 +242,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   draft?: Draft
   /** Which part of a planned work this is (FLW-7). Left out: it has the whole work for itself. */
   part?: StepPart
+  /** Tools that the step itself gives its agent, beside those of the package: those of its computer (SBX-4). Their calls are done one after the other. */
+  own?: readonly OwnTool[]
   /** Looks at an answer that has its shape: what is wrong with it, in words for the model, which then answers once more. The same answer always gets the same. */
   accepts?(answer: Json): string | null
   /** A person can end this work alone while others go on. Left out: only a stop holds it. */
@@ -274,6 +277,19 @@ export interface StepPart {
   /** The last sentence. */
   last: string
 }
+
+/** A tool that a step gives its agent. What it does, the step itself keeps in its durable steps, under `key`. */
+export interface OwnTool {
+  /** Under another name when the package has a tool that is called so. */
+  name: string
+  title: string
+  description: string
+  input: JsonObject
+  /** Rejects when the step cannot go on at all. */
+  call(key: string, input: JsonObject): Promise<OwnOutcome>
+}
+/** `files`: what it has put into the case. The programs of the agent find it in their folder. */
+export type OwnOutcome = Extract<ToolOutcome, { kind: 'unknown' }> | (Extract<ToolOutcome, { kind: 'told' }> & { files: readonly WroteFile[] })
 
 /** Whether a person still wants this work. */
 export interface StepEnds {

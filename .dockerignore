@@ -57,6 +57,7 @@ Thumbs.db
 !/docs/agents/scripts.md
 !/docs/agents/scores.md
 !/docs/agents/plans.md
+!/docs/agents/computer.md
 !/docs/agents/xml.md
 !/docs/agents/other-packages.md
 README*.md
@@ -118,6 +119,7 @@ infra/
 !infra/agent-runtime/browser/drive.ts
 !infra/agent-runtime/browser/computer.ts
 !infra/agent-runtime/browser/page.ts
+!infra/agent-runtime/browser/words.ts
 !infra/agent-runtime/browser/notices.mjs
 # What goes out of the packages of the agent Runtime's image (infra/Dockerfile.agent-runtime)
 !infra/agent-runtime/trim-packages.ts

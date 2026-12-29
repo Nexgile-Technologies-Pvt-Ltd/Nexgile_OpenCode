@@ -85,10 +85,10 @@ describe('what the editor shows', () => {
   // the kinds of step: the methods of the builder that the examples call as w.<name>() or b.<name>()
   const steps = [...new Set([...textOf(DOC).matchAll(/\b[wb]\.([a-zA-Z]+)\(/g)].map((match) => match[1]!))].sort()
 
-  test('the examples use each of the twenty-one kinds of step', () => {
+  test('the examples use each of the twenty-two kinds of step', () => {
     const declared = [...textOf(path('src/kit/workflow.ts')).matchAll(/^export const STEP_KINDS = \[(.+)\] as const$/gm)].flatMap((match) => match[1]!.split(',').map((word) => word.trim().replaceAll("'", '')))
     if (declared.length > 0) expect(steps).toEqual(expect.arrayContaining(declared))
-    expect(steps.length).toBe(21)
+    expect(steps.length).toBe(22)
   })
 
   for (const name of steps) {

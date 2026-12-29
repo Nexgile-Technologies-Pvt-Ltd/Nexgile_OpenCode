@@ -89,7 +89,7 @@ export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'de
 export const writeConnection = ({ kind, settings, secret, moreSecrets = [], events, test }: ConnectionSettings): JsonObject => ({
   kind, settings,
   ...(secret !== null && { secret: secret as Json }),
-  ...(kind === 'worker' && moreSecrets.length > 0 && { secrets: Object.fromEntries(moreSecrets.map(({ field, place }) => [field, place as Json])) }),
+  ...((kind === 'worker' || kind === 'web') && moreSecrets.length > 0 && { secrets: Object.fromEntries(moreSecrets.map(({ field, place }) => [field, place as Json])) }),
   // an administrator gives it when the settings say nothing
   ...(events && events.places[0] !== 'stored' && { events: { secret: events.places[0] as Json, ...(events.places[1] && { oldSecret: events.places[1] as Json }) } }),
   ...(test !== undefined && { test: test as unknown as Json }),

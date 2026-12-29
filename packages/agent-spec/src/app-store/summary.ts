@@ -34,7 +34,7 @@ export function summaryOf(pkg: AgentPackage): StoreSummary {
     let steps = 0
     walkSteps(workflow, (step) => {
       steps++
-      const asking = step.kind === 'plan' ? step.approval : step.kind === 'ask' ? step : undefined
+      const asking = step.kind === 'plan' ? step.approval : step.kind === 'computer' ? step.ask : step.kind === 'ask' ? step : undefined
       for (const who of [asking?.to, asking?.stand_in]) ask(who)
     })
     if (!largest || steps > largest.steps) largest = { id, steps }

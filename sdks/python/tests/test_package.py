@@ -33,9 +33,11 @@ from nexgile_adk import (
     ask_tables,
     build,
     business_object,
+    calculate,
     call,
     check,
     column,
+    computing,
     connection,
     data,
     expr,
@@ -1133,4 +1135,55 @@ def test_a_step_that_plans_its_own_work() -> None:
     )
     assert says(lambda: steps_of(lambda w: wrong(w, approval=role("head")))).startswith(
         '`approval` of the step "offer" says who looks at the plan:'
+    )
+
+
+def test_a_step_on_a_computer() -> None:
+    cost = money("0.05", "EUR")
+    portal = computing.browser("portal", sites=["portal.example.test"])
+
+    def plain(w: Steps) -> None:
+        done = w.computer("look", "buyer", goal="One price.", browser=portal, budget=cost, timeout="5m")
+        w.end("done", when=done.output.result.price > 1)
+
+    written, ended = steps_of(plain)
+    assert (written["kind"], written["agent"], written["goal"], written["browser"], written["timeout"]) == (
+        "computer", "buyer", "One price.", {"connection": "portal", "sites": ["portal.example.test"]}, "5m",
+    )  # fmt: skip
+    assert ended["when"] == "${steps.look.output.result.price} > 1"
+    assert not {"with", "files", "commands", "ask", "on_failure"} & set(written)
+
+    def whole(w: Steps) -> None:
+        w.computer(
+            "look", "buyer", {"article": w.input.id}, goal="One price.", budget=cost, budget_tokens=500, timeout="5m", on_failure="continue",
+            browser=computing.browser(
+                connection("portal", "web", access="itself"), sites=["portal.example.test"], start=f"https://portal.example.test/{w.input.id}",
+                sign_in="vault", without_asking=["Search"],
+            ),
+            files=True, commands=calculate(seconds=30), ask=computing.asked(role("head"), "4h", stand_in=role("boss"), give_up="1d"),
+        )  # fmt: skip
+
+    (written,) = steps_of(whole)
+    assert written["browser"] == {
+        "connection": "portal", "sites": ["portal.example.test"], "start": "https://portal.example.test/${input.id}", "sign_in": "vault",
+        "without_asking": ["Search"],
+    }  # fmt: skip
+    assert (written["files"], written["commands"], written["on_failure"], written["budget"]["tokens"]) == (
+        True,
+        {"seconds": 30},
+        "continue",
+        500,
+    )
+    assert written["ask"] == {"to": "role:head", "deadline": "4h", "stand_in": "role:boss", "give_up": "1d"}
+
+    def wrong(w: Steps, **more: object) -> None:
+        given = {"browser": portal, **more}
+        w.computer("look", "buyer", goal="One price.", budget=cost, timeout="5m", **cast(dict[str, Any], given))
+
+    assert says(lambda: steps_of(lambda w: wrong(w, browser="portal"))).startswith('`browser` of the step "look" says where it may go:')
+    assert says(lambda: steps_of(lambda w: wrong(w, commands=30))).startswith(
+        '`commands` of the step "look" says how long a program of the agent may take:'
+    )
+    assert says(lambda: steps_of(lambda w: wrong(w, ask=role("head")))).startswith(
+        '`ask` of the step "look" says who sees the page and says yes:'
     )

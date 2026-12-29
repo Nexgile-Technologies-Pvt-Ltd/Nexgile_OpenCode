@@ -23,7 +23,7 @@ export interface SeenRun {
 export function answerIn(kind: string, output: Json): { answer: Json } | null {
   if (kind === 'agent') return { answer: output }
   // beside the answer, these say how they came to it
-  const field = kind === 'improve' ? 'best' : kind === 'plan' ? 'result' : null
+  const field = kind === 'improve' ? 'best' : kind === 'plan' || kind === 'computer' ? 'result' : null
   return field && { answer: typeof output === 'object' && output !== null && !Array.isArray(output) ? (output[field] ?? null) : null }
 }
 

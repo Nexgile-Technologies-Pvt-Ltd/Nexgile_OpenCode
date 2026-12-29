@@ -6,6 +6,8 @@ import { moneyIn } from '@nexgile/agent-spec/values'
 import { useEffect } from 'react'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { areaPath } from '../../state/address.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Times } from '../../runs/times.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -20,12 +22,16 @@ import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
+import type { OnComputerProps } from './OnComputer.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
 import { SentenceList } from '../../sentences/pages/SentenceList.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
+
+/** With the texts that only the computer of an agent needs. */
+const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
@@ -127,11 +133,15 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
   const { t } = texts
   return (
     <>
-      <Section title={t('inbox.input')}>
-        <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>
-          <Values value={view.input} fields={view.inputFields} times={times} />
-        </OutsideBox>
-      </Section>
+      {view.computer ? (
+        <OpenPage<OnComputerProps> page={ON_COMPUTER} area={place.area.id} view={view} />
+      ) : (
+        <Section title={t('inbox.input')}>
+          <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>
+            <Values value={view.input} fields={view.inputFields} times={times} />
+          </OutsideBox>
+        </Section>
+      )}
       {view.sentences.map((one, index) => <SentenceList key={index} view={one} />)}
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
