@@ -57,6 +57,7 @@ import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { useEverywhere } from './everywhere'
 import { useRunDecision } from './RunDecision'
 import { marksStoreOf, useMarksInDocument, withMarks } from './marks-in-document'
+import { suggestionMarksKey } from './marks-view'
 import { clearOpenChanges, goThrough, openChangeOf, setOpenChanges, useGoingTo, wentThrough } from './open-review'
 import { bulkOutcome, idsBulkBody, inDocumentOrder } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
@@ -337,6 +338,8 @@ function useChosenInText(editor: Editor | null, choose: (ids: readonly { id: str
     const read = () => {
       due = null
       if (editor.isDestroyed || !editor.view.hasFocus()) return
+      // most texts have none: with every key all of the text would be read for nothing
+      if (suggestionMarksKey.getState(editor.state)?.ids.size === 0) return latest.current([])
       const pos = editor.state.selection.from
       latest.current([...marksStoreOf(editor).get()].filter(([, m]) => pos >= m.from && pos <= m.to).map(([id, m]) => ({ id, from: m.from })))
     }

@@ -40,6 +40,29 @@ describe('the marks of a comment', () => {
     expect(hidden(state)).toEqual([])
   })
 
+  test('are found where they are after each change, though only the blocks that changed are read', () => {
+    let state = stateOf('# Plan\n\n<!-- One -->\n\n> A quote\n>\n> <!-- Two -->\n\nText\n\n<!-- Three -->\n')
+    const anew = () => commentsOf(schema.nodeFromJSON(state.doc.toJSON()))
+    const words = () => commentsOf(state.doc).map(({ from, to }) => state.doc.textBetween(from, to))
+    expect(words()).toEqual(['<!-- One -->', '<!-- Two -->', '<!-- Three -->'])
+    const at = (text: string) => {
+      let found = -1
+      state.doc.descendants((node, pos) => { if (node.isText && node.text!.includes(text)) found = pos + node.text!.indexOf(text) })
+      return found
+    }
+    for (const change of [
+      () => state.tr.insertText('New ', 1),
+      () => state.tr.insertText(' and more', at('quote') + 5),
+      () => state.tr.insertText('Zwei', at('Two'), at('Two') + 3),
+      () => state.tr.delete(0, state.doc.child(0).nodeSize),
+      () => state.tr.insert(state.doc.content.size, state.doc.child(0)),
+    ]) {
+      state = state.apply(change())
+      expect(commentsOf(state.doc)).toEqual(anew())
+    }
+    expect(words()).toEqual(['<!-- One -->', '<!-- Zwei -->', '<!-- Three -->', '<!-- One -->'])
+  })
+
   test('stay where there is nothing else, and in other Markdown', () => {
     expect(hidden(stateOf('# Plan\n\n<!-- -->\n\n<div>One</div>\n'))).toEqual([])
   })

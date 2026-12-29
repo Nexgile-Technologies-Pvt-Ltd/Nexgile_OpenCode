@@ -55,12 +55,18 @@ export interface OutlineEntry {
   pos: number
 }
 
+/** What each heading says: one that nobody changed is the same object in the next text, and the outline is read again for each key and each move of a caret. */
+const headingTexts = new WeakMap<ProseMirrorNode, string>()
+
 /** A heading's text as the Markdown copy has it: a pending suggested insertion is not part of it yet (SPC-04). */
 function headingText(node: ProseMirrorNode): string {
+  const known = headingTexts.get(node)
+  if (known !== undefined) return known
   let text = ''
   node.descendants((child) => {
     if (child.isText && !child.marks.some((m) => m.type.name === N.suggestionInsert)) text += child.text ?? ''
   })
+  headingTexts.set(node, text)
   return text
 }
 

@@ -691,6 +691,22 @@ function specTableResizing(t: Translate): AnyExtension {
  */
 export const LARGE_DOCUMENT_BLOCKS = 400
 
+/**
+ * Keeps React from reading the text of `dom` whenever it draws something. Before each change of the page React notes the selection in the
+ * field that has the focus (`contentEditable` "true"), to put it back, and for that it walks through every node of the field: 5 ms in
+ * 200 KB, for each thing that is drawn while the caret is in the text. ProseMirror keeps the selection of its text by itself. The
+ * attribute stays as it is, so for the browser, for a screen reader and for ProseMirror nothing is different.
+ */
+export function unreadByReact(dom: HTMLElement): void {
+  const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'contentEditable')
+  if (!own?.get || !own.set) return
+  Object.defineProperty(dom, 'contentEditable', {
+    configurable: true,
+    get: () => (own.get!.call(dom) === 'true' ? 'inherit' : own.get!.call(dom)),
+    set: (value: string) => own.set!.call(dom, value),
+  })
+}
+
 /** Marks a large document's editor element (`is-large-document`); `childCount` is kept by the document, so this is free. */
 export const SpecLargeDocument = Extension.create({
   name: 'specLargeDocument',
@@ -700,6 +716,10 @@ export const SpecLargeDocument = Extension.create({
         key: new PluginKey('specLargeDocument'),
         props: {
           attributes: (state): Record<string, string> => (state.doc.childCount > LARGE_DOCUMENT_BLOCKS ? { class: 'is-large-document' } : {}),
+        },
+        view(view) {
+          unreadByReact(view.dom)
+          return {}
         },
       }),
     ]
