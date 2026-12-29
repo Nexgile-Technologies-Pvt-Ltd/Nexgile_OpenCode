@@ -50,8 +50,9 @@ test(`${DOCUMENTS} documents and ${KILLS} kills: no fact twice, and none lost`, 
         all = await count()
         await begin()
       }
-      // something is done before each kill, and something is left for the next one
-      for (const until = performance.now() + 700; (await count()) < all + 3 && performance.now() < until; ) await Bun.sleep(1)
+      // something is done before each kill, unless nothing is left: after four programs that die on the same text the next one goes on behind it, and that is
+      // no loss (`MOST_TRIES`). Whoever takes over begins up to 0.8 seconds after the kill
+      for (const until = performance.now() + 10_000; (await count()) < all + 3 && !(await isOver()) && performance.now() < until; ) await Bun.sleep(1)
       await Bun.sleep(Math.random() * 20)
       const killed = programs.shift()!
       killed.kill('SIGKILL')
@@ -62,12 +63,13 @@ test(`${DOCUMENTS} documents and ${KILLS} kills: no fact twice, and none lost`, 
     await over()
 
     const { counts, readings } = await w.facts.view(AREA, EDDIE, 'big')
-    // of the new texts only the first of the two facts is new: who delivers the part is the same as before
-    expect(counts).toMatchObject({ approved: 2 * DOCUMENTS, draft: 0, gone: 100, pairs: 1 })
+    // first what was read: it says why facts are missing
     expect(readings.map(({ number, state, why, documents, documentsRead, parts, partsRead, found, approved, known, dropped, unread }) => ({ number, state, why, documents, documentsRead, parts, partsRead, found, approved, known, dropped, unread }))).toEqual([
       { number: 2, state: 'done', why: null, documents: 100, documentsRead: 100, parts: 100, partsRead: 100, found: 100, approved: 100, known: 100, dropped: 0, unread: 0 },
       { number: 1, state: 'done', why: null, documents: DOCUMENTS, documentsRead: DOCUMENTS, parts: DOCUMENTS, partsRead: DOCUMENTS, found: 2 * DOCUMENTS, approved: 2 * DOCUMENTS, known: 0, dropped: 0, unread: 0 },
     ])
+    // of the new texts only the first of the two facts is new: who delivers the part is the same as before
+    expect(counts).toMatchObject({ approved: 2 * DOCUMENTS, draft: 0, gone: 100, pairs: 1 })
     const rest = await one<object>(w.sql`
       select (select count(*)::int from (select f.from_id, f.link, f.to_id from knowledge_facts f join search_documents d on d.id = f.document_id and d.editions @> 2 group by 1, 2, 3 having count(*) > 1) x) as twice,
         (select count(*)::int from (select kind, md5(key) from knowledge_things group by 1, 2 having count(*) > 1) x) as names_twice,

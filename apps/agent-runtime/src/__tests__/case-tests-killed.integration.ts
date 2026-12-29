@@ -22,6 +22,8 @@ setDefaultTimeout(240_000)
 const CASES = 50
 const PROGRAMS = 3
 const KILLS = 50
+/** So many are left for the moment when nobody is killed any more and the database goes away: twice as many as are worked on at a time. */
+const AT_THE_END = 8
 
 const world = new QualityWorld()
 const studio = new MadeUpStudio(systemClock)
@@ -64,9 +66,11 @@ async function ask(who: TestCaller, method: string, path: string, body?: unknown
   const program = running[Math.floor(Math.random() * running.length)]
   if (!program) return null
   if (method === 'POST') atWork.set(program, (atWork.get(program) ?? 0) + 1)
+  const begunAway = isAway
   const answer = await call({ url: program.url } as Program, who, method, `/api/v1/areas/finance${path}`, body).catch(() => null)
   if (method === 'POST') atWork.set(program, atWork.get(program)! - 1)
   // a program that stops, or whose database has not answered yet
+  if (begunAway || isAway) metAway++
   return answer && answer.status < 500 ? answer : null
 }
 
@@ -74,6 +78,9 @@ async function ask(who: TestCaller, method: string, path: string, body?: unknown
 const wrong: unknown[] = []
 /** Steps whose answer nobody got, and those of them that were done all the same. */
 const lost = { steps: 0, done: 0 }
+/** Whether the database is away, and how many questions met that. They wait for it, or get no answer. */
+let isAway = false
+let metAway = 0
 
 /** One case from the run to the second yes. Each step is asked for until there is an answer, as somebody presses the button once more. */
 async function workThrough(run: string, n: number): Promise<void> {
@@ -137,17 +144,19 @@ test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are kill
   const left = runs.map((run, n) => ({ run, n }))
   const working = Promise.all(Array.from({ length: 4 }, async () => {
     for (let one = left.shift(); one; one = left.shift()) {
-      await until('it is time for the next one', () => kills >= ((one!.n - 4) / CASES) * KILLS || isOver, 200_000)
+      await until('it is time for the next one', () => (one!.n < CASES - AT_THE_END && kills >= ((one!.n - 4) / (CASES - AT_THE_END)) * KILLS) || isOver, 200_000)
       await workThrough(one.run, one.n)
     }
   }))
   await killing
   isOver = true
   // now the database is away for the three that are left, while the last cases are worked on
-  const lostBefore = lost.steps
+  await until('the last cases are begun', () => left.length <= AT_THE_END / 2)
   await line.fault('not_reachable')
+  isAway = true
   await Bun.sleep(3_000)
   const inBetween = left.length
+  isAway = false
   await line.fault('none')
   await working
   studio.does = 'work'
@@ -161,7 +170,7 @@ test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are kill
   expect(wrong).toEqual([])
   expect(lost.steps).toBeGreaterThan(5)
   // it was away in the middle of the work, and not after it
-  expect([inBetween > 0, lost.steps > lostBefore]).toEqual([true, true])
+  expect([inBetween > 0, metAway > 0]).toEqual([true, true])
   expect(studio.cases.length).toBeGreaterThan(CASES)
   const rows = (await t.owner`select id::text as id, run_id as run, state from case_tests`) as Array<{ id: string; run: string; state: string }>
   expect(rows.map(({ run }) => run).sort()).toEqual(runs.toSorted())
