@@ -92,7 +92,7 @@ import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { ConnectionTrouble } from './ConnectionTrouble'
 import { askAgain } from './ask-again'
-import { answerProblemKey, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
+import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
@@ -881,6 +881,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       ) : streaming && !gettingCode && !props.progress ? (
         <AnswerWaiting since={message.createdAt} />
       ) : null}
+      {isEmptyAnswer(message) && <p className="text-label-sm text-foreground" data-answer-empty="">{t('specs.agent.chat.noAnswer')}</p>}
       {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && (
         <p className="text-label-sm text-destructive" data-answer-problem={message.errorCode ?? ''}>

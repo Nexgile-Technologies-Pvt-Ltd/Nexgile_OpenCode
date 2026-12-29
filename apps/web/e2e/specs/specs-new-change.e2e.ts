@@ -489,6 +489,17 @@ test('an answer without a card, one that failed and a used-up limit keep the wor
     await expect(field(page)).toHaveValue(IDEA)
     await expectNoSeriousViolations(page)
 
+    // an answer without a word: said as such, here and in the panel, which asks again
+    await go(page, 'draft').click()
+    await expect(at(page, 'reading')).toBeVisible({ timeout: 30_000 })
+    await answered(page, team, chat, ' \n\n ', [], page.locator('[data-change-said]'))
+    await expect(page.locator('[data-change-said]')).toContainText(`${w('said.nothing')}${en('specs.agent.chat.noAnswer')}${w('said.nothingNow')}`)
+    await expect(field(page)).toHaveValue(IDEA)
+    await page.locator('[data-change-said]').getByRole('button', { name: w('said.goOn') }).click()
+    await expect(page.locator('[data-agent-drawer] [data-answer-empty]')).toBeVisible()
+    await expect(page.locator('[data-agent-drawer] [data-answer-ask-again]')).toBeEnabled()
+    await expectNoSeriousViolations(page)
+
     // the agent is not reachable, and its limit is used up
     const messages = async (chatId: string) => (await clientOf(team).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId } })).messages.length
     for (const [code, key] of [['runner_unavailable', 'runnerUnavailable'], ['plan_limit', 'planLimit'], ['running_limit', 'runningLimit']] as const) {

@@ -1004,7 +1004,7 @@ export async function suggestNewLines(
   actor: SuggestionActor,
   orgId: string,
   documentId: string,
-  input: { kind: 'insert' | 'replace'; quote: { exact: string; prefix?: string | undefined; suffix?: string | undefined }; text: string; note?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
+  input: { id?: string; kind: 'insert' | 'replace'; quote: { exact: string; prefix?: string | undefined; suffix?: string | undefined }; text: string; note?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip } | Extract<NewLinesPlace, { refused: string }> | 'inline'> {
   const { kind, quote, text, ...rest } = input
   checkCreateInput({ kind, anchor: { quote }, text })

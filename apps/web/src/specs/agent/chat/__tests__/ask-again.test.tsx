@@ -9,7 +9,7 @@ import type { AgentChatMessage, AgentChatMessageReference } from '@nexgile/platf
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AskAgentView, type AskAgentViewProps } from '../AskAgentPanel'
 import { askAgain } from '../ask-again'
-import { draftToAskAgain, questionToAskAgain } from '../model'
+import { draftToAskAgain, isEmptyAnswer, questionToAskAgain } from '../model'
 import { setPartOpen } from '../open-parts'
 import { refOfSent, refOfTarget } from '../references'
 import { skillOfSent, type ChatSkill } from '../skill-menu'
@@ -90,6 +90,26 @@ describe('Ask again', () => {
     for (const not of ['data-answer-nothing-written="', 'data-answer-ask-again']) expect(partly).not.toContain(not)
     // while it is written, and after one that wrote something, nothing is said
     for (const other of [{ ...claims, status: 'streaming' as const }, msg({ id: ID(3), text: 'It is on the page.', stepCount: 7, failedSteps: 5 })]) expect(view([asked, other], { progress })).not.toContain('data-answer-nothing-written')
+  })
+
+  test('QAL: an answer that ended without a word says so, and can be asked again; not one that wrote, proposed or asks something, or is still being written', () => {
+    const empty = msg({ id: ID(4), role: 'agent', status: 'done', text: ' \n\n ' })
+    const shown = (last: AgentChatMessage) => {
+      const html = view([asked, last])
+      return [html.includes('data-answer-empty'), html.includes('data-answer-ask-again')]
+    }
+    expect(shown(empty)).toEqual([true, true])
+    expect(textOf(view([asked, empty]))).toContain(en('specs.agent.chat.noAnswer'))
+    // a later question is answered: the words stay, and nothing is asked again under an old answer
+    const html = view([asked, empty, msg({ id: ID(5), role: 'person', text: 'And now?' }), msg({ id: ID(6), role: 'agent', status: 'done', text: 'Now it is there.' })])
+    expect([html.includes('data-answer-empty'), html.includes('data-answer-ask-again')]).toEqual([true, false])
+    const more: Array<Partial<AgentChatMessage>> = [
+      { text: 'It is there.' }, { status: 'streaming' }, { status: 'canceled' }, { keptFiles: 1 },
+      { proposals: [{ id: 'p1', kind: 'work_items', title: 'Two items', items: [] }] as never },
+      { questions: [{ text: 'Which one?', options: ['A', 'B'], recommended: null, other: true, multiple: false }] as never },
+      { changes: [{ documentId: ID(7), kind: 'requirements', title: 'Basket', specSlug: 'basket', suggestions: { pending: 1, accepted: 0, rejected: 0, outdated: 0 }, comments: 0 }] as never },
+    ]
+    for (const over of more) expect([over, isEmptyAnswer({ ...empty, ...over } as AgentChatMessage)]).toEqual([over, false])
   })
 
   test('the question is the one the answer was for: not a steer, and not the answers to a card', () => {

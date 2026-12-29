@@ -138,7 +138,6 @@ describe('parseError: the status and the model a provider names', () => {
 
   it('only a status is a status: the numbers of a refused request are none', () => {
     for (const text of [
-      '400: {"message":"This model\'s maximum context length is 65536 tokens. However, you requested 140250 tokens.","type":"invalid_request_error"}',
       '400: {"message":"max_tokens must be at most 8192, got 50000 (model scripted-0dee5000)","type":"invalid_request_error"}',
       '400: {"message":"messages.401: content is empty","type":"invalid_request_error"}',
     ]) expect([text, parseError(new Error(text)).code]).toEqual([text, 'invalid_request'])
@@ -149,6 +148,18 @@ describe('parseError: the status and the model a provider names', () => {
       ['401 invalid', 'invalid_api_key'], ['API Error: 429 slow down', 'rate_limited'],
       ['Request failed with status code 503', 'service_error'], ['HTTP/1.1 529', 'service_error'], ['The provider answered 500', 'service_error'],
     ] as const) expect([text, parseError(new Error(text)).code]).toEqual([text, code])
+  })
+
+  it('a request that is longer than the context window: asking the same again would end the same way', () => {
+    for (const text of [
+      '400: {"message":"This model\'s maximum context length is 65536 tokens. However, you requested 140250 tokens.","type":"invalid_request_error"}',
+      '400: {"message":"Your input exceeds the context window of this model.","type":"invalid_request_error","code":"context_length_exceeded"}',
+      '400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 213462 tokens > 200000 maximum"}}',
+      '400: {"error":{"message":"The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).","status":"INVALID_ARGUMENT"}}',
+      '400: {"error":{"message":"the request exceeds the available context size, try increasing it","type":"exceed_context_size_error"}}',
+    ]) expect([text, parseError(new Error(text))]).toEqual([text, expect.objectContaining({ code: 'context_full', canRetry: false, originalError: text })])
+    // a limit per minute is over in a minute
+    expect(parseError(new Error('429: {"message":"Request too large for model on tokens per minute (TPM): Limit 30000, Requested 40000."}')).code).toBe('rate_limited')
   })
 
   it('an answer that is no answer is the provider\'s fault, and can be asked for again', () => {

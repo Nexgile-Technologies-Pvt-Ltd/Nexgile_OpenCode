@@ -22,7 +22,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { AnswerWaiting } from '../agent/chat/AnswerWaiting'
 import { visibleAnswerText } from '../agent/chat/answer'
-import { answerProblemKey } from '../agent/chat/model'
+import { answerProblemKey, isEmptyAnswer } from '../agent/chat/model'
 import { ShellLink } from '../components/parts'
 import { withNames } from '../restricted/model'
 import { askPath } from '../paths'
@@ -329,6 +329,7 @@ function ConversationMessage({ message, place }: { message: AgentChatMessage; pl
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-run-message="agent" data-answer-status={message.status}>
       <span className="text-label-sm font-medium text-foreground/70">{t('specs.automations.conversation.agent')}</span>
       {text.trim() ? <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={place} /> : streaming ? <AnswerWaiting since={message.createdAt} /> : null}
+      {isEmptyAnswer(message) && <p className="text-label-sm">{t('specs.agent.chat.noAnswer')}</p>}
       {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && <p className="text-label-sm text-destructive">{t(problem)}</p>}
     </li>

@@ -8518,6 +8518,7 @@
   "specs.agent.chat.model.unavailableOption": "{{model}} (no longer allowed)",
   "specs.agent.chat.needsInput": "Needs your input",
   "specs.agent.chat.newChat": "New chat",
+  "specs.agent.chat.noAnswer": "The agent ended without an answer.",
   "specs.agent.chat.noChats": "No chats yet. Ask a question to start one.",
   "specs.agent.chat.noOthers": "No other chats",
   "specs.agent.chat.notReadLink": "Link your GitHub account",

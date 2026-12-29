@@ -30,7 +30,7 @@ import { useConnectAi } from '../agent/connect-ai'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { NothingWritten } from '../agent/chat/NothingWritten'
 import { ConnectionTrouble } from '../agent/chat/ConnectionTrouble'
-import { answerProblemKey } from '../agent/chat/model'
+import { answerProblemKey, isEmptyAnswer } from '../agent/chat/model'
 import { createdHref } from '../agent/chat/proposals'
 import { refOfFile } from '../agent/chat/references'
 import { createChatStore, filesBusy, streamingAnswer, type ChatClient, type ChatState, type ChatStore } from '../agent/chat/store'
@@ -347,11 +347,12 @@ function NewChange({ org, project, client }: OfProject) {
         {state.opening && state.messages.length === 0 && <p role="status" className="flex items-center justify-center gap-2 text-label-sm text-secondary"><LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />{t('specs.newChange.opening')}</p>}
         {view.at === 'said' && (
           <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 text-label" data-change-said="">
-            <p className="font-semibold">{t(view.message.nothingWritten ? 'specs.newChange.said.nothing' : 'specs.newChange.said.title')}</p>
+            <p className="font-semibold">{t(view.message.nothingWritten || isEmptyAnswer(view.message) ? 'specs.newChange.said.nothing' : 'specs.newChange.said.title')}</p>
             {/* the words are the model's, which says "It is on the page" also then */}
             {!!view.message.nothingWritten && <NothingWritten messageId={view.message.id} tries={view.message.nothingWritten} hasSteps={false} />}
-            {!!view.message.nothingWritten && <p className="text-label-sm text-secondary">{t('specs.newChange.said.nothingNow')}</p>}
-            <div className="max-h-60 min-w-0 overflow-y-auto" tabIndex={0} role="group" aria-label={t('specs.newChange.said.title')}><AnswerMarkdown text={view.message.text} citations={view.message.citations} place={place} /></div>
+            {isEmptyAnswer(view.message) && <p className="text-label-sm">{t('specs.agent.chat.noAnswer')}</p>}
+            {(!!view.message.nothingWritten || isEmptyAnswer(view.message)) && <p className="text-label-sm text-secondary">{t('specs.newChange.said.nothingNow')}</p>}
+            {!isEmptyAnswer(view.message) && <div className="max-h-60 min-w-0 overflow-y-auto" tabIndex={0} role="group" aria-label={t('specs.newChange.said.title')}><AnswerMarkdown text={view.message.text} citations={view.message.citations} place={place} /></div>}
             <SecondaryButton className="self-start" onClick={() => void goOnInPanel({ client, orgId: org.orgId, projectId: project.id }, view.message.chatId)}>{t('specs.newChange.said.goOn')}</SecondaryButton>
           </div>
         )}

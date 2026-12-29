@@ -7,6 +7,7 @@ import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/
 import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../../shell/errors'
 import { agentProblem, DAY_COST_RAISABLE, raisable, type AgentProblem } from '../model'
 import { limitWords, refusalWords } from '../../refusal-words'
+import { visibleAnswerText } from './answer'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
 const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required', 'questions_closed', 'chat_empty', 'summary_closed'] as const
@@ -183,13 +184,19 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
   }
 }
 
+/** QAL-1: an answer that ended well and holds nothing for the person: no words, nothing written or proposed, and no question. */
+export function isEmptyAnswer(message: AgentChatMessage): boolean {
+  if (message.role !== 'agent' || message.status !== 'done' || message.nothingWritten) return false
+  return visibleAnswerText(message.text, false).trim() === '' && message.proposals.length === 0 && !message.changes?.length && !message.questions?.length && !message.keptFiles
+}
+
 /**
- * The question of an answer that failed, or that wrote nothing of what it was to write, to put back into the box: the newest one, when nothing came after it. Null when
+ * The question of an answer that failed, that said nothing, or that wrote nothing of what it was to write, to put back into the box: the newest one, when nothing came after it. Null when
  * there is nothing to ask again: answers to a card are given on the card, and one that was canceled was not wanted.
  */
 export function questionToAskAgain(messages: readonly AgentChatMessage[], answerId: string): AgentChatMessage | null {
   const answer = messages.at(-1)
-  if (!answer || answer.id !== answerId || answer.role !== 'agent' || (answer.status !== 'failed' && !answer.nothingWritten) || answer.errorCode === 'feature_disabled' || answer.summary) return null
+  if (!answer || answer.id !== answerId || answer.role !== 'agent' || (answer.status !== 'failed' && !answer.nothingWritten && !isEmptyAnswer(answer)) || answer.errorCode === 'feature_disabled' || answer.summary) return null
   const asked = messages.findLast((m) => m.role === 'person' && !m.steeredInto)
   return asked && asked.status === 'done' && !asked.answers ? asked : null
 }
