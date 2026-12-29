@@ -250,6 +250,8 @@ describe('openNetwork', () => {
       for (const settings of [{ otherProxies }, { otherProxies, certificates: ['authority'] }]) {
         seen.length = 0
         const { fetch, proxyOf } = await open(settings, { authority: tls.rootCertificates[0]! })
+        // An address in a test, which nobody asks over a network (OPS-05 sast).
+        // nosemgrep: react-insecure-request
         expect(await (await fetch('http://customs.example.test/a?b=1')).text()).toBe('through')
         expect(await (await fetch(new Request('http://ONE.example.com/'))).text()).toBe('through')
         expect(await (await fetch(direct.url)).text()).toBe('direct')
