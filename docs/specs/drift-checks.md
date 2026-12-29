@@ -483,6 +483,9 @@ heading, and code by its repository, commit, file and lines, each with what it s
 when it says so and who wrote it. Passwords and keys in an extract are hidden before it is stored. Without a design, or with
 several criteria for one constant, the places are simply fewer or more.
 
+**From the source of a rule.** Whoever reads that a push changed the lines a rule rests on can answer there: [The code is wrong](rule-evidence.md)
+writes the difference down and decides it in one press, and a difference that is known stands beside those lines.
+
 **One, however often it is found.** When the check of a pull request, an automation and a person find the same difference, there is
 one record with three findings. It is recognised by its sides, not by its wording or its line numbers: code that moved to other lines or
 into a renamed file is the same place.

@@ -172,6 +172,7 @@ describe('the registry', () => {
       'specs.differences.decide': 'specs.drift_differences',
       'specs.differences.handOver': 'specs.drift_differences',
       'specs.differences.lookAfter': 'specs.drift_differences',
+      'specs.differences.codeWrong': 'specs.drift_differences',
       'specs.differences.lookedAfter': 'specs.drift_differences',
       'specs.differences.reopen': 'specs.drift_differences',
       'specs.differences.work': 'specs.drift_differences',

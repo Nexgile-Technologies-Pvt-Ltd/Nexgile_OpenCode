@@ -577,6 +577,7 @@ describe('the specs module sources', () => {
         'specs.differences.checks specs.project.view spec_project',
         'specs.differences.checksCost specs.project.manage spec_project',
         'specs.differences.checksNotNow specs.project.manage spec_project',
+        'specs.differences.codeWrong specs.document.read spec_document',
         'specs.differences.counts specs.project.view spec_project',
         'specs.differences.decide specs.project.view spec_project',
         'specs.differences.decideTogether specs.project.view spec_project',

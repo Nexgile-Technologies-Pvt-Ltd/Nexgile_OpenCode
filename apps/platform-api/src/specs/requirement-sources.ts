@@ -41,6 +41,9 @@
  * the agent to what a person can open at the Git host (BRN-4), only by who can open the repository (`SourceReader`). It
  * is not exported: the repository of the export may be read by others.
  *
+ * QAL-2: a difference (DFT-1) that is known between a rule and lines of code it rests on stands at the source (`code.difference`,
+ * `drift/differences/of-sources.ts`). Until the two agree nobody says "still right" of those lines (`confirmSource`).
+ *
  * JSY-3: a source of the kind `ticket` names words of a ticket copied from the organisation's Jira, or of a comment of it
  * (trackers/quotes.ts), read by people with a role on the project. Kill switch `specs.tracker_comments`.
  *
@@ -102,6 +105,7 @@ import { scopesCover } from '../authz/scopes.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal, RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { differencesOfSources } from '../drift/differences/of-sources.ts'
 import { ApiError } from '../http/errors.ts'
 import { orgGitSettings } from '../modules/git/git-settings.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
@@ -137,7 +141,7 @@ import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
 import { syncFeatureRules } from './feature-rules.ts'
 import { nameForWordsOfNow, wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
-import { configChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
+import { configChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown, sourceDifferencesShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import { keepsSpeakerNames, pathWithoutNames } from './speaker-names.ts'
@@ -832,6 +836,10 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   }
   // code is shown to people of the project only, as snippets are, and not to those a document was shared with
   const code = role ? await codeOf(tx, rows.flatMap((r) => (r.kind === 'code' ? [r.id] : []))) : new Map<string, RequirementSourceCode>()
+  // QAL-2: what is known to differ between the rule and these lines
+  if (!at && code.size > 0 && sourceDifferencesShown(tx.orgId)) {
+    for (const [id, difference] of await differencesOfSources(tx, rows.flatMap((r) => (code.has(r.id) && !r.removedAt && r.activatedAt && r.anchorGoneAt === null ? [r.id] : [])))) code.get(id)!.difference = difference
+  }
   // the stored frames and their pictures too: a role on the project, whatever the reader may do in Figma
   const frames = role ? await framesOf(tx, rows.flatMap((r) => (r.kind === 'frame' ? [r.id] : [])), !at && frameChangesShown(tx.orgId), new Date()) : new Map<string, ShownFrame>()
   // what somebody imported of the customer's database, as the tables themselves: a role on the project
@@ -1391,6 +1399,9 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       const [before] = await sourcesFor(tx, reader, doc.id, doc.projectId, [row])
       // nobody says of words they cannot read that they are still right
       if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')
+      // QAL-2: the lines say something else than the rule, and that is known: they are no proof of it until the two agree
+      const differs = before!.code?.difference
+      if (differs) throw new ApiError('conflict', 'This rule and these lines say different things. Say in the difference which of the two is right.', { details: { reason: 'differs', difference: differs.number, projectKey: differs.projectKey } })
       if (body.changedAt === undefined && !isCode) throw new ApiError('validation_failed', 'Only lines of code are named for the words of a rule: send changedAt.')
       const changedAt = new Date(body.changedAt ?? at)
       const about = isCode ? (body.words === undefined ? 'code' : 'words') : row.kind === 'frame' || row.kind === 'config_row' || row.kind === 'measurement' || row.kind === 'shared' ? row.kind : row.kind === 'knowledge' ? askedOf(before!) : 'file'

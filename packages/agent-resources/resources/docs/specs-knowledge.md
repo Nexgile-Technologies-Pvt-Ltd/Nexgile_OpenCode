@@ -41,6 +41,8 @@ the words of the meeting as its source. Nothing changes before somebody accepts 
 - **Search** the words: Ctrl+Shift+F (Cmd+Shift+F on a Mac). It finds documents, comments (**Resolved threads** too), work items and
   open points, and by its name or key also a page of Knowledge, feedback, a theme, a release or a change request.
 - **Beside a requirement:** the tab **Connections**, **Sources**, says on which file, meeting or decision it rests.
+- **When the code behind a rule changed:** it is in the same tab, and under **All tools** > **Sources to check**, with the old and the
+  new lines. **Still right** takes the new lines as its source. **The code is wrong** leaves the text as it is and makes a bug.
 - **Questions that were settled:** **All tools** > **Open points**, state **Decided**.
 - **Wishes after a version was frozen:** **All tools** > **Change requests**.
 - **Who approved it:** the tab **History** beside the document.

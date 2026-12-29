@@ -15,6 +15,7 @@
  */
 import { codeSigns } from './code-evidence.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
+import { ruleNumbers } from './rule-numbers.ts';
 import { resolveSourceAnchor, wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
 import { numbersInDigits } from './written-numbers.ts';
 
@@ -139,6 +140,19 @@ export function holdsValue(text: string, value: string): boolean {
     const own = units.find((u) => DURATIONS.has(u) || DURATIONS.has(`${u}s`) || u === '%');
     return own !== undefined ? own === singular(n.unit) : units.includes(singular(n.unit)) || /[€$£¥]\s*$/u.test(digits.slice(0, at.at));
   });
+}
+
+/**
+ * QAL-2: a value of a rule that its lines of code said before a change and say no more: "60 minutes" of a rule whose code went from 60 to 45,
+ * with what stands in its place ("45 minutes"), or null when that cannot be told. Null when the lines still say whatever they said of the rule.
+ */
+export function valueLeft(rule: string, before: string, after: string): { rule: string; code: string | null } | null {
+  const [was, is] = [numbersOf(before, 'code'), numbersOf(after, 'code')];
+  for (const { written, article } of ruleNumbers(rule)) {
+    const [number] = article ? [] : numbersOf(written, 'requirement');
+    if (number !== undefined && was.includes(number) && !is.includes(number)) return { rule: written, code: followValue(before, after, written, 'code') };
+  }
+  return null;
 }
 
 const STRINGS = /"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;

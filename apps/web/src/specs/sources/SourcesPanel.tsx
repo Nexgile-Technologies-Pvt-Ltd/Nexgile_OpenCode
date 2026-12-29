@@ -155,6 +155,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const { version, shown, adding } = snapshot
   const mayEdit = mayEditSources(ctx) && editor !== null
   const evidence = useFlag('specs.rule_evidence', orgId)
+  const differencesOn = useFlag('specs.drift_differences', orgId)
   const frames = useFlag('specs.figma_frames', orgId)
   const configTables = useFlag('specs.config_tables', orgId)
   const sharedOn = useFlag(SHARED_REQUIREMENTS_FLAG, orgId)
@@ -266,6 +267,27 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     )
   }
 
+  // QAL-2: the text stays, and what the lines say is a difference that somebody has to put right in the code
+  const codeIsWrong = (source: RequirementSource) => {
+    const changedAt = source.code?.changedAt
+    if (confirming || !changedAt) return
+    setConfirming(source.id)
+    setConfirmProblem(null)
+    setNotice(null)
+    const focusPlace = placeToFocus(source)
+    client
+      .call('specs.differences.codeWrong', { params: { orgId, documentId, sourceId: source.id }, body: { changedAt } })
+      .then(
+        () => setNotice(t('specs.sources.code.codeWrongDone')),
+        (error: unknown) => setConfirmProblem({ sourceId: source.id, problem: sourceProblem(error) }),
+      )
+      .then(() => store.refresh())
+      .finally(() => {
+        setConfirming(null)
+        focusPlace()
+      })
+  }
+
   const setDays = async (source: RequirementSource, body: KnowledgeValidityBody): Promise<string | null> => {
     setDating(source.id)
     setNotice(null)
@@ -319,6 +341,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onRemove={mayEdit && !version ? setRemoving : null}
         onReplace={mayEdit && !version ? setReplacing : null}
         onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
+        onCodeWrong={!version && !shared && differencesOn && ctx.allowed.includes('workItem.write') ? codeIsWrong : null}
         onAsk={!version && ownersOn && !shared && ctx.allowed.includes('document.comment') ? setAsking : null}
         onDays={!version && validityOn && mayConfirmSources(ctx) ? setDays : null}
         dating={dating}

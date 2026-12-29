@@ -87,6 +87,8 @@ export interface SourceItemProps {
   onOpenComment?: ((commentId: string) => void) | null
   /** RUL-1.2, TRC-2, DSI-5: what changed is still what the place rests on; null when this person may not say so. */
   onStillRight?: ((source: RequirementSource) => void) | null
+  /** QAL-2: the text is right and the changed lines of code are wrong; null when this person may not say so. */
+  onCodeWrong?: ((source: RequirementSource) => void) | null
   /** TRC-3: another source is chosen for the place of one that was withdrawn; null when this person may not. */
   onReplace?: ((source: RequirementSource) => void) | null
   /** TRC-5: asks who keeps the source's file about it; null when this person may not. */
@@ -113,7 +115,7 @@ export interface SourceItemProps {
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, sharedLines = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onCodeWrong = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, sharedLines = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -189,7 +191,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
         </p>
       )}
       {source.ticket && <TicketFacts ticket={source.ticket} />}
-      {source.code && <CodeLines code={source.code} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {source.code && <CodeLines code={source.code} rule={source.anchorText} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} onCodeWrong={onCodeWrong && codeOn && source.state === 'active' ? () => onCodeWrong(source) : null} busy={confirming === source.id} />}
       {source.code && usesOf?.(source.code)}
       {source.frame && <FrameView orgId={orgId} projectId={projectId} source={source} name={name} frame={source.frame} onStillRight={onStillRight && framesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.configRow && <ConfigCellView name={name} cell={source.configRow} href={configTablesOn ? configTableHref(source, pathname) : null} onStillRight={onStillRight && configTablesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}

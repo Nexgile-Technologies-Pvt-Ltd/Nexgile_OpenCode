@@ -44,7 +44,7 @@ export const CONFIRM_KEYS: Record<Asked, string> = { change: 'specs.sourcesToChe
 export function actionsOf(item: SourceToCheck, agent: boolean): SourceCheckAction[] {
   const { code, frame, configRow, change } = item.source
   const gone = code ? code.now === null : (frame ?? configRow ?? change)?.state === 'gone' || isUnchanged(item)
-  return (['confirm', 'replace', 'suggest', 'reopen', 'remove'] as const).filter((action) => item.allowed.includes(action) && (action !== 'suggest' || agent) && (action !== 'remove' || gone))
+  return (['confirm', 'code_wrong', 'replace', 'suggest', 'reopen', 'remove'] as const).filter((action) => item.allowed.includes(action) && (action !== 'suggest' || agent) && (action !== 'remove' || gone))
 }
 
 type Translate = (key: string, values?: Record<string, unknown>) => string

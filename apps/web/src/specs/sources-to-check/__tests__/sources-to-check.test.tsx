@@ -112,6 +112,15 @@ describe('an entry', () => {
     expect(markup).not.toContain('data-source-still-right')
     expect(buttons(markup)).toEqual(['confirm', 'suggest', 'reopen'])
   })
+  test('QAL-2: "the code is wrong" is the second answer to changed lines; with a difference that is known the entry leads there, and has neither', () => {
+    const markup = row(entry({ source: code({ ...CHANGED }), allowed: ['confirm', 'code_wrong', 'suggest', 'reopen'] }))
+    expect(buttons(markup)).toEqual(['confirm', 'code_wrong', 'suggest', 'reopen'])
+    expect(markup).toContain('aria-label="The code is wrong: Refunds: requirements.md, Criterion 1.1"')
+    const known = row(entry({ source: code({ ...CHANGED, difference: { projectKey: 'NEX', number: 7, question: 'How long does a refund take?', state: 'open' } }), allowed: ['suggest', 'reopen'] }))
+    expect(known).toContain('data-source-difference="7"')
+    expect(textOf(known)).toContain('nobody has said yet which of the two is right')
+    expect(buttons(known)).toEqual(['suggest', 'reopen'])
+  })
   test('a file the reader cannot open: that it changed and when, who can open it, and not a word of it', () => {
     const secret = hidden({ change: { ...CHANGE, was: null, now: null } })
     const markup = row(entry({ source: secret, openers: ['Olivia Owner', 'Adam Admin'], allowed: [] }))

@@ -80,7 +80,7 @@ Each source shows the file with its version, the headings and the quote, who nam
 - the text of the place was changed after a suggestion's source was named;
 - the source was found in the note of an old suggestion, or came with an import;
 - lines of code are not checked yet, or are not what the file says, or a push changed them or took them away: the old and
-  the new lines stand beside each other, with **Still right**
+  the new lines stand beside each other, with **Still right** and **The code is wrong**, or with the difference that is known already
   ([rule-evidence.md](rule-evidence.md#sources-to-check));
 - a frame in Figma changed or is gone: its picture as it was and as it is now, with what is different in words
   ([figma-frames.md](figma-frames.md#when-a-frame-changes));
@@ -233,6 +233,7 @@ five Owners and Admins of the file's project.
 | Action | What it does | Needs |
 | --- | --- | --- |
 | **Still right** | The text stays. The passage of today becomes the source, with its version, and the entry goes. A note of at most 500 characters stays with the source. | `document.edit`; on an approved document, whoever decides its suggestions. You must be able to open the file. |
+| **The code is wrong** | For lines of code that a push changed: the text stays, and a [difference](drift-checks.md#differences) with this answer is written down, from which the bug follows ([rule-evidence.md](rule-evidence.md#sources-to-check)). The entry goes until that answer is taken back. | who may change work items, with differences switched on |
 | **Ask the agent for a change** | Opens a new chat with the request filled in; nothing is sent until you send it. The agent reads both passages (`read_spec_document`, [mcp.md](mcp.md#read_spec_document)) and suggests one change with the new passage as its source. Accepting it closes the entry. | `document.suggest`, and the agent switched on |
 | **Reopen and change** | For an approved document: reopens the phase, with a reason ([approvals.md](approvals.md)), and opens the document at the place. | who may reopen the phase |
 | **Ask the owner** | Asks who keeps the file ([below](#ask-who-keeps-the-file)). The entry stays until somebody decides. | `document.comment`. You must be able to open the file. |

@@ -134,6 +134,38 @@ describe('a source in the list', () => {
     // lines that are gone, or as they were, have no new ones to say yes to
     for (const state of ['checked', 'gone', 'wrong'] as const) expect(view([code({ state })], { onStillRight: noop })).not.toContain('data-source-still-right')
   })
+  test('QAL-2: changed lines have "the code is wrong" beside "still right", and name the value of the text that they do not say any more', () => {
+    const may = { onStillRight: noop, onCodeWrong: noop }
+    const rule = { anchorText: 'A refund is paid within 14 days of the order.' }
+    const markup = view([{ ...code({ ...CHANGED }), ...rule }], may)
+    expect(textOf(markup)).toContain('The text says "14 days". These lines said that before, and now they say "30 days".')
+    expect(markup).toContain('aria-label="The code is wrong: src/billing/refund.ts:41-43"')
+    expect(textOf(markup)).toContain('A bug for the code is made')
+    expect(markup.indexOf('data-source-still-right')).toBeLessThan(markup.indexOf('data-source-code-wrong'))
+    // nothing in its place that could be told
+    const gone = view([{ ...code({ ...CHANGED, now: { ...CHANGED.now!, text: 'const LIMIT = await limitOf(shop)' } }), ...rule }], may)
+    expect(textOf(gone)).toContain('The text says "14 days". These lines said that before, and do not any more.')
+    // the value is there still, or the text never had one of the lines
+    for (const anchorText of ['A refund is paid by the bank.', 'A refund is paid within 9 days.']) expect(view([{ ...code({ ...CHANGED }), anchorText }], may)).not.toContain('data-source-value-left')
+    // only of lines that changed, of a source that counts, and for who may
+    for (const other of [code(), code({ state: 'gone' }), code({ earlier: true })]) expect(view([other], may)).not.toContain('data-source-code-wrong')
+    expect(view([{ ...code({ ...CHANGED }), state: 'proposed' as const }], may)).not.toContain('data-source-code-wrong')
+    expect(view([code({ ...CHANGED })], { onStillRight: noop })).not.toContain('data-source-code-wrong')
+    expect(view([code({ ...CHANGED })], { ...may, confirming: 'none' })).not.toMatch(/<button[^>]*disabled=""[^>]*data-source-code-wrong/)
+  })
+  test('QAL-2: a difference that is known stands in the place of both answers, with how it stands', () => {
+    const difference = { projectKey: 'SHOP', number: 7, question: 'How long does a refund take?' }
+    const said = { open: 'nobody has said yet which of the two is right', asked: 'nobody has said yet which of the two is right', code_wrong: 'the text is right and the code has to change', text_wrong: 'the code is right and the text has to change' } as const
+    for (const [state, words] of Object.entries(said) as Array<[keyof typeof said, string]>) {
+      const markup = view([code({ ...CHANGED, difference: { ...difference, state } })], { onStillRight: noop, onCodeWrong: noop })
+      expect(markup).toContain(`data-source-difference-state="${state}"`)
+      expect(textOf(markup)).toContain(words)
+      expect(textOf(markup)).toContain('How long does a refund take?')
+      expect(markup).not.toMatch(/data-source-still-right|data-source-code-wrong/)
+    }
+    // of lines that are as they were and were named for other words too
+    expect(view([code({ earlier: true, difference: { ...difference, state: 'open' } })], { onStillRight: noop })).not.toContain('data-source-still-right')
+  })
   test('who changed the lines: a way to the host’s page of their authors, at the lines of now; none where the server knows no such page', () => {
     const authorsUrl = 'https://github.com/octo-org/shop/blame/beef001/src/billing/refund.ts#L44-L46'
     const markup = view([code({ ...CHANGED, now: { ...CHANGED.now!, authorsUrl } })])

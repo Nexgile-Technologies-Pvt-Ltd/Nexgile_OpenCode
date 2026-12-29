@@ -3,7 +3,8 @@
  *
  * - A knowledge file: `requirement_source_files` says what became of the passage (job.ts). `specs.source_changes` off:
  *   nothing of it is shown, counted or taken over; what is stored stays.
- * - Lines of code: `requirement_source_code` (RUL-1.2), while `specs.rule_evidence` is on.
+ * - Lines of code: `requirement_source_code` (RUL-1.2), while `specs.rule_evidence` is on. Lines of which somebody said in a difference which
+ *   side is wrong were looked at (QAL-2): they wait for that change, not for a person.
  * - TRC-3: a file that was withdrawn, for as long as nobody says that the place still holds, or the file comes back. Nothing
  *   is stored for it: the file says since when, and the source when it was last confirmed. A file that another one counts
  *   instead of is not asked about: its passages are looked for in that one.
@@ -26,12 +27,13 @@
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type KnowledgeWithdrawalReason, type RequirementSource, type RequirementSourceChange, type SourceChangeState } from '@nexgile/platform-client'
 import { textKey } from '@nexgile/spec-model'
+import { isAnsweredSql } from '../../drift/differences/of-sources.ts'
 import { replacesIt } from '../../knowledge/needs.ts'
 import { sourcesDue } from '../../knowledge/version-texts.ts'
 import { asksNow } from '../../knowledge/withdrawals/store.ts'
 import { asksOfShared } from '../shared-requirements/open.ts'
 import { pathWithoutNames } from '../speaker-names.ts'
-import { codeChangesShown, configChangesShown, fileChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown, validityShown, withdrawalsShown } from './switch.ts'
+import { codeChangesShown, configChangesShown, fileChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown, sourceDifferencesShown, validityShown, withdrawalsShown } from './switch.ts'
 import { asksOfValidity, asksSince } from './validity.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -136,9 +138,13 @@ export async function stillHolds(tx: OrgTx, sourceId: string, withdrawnAt: Date)
   return now.at.getTime() === withdrawnAt.getTime() ? 'taken' : 'again'
 }
 
+/** The lines of code `c` of the source `r` are not what they were, or not what they were said to be, and nobody said yet which side is wrong. */
+const codeAsks = (tx: OrgTx) =>
+  tx.fragment`(${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong') and not (${sourceDifferencesShown(tx.orgId)} and ${isAnsweredSql(tx, tx.fragment`r`, tx.fragment`c`)}))`
+
 /** What counts as a source to check, for a statement that joins the tables as `s`, `c`, `g`, `v`, `m` and `w`, the shared requirement as `q` and the file as `f`. */
 const isOpen = (tx: OrgTx) =>
-  tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong')) or ${asksOfWithdrawn(tx)} or ${asksOfValidity(tx)} or (${frameChangesShown(tx.orgId)} and g.state <> 'same')
+  tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or ${codeAsks(tx)} or ${asksOfWithdrawn(tx)} or ${asksOfValidity(tx)} or (${frameChangesShown(tx.orgId)} and g.state <> 'same')
     or (${configChangesShown(tx.orgId)} and v.state <> 'same') or (${measurementChangesShown(tx.orgId)} and m.state <> 'same')
     or (${sharedChangesShown(tx.orgId)} and ${asksOfShared(tx)}))`
 
@@ -218,8 +224,8 @@ const openSources = (tx: OrgTx, projectId: string, documentId: string | null) =>
   with open as materialized (
     select source_id as id, file_id, changed_at from requirement_source_files where org_id = ${tx.orgId} and project_id = ${projectId} and state <> 'same' and ${fileChangesShown(tx.orgId)}
     union all
-    select source_id, null::uuid, coalesce(changed_at, checked_at, updated_at) from requirement_source_code
-    where org_id = ${tx.orgId} and project_id = ${projectId} and state in ('changed', 'gone', 'wrong') and ${codeChangesShown(tx.orgId)}
+    select c.source_id, null::uuid, coalesce(c.changed_at, c.checked_at, c.updated_at) from requirement_source_code c join requirement_sources r on r.id = c.source_id and r.org_id = c.org_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and ${codeAsks(tx)}
     union all
     -- in a withdrawn file, or in one whose last day is near or over; one whose words changed before that is there already
     select r.id, r.file_id, case when ${asksOfWithdrawn(tx)} then f.withdrawn_at else ${asksSince(tx)} end from requirement_sources r join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id

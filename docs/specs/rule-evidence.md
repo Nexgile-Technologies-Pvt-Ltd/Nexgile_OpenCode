@@ -197,7 +197,18 @@ out, and a line that is too long goes on below, so that the words that differ ar
 **Still right** says that the rule holds with the new lines: they become the evidence, and the mark goes away in every
 open page. Everyone who may edit the document has the button; on an approved document, those who decide its suggestions. When a
 push changed the lines again after the page was loaded, nothing is confirmed and the page shows the newest lines. When
-the rule is no longer right, change its text, or remove the source and add the right one.
+the rule is no longer right, change its text, or remove the source and add the right one. When a value of the rule stood in the lines before
+and is not there now, the entry says so above the button: "The text says "60 days". These lines said that before, and now they say "45 days"."
+
+**The code is wrong** stands under it, for who may change work items, where [differences](drift-checks.md#differences) are switched on. The rule stays, and
+Nexgile writes a difference down with both sides and this answer: the bug and the draft of the test
+[follow from it](drift-checks.md#what-follows-from-an-answer) as from the same answer on the page of the difference. When a check found this difference before
+and nobody has answered it, it is that one which is answered.
+
+**A difference that is known already** stands in the place of both buttons, with the way to its page: lines that are known to say something else than the rule are
+no proof of it, so nobody can confirm them, also with the API. That ends when the two agree again, or when somebody decides that it is not a
+difference. Once somebody said which side is wrong, the lines count as looked at: they are not on the page **Sources to check** and block no approval, and the entry
+says what is waited for. When that answer is taken back they wait for a person again.
 
 The agent of **Detect code drift** ([drift-checks.md](drift-checks.md#drift-on-push)) is given the rules whose code a
 push touched by their ids, so it compares those first, and a feature whose evidence is in a changed file is checked also
@@ -371,7 +382,8 @@ before, and only a person confirms it.
 | `PUT /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Confirm**: `{ text }`, the words the person saw. 409 `conflict` with `details.reason` `reworded` when the rule has others by now, `not_in_text` when its line is gone |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Take back** |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |
-| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over. Of lines that no push changed and that were named for earlier words (`code.earlier`): `{ words }`, the `anchorText` that the person read beside them; 409 `changed_again` when the rule was reworded since |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over. Of lines that no push changed and that were named for earlier words (`code.earlier`): `{ words }`, the `anchorText` that the person read beside them; 409 `changed_again` when the rule was reworded since. 409 `differs` with `details.difference` (its number) and `details.projectKey` while a difference between the rule and these lines is known (`code.difference`) |
+| `POST /api/v1/orgs/:orgId/spec-documents/:documentId/sources/:sourceId/code-wrong` | **The code is wrong**: `{ changedAt }`, as above. Answers `{ projectKey, number }` of the difference; the same again answers the same. 409 `conflict` with `details.reason` `changed_again`, `no_lines`, `agrees` when the lines say what the rule says, `decided` (with `details.difference`) when somebody answered that difference otherwise, or `limit` |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | **Why?**: `state` (`none`, `asking`, `answered`, `failed`) and the stored `answer`: its `outcome` (`reason`, `no_reason`, `not_found`), the `source` with its words, the `change`, the `tickets`, `named` with what the document names for the rule besides its code, and `notRead` with what did not answer |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why` | asks (202); the stored answer when it is whole and of today. `Idempotency-Key`. 409 `conflict` with `details.reason` `no_code_evidence`, `repository_not_read` or `not_in_text` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source` | **Keep as source**: `{ jobId }` of the answer that was read (201, also a second time). 409 `conflict` with `details.reason` `answered_again`, `outdated` or `no_reason` |

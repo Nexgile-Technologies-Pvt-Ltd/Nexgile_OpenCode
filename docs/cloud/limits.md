@@ -648,6 +648,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.differences.checks` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.checksCost` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks/cost) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.checksNotNow` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks/not-now) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
+| `specs.differences.codeWrong` (POST /api/v1/orgs/:orgId/spec-documents/:documentId/sources/:sourceId/code-wrong) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.counts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/counts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.decideTogether` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/decide-together) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |

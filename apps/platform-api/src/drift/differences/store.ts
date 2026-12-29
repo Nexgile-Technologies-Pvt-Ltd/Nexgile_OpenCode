@@ -106,7 +106,7 @@ const liveSql = (tx: OrgTx, projectId: string): Fragment => tx.fragment`(case wh
                      where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.deleted_at is null and (t.spec_id is null or s.deleted_at is null)) end)`
 
 /** Whether the reader sees every place of `d` that is left: not one with a role on parts of its project (SGN-7). */
-const seesAllSql = (tx: OrgTx): Fragment => tx.fragment`((select public.area_open()) or d.project_id <> all ((select array(select public.area_projects()))::uuid[]))`
+export const seesAllSql = (tx: OrgTx): Fragment => tx.fragment`((select public.area_open()) or d.project_id <> all ((select array(select public.area_projects()))::uuid[]))`
 
 /**
  * Whether somebody has to answer `d`: two of its places are still there, on two sides. The places of a document that was deleted for

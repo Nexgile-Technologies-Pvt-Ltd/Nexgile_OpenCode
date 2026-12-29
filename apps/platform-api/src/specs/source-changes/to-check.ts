@@ -21,6 +21,7 @@ import { documentActionsOf, type SpecsActor } from '../authz.ts'
 import { deputiesNow, type DeputiesAt } from '../deputies/store.ts'
 import { actorOf, projectResource, READS, traceProject } from '../http.ts'
 import { mayConfirmSources, mayReadKnowledge, readerOf, readRows, sourcesFor, type SourceReader } from '../requirement-sources.ts'
+import { sourceDifferencesShown } from './switch.ts'
 import { openSourcesByFile, openSourcesPage, ownerOf, type OpenSourcesAfter } from './rows.ts'
 
 const OPENERS = 5
@@ -68,6 +69,7 @@ async function listedDocuments(tx: OrgTx, principal: Principal, actor: SpecsActo
     const actions = new Set<SourceCheckAction>()
     if (access) {
       if (mayConfirmSources(access)) actions.add('confirm')
+      if (access.actions.has('specs.workItem.write') && sourceDifferencesShown(tx.orgId)) actions.add('code_wrong')
       if (access.actions.has('specs.document.suggest')) actions.add('suggest')
       if (access.actions.has('specs.document.edit')) actions.add('replace').add('remove')
       const spec: SpecPolicyRef | null = d.specId ? { id: d.specId, projectId, approvalPolicy: policyOf(policy, steps) } : null
@@ -104,7 +106,9 @@ function allowedFor(source: SourceToCheck['source'], actions: ReadonlySet<Source
   const isWithdrawn = !source.change && source.withdrawn !== null
   // TRC-4: the same words, that hold no more soon, or already
   const ends = !source.change && source.validity?.asks != null
-  return [...actions].filter((a) => (a === 'confirm' ? hasNow || isWithdrawn || ends : a !== 'replace' || source.withdrawn !== null || source.validity?.asks != null))
+  // QAL-2: of lines that are known to say something else than the rule, the difference is where it is decided
+  const differs = source.code?.difference !== undefined
+  return [...actions].filter((a) => (a === 'confirm' ? !differs && (hasNow || isWithdrawn || ends) : a === 'code_wrong' ? !differs && source.code?.now != null : a !== 'replace' || source.withdrawn !== null || source.validity?.asks != null))
 }
 
 export interface SourcesToCheckInput {

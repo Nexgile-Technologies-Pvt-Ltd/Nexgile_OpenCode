@@ -18,6 +18,7 @@
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks/not-now      specs.differences.checksNotNow  specs.project.manage
  * GET  /api/v1/orgs/:orgId/spec-documents/:documentId/looked-after                  specs.differences.lookedAfter  specs.document.read
  * PUT  /api/v1/orgs/:orgId/spec-documents/:documentId/looked-after                  specs.differences.lookAfter    specs.document.edit on the project
+ * POST /api/v1/orgs/:orgId/spec-documents/:documentId/sources/:sourceId/code-wrong  specs.differences.codeWrong    specs.workItem.write
  *
  * The states: `open` (nobody said which side is right), `asked` (somebody else has to say), `code_wrong` and `text_wrong`
  * (decided, and the work is on its way), `not_a_difference` (with a reason), `gone` (the sides agree again; a check or a
@@ -599,10 +600,18 @@ export const SwitchChecksOnBody = z
   .refine((b) => b.pullRequests || b.merges, { message: 'must switch on one of them' })
 export type SwitchChecksOnBody = z.input<typeof SwitchChecksOnBody>
 
+/** QAL-2: the change of the lines that the person looked at (`code.changedAt`). */
+export const SourceCodeWrongBody = z.strictObject({ changedAt: Timestamp })
+export type SourceCodeWrongBody = z.infer<typeof SourceCodeWrongBody>
+/** The difference that says it: `<KEY>/differences/<number>`. */
+export const SourceCodeWrong = z.strictObject({ projectKey: z.string().max(20), number: z.number().int().min(1) })
+export type SourceCodeWrong = z.infer<typeof SourceCodeWrong>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 const LOOKED_AFTER_PATH = '/api/v1/orgs/:orgId/spec-documents/:documentId/looked-after'
 const DifferenceParams = z.strictObject({ orgId: Id, projectId: Id, number: z.coerce.number().int().min(1).max(999_999_999) })
+const DocumentSourceParams = DocumentParams.extend({ sourceId: Id })
 const DifferenceTestParams = DifferenceParams.extend({ testId: Id })
 const PATH = '/api/v1/orgs/:orgId/spec-projects/:projectId/differences'
 
@@ -768,6 +777,22 @@ export const SPECS_DIFFERENCE_ROUTES = {
     params: DocumentParams,
     body: LookAfterBody,
     response: LookedAfter,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * QAL-2: of lines of code that a rule rests on and a push changed: the rule is right, and the code has to change. The difference between
+   * the two is written down, when it is not known yet, and decided so. The same again changes nothing. 409 `conflict` with `details.reason`:
+   * `changed_again` when a push changed the lines once more, `no_lines` when nothing stands in their place, `agrees` when both say the same,
+   * `limit` when too many differences wait already, and `decided` when somebody said something else of it (`details.difference`: its number).
+   */
+  'specs.differences.codeWrong': defineRoute({
+    id: 'specs.differences.codeWrong',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-documents/:documentId/sources/:sourceId/code-wrong',
+    params: DocumentSourceParams,
+    body: SourceCodeWrongBody,
+    response: SourceCodeWrong,
     auth: 'session',
     scope: 'org',
   }),

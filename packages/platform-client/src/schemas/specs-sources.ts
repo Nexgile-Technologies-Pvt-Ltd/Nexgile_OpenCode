@@ -53,6 +53,7 @@ import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './k
 import { CONFIG_TABLE_LIMITS, RequirementSourceConfigRow } from './specs-config-tables.ts'
 import { FIGMA_LIMITS, RequirementSourceFrame } from './specs-figma.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
+import { DIFFERENCE_LIMITS, type DifferenceState } from './specs-differences.ts'
 import { RequirementSourceObservation } from './specs-lost-programs.ts'
 import { RequirementSourceMeasurement } from './specs-measurements.ts'
 import { RequirementSourceShared } from './specs-shared-requirements.ts'
@@ -372,6 +373,18 @@ export const CreateRequirementSourceBody = z.strictObject({
 }).refine((b) => b.replaces === undefined || b.suggestionId === undefined, { path: ['replaces'], message: 'not with a suggestion' })
 export type CreateRequirementSourceBody = z.infer<typeof CreateRequirementSourceBody>
 
+/** Where a difference between a rule and its code stands while the two do not agree: nobody decided, or what somebody said is wrong was not changed yet. */
+export const UNSETTLED_DIFFERENCE_STATES = ['open', 'asked', 'code_wrong', 'text_wrong'] as const satisfies readonly DifferenceState[]
+/** QAL-2: the difference (DFT-1) between a rule and lines of code it rests on: `<KEY>/differences/<number>`. */
+export const SourceDifference = z.strictObject({
+  projectKey: z.string().max(20),
+  number: z.number().int().min(1),
+  /** What a person has to settle: "How long is a basket kept?" */
+  question: z.string().max(DIFFERENCE_LIMITS.questionChars),
+  state: z.enum(UNSETTLED_DIFFERENCE_STATES),
+})
+export type SourceDifference = z.infer<typeof SourceDifference>
+
 /** RUL-1: the lines of code a source names. */
 export const RequirementSourceCode = z.strictObject({
   repository: z.string().max(L.codeRepositoryChars),
@@ -411,6 +424,8 @@ export const RequirementSourceCode = z.strictObject({
       authorsUrl: z.string().max(4096).optional(),
     })
     .nullable(),
+  /** QAL-2: the rule and these lines are known to say different things, and the two do not agree yet. Nobody says "still right" of them while there is one; absent when there is none. */
+  difference: SourceDifference.optional(),
 })
 export type RequirementSourceCode = z.infer<typeof RequirementSourceCode>
 
@@ -581,9 +596,9 @@ export type ConfirmRequirementSourceBody = z.infer<typeof ConfirmRequirementSour
 
 /**
  * TRC-2: what the reader may do with a source to check. `replace`: name another source instead (TRC-3); `reopen`: the document is
- * approved, and they may reopen its phase.
+ * approved, and they may reopen its phase; `code_wrong` (QAL-2): of changed lines, to say that the rule is right and the code has to change.
  */
-export const SOURCE_CHECK_ACTIONS = ['confirm', 'suggest', 'replace', 'reopen', 'remove'] as const
+export const SOURCE_CHECK_ACTIONS = ['confirm', 'code_wrong', 'suggest', 'replace', 'reopen', 'remove'] as const
 export type SourceCheckAction = (typeof SOURCE_CHECK_ACTIONS)[number]
 
 /** A source whose file, lines or frame changed, or whose file was withdrawn, with the document it belongs to. */

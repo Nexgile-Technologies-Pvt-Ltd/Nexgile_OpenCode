@@ -48,7 +48,7 @@ import { useProjectEventsOf } from '../design-docs/links-store'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { configTablesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
+import { configTablesPath, differencePath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
 import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
 import { DifferentAnswer, SharedLines, type SharedAnswering, type SharedLinesProps, type SharedOutcome } from '../shared-requirements/SharedLines'
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
@@ -84,6 +84,7 @@ export type CheckList = { status: 'loading' } | { status: 'error'; error: unknow
 
 const ACTION_KEYS: Record<SourceCheckAction, string> = {
   confirm: 'specs.sources.code.stillRight',
+  code_wrong: 'specs.sources.code.codeWrong',
   replace: 'specs.sources.replace.action',
   suggest: 'specs.sourcesToCheck.actions.ask',
   reopen: 'specs.sourcesToCheck.actions.reopen',
@@ -148,7 +149,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk, sharedAnswer
               <SourceEnds validity={validity} />
             </>
           )}
-          {source.change ? <PassageChange change={source.change} version={source.fileVersion} /> : source.code ? <CodeLines code={source.code} onStillRight={null} busy={false} /> : null}
+          {source.change ? <PassageChange change={source.change} version={source.fileVersion} /> : source.code ? <CodeLines code={source.code} rule={source.anchorText} onStillRight={null} busy={false} /> : null}
           {(withdrawn || validity?.asks) && source.quote && !source.change?.was && (
             <blockquote className="max-h-60 min-w-0 overflow-auto rounded-sm border-l-2 border-border bg-foreground/5 px-2 py-1 whitespace-pre-wrap wrap-anywhere" dir="auto" data-check-quote="">
               {source.quote}
@@ -292,8 +293,8 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const [open, setOpen] = useState<Open>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  /** What the last action came to; `seq` so that the same sentence is said, and takes the focus, twice. */
-  const [said, setSaid] = useState<{ words: Words; seq: number } | null>(null)
+  /** What the last action came to, with the way to the difference it made; `seq` so that the same sentence is said, and takes the focus, twice. */
+  const [said, setSaid] = useState<{ words: Words; difference: string | null; seq: number } | null>(null)
   const result = useRef<HTMLParagraphElement>(null)
   const reads = useRef(0)
   const loaded = useRef(0)
@@ -347,7 +348,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
     if (said) result.current?.focus()
   }, [said])
 
-  const say = (words: Words) => setSaid((before) => ({ words, seq: (before?.seq ?? 0) + 1 }))
+  const say = (words: Words, difference: string | null = null) => setSaid((before) => ({ words, difference, seq: (before?.seq ?? 0) + 1 }))
   const drop = (sourceId: string) => setList((now) => (now.status === 'ready' ? { ...now, list: without(now.list, sourceId) } : now))
   const close = () => {
     setOpen(null)
@@ -387,6 +388,23 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       void read(true)
     } finally {
       setBusy(false)
+    }
+  }
+
+  /** QAL-2: the text stays, and the code has to change. The entry goes: the difference waits for that change, and nobody else has to. */
+  async function codeIsWrong(item: SourceToCheck) {
+    const changedAt = item.source.code?.changedAt
+    if (busy || !changedAt) return
+    setBusy(true)
+    try {
+      const { projectKey, number } = await client.call('specs.differences.codeWrong', { params: { orgId: org.orgId, documentId: item.document.id, sourceId: item.source.id }, body: { changedAt } })
+      drop(item.source.id)
+      say({ key: 'specs.sourcesToCheck.done.codeWrong', values: { place: placeOfItem(item, at, t).place } }, differencePath(org.slug, projectKey, number))
+    } catch (error) {
+      say(sourceProblem(error))
+    } finally {
+      setBusy(false)
+      void read(true)
     }
   }
 
@@ -440,6 +458,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
     setProblem(null)
     if (action === 'confirm' || action === 'replace' || action === 'remove') setOpen({ action, item })
     else if (action === 'reopen') void askToReopen(item)
+    else if (action === 'code_wrong') void codeIsWrong(item)
     else {
       const { document: name, place } = placeOfItem(item, at, t)
       const ref = { kind: 'document' as const, id: item.document.id }
@@ -477,6 +496,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
         {newScreens && document && oneOnly}
         <p ref={result} role="status" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-check-said="">
           {said ? t(said.words.key, said.words.values) : ''}
+          {said?.difference && <> <ShellLink href={said.difference} className={SPECS_LINK} data-check-difference="">{t('specs.sources.difference.show')}</ShellLink></>}
         </p>
         {!open && <SpecsProblemNotice problem={problem} />}
         <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} {...(sharedOn ? { sharedAnswering } : {})} {...(owners && project.allowed.includes('document.comment') ? { onAsk: (item: SourceToCheck) => setOpen({ action: 'ask', item }) } : {})} />

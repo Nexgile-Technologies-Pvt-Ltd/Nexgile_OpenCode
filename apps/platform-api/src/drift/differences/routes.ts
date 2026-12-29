@@ -25,6 +25,7 @@ import { openPointsEnv } from '../../specs/open-points/routes.ts'
 import { openPointsOn } from '../../specs/open-points/service.ts'
 import { readerOf } from '../../specs/requirement-sources.ts'
 import { mayOnTests } from '../../testing/authz.ts'
+import { codeIsWrong } from './code-wrong.ts'
 import { checksCost, checksNotNow, differenceChecks, keptHosts, switchChecksOn, type ChecksEnv } from './checks.ts'
 import { decide, handOver, reopen, takeOverTest, workAgain } from './decide.ts'
 import { differencesEnv } from './env.ts'
@@ -187,6 +188,18 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
     'specs.differences.takeTest': {
       ...write,
       handle: (ctx, { params }) => change(ctx, params, 'specs.differences.takeTest', (tx) => takeOverTest(tx, differenceWorkEnv(deps), actorOf(ctx), params.projectId, params.number, params.testId)),
+    },
+
+    'specs.differences.codeWrong': {
+      // the right is on the project: `codeIsWrong`
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, projectKey, number } = await codeIsWrong(differenceWorkEnv(deps), ctx.principal, actorOf(ctx), scopesOf(ctx.principal) ?? undefined, params, body.changedAt)
+        traceProject(ctx, projectId)
+        return { projectKey, number }
+      },
     },
 
     'specs.differences.lookedAfter': {

@@ -4,6 +4,7 @@ import {
   codeIdentity,
   differenceFingerprint,
   followValue,
+  valueLeft,
   likeness,
   locateCode,
   numbersOf,
@@ -55,6 +56,19 @@ describe('values', () => {
   test('are not the same by another number, another unit or other words', () => {
     for (const [a, b] of [['90 days', '60 days'], ['90 days', '90 hours'], ['90 days', 'for ever'], ['archived', 'deleted'], ['', ''], ['5 %', '5 days']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, false]);
   });
+  test('names the value of a rule that its lines said before a change and say no more', () => {
+    const RULE = 'REQ-PRL-002: A person SHALL be signed out after 60 minutes, and after 5 tries.';
+    expect(valueLeft(RULE, 'const OUT = 60', 'const OUT = 45')).toEqual({ rule: '60 minutes', code: '45 minutes' });
+    // several numbers came, or none: which one it is now nobody can tell
+    expect(valueLeft(RULE, 'const OUT = 60', 'const [A, B] = [45, 30]')).toEqual({ rule: '60 minutes', code: null });
+    expect(valueLeft(RULE, 'const OUT = 60', 'const OUT = await minutesOf(shop)')).toEqual({ rule: '60 minutes', code: null });
+    expect(valueLeft(RULE, 'const [OUT, TRIES] = [60, 5]', 'const [OUT, TRIES] = [60, 3]')).toMatchObject({ rule: '5' });
+    // as it was, moved, written another way, in a comment, or never there; the number of the rule's own ID is no value
+    for (const [before, after] of [['const OUT = 60', 'const OUT_AFTER = 60'], ['out(60)', 'out(60) // was 45'], ['const OUT = 30', 'const OUT = 45'], ['const N = 2', 'const N = 3']] as const) expect(valueLeft(RULE, before, after)).toBeNull();
+    expect(valueLeft('A person is signed out by the bank.', 'const OUT = 60', 'const OUT = 45')).toBeNull();
+    expect(valueLeft('An order over €1,000.50 needs a second look.', 'if (sum > 1000.5)', 'if (sum > 900)')).toEqual({ rule: '€1,000.50', code: '€900' });
+  });
+
   test('follow their text', () => {
     expect(followValue(KEEP, 'const KEEP_DAYS = 90', '60 days', 'code')).toBe('90 days');
     expect(followValue(KEEP, '  const   KEEP_DAYS = 60;'.replace(';', ''), '60 days', 'code')).toBe('60 days');

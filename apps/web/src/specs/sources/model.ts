@@ -2,7 +2,7 @@
  * What the spec page works out about the sources of requirements (TRC-1.3, docs/specs/sources.md): where each source
  * stands in the text as it is on the screen, the groups the panel lists, and the words for places, kinds and refusals.
  */
-import type { CodeSourceState, ConfirmRequirementSourceBody, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceComment, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
+import type { CodeSourceState, ConfirmRequirementSourceBody, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceComment, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket, SourceDifference } from '@nexgile/platform-client'
 import { writtenFor } from '@nexgile/shared/specs/comment-author'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
@@ -169,9 +169,15 @@ export function assumptionOf(source: Pick<RequirementSource, 'point'>): 'open' |
 }
 export const ASSUMPTION_KEYS = { open: 'specs.sources.assumption.open', wrong: 'specs.sources.assumption.wrong' } as const
 
+/** Whether somebody said already which side of a difference is wrong (QAL-2): the lines were looked at, and wait for that change. */
+export const isAnswered = (difference: SourceDifference | null | undefined): boolean => difference?.state === 'code_wrong' || difference?.state === 'text_wrong'
+
+const codeToCheck = (code: RequirementSourceCode | null): boolean =>
+  code !== null && (code.state === 'changed' || code.state === 'gone' || code.state === 'wrong') && !isAnswered(code.difference)
+
 /** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame; DBR-2: of a cell; IMP-8: of what was measured; SGN-6: of another project's requirement), was withdrawn (TRC-3), ends soon or is over (TRC-4), or was an assumption that turned out wrong (REG-4). */
 export const toCheck = (source: RequirementSource): boolean =>
-  source.change !== null || source.withdrawn?.toCheck === true || source.validity?.asks != null || [source.frame?.state, source.configRow?.state, source.measurement?.state].some((state) => state === 'changed' || state === 'gone') || sharedToCheck(source) || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
+  source.change !== null || source.withdrawn?.toCheck === true || source.validity?.asks != null || [source.frame?.state, source.configRow?.state, source.measurement?.state].some((state) => state === 'changed' || state === 'gone') || sharedToCheck(source) || codeToCheck(source.code) || assumptionOf(source) === 'wrong'
 
 /** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
 export function changedAtOf({ code, change, frame, configRow, measurement, withdrawn, validity }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'configRow' | 'measurement' | 'withdrawn' | 'validity'>): string | null {
@@ -334,6 +340,10 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   no_frame: 'specs.sources.errors.noFrame',
   no_row: 'specs.sources.errors.noRow',
   no_measurement: 'specs.sources.errors.noMeasurement',
+  differs: 'specs.sources.errors.differs',
+  agrees: 'specs.sources.errors.agrees',
+  limit: 'specs.sources.errors.differencesLimit',
+  decided: 'specs.sources.errors.decided',
 }
 
 /** The words for a source that could not be added, read or taken away. */
