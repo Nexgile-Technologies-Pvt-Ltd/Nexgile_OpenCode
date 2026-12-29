@@ -230,6 +230,32 @@ describe('the underlines', () => {
     expect(checkRange(after, 'p2')).toEqual({ from: marks[2]!.from, to: marks[2]!.to })
   })
 
+  test('QAL-1: a press on a word of the template chooses all of it, a second press does not, and neither does one on another underline', () => {
+    const { state: plain, placed } = checked(DOC)
+    const plugin = checkDecorationsPlugin()
+    const base = EditorState.create({ schema, doc: plain.doc, plugins: [plugin] })
+    const marks: CheckMark[] = placed.filter((f) => f.from !== null && f.to !== null).map((f, i) => ({ id: `p${i}`, from: f.from!, to: f.to!, severity: f.severity, code: f.code, text: f.message }))
+    const blank = marks.find((m) => m.code === 'SPEC_PLACEHOLDER')!
+    const view = { state: base.apply(setCheckMarks(base.tr, marks, base.doc)), editable: true, dispatch: (tr: Transaction) => void (view.state = view.state.apply(tr)) }
+    const press = (pos: number, over: Partial<MouseEvent> = {}) => plugin.props.handleClick!.call(plugin, view as unknown as EditorView, pos, { shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...over } as MouseEvent)
+    const chosen = () => view.state.doc.textBetween(view.state.selection.from, view.state.selection.to)
+
+    expect(press(blank.from + 4, { shiftKey: true })).toBe(false)
+    expect(press(blank.from + 4)).toBe(true)
+    expect(chosen()).toBe('<unwanted condition>')
+    expect(press(blank.from + 6)).toBe(false)
+    const other = marks.find((m) => m.code !== 'SPEC_PLACEHOLDER' && !marks.some((one) => one.code === 'SPEC_PLACEHOLDER' && one.from <= m.from + 1 && one.to >= m.from + 1))!
+    expect(press(other.from + 1)).toBe(false)
+    // the underline is a moment behind: what no longer reads as a word of the template is somebody's own
+    view.state = view.state.apply(view.state.tr.insertText('b>', blank.from + 4))
+    view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1)))
+    expect(press(blank.from + 2)).toBe(false)
+    // nobody types where they may only read
+    view.state = base.apply(setCheckMarks(base.tr, marks, base.doc))
+    view.editable = false
+    expect(press(blank.from + 4)).toBe(false)
+  })
+
   test('findings on the same text are one underline naming them all, most severe first; one inside another is its own', () => {
     const { state: plain, placed } = checked(DOC)
     const state = EditorState.create({ schema, doc: plain.doc, plugins: [checkDecorationsPlugin()] })

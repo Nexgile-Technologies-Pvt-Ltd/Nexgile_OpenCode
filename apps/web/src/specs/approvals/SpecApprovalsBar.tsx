@@ -14,6 +14,7 @@ import { formatDate as formatDateIn } from '../../format'
 import { WORK_ITEM_STATUSES, type SpecApprovals, type SpecPhase, type SpecPhaseApprovalResult, type WorkItemStatus } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { Settings2 } from 'lucide-react'
+import { toast } from '@/lib/host-toast'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsProblemNotice } from '../components/parts'
 import { useDocumentAlerts } from '../editor/DocumentAlerts'
@@ -266,7 +267,9 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const doneTo = (step: StepView, what: keyof typeof SAID) => () => done(t(SAID[what], { file: step.file }))
   const approved = (result: Pick<SpecPhaseApprovalResult, 'phase' | 'approved' | 'count' | 'required'>) => {
     const file = words.document(result.phase)
-    done(result.approved ? t(SAID.approved, { file }) : t('specs.approvals.said.counted', { file, given: result.count, required: result.required }))
+    done(result.approved ? '' : t('specs.approvals.said.counted', { file, given: result.count, required: result.required }))
+    // for the eye too: the page may go on to the next document at once, and that one can be empty
+    if (result.approved) toast.success(t(SAID.approved, { file }), { id: 'phase-approved' })
     setHasApproved(true)
     // the page may be far down the document that was just approved
     bar.current?.scrollIntoView({ block: 'start' })

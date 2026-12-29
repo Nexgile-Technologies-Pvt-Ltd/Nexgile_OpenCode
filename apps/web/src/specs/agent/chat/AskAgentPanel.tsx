@@ -91,14 +91,15 @@ import { OrConnectAi } from '../missing-ai'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { ConnectionTrouble } from './ConnectionTrouble'
-import { answerProblemKey, draftToAskAgain, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
+import { askAgain } from './ask-again'
+import { answerProblemKey, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
-import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfSent, refOfTarget } from './references'
+import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, filesFailed, memoryKey, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
@@ -111,7 +112,7 @@ import { QuotedCode } from './QuotedCode'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, SuggestedSkills, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
-import { skillOfSent, skillsSourceFor, skillTitles, suggestedSkills, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
+import { skillsSourceFor, skillTitles, suggestedSkills, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { SpecStarters } from './SpecStarters'
 import { cardsInOrder, createdTogether } from './structure'
 import { canShareChat } from './share'
@@ -887,7 +888,9 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       {problem && props.state.messages.at(-1)?.id === message.id && props.trouble?.(message)}
-      {!streaming && !!message.nothingWritten && <NothingWritten messageId={message.id} tries={message.nothingWritten} hasSteps={!!props.progress} />}
+      {!streaming && !!(message.nothingWritten ?? message.lastWritesFailed) && (
+        <NothingWritten messageId={message.id} tries={message.nothingWritten ?? message.lastWritesFailed!} isPart={!message.nothingWritten} hasSteps={!!props.progress} />
+      )}
       {again && (
         <SecondaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onAskAgain?.(again)} data-answer-ask-again="">
           {t('specs.agent.chat.askAgain')}
@@ -1965,9 +1968,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           })
         }
         onAskAgain={(asked) => {
-          store.setDraft(draftToAskAgain(asked.text, state.draft))
-          if (offer) store.chooseSkill(skillOfSent(asked.skills?.[0], offer.state.skills))
-          if (referencesOn) store.addReferences((asked.references ?? []).map(refOfSent))
+          void askAgain(store, asked, { skills: offer?.state.skills ?? null, hasReferences: referencesOn, options: sendOptions?.() })
           question.current?.focus()
         }}
         onCancel={() => void store.cancel()}

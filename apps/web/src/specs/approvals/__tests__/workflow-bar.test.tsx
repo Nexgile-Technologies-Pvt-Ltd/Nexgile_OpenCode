@@ -12,7 +12,9 @@ import { DOCUMENT_NAME_KEYS } from '../../phase'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, approveRevision, documentStateWords, headerPhaseWords, historyOf, isMyTurn, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords, withNobodyElse } from '../model'
+import { leftInText, type TextLeft } from '../LeftInText'
+import type { ChecksStatus, ShownFinding } from '../../checks/store'
+import { approvalProblem, approveRevision, documentStateWords, headerPhaseWords, historyOf, isMyTurn, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords, type StepView, withNobodyElse } from '../model'
 import { alsoReopened, reopenBody } from '../ReopenDialog'
 import { PlainSteps } from '../SpecSteps'
 import { WorkflowBar } from '../WorkflowBar'
@@ -269,6 +271,30 @@ describe('the workflow bar', () => {
 })
 
 describe('the Approve dialog', () => {
+  test('QAL-1: what the checks still find in the text: errors by name, words of the template with the first of them, and nothing while they run', () => {
+    const step = { ...stepsOf(approvals({ phases: [phase('requirements', { state: 'approved' }), phase('design', { state: 'approved' }), phase('tasks', { state: 'current', revision: 2 })] }), WORDS)[2]!, documentId: 'd1' }
+    const finding = (id: string, over: Partial<ShownFinding>): ShownFinding => ({ id, code: 'SPEC102', source: 'grammar', severity: 'error', file: 'tasks', line: 3, message: id, text: `Task 1 names ${id}.`, underlined: true, ...over })
+    const view = (findings: ShownFinding[], status: ChecksStatus = 'ready') => leftInText({ status, kind: 'tasks', findings })
+    const said = (left: TextLeft | null, over: Partial<StepView> = {}) => render(<ApproveSummary step={{ ...step, ...over }} policy={DEFAULT_APPROVAL_POLICY} revision={2} left={left} onLeave={() => {}} />)
+    const blank = (id: string, placeholder: string) => finding(id, { code: 'SPEC_PLACEHOLDER', source: 'placeholder', severity: 'info', values: { placeholder }, text: `Replace ${placeholder} with your own words.` })
+
+    const both = said(view([finding('2.1', {}), finding('3.1', {}), blank('b1', '<system>'), blank('b2', '<response>'), finding('w', { severity: 'warning' }), finding('other', { file: 'requirements' })]))
+    expect(textOf(both)).toContain('The checks found 2 errors in the text. They do not hold up the approval.')
+    expect(textOf(both)).toContain('Task 1 names 2.1. Task 1 names 3.1.')
+    expect(textOf(both)).toContain('2 places still hold the words of the template. They do not hold up the approval. The first: <system>')
+    expect(both.match(/data-approve-goes-to=/g)).toHaveLength(3)
+    expect(textOf(said(view([finding('2.1', {})])))).toContain('The checks found 1 error in the text. It does not hold up the approval.')
+    // of many errors three stand there
+    const many = said(view(Array.from({ length: 5 }, (_, i) => finding(`9.${i}`, {}))))
+    expect(textOf(many)).toContain('The checks found 5 errors')
+    expect(many.match(/data-approve-goes-to=/g)).toHaveLength(3)
+    // nothing to say, checks that still run, and a document that is all template, which is said already
+    for (const left of [view([]), view([finding('w', { severity: 'warning' })]), view([finding('2.1', {})], 'running')]) expect(left).toBeNull()
+    const template = said(view([blank('b1', '<system>')]), { starter: true, pendingSuggestions: 0 })
+    expect(template).toContain('data-approve-unwritten')
+    expect(template).not.toContain('data-approve-blanks')
+  })
+
   test('the revision approved, the counts, and the blocks the policy sets', () => {
     const step = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', pendingSuggestions: 2, openComments: 1, revision: 7 }), phase('design'), phase('tasks')] }), WORDS)[0]!
     const text = textOf(render(<ApproveSummary step={step} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))

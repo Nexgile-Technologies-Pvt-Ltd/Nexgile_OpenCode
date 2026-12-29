@@ -914,11 +914,43 @@ test.describe('with runner containers', () => {
       expect((await specsOf(team, project.id)).map((one) => one.slug).sort()).toEqual(before)
     })
 
-    await test.step('the model breaks off: the words are there, and writing it alone works', async () => {
-      script.turn = [{ turn: { error: { status: 500, message: 'The model is gone.' } } }]
+    await test.step('the agent says that it wrote something, and nothing was written: the page says so, and Ask again asks the same', async () => {
+      const claims = 'It is on the page. Read it, and accept what is right.'
+      script.turn = [{ calls: [['suggest_spec_change', { document: 'no page', kind: 'insert', at: 'end', text: DRAFT, note: 'The first draft.' }]] }, { text: claims }]
       // "Returns" was not made: it waits here until the person has something else in mind
       await openShown(page, team, pageOf(team, 'SHOP'), card(page))
       await page.locator('[data-change-another]').click()
+      const words = 'Customers write that nobody tells them when a lamp is back.'
+      await field(page).fill(words)
+      await go(page, 'draft').click()
+      const said = page.locator('[data-change-said]')
+      await expect(said).toContainText(w('said.nothing'), { timeout: 300_000 })
+      await expect(said).not.toContainText(w('said.title'))
+      await expect(said.locator('[data-answer-nothing-written="1"]')).toBeVisible()
+      await expect(field(page)).toHaveValue(words)
+      await expectNoSeriousViolations(page)
+      script.turn = [asksFor('Back in stock', { specType: 'feature' }), { text: 'I would make this page.' }]
+      await said.getByRole('button', { name: w('said.goOn') }).click()
+      const asked = script.seen.length
+      await page.locator('[data-answer-ask-again]').click()
+      // it is asked in the panel, and the page beside it follows
+      await expect(card(page)).toHaveAttribute('data-change-card', 'new', { timeout: 300_000 })
+      await expect(said).toHaveCount(0)
+      expect(script.seen).toHaveLength(asked + 1)
+      // word for word what "Draft it with me" sent, with what the agent is told about a new change
+      expect(script.seen.at(-1)).toContain(words)
+      const { messages } = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chatIn(page)! } })
+      expect(messages.filter((one) => one.role === 'person').map((one) => [one.text, one.task])).toEqual([[words, 'new_change'], [words, 'new_change']])
+      script.turn = [{ text: 'I read what is there first.' }]
+      await page.locator('[data-agent-drawer]').getByRole('button', { name: w('card.agree') }).click()
+      await expect(page.locator('[data-new-change="made"]')).toContainText('Back in stock', { timeout: 60_000 })
+    })
+
+    await test.step('the model breaks off: the words are there, and writing it alone works', async () => {
+      script.turn = [{ turn: { error: { status: 500, message: 'The model is gone.' } } }]
+      // "Back in stock" is made, so nothing waits here any more
+      await openShown(page, team, pageOf(team, 'SHOP'), field(page))
+      await expect(field(page)).toHaveValue('')
       await expect(page.locator('[data-change-file]')).toHaveCount(0)
       await field(page).fill('Customers rate what they bought.')
       await go(page, 'draft').click()
@@ -926,7 +958,7 @@ test.describe('with runner containers', () => {
       await expect(field(page)).toHaveValue('Customers rate what they bought.')
       await way(page, 'write').click()
       await expect(page).toHaveURL(/\/SHOP\/s\/customers-rate/, { timeout: 30_000 })
-      expect(await specsOf(team, project.id)).toHaveLength(3)
+      expect(await specsOf(team, project.id)).toHaveLength(4)
     })
   })
 })

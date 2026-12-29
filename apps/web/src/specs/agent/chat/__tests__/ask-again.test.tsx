@@ -8,6 +8,7 @@ import { createElement } from 'react'
 import type { AgentChatMessage, AgentChatMessageReference } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AskAgentView, type AskAgentViewProps } from '../AskAgentPanel'
+import { askAgain } from '../ask-again'
 import { draftToAskAgain, questionToAskAgain } from '../model'
 import { setPartOpen } from '../open-parts'
 import { refOfSent, refOfTarget } from '../references'
@@ -81,6 +82,12 @@ describe('Ask again', () => {
     const later = view([asked, claims, msg({ id: ID(4), role: 'person', text: 'Something else' })], { progress })
     expect(later).toContain('data-answer-nothing-written="6"')
     expect(later).not.toContain('data-answer-ask-again')
+    // it wrote something, and its last tries did not work: said with other words, and not asked again as a whole
+    const { nothingWritten: _all, ...some } = claims
+    const partly = view([asked, { ...some, lastWritesFailed: 4 }], { progress })
+    expect(textOf(partly)).toContain("Something may be missing: the agent's last 4 tries to write did not work.")
+    expect(partly).toContain('data-answer-nothing-written-steps=""')
+    for (const not of ['data-answer-nothing-written="', 'data-answer-ask-again']) expect(partly).not.toContain(not)
     // while it is written, and after one that wrote something, nothing is said
     for (const other of [{ ...claims, status: 'streaming' as const }, msg({ id: ID(3), text: 'It is on the page.', stepCount: 7, failedSteps: 5 })]) expect(view([asked, other], { progress })).not.toContain('data-answer-nothing-written')
   })
@@ -99,6 +106,43 @@ describe('Ask again', () => {
     const both = draftToAskAgain('Get started', 'In German, please')
     expect(both).toBe('Get started\n\nIn German, please')
     expect(draftToAskAgain('Get started', both)).toBe(both)
+  })
+})
+
+describe('one press asks again', () => {
+  const skill: ChatSkill = { id: ID(6), name: 'find-oddities', title: 'Find oddities', description: 'Looks for …', category: 'knowledge', builtin: true }
+  const sent = msg({ role: 'person', text: 'A basket that stays', task: 'new_change', skills: [{ id: skill.id, name: skill.name, title: skill.title, deleted: false }], references: [{ kind: 'workItem', id: ID(7), key: 'TEL-3', title: 'Keep the state' }] })
+  /** What the store is told, in this order: a question that is sent before its task is set is another one. */
+  const pressed = async (draft: string, question: AgentChatMessage, has: { skills?: ChatSkill[] | null; hasReferences?: boolean } = {}) => {
+    const told: unknown[][] = []
+    const tell = (name: string) => (...values: unknown[]) => (told.push([name, ...values]), true as never)
+    const store = { snapshot: () => ({ draft }) as never, setDraft: tell('draft'), setTask: tell('task'), chooseSkill: tell('skill'), addReferences: tell('items'), send: async (options?: unknown) => tell('send')(options) }
+    const isSent = await askAgain(store, question, { skills: [skill], hasReferences: true, options: { context: { kind: 'page', page: 'specs' } } as never, ...has })
+    return { told, isSent }
+  }
+  const task = { task: 'new_change', request: 'A basket that stays' }
+
+  test('QAL-1: an empty box, or the same words in it: sent at once with its task, its skill and its items', async () => {
+    for (const draft of ['', '  ', 'A basket that stays']) {
+      const { told, isSent } = await pressed(draft, sent)
+      expect(told.map(([name]) => name)).toEqual(['draft', 'task', 'skill', 'items', 'send'])
+      expect(told.slice(0, 3)).toEqual([['draft', 'A basket that stays'], ['task', task], ['skill', skill]])
+      expect(told[3]).toEqual(['items', [expect.objectContaining({ ref: { kind: 'workItem', id: ID(7) } })]])
+      expect(told[4]).toEqual(['send', { context: { kind: 'page', page: 'specs' } }])
+      expect(isSent).toBe(true)
+    }
+  })
+  test('QAL-1: words of the person\'s own wait in the box behind the question, and nothing is sent', async () => {
+    for (const draft of ['In German, please', 'A basket that stays\n\nIn German, please']) {
+      const { told, isSent } = await pressed(draft, sent)
+      expect(told[0]).toEqual(['draft', 'A basket that stays\n\nIn German, please'])
+      expect(told.map(([name]) => name)).toEqual(['draft', 'task', 'skill', 'items'])
+      expect(isSent).toBe(false)
+    }
+  })
+  test('QAL-1: a question that no button asked takes back the task of another one, and what is switched off is left out', async () => {
+    const { told } = await pressed('', { ...sent, task: undefined } as AgentChatMessage, { skills: null, hasReferences: false })
+    expect(told).toEqual([['draft', 'A basket that stays'], ['task', null], ['send', { context: { kind: 'page', page: 'specs' } }]])
   })
 })
 

@@ -117,6 +117,10 @@ describe('What should happen?', () => {
   test('what only the link to the decided item says is not said beside the decision; the agent, and a problem that is back, are', () => {
     const says = (o: object, answered = true) => box({ theme: detail({ look: { verdict: verdict({ verdict: 'known_gap', ...o }) }, ...(answered ? { next: { current: given({ answer: 'fix' }) } } : {}) }) }).includes('data-desk-verdict="')
     expect(says({ source: 'rule' })).toBe(false)
+    // the item that was made is a bug: "SHOP-2 repairs it and is not started yet" stood above "SHOP-2 is being built"
+    expect(says({ source: 'rule', verdict: 'bug' })).toBe(false)
+    expect(says({ source: 'agent', verdict: 'bug' })).toBe(true)
+    expect(says({ source: 'rule', verdict: 'bug' }, false)).toBe(true)
     expect(says({ source: 'agent' })).toBe(true)
     // the agent looked while nobody had begun: how far the item is, the decision says as it is now
     const onItem = { source: 'agent', sentence: 'SHOP-2 repairs it and is not started yet.', restsOn: [{ kind: 'work_item', id: ITEM.id, label: ITEM.key, text: ITEM.title, status: 'ready', priority: 'high', type: 'bug' }] }

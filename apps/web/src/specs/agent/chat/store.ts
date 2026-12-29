@@ -1673,6 +1673,12 @@ export function subscribeToChatStores(listener: () => void): () => void {
   return () => storeListeners.delete(listener)
 }
 
+/** QAL-1: what the project's panel shows of this chat; null while it shows another one or none. Makes no store. */
+export function messagesInPanel(orgId: string, projectId: string, chatId: string): readonly AgentChatMessage[] | null {
+  const shown = stores.get(`${orgId}:${projectId}:`)?.snapshot()
+  return shown?.chatId === chatId && !shown.opening ? shown.messages : null
+}
+
 /** LIV-4: an answer of the project's open chat is being written, as far as this page follows it. Makes no store. */
 export function isAgentAnswering(orgId: string, projectId: string): boolean {
   const store = stores.get(`${orgId}:${projectId}:`)

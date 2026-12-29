@@ -2750,6 +2750,10 @@ describe('TST-2.1: the agent drafts test cases', () => {
     }
     const plain = await draftTurn(P.editor, [], 'What is a basket?', { chatId: asked.chatId })
     for (const words of [CARD, DRAFT]) expect(plain.req.prompt).not.toContain(words)
+    // QAL-1: "Ask again" sends the same once more, so the chat says of each question what a button asked it for
+    const { messages } = (await api.call(P.editor, 'GET', chatPath(asked.chatId))).body as { messages: AgentChatMessage[] }
+    expect(messages.filter((one) => one.role === 'person').map((one) => one.task ?? null)).toEqual(['new_change', 'new_change', null])
+    expect(messages.filter((one) => one.role === 'agent' && 'task' in one)).toEqual([])
     // whoever may only read, and a platform whose agent may not write, are not told of a tool that they do not have
     const reader = await draftTurn(P.viewer, [card], 'Customers find their basket again.', change)
     expect(reader.results.map((r) => r.structuredContent?.code)).toEqual(['forbidden'])

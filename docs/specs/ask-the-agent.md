@@ -234,8 +234,9 @@ the question box's **Model**, beside **Ask**:
   When a rule gets stricter, or the chat goes on with another connection that may not get what the last one got, the agent no
   longer knows of the earlier answers that read such a file. People still see them. A file you attach to a question is not a
   knowledge file: its label is not read.
-- **When an answer failed**, it says why, and **Ask again** under it puts your question back into the box with its skill and
-  its items, to send as it was or changed. Files stay with the chat, and the agent still has them.
+- **When an answer failed**, it says why, and **Ask again** under it asks the same question once more, with its skill and its
+  items. When you began to write another question, the first one is put before your words, and nothing is sent until you press
+  **Ask**. Files stay with the chat, and the agent still has them.
 - **It answers in the language of your question**, whatever the language of the documents and the code. What it writes in a
   document is in that document's language, and a new document or work item in the project's.
 - **Code that stands in a file need not run.** Before the agent says that a job, a listener or a check does something, it looks at
@@ -971,8 +972,8 @@ The list is changed in place and does not move what you read: the panel follows 
 while you write the next question the question box stays where it is. When the answer is finished, the list and the steps are folded into one
 line ("9 steps, 17 s"), which opens both again. What you open or fold stays so, also after a reload, on this device.
 When the agent tried to write something, such as a suggestion or a new page, and it never worked, "Nothing was written" stands under
-the answer with how often it tried, whatever the answer itself says. **See what it did** opens the steps, **Ask again** puts your
-question back into the box.
+the answer with how often it tried, whatever the answer itself says. **See what it did** opens the steps, **Ask again** asks once
+more. When it wrote something and its last tries did not work, "Something may be missing" stands there with how many those were.
 
 - **The connection breaks**: "Connecting again…" in place of "The agent is answering…"; the agent goes on meanwhile. What happened is
   fetched when the connection is back.

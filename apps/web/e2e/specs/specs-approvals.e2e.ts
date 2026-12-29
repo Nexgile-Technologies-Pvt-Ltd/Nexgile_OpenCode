@@ -275,6 +275,70 @@ test('the last approval: the page stays at the tasks, says how many work items w
   await expect(said).toHaveCount(0)
 })
 
+test('QAL-1: what is still wrong or empty in the text is said before the approval, and a press goes there; the yes is said for the eye too', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const target = await setUp(team, {})
+  const hint = '<How data moves through the system for the main scenarios.>'
+  const texts = [
+    ['requirements', REQUIREMENTS.replace('### Requirement 1', '### Requirement 1: <requirement title>')],
+    ['design', `# Design Document\n\n## Overview\n\nA link has a date.\n\n## Data Flow\n\n${hint}\n\n## Key Decisions\n\n<Choices made, alternatives and trade-offs.>\n`],
+    ['tasks', '# Implementation Plan\n\n- [ ] 1. Send the link\n  - _Requirements: 1.1, 2.1_\n- [ ] 2. Refuse an old one\n  - _Requirements: 1.1_\n'],
+  ] as const
+  for (const [phase, text] of texts) await seedDocument(team, target.documents[phase]!, text)
+  const { page } = team.owner
+  const dialog = page.locator('[data-settings-dialog="approve-phase"]')
+  const file = async (phase: 'requirements' | 'design' | 'tasks') => ((await isNewPage(page)) ? en(`specs.approvals.document.${phase}`) : `${phase}.md`)
+  const chosen = () => page.evaluate(() => getSelection()?.toString())
+  // the address names no document: the page goes on with each approval
+  await openSpec(page, team, target.project.key, target.spec.slug)
+
+  await test.step('a word of the template: said, pressed, and typed over as a whole', async () => {
+    const blank = editorContent(page).locator('[data-check-code="SPEC_PLACEHOLDER"]')
+    await expect(blank).toHaveText('<requirement title>')
+    await pressStep(page, 'requirements', 'approve')
+    await expect(dialog.locator('[data-approve-blanks="1"]')).toContainText('<requirement title>')
+    await expect(dialog.locator('[data-approve-errors]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    await dialog.locator('[data-approve-goes-to]').click()
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(chosen).toBe('<requirement title>')
+    // from another place in the text: a press in the middle of it
+    await editorContent(page).getByText('Sign-in links let people in').click()
+    await blank.click()
+    await expect.poll(chosen).toBe('<requirement title>')
+    await page.keyboard.type('Sign in with a link')
+    await expect(editorContent(page).getByRole('heading', { name: 'Requirement 1: Sign in with a link' })).toBeVisible()
+    await untilStored(team, target.documents.requirements!, (markdown) => markdown.includes('### Requirement 1: Sign in with a link\n'), 'the title as it was typed')
+    await expect(blank).toHaveCount(0)
+    await pressStep(page, 'requirements', 'approve')
+    await expect(dialog.locator('[data-approve-suggestions]')).toBeVisible()
+    await expect(dialog.locator('[data-approve-blanks]')).toHaveCount(0)
+    await dialog.locator('[data-approve-confirm]').click()
+    await expect(page.getByText(en('specs.approvals.said.approved', { file: await file('requirements') }))).toBeVisible()
+  })
+
+  await test.step('parts of a design that nobody wrote', async () => {
+    await expect(editorContent(page).getByText('A link has a date.')).toBeVisible({ timeout: 15_000 })
+    await expect(editorContent(page).locator('[data-check-code="SPEC_PLACEHOLDER"]')).toHaveCount(2)
+    await pressStep(page, 'design', 'approve')
+    await expect(dialog.locator('[data-approve-blanks="2"]')).toContainText(hint)
+    // it holds nobody up
+    await dialog.locator('[data-approve-confirm]').click()
+    await expect(page.getByText(en('specs.approvals.said.approved', { file: await file('design') }))).toBeVisible()
+  })
+
+  await test.step('a task that names a requirement that is not there', async () => {
+    await expect(editorContent(page).getByText('Refuse an old one', { exact: true })).toBeVisible({ timeout: 15_000 })
+    const words = en('specs.productDocs.checks.noSuchCriterion', { task: '1', id: '2.1' })
+    await expect(editorContent(page).locator('[data-check-code="SPEC102"]')).toBeVisible()
+    await pressStep(page, 'tasks', 'approve')
+    await expect(dialog.locator('[data-approve-errors="1"]')).toContainText(words)
+    await dialog.getByRole('button', { name: words }).press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(chosen).toContain('Send the link')
+  })
+})
+
 test('AC6: on an approved document, rejecting a suggestion keeps the approval; accepting one asks first, then reopens the phase', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const target = await setUp(team, { [EDITOR]: 'editor' })

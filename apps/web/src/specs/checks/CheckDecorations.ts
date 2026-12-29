@@ -16,10 +16,11 @@
  * The Checks tab, the caret's findings and Go to finding read every finding.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { SpecCheckSeverity } from '@nexgile/spec-model/checks'
+import { SPEC_PLACEHOLDER } from '@nexgile/spec-model/placeholders'
 import { editMapping } from '../editor/edit-mapping'
 
 /** One underline: a finding's place in the document of its run, and what it says. */
@@ -181,6 +182,15 @@ export function checkDecorationsPlugin(): Plugin<CheckState> {
     },
     props: {
       decorations: (state) => checkDecorationsKey.getState(state)?.shown ?? DecorationSet.empty,
+      // `<requirement title>` is to be replaced as a whole: what is typed after a press must not land in the middle of it
+      handleClick(view, pos, event) {
+        if (!view.editable || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false
+        const range = placeholderAt(view.state, pos)
+        // it is chosen already: a second press puts the caret where it was pressed
+        if (!range || (view.state.selection.from === range.from && view.state.selection.to === range.to)) return false
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, range.from, range.to)))
+        return true
+      },
     },
     view: (view) => {
       let frame = 0
@@ -266,6 +276,12 @@ export function findingsAt(state: EditorState, pos: number): CheckAt[] {
   const found = set.find(pos, pos).flatMap((deco) => (deco.spec as CheckSpec).checks)
   const seen = new Set<string>()
   return found.filter((check) => !seen.has(check.id) && seen.add(check.id)).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
+}
+
+/** The placeholder of a template at `pos`, as far as it still reads as one: the underline is a moment behind what is typed. */
+export function placeholderAt(state: EditorState, pos: number): { from: number; to: number } | null {
+  const deco = checkDecorationsKey.getState(state)?.decorations.find(pos, pos, (spec) => (spec as CheckSpec).checks.some((check) => check.code === SPEC_PLACEHOLDER))[0]
+  return deco && /^<[^<>]+>$/.test(state.doc.textBetween(deco.from, deco.to)) ? { from: deco.from, to: deco.to } : null
 }
 
 /** Where the underline of finding `id` is now, or null when it has none. */

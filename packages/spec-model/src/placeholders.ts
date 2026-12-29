@@ -118,7 +118,10 @@ export function hasPlaceholder(text: string): boolean {
 }
 
 /** Every template placeholder of `markdown`, in order, outside code spans and fenced code blocks. */
-export function findTemplatePlaceholders(markdown: string): PlaceholderFinding[] {
+export const findTemplatePlaceholders = (markdown: string): PlaceholderFinding[] => findPlaceholders(markdown, PLACEHOLDER)
+
+/** Every match of `pattern` (global) in `markdown`, in order, outside code spans and fenced code blocks. */
+export function findPlaceholders(markdown: string, pattern: RegExp, counts: (placeholder: string) => boolean = () => true): PlaceholderFinding[] {
   const out: PlaceholderFinding[] = []
   const lines = markdown.replace(/^﻿/, '').split(/\r?\n/)
   let fence: string | null = null
@@ -133,8 +136,9 @@ export function findTemplatePlaceholders(markdown: string): PlaceholderFinding[]
       return
     }
     const text = withoutCodeSpans(line)
-    for (const match of text.matchAll(PLACEHOLDER)) {
+    for (const match of text.matchAll(pattern)) {
       const placeholder = match[0]
+      if (!counts(placeholder)) continue
       out.push({
         code: SPEC_PLACEHOLDER,
         severity: 'info',

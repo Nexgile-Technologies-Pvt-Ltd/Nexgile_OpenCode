@@ -10,7 +10,7 @@ import { threadView } from './specs/support/comment-checks.ts'
 import { editorSpec, openDocument, seedDocument, selectText } from './specs/support/spec-editor.ts'
 import { clientOf, createProject, setNewScreens, specsPaths, test as specs, userIdOf } from './specs/support/specs-fixtures.ts'
 
-/** What is read out from now on, one sentence after the other (src/shell/voice.ts). */
+/** What is read out from now on, one sentence after the other: by the voice (src/shell/voice.ts), and each notice by the list that it is put into. */
 const readOut = async (page: Page): Promise<() => Promise<string[]>> => {
   await page.evaluate(() => {
     const said: string[] = ((window as unknown as { said: string[] }).said = [])
@@ -19,6 +19,12 @@ const readOut = async (page: Page): Promise<() => Promise<string[]>> => {
       const { voice } = (records[0]!.target as HTMLElement).dataset
       if (voice) said.push(voice)
     }).observe(document.body, { attributeFilter: ['data-voice'], subtree: true })
+    new MutationObserver((records) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes])) {
+        if (!(node instanceof HTMLElement) || !node.closest('[aria-live="polite"]')) continue
+        for (const notice of [node, ...node.querySelectorAll('*')]) if (notice.matches('[data-sonner-toast]')) said.push(notice.textContent ?? '')
+      }
+    }).observe(document.body, { childList: true, subtree: true })
   })
   return () => page.evaluate(() => (window as unknown as { said: string[] }).said)
 }

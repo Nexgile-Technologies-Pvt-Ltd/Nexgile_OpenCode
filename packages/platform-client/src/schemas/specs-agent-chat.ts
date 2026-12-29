@@ -1164,6 +1164,13 @@ export const AgentChatMessage = z.strictObject({
    * not one of them worked: whatever its words say, nothing of it is there. Absent for any other answer.
    */
   nothingWritten: z.number().int().min(1).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
+  /**
+   * QAL-1: a finished answer that wrote something, and whose last tries to write did not work, this many of them: what they were to write
+   * may be missing. A try that failed and was made again with success is none of them. Absent for any other answer.
+   */
+  lastWritesFailed: z.number().int().min(1).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
+  /** QAL-1: a question that a button for something long sent (`task` of the send), so that asking it again asks the same. Absent for any other. */
+  task: z.enum(AGENT_CHAT_TASKS).optional(),
   /** LIV-3: the helpers of the answer as they are now, in the order they were asked. Absent for none (and on questions). */
   helpers: z.array(AgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
