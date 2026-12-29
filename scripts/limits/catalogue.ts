@@ -503,6 +503,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.workItems.pullRequests', 'SPC-12'],
   ['specs.workItems.groups', 'SPC-11'],
   ['specs.workItems.bulk', 'SPC-11'],
+  ['specs.programWork.*', 'QAL-1'],
   ['specs.workItems.move', 'SPC-11'],
   ['specs.workItems.export', 'WI-6'],
   ['specs.workItems.myWork', 'SPC-11'],

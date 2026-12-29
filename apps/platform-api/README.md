@@ -3430,6 +3430,11 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   `materializeInTx` compares them with each new text of the requirements (`followWordsInTx`) and marks what differs, so that no list, alert or home reads
   a document. `rewordedOf` works out before, now and `movedTo` for the item's page and its brief (`reworded-brief.ts`);
   `POST /work-items/:key/still-fits` keeps the words of now.
+- **What a program changed goes back** (QAL-1, `program-work.ts`, `program-work-routes.ts`, migration `0559_item_words_before.sql`):
+  `GET /spec-projects/:projectId/program-work/:entryId` says of the piece of work that a line of the feed (`spec_activity`) belongs to what would
+  go back, and `POST …/take-back` does it with `updateWorkItem`, `deleteWorkItem` and `cancelWorkItem` as the person. The values come from the
+  history (`work_item_events.old`, and `old_words` for the sections of the description, of which the newest 50 of an item are kept). What an item
+  that a program made is used by comes from the places of `agent-chat/take-back.ts`, which a test holds against the foreign keys of the database.
 - **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
   history event of source `system` and no notification.
 - **Limits.** 20,000 items a project, 50 dependencies, 50 links and 50 Context links an item, 500 labels a project and 20 an item (422

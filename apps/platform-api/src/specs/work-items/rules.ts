@@ -41,6 +41,9 @@ export function statusRefusal(input: { source: SpecsSource; from: WorkItemStatus
 /** A section's history value: the field is recorded, its text is not (descriptions are customer content). */
 const TEXT_FIELDS: ReadonlySet<WorkItemField> = new Set(['purpose', 'acceptance', 'outOfScope'])
 
+/** A section of the description, whose earlier text is kept beside the history (`old_words`) and never sent with it. */
+export const isSection = (field: WorkItemField): boolean => TEXT_FIELDS.has(field)
+
 /** What a history event keeps of a value (null for description sections; long text cut to 2,000 characters). */
 export function historyValue(field: WorkItemField, value: unknown): unknown {
   if (TEXT_FIELDS.has(field)) return null

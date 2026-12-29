@@ -196,6 +196,7 @@ import { SPECS_TRACKER_ROUTES } from './schemas/specs-trackers.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
 import { SPECS_PRS_ROUTES } from './schemas/specs-prs.ts'
 import { SPECS_VIEW_ROUTES } from './schemas/specs-views.ts'
+import { SPECS_PROGRAM_WORK_ROUTES } from './schemas/specs-program-work.ts'
 import { SPECS_ATTACHMENT_ROUTES } from './schemas/specs-attachments.ts'
 import { SPECS_KNOWLEDGE_ROUTES } from './schemas/specs-knowledge.ts'
 import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
@@ -394,6 +395,7 @@ export const ROUTES = {
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,
+  ...SPECS_PROGRAM_WORK_ROUTES,
   ...SPECS_ATTACHMENT_ROUTES,
   ...SPECS_KNOWLEDGE_ROUTES,
   ...KNOWLEDGE_CONNECTION_ROUTES,

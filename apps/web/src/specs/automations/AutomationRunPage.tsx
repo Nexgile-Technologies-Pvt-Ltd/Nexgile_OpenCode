@@ -30,8 +30,10 @@ import { useAnswerOrder } from '../hooks/answer-order'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openThreadHref, RUN_STATUS_KEYS as CLOUD_RUN_STATUS_KEYS } from '../items/cloud-run-model'
 import { WithProject } from '../pages/ProjectHomePage'
-import { isDocumentKind, productPath, specPath, workItemPath } from '../paths'
+import { isDocumentKind, productPath, projectPath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { dayOf } from '../versions/history-model'
+import { searchOfActivity } from '../versions/timeline-model'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
 import { AutomationRunBar } from './AutomationBar'
 import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedRecordLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runCostWords, runDuration, runIsGoing, runReasonWords, runTime, triggersOf, triggerWords, webhookWaits } from './model'
@@ -90,6 +92,9 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
   const duration = runDuration(run)
   const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null
   const jobHref = work.job ? jobDocumentHref(orgSlug, projectKey, work.job, work.specSlug) : null
+  // what it changed without a press is in the history of the project, where a person can take it back (#1865)
+  const day = run.startedAt ? dayOf(run.startedAt) : null
+  const historyHref = day && automation.action.type !== 'webhook' ? `${projectPath(orgSlug, projectKey)}/history${searchOfActivity({ by: 'automation', since: day, until: run.finishedAt ? dayOf(run.finishedAt) : day })}` : null
   const waitsToSend = webhookWaits(run, automation.action, serverNow())
   return (
     <section className="flex flex-col gap-4" data-automation-run-page={run.id}>
@@ -136,6 +141,13 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
         <Line label={t('specs.automations.run.cost')} field="cost">
           {runCostWords(run, t('specs.agent.price.notKnown')) ?? '—'}
         </Line>
+        {historyHref && (
+          <Line label={t('specs.automations.run.changed')} field="changed">
+            <ShellLink href={historyHref} className="underline underline-offset-2" data-run-history-link="">
+              {t('specs.automations.run.changedLink')}
+            </ShellLink>
+          </Line>
+        )}
         {run.agentJobId && (
           <Line label={t('specs.automations.run.agentJob')} field="agent-job">
             <span className="flex flex-wrap items-center gap-2">

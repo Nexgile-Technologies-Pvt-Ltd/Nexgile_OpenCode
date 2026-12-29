@@ -2743,7 +2743,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
     // nothing worded anew: nothing is said
     const plain = await draftTurn(P.editor, [{ spec: T.slug, cases, summary: 'Two cases' }])
     const applied = (await api.call(P.editor, 'POST', plain.path, { proposalId: 'p1' })).body.proposal.applied
-    expect(Object.keys(applied).sort()).toEqual(['at', 'testCases'])
+    expect(Object.keys(applied).sort()).toEqual(['at', 'backUntil', 'testCases'])
 
     // a change of a case drafted for the new words: the case is about these from then on, and not marked any more
     await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {

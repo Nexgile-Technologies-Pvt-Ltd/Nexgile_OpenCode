@@ -81,6 +81,8 @@ place around it:
   came of **Save** is said beside that button.
 
 The page of a run has the run's status, how long ago it was and **Open its automation** in its bar. The page begins with what started the run.
+**What it changed** leads to the project's history of those days, where work items that an automation changed can be
+[taken back in one step](work-items.md#take-back-what-a-program-changed).
 
 ## Triggers
 

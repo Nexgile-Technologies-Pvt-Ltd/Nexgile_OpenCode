@@ -658,6 +658,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.work_item.restored': 'specs.project.activity.workItemRestored',
   'specs.work_item.deleted': 'specs.project.activity.workItemDeleted',
   'specs.work_items.bulk_updated': 'specs.project.activity.workItemsUpdated',
+  'specs.work_items.taken_back': 'specs.project.activity.workItemsTakenBack',
   'specs.work_item_statuses.updated': 'specs.project.activity.workItemStatusesUpdated',
   'specs.work_item_statuses.reset': 'specs.project.activity.workItemStatusesReset',
 }

@@ -359,7 +359,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           specs: specsContext(deps, ctx),
           tests: testsEnv(deps, ctx),
         })
-        return { message: await answerJson(params.orgId, actorOf(ctx).userId, back.message), proposal: back.proposal }
+        return { message: await answerJson(ctx, params.orgId, back.message), proposal: back.proposal }
       },
     },
 

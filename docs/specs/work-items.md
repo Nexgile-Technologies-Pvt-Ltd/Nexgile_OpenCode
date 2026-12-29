@@ -334,6 +334,28 @@ The item's page answers `reworded` (`isBegun`, `lines` with `criterion`, `then`,
 `POST /api/v1/orgs/:orgId/work-items/:key/still-fits` with that `key`: 409 `conflict` (`reason: "changed_again"`) when the requirement says something else again by
 then, so that nobody agrees to words that they did not read. It is for people who may change items, in the browser: not for a token or an agent.
 
+## Take back what a program changed
+
+A coding agent, an automation or a script with an API token changes work items without anybody's press. When it changed forty of them and the
+team wants yesterday back, one press does it: on the project's page **What happened**, the newest line of the program's work has **Take back**
+for everybody who may edit work items (**Who did it** narrows the page to a coding agent or a script).
+
+- **One piece of work** is what the same program changed for the same person until it paused for more than half an hour, a day before and after
+  the line at most. It can be taken back for 30 days, up to 200 work items with each press.
+- **The dialog says beforehand** what goes back and what stays, for each work item. What the program does while somebody reads stays.
+- **What it changed is as before**: title, status with its reason and who works on it, priority, type, assignee, parent, phase, dates, labels,
+  requirements, model, Purpose, Acceptance, Out of scope and what the item waits for.
+- **What it made goes** when nobody uses it: deleted by the person it worked for or by an Admin, canceled by anybody else, and canceled when it
+  belongs to a spec, which takes its line out of `tasks.md`. An item that somebody commented on, changed, links or waits for stays, with its
+  parent and what it waits for.
+- **What somebody changed since stays**, with the reason beside it, and the rest of the item goes back all the same. So does what `tasks.md` or
+  a ticket sets, and what was there before and is not any more: a phase that was deleted, a person who left, a text from before 29 December 2026.
+- Comments and links that the program added stay. Everything goes back as a change of the person who presses: the history of each item has it,
+  whoever has several of the items is told once, and the project's history and the audit log say it with the counts
+  (`specs.work_items.taken_back`).
+
+What an agent changed through a card of its chat is taken back at the card ([Ask the agent](ask-the-agent.md#take-back)).
+
 ## Context
 
 The item page's **Context** section (WI-3) links the item to what explains it, so the people and the coding agents who

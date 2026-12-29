@@ -1111,6 +1111,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.productMerges.tree` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/tree) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
 | `specs.productMerges.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
 | `specs.productMerges.updateRow` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/rows/:rowId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.programWork.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/program-work/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QAL-1 |
+| `specs.programWork.takeBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/program-work/:entryId/take-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QAL-1 |
 | `specs.programmeReleases.create` (POST /api/v1/orgs/:orgId/programmes/:programmeId/releases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmeReleases.delete` (DELETE /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmeReleases.export` (GET /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |

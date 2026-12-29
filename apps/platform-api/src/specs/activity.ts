@@ -23,7 +23,7 @@
  * idempotent: a job can run again after a crash.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import type { PullRequestHost, SpecActivityArea, SPECS_ROUTES } from '@nexgile/platform-client'
+import type { PullRequestHost, SpecActivityArea, SpecActivityQuery, SPECS_ROUTES } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../audit/catalogue.ts'
 import { PROJECT_FEED_CHANNEL } from '../audit/project-feed.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
@@ -115,7 +115,7 @@ export interface ShownActivity extends ActivityEntry {
 /** What the feed is narrowed to: one person's own acts, what an agent or an automation did, what it is about, and from when until when. */
 export interface ActivityFilter {
   userId?: string | undefined
-  source?: 'agent' | 'automation' | undefined
+  source?: SpecActivityQuery['source']
   area?: SpecActivityArea | undefined
   since?: string | undefined
   until?: string | undefined

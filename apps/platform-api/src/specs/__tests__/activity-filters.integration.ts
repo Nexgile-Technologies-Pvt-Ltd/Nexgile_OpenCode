@@ -74,6 +74,8 @@ describe('the feed of a project', () => {
   test('of agents, and of automations', async () => {
     expect(await ids('?source=agent')).toEqual(['agent'])
     expect(await ids('?source=automation')).toEqual(['automation'])
+    expect(await ids('?source=mcp')).toEqual(['program'])
+    expect(await ids('?source=api')).toEqual([])
   })
 
   test('from a moment on, and before another', async () => {

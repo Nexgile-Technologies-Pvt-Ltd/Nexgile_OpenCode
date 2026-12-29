@@ -552,7 +552,7 @@ export const SpecActivityEntry = z.strictObject({
 export const SpecActivityPage = Page(SpecActivityEntry)
 
 /** Which programs the feed of a project can be narrowed to. */
-export const SPEC_ACTIVITY_PROGRAMS = ['agent', 'automation'] as const satisfies ReadonlyArray<(typeof SPEC_ACTIVITY_SOURCES)[number]>
+export const SPEC_ACTIVITY_PROGRAMS = ['agent', 'automation', 'mcp', 'api'] as const satisfies ReadonlyArray<(typeof SPEC_ACTIVITY_SOURCES)[number]>
 
 /** To which place of the project's menu a line of its history belongs (`activity-areas.ts` of platform-api says which verb is where). */
 export const SPEC_ACTIVITY_AREAS = ['requirements', 'designs', 'work', 'tests', 'feedback', 'knowledge', 'agents', 'quality', 'planning', 'old_systems', 'settings'] as const
@@ -561,9 +561,9 @@ export type SpecActivityArea = (typeof SPEC_ACTIVITY_AREAS)[number]
 /** The feed of a project, newest first, narrowed by these filters. */
 export const SpecActivityQuery = z.strictObject({
   ...PageQuery.shape,
-  /** What this person did themselves, not what an agent or an automation did for them. */
+  /** What this person did, also through a program of theirs (`mcp`, `api`), not what an agent or an automation did for them. */
   userId: Id.optional(),
-  /** What an agent, or an automation, did. */
+  /** What an agent, an automation, a coding agent (`mcp`) or a script with an API token (`api`) did. */
   source: z.enum(SPEC_ACTIVITY_PROGRAMS).optional(),
   /** What it is about. */
   area: z.enum(SPEC_ACTIVITY_AREAS).optional(),

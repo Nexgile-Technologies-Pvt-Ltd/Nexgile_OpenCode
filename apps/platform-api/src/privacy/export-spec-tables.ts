@@ -330,9 +330,9 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         order by t.run_id, t.round limit ${limit}`,
   },
   work_item_events: {
-    columns: ['id', 'org_id', 'project_id', 'item_id', 'source', 'field', 'old', 'new', 'at', 'source_ref', 'actor_user_id'],
+    columns: ['id', 'org_id', 'project_id', 'item_id', 'source', 'field', 'old', 'new', 'old_words', 'at', 'source_ref', 'actor_user_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_work_item_events')<Row>`
-        select t.id, t.org_id, t.project_id, t.item_id, t.source, t.field, t.old, t.new, t.at, t.source_ref, t.actor_user_id
+        select t.id, t.org_id, t.project_id, t.item_id, t.source, t.field, t.old, t.new, t.old_words, t.at, t.source_ref, t.actor_user_id
         from work_item_events t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

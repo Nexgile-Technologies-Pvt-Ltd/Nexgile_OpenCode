@@ -68,7 +68,7 @@ import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { notifyItemChange } from './notify.ts'
 import { enqueueReconcile } from './queue.ts'
 import { findItem, hasTaskLine, itemJson, keyOf, keysOf, namesOfPlaces, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
-import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
+import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, isSection, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
 import { defaultStatus, statusOfProject, type StatusRow } from './statuses.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
 import { sendSoon } from '../../trackers/send/queue.ts'
@@ -130,12 +130,26 @@ async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'
     const raw = RAW_EVENTS.has(ch.field)
     const old = raw ? ch.old : named(field, historyValue(field, ch.old))
     const value = raw ? ch.new : named(field, historyValue(field, ch.new))
+    // what a section said is kept beside the row, for who gives it back (program-work.ts)
+    const words = isSection(field) ? (ch.old ?? null) : null
     await tx.named('specs.work_items.event_insert')`
-      insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, source_ref, field, old, new, at)
+      insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, source_ref, field, old, new, old_words, at)
       values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${actorUserId}::uuid, ${source}, ${sourceRef ? sourceRef.slice(0, 300) : null}, ${ch.field},
-              ${old === null || old === undefined ? null : JSON.stringify(old)}::text::jsonb, ${value === null || value === undefined ? null : JSON.stringify(value)}::text::jsonb, ${at})`
+              ${old === null || old === undefined ? null : JSON.stringify(old)}::text::jsonb, ${value === null || value === undefined ? null : JSON.stringify(value)}::text::jsonb,
+              ${words === null ? null : JSON.stringify(words)}::text::jsonb, ${at})`
   }
+  if (changes.some((ch) => isSection(ch.field as WorkItemField))) await forgetOldWords(tx, item.id)
   await keepWords(tx, item.id, changes, at)
+}
+
+/** The newest changes of an item keep what a section said before; the ones before them say only that it changed. */
+const OLD_WORDS_KEPT = 50
+
+async function forgetOldWords(tx: OrgTx, itemId: string): Promise<void> {
+  await tx.named('specs.work_items.forget_old_words')`
+    update work_item_events set old_words = null
+    where org_id = ${tx.orgId} and item_id = ${itemId} and old_words is not null
+      and id not in (select id from work_item_events where org_id = ${tx.orgId} and item_id = ${itemId} and old_words is not null order by at desc, id desc limit ${OLD_WORDS_KEPT})`
 }
 
 /**
@@ -447,7 +461,7 @@ export interface UpdateOptions {
   sourceRef?: string
 }
 
-type ItemPatch = Omit<UpdateWorkItemBody, 'version' | 'takeOver'> & { version?: number; takeOver?: boolean; detached?: boolean }
+export type ItemPatch = Omit<UpdateWorkItemBody, 'version' | 'takeOver'> & { version?: number; takeOver?: boolean; detached?: boolean }
 
 /** CWK-7: a word as an item keeps it: Recommended is no choice. */
 const storedWord = (word: ModelWord | undefined) => (word === undefined || word === 'recommended' ? null : word)
@@ -616,6 +630,11 @@ export async function recordTick(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
   await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'ticked', old: isTicked ? null : place, new: isTicked ? place : null }], new Date(c.now()), clientRefOf(actor, actor.source))
   await recordItem(tx, c, 'specs.work_item.updated', row, { source: actor.source, userId: actor.userId, actor }, ['ticked'])
   await touchProject(tx, row.projectId, new Date(c.now()))
+}
+
+/** The fields that the line of tasks.md sets, whose values `refuseTaskOwned` refuses. */
+export function taskLineSets(row: WorkItemRow): ReadonlySet<WorkItemField> {
+  return new Set(hasTaskLine(row) ? (['title', 'requirementIds', 'parent'] as const) : [])
 }
 
 /** 400 for a change of a field the item's task line owns (title, parent, requirement ids): it is edited in tasks.md. */

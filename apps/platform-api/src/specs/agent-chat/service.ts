@@ -1317,7 +1317,7 @@ async function setApplied(tx: OrgTx, message: AgentChatMessageRow, proposalId: s
     if (p.id !== proposalId) return p
     const { undo: _undo, takenBack: _takenBack, ...card } = p as AgentChatProposal & WithUndo & { takenBack?: unknown }
     if (!applied || !undo) return { ...card, applied } as AgentChatProposal
-    return { ...card, applied: { ...applied, backUntil: new Date(Date.parse(undo.doneAt) + AGENT_CHAT_TAKE_BACK_MS).toISOString() }, undo } as AgentChatProposal
+    return { ...card, applied: { ...applied, backUntil: new Date(Date.parse(undo.doneAt) + AGENT_CHAT_TAKE_BACK_MS).toISOString() }, undo } as AgentChatProposal & WithUndo
   })
   return storeProposals(tx, message, proposals)
 }

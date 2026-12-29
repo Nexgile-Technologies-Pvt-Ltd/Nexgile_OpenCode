@@ -4289,6 +4289,14 @@ export const AUDIT_ACTIONS = {
     description: 'Someone changed many work items at once from a view (how many were named, how many changed, which fields); each item also has its own `specs.work_item.updated` row.',
     sample: { count: 150, changed: 148, fields: ['assignee', 'priority'] },
   },
+  // #1865: what a program changed without a press goes back in one step (counts, the kind of program and whom it worked for).
+  'specs.work_items.taken_back': {
+    targetType: 'spec_project',
+    details: z.strictObject({ count: Count, stayed: Count, from_source: z.enum(['agent', 'automation', 'mcp', 'api']), from_user_id: Uuid.optional(), work_from: IsoTime, work_until: IsoTime, more: z.literal(true).optional() }),
+    description:
+      'Someone took back what a coding agent, an automation, a script or an agent had changed on work items without a pause: how many have again what they had or are gone, how many stayed because somebody changed or used them since, whom the program worked for and from when until when (`more`: it had changed still other items); each item also has its own row.',
+    sample: { count: 38, stayed: 2, from_source: 'mcp', from_user_id: '01a2273d-97a2-7000-9e62-918f72541c95', work_from: '2026-12-29T10:02:11.000Z', work_until: '2026-12-29T10:14:40.000Z' },
+  },
   // WI-6: a view's rows leave the product as a file (counts, column ids and filter keys; never the filters' values).
   'specs.work_items.exported': {
     targetType: 'spec_project',

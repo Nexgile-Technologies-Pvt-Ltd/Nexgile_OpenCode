@@ -993,6 +993,15 @@ describe('the run detail', () => {
     expect(html).toContain('href="/o/acme-dev/specs/NEX/s/dark-mode/design"')
   })
 
+  test('what it changed is in the history of its days, where it can be taken back; a run that did not begin, or only sent a webhook, changed nothing there', () => {
+    const link = (r: Partial<AutomationRun>, a?: Automation) => /href="([^"]*)" [^>]*data-run-history-link/.exec(detail(run(r), a))?.[1]?.replaceAll('&amp;', '&') ?? null
+    const times = { startedAt: '2026-12-28T12:00:00.000Z', finishedAt: '2026-12-29T12:00:00.000Z' }
+    expect(link({ ...times, status: 'succeeded' })).toBe('/o/acme-dev/specs/NEX/history?by=automation&since=2026-12-28&until=2026-12-29')
+    expect(link({ ...times, finishedAt: null, status: 'running' })).toBe('/o/acme-dev/specs/NEX/history?by=automation&since=2026-12-28&until=2026-12-28')
+    expect(link({ startedAt: null, finishedAt: null, status: 'queued' })).toBeNull()
+    expect(link({ ...times, status: 'succeeded' }, automation({ action: { type: 'webhook', url: 'https://hooks.example.com/x' } as Automation['action'] }))).toBeNull()
+  })
+
   test('with several triggers, the push that started it names its repository, never the id of it', () => {
     const triggers: Automation['triggers'] = [{ type: 'code_push', repositoryId: REPO, branches: ['main'] }, { type: 'bug_reported' }]
     const of = (repositories?: ReadonlyMap<string, string>) =>

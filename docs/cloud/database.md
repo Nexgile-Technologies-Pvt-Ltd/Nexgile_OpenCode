@@ -2094,6 +2094,10 @@ The base tables:
   since when the document says something else. It is worked out when a new text of the requirements is stored, so that no list reads a document.
   `told` is a hash of the words that whoever builds it was told of. The policy `area_limit` shows a row with its item. Items of before have no
   row: they say nothing until somebody begins them again. Expand only.
+- `0559_item_words_before.sql` (QAL-1, [../specs/work-items.md](../specs/work-items.md#take-back-what-a-program-changed)) adds the column
+  `work_item_events.old_words`: what Purpose, Acceptance or Out of scope said before the change, so that what a program wrote over it can be
+  given back. The newest 50 of an item keep it. The routes of the history do not send it. Expand only: a nullable column, empty for the
+  changes of before.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

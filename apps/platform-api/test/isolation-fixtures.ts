@@ -3048,6 +3048,28 @@ async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: s
 }
 
 /** A fixture of a route that names A's work item (by key) in its path. */
+/** #1865: what a coding agent changed on an item of A, and the line of A's history about it. */
+function programWorkFixture(body?: Record<string, unknown>): ReturnType<typeof workItemFixture> {
+  return {
+    setup: async (ctx) => {
+      const i = await aWorkItem(ctx)
+      const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+      const agent = { userId: ctx.members.A.owner.userId, source: 'mcp' as const, clientName: 'A secret client' }
+      const entryId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const made = await createWorkItem(tx, wctx, agent, i.projectId, { title: 'A secret item of an agent' })
+          const [line] = await tx.named('test.program_line')<{ id: string }>`select id::text as id from spec_activity where org_id = ${tx.orgId} and object_id = ${made.id}`
+          return line!.id
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = { params: { orgId: A(ctx), projectId: i.projectId, entryId }, ...(body ? { body } : {}) }
+      return { input, ids: [...i.ids, 'A secret item of an agent', 'A secret client'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 function workItemFixture(make: (i: { key: string; otherKey: string; linkId: string; projectId: string; documentId: string; contextLinkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
@@ -6647,6 +6669,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.groups': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { groupBy: 'status' } })),
   'specs.workItems.export': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { columns: 'key,title,status' } })),
   'specs.workItems.next': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, query: { tz: 'Europe/Berlin' } })),
+  'specs.programWork.get': programWorkFixture(),
+  'specs.programWork.takeBack': programWorkFixture({ until: '2099-01-01T00:00:00.000Z' }),
   'specs.workItems.bulk': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { items: [{ key: i.key, version: 1 }], set: { priority: 'urgent' } } })),
   'specs.workItems.move': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { version: 1, after: i.otherKey, status: 'in_review' } })),
   'specs.workItems.myWork': {

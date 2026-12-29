@@ -141,6 +141,9 @@ const ROUTES = [
   'specs.workItems.create',
   'specs.workItems.update',
   'specs.workItems.bulk',
+  // names and changes only the items that the person may see
+  'specs.programWork.get',
+  'specs.programWork.takeBack',
   'specs.workItems.move',
   'specs.workItems.cancel',
   'specs.workItems.restore',

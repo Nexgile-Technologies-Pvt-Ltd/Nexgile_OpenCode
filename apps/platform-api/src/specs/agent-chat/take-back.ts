@@ -80,6 +80,8 @@ export const ITEM_PLACES: Readonly<Record<string, 'any' | 'other' | 'with'>> = {
   'work_item_label_links.item_id': 'with',
   'work_item_label_starts.item_id': 'any',
   'work_item_links.item_id': 'other',
+  // what its requirements said when the work began: who began it, or said that it still fits, is in work_item_events
+  'work_item_requirement_words.work_item_id': 'with',
   'work_item_run_items.item_id': 'any',
   'work_item_runs.work_item_id': 'any',
   'work_item_status_proposals.work_item_id': 'any',
@@ -125,25 +127,42 @@ async function fieldsSince(tx: OrgTx, ids: readonly string[], since: Date): Prom
   return new Map(rows.map((r) => [r.id, new Set(r.fields)]))
 }
 
-/** Of the items that a card made, those that somebody works with by now (`ITEM_PLACES`). Read as nobody: what the person may not see keeps its item, too. */
-export async function itemsInUse(tx: OrgTx, ids: readonly string[], since: Date, sourceDocumentId: string | null = null): Promise<Set<string>> {
+/** What a program itself did to the items that it made, which is no use by somebody (work-items/program-work.ts). */
+export interface OwnChanges {
+  source: string
+  ref: string | null
+  userId: string | null
+  from: Date
+  until: Date
+}
+
+/**
+ * Of the items that a card made, those that somebody works with by now (`ITEM_PLACES`). Read as nobody: what the person may not see keeps its
+ * item, too. With `own` they are items that a program made without a card: its own changes, comments and context do not count, and who
+ * looks for their children and for what waits for them does it alone.
+ */
+export async function itemsInUse(tx: OrgTx, ids: readonly string[], since: Date, sourceDocumentId: string | null = null, own: OwnChanges | null = null): Promise<Set<string>> {
   const list = uuidArray(ids)
+  const isOwn = own !== null
+  const by = own ?? { source: '', ref: null, userId: null, from: since, until: since }
   const rows = await forNobody(
     tx,
     () => tx.named('specs.agent_chat.take_back_items_used')<{ id: string }>`
       with made as (select unnest(${list}::uuid[]) as id)
       select m.id from made m where
-        exists (select 1 from work_item_events x where x.org_id = ${tx.orgId} and x.item_id = m.id and x.at > ${since} and x.source <> 'system')
-        or exists (select 1 from work_item_context_links x where x.org_id = ${tx.orgId} and x.item_id = m.id and x.document_id is distinct from ${sourceDocumentId}::uuid)
-        or exists (select 1 from work_item_links x where x.org_id = ${tx.orgId} and x.item_id = m.id and x.created_at > ${since})
-        or exists (select 1 from work_item_comments x where x.org_id = ${tx.orgId} and x.item_id = m.id)
-        or exists (select 1 from work_item_dependencies x where x.org_id = ${tx.orgId} and (x.item_id = m.id or x.waits_for_id = m.id))
+        exists (select 1 from work_item_events x where x.org_id = ${tx.orgId} and x.item_id = m.id and (${isOwn} or x.at > ${since}) and x.source <> 'system'
+          and not (${isOwn} and x.source = ${by.source} and x.source_ref is not distinct from ${by.ref} and x.actor_user_id is not distinct from ${by.userId}::uuid and x.at between ${by.from} and ${by.until}))
+        or (not ${isOwn} and exists (select 1 from work_item_context_links x where x.org_id = ${tx.orgId} and x.item_id = m.id and x.document_id is distinct from ${sourceDocumentId}::uuid))
+        or exists (select 1 from work_item_links x where x.org_id = ${tx.orgId} and x.item_id = m.id and (${isOwn} or x.created_at > ${since}))
+        or exists (select 1 from work_item_comments x where x.org_id = ${tx.orgId} and x.item_id = m.id
+          and not (${isOwn} and x.source = ${by.source} and x.source_ref is not distinct from ${by.ref} and x.author_user_id is not distinct from ${by.userId}::uuid and x.created_at between ${by.from} and ${by.until}))
+        or (not ${isOwn} and exists (select 1 from work_item_dependencies x where x.org_id = ${tx.orgId} and (x.item_id = m.id or x.waits_for_id = m.id)))
         or exists (select 1 from work_item_label_starts x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from work_item_run_items x where x.org_id = ${tx.orgId} and x.item_id = m.id)
         or exists (select 1 from work_item_runs x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
         or exists (select 1 from work_item_status_proposals x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
         or exists (select 1 from work_item_ticks x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
-        or exists (select 1 from work_items x where x.org_id = ${tx.orgId} and x.parent_id = m.id)
+        or (not ${isOwn} and exists (select 1 from work_items x where x.org_id = ${tx.orgId} and x.parent_id = m.id))
         or exists (select 1 from contract_scope_marks x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
         or exists (select 1 from drift_differences x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)
         or exists (select 1 from feature_retirement_work x where x.org_id = ${tx.orgId} and x.work_item_id = m.id)

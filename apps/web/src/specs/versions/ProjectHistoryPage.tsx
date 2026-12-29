@@ -16,6 +16,7 @@ import { platform } from '../../shell/platform'
 import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { peopleOf } from '../areas/model'
+import { projectAllows } from '../permissions'
 import { byTitle } from '../by-name'
 import type { ActivityLookup } from '../components/ActivityList'
 import { linkedSettings } from '../components/activity-place'
@@ -213,6 +214,8 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
           {done.userId && done.userId !== me && !others.some((m) => m.userId === done.userId) && <option value={done.userId}>{nameOf(done.userId) ?? t('specs.versions.someone')}</option>}
           <option value="agent">{t('specs.project.activity.byAgent')}</option>
           <option value="automation">{t('specs.project.activity.byAutomation')}</option>
+          <option value="mcp">{t('specs.workItems.programWork.codingAgent')}</option>
+          <option value="api">{t('specs.workItems.programWork.script')}</option>
         </select>
       </label>
       <label className="flex flex-col gap-1 text-label-sm">
@@ -283,7 +286,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
             </ul>
           </nav>
         </FilterFold>
-        {shows === 'all' && <EverythingDone client={client} orgId={org.orgId} projectId={project.id} filters={done} lookup={lookup} at={at} isNamed={isNamed.documents && isNamed.people && specs.status !== 'loading'} />}
+        {shows === 'all' && <EverythingDone client={client} orgId={org.orgId} projectId={project.id} filters={done} lookup={lookup} at={at} isNamed={isNamed.documents && isNamed.people && specs.status !== 'loading'} mayTakeBack={projectAllows(project, 'workItem.write')} />}
         {shows === 'versions' && page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
         {shows === 'versions' && page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
         {shows === 'versions' && page.status === 'ready' && groups.length === 0 && <ProjectEmpty icon={History} data-history-empty=""><p className="text-label-sm text-muted-foreground">{t('specs.versions.timeline.empty')}</p></ProjectEmpty>}

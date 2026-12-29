@@ -109,6 +109,7 @@ import type {
   SPECS_VERSIONS_ROUTES,
   SPECS_PAST_VERSION_ROUTES,
   SPECS_VIEW_ROUTES,
+  SPECS_PROGRAM_WORK_ROUTES,
 } from '@nexgile/platform-client'
 import { driftHandlers } from '../drift/routes.ts'
 import { differenceHandlers } from '../drift/differences/routes.ts'
@@ -224,6 +225,7 @@ import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
 import { goalHandlers } from './goals/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
+import { programWorkHandlers } from './work-items/program-work-routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
 import { pastVersionHandlers } from './past-versions/routes.ts'
@@ -275,6 +277,7 @@ export function specsHandlers(
     typeof SPECS_REPO_ROUTES &
     typeof SPECS_PRS_ROUTES &
     typeof SPECS_VIEW_ROUTES &
+    typeof SPECS_PROGRAM_WORK_ROUTES &
     typeof SPECS_DRIFT_ROUTES & typeof SPECS_DIFFERENCE_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_DOCUMENT_FILE_ROUTES &
@@ -384,6 +387,7 @@ export function specsHandlers(
     ...approvalHandlers(deps),
     ...approvalTemplateHandlers(deps),
     ...workItemHandlers(deps),
+    ...programWorkHandlers(deps),
     ...versionHandlers(deps),
     ...pastVersionHandlers(deps),
     ...repoSyncHandlers(deps),

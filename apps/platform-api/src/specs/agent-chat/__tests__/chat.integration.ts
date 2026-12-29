@@ -2408,7 +2408,7 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect((await rowOf(gone)).status).toBe('backlog')
     const res = await apply(P.plan, chatId, messageId, 'p1')
     expect(res.status).toBe(200)
-    expect(await appliedOf(P.plan, chatId, 'p1')).toEqual({ at: expect.any(String), changed: [a, b, c2, dup, gone].map((x) => ({ id: x.id, key: x.key })) })
+    expect(await appliedOf(P.plan, chatId, 'p1')).toEqual({ at: expect.any(String), backUntil: expect.any(String), changed: [a, b, c2, dup, gone].map((x) => ({ id: x.id, key: x.key })) })
     expect(await rowOf(a)).toMatchObject({ phaseId: found!.id, status: 'backlog' })
     expect(await rowOf(b)).toMatchObject({ phaseId: core!.id })
     expect(await rowOf(c2)).toMatchObject({ phaseId: null })

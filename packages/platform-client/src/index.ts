@@ -39,6 +39,7 @@
  * - automations: a project's automations, their runs and the organisation's pause (`SPECS_AUTOMATIONS_ROUTES`, SAG-04);
  * - the organisation's Skills Library: publish, review, install and what a desktop app loads (`SKILLS_LIBRARY_ROUTES`, `LibrarySkillList`, SAG-03);
  * - saved views and phases of a project's work items, and the views of "My work" (`SPECS_VIEW_ROUTES`, SPC-11);
+ * - what a program changed in a project without a press, and taking it back in one step (`SPECS_PROGRAM_WORK_ROUTES`, `PROGRAM_WORK_LIMITS`, #1865);
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
  * - the open points of a project: contradictions with their owner, date and decision (`SPECS_OPEN_POINT_ROUTES`,
@@ -330,6 +331,7 @@ export * from './schemas/specs-trackers.ts'
 export * from './schemas/specs-repo.ts'
 export * from './schemas/specs-prs.ts'
 export * from './schemas/specs-views.ts'
+export * from './schemas/specs-program-work.ts'
 export * from './schemas/specs-attachments.ts'
 export * from './schemas/specs-knowledge.ts'
 export * from './skills-library.ts'
