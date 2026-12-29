@@ -889,6 +889,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     code: 'OUTSIDE_NO_FILE', name: 'the-month-in-place-of-the-report', base: 'offer', at: { file: PUBLISH, path: 'approval.outside.files[0]' },
     changes: [swap(PUBLISH, 'files: ["${input.report}"]', 'files: ["${input.month}"]')],
   },
+  {
+    code: 'OUTSIDE_FILE_UNSEEN', name: 'a-report-that-the-auditor-does-not-get', base: 'offer', at: { file: PUBLISH, path: 'approval.mail.texts.en.page' },
+    changes: [swap(PUBLISH, 'page: This is the report of ${input.month}, with', 'page: The report of ${input.month} is ${input.report}, with'), swap(PUBLISH, '    files: ["${input.report}"]\n', '')],
+    repair: [swap(PUBLISH, 'name: Audit Office, language: de }\n', 'name: Audit Office, language: de }\n    files: ["${input.report}"]\n')],
+  },
 
   // Questions about tables
   {

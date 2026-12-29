@@ -2724,6 +2724,21 @@ What the page shows as a file is no file that a person gave. The page would show
 - **The check says:** "${input.month}" is no file that a person gave, so nobody could open it.
 - **Repair:** Write one reference to a field with "format: file" in line 45 of ontology/actions/publish-report.yaml, such as "${input.report}", or take it out.
 
+### OUTSIDE_FILE_UNSEEN
+
+**A warning.** What somebody outside reads on the page names a file that they do not get. They read a long number in place of its name, and find nothing to open.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       - { email: audit@auditor.test, name: Audit Office, language: de }
++    files: ["${input.report}"]
+ state: approved
+```
+
+- **The check says:** Somebody outside reads this, and ${input.report} is a file that they do not get. They see a number in place of its name.
+- **Repair:** Write "${input.report}" into "outside.files", so that they can open it. Or take it out in line 34 of ontology/actions/publish-report.yaml.
+
 <!-- end -->
 
 ## For developers

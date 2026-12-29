@@ -612,6 +612,11 @@ export const CODES = codes({
     says: 'What the page shows as a file is no file that a person gave.',
     why: 'The page would show a file that nobody can open.',
   },
+  OUTSIDE_FILE_UNSEEN: {
+    group: 'mails', severity: 'warning',
+    says: 'What somebody outside reads on the page names a file that they do not get.',
+    why: 'They read a long number in place of its name, and find nothing to open.',
+  },
   SCRIPT_UNREADABLE: {
     group: 'scripts', severity: 'error',
     says: 'A script is not written as its language wants it.',

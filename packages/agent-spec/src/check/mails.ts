@@ -21,7 +21,7 @@ function askingAt(known: Known, file: string, path: ProblemPath): Asking | null 
     return needsApproval(action.approval) ? { of: { action }, mail: action.approval.mail, outside: action.approval.outside } : null
   }
   const workflow = known.workflow(id!)!
-  const step = known.stepsOf(workflow).find(({ path: at }) => at.every((name, index) => name === path[index]) && ['mail', 'outside'].includes(String(path[at.length])))?.step
+  const step = known.stepsOf(workflow).find(({ path: at }) => at.every((name, index) => name === path[index]) && ['mail', 'outside', 'question'].includes(String(path[at.length])))?.step
   return step?.kind === 'ask' ? { of: { workflow }, mail: step.mail, outside: step.outside } : null
 }
 
@@ -30,9 +30,26 @@ export function checkMail(known: Known, { file, path, ...place }: Place & { file
   const [last, before, third] = [path.at(-1), path.at(-2), path.at(-3)]
   const isInMail = path.at(-4) === 'mail' && third === 'texts' && (last === 'subject' || last === 'text')
   const isOutside = path.includes('outside') && (third === 'people' || before === 'files')
-  if (place.form !== 'template' || !(isInMail || isOutside)) return
+  const isPage = path.at(-4) === 'mail' && third === 'texts' && last === 'page'
+  const isQuestion = last === 'question' && file.startsWith('workflows/')
+  if (place.form !== 'template' || !(isInMail || isOutside || isPage || isQuestion)) return
   const asking = askingAt(known, file, path)
   if (!asking) return
+  if (isPage || isQuestion) {
+    // without a page of its own, somebody outside reads the question
+    if (!asking.outside || (isQuestion && asking.mail && languagesOf(asking.mail).every((language) => asking.mail!.texts[language]!.page !== undefined))) return
+    const given = new Set(asking.outside.files)
+    const parts = checked?.form === 'template' ? checked.checked.parts : []
+    const unseen = new Set(parts.flatMap((part) => (typeof part !== 'string' && part.type.kind === 'text' && part.type.isFile && !given.has(part.text) ? [part.text] : [])))
+    for (const name of unseen) {
+      add({
+        code: 'OUTSIDE_FILE_UNSEEN', file, path,
+        message: `Somebody outside reads this, and ${name} is a file that they do not get. They see a number in place of its name.`,
+        fix: `Write ${JSON.stringify(name)} into "outside.files", so that they can open it. Or take it out ${HERE}.`,
+      })
+    }
+    return
+  }
   if (isInMail) {
     const said = new Set<string>()
     for (const reference of references) {
