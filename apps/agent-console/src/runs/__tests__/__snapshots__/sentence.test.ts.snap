@@ -2023,13 +2023,13 @@ exports[`every event has a sentence in every language en 1`] = `
 "action.refused: “Refund to the customer” was refused, and nothing happened. The system asked something back first.
     (bad)
     With: customer Ada Example · amount 300.00
-    Details: The system "freight" asks something back before it goes on."
+    Details: The system "freight" asks something back before it goes on. It says: "Which one?" To answer it, call the same once more with the same input and "answers_question": {"question": "task-1.1", "text": "your answer"}. It goes on with the same task then."
 ,
   
 "action.refused: “Invoice” was not read yet. The system asked something back first.
     (waiting)
     With: customer Ada Example · amount 300.00
-    Details: The system "freight" asks something back before it goes on."
+    Details: The system "freight" asks something back before it goes on. It says: "Which one?""
 ,
   
 "action.refused: “Refund to the customer” was refused, and nothing happened. (closed)
@@ -4238,13 +4238,13 @@ exports[`every event has a sentence in every language de 1`] = `
 "action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Das System hat erst etwas zurückgefragt.
     (bad)
     Mit: customer Ada Example · amount 300.00
-    Einzelheiten: The system "freight" asks something back before it goes on."
+    Einzelheiten: The system "freight" asks something back before it goes on. It says: "Which one?" To answer it, call the same once more with the same input and "answers_question": {"question": "task-1.1", "text": "your answer"}. It goes on with the same task then."
 ,
   
 "action.refused: „Invoice“ wurde noch nicht gelesen. Das System hat erst etwas zurückgefragt.
     (waiting)
     Mit: customer Ada Example · amount 300.00
-    Einzelheiten: The system "freight" asks something back before it goes on."
+    Einzelheiten: The system "freight" asks something back before it goes on. It says: "Which one?""
 ,
   
 "action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. (closed)

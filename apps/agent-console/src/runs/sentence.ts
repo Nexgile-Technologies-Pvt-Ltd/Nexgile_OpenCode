@@ -342,8 +342,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const values = { tool: toolOf(event.requestKey), problem: words.problem(event.problem) }
       const more = [...(request ? askedFacts(request, words) : []), ...words.problemFacts(event.problem)]
       const read = isRead(event.requestKey)
-      // it was only asked something back. Who answers, and what, comes next in the run
-      if (read && event.type === 'action.refused' && event.problem?.code === 'asks_back') return say('waiting', sentence('runs.story.readAsksBack', values), ...more)
+      // it was only asked something back. Who answers, and what, comes next in the run, and how an agent has to answer is nothing for people
+      if (read && event.type === 'action.refused' && event.problem.code === 'asks_back') {
+        const message = event.problem.message.split(' To answer it, call ')[0]!
+        return say('waiting', sentence('runs.story.readAsksBack', values), ...(request ? askedFacts(request, words) : []), ...words.problemFacts({ ...event.problem, message }))
+      }
       if (event.type === 'action.refused') return say('bad', sentence(read ? 'runs.story.readRefused' : 'runs.story.actionRefused', values), ...more)
       if (event.type === 'action.unknown') return say('bad', sentence(read ? 'runs.story.readUnknown' : 'runs.story.actionUnknown', values), ...more)
       if (!read && actor.kind === 'person' && isSeen(event.requestKey)) return say('bad', sentence('runs.story.actionFailedSeen', { who: words.person(actor.id), tool: values.tool }), ...more, fact('runs.fact.seen', event.saw))

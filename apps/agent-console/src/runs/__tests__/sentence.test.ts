@@ -1,5 +1,6 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
 import { describe, expect, test } from 'bun:test'
+import { howToAnswer } from '@nexgile/agent-spec/a2a'
 import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
@@ -272,7 +273,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   // since the second version it is told who said what is wrong, and the words of a problem are personal
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { ...problem, by: 'gateway' }, allowedBy: [] },
   // the system asked something back: a read goes on with the answer, so this is no refusal
-  ...['pay', 'read'].map((requestKey): RunEvent => ({ type: 'action.refused', v: 2, requestKey, problem: { code: 'asks_back', message: 'The system "freight" asks something back before it goes on.', by: 'system' }, allowedBy: [] })),
+  ...['pay', 'read'].map((requestKey): RunEvent => ({ type: 'action.refused', v: 2, requestKey, problem: { code: 'asks_back', message: `The system "freight" asks something back before it goes on. It says: "Which one?" ${howToAnswer({ state: 'task-1.1' })}`, by: 'system' }, allowedBy: [] })),
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'closed', message: 'The account of Ada Example is closed.', by: 'system' }, allowedBy: ['small-refund'] },
   // a check with a name said no: a server of the company, one without a reason for people, two at once, and one that nobody has named
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [], by: 'Export control', reason: 'We send nothing to Atlantis' }, by: 'gateway' }, allowedBy: [] },
