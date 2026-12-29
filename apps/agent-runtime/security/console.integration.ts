@@ -42,7 +42,7 @@ const changing = ROUTES.filter(({ method, id }) => method !== 'GET' && id !== 'c
  * program writes by itself all the time; what they are made of, such as events and runs, is looked at.
  */
 async function standing(): Promise<string> {
-  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers') order by 1`) as Array<{ name: string }>
+  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers', 'alert_rounds') order by 1`) as Array<{ name: string }>
   const sums = await Promise.all(names.map(async ({ name }) => ((await t.owner.unsafe(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as sum from "${name}" t`)) as [{ sum: string }])[0].sum))
   return names.map(({ name }, at) => `${name} ${sums[at]}`).join('\n')
 }
@@ -118,7 +118,7 @@ test('R4 the numbers of things of another area, on every route: they are not the
   // a person and a release in Studio belong to no area
   const own = new Set(['people.give_role', 'people.take_role', 'studio.install'])
   // a name that the caller chooses, or that every area has: the thing of that name in the area of the neighbour is their own
-  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back']) own.add(id)
+  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'models.test_search', 'my_tours.keep']) own.add(id)
   const settingsOfFinance = async () => JSON.stringify(await Promise.all(['area_settings', 'area_setting_proposals', 'outside_domains', 'outside_rules', 'secrets', 'channel_secrets', 'connection_tests', 'area_roles', 'identities'].map((name) => t.owner.unsafe(`select t::text as row from "${name}" t where area_id = 'finance' order by 1`))))
   let tried = 0
   for (const { id, method, path: form } of ROUTES) {

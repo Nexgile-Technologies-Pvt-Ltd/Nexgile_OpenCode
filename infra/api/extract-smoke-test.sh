@@ -11,12 +11,14 @@
 #   bash infra/api/extract-smoke-test.sh               tests nexgile/knowledge-extract:dev
 #   NEXGILE_IMAGE_EXTRACT=<image> bash infra/api/extract-smoke-test.sh
 #
-# Needs Docker. The image has no tests in it (.dockerignore), so their folder is mounted, to be read only.
+# Needs Docker. The image has no tests in it (.dockerignore), so their folder and the one of the files they read are mounted,
+# to be read only.
 set -euo pipefail
 
 IMAGE="${NEXGILE_IMAGE_EXTRACT:-nexgile/knowledge-extract:dev}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TESTS=apps/platform-api/src/knowledge/__tests__
+FILES=packages/file-readers/src/__tests__/fixtures
 
 echo "== image $IMAGE"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || {
@@ -25,7 +27,7 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 || {
 }
 
 echo "== old Office files, without a network"
-docker run --rm --network none -e NEXGILE_OFFICE_IMAGE=1 -e NODE_ENV=test -v "$ROOT/$TESTS:/app/$TESTS:ro" "$IMAGE" \
+docker run --rm --network none -e NEXGILE_OFFICE_IMAGE=1 -e NODE_ENV=test -v "$ROOT/$TESTS:/app/$TESTS:ro" -v "$ROOT/$FILES:/app/$FILES:ro" "$IMAGE" \
   bun test ./src/knowledge/__tests__/old-office.test.ts --timeout 120000
 
 SPEECH=apps/platform-api/src/knowledge/recordings/__tests__
