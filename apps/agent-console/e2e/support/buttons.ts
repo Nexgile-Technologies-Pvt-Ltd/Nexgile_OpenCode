@@ -2174,11 +2174,12 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'studio.ask_key',
     hears: /^Asked\. Somebody else has to agree\./,
     async open(bench, context) {
-      const { page, name, publicKey, now, inDialog } = await atStudio(bench, context)
+      const { page, name, publicKey, card, now, inDialog } = await atStudio(bench, context)
       const opened = await inDialog(main(page).getByRole('button', { name: 'Add another key' }), 'Ask now')
       await dialog(page).getByLabel('Name of the key').fill(name)
       await dialog(page).getByLabel('Public key').fill(publicKey)
-      return { ...opened, shows: says(page, 'Waits for a second person'), count: async () => (await now()).requests.filter((one: { name: string }) => one.name === name).length }
+      // a key that a test before asked for can still wait there
+      return { ...opened, shows: () => expect(card).toContainText('Waits for a second person'), count: async () => (await now()).requests.filter((one: { name: string }) => one.name === name).length }
     },
   },
   'agree to a key': {
