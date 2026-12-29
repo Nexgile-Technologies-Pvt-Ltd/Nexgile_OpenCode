@@ -133,18 +133,22 @@ const idsIn = (rows: Array<[string, Fields]>) => [...new Set(rows.flatMap(([, ro
 
 describe('old systems, what replaces them and features in the code, in the export of an organisation', () => {
   let archive: Record<string, string>
-  let [open, area] = [] as unknown as [About, About]
+  let [open, area, later] = [] as unknown as [About, About, About]
   let [openRows, areaRows, bothRows] = [] as unknown as Array<Array<[string, Fields]>>
   const everything = () => Object.values(archive).join('\n')
 
   beforeAll(async () => {
     open = await twoDocuments('Open', p.project.id)
     area = await twoDocuments('Area', await p.areaOf(p.P.lead))
+    later = await twoDocuments('Later', p.project.id)
     openRows = rowsAbout(open, 'Open')
     areaRows = rowsAbout(area, 'Area')
     // one feature that everybody may read, and one of the private area: who may not read both gets nothing of the two
     const both = [open.documentIds[0], area.documentIds[0]].sort()
     bothRows = [...comparisonOf(both, 'Both'), ['feature_pair_refusals', { org_id: p.A, feature_a: both[0], feature_b: both[1], refused_by: p.P.lead.userId }]]
+    // the ids of a pair are in their order: here the feature of the private area is the first of the two
+    const [first, second] = [area.documentIds[0], later.documentIds[0]].sort()
+    bothRows.push(['feature_pair_refusals', { org_id: p.A, feature_a: first, feature_b: second, refused_by: p.P.lead.userId }])
     await put([...openRows, ...areaRows, ...bothRows])
     archive = await archiveOf(p, 'owner', p.org('/exports'), tmp)
   }, 120_000)
@@ -182,7 +186,7 @@ describe('old systems, what replaces them and features in the code, in the expor
 
   test('nothing of a private area, nor of a comparison with one of its features', () => {
     const all = everything()
-    const known = new Set(idsIn(openRows))
+    const known = new Set([...idsIn(openRows), ...later.documentIds])
     const ofArea = [...idsIn(areaRows), ...idsIn(bothRows).filter((id) => !known.has(id))]
     expect(ofArea.length).toBeGreaterThan(40)
     expect({

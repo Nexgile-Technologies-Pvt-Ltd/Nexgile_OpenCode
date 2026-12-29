@@ -242,6 +242,14 @@ describe('code, old systems and rules in the export of an organisation', () => {
   test('nothing of somebody\'s private area is there, table by table', async () => {
     await t.admin`update spec_projects set kind = 'private', private_of = ${first.projectId}, private_to = ${f.people.editor.userId} where id = ${second.projectId}`
     try {
+      // of two specs that overlap, one is of the private area: once the first of the pair, once the second
+      await t.admin.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`
+        const [[open], [shut]] = await Promise.all([first, second].map((of) => tx`select id from specs where project_id = ${of.projectId} order by id limit 1`))
+        for (const [a, b] of [[open.id, shut.id], [shut.id, open.id]]) {
+          await tx`insert into spec_overlaps select (jsonb_populate_record(o, jsonb_build_object('id', ${id()}::text, 'spec_a', ${a}::text, 'spec_b', ${b}::text, 'level', 'Zwickel two, one of a pair'))).* from spec_overlaps o where org_id = ${f.orgA.id} limit 1`
+        }
+      })
       const out = await exported(f.orgA.id, f.people.owner.userId)
       for (const table of TABLES) {
         expect({ table, theirs: out.rows(table).filter((r) => JSON.stringify(r).includes('Zwickel two')).length }).toEqual({ table, theirs: 0 })
@@ -249,6 +257,7 @@ describe('code, old systems and rules in the export of an organisation', () => {
       }
       expect(out.text).not.toContain(second.projectId)
     } finally {
+      await t.admin`delete from spec_overlaps where level = 'Zwickel two, one of a pair'`
       await t.admin`update spec_projects set kind = 'project', private_of = null, private_to = null where id = ${second.projectId}`
     }
   })
