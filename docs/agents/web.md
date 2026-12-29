@@ -115,6 +115,8 @@ The agent gives an address and up to 20 steps. Each call begins from the start, 
 
 The answer has the `title`, the `address` where it ended, the `text` of the page, and in `controls` what can be pressed and filled in there, with its name and what it says now. When two things have the same name, the second one is called `More (2)`. A step that cannot be done ends the call: `stopped` says which one it was and why, and the answer shows the page as it stands then.
 
+**It waits for what a page still loads**, at the beginning and after each step, for up to 8 seconds: many pages come empty, or say "Loading...", and their programs ask for the text. A line that stays open, and an address that a page asks again and again, is not waited for. When a page stays empty, a note of the answer says so, and names the sites that it wanted to reach. Some pages ask their own site for data in the way in which others send a form. Without that site in `forms` this part does not come, and a note says it.
+
 **Each step has a picture.** They are files of the run, on the tab **Files**, and called after the step: `00 opened.png`, `01 fill.png`. For that the area needs the part `files`. Without it the record says that they were left out. A read whose output has no `pictures` makes none.
 
 ### What it never does
@@ -169,7 +171,7 @@ Then allow it in the connection, with `browser: true` and the sites for `forms`.
 | --- | --- |
 | `content` | Something in the words may not leave the area, such as a name that the rules hide or the number of an account. Nothing was asked. The message says what kind it is, such as `iban`, and never the value |
 | `site_not_allowed` | The address, or where it leads, is not on both lists, is not encrypted, or lies inside the network ([which addresses these are](runtime.md#addresses-that-somebody-types)) |
-| `not_found`, `redirected`, `not_given`, `sign_in_not_possible` | The page is not there, sends in circles, was refused, or asks for a sign-in |
+| `not_found`, `redirected`, `not_given`, `sign_in_not_possible` | The page is not there, sends in circles, was refused, or asks for a sign-in. Many sites refuse a program, or want a proof that a person sits at the browser. The browser says what it is and gives no such proof, so ask the people of such a site for another way to its data |
 | `other_kind`, `too_large` | At the address is a picture, a film or a file that nobody can read here. In a browser: a file, a page that needs more than a browser has, or one whose program never ends |
 | `no_browser` | There is no browser on this server, or the connection does not allow it |
 | `too_many_calls` | The search or the site has asked for a pause. The next calls wait for it |

@@ -21,8 +21,8 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { BrowserContext, Download, ElementHandle, Frame, Locator, Page, Request, Route } from 'playwright-core'
 import {
-  aboutField, answered, choose, type Control, find, framesOf, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, lists, NOT_WHOLE, notEncrypted, PAGE_MS, type Part, plain, quoted, see, SEE_MS, settle, Silent, STEP_MS, Stopped,
-  time, whyElsewhere, within,
+  aboutField, answered, choose, type Control, EMPTY, find, framesOf, hear, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, lists, NOT_WHOLE, notEncrypted, PAGE_MS, type Part, plain, quoted, see, SEE_MS, settle, Silent, STEP_MS, Stopped,
+  time, wantsProof, whyElsewhere, within,
 } from './page.ts'
 import { DELETES, DOES, ORDERS, PAYS, SENDS, TERMS } from './words.ts'
 
@@ -275,7 +275,9 @@ async function goTo(page: Page, address: string): Promise<void> {
     const answer = await page.goto(address, { waitUntil: 'commit', timeout: within(PAGE_MS) })
     await rest(page)
     const status = answer?.status() ?? 200
-    if (status >= 400) notes.push(status === 404 || status === 410 ? 'There is no such page.' : status === 401 || status === 403 ? 'The site does not give this page to somebody who is not signed in, or may not see it.' : `The site answered with the number ${status}.`)
+    const proof = answer && wantsProof(answer)
+    if (proof !== null && status >= 400) notes.push(proof)
+    else if (status >= 400) notes.push(status === 404 || status === 410 ? 'There is no such page.' : status === 401 || status === 403 ? 'The site does not give this page to somebody who is not signed in, or may not see it.' : `The site answered with the number ${status}.`)
   } catch (error) {
     const { message } = error as Error
     if (/Download is starting/.test(message)) {
@@ -748,6 +750,7 @@ async function answer(context: BrowserContext, line: Line): Promise<Said> {
   const nowhere = { address: page.url(), title: '', text: '', controls: [] as Control[] }
   const seen = line.aim || !isThere(page) ? nowhere : await answered(see(page), SEE_MS).catch((error: unknown) => (error instanceof Silent ? null : nowhere))
   if (seen === null) return silent(context, line, why ?? new Silent().message)
+  if (!line.aim && isThere(page) && seen.text === '' && seen.controls.length === 0) notes.push(EMPTY)
   const { sight, unseen } = await answered(sightOf(page, marked), SEE_MS).catch(() => {
     notes.push('There is no picture of the page.')
     return { sight: null, unseen: [] as string[] }
@@ -799,6 +802,7 @@ async function begin(saved: Saved | null): Promise<BrowserContext> {
   const context = await browser.newContext({ acceptDownloads: true, serviceWorkers: 'block', viewport: VIEW, ...(language !== null && { locale: language }), ...(saved && { storageState: saved.state }) })
   // whoever reads a page that is broken learns nothing: another box begins again with what was saved
   browser.on('disconnected', () => process.exit(3))
+  hear(context)
   context.on('page', (page) => {
     page.on('crash', () => process.exit(3))
     page.on('dialog', (dialog) => {

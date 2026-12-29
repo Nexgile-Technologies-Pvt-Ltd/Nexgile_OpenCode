@@ -21,7 +21,7 @@ const LEAST_SECONDS = 10
 
 const words = z.string()
 const Answer = z.object({
-  failed: z.object({ code: z.enum(['not_allowed', 'not_found', 'away', 'no_page', 'sign_in', 'broken']), message: words }).nullable(),
+  failed: z.object({ code: z.enum(['not_allowed', 'not_found', 'away', 'no_page', 'sign_in', 'broken']), message: words, status: z.number().int().optional() }).nullable(),
   address: words, title: words, text: words,
   controls: z.array(z.object({ kind: words, name: words, value: words.optional() })),
   stopped: words.nullable(),
@@ -76,9 +76,10 @@ function browsedOf(end: BoxEnd, seconds: number): Browsed {
   if (!read.success) throw away('The browser gave no answer that makes sense.')
   const { failed, pictures, ...page } = read.data
   if (failed) {
-    const { code, message } = failed
+    const { code, message, status } = failed
     const mayPass = code === 'away' || code === 'broken'
-    throw new CallFailure(mayPass ? 'not_known' : 'refused', FAILED[code], message, mayPass)
+    // the site says no to whoever asks like a program, and a sign-in would not change that
+    throw new CallFailure(mayPass ? 'not_known' : 'refused', code === 'sign_in' && status === 403 ? 'not_given' : FAILED[code], message, mayPass)
   }
   return { ...page, controls: page.controls.map(({ value, ...one }) => ({ ...one, ...(value !== undefined && { value }) })), pictures: pictures.flatMap(({ step, file }) => (files.has(file) ? { step, bytes: files.get(file)! } : [])) }
 }

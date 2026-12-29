@@ -133,6 +133,15 @@ for (const way of ['this machine', 'gvisor'] as const) {
       await end()
     }, 120_000)
 
+    test('waits for what a page and a press ask for, and says why a page is empty', async () => {
+      const { go, end } = await computer({ sites: [CUSTOMS], forms: [CUSTOMS] })
+      expect(await go(at('/queue', CUSTOMS))).toMatchObject({ end: 'done', page: { text: expect.stringContaining('In Hamburg 14 people wait.') }, notes: [] })
+      expect(await go({ do: 'press', on: 'Show Bremen' })).toMatchObject({ end: 'done', page: { text: expect.stringContaining('In Bremen 5 people wait.') }, notes: [] })
+      expect(await go(at('/needs-another-site', CUSTOMS))).toMatchObject({ page: { text: '', controls: [] }, refused: [OUTSIDE], notes: [expect.stringContaining('shows no words and nothing to press')] })
+      expect((await go(at('/proof', CUSTOMS))).notes).toEqual([expect.stringContaining('wants a proof that a person sits at the browser')])
+      await end()
+    }, 120_000)
+
     test('asks before it orders, orders once, and not when the page is another one than the person saw', async () => {
       const { go, end } = await computer()
       portal().orders = []

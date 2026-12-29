@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Browser, chromium, type Frame, type Locator, type Page, type Request } from 'playwright-core'
+import { type Browser, type BrowserContext, chromium, type Frame, type Locator, type Page, type Request, type Response } from 'playwright-core'
 
 /** Of the call. The program sets them before the first page. */
 export const lists: { sites: string[]; never: string[]; forms: string[] } = { sites: [], never: [], forms: [] }
@@ -31,7 +31,13 @@ const TEXT_MS = 8_000
 export const STEP_MS = 8_000
 /** So long a page may take until something with this name stands on it. */
 const FIND_MS = 4_000
-const QUIET_MS = 2_500
+/** A page that loads nothing for so long has what it needs. */
+const STILL_MS = 500
+/** So long after its beginning a page may still load, and after a click. */
+const REST_MS = 8_000
+/** What takes longer is a line that stays open, and what the same page asks for again and again is no part of it. */
+const ASKED_MS = 5_000
+const MOST_TIMES = 2
 /** Until a page has told what stands on it, and until a step is done. A page whose program has no end never answers. */
 export const SEE_MS = 10_000
 export const MOST_TEXT = 100_000
@@ -118,25 +124,83 @@ export function whyElsewhere(page: Page): string {
 }
 export const framesOf = (page: Page): Frame[] => page.frames().filter((frame) => frame === page.mainFrame() || (/^https:/.test(frame.url()) && isAllowed(hostOf(frame.url()))))
 
-/** Until the page has said what it has to say, or for so long as anybody waits. False: it had not come to its end. */
+/** What a page writes its text with: its programs and its data. Not its pictures, and no line that stays open. */
+const NEEDED = new Set(['document', 'script', 'stylesheet', 'fetch', 'xhr'])
+const asked = new Map<Request, number>()
+/** By address, without what stands behind "?". */
+const times = new Map<string, number>()
+let lastAt = -Infinity
+/** Hears what every page of the browser loads, for `settle`. */
+export function hear(context: BrowserContext): void {
+  context.on('request', (request) => {
+    if (!NEEDED.has(request.resourceType())) return
+    if (isOfPage(request)) times.clear()
+    const place = request.url().split('?')[0]!
+    const nth = (times.get(place) ?? 0) + 1
+    times.set(place, nth)
+    if (nth > MOST_TIMES) return
+    asked.set(request, performance.now())
+    lastAt = performance.now()
+  })
+  const came = (request: Request) => {
+    if (asked.delete(request)) lastAt = performance.now()
+  }
+  context.on('requestfinished', came)
+  context.on('requestfailed', came)
+}
+const isLoading = (): boolean => {
+  for (const [request, since] of asked) if (performance.now() - since > ASKED_MS) asked.delete(request)
+  return asked.size > 0 || performance.now() - lastAt < STILL_MS
+}
+
+/** Whether anything stands there to read or to press. A page that does not answer has said what it can. */
+async function hasAnything(page: Page): Promise<boolean> {
+  const has = (frame: Frame) => frame.evaluate(() => document.body !== null && (document.body.innerText.trim() !== '' || document.body.querySelector('input, select, textarea, button') !== null)).catch(() => false)
+  return answered(Promise.all(framesOf(page).map(has)), STEP_MS).then((all) => all.includes(true), () => true)
+}
+
+/**
+ * Until the page has said what it has to say, or for so long as anybody waits. False: it had not come to its end. Many pages come empty, or with
+ * "Loading...", and their programs ask for the text: at the beginning, and again after each click.
+ */
 export async function settle(page: Page): Promise<boolean> {
   const isWhole = await page.waitForLoadState('domcontentloaded', { timeout: within(TEXT_MS) }).then(() => true, () => false)
   await page.waitForLoadState('load', { timeout: within(TEXT_MS) }).catch(() => {})
-  await page.waitForLoadState('networkidle', { timeout: within(QUIET_MS) }).catch(() => {})
+  for (const until = performance.now() + within(REST_MS); performance.now() < until; await page.waitForTimeout(100).catch(() => {})) {
+    // it answers when its programs have a moment, and then they may have asked for more
+    if (page.isClosed() || !isThere(page) || ((await hasAnything(page)) && !isLoading())) break
+  }
   return isWhole
 }
 export const NOT_WHOLE = 'The page had not come to its end. This is what stood there until then.'
+export const EMPTY = 'The page shows no words and nothing to press. Its program may need a site that is not on the list, or it lets no program in.'
+
+/** Why a site gives this page to people and not to a program that reads, or null. Whoever guards the site says it in a header. */
+export function wantsProof(answer: Response): string | null {
+  const said = answer.headers()
+  const wants = said['cf-mitigated'] === 'challenge' || /^(?:challenge|captcha)$/.test(said['x-amzn-waf-action'] ?? '')
+  return wants ? `The site ${quoted(hostOf(answer.url()))} wants a proof that a person sits at the browser. This browser gives none.` : null
+}
 
 const CLICKED = ['link', 'button', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'checkbox', 'radio', 'switch', 'option', 'treeitem'] as const
 const FIELDS = ['textbox', 'searchbox', 'spinbutton', 'combobox'] as const
 const LISTS = ['combobox', 'listbox'] as const
+
+/** Signs of a font and strokes that a style sheet puts around a name: a person sees little pictures. */
+const named = (name: string): string => name.slice(0, MOST_NAME * 4).replace(/[\s\p{Co}]+/gu, ' ').replace(/^[ |]+|[ |]+$/g, '')
+/** The same name as `named` gives it, whatever signs are around it and in it. */
+function asNamed(name: string): RegExp {
+  const words = named(name).split(' ').filter((word) => word !== '').map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`))
+  const signs = String.raw`[\s|\p{Co}]`
+  return words.length === 0 ? /(?!)/u : new RegExp(`^${signs}*${words.join(`${signs}+`)}${signs}*$`, 'u')
+}
 
 /** What stands on the page under a name, the exact one first. `More (2)` is the second one with the name "More", as `controls` counts them. */
 export async function find(page: Page, kind: 'click' | 'field' | 'list', name: string): Promise<{ found: Locator; frame: Frame }> {
   const [, short, nth] = /^(.+) \((\d{1,3})\)$/s.exec(name) ?? []
   const ways = (frame: Frame, words: string, exact: boolean): Locator[] => {
     const roles = kind === 'click' ? CLICKED : kind === 'field' ? FIELDS : LISTS
-    const byRole = roles.map((role) => frame.getByRole(role, { name: words, exact })).reduce((all, one) => all.or(one))
+    const byRole = roles.map((role) => frame.getByRole(role, exact ? { name: asNamed(words) } : { name: words })).reduce((all, one) => all.or(one))
     // a part of a text is no name of something that can be pressed
     return kind === 'click' ? [byRole, ...(exact ? [frame.getByText(words, { exact })] : [])] : [byRole, frame.getByLabel(words, { exact }), frame.getByPlaceholder(words, { exact })]
   }
@@ -170,7 +234,7 @@ export interface Part {
   closest(what: string): Part | null
   querySelectorAll(what: string): Iterable<Part>
 }
-declare const document: { body: { innerText: string } | null }
+declare const document: { body: { innerText: string; querySelector(what: string): unknown } | null }
 
 /** What a field is for, and what its form asks for beside it. It runs in the page. */
 export function aboutField(element: Part): { own: 'password' | 'payment' | null; form: 'password' | 'payment' | null; isButton: boolean } {
@@ -219,7 +283,7 @@ export function controlsOf(snapshot: string): Control[] {
   for (const line of snapshot.split('\n')) {
     const [, room, role, name = '', signs = '', words = ''] = LINE.exec(line) ?? []
     if (role === undefined) continue
-    const said = name.replaceAll(/\\(.)/g, '$1').slice(0, MOST_NAME)
+    const said = named(name.replaceAll(/\\(.)/g, '$1')).slice(0, MOST_NAME)
     if (list && room!.length <= list.depth) list = null
     if (role === 'option' && list) {
       if (signs.includes('[selected]')) list.of.value = said
