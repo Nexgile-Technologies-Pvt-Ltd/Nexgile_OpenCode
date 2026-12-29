@@ -31760,6 +31760,7 @@
   "specs.search.named.kind.feedback": "Feedback",
   "specs.search.named.kind.knowledge": "Knowledge",
   "specs.search.named.kind.orgKnowledge": "Organisation's knowledge",
+  "specs.search.named.kind.orgKnowledge_personalSpace": "Personal space knowledge",
   "specs.search.named.kind.phase": "Phase",
   "specs.search.named.kind.project": "Project",
   "specs.search.named.kind.projectRequest": "Request between projects",

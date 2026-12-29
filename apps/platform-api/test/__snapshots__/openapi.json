@@ -54568,6 +54568,110 @@
                         "additionalProperties": false
                       }
                     },
+                    "named": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "project",
+                              "release",
+                              "phase",
+                              "theme",
+                              "feedback",
+                              "change_request",
+                              "test_run",
+                              "test_bug",
+                              "knowledge",
+                              "drawing",
+                              "question_set",
+                              "automation",
+                              "project_request",
+                              "urgent_fix",
+                              "difference"
+                            ]
+                          },
+                          "objectId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "projectId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "projectKey": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 6
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "programme": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "key": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 20
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "exact": {
+                            "type": "boolean"
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 1000
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "objectId",
+                          "projectId",
+                          "projectKey",
+                          "key",
+                          "title",
+                          "exact",
+                          "url",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "instead": {
+                      "type": "string",
+                      "maxLength": 800
+                    },
                     "nextCursor": {
                       "anyOf": [
                         {

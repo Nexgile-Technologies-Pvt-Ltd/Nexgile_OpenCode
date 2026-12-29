@@ -73,7 +73,7 @@ export function lastWord(text: string): { before: string; begun: string } | null
 
 /**
  * The question with its last word as the beginning of one ("clear baskets af" also finds "after"), in the same languages; null
- * when that word is none (`lastWord`). The passages hold their words as written beside their stems, which is where it is found.
+ * when that word is none (`lastWord`), or one that says nothing by itself ("the") in any of these languages. The passages hold their words as written beside their stems, which is where it is found.
  */
 export async function begunQueries(tx: OrgTx, text: string): Promise<QuestionQueries | null> {
   const last = lastWord(usualForms(text))
@@ -83,12 +83,12 @@ export async function begunQueries(tx: OrgTx, text: string): Promise<QuestionQue
   const beginning = letterWays(last.begun.toLowerCase()).map((way) => `'${way}':*`).join(' | ')
   const org = await orgSearchConfigs(tx)
   const configs: SearchConfig[] = ['english', ...org]
-  const rows = await tx.named('search.languages.begun')<{ config: SearchConfig; query: string }>`
-    select c.config, (case when q.query is null then ${beginning}::tsquery else q.query && ${beginning}::tsquery end)::text as query
+  const rows = await tx.named('search.languages.begun')<{ config: SearchConfig; query: string; isStop: boolean }>`
+    select c.config, numnode(plainto_tsquery(c.config::regconfig, ${last.begun})) = 0 as "isStop", (case when q.query is null then ${beginning}::tsquery else q.query && ${beginning}::tsquery end)::text as query
     from unnest(${textArray(configs)}::text[]) with ordinality as c(config, n)
     cross join lateral (select search_query(c.config, (${{ v: org.includes('german') ? before.german : before.groups }}::jsonb) -> 'v', true) as query) q
     order by c.n`
-  return queriesOf(rows)
+  return rows.some((row) => row.isStop) ? null : queriesOf(rows)
 }
 
 export function queriesOf(rows: ReadonlyArray<{ config: SearchConfig; query: string }>): QuestionQueries {

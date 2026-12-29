@@ -273,7 +273,10 @@ describe('eleven languages', () => {
     const k = `/api/v1/orgs/${at.A.orgId}/spec-projects/${at.A.projectId}/knowledge/search`
     const s = `/api/v1/orgs/${at.A.orgId}/specs-search`
     expect((await ask(k, 'Rechnung')).hits).toEqual([])
-    expect((await ask(s, 'Rechnung')).items).toEqual([])
+    // "Rechnung" is the beginning of "Rechnungen", which the search of Specs finds in every language; the German of "Archiven" is not asked
+    expect((await ask(s, 'Rechnung')).items).toHaveLength(1)
+    expect((await ask(s, 'Archiven')).items).toEqual([])
+    expect(await headings('Archiven')).not.toEqual([])
     expect((await ask(k, 'invoice')).hits).toHaveLength(1)
     expect((await ask(k, 'Rechnungen')).hits).toHaveLength(1)
     expect((await ask(s, 'Rechnungen')).items).toHaveLength(1)
