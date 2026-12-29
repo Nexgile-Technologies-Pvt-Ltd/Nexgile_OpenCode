@@ -152,8 +152,10 @@ export const numbersFrom = ({ timesOf, ...sums }: Omit<RunNumbers, 'timed' | 'ha
 export async function numbersOfRuns(tx: AreaTx, finder: Omit<RunFinder, 'from' | 'to'>, edges: readonly Date[]): Promise<{ all: number; total: RunNumbers; parts: RunNumbers[] }> {
   const sql = sqlOf(tx)
   const isTimed = partOf(tx)`f.worked_ms is not null and f.state = any(string_to_array(${FINAL_RUN_STATES.join(',')}, ','))`
-  // PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and alone.
-  await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true)`
+  // PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and alone. And from the sixth time on it would
+  // take one plan for whatever is asked, which is four times as slow
+  await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true),
+    set_config('plan_cache_mode', 'force_custom_plan', true)`
   const rows = await sql<{ place: number; every: string; runs: string; errors: string; cost: string; whole: string; times: string | null }>`
     with known as (
       select (select array_agg(edge::timestamptz order by edge::timestamptz) from jsonb_array_elements_text(${JSON.stringify(edges)}::text::jsonb) edge) as edges,
@@ -173,6 +175,7 @@ export async function numbersOfRuns(tx: AreaTx, finder: Omit<RunFinder, 'from' |
   await sql`set local work_mem to default`
   await sql`set local parallel_setup_cost to default`
   await sql`set local parallel_tuple_cost to default`
+  await sql`set local plan_cache_mode to default`
 
   const parts = edges.slice(1).map((_, index) => {
     const row = rows.find(({ place }) => place === index + 1)
