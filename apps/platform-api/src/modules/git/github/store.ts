@@ -6,6 +6,7 @@
  */
 import { sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { GitEvent } from '../event-bus.ts'
+import { askToReadAgain } from '../read-again-queue.ts'
 
 export type GitProviderName = 'github'
 
@@ -316,6 +317,9 @@ export async function repositoryByExternalId(tx: OrgTx, provider: string, extern
  * webhook or the look reported (repository-heads.ts) stays then.
  *
  * `at` is when the host was asked, or when its event was received: a row that was changed or removed after it is left as it is.
+ *
+ * What the project knows of the code is read again (read-again.ts) for a repository that comes back, that has another default branch, or, on
+ * GitHub, that was pushed to since the last push the App told of.
  */
 export async function upsertRepositories(tx: OrgTx, installationId: string, provider: string, repos: readonly GitHubRepoInput[], at: Date): Promise<{ added: number; updated: number; ids: string[] }> {
   if (repos.length === 0) return { added: 0, updated: 0, ids: [] }
@@ -342,19 +346,22 @@ export async function upsertRepositories(tx: OrgTx, installationId: string, prov
     select i.id, ${tx.orgId}, ${installationId}, ${provider}, i.external_id, i.full_name, i.default_branch, i.private, i.archived, i.html_url, i.clone_url, i.pushed_at, ${at}
     from input i
     on conflict (provider, external_id, org_id) do update set
-      installation_id = excluded.installation_id, full_name = excluded.full_name, default_branch = excluded.default_branch,
+      installation_id = excluded.installation_id, full_name = excluded.full_name, default_branch = coalesce(excluded.default_branch, t.default_branch),
       private = excluded.private, archived = excluded.archived, html_url = excluded.html_url, clone_url = excluded.clone_url,
       pushed_at = coalesce(excluded.pushed_at, t.pushed_at), synced_at = excluded.synced_at, removed_at = null
       where greatest(t.synced_at, t.removed_at) <= excluded.synced_at
     returning t.id, t.external_id, (xmax = 0) as inserted,
       exists (select 1 from old o where o.external_id = t.external_id and (o.full_name, o.default_branch, o.private, o.archived, o.html_url, o.clone_url, o.pushed_at, o.installation_id)
-        is not distinct from (t.full_name, t.default_branch, t.private, t.archived, t.html_url, t.clone_url, t.pushed_at, t.installation_id) and o.removed_at is null) as same`
+        is not distinct from (t.full_name, t.default_branch, t.private, t.archived, t.html_url, t.clone_url, t.pushed_at, t.installation_id) and o.removed_at is null) as same,
+      exists (select 1 from old o where o.external_id = t.external_id
+        and (o.removed_at is not null or o.default_branch <> t.default_branch or (${provider} = 'github' and o.pushed_at < t.pushed_at))) as "codeMoved"`
   let added = 0
   let updated = 0
   for (const r of out) {
     if (r.inserted) added += 1
     else if (!r.same) updated += 1
   }
+  await askToReadAgain(tx, out.filter((r) => r.codeMoved).map((r) => r.id as string), at)
   return { added, updated, ids: out.map((r) => r.id as string) }
 }
 
@@ -388,7 +395,7 @@ export async function removeRepositories(tx: OrgTx, installationId: string, exte
 /**
  * Keeps what a `repository.*` event says about its repository at `at`, when it was received. Each of these events has the whole
  * repository, and several are worked on at the same time and in any order: one that is older than what the row knows changes
- * nothing, and none brings a repository back that was removed meanwhile.
+ * nothing, and none brings a repository back that was removed meanwhile. Another default branch is read (read-again.ts).
  */
 export async function updateRepository(
   tx: OrgTx,
@@ -397,10 +404,13 @@ export async function updateRepository(
   now: Pick<GitHubRepoInput, 'fullName' | 'defaultBranch' | 'private' | 'archived' | 'htmlUrl' | 'cloneUrl'>,
   at: Date,
 ): Promise<void> {
-  await tx.named('git.repository.update')`
-    update repositories set full_name = ${now.fullName}, default_branch = ${now.defaultBranch}, private = ${now.private}, archived = ${now.archived},
+  const [row] = await tx.named('git.repository.update')<{ id: string; isOther: boolean }>`
+    update repositories r set full_name = ${now.fullName}, default_branch = coalesce(${now.defaultBranch}::text, r.default_branch), private = ${now.private}, archived = ${now.archived},
       html_url = ${now.htmlUrl}, clone_url = ${now.cloneUrl}, synced_at = ${at}
-    where provider = ${provider} and external_id = ${externalId} and synced_at <= ${at}`
+    from (select id, default_branch from repositories where org_id = ${tx.orgId} and provider = ${provider} and external_id = ${externalId} for update) before
+    where r.org_id = ${tx.orgId} and r.id = before.id and r.synced_at <= ${at}
+    returning r.id, before.default_branch <> r.default_branch as "isOther"`
+  if (row?.isOther) await askToReadAgain(tx, [row.id], at)
 }
 
 /** The time of the last push to a repository, from a webhook: never an earlier one than the row has. */
@@ -534,6 +544,27 @@ export interface DeliveryRow {
   attempts: number
   payload: unknown
   receivedAt: Date
+}
+
+/** Which of these deliveries arrived here, whatever GitHub heard as an answer (system task `webhook.route`); one whose job ended dead did not. */
+export async function deliveriesArrived(db: Db, provider: string, deliveryIds: readonly string[]): Promise<Set<string>> {
+  if (deliveryIds.length === 0) return new Set()
+  const rows = await db.system(
+    'webhook.route',
+    (tx) => tx.named('git.deliveries.arrived')<{ id: string }>`
+      select delivery_id as id from webhook_deliveries
+      where provider = ${provider} and status <> 'dead' and delivery_id in (select jsonb_array_elements_text((${{ ids: deliveryIds }}::jsonb) -> 'ids'))`,
+    { name: 'git.deliveries.arrived' },
+  )
+  return new Set(rows.map((r) => r.id))
+}
+
+/** When the last run of a platform job that ended well was over (system task `webhook.route`), or null: finished jobs are kept for some days. */
+export async function lastRunOf(db: Db, kind: string): Promise<Date | null> {
+  const [row] = await db.system('webhook.route', (tx) => tx.named('git.deliveries.last_run')<{ at: Date | null }>`select max(finished_at) as at from jobs where kind = ${kind} and status = 'done'`, {
+    name: 'git.deliveries.last_run',
+  })
+  return date(row?.at ?? null)
 }
 
 /** The delivery, marked running (system task `webhook.route`), or null when it is gone or already finished. */

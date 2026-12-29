@@ -17,6 +17,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type GitProvider, type SpecExportStatus, type SpecRepoStatus, type SpecRepoStatusList } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { isArchivedSql } from './unread.ts'
 
 /** Import results that change the spec's document or add one (`unchanged` and `refused` do not). */
 const CHANGING = ['new', 'fast_forward', 'tasks_status_only', 'merged', 'conflict']
@@ -29,8 +30,8 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
   const spec = specs[0]
   if (!spec) throw new ApiError('not_found')
 
-  const repos = await tx.named('specs.repo_sync.status.repositories')<{ id: string; fullName: string; provider: GitProvider; defaultBranch: string | null; removed: boolean; specsRoot: string }>`
-    select c.id, r.full_name as "fullName", r.provider, r.default_branch as "defaultBranch", (r.removed_at is not null) as removed, c.specs_root as "specsRoot"
+  const repos = await tx.named('specs.repo_sync.status.repositories')<{ id: string; fullName: string; provider: GitProvider; defaultBranch: string | null; removed: boolean; archived: boolean; specsRoot: string }>`
+    select c.id, r.full_name as "fullName", r.provider, r.default_branch as "defaultBranch", (r.removed_at is not null) as removed, ${isArchivedSql(tx)} as archived, c.specs_root as "specsRoot"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${spec.projectId} and r.provider <> 'import'
     order by c.created_at, c.id`
@@ -120,6 +121,7 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
       provider: repo.provider,
       defaultBranch: repo.defaultBranch,
       removed: repo.removed,
+      ...(repo.archived ? { archived: true as const } : {}),
       specsRoot: repo.specsRoot,
       sync: newest ? { ref, commitSha: newest.commitSha, at: newest.at.toISOString() } : null,
       documents: docs.length,

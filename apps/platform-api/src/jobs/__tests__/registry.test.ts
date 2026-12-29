@@ -62,7 +62,7 @@ describe('job registry', () => {
   test('the Git jobs (PLT-05): their kinds and schedules, and sample payloads without a secret', () => {
     const registry = new JobRegistry()
     registerGitJobs(registry, {} as GitServices)
-    expect(registry.names.sort()).toEqual(['git.repositories.removed', 'github.deliveries.cleanup', 'github.repositories.sync', 'github.repositories.sync_all', 'github.webhook'])
+    expect(registry.names.sort()).toEqual(['git.repositories.removed', 'github.deliveries.cleanup', 'github.deliveries.lost', 'github.repositories.sync', 'github.repositories.sync_all', 'github.webhook'])
     expect(registry.get('github.repositories.sync_all')!.schedule).toEqual({ everySeconds: 6 * 3600 })
     expect(registry.get('github.deliveries.cleanup')!.schedule).toEqual({ everySeconds: 86_400 })
     expect(registry.get('github.webhook')!.schedule).toBeUndefined()

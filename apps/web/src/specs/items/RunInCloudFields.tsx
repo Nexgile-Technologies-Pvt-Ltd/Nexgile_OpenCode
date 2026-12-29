@@ -12,6 +12,7 @@ import { ShellLink } from '../components/parts'
 import { mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { projectSettingsPath } from '../paths'
+import { ArchivedRepositories } from './ArchivedRepositories'
 import { createWorkspaceHref, workspaceAfterRepository, workspacesFor } from './cloud-run-model'
 import type { RunInCloudFormProps } from './RunInCloudDialog'
 import { RunLimitField } from './RunLimitField'
@@ -36,7 +37,7 @@ export function RunInCloudFields({ orgSlug, projectKey, itemKey, options, values
   if (options.repositories.length === 0) {
     return (
       <p className="text-label-sm" data-run-no-repositories="">
-        {t('specs.cloudRun.dialog.noRepositories')}{' '}
+        {options.archivedRepositories ? <ArchivedRepositories names={options.archivedRepositories} /> : t('specs.cloudRun.dialog.noRepositories')}{' '}
         <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'repositories')} className="underline underline-offset-2">{t('specs.cloudRun.dialog.repositorySettings')}</ShellLink>
       </p>
     )
@@ -66,6 +67,7 @@ export function RunInCloudFields({ orgSlug, projectKey, itemKey, options, values
           </select>
         </div>
       )}
+      {options.archivedRepositories && <p className="text-label-sm"><ArchivedRepositories names={options.archivedRepositories} /></p>}
       {values.workspaceId === '' && <p className="text-label-sm" data-run-new-workspace="">{t('specs.plan.build.newWorkspace')}</p>}
 
       <RunLimitField

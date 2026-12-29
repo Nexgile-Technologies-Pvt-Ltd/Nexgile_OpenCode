@@ -130,6 +130,8 @@ export function refusalEnd(err: Pick<ApiError, 'code' | 'details'>): RunEnd {
     case 'invalid_action':
     case 'not_found':
       return { status: 'failed', errorCode: 'invalid_action' }
+    case 'conflict':
+      return { status: 'failed', errorCode: (err.details as { reason?: unknown } | undefined)?.reason === 'repository_archived' ? 'repository_archived' : err.code }
     default:
       return { status: 'failed', errorCode: err.code }
   }

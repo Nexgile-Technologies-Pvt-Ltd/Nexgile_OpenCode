@@ -4179,6 +4179,12 @@ people read about it in [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#
   `head_source` and `head_checked_at` keep the head last heard of, compared and set in one statement, so a push that both
   the webhook and the look see starts one thing. A webhook's delivery that arrives late is still published and does not
   take the newer head back.
+- **Read again without a push** (`read-again.ts`, `read-again-queue.ts`): `git.repositories.read_again`, two minutes after a webhook or a sync
+  showed another default branch, a repository that came back or a push nobody told of (`askToReadAgain` in the same transaction), for the
+  repositories that a workspace or a live project uses. The same look, on GitHub too; what is not a push carries `again` (`GitPush.again`),
+  and `code-push.ts` starts nothing for it. What GitHub could not deliver is asked for by `github.deliveries.lost`
+  ([The GitHub App](../../docs/cloud/github-app.md#webhooks)). Tests: `test/github-read-again.integration.ts`,
+  `test/github-lost-deliveries.integration.ts`.
 - **Changed files** (`src/specs/repo-sync/push-files.ts`): GitLab's comparison of the two commits, for `linkedFilesOnly`. A
   comparison GitLab cut short is "not known", never "nothing".
 

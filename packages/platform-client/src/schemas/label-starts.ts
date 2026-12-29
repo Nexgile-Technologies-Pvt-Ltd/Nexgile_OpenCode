@@ -36,10 +36,10 @@ export type LabelStartRefusal = (typeof LABEL_START_REFUSALS)[number]
 
 /**
  * What an item needs before an agent builds it: it is done or canceled (`closed`), its parts have parts of their own (`epic`),
- * nothing says when it is done (`criteria`), other items come first (`waits_for`), the project has no repository, nobody said
- * which one, no workspace holds it, or somebody's run of the item has not ended.
+ * nothing says when it is done (`criteria`), other items come first (`waits_for`), the project has no repository, or only ones
+ * that are archived at their Git host (`repository_archived`), nobody said which one, no workspace holds it, or somebody's run of the item has not ended.
  */
-export const LABEL_START_MISSING = ['closed', 'epic', 'criteria', 'waits_for', 'repository', 'which_repository', 'workspace', 'run_active'] as const
+export const LABEL_START_MISSING = ['closed', 'epic', 'criteria', 'waits_for', 'repository', 'repository_archived', 'which_repository', 'workspace', 'run_active'] as const
 export type LabelStartMissing = (typeof LABEL_START_MISSING)[number]
 
 export const LabelStart = z.strictObject({

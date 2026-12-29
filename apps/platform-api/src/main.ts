@@ -333,6 +333,7 @@ import { BITBUCKET_FLAG } from './modules/git/bitbucket/connection.ts'
 import { registerBitbucketWebhookJob } from './modules/git/bitbucket/webhooks.ts'
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
 import { registerPushLook } from './modules/git/push-look.ts'
+import { registerReadAgain } from './modules/git/read-again.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -833,6 +834,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerBitbucketWebhookJob(registry, () => ({ ...deps.gitTokens, enabled: (orgId) => deps.flags.isEnabled(BITBUCKET_FLAG, { orgId }), wholeCommit: wholeCommitOf(deps) }), () => deps.git.bus)
     // RPO-2.2: the pushes of repositories of GitLab, Azure DevOps and Bitbucket without a webhook, looked for every 15 minutes
     registerPushLook(registry, () => pushLookDeps(deps))
+    // QAL-1: a default branch that is another one now, and a repository that can be read again
+    registerReadAgain(registry, () => pushLookDeps(deps))
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start

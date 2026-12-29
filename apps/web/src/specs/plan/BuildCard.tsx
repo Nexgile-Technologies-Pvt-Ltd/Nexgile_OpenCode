@@ -29,6 +29,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
+import { ArchivedRepositories } from '../items/ArchivedRepositories'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
 import { mustConnectFirst, RunNeedsModel, useRunModel } from '../items/run-model'
@@ -160,7 +161,7 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
   if (!choice || !repository) {
     return (
       <p data-build-no-repository="">
-        {t('specs.cloudRun.dialog.noRepositories')} <ShellLink href={projectSettingsPath(place.orgSlug, place.projectKey, 'repositories')}>{t('specs.cloudRun.dialog.repositorySettings')}</ShellLink>
+        {options.archivedRepositories ? <ArchivedRepositories names={options.archivedRepositories} /> : t('specs.cloudRun.dialog.noRepositories')} <ShellLink href={projectSettingsPath(place.orgSlug, place.projectKey, 'repositories')}>{t('specs.cloudRun.dialog.repositorySettings')}</ShellLink>
       </p>
     )
   }
@@ -177,6 +178,7 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
             </div>
           )
         : <p className="build-code" data-build-repository=""><GitPullRequest aria-hidden="true" size={17} strokeWidth={1.7} /><span className="font-mono" {...nameProps(repository.fullName, 200)} /></p>}
+      {options.archivedRepositories && <p><ArchivedRepositories names={options.archivedRepositories} /></p>}
       {isWithoutPrice(options, choice.model ?? null) ? <RunHasNoLimit /> : <fieldset className="build-limit" disabled={busy}>
         <legend>{t('specs.plan.build.limit')}</legend>
         <div>

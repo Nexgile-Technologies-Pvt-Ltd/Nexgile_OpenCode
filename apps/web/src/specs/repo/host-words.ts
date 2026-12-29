@@ -15,6 +15,7 @@ const HOST_KEYS: Readonly<Record<string, string>> = {
   installation_suspended: 'specs.repo.errors.installationSuspended',
   installation_removed: 'specs.repo.errors.installationRemoved',
   provider_not_supported: 'specs.repo.errors.providerNotSupported',
+  repository_archived: 'specs.repo.errors.repositoryArchived',
   repository_not_there: 'specs.repo.errors.repositoryNotThere',
   github_rate_limited: 'specs.repo.errors.githubUnavailable',
   github_unavailable: 'specs.repo.errors.githubUnavailable',

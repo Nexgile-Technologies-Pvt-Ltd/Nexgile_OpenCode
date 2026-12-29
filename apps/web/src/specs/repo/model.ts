@@ -19,6 +19,8 @@ export const shortSha = (sha: string): string => sha.slice(0, 7)
 export type StatusItem =
   | { kind: 'removed'; provider: SpecRepoStatus['provider'] }
   | { kind: 'neverSynced' }
+  /** Nobody can write to it at its Git host; what is there is read as before. */
+  | { kind: 'archived' }
   /** Its Git server is one that Specs cannot read. */
   | { kind: 'notSupported' }
   | { kind: 'inSync'; ref: string | null; sha: string }
@@ -32,7 +34,7 @@ export type StatusItem =
 /**
  * What the spec page says about one repository, in order: the last sync ("In sync with main at abc1234", or how many
  * documents changed here since, and how many it does not have), the newest export (running, its open pull request, or why it failed) and what the
- * repository changed since the last sync (with Import).
+ * repository changed since the last sync (with Import); and that the repository is archived.
  */
 export function statusItems(s: SpecRepoStatus): StatusItem[] {
   if (s.removed) return [{ kind: 'removed', provider: s.provider }]
@@ -52,6 +54,7 @@ export function statusItems(s: SpecRepoStatus): StatusItem[] {
   else if ((e?.status === 'opened' || e?.status === 'updated') && e.pullRequest) items.push({ kind: 'pullRequest', number: e.pullRequest.number, url: e.pullRequest.url })
   // a refusal for changed files is said by the item below, and a repository that had it all is no failure: the first items say how it stands now
   else if (e?.status === 'failed' && e.error && e.error !== 'repository_changed' && e.errorDetails?.reason !== 'already_in_repository') items.push({ kind: 'exportFailed', error: e.error, details: e.errorDetails })
+  if (s.archived) items.push({ kind: 'archived' })
   if (s.changedThere.length > 0) items.push({ kind: 'changedThere', count: s.changedThere.length, importId: s.pendingImport?.id ?? null })
   return items
 }

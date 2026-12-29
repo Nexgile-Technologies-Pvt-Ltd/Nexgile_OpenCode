@@ -208,6 +208,10 @@ describe('the settings tab of whoever may not change the repositories', () => {
     for (const name of ['acme/shop0', 'acme/old', 'upload/Card system']) expect(text).toContain(name)
     expect(text).toContain(en('specs.project.repositories.whoManages'))
     expect(text).toContain(en('specs.project.repositories.removed'))
+    // one that is archived says so, unless there is a better reason why nothing comes from it
+    expect(html).not.toContain('data-repository-archived')
+    expect(textOf(connected({ archived: true }))).toContain(en('specs.project.repositories.archived'))
+    expect(connected({ archived: true, removed: true })).not.toContain('data-repository-archived')
     // uploaded code has no folders of ours; each of the other two says them once for a wide and once for a narrow window
     expect(html.match(/data-repository-folders/g)).toHaveLength(4)
     expect(html).not.toContain('<button')

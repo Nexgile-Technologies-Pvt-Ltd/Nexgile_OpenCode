@@ -13,6 +13,7 @@ import { startFakeGitHub, type FakeGitHub, type FakeGitHubFixtures } from '../..
 import { JobRegistry } from '../../src/jobs/registry.ts'
 import { startWorker, type WorkerHandle } from '../../src/jobs/worker.ts'
 import { Lifecycle } from '../../src/lifecycle.ts'
+import { LOST_DELIVERIES_JOB } from '../../src/modules/git/github/lost-deliveries.ts'
 import { registerGitJobs, registerGitOrgHooks } from '../../src/modules/git/jobs.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
 import { githubConfigOf } from './github.ts'
@@ -97,9 +98,9 @@ export function sign(secret: string, body: string): string {
   return `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`
 }
 
-export async function githubWorld(opts: { statelessTokens?: boolean; previousSecret?: string; fixtures?: FakeGitHubFixtures; /** More jobs for the worker. */ jobs?: (registry: JobRegistry, w: OrgsWorld) => void } = {}): Promise<GitHubWorld> {
+export async function githubWorld(opts: { statelessTokens?: boolean; previousSecret?: string; fixtures?: FakeGitHubFixtures; /** Where the fake sends its webhooks (by default nowhere: a test sends its own, `webhook`). */ webhookTarget?: (request: Request) => Promise<Response>; /** Nobody asks GitHub by the clock for webhooks that got lost: the test does. */ withoutLostDeliveries?: true; /** More jobs for the worker. */ jobs?: (registry: JobRegistry, w: OrgsWorld) => void } = {}): Promise<GitHubWorld> {
   const fixtures = opts.fixtures ?? testFixtures(opts)
-  const fake = await startFakeGitHub({ port: 0, fixtures, callbackUrl: `${BASE}/api/v1/git/github/callback`, lazyRepos: true })
+  const fake = await startFakeGitHub({ port: 0, fixtures, callbackUrl: `${BASE}/api/v1/git/github/callback`, lazyRepos: true, ...(opts.webhookTarget ? { webhookTarget: opts.webhookTarget } : {}) })
   const w = await orgsWorld({ config: { github: githubConfigOf(fake, { previousSecret: opts.previousSecret ?? null }) } })
   const git = w.deps.git
   const jwts = new Set<string>()
@@ -111,6 +112,7 @@ export async function githubWorld(opts: { statelessTokens?: boolean; previousSec
     return jwt
   }
   const registry = new JobRegistry()
+  if (opts.withoutLostDeliveries) registry.register(LOST_DELIVERIES_JOB, { samplePayload: {}, handler: async () => {} })
   registerGitJobs(registry, git)
   opts.jobs?.(registry, w)
   const removeOrgHook = registerGitOrgHooks(git)

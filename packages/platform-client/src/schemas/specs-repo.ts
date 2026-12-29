@@ -353,6 +353,8 @@ export const SpecRepoStatus = z.strictObject({
   defaultBranch: z.string().max(255).nullable(),
   /** The repository left its GitHub installation (or its GitLab connection). */
   removed: z.boolean(),
+  /** Archived at its Git host: imports read it, and nothing can be exported to it. Only when it is. */
+  archived: z.literal(true).optional(),
   /** The connection's specs folder (`.nexgile/specs` unless changed): the spec's files are in `<specsRoot>/<slug>/`. */
   specsRoot: z.string().max(200),
   /** The newest commit both sides agreed on for the spec's files, with the branch when known (an export's base or an import's ref). */

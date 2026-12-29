@@ -34,6 +34,7 @@ import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJs
 import { newPageValues, renderNewPage } from './new-page.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
+import { deliveryJson, SentWebhooks } from './deliveries.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
 
 export type { FakeGitHubFixtures } from './fixtures.ts'
@@ -68,8 +69,8 @@ export interface StartFakeGitHubOptions {
   publicUrl?: string
   /** Folder that fixture `source` paths are relative to (default: this repository). */
   repoRoot?: string
-  /** Where `sendWebhook` posts (the stack: platform-api's `/api/v1/webhooks/github`). */
-  webhookTarget?: string
+  /** Where `sendWebhook` posts (the stack: platform-api's `/api/v1/webhooks/github`); a function for a test whose platform-api has no port. */
+  webhookTarget?: string | ((request: Request) => Promise<Response>)
   webhookSecret?: string
   clientSecret?: string
   /** Where the install and authorize pages send the person back (default NEXGILE_DEV_GITHUB_SETUP_URL). */
@@ -195,6 +196,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
   const callbackUrl = opts.callbackUrl ?? process.env.NEXGILE_DEV_GITHUB_SETUP_URL ?? 'http://localhost:5180/api/v1/git/github/callback'
   const requests: RecordedRequest[] = []
   const deliveries: WebhookDelivery[] = []
+  const sentWebhooks = new SentWebhooks()
   const faults: Array<FakeGitHubFault & { left: number }> = []
   const repositoryFaults = new Map<string, FakeGitHubRepositoryFault>()
   const log = opts.log ?? (() => {})
@@ -261,27 +263,35 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
   }
   const actorOf = (auth: Auth): Actor | null => auth.kind === 'installation' ? { kind: 'installation', token: auth.token } : auth.kind === 'user' ? { kind: 'user', user: auth.user } : null
 
-  /** Sends one webhook, with what became of it: several tests send theirs at the same time. */
-  const deliver = async (event: string, payload: unknown): Promise<{ res: Response; delivery: WebhookDelivery }> => {
+  /** Sends one webhook, or one of before once more, with what became of it: several tests send theirs at the same time. */
+  const post = async (event: string, headers: Record<string, string>, body: string): Promise<{ res: Response; delivery: WebhookDelivery }> => {
     const target = opts.webhookTarget
-    const body = JSON.stringify(payload)
-    const headers = webhookHeaders(splitEvent(event).event, body, webhookSecret, fixtures.app)
-    const delivery: WebhookDelivery = { id: headers['x-github-delivery']!, event: headers['x-github-event']!, target: target ?? '', status: null, at: state.iso() }
+    const place = typeof target === 'function' ? 'the test' : target ?? ''
+    const delivery: WebhookDelivery = { id: headers['x-github-delivery']!, event: headers['x-github-event']!, target: place, status: null, at: state.iso() }
     deliveries.push(delivery)
     if (!target) {
       delivery.error = 'no webhook target is set'
       return { res: json({ message: delivery.error }, 502), delivery }
     }
+    const started = performance.now()
+    const sent = (answer: { status: number } | { error: string }) => sentWebhooks.add({ headers, body, at: delivery.at, durationSeconds: Math.round(performance.now() - started) / 1000, answer })
+    const init = { method: 'POST', headers, body, redirect: 'manual' as const }
     try {
-      const res = await fetch(target, { method: 'POST', headers, body, redirect: 'manual' })
+      const res = typeof target === 'function' ? await target(new Request('http://platform.test/api/v1/webhooks/github', init)) : await fetch(target, init)
       delivery.status = res.status
-      log(`webhook ${event} ${delivery.id} -> ${target}: ${res.status}`)
+      sent({ status: res.status })
+      log(`webhook ${event} ${delivery.id} -> ${place}: ${res.status}`)
       return { res, delivery }
     } catch (error) {
       delivery.error = error instanceof Error ? error.message : String(error)
-      log(`webhook ${event} ${delivery.id} -> ${target}: ${delivery.error}`)
-      return { res: json({ message: `could not reach ${target}: ${delivery.error}` }, 502), delivery }
+      sent({ error: delivery.error })
+      log(`webhook ${event} ${delivery.id} -> ${place}: ${delivery.error}`)
+      return { res: json({ message: `could not reach ${place}: ${delivery.error}` }, 502), delivery }
     }
+  }
+  const deliver = (event: string, payload: unknown): Promise<{ res: Response; delivery: WebhookDelivery }> => {
+    const body = JSON.stringify(payload)
+    return post(event, webhookHeaders(splitEvent(event).event, body, webhookSecret, fixtures.app), body)
   }
   const sendWebhook = async (event: string, payload: unknown): Promise<Response> => (await deliver(event, payload)).res
 
@@ -393,6 +403,21 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const bad = needJwt()
       if (bad) return bad
       if (method === 'GET' && seg.length === 1) return json(appJson(state, b))
+      // what the App was sent, and one of them once more: GitHub does that only when it is asked
+      if (seg[1] === 'hook' && seg[2] === 'deliveries') {
+        if (method === 'GET' && seg.length === 3) {
+          const status = url.searchParams.get('status')
+          if (status !== null && status !== 'success' && status !== 'failure') return json({ message: 'Validation Failed' }, 422)
+          const { items, next } = sentWebhooks.page({ status, perPage: Math.min(100, Math.max(1, Number(url.searchParams.get('per_page')) || 30)), cursor: url.searchParams.get('cursor') })
+          const to = new URL(url)
+          if (next !== null) to.searchParams.set('cursor', next)
+          return json(items.map(deliveryJson), 200, next !== null ? { link: `<${to.href}>; rel="next"` } : {})
+        }
+        const sent = seg[4] === 'attempts' && seg.length === 5 && method === 'POST' ? sentWebhooks.get(Number(seg[3])) : undefined
+        if (!sent) return notFound()
+        void post(sent.event, sent.headers, sent.body)
+        return json({}, 202)
+      }
       if (method === 'GET' && seg[1] === 'installations' && seg.length === 2) {
         const { page, link } = paginate(fixtures.installations.map(i => installationJson(state, i, b)), url)
         return json(page, 200, link ? { link } : {})
@@ -598,6 +623,38 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ repository: repo.fullName, private: repo.private })
     }
 
+    // QAL-1: what somebody does to a repository in its settings on GitHub: another name or account, another default branch, archived. Tells the App.
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'change' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; archived?: unknown }
+      const told: string[] = []
+      try {
+        if (typeof body.full_name === 'string' && body.full_name !== repo.fullName) {
+          const isMoved = body.full_name.split('/')[0]!.toLowerCase() !== repo.fullName.split('/')[0]!.toLowerCase()
+          state.renameRepository(repo, body.full_name)
+          told.push(isMoved ? 'transferred' : 'renamed')
+        }
+      } catch (error) {
+        if (error instanceof FakeGitHubError) return json({ message: error.message }, error.status)
+        throw error
+      }
+      if (typeof body.default_branch === 'string' && body.default_branch !== repo.defaultBranch) {
+        if (!state.sha(repo.fullName, body.default_branch)) return json({ message: `${repo.fullName} has no branch ${body.default_branch}` }, 422)
+        repo.defaultBranch = body.default_branch
+        told.push('edited')
+      }
+      if (typeof body.archived === 'boolean' && body.archived !== (repo.archived === true)) {
+        repo.archived = body.archived
+        told.push(body.archived ? 'archived' : 'unarchived')
+      }
+      const inst = state.fixtures.installations.find(i => state.installationRepos(i).some(r => r.id === repo.id))
+      if (inst) for (const action of told) await sendWebhook(`repository.${action}`, { action, repository: repoJson(state, repo, b), installation: { id: inst.id }, sender: { login: 'acme-owner' } })
+      log(`repository ${repo.fullName}: ${told.join(', ') || 'as it was'}`)
+      return json({ repository: repo.fullName, default_branch: repo.defaultBranch, archived: repo.archived === true, told })
+    }
+
     // SYNC-6: a person's role on a repository, which the collaborator permission route answers
     if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'collaborators' && seg.length === 5) {
       if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
@@ -654,7 +711,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (seg[0] === 'repos' && seg.length >= 3) {
       const fullName = `${seg[1]}/${seg[2]}`
       const repo = state.repo(fullName)
+      const renamed = repo ? undefined : state.namesBefore.get(fullName.toLowerCase())
+      const now = renamed === undefined ? undefined : state.fixtures.repositories.find(r => r.id === renamed)
+      if (now && state.canRead(actor, now.fullName)) {
+        const to = new URL(url)
+        to.pathname = to.pathname.replace(/(\/repos\/)[^/]+\/[^/]+/, `$1${now.fullName}`)
+        return json({ message: 'Moved Permanently', url: to.href, documentation_url: 'https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api#follow-redirects' }, 301, { location: to.href })
+      }
       if (!repo || !state.canRead(actor, fullName)) return notFound()
+      if (repo.archived && method !== 'GET' && method !== 'HEAD') return forbidden('Repository was archived so is read-only.')
       const rest = seg.slice(3)
       const write = (permission: Parameters<FakeState['canWrite']>[2]) => state.canWrite(actor, fullName, permission) ? null : forbidden()
       const paged = (items: unknown[]) => { const { page, link } = paginate(items, url); return json(page, 200, link ? { link } : {}) }
@@ -835,11 +900,13 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const challenge = { 'www-authenticate': 'Basic realm="GitHub"', 'content-type': 'text/plain' }
     const actor = actorOf(auth)
     if (!actor) return new Response(auth.kind === 'none' ? 'Authentication required\n' : 'Invalid username or token. Password authentication is not supported for Git operations.\n', { status: 401, headers: challenge })
-    const repo = state.repo(gitPath.fullName)
+    // Git is led on from a name of before without a word (a redirect on GitHub)
+    const repo = state.repo(gitPath.fullName) ?? state.fixtures.repositories.find(r => r.id === state.namesBefore.get(gitPath.fullName.toLowerCase()))
     if (!repo || !state.canRead(actor, repo.fullName)) return new Response('Repository not found.\n', { status: 404, headers: { 'content-type': 'text/plain' } })
     if (isPushRequest(url.pathname, url.searchParams) && !state.canWrite(actor, repo.fullName)) {
       return new Response(`Permission to ${repo.fullName}.git denied to ${state.actorLogin(actor)}.\n`, { status: 403, headers: { 'content-type': 'text/plain' } })
     }
+    if (repo.archived && isPushRequest(url.pathname, url.searchParams)) return new Response('This repository was archived so it is read-only.\n', { status: 403, headers: { 'content-type': 'text/plain' } })
     const pathInfo = gitPath.pathInfo.replace(`/${gitPath.fullName}.git`, `/${repo.fullName}.git`)
     // with `lazyRepos`, the bare repository is built on its first use, Git's included
     state.gitDir(repo.fullName)

@@ -360,6 +360,8 @@ export const SpecProjectRepository = z.strictObject({
   removed: z.boolean(),
   /** Why Nexgile cannot read it now, and since when; null while it can. Absent from an older server. */
   unread: RepositoryUnread.nullable().optional(),
+  /** Archived at its Git host: it can be read, and nobody can write to it, so no work and no export goes there. Only when it is. */
+  archived: z.literal(true).optional(),
   specsRoot: z.string().max(200),
   steeringRoot: z.string().max(200),
   /**

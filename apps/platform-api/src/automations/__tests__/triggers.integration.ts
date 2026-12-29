@@ -664,6 +664,18 @@ describe('code pushes', () => {
     expect((await runsOf(auto.id)).map((r) => r.summary.deliveryId)).toEqual([deliveryId])
   })
 
+  test('the code is another one because the default branch is another one, or access came back: nobody pushed, and nothing starts', async () => {
+    const p = await project()
+    const repo = await repository(p.id)
+    const auto = await automation(p.id, { type: 'code_push', repositoryId: repo.id, branches: [] })
+    const event = (again: boolean) => ({
+      provider: 'github' as const, orgId: A, repositoryId: repo.id, event: 'push', action: null, deliveryId: Bun.randomUUIDv7(), payload: null,
+      push: { branch: 'main', tag: null, change: 'updated' as const, forced: null, before: SHA(1), after: SHA(8), files: [], complete: false, defaultBranch: 'main', ...(again ? { again: true as const } : {}) },
+    })
+    expect(await pushesFor(w.t.db, event(true))).toEqual([])
+    expect(await pushesFor(w.t.db, event(false))).toEqual([auto.id])
+  })
+
   test('a repository no longer connected to the project, or another repository, starts nothing', async () => {
     const p = await project()
     const repo = await repository(p.id)

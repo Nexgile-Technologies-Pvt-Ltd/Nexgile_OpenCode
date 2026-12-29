@@ -14,7 +14,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { followExport } from './follow-export'
 import { exportRequestKeys, importsFrom, repoProblem, type RepoProblem } from './model'
-import { isSynced, ProblemWithPaths, RepositoryOptions, type RepoChoice } from './parts'
+import { ProblemWithPaths, RepositoryOptions, takesExports, type RepoChoice } from './parts'
 
 export interface ExportDialogProps {
   client: SpecsClient
@@ -37,7 +37,7 @@ type Phase = { kind: 'form' } | { kind: 'running'; exportId: string } | { kind: 
 export function ExportDialog({ client, orgId, projectId, repositories, repositoryId, spec, onClose, onImportFirst, onExported }: ExportDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [repo, setRepo] = useState(repositoryId ?? repositories.find(isSynced)?.id ?? '')
+  const [repo, setRepo] = useState(repositoryId ?? repositories.find(takesExports)?.id ?? '')
   const chosen = repositories.find((r) => r.id === repo) ?? null
   const [scope, setScope] = useState<'spec' | 'all'>(spec ? 'spec' : 'all')
   const [projectDocs, setProjectDocs] = useState(spec === null)
@@ -123,7 +123,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
                       </>
                     )
                   : (
-                      <PrimaryButton type="submit" disabled={busy || !chosen || !isSynced(chosen)} aria-disabled={busy || !chosen} data-export-start="">
+                      <PrimaryButton type="submit" disabled={busy || !chosen || !takesExports(chosen)} aria-disabled={busy || !chosen} data-export-start="">
                         {busy ? t('specs.repo.export.starting') : phase.kind === 'failed' ? t('specs.repo.export.again') : t('specs.repo.export.start')}
                       </PrimaryButton>
                     )}
@@ -144,7 +144,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
             className={field}
             data-export-repository=""
           >
-            <RepositoryOptions repositories={repositories} />
+            <RepositoryOptions repositories={repositories} forExport />
           </select>
         </label>
         {spec && (

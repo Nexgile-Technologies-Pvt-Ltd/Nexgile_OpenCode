@@ -134,6 +134,7 @@ export function repositoryJson(r: RepositoryView) {
     defaultBranch: r.defaultBranch,
     removed: r.removed,
     unread: unreadJson(r),
+    ...(r.archived ? { archived: true as const } : {}),
     specsRoot: r.specsRoot,
     steeringRoot: r.steeringRoot,
     agentReads: r.agentReads,

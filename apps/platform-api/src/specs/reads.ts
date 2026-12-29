@@ -10,7 +10,7 @@ import { guestProjects } from '../authz/guest.ts'
 import { areaRoles, combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
 import { projectIdOfKey } from './former-names.ts'
-import { unreadColumns, type UnreadColumns } from './repo-sync/unread.ts'
+import { isArchivedSql, unreadColumns, type UnreadColumns } from './repo-sync/unread.ts'
 import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
 import { signedProject, signedSpec } from './signatures/keep.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
@@ -178,6 +178,7 @@ export interface RepositoryView extends UnreadColumns {
   fullName: string
   defaultBranch: string | null
   removed: boolean
+  archived: boolean
   specsRoot: string
   steeringRoot: string
   provider: SpecsRepositoryProvider
@@ -200,7 +201,7 @@ const agentReadsNow = (tx: OrgTx) => tx.fragment`
 
 const REPOSITORY_VIEW = (tx: OrgTx) => tx.fragment`
   c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", r.provider, r.default_branch as "defaultBranch",
-  (r.removed_at is not null) as removed, ${unreadColumns(tx)}, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
+  (r.removed_at is not null) as removed, ${unreadColumns(tx)}, ${isArchivedSql(tx)} as archived, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
   ${agentReadsNow(tx)} as "agentReads", c.agent_reads is not null as "agentReadsChosen", c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt",
   c.code_page as "codePage"`
 

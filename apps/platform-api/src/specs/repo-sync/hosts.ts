@@ -203,25 +203,26 @@ export function wholeCommitOf(deps: Pick<AppDeps, 'db' | 'gitTokens'>): WholeCom
   return (orgId, repo, short) => bitbucket(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).commitNamed(short)
 }
 
-/** RPO-2.2: what the look for pushes to repositories without a webhook needs (modules/git/push-look.ts). */
+/** RPO-2.2: what the look for pushes to repositories without a webhook needs (modules/git/push-look.ts), and with GitHub what is read again (read-again.ts). */
 export function pushLookDeps(deps: AppDeps): PushLookDeps {
-  const hosts = { gitlab: gitlabHost(deps), azure_devops: azureHost(deps), bitbucket: bitbucketHost(deps) }
+  const hosts = { github: githubHost(deps, 'repository_read'), gitlab: gitlabHost(deps), azure_devops: azureHost(deps), bitbucket: bitbucketHost(deps) }
   const switches = { gitlab: 'specs.gitlab_pushes', azure_devops: 'cloud.azure_devops', bitbucket: 'cloud.bitbucket' } as const
   return {
     bus: deps.git.bus,
-    enabled: (orgId, host) => deps.flags.isEnabled(switches[host], { orgId }),
+    enabled: (orgId, host) => (host === 'github' ? deps.git.app !== null : deps.flags.isEnabled(switches[host], { orgId })),
     headOf: async (orgId, repo, branch, host) => {
       const place = { installationId: repo.installationId, gitRepositoryId: repo.id }
       if (host === 'bitbucket') return hosts.bitbucket(orgId, place).branchHead(branch)
-      // the clients know their repository by its id; their calls need no owner and name
-      const ref = { orgId, repositoryId: repo.id, owner: '', name: '' }
+      // the clients know their repository by its id; only GitHub's calls need its owner and name
+      const [owner = '', name = ''] = (repo.fullName ?? '').split('/')
+      const ref = { orgId, repositoryId: repo.id, owner, name }
       return (await hosts[host](orgId, place).getBranchHead(ref, branch))?.commitSha ?? null
     },
     failureOf: (err) => {
       const f = hostFailureOf(err)
       if (!f) return null
       if (f.kind === 'rate_limited') return 'limited'
-      if (f.kind === 'access') return 'refused'
+      if (f.kind === 'access' || f.kind === 'suspended' || f.kind === 'removed') return 'refused'
       // a 403 for one project (its repository is turned off there) says nothing about the others
       return f.kind === 'unavailable' && f.retry ? 'not_now' : 'gone'
     },

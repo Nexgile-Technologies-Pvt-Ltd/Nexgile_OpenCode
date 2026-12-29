@@ -19,7 +19,7 @@ import { saveDownload, type DownloadClient } from '../restricted/DownloadLink'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ExportDialog } from './ExportDialog'
 import { ImportDialog } from './ImportDialog'
-import { isSynced, type RepoChoice } from './parts'
+import { isSynced, takesExports, type RepoChoice } from './parts'
 
 interface RepoEntriesProps {
   client: SpecsClient
@@ -43,7 +43,7 @@ function useRepoDialogs({ client, orgId, project, onImported, isOff = false }: R
     let stale = false
     allRepositories(client, { orgId, projectId: project.id }).then(
       (items) => {
-        if (!stale) setRepositories(hostedRepositories(items).map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch, removed: r.removed, specsRoot: r.specsRoot, provider: r.provider })))
+        if (!stale) setRepositories(hostedRepositories(items).map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch, removed: r.removed, archived: r.archived, specsRoot: r.specsRoot, provider: r.provider })))
       },
       // without the list the buttons stay hidden; the spec page's line still offers them
       () => undefined,
@@ -55,7 +55,7 @@ function useRepoDialogs({ client, orgId, project, onImported, isOff = false }: R
 
   const usable = repositories.some(isSynced)
   return {
-    openExport: mayExport && usable && (() => setDialog('export')),
+    openExport: mayExport && repositories.some(takesExports) && (() => setDialog('export')),
     openImport: mayImport && usable && (() => setDialog('import')),
     dialog: (
       <>

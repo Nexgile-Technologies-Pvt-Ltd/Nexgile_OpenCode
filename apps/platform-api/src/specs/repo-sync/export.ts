@@ -362,6 +362,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
       })
       env.assertHost?.(input.orgId, repo)
       if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${removedFrom(repo.provider)}.`, { details: { reason: 'repository_removed', provider: repo.provider } })
+      if (repo.archived) throw new ApiError('conflict', `${repo.fullName} is archived on its Git host, so nothing can be written to it.`, { details: { reason: 'repository_archived', provider: repo.provider } })
       if (!syncsWith(repo.provider)) throw new ApiError('conflict', 'Export goes to repositories on GitHub, GitLab, Azure DevOps and Bitbucket only.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()

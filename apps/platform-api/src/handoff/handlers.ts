@@ -47,7 +47,7 @@ import { budgetBounds, configuredHandoffEnv, createCloudRun, observeFinished, st
 import { createStoryRuns, storyRunOptions } from './stories.ts'
 import { activeRunOfItem, isFinal, listRunsOfItem, readRun, runJson, type RunRow } from './store.ts'
 import { mayTryNow, runToTryNow, tellToTryNow } from './try-now.ts'
-import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
+import { archivedRepositories, mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 /** Step 14's route rules. */
 export const CLOUD_RUN_CREATES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
@@ -75,6 +75,7 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config' 
   const item = await readItem(tx, itemId)
   if (!item) throw new ApiError('not_found')
   const repos = await projectRepositories(tx, item.projectId)
+  const archived = await archivedRepositories(tx, item.projectId)
   const repositoryIds = repos.map((r) => r.id)
   const usable = await runnableWorkspaces(tx, userId, repositoryIds)
   const { waitsFor } = await dependenciesOf(tx, item.id)
@@ -88,6 +89,7 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config' 
     })),
     defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
+    ...(archived.length > 0 ? { archivedRepositories: archived } : {}),
     defaultRepositoryId: await usualRepository(tx, item, repositoryIds),
     ...budgetBounds(await handoffConfigOf(tx, env.config)),
     ...(await withoutPriceFor(env, tx, userId)),

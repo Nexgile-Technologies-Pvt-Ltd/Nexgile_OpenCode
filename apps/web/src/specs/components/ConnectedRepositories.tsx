@@ -36,10 +36,10 @@ export function RepositoryFolders({ repository, className }: { repository: Pick<
   )
 }
 
-/** Why nothing of a repository can be read now. */
-export function WhyUnread({ repository: { removed, unread } }: { repository: Pick<SpecProjectRepository, 'removed' | 'unread'> }) {
+/** Why nothing of a repository can be read now, or that it can only be read. */
+export function WhyUnread({ repository: { removed, unread, archived } }: { repository: Pick<SpecProjectRepository, 'removed' | 'unread' | 'archived'> }) {
   const { t } = useTranslation()
-  if (!removed && !unread) return null
+  if (!removed && !unread) return archived ? <span className="text-label-sm" data-repository-archived="">{t('specs.project.repositories.archived')}</span> : null
   const why = removed || unread!.why === 'removed' ? 'specs.project.repositories.removed' : unread!.why === 'suspended' ? 'specs.project.repositories.unread.suspended' : 'specs.project.repositories.unread.refused'
   return <span className="text-destructive" data-repository-unread={unread?.why ?? 'removed'}>{t(why)}</span>
 }

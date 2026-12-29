@@ -38,6 +38,8 @@ import {
   type GitHubRepoInput,
   type InstallationRow,
 } from './store.ts'
+import { defaultBranchCommit, githubPush } from '../push.ts'
+import { reportHead } from '../repository-heads.ts'
 import { enqueueRepositoriesRemoved, enqueueSync, pushedAtOf, repoInputOf } from './sync.ts'
 
 export const WEBHOOK_JOB = 'github.webhook'
@@ -228,6 +230,8 @@ async function applyDelivery(git: GitServices, row: DeliveryRow, body: Obj, exte
         inst.orgId,
         async (tx) => {
           if (!(await setInstallationSuspended(tx, inst.id, suspendedAt, at))) return
+          // what was pushed, renamed or taken away meanwhile: the App was told of none of it
+          if (action === 'unsuspend') await enqueueSync(git, inst.orgId, inst.id, 'webhook', deliveryId, tx)
           await git.auditSink.record(
             {
               action: 'git.installation.suspended',
@@ -279,9 +283,12 @@ async function applyDelivery(git: GitServices, row: DeliveryRow, body: Obj, exte
   const repo = objectOf(body.repository)
   const repoExternalId = externalIdOf(repo?.id)
   if (!repoExternalId) return event === 'repository' ? { outcome: 'ignored' } : { outcome: 'done', publish: { orgId: inst.orgId, repositoryId: null } }
+  /** A push that was found meanwhile (read-again.ts): what follows it was started then. */
+  let isTold = false
   const repositoryId = await git.db.withOrg(
     inst.orgId,
     async (tx): Promise<string | null> => {
+      isTold = false
       let row = await repositoryByExternalId(tx, 'github', repoExternalId)
       if (event === 'repository') {
         const input = repoInputOf(repo)
@@ -298,12 +305,18 @@ async function applyDelivery(git: GitServices, row: DeliveryRow, body: Obj, exte
       } else if (event === 'push' && row && row.installationId === inst.id && !row.removedAt) {
         const pushedAt = pushedAtOf(repo?.pushed_at)
         if (pushedAt) await keepPushedAt(tx, row.id, pushedAt)
+        // one that comes late, after a newer push, leaves the newer head
+        const isLate = pushedAt !== null && row.pushedAt !== null && Date.parse(pushedAt) < row.pushedAt.getTime()
+        const push = githubPush(body)
+        const commit = push && !isLate ? defaultBranchCommit(push, row.defaultBranch) : null
+        if (push?.branch && commit) isTold = !(await reportHead(tx, row.id, { branch: push.branch, commit, source: deliveryId, at }, { isSentOnce: true }))
       }
       return row && row.installationId === inst.id ? row.id : null
     },
     { name: 'git.webhook.repository' },
   )
   if (!repositoryId) return { outcome: 'ignored' }
+  if (isTold) return { outcome: 'done' }
   return { outcome: 'done', publish: { orgId: inst.orgId, repositoryId } }
 }
 

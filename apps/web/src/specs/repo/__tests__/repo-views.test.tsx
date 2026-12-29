@@ -12,7 +12,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { ConflictView } from '../ConflictView'
 import { Plan } from '../ImportDialog'
 import { choicesKept, exportOutcome, exportRequestKeys, importedCount, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith, typedPaths } from '../model'
-import { isSynced, RepositoryOptions, type RepoChoice } from '../parts'
+import { isSynced, RepositoryOptions, takesExports, type RepoChoice } from '../parts'
 import { StatusRows } from '../RepoSyncStatus'
 import { downloadDocument } from '../index'
 
@@ -144,6 +144,19 @@ describe('the status line', () => {
       '<option value="lab/hotel">lab/hotel',
       '<option value="lab/old" disabled="">lab/old (no longer in its Git connection)',
     ])
+  })
+
+  test('an archived repository: said beside how it stands, imported from and not exported to; the export list says why it cannot be chosen', () => {
+    const html = render(createElement(StatusRows, { statuses: [status({ archived: true, changedThere: ['.nexgile/specs/demo/tasks.md'] })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(html)).toBe('acme-dev/specs-demo In sync with main at abc1234 Archived on its Git host: nothing can be exported to it Repository changed 1 file since last sync Import Import')
+    expect(html).not.toContain('data-repo-export=')
+    expect(statusItems(status({ archived: true, removed: true }))).toEqual([{ kind: 'removed', provider: 'github' }])
+    const old: RepoChoice = { id: 'lab/old', fullName: 'lab/old', provider: 'gitlab', removed: false, archived: true, defaultBranch: 'main' }
+    expect([isSynced(old), takesExports(old), takesExports({ ...old, archived: undefined }), takesExports({ ...old, archived: undefined, removed: true })]).toEqual([true, false, true, false])
+    const list = (forExport?: boolean) => render(createElement('select', null, createElement(RepositoryOptions, { repositories: [old], forExport }))).match(/<option[^>]*>[^<]*/g)
+    expect(list(true)).toEqual(['<option value="lab/old" disabled="">lab/old (archived, it can only be read)'])
+    expect(list()).toEqual(['<option value="lab/old">lab/old'])
+    expect(repoProblem({ status: 409, code: 'conflict', message: 'English never shown', details: { reason: 'repository_archived', provider: 'github' } }).key).toBe('specs.repo.errors.repositoryArchived')
   })
 
   test('an export behind a relay that was refused says what the relay does not let through, in words of its own', () => {

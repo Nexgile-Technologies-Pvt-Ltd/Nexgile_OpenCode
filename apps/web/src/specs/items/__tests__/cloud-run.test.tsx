@@ -452,6 +452,16 @@ describe('the dialog', () => {
     expect(html).toContain('href="/o/acme-dev/specs/NEX/settings/repositories"')
   })
 
+  test('an archived repository is named, because it is not offered: beside those that are, and in place of "No repository is connected"', () => {
+    const among = form({ options: options({ archivedRepositories: ['acme-dev/old'] }) })
+    expect(textOf(among)).toContain('acme-dev/old is archived on its Git host, so no work can go there.')
+    expect(among).toContain('data-run-field="repository"')
+    const alone = textOf(form({ options: options({ ...noWorkspace, repositories: [], archivedRepositories: ['acme-dev/old', 'acme-dev/older'] }) }))
+    expect(alone).toBe(`acme-dev/old and acme-dev/older are archived on their Git host, so no work can go there. ${en('specs.cloudRun.dialog.repositorySettings')}`)
+    expect(createProblem({ code: 'conflict', status: 409, details: { reason: 'repository_archived' } }).key).toBe('specs.repo.errors.repositoryArchived')
+    expect(runEndKey({ status: 'failed', errorCode: 'repository_archived' })).toBe('specs.cloudRun.errors.repositoryArchived')
+  })
+
   test('only reading asks for no pull request', () => {
     const html = form({ values: { mode: 'chat' } }, true)
     expect(html).toMatch(/<details[^>]*open=""/)

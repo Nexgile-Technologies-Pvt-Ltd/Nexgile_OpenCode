@@ -38,6 +38,7 @@ import { loadFeatureSources, loadSourcesFiles, type SourcesFileEnv } from './sou
 import { gitBlobSha } from './git-host.ts'
 import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
 import { CONTRACTS_FOLDER, projectDocumentText, type LayoutContents, type LayoutDocument, type LayoutSpec } from './layout.ts'
+import { isArchivedSql } from './unread.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
 
@@ -56,6 +57,8 @@ export interface ConnectedRepository {
   specsRoot: string
   steeringRoot: string
   removed: boolean
+  /** Archived at its host: nothing can be written to it (unread.ts); absent where nothing is. */
+  archived?: boolean
   /** The EBCDIC code page of its mainframe files (CIX-9); null without one, absent where nothing reads its files. */
   codePage?: CodePage | null
 }
@@ -80,7 +83,7 @@ export async function connectedRepository(tx: OrgTx, projectId: string, reposito
   const rows = await tx.named('specs.repo_sync.repository')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-           (r.removed_at is not null) as removed, c.code_page as "codePage"
+           (r.removed_at is not null) as removed, ${isArchivedSql(tx)} as archived, c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = ${repositoryId}`
   const row = rows[0]

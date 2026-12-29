@@ -75,6 +75,13 @@ export async function openPanel(page: Page, id: string, { byKey = false }: How =
     await expect(section.or(last)).toBeVisible()
     if (await last.isVisible()) await (byKey ? last.press('Enter') : last.click())
   }
+  // Comments stands there for a moment before the agent opens by itself beside a page that was just opened: then the tab is pressed
+  if (tab !== 'agent' && !byKey) {
+    await expect(async () => {
+      await showTab(page, tab)
+      await expect(section).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 20_000 })
+  }
   await expect(section).toBeVisible()
   const fold = section.locator('[data-side-section-fold]')
   if ((await fold.count()) > 0 && (await fold.getAttribute('aria-expanded')) === 'false') {
