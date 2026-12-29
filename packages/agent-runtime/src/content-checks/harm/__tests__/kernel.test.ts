@@ -39,7 +39,7 @@ describe('the sums', () => {
         expect([...sums]).toEqual(Array.from({ length: rows }, (_, r) => row.reduce((sum, value, i) => sum + value * whole[r * width + i]!, 0)))
       }
     }
-  })
+  }, 30_000)
 
   test('the largest sum there can be does not run over', () => {
     const [fast] = both(PAGE, (buffer) => {

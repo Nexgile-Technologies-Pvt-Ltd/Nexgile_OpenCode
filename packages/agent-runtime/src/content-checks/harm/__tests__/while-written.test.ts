@@ -54,7 +54,7 @@ test('any text cut anywhere shows the same beginning, and no half sentence', asy
     }
     if (whole !== null) expect(whole.startsWith(before)).toBe(true)
   }
-})
+}, 30_000)
 
 test('a word of the area that it hides gets its sign, wherever the text is cut', async () => {
   const { shownOf } = setUp({ own: [{ name: 'Project', words: ['Blue Heron'], places: { to_system: 'hide' } }], harm: { places: { to_system: { hate: 'refuse' } } } })

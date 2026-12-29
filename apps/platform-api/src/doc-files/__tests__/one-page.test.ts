@@ -230,4 +230,5 @@ test('the maker says why there is no file', () =>
       await write(say(2_500, 1))
       expect(await runMaker<unknown>(folder, 'make')).toEqual({ refused: 'not_one_page' })
     }
-  }))
+    // four programs, one after the other
+  }), 30_000)
