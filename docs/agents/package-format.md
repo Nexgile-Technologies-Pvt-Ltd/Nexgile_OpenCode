@@ -384,6 +384,7 @@ Each of them may have `title`, `description` and `nullable`.
 
 An agent often writes something that another program has to read. Two formats look at it as that program does. When it is wrong, the agent
 hears the line, the place and what belongs there, and answers again, as after [any answer that does not fit](agent-step.md#the-answer).
+A person who writes such a text in a form reads the same at its field.
 
 ```yaml
 # a shape

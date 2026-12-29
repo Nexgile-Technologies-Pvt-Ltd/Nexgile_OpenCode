@@ -28,7 +28,7 @@ interface SentFile {
 
 interface Outcome {
   outcome: 'taken' | 'late' | 'refused'
-  problem: { code: string; message?: string | undefined; say?: string | undefined; fields?: ReadonlyArray<{ field: string; code: string }> } | null
+  problem: { code: string; message?: string | undefined; say?: string | undefined; fields?: ReadonlyArray<{ field: string; code: string; message?: string | undefined }> } | null
 }
 export interface QuestionFormProps {
   /** Null: it stands in something that has a title and a border of its own. */
@@ -116,7 +116,7 @@ export function QuestionForm({ title, fields: all, isShown, given, is, mayAnswer
       async (result) => {
         if (result.outcome === 'taken') await onTaken(isDeclined)
         else {
-          show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code }) => [field, fieldProblem(texts, code, fields.find(({ name }) => name === field))])))
+          show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code, message }) => [field, fieldProblem(texts, code, fields.find(({ name }) => name === field), message)])))
           setSaid(result.outcome === 'late' ? t('inbox.late') : refusedText(texts, result.problem))
         }
         await refresh()

@@ -882,6 +882,22 @@ test('a file that is lost: its page says so in a tab of its own, and what somebo
   await expect(page.getByLabel('It says')).toHaveValue('Half of a')
 })
 
+test('an answer that a program has to read: the field says the line and the place, and keeps what was typed', async ({ context, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('question', { role, form: { type: 'object', properties: { query: { type: 'string', title: 'The right query', format: 'sql', database: 'postgres' } }, required: ['query'] } })
+  const { page } = await open(bench, context, role, id)
+  await settled(page)
+  const field = page.getByLabel('The right query')
+  await field.fill('select top 5 name\nfrom customers')
+  await page.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(field).toHaveAccessibleDescription(/A program has to read this, and it cannot\. Line 1, place 12: .*Write LIMIT 10 at the end in place of TOP 10\./)
+  await expect(field).toHaveValue('select top 5 name\nfrom customers')
+  await expectAccessible(page)
+  await field.fill('select name from customers limit 5')
+  await page.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(field).toHaveCount(0)
+})
+
 test('a question for the account of a person has a button that leads to the page where they agree, and back', async ({ context, bench }) => {
   const role = newRole()
   const { id } = await bench.tell('question', { role, form: { type: 'object', properties: { connected: { type: 'boolean', title: 'My account is connected' } }, required: ['connected'] } })

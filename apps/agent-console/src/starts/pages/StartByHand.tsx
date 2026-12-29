@@ -116,7 +116,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
     const places = placesOf(schema, draft, desk !== null)
     let hasRows = false
     const found = new Map<string, string>()
-    for (const { field, code = 'not_possible' } of fields) {
+    for (const { field, code = 'not_possible', message } of fields) {
       // the row of the file says it
       const key = sent.get(field)
       if (key !== undefined && code.startsWith('file_')) {
@@ -125,7 +125,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
         continue
       }
       const place = placeFor(places, { field, code })
-      if (place !== null && !found.has(place)) found.set(place, code === 'missing' || code === 'hidden' ? t(`starts.field.${code}`) : fieldProblem(texts, code, places.get(place)))
+      if (place !== null && !found.has(place)) found.set(place, code === 'missing' || code === 'hidden' ? t(`starts.field.${code}`) : fieldProblem(texts, code, places.get(place), message))
     }
     return [found, hasRows]
   }

@@ -235,6 +235,32 @@ test('what a check of the area refuses, and what is too large, is said below the
   await expect(page.getByLabel('order')).toHaveValue('E-1')
 })
 
+test('of a text that a program has to read, the field says the line, the place and what belongs there', async ({ context, bench }) => {
+  const more = `
+    query: { type: string, title: Your query, format: sql, database: mysql }
+    contract: { type: string, title: The contract, format: openapi }
+`
+  await bench.tell('starts', { area: 'library', triggers: TRIGGERS, more })
+  const page = await open(bench, context, 'library')
+  await page.goto(`${bench.address}/areas/library/starts/orders.returns.desk`)
+  await settled(page)
+  await page.getByLabel('order').fill('Q-1')
+  await page.getByLabel('Your query').fill('select name\nfrom customers\nwhere limit 5')
+  await page.getByLabel('The contract').fill('openapi: 3.1.0\ninfo: { title: Orders }')
+  await startButton(page).click()
+  await expect(page.getByLabel('Your query')).toBeFocused()
+  await expect(page.getByLabel('Your query')).toHaveAccessibleDescription(/^A program has to read this, and it cannot\. Line 3, place 7: /)
+  await expect(page.getByLabel('The contract')).toHaveAccessibleDescription(/^A program has to read this, and it cannot\. .*version/)
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await page.getByRole('button', { name: 'Lauf starten' }).click()
+  await expect(page.getByLabel('Your query')).toHaveAccessibleDescription(/^Das muss ein Programm lesen können, und so geht es nicht\. Die Prüfung sagt auf Englisch: Line 3, place 7: /)
+  await page.getByLabel('Your query').fill('select name from customers limit 5')
+  await page.getByLabel('The contract').fill('')
+  await page.getByRole('button', { name: 'Lauf starten' }).click()
+  await expect(page).toHaveURL(/\/runs\//)
+})
+
 test('when another release became active meanwhile, the page says so and shows its fields', async ({ context, bench }) => {
   await bench.tell('starts', { area: 'yard', triggers: TRIGGERS })
   const page = await open(bench, context, 'yard')

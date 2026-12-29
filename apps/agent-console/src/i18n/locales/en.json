@@ -6386,6 +6386,7 @@
   "inbox.field.missing": "This needs an answer.",
   "inbox.field.not_an_option": "Choose one of the answers of the list.",
   "inbox.field.not_possible": "This does not fit here. Check how it is written.",
+  "inbox.field.not_readable": "A program has to read this, and it cannot. {{says}}",
   "inbox.field.not_taken": "The rules of this area do not take what stands here, such as the number of a card.",
   "inbox.field.optional": "(not needed)",
   "inbox.field.size": "At most {{size}}.",

@@ -270,6 +270,18 @@ describe('a question', () => {
     expect(Date.parse(question.answer.call)).toBe(Date.UTC(2027, 2, 28, 1, 30))
   }, 20_000)
 
+  test('of a text that a program has to read, the card says the line, the place and what belongs there', async () => {
+    const role = newRole()
+    const mia = await linked('Mia', role)
+    await askQuestion(program, { role, form: { type: 'object', properties: { query: { type: 'string', title: 'The right query', format: 'sql', database: 'postgres' } }, required: ['query'] } })
+    const card = await cardAt(mia, isOpen)
+    await press(mia, card, 'Send the answer', { query: 'select top 5 name from customers' })
+    const again = await cardAt(mia, ({ card: one }) => one?.problem !== undefined)
+    expect(again.card!.problem).toMatch(/^The right query: A program has to read this, and it cannot\. Line 1, place 12: .*Write LIMIT 10 at the end in place of TOP 10\.$/)
+    await press(mia, again, 'Send the answer', { query: 'select name from customers limit 5' })
+    expect((await cardAt(mia, (one) => !isOpen(one))).card!.text).toMatch(/^Mia answered this at/)
+  }, 20_000)
+
   test('a file that the question names is called by its name, and one of another case keeps its number', async () => {
     const role = newRole()
     const [mia, sam] = [await addPerson(program, 'Mia', { finance: [role] }), await addPerson(program, 'Sam', { finance: ['approver'] })]

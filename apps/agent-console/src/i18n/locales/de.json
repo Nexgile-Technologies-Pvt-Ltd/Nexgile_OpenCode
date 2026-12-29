@@ -6386,6 +6386,7 @@
   "inbox.field.missing": "Hier fehlt eine Antwort.",
   "inbox.field.not_an_option": "Wählen Sie eine Antwort aus der Liste.",
   "inbox.field.not_possible": "Das passt hier nicht. Prüfen Sie die Schreibweise.",
+  "inbox.field.not_readable": "Das muss ein Programm lesen können, und so geht es nicht. Die Prüfung sagt auf Englisch: {{says}}",
   "inbox.field.not_taken": "Die Regeln dieses Bereichs nehmen nicht an, was hier steht, zum Beispiel eine Kartennummer.",
   "inbox.field.optional": "(freiwillig)",
   "inbox.field.size": "Höchstens {{size}}.",

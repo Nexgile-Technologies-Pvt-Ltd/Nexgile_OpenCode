@@ -90,12 +90,14 @@ export async function answerQuestion(runtime: Runtime, { areaId, channel, person
     if (result.kind !== 'refused') return { kind: result.kind }
     const { code, details } = result.problem
     if (code !== 'answer_refused') return { kind: 'refused', problem: refusedOnCard(writer.language, result.problem), keeps: code !== 'content_refused' }
-    for (const { field, code: what } of (details as { problems: Array<{ field: string; code: string }> }).problems) problems.set(field, sayProblem(writer, fields.find(({ name }) => name === field), what))
+    for (const { field, code: what, message } of (details as { problems: Array<{ field: string; code: string; message: string }> }).problems) problems.set(field, sayProblem(writer, fields.find(({ name }) => name === field), what, message))
   }
   return { kind: 'refused', problem: [...problems].map(([name, problem]) => `${written(fields.find((field) => field.name === name)?.title ?? name)}: ${problem}`).join('\n'), keeps: true }
 }
 
-function sayProblem(writer: CardWriter, field: FormField | undefined, code: string): string {
+/** `says`: the sentence of the Runtime. Of a text that a program has to read only this one names the line, the place and what belongs there. */
+function sayProblem(writer: CardWriter, field: FormField | undefined, code: string, says: string): string {
+  if (code === 'not_possible' && field?.kind === 'text') return writer.say('field_not_readable', { says: written(says) })
   const limit = (value: string | null): string => (value === null ? '' : field?.kind === 'date' ? writer.day(value) : value)
   const word: CardWord = field?.kind === 'date' && code === 'too_small' ? 'field_from' : field?.kind === 'date' && code === 'too_large' ? 'field_until' : code === 'unknown_field' || code === 'file_unknown' ? 'field_not_possible' : (`field_${code}` as CardWord)
   return writer.say(word, { least: limit(field?.least ?? null), most: limit(field?.most ?? '20000') })

@@ -130,8 +130,12 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
   )
 }
 
-/** What the Runtime says about a field in a word, in the words of the page. */
-export function fieldProblem({ t, language }: Pick<ReturnType<typeof useTexts>, 't' | 'language'>, code: string, field: FormField | undefined): string {
+/**
+ * What the Runtime says about a field in a word, in the words of the page. `says` is its sentence: of a text that a program has to read (SQL,
+ * OpenAPI) only this one names the line, the place and what belongs there.
+ */
+export function fieldProblem({ t, language }: Pick<ReturnType<typeof useTexts>, 't' | 'language'>, code: string, field: FormField | undefined, says?: string): string {
+  if (code === 'not_possible' && field?.kind === 'text' && says) return t('inbox.field.not_readable', { says: visible(says) })
   const limits = { least: limitText(language, field, field?.least ?? ''), most: limitText(language, field, field?.most ?? '20000') }
   if (field?.kind === 'date' && (code === 'too_small' || code === 'too_large')) return t(code === 'too_small' ? 'inbox.field.from' : 'inbox.field.until', limits)
   return t(`inbox.field.${code}` as TextKey, limits)
