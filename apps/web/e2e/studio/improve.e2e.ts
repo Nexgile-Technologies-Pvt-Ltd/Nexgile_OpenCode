@@ -505,7 +505,8 @@ test('200 groups and 300 decisions are on the page within a second', async ({ pa
     const all: number[] = []
     for (let count = 0; count < 20; count++) {
       await page.goto(testsPath(org, project))
-      await press(page, 'to-improve').waitFor()
+      // the button stands still: what comes in above it is of the page before
+      await press(page, 'to-improve').click({ trial: true })
       const before = Date.now()
       await press(page, 'to-improve').click()
       await row(page, 'cases').waitFor()
