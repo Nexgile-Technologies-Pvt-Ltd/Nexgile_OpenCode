@@ -7108,6 +7108,7 @@
   "models.when.range": "1 to {{last}}",
   "models.when.slow": "too slow",
   "models.when.slow.many": "too slow",
+  "models.zone": "Days and times on this page are those of {{zone}}, the time zone of this area.",
   "outside.allow": "Allow a domain",
   "outside.allow.done": "People at {{domain}} may be asked.",
   "outside.allow.now": "Allow it",

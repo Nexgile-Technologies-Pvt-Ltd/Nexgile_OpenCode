@@ -7108,6 +7108,7 @@
   "models.when.range": "1 bis {{last}}",
   "models.when.slow": "zu langsam",
   "models.when.slow.many": "zu langsam",
+  "models.zone": "Tage und Uhrzeiten auf dieser Seite sind die von {{zone}}, der Zeitzone dieses Bereichs.",
   "outside.allow": "Domain erlauben",
   "outside.allow.done": "Personen bei {{domain}} dürfen gefragt werden.",
   "outside.allow.now": "Erlauben",
