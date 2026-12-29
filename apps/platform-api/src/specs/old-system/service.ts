@@ -183,6 +183,7 @@ async function systemJson(env: OldSystemEnv, tx: OrgTx, system: SystemRow, viewe
       id: next.id,
       // a check reads the rules of the project, whatever repositories they are from
       repositoryIds: next.action !== 'plan' || next.step === 'check' ? [] : next.step === 'sort' ? await withoutSort(tx, ids) : ids,
+      startsItself: next.mayStartItself && system.autoBudgetUsd !== null && system.autoError === null,
       money: viewer.mayEdit ? await moneyOf(env, tx, facts, viewer) : null,
     },
     spentUsd: viewer.mayEdit ? usd(facts.paidUsd + facts.looksUsd) : null,

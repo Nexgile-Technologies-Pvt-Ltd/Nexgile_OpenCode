@@ -2,7 +2,8 @@
  * OLD-1: "go on by yourself up to $…". Somebody who manages the project said what the paid steps of an old system may cost
  * from then on, and they start one after the other: the code is sorted, the rules are written and checked, and once people
  * created the documents they are compared with the old handbook. The systems of a project are looked at when a sorting, a recovery run
- * or a comparison changed, when the last proposed document was created, and when somebody allowed it.
+ * or a comparison changed, when the last proposed document was created or its text accepted, and when somebody allowed it. And every five
+ * minutes all of them are: a rule that somebody wrote or changed, code that was read, or a switch that is on again tells nobody.
  *
  * - **Never more than allowed.** One paid step at a time, and only as much as is left. A sorting that is done gives back what
  *   it did not need, so new code that a push brings waits for its turn too. A recovery run may go over its budget by one area
@@ -29,24 +30,30 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { oldSystemEnv } from './env.ts'
 import { said } from './events.ts'
 import { factsOf, type FactsEnv, type SystemFacts } from './facts.ts'
-import { OLD_SYSTEM_GO_ON_JOB } from './queue.ts'
+import { isGoOnQueued, OLD_SYSTEM_GO_ON_JOB } from './queue.ts'
 import { planChecks, planSteps } from './service.ts'
-import { readSystem, spentSince, systemsOnTheirOwn, writeSystem, type SystemRow } from './store.ts'
+import { allOnTheirOwn, isWriting, readSystem, spentSince, systemsOnTheirOwn, writeSystem, type SystemRow } from './store.ts'
 
 export const OLD_SYSTEM_STEPS_SUBSCRIBER = 'old_system.steps'
 /** With less left, in US dollars, no step starts. */
 export const LEAST_USD = 0.5
+export const OLD_SYSTEM_SWEEP_JOB = 'specs.old_system.sweep'
+export const OLD_SYSTEM_SWEEP_SECONDS = 300
+/** The sweep starts nothing that reads the rules of a project in whose features somebody wrote this short ago: half a sentence is no rule to check. */
+export const WRITING_MS = 2 * 60_000
+const SWEEP_BATCH = 200
 
 /** A budget as the tables keep it: whole cents, never more than there is. */
 const cents = (n: number) => Math.floor(n * 100 + 1e-6) / 100
 
-export async function goOn(deps: AppDeps, orgId: string, systemId: string): Promise<void> {
+/** `bySweep`: nothing happened to it, so what somebody is at now is left to them. */
+export async function goOn(deps: AppDeps, orgId: string, systemId: string, { bySweep = false } = {}): Promise<void> {
   const seen = await deps.db.withOrg(orgId, (tx) => readSystem(tx, systemId), { name: 'specs.old_system.go_on_read' })
   if (!seen || seen.autoBudgetUsd === null) return
   const userId = seen.autoBy
   const run = { ...(userId ? { userId } : {}), name: 'specs.old_system.go_on' }
   try {
-    await deps.db.withOrg(orgId, (tx) => lookAt(deps, tx, systemId, userId), run)
+    await deps.db.withOrg(orgId, (tx) => lookAt(deps, tx, systemId, userId, bySweep), run)
   } catch (err) {
     // no AI connection, or something changed under it: nothing was started, and the page says that it needs somebody
     if (!(err instanceof ApiError)) throw err
@@ -62,7 +69,7 @@ export async function goOn(deps: AppDeps, orgId: string, systemId: string): Prom
   }
 }
 
-async function lookAt(deps: AppDeps, tx: OrgTx, systemId: string, userId: string | null): Promise<void> {
+async function lookAt(deps: AppDeps, tx: OrgTx, systemId: string, userId: string | null, bySweep: boolean): Promise<void> {
   const system = await readSystem(tx, systemId, { lock: true })
   if (!system || system.autoBudgetUsd === null || system.autoBy !== userId) return
   const at = new Date(deps.now())
@@ -75,6 +82,11 @@ async function lookAt(deps: AppDeps, tx: OrgTx, systemId: string, userId: string
   const { next, steps } = facts
   // one at a time: what the one at work may still cost is nobody else's
   if (!next?.mayStartItself || [steps.sort, steps.write, steps.check, steps.compare].some((s) => s.state === 'going')) return stop(null, spent)
+  if (bySweep) {
+    // the check and the comparison read the rules, which somebody may be writing
+    const readsRules = next.step === 'check' || next.step === 'compare'
+    if ((await isGoOnQueued(tx, system.projectId)) || (readsRules && (await isWriting(tx, system.projectId, new Date(at.getTime() - WRITING_MS))))) return
+  }
   const actor: SpecsChangeActor = { userId, source: 'automation' }
   const ctx: SpecsContext = { audit: deps.auditSink, limits: deps.config.specs, now: deps.now, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }
   if (next.action === 'plan') {
@@ -118,6 +130,26 @@ export async function goOnInProject(deps: AppDeps, orgId: string, projectId: str
   for (const id of ids) await goOn(deps, orgId, id)
 }
 
+/** Looks at every system whose steps go on by themselves; one that fails does not keep the others from it. */
+export async function sweepOldSystems(deps: AppDeps, batch = SWEEP_BATCH): Promise<{ systems: number; failed: number }> {
+  const out = { systems: 0, failed: 0 }
+  for (let after: string | null = null; ; ) {
+    const from: string | null = after
+    const rows: Array<{ orgId: string; id: string }> = await deps.db.system('specs.old_systems', (tx) => allOnTheirOwn(tx, from, batch), { name: 'specs.old_system.all_on_their_own' })
+    for (const { orgId, id } of rows) {
+      out.systems++
+      try {
+        await goOn(deps, orgId, id, { bySweep: true })
+      } catch (err) {
+        out.failed++
+        deps.logger.warn('An old system could not be looked at', { event: 'specs.old_system.sweep_failed', org_id: orgId, system_id: id, err })
+      }
+    }
+    if (rows.length < batch) return out
+    after = rows.at(-1)!.id
+  }
+}
+
 /** Follows the steps of every system. Returns the function that ends it. */
 export const watchOldSystems = (deps: AppDeps): (() => void) =>
   onSpecsActivity(OLD_SYSTEM_STEPS_SUBSCRIBER, ['specs.code_sort.changed', 'specs.recovery_run.changed', 'specs.old_specs.changed'], (entry) => goOnInProject(deps, entry.orgId, entry.projectId))
@@ -129,6 +161,15 @@ export function registerOldSystemJobs(registry: JobRegistry, deps: AppDeps): voi
     maxAttempts: 5,
     async handler(payload, ctx) {
       if (ctx.orgId && typeof payload.projectId === 'string') await goOnInProject(deps, ctx.orgId, payload.projectId)
+    },
+  })
+  registry.register(OLD_SYSTEM_SWEEP_JOB, {
+    samplePayload: {},
+    schedule: { everySeconds: OLD_SYSTEM_SWEEP_SECONDS },
+    maxAttempts: 1,
+    async handler(_payload, ctx) {
+      const { systems, failed } = await sweepOldSystems(deps)
+      if (systems > 0) ctx.log.info('The old systems that go on by themselves were looked at', { event: 'specs.old_system.swept', systems, failed })
     },
   })
 }

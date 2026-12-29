@@ -60,7 +60,7 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } fro
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { oldSystemEnv } from '../env.ts'
 import { factsOf, nextOrFacts } from '../facts.ts'
-import { goOn, OLD_SYSTEM_STEPS_SUBSCRIBER } from '../go-on.ts'
+import { goOn, OLD_SYSTEM_STEPS_SUBSCRIBER, sweepOldSystems, WRITING_MS } from '../go-on.ts'
 import { registerOldSystemJobs, watchOldSystems } from '../index.ts'
 import { AFTER_DOCUMENT_MS, OLD_SYSTEM_GO_ON_JOB } from '../queue.ts'
 import { viewOf } from '../service.ts'
@@ -1075,6 +1075,71 @@ describe('"go on by yourself up to $…"', () => {
     expect(await settle()).toBeGreaterThan(6)
     expect((await sortOf(sortId))!.state).toBe('running')
     expect((await changes(s)).filter((c) => c === 'auto_started')).toHaveLength(1)
+  })
+
+  test('what nobody announces starts with the next look at all of them, and the page says before that it will', async () => {
+    const { s, sortId, runId, planId, now } = await ready({ budgetUsd: 50 })
+    const quiet = () => w.t.admin`delete from jobs where status = 'queued'`
+    const itself = async () => (await now()).next?.startsItself ?? null
+    await quiet()
+    // who may not see what the steps cost is told so too
+    expect([await itself(), (await get(s, undefined, P.viewer)).system!.next]).toMatchObject([true, { startsItself: true, money: null }])
+    expect((await sweepOldSystems(deps)).failed).toBe(0)
+    expect([(await sortOf(sortId))!.state, await itself()]).toEqual(['running', null])
+    // twice is once
+    await sweepOldSystems(deps)
+    expect((await changes(s)).filter((c) => c === 'auto_started')).toHaveLength(1)
+
+    await sortAll(sortId)
+    await sortIs(sortId, { state: 'done', spentUsd: 1 }, 'done')
+    await settle()
+    await runEnds(s, runId, { spentUsd: 2, documents: ['one'] })
+    const doc = await feature(s, 'one', [rule('ONE', 1)])
+    await created(runId, doc, 'one')
+    const written = (ago: number) => w.t.admin`update spec_documents set text_changed_at = ${new Date(w.clock.now - ago)} where id = ${doc}`
+    // what the document says is on its way: the look that waits for it is the one that counts
+    await written(WRITING_MS + 1)
+    await sweepOldSystems(deps)
+    expect((await planOf(planId))!.state).toBe('draft')
+    await quiet()
+    // somebody writes in a feature
+    await written(WRITING_MS - 1_000)
+    await sweepOldSystems(deps)
+    expect([(await planOf(planId))!.state, await itself()]).toEqual(['draft', true])
+    await written(WRITING_MS + 1)
+    await sweepOldSystems(deps)
+    expect(await planOf(planId)).toMatchObject({ state: 'running', startedBy: P.admin.userId })
+  })
+
+  test('the look at all of them starts nothing that a person stopped, that nobody allowed, or that could not go on; and one that fails does not keep the others from it', async () => {
+    const stopped = await ready({ budgetUsd: 50 })
+    await settle()
+    expect((await app.call(P.editor, 'POST', `${org()}/spec-projects/${stopped.s.projectId}/code-sorts/${stopped.sortId}/stop`)).status).toBe(200)
+    const [off, broken, archived, fine] = [await ready(), await ready({ budgetUsd: 50 }), await ready({ budgetUsd: 50 }), await ready({ budgetUsd: 50 })]
+    await w.t.admin`delete from jobs where status = 'queued'`
+    expect([(await stopped.now()).next, (await off.now()).next]).toMatchObject([{ step: 'sort', startsItself: false }, { step: 'sort', startsItself: false }])
+    await w.t.admin`update spec_projects set archived_at = now() where id = ${archived.s.projectId}`
+    const db: AppDeps['db'] = {
+      ...deps.db,
+      system: (task, fn, opts) => deps.db.system(task, fn, opts),
+      async withOrg(orgId, fn, opts) {
+        if (opts?.name !== 'specs.old_system.go_on_read') return deps.db.withOrg(orgId, fn, opts)
+        const row = await deps.db.withOrg(orgId, fn, opts)
+        if ((row as { id?: string } | null)?.id === broken.id) throw new Error('the database went away')
+        return row
+      },
+    }
+    // in pages of two, so that none falls between them
+    const { systems, failed } = await sweepOldSystems({ ...deps, db }, 2)
+    expect(failed).toBe(1)
+    expect(systems).toBeGreaterThanOrEqual(3)
+    expect(await Promise.all([stopped, off, broken, archived, fine].map(async (x) => (await sortOf(x.sortId))!.state))).toEqual(['stopped', 'draft', 'draft', 'draft', 'running'])
+    // an archived project that is restored goes on
+    expect((await w.t.admin`select auto_error as error from old_systems where id = ${archived.id}`)[0]).toEqual({ error: null })
+    // it could not go on: somebody has to look at it, and the page says so in place of a promise
+    await w.t.admin`update old_systems set auto_error = 'agent_unavailable' where id = ${broken.id}`
+    await sweepOldSystems(deps)
+    expect([(await sortOf(broken.sortId))!.state, (await broken.now()).next!.startsItself]).toEqual(['draft', false])
   })
 
   test('what a person stopped or paused stays so', async () => {
