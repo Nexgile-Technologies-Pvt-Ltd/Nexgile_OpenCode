@@ -154,12 +154,12 @@ describe('ours and connected', () => {
   test('KNW-2: the pages alone by their name, or the files, for the window that moves something', async () => {
     const page = await t.page('Prices of ladders', null, { placeId: place })
     const other = await t.page('Hours', null, { placeId: place })
-    await file('Prices.md')
+    await file('Prices of nails.md')
     const named = async (query: string) => ((await t.call('vic', 'GET', t.of(place, `/knowledge?${query}`))).body as { items: KnowledgeFile[] }).items.map((f) => f.name)
     expect(await named('kind=note')).toEqual([other.file.name, page.file.name])
     expect(await named('kind=note&query=prices')).toEqual([page.file.name])
-    expect(await named('kind=file')).toEqual(['Prices.md'])
-    expect(await named('query=prices')).toEqual(['Prices of ladders', 'Prices.md'])
+    expect(await named('kind=file')).toEqual(['Prices of nails.md'])
+    expect(await named('query=prices')).toEqual(['Prices of ladders', 'Prices of nails.md'])
     // read on from one page of the list to the next, the others stay out
     const first = (await t.call('vic', 'GET', t.of(place, '/knowledge?kind=note&limit=1'))).body as { items: KnowledgeFile[]; nextCursor: string }
     expect([...first.items.map((f) => f.name), ...(await named(`kind=note&limit=1&cursor=${encodeURIComponent(first.nextCursor)}`))]).toEqual([other.file.name, page.file.name])
