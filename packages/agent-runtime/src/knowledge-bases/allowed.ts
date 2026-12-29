@@ -1,7 +1,7 @@
 /** The first question of everything that somebody does with a knowledge base: is it there for them, and may they do this? */
 import type { OutsideIndex } from '../search/index.ts'
 import { IndexAway, StoreProblem } from '../search/stores/index.ts'
-import { type AreaTx, type BaseRow, getBase, getVersion, type SearchSettings, type VersionRow } from '../store/index.ts'
+import { type AreaTx, type BaseRow, getBase, getVersion, type HowHeld, type SearchSettings, type VersionRow } from '../store/index.ts'
 import { type Asker, type BaseRights, rightsOf } from './rights.ts'
 
 /**
@@ -61,8 +61,8 @@ const NEEDS: Record<keyof BaseRights, (base: BaseRow) => string> = {
 }
 
 /** The base with what this one may do there. For whoever may not see it, it is not there. */
-export async function baseFor(tx: AreaTx, asker: Asker, id: string, needs: keyof BaseRights, { holds = false, orElse }: { holds?: boolean; orElse?: keyof BaseRights } = {}): Promise<{ base: BaseRow; may: BaseRights }> {
-  const base = await getBase(tx, id, { holds })
+export async function baseFor(tx: AreaTx, asker: Asker, id: string, needs: keyof BaseRights, { orElse, ...held }: HowHeld & { orElse?: keyof BaseRights } = {}): Promise<{ base: BaseRow; may: BaseRights }> {
+  const base = await getBase(tx, id, held)
   const may = base && rightsOf(base, asker)
   if (!base || !may!.see) throw new BaseRefused('not_there', NOT_THERE)
   if (!may![needs] && !(orElse && may![orElse])) throw new BaseRefused('not_allowed', NEEDS[needs](base))

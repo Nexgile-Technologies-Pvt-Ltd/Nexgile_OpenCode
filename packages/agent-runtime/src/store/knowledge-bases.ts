@@ -132,9 +132,22 @@ export async function addBase(tx: AreaTx, base: BaseSettings & { id: string; mad
   return made.length > 0
 }
 
-/** `holds`: it stays as it is until the transaction ends. */
-export async function getBase(tx: AreaTx, id: string, { holds = false }: { holds?: boolean } = {}): Promise<BaseRow | null> {
-  const row = one(await sqlOf(tx)<RawBase>`select ${baseColumns(tx)} from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${id} ${holds ? partOf(tx)`for update` : partOf(tx)``}`)
+/**
+ * The base and its documents stay until the transaction ends: whoever erases one, takes one out or deletes the base holds the base (`getBase` with
+ * `holds`), and waits. Whoever writes something about a document asks for this first, before any row of their own. False: the base is gone.
+ */
+export async function keepBase(tx: AreaTx, id: string): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from knowledge_bases where area_id = ${tx.area} and id = ${id} for key share`).length > 0
+}
+
+export interface HowHeld {
+  /** It stays as it is until the transaction ends. */
+  holds?: boolean
+  /** It and its documents stay until the transaction ends, as with `keepBase`. */
+  keeps?: boolean
+}
+export async function getBase(tx: AreaTx, id: string, { holds = false, keeps = false }: HowHeld = {}): Promise<BaseRow | null> {
+  const row = one(await sqlOf(tx)<RawBase>`select ${baseColumns(tx)} from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${id} ${holds ? partOf(tx)`for update` : keeps ? partOf(tx)`for key share of b` : partOf(tx)``}`)
   return row && toBase(row)
 }
 

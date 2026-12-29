@@ -83,6 +83,8 @@ export interface ThingName {
 }
 const placeOfName = ({ kind, key }: Pick<ThingName, 'kind' | 'key'>): string => JSON.stringify([kind, key])
 
+const oneAfterTheOther = (tx: AreaTx, base: string) => sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`knowledge_things ${tx.area} ${base}`}, 0))`
+
 /** The numbers of these names, by kind and key. Whatever is new is there from now on, and beside a name that is nearly the same stands a question for a person. */
 export async function putThings(tx: AreaTx, base: string, names: readonly ThingName[], at: Date): Promise<(name: Pick<ThingName, 'kind' | 'key'>) => string> {
   const sql = sqlOf(tx)
@@ -90,7 +92,7 @@ export async function putThings(tx: AreaTx, base: string, names: readonly ThingN
   if (unique.length === 0) return () => { throw new Error('There is no such name.') }
   const asked = saveableJson(unique)
   // one after the other in a base: two that bring "Nordwerk" and "Nordwerk GmbH" at the same moment would not see each other's name, and nobody would ask whether they are one
-  await sql`select pg_advisory_xact_lock(hashtextextended(${`knowledge_things ${tx.area} ${base}`}, 0))`
+  await oneAfterTheOther(tx, base)
   const made = all(await sql<{ id: string }>`
     insert into knowledge_things (area_id, base_id, id, kind, name, key, loose, root_id, made_at) overriding system value
     select ${tx.area}, ${base}, n.id, n.kind, n.name, n.key, n.loose, n.id, ${at} from (
@@ -457,6 +459,8 @@ async function regroup(tx: AreaTx, names: readonly string[]): Promise<void> {
 export async function dropThings(tx: AreaTx, base: string, ids: readonly string[] | null): Promise<number> {
   const sql = sqlOf(tx)
   const part = partOf(tx)
+  // a document that says something about one of them at this moment is written down first
+  await oneAfterTheOther(tx, base)
   const empty = all(await sql<{ id: string }>`
     select t.id::text as id from knowledge_things t where t.area_id = ${tx.area} and t.base_id = ${base}
       and ${ids === null ? part`not exists (select 1 from knowledge_thing_pairs p where p.area_id = t.area_id and t.id in (p.one_id, p.two_id) and p.state <> 'open')` : part`t.id = any(${numbers(tx, ids)})`}

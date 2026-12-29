@@ -13,7 +13,7 @@ import type { Clock } from '../contracts/index.ts'
 import { type Cutting, isInPart, type NoteCode, type Part } from '../documents/index.ts'
 import { digestOf, putDocument } from '../search/index.ts'
 import {
-  type AboutBaseDocument, type BaseRow, cutName, cutOf, getBase, getRebuild, holdReread, letGoRereads, listRebuilds, openRebuilt, planRereads, readDocumentParts, rebuildProgress, type RebuildProgress, rereadDone, rereadIsSame, type RereadRow, type SearchSettings, type SourceAbout, type Store, takeReread,
+  type AboutBaseDocument, type BaseRow, cutName, cutOf, getBase, getRebuild, holdReread, keepBase, letGoRereads, listRebuilds, openRebuilt, planRereads, readDocumentParts, rebuildProgress, rereadDone, rereadIsSame, type RereadRow, type SearchSettings, type SourceAbout, type Store, takeReread,
 } from '../store/index.ts'
 import { settingsAnswer } from './settings-version.ts'
 
@@ -96,7 +96,7 @@ export class Rebuilds {
     const found: ReadAgain = rebuild.what === 'read_again' && read.kind === 'text' && one.about.recognised && !read.left.recognised ? { kind: 'unreadable' } : read
     return store.inArea(areaId, async (tx) => {
       // somebody can have changed the settings again, or taken the document out
-      if (!(await holdReread(tx, one.of, holder, until()))) return 'gone'
+      if (!(await keepBase(tx, one.base)) || !(await holdReread(tx, one.of, holder, until()))) return 'gone'
       const wanted = await getRebuild(tx, one.base)
       if (!wanted || wanted.what !== rebuild.what || cutOf(wanted.settings) !== cutName(cutting)) {
         await letGoRereads(tx, holder, one.of)
@@ -129,14 +129,8 @@ export class Rebuilds {
         const base: BaseRow | null = await getBase(tx, id, { holds: true })
         const rebuild = base && (await getRebuild(tx, id))
         if (!rebuild || (await planRereads(tx, base, rebuild.settings, clock.now(), PLANNED)) > 0) return null
-        const progress = () => rebuildProgress(tx, base, rebuild, modelOf(areaId))
-        const isDone = ({ documents, read, waiting }: RebuildProgress) => read >= documents && waiting === 0
-        if (!isDone(await progress())) return null
-        // from here on nobody writes a document for it. One that was written until now can still wait for its vectors
-        await getRebuild(tx, id, { holds: true })
-        const now = await progress()
-        if (!isDone(now)) return null
-        const { documents } = now
+        const { documents, read, waiting } = await rebuildProgress(tx, base, rebuild, modelOf(areaId))
+        if (read < documents || waiting > 0) return null
         const next = await openRebuilt(tx, base, rebuild, clock.now())
         if (!next) return { base: id, version: null, documents, answers: true }
         return { base: id, version: next.number, documents, answers: await settingsAnswer(tx, clock, base, next, { madeBy: rebuild.madeBy, mayApprove: rebuild.answers }) }

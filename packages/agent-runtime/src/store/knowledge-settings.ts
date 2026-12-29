@@ -52,12 +52,7 @@ export interface RebuildRow {
   answers: boolean
 }
 
-/** Nobody writes a document for it any more until the transaction ends, and what was written so far is seen by what comes next. */
-const alone = (tx: AreaTx, base: string) => sqlOf(tx)`select 1 from knowledge_rebuilds where area_id = ${tx.area} and base_id = ${base} for update`
-
-/** `holds`: no document is written for it until the transaction ends. The base has to be held. */
-export async function getRebuild(tx: AreaTx, base: string, { holds = false }: { holds?: boolean } = {}): Promise<RebuildRow | null> {
-  if (holds) await alone(tx, base)
+export async function getRebuild(tx: AreaTx, base: string): Promise<RebuildRow | null> {
   return (await listRebuilds(tx, base))[0] ?? null
 }
 
@@ -84,7 +79,6 @@ export async function setRebuild(tx: AreaTx, base: Pick<BaseRow, 'id'>, { what, 
 /** With every document that was read for it. False: there was none. The base has to be held. */
 export async function dropRebuild(tx: AreaTx, base: string): Promise<boolean> {
   const sql = sqlOf(tx)
-  await alone(tx, base)
   await sql`
     delete from search_documents where area_id = ${tx.area} and isempty(editions) and id in (
       select document_id from knowledge_rereads where area_id = ${tx.area} and base_id = ${base} and document_id is not null)`
@@ -131,16 +125,9 @@ export async function takeReread(tx: AreaTx, holder: string, now: Date, until: D
   return row && { ...row, about: aboutFrom(row.about) }
 }
 
-/**
- * False: another program has it now, or nobody wants it any more. Then nothing of what was read may be written. Whoever gives all of it up, or takes
- * the document out, has these two rows first and this one after them. PostgreSQL asks for them as well, but only when this one is written a second time.
- */
+/** False: another program has it now, or nobody wants it any more. Then nothing of what was read may be written. */
 export async function holdReread(tx: AreaTx, of: string, holder: string, until: Date): Promise<boolean> {
-  const sql = sqlOf(tx)
-  await sql`
-    select 1 from knowledge_rereads r join knowledge_rebuilds b on b.area_id = r.area_id and b.base_id = r.base_id join search_documents d on d.area_id = r.area_id and d.id = r.of
-    where r.area_id = ${tx.area} and r.of = ${of}::uuid for key share of b, d`
-  return (await sql`update knowledge_rereads set held_until = ${until} where area_id = ${tx.area} and of = ${of}::uuid and held_by = ${holder} and document_id is null returning of`).length > 0
+  return (await sqlOf(tx)`update knowledge_rereads set held_until = ${until} where area_id = ${tx.area} and of = ${of}::uuid and held_by = ${holder} and document_id is null returning of`).length > 0
 }
 
 /** Gives back what this program holds, for it was no attempt: the program ends, or somebody pressed Stop. */

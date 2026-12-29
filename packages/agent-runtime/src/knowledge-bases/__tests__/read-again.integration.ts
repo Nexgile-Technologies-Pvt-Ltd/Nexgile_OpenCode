@@ -1,7 +1,7 @@
 /** Documents that an older version of the program has read: how many there are, and one press that has them read again beside the ones that answer (part of #1979). */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { digestOf, putDocument } from '../../search/index.ts'
-import { addBase, type AreaTx, deleteDocuments, getBase, holdReread, planRereads, READING, rereadDone, type SearchSettings, takeReread } from '../../store/index.ts'
+import { addBase, type AreaTx, deleteDocuments, getBase, holdReread, keepBase, planRereads, READING, rereadDone, type SearchSettings, takeReread } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
 import { type Asker, BaseRefused } from '../index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, BRITTA, EDDIE, NILS, OLGA, ROBOT, RULES, SVEN } from './world.ts'
@@ -191,6 +191,8 @@ test('given up, cut in another way or taken out in the very moment in which a do
     const one = (await store.inArea(AREA, (tx) => takeReread(tx, 'this program', new Date(), later)))!
     const isHeld = Promise.withResolvers<void>()
     const written = store.inArea(AREA, async (tx) => {
+      // as the keeper does it: the base first
+      expect(await keepBase(tx, base)).toBe(true)
       expect(await holdReread(tx, one.of, 'this program', later)).toBe(true)
       isHeld.resolve()
       while ((await w.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
@@ -220,7 +222,7 @@ test('given up, cut in another way or taken out in the very moment in which a do
   expect(await rows()).toEqual(['prices before {[1,2)}', 'prices now {[2,)}'])
 
   await begin()
-  await meanwhile((of) => w.t.store.inArea(AREA, (tx: AreaTx) => deleteDocuments(tx, [of])))
+  await meanwhile((of) => w.t.store.inArea(AREA, async (tx: AreaTx) => (await getBase(tx, base, { holds: true }), deleteDocuments(tx, [of]))))
   // not even what was read again of it
   expect(await rows()).toEqual([])
   expect(await w.sql`select 1 from knowledge_rereads`).toHaveLength(0)

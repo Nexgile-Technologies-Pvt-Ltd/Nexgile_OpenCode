@@ -136,8 +136,6 @@ export async function deleteDocuments(tx: AreaTx, documents: readonly string[]):
   if (documents.length === 0) return
   const sql = sqlOf(tx)
   const ids = partOf(tx)`select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid`
-  // a program can write at this moment what it has read again of one of them (`holdReread`): it ends first, and the next statement sees what it wrote
-  await sql`select 1 from search_documents where area_id = ${tx.area} and id = any(array(${ids})) order by id for update`
   await sql`
     delete from search_documents where area_id = ${tx.area}
       and id = any(array(${ids} union all select document_id from knowledge_rereads where area_id = ${tx.area} and document_id is not null and of = any(array(${ids}))))`
@@ -170,7 +168,7 @@ export async function addShelfModel(tx: AreaTx, shelf: string, model: { model: s
   if (made.length === 0) return false
   await sql`
     insert into search_work (area_id, document_id, model, shelf_id, since)
-    select area_id, id, ${model.model}, shelf_id, ${at} from search_documents where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and parts > 0`
+    select area_id, id, ${model.model}, shelf_id, ${at} from search_documents where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and parts > 0 for key share`
   await readyIfDone(tx, shelf, model.model, at)
   return true
 }
@@ -247,14 +245,25 @@ export async function takeSearchWork(tx: AreaTx, model: string, holder: string, 
     returning w.document_id::text as document, w.shelf_id::text as shelf, w.model, d.title, d.digest, d.parts`)
 }
 
+/** False: it is gone, such as one that somebody has erased while a model read it. */
+export async function hasDocument(tx: AreaTx, id: string): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from search_documents where area_id = ${tx.area} and id = ${id}::uuid`).length > 0
+}
+
+/** Whoever deletes a shelf or a document has that row first, and then all that belongs to it. So whoever writes vectors of a document asks for these two before any other row. */
+const keepDocument = (tx: AreaTx, id: string) => sqlOf(tx)`
+  select 1 from search_documents d join search_shelves s on s.area_id = d.area_id and s.id = d.shelf_id where d.area_id = ${tx.area} and d.id = ${id}::uuid for key share of s, d`
+
 /** False: another program has it now, or the document is gone. Then nothing of what was made may be written. */
 export async function holdSearchWork(tx: AreaTx, { document, model }: Pick<SearchWork, 'document' | 'model'>, holder: string, until: Date): Promise<boolean> {
+  await keepDocument(tx, document)
   return (await sqlOf(tx)`
     update search_work set held_until = ${until} where area_id = ${tx.area} and document_id = ${document}::uuid and model = ${model} and held_by = ${holder} returning model`).length > 0
 }
 
 /** Takes over the vectors of a document with the same title and the same parts, such as that of the release before. How many there were. */
 export async function copyVectors(tx: AreaTx, { document, model, title, digest, shelf }: Pick<SearchWork, 'document' | 'model' | 'title' | 'digest' | 'shelf'>): Promise<number> {
+  if ((await keepDocument(tx, document)).length === 0) return 0
   return (await sqlOf(tx)`
     insert into search_vectors (area_id, document_id, model, number, shelf_id, embedding)
     select v.area_id, ${document}::uuid, v.model, v.number, ${shelf}::uuid, v.embedding from search_vectors v

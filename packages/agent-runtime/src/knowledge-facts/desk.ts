@@ -17,7 +17,7 @@ import { addAreaEvent } from '../record/index.ts'
 import type { OutsideOfBases } from '../search/index.ts'
 import {
   type AreaTx, type BaseRow, beginFactReading, countAllFacts, countByLink, countFacts, countPairs, countToRead, decideFacts, decidePair, type DocumentsToRead, endFactReading, type FactCounts, type FactGroup, type FactReader, type FactReadingRow, type FactRow,
-  factsAround, type FactState, getArea, getFactMap, getFactReading, getThing, isCompared, listFactReadings, listFactsOfDocument, listPairs, listSources, listThings, listWaitingDocuments, pageOf, type PairRow, pauseFactReading, resumeFactReading, setFactMap, type Store, type ThingRow,
+  factsAround, type FactState, getArea, getFactMap, getFactReading, getThing, type HowHeld, isCompared, listFactReadings, listFactsOfDocument, listPairs, listSources, listThings, listWaitingDocuments, pageOf, type PairRow, pauseFactReading, resumeFactReading, setFactMap, type Store, type ThingRow,
 } from '../store/index.ts'
 import { contradicting, type FactAnswer, FactQuestions, type FactQuestionsParts } from './ask.ts'
 import { BY_HAND, type FactMap, FactMapSchema } from './map.ts'
@@ -94,8 +94,8 @@ export class KnowledgeFacts {
   }
 
   /** The base for this one, and what of it they may read. */
-  private async open(tx: AreaTx, areaId: string, asker: Asker, id: string, needs: keyof BaseRights, { orElse, version, closed = [] }: { orElse?: keyof BaseRights; version?: number; closed?: readonly string[] } = {}): Promise<Open> {
-    const { base, may } = await baseFor(tx, asker, id, needs, { ...(orElse && { orElse }) })
+  private async open(tx: AreaTx, areaId: string, asker: Asker, id: string, needs: keyof BaseRights, { version, closed = [], ...how }: HowHeld & { orElse?: keyof BaseRights; version?: number; closed?: readonly string[] } = {}): Promise<Open> {
+    const { base, may } = await baseFor(tx, asker, id, needs, how)
     const index = this.parts.outside?.of(areaId, id)
     if (index) throw standsOutside(index, 'Nobody reads facts out of them.')
     return { base, may, who: { base: base.id, edition: await editionFor(tx, base, may, version), reader: await this.there.namesOf(tx, base, readerOf(asker)), closed } }
@@ -140,7 +140,7 @@ export class KnowledgeFacts {
     if (!parsed.success) throw new FactsRefused('bad_kinds', parsed.error.issues.slice(0, 5).map(({ path, message }) => `${path.join('.')}: ${message}`).join(' '))
     const { kinds, links, trusted } = parsed.data
     await store.inArea(areaId, async (tx) => {
-      const { base } = await this.open(tx, areaId, asker, id, 'set')
+      const { base } = await this.open(tx, areaId, asker, id, 'set', { keeps: true })
       const before = await getFactMap(tx, id, { holds: true })
       if ((before?.version ?? 0) !== given.version) {
         if (before && Bun.deepEquals([before.kinds, before.links, before.trusted.toSorted()], [kinds, links, trusted.toSorted()])) return
@@ -162,7 +162,7 @@ export class KnowledgeFacts {
   async begin(areaId: string, asker: Asker, id: string, which: DocumentsToRead, mostUsd: number): Promise<FactReadingRow> {
     const { store, clock, ring } = this.parts
     const row = await store.inArea(areaId, async (tx) => {
-      const { base, who } = await this.open(tx, areaId, asker, id, 'change')
+      const { base, who } = await this.open(tx, areaId, asker, id, 'change', { keeps: true })
       if (mapFrom(await getFactMap(tx, id)).links.length === 0) throw new FactsRefused('no_kinds', 'First say which kinds of things and links are to be read out of the documents.')
       if ((await countAllFacts(tx, id)) >= MOST_FACTS) throw new FactsRefused('full', `This base has ${MOST_FACTS} facts, and there can be no more.`)
       const [last] = await listFactReadings(tx, id, 1)
@@ -181,7 +181,7 @@ export class KnowledgeFacts {
   async change(areaId: string, asker: Asker, id: string, number: number, what: { do: 'pause' | 'stop' } | { do: 'go_on'; mostUsd: number | null }): Promise<FactReadingRow> {
     const { store, clock, ring } = this.parts
     const row = await store.inArea(areaId, async (tx) => {
-      await this.open(tx, areaId, asker, id, 'change')
+      await this.open(tx, areaId, asker, id, 'change', { keeps: true })
       const of = { base: id, number }
       const now = await getFactReading(tx, id, number, { holds: true })
       if (!now) throw new BaseRefused('not_there', 'There is no reading with this number.')
@@ -217,7 +217,7 @@ export class KnowledgeFacts {
     const { store, clock } = this.parts
     if (asker.kind !== 'person') throw new FactsRefused('person_only', 'Only a person approves a fact.')
     return store.inArea(areaId, async (tx) => {
-      const { may, who } = await this.open(tx, areaId, asker, id, 'change')
+      const { may, who } = await this.open(tx, areaId, asker, id, 'change', { keeps: true })
       if (!may.search) throw new BaseRefused('not_allowed', 'Whoever approves a fact has to read its document, and may read in this knowledge base.')
       const changed = await decideFacts(tx, who, [...new Set(facts)].slice(0, FACT_LIMITS.decided), { was, is, by: asker.id }, clock.now())
       if (changed.length > 0) await addAreaEvent(tx, clock, { type: is === 'approved' ? 'base.facts_approved' : is === 'refused' ? 'base.facts_refused' : 'base.facts_undone', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, facts: changed.length, first: changed[0]!, last: changed.at(-1)! } })
@@ -266,7 +266,7 @@ export class KnowledgeFacts {
     const { store, clock } = this.parts
     if (asker.kind !== 'person') throw new FactsRefused('person_only', 'Only a person says that two names mean the same thing.')
     await store.inArea(areaId, async (tx) => {
-      const { may, who } = await this.open(tx, areaId, asker, id, 'change')
+      const { may, who } = await this.open(tx, areaId, asker, id, 'change', { keeps: true })
       const seen = may.search && (await Promise.all(names.map((name) => getThing(tx, who, name)))).every(Boolean)
       if (!seen) throw new BaseRefused('not_there', 'There are no such things in this knowledge base, or they are not for you.')
       if (!(await decidePair(tx, id, names, { was, is, by: asker.id }, clock.now()))) throw new FactsRefused('changed', CHANGED)

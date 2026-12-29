@@ -15,8 +15,8 @@ import { peopleNamed } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { SearchAnswer } from '../search/index.ts'
 import {
-  addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements,
-  listToMeasure, listUnmeasured, measureAgain, type MeasuredRow, type MeasuredWay, type MeasurementRow, modelThatAnswers, notePartLooked, partToAsk, questionCounts, readDocumentParts, setMarks, type Store, takeDrafting, takeMeasurement,
+  addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, hasDocument, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements,
+  keepBase, listToMeasure, listUnmeasured, measureAgain, type MeasuredRow, type MeasuredWay, type MeasurementRow, modelThatAnswers, notePartLooked, partToAsk, questionCounts, readDocumentParts, setMarks, type Store, takeDrafting, takeMeasurement,
 } from '../store/index.ts'
 import { askBase, type AskParts, type BaseAnswer } from './ask.ts'
 import { type Drafts, NoDraft, type NotDrafted } from './drafts.ts'
@@ -169,7 +169,7 @@ export class Measurer {
         if (await isStopped(areaId)) return void (await store.inArea(areaId, (tx) => letGoMeasurements(tx, this.holder), 'measurer.let_go'))
         const rows = await this.ask(areaId, one, question, missing, isWaiting, signal)
         const isOurs = await store.inArea(areaId, async (tx) => {
-          if (!(await holdMeasurement(tx, id, number, this.holder, this.until()))) return false
+          if (!(await keepBase(tx, id)) || !(await holdMeasurement(tx, id, number, this.holder, this.until()))) return false
           await addMeasured(tx, id, number, rows)
           return true
         }, 'measurer.measured')
@@ -295,7 +295,9 @@ export class Measurer {
       } else question = questionIn(got)
     }
     return store.inArea(areaId, async (tx) => {
-      const isNew = question !== null && (await findKnownQuestion(tx, id, question)) === null
+      // the document can have been erased while the model read it, and the question names it with its text
+      const isThere = (await keepBase(tx, id)) && part !== null && (await hasDocument(tx, part.document))
+      const isNew = isThere && question !== null && (await findKnownQuestion(tx, id, question)) === null
       // somebody has ended it, or another program has it: nothing of it may stay
       if (!(await notePartLooked(tx, id, wish.id, this.holder, { isWritten: isNew, until: this.until() }))) return 'nothing'
       if (!isNew) return 'nothing'

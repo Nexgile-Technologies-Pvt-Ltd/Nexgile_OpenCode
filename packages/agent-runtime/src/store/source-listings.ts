@@ -10,7 +10,7 @@ import type { Encrypted, TakeOptions } from './encrypted.ts'
 import { all, type AreaTx, one, partOf, sqlOf } from './internal.ts'
 import type { BaseRow } from './knowledge-bases.ts'
 import { words } from './knowledge-rows.ts'
-import { type HeldReading, holdReading } from './knowledge-sources.ts'
+import { type HeldReading, holdReading, unlessLeftOut } from './knowledge-sources.ts'
 import { saveableJson } from './saveable.ts'
 
 /** A file or a page as its system names it. */
@@ -115,6 +115,8 @@ export interface ListedPart {
 export async function saveListed(tx: AreaTx, held: HeldReading, { listing, files, gone, marker, isLast }: ListedPart, until: Date): Promise<boolean> {
   const sql = sqlOf(tx)
   const { source, number } = held
+  // the source before its reading, as everybody holds them who takes it away
+  if (isLast) await sql`select 1 from knowledge_sources where area_id = ${tx.area} and id = ${source}::uuid for no key update`
   if (!(await holdReading(tx, held, until))) return false
   const rows = [...new Map(files.map((file) => [file.address, file])).values()]
   for (let at = 0; at < rows.length; at += WRITTEN_AT_ONCE)
@@ -199,7 +201,7 @@ export async function saveFileRead(tx: AreaTx, held: HeldReading, address: strin
   if (!(await holdReading(tx, held, until))) return false
   const part = partOf(tx)
   const now =
-    read.said === 'page' ? part`, why = null, mark = ${read.mark}, etag = ${read.version}, changed_on = ${read.changedOn}, file_id = ${read.file}, marks = ${words(tx, read.marks)}, about = ${saveableJson(read.about)}::text::jsonb`
+    read.said === 'page' ? part`, why = null, mark = ${read.mark}, etag = ${read.version}, changed_on = ${read.changedOn}, file_id = ${read.file}, marks = ${unlessLeftOut(tx, words(tx, read.marks), part`'{}'`)}, about = ${unlessLeftOut(tx, part`${saveableJson(read.about)}::text::jsonb`)}`
     : read.said === 'same' ? part`, why = null, mark = ${read.mark}`
     : part`, why = ${read.why}`
   await sqlOf(tx)`update knowledge_source_pages p set asked = ${number}, said = ${read.said} ${now} where p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.address = ${address}`

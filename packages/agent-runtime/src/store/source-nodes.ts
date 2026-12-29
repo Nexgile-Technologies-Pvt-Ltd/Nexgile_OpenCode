@@ -27,6 +27,8 @@ export async function storeNodes(tx: AreaTx, source: string, listing: string, no
       insert into knowledge_source_nodes as n (area_id, source_id, node_id, kind, parent_id, name, url, version, modified_at, made_at, media_type, size_bytes, listing, asked_in)
       select ${tx.area}, ${source}::uuid, g.id, g.kind, g.parent, g.name, g.url, g.version, g.modified, g.made, g.type, g.size, ${listing}::uuid, case when g.asked then ${listing}::uuid end
       from jsonb_to_recordset(${saveableJson(rows.slice(at, at + WRITTEN_AT_ONCE))}::text::jsonb) as g (id text, kind text, parent text, name text, url text, version text, modified timestamptz, made timestamptz, type text, size bigint, asked boolean)
+      -- somebody can have taken the source away since the system was asked
+      where exists (select 1 from knowledge_sources s where s.area_id = ${tx.area} and s.id = ${source}::uuid for key share)
       on conflict (area_id, source_id, node_id) do update set kind = excluded.kind, parent_id = excluded.parent_id, name = excluded.name, url = excluded.url,
         -- one that is asked for says no version, and what was known of it stays
         version = case when excluded.version is null and n.asked_in is not null then n.version else excluded.version end,

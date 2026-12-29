@@ -20,7 +20,7 @@ import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, pic
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
-  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, cutOf, itemHasPictures, itemRead, itemUnreadable, itemWentOn, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
+  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, cutOf, itemHasPictures, itemRead, itemUnreadable, itemWentOn, keepBase, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
 import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
@@ -213,7 +213,7 @@ export class BaseKeeper {
       const parts = found.kind === 'text' ? found.parts.length : 0
       const isIn = await store.inArea(areaId, async (tx) => {
         // it can have been taken out, or another program has it by now
-        if (!(await holdItem(tx, item.id, this.holder, until()))) return false
+        if (!(await keepBase(tx, item.base)) || !(await holdItem(tx, item.id, this.holder, until()))) return false
         const base = (await getBase(tx, item.base))!
         if (found.kind === 'unreadable') await itemUnreadable(tx, base, item, found.why)
         else {

@@ -14,7 +14,7 @@ import type { Clock, ModelFailure } from '../contracts/index.ts'
 import { type Drafts, NoDraft } from '../knowledge-bases/drafts.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addFacts, type AreaTx, type BaseToCompare, carryFacts, countAllFacts, type DocumentToRead, dropThings, endFactReading, type FactReadingRow, factsToCompare, getFactMap, holdFactReading, holdReadingMoney, letGoComparing, letGoFactReadings, listToCompare,
+  addFacts, type AreaTx, type BaseToCompare, carryFacts, countAllFacts, type DocumentToRead, dropThings, endFactReading, type FactReadingRow, factsToCompare, getFactMap, hasDocument, holdFactReading, holdReadingMoney, keepBase, letGoComparing, letGoFactReadings, listToCompare,
   nextDocuments, noteCompared, noteDocumentCompared, notePartRead, partsAfter, pauseFactReading, proposePairs, putThings, type ReadingPause, type ReadPart, restFactReading, settleReadingMoney, type Store, takeFactReading, takeToCompare, tryDocument,
 } from '../store/index.ts'
 import { type DraftedFact, type DraftedThing, readDrafted } from './drafted.ts'
@@ -162,7 +162,7 @@ export class FactKeeper {
     if (end === 'stopped_area') return void (await store.inArea(areaId, (tx) => letGoFactReadings(tx, this.holder, this.until(LOOK_EVERY_MS)), 'facts.let_go'))
     if (end === 'all') {
       const isOver = await store.inArea(areaId, async (tx) => {
-        if (!(await endFactReading(tx, one, 'done', clock.now()))) return false
+        if (!(await keepBase(tx, base)) || !(await endFactReading(tx, one, 'done', clock.now()))) return false
         await dropThings(tx, base, null)
         await this.record(tx, one, 'done')
         return true
@@ -248,6 +248,8 @@ export class FactKeeper {
     const { store, clock } = this.parts
     const rule = map.trusted.includes(document.source ?? BY_HAND) ? map.trustedBy : null
     await store.inArea(areaId, async (tx) => {
+      // somebody can have erased the document while the model read it, and then nothing of it may stay
+      if (!(await keepBase(tx, one.base)) || !(await hasDocument(tx, document.id))) return
       const now = clock.now()
       const nameOf = ({ kind, name }: Pick<DraftedThing, 'kind' | 'name'>) => ({ kind, name, key: keyOf(name), loose: looseOf(name) })
       const things = found.flatMap(({ fact }) => [fact.from, fact.to])
@@ -300,6 +302,7 @@ export class FactKeeper {
   private async compare(areaId: string, base: string, { document, before }: { document: string; before: string }): Promise<{ still: number; gone: number }> {
     const { store, clock } = this.parts
     return store.inArea(areaId, async (tx) => {
+      if (!(await keepBase(tx, base)) || !(await hasDocument(tx, document)) || !(await hasDocument(tx, before))) return { still: 0, gone: 0 }
       const parts: Array<{ number: number; place: string; text: string }> = []
       for (let more = await partsAfter(tx, document, 0, 500); more.length > 0; more = await partsAfter(tx, document, more.at(-1)!.number, 500)) parts.push(...more)
       const find = finderIn(parts.map(({ text }) => text))
