@@ -64,6 +64,11 @@ async function returns(team: SpecsTeam, key: string, { isOpen = false } = {}): P
     update: async (item, body) => client.call('specs.workItems.update', { params: { ...org, key: item }, body: { version: (await client.call('specs.workItems.get', { params: { ...org, key: item } })).version, ...body } as never }),
   }
 }
+/** The text, once it takes what is typed: it can be read a moment earlier. */
+const openText = async (page: Page, team: SpecsTeam, spec: string) => {
+  await openShown(page, team, spec, editorArea(page))
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible(soon)
+}
 const reword = async (page: Page, from: string, to: string) => {
   await selectText(page, from)
   await page.keyboard.type(to)
@@ -84,7 +89,7 @@ test('from the dialog of Reopen to "It still fits": who builds it is named, hear
   await update(notBegun.key, { assigneeId: eddie.userId })
 
   // whoever opens the agreed text again sees who works on it
-  await openShown(owner, team, spec, editorArea(owner))
+  await openText(owner, team, spec)
   await pressStep(owner, 'requirements', 'reopen')
   await expect(dialog(owner, 'reopen-phase').locator('[data-begun-work="reopen"]')).toContainText(`${count.key} Count the days (Eddie Editor)`, soon)
   await expect(dialog(owner, 'reopen-phase').locator('[data-begun-work="reopen"]')).not.toContainText(done.key)
@@ -131,7 +136,7 @@ test('from the dialog of Reopen to "It still fits": who builds it is named, hear
   await expect.poll(async () => (await clientOf(team).call('specs.workItems.events', { params: { ...org, key: count.key }, query: {} })).items.filter((e) => e.field === 'stillFits').map((e) => [e.actorUserId, e.new]), soon).toEqual([[eddie.userId, ['1.2']]])
   await openShown(eddie.page, team, project, eddie.page.locator('[data-project-home], main').first())
   await expect(eddie.page.locator('[data-wait-kind="reworded_item"]')).toHaveCount(0)
-  await openShown(owner, team, spec, editorArea(owner))
+  await openText(owner, team, spec)
   await expect(owner.locator('[data-document-alert="page-work_behind"]')).toHaveCount(0)
 })
 
@@ -145,7 +150,7 @@ test('the lists have a mark and a filter, a done item asks too, a reader has no 
   const whole: Work = await anItem(s, 'Everything about a return', ['1'])
   await update(count.key, { status: 'done' })
   await update(whole.key, { status: 'in_review' })
-  await openShown(owner, team, spec, editorArea(owner))
+  await openText(owner, team, spec)
   await reword(owner, '30', '14')
 
   // the alert beside the requirements has both, and leads to the list of just these
@@ -176,7 +181,7 @@ test('the lists have a mark and a filter, a done item asks too, a reader has no 
   await openShown(eddie, team, `${project}/items/${whole.key}`, changed(eddie))
   const url = '**/work-items/*/still-fits'
   await eddie.route(url, async (route) => {
-    await openShown(owner, team, spec, editorArea(owner))
+    await openText(owner, team, spec)
     await reword(owner, '14', '7')
     await expect.poll(async () => (await clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key: whole.key } })).reworded?.lines[0]?.now, { timeout: 40_000 }).toBe(THIRTY.replace('30', '7'))
     await route.continue()
@@ -206,7 +211,7 @@ test('a criterion written between the others leaves theirs alone, and one that i
   const GIFT = 'WHEN the order is a gift THE SYSTEM SHALL ask for the giver.'
   const [owner, page] = [team.owner.page, team.people[EDDIE]!.page]
   const read = async (item: Work) => ((await clientOf(team).call('specs.workItems.get', { params: { ...org, key: item.key } })).reworded?.lines ?? []).map((l) => [l.criterion, l.then, l.now])
-  await openShown(owner, team, spec, editorArea(owner))
+  await openText(owner, team, spec)
   await selectText(owner, 'offer a return.')
   await owner.keyboard.press('ArrowRight')
   await owner.keyboard.press('Enter')
@@ -216,7 +221,7 @@ test('a criterion written between the others leaves theirs alone, and one that i
   await openShown(page, team, `${project}/items/${whole!.key}`, changed(page))
   expect(await said(page)).toEqual([['1.4', en('specs.workItems.changedSince.notThere'), GIFT]])
 
-  await openShown(owner, team, spec, editorArea(owner))
+  await openText(owner, team, spec)
   await selectText(owner, LINES[2]!)
   await owner.keyboard.press('Backspace')
   await owner.keyboard.press('Backspace')

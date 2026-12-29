@@ -208,13 +208,45 @@ test('on a computer with a touch screen a finger scrolls Scope and the desk of F
       await expect(page.locator(`[data-desk-new="${key}"]`)).toHaveCount(0)
       await expect.poll(async () => (await Promise.all(said.map((id) => client.call('specs.feedback.get', { params: { orgId: team.orgId, itemId: id } })))).filter(({ item }) => item.theme?.key === theme.key).length).toBe(1)
       expect(new URL(page.url()).pathname, 'and nothing opens').toBe(`${base}/feedback/themes/${theme.key}`)
-      // The box of a message stands where its symbol is, and nobody presses what they do not see; a finger has "Select several"
-      await finger.tap(await middleOf(news.first().locator('[data-desk-choose]')))
-      await holds(() => news.first().locator('[data-desk-choose]').isChecked(), false, 700, 'the box under the symbol')
+      // The box of a message stands where its symbol is and comes with the first touch, which ticks nothing
+      await page.reload()
+      const box = news.first().locator('[data-desk-choose]')
+      await expect(box).toHaveCSS('opacity', '0')
+      await finger.tap(await middleOf(box))
+      await holds(() => box.isChecked(), false, 700, 'the box under the symbol')
+      await expect(box).toHaveCSS('opacity', '1')
+      await finger.tap(await middleOf(box))
+      await expect(box, 'a box that is seen can be ticked').toBeChecked()
+      await finger.tap(await middleOf(box))
+      await expect(box).not.toBeChecked()
       await finger.tap(await middleOf(page.locator('[data-desk-choose-several]')))
-      await finger.tap(await middleOf(news.first().locator('[data-desk-choose]')))
-      await expect(news.first().locator('[data-desk-choose]')).toBeChecked()
+      await finger.tap(await middleOf(box))
+      await expect(box).toBeChecked()
     })
+  } finally {
+    await context.close()
+  }
+})
+
+test('on a phone the box of a new message of the feedback is seen, and can be ticked and taken back', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Boxes', key: 'BX' })
+  const params = { orgId: team.orgId, projectId: project.id }
+  for (const title of ['Thank you', 'Dark colours']) await clientOf(team).call('specs.feedback.submit', { params, body: { title, body: `${title}, please.` } })
+  const { context, page, finger } = await handOf(browser, team, 'a phone')
+  try {
+    const news = page.locator('[data-desk-new]')
+    await openShown(page, {}, `${specsPaths.project(team.orgSlug, 'BX')}/feedback`, news.first())
+    const box = news.first().locator('[data-desk-choose]')
+    await expect(box).toHaveCSS('opacity', '1')
+    // the symbol is in the line below then, not under the box
+    await expect(news.first().locator('span:has(> [data-desk-choose]) > svg')).toHaveCSS('opacity', '0')
+    await finger.tap(await middleOf(box))
+    await expect(box).toBeChecked()
+    await expect(news.nth(1).locator('[data-desk-choose]')).not.toBeChecked()
+    await finger.tap(await middleOf(box))
+    await expect(box).not.toBeChecked()
+    expect(new URL(page.url()).pathname, 'and the message was not opened').toMatch(/\/feedback$/)
   } finally {
     await context.close()
   }
