@@ -4,6 +4,7 @@ import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
+import { titleOfQuestion } from '../../runs/sentenced.ts'
 import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -200,7 +201,7 @@ function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place
       const was = before.get(answer.turn)
       for (const one of [...partsOf(answer, 'approval'), ...partsOf(answer, 'question')]) {
         if (one.state !== 'open' || was?.asked.has(one.id)) continue
-        const title = one.kind === 'approval' ? deedOf(texts, { title: one.title ?? texts.t('inbox.approval'), amount: one.amount }) : visible(one.title ?? '') || texts.t('inbox.question')
+        const title = one.kind === 'approval' ? deedOf(texts, { title: one.title ?? texts.t('inbox.approval'), amount: one.amount }) : titleOfQuestion(texts, one.title ?? '') || texts.t('inbox.question')
         voice.say(`${title}. ${standingOf(texts, one).words}.`, { from: one.id })
       }
       if (!isOver(answer) || was?.isOver) continue

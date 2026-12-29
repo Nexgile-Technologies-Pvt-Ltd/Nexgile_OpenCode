@@ -31,3 +31,6 @@ export function firstPlace(parts: ReadonlyArray<{ place: string }>, places: read
 
 /** A version that nobody has written, but a program has worked out from the text, says nothing to a person, and a page of the web has none. */
 export const isForPeople = (version: string): boolean => version !== 'unknown' && !/^[0-9a-f]{12,}$/i.test(version)
+
+/** The page of a document of a knowledge base, out of its address in the record. An address of any other place stays a text. */
+export const pageOfDocument = (address: string | null): string | null => /\/(areas\/[^/?#]+\/knowledge-bases\/[^/?#]+\/document\?[^#]+)$/.exec(address ?? '')?.[1] ?? null

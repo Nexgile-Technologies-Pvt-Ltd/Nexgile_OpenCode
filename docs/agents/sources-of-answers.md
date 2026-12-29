@@ -117,7 +117,7 @@ An answer that a person has stopped, or that nobody has let go in time, ends the
 
 **A step that tries until an answer is good enough** ([scores.md](scores.md)) looks at the sentences of each answer, and asks a person only about the best one.
 
-**In a conversation** the person reads no word of an answer before the check is over, unless `below` is `say_so`. The check gets 20 seconds there. Then the answer comes as after a model that is away.
+**In a conversation** the person reads no word of an answer before the check is over, unless `below` is `say_so`. The check gets 20 seconds there. Then the answer comes as after a model that is away. While somebody else is asked, a card says so, with how many sentences have no source. Whoever talks with the agent and has the role that is asked decides in the conversation, with the same list of sentences as in the inbox.
 
 ## Where people see it
 

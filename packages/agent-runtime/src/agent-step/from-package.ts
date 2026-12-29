@@ -150,6 +150,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     time,
     agent: {
       id: agentId,
+      title: agent.title,
       role: agent.role,
       instructions: agent.instructions,
       ...(agent.prompts && { prompts: agent.prompts.map((prompt) => promptOf(pkg, prompt, input.input)) }),

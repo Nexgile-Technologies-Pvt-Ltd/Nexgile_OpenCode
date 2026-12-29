@@ -10,7 +10,6 @@ import { Button } from '../../ui/Button.tsx'
 import { Field, fieldProblem } from '../../ui/FormField.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { Notice } from '../../ui/Notice.tsx'
-import { visible } from '../../ui/outside.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { isBlocked, useSend } from '../use-send.ts'
 import { problemText, type Question, refusedText } from '../words.ts'
@@ -53,7 +52,8 @@ export interface QuestionFormProps {
   onTaken(isDeclined: boolean): Promise<void> | void
 }
 
-export function AnswerForm({ place, view, fields, isShown, at, refresh }: Pick<QuestionFormProps, 'fields' | 'isShown'> & { place: InboxPlace; view: Question; at: number | null; refresh(): Promise<void> }) {
+/** `title`: what the question is called in the list. */
+export function AnswerForm({ place, view, title, fields, isShown, at, refresh }: Pick<QuestionFormProps, 'fields' | 'isShown'> & { place: InboxPlace; view: Question; title: string; at: number | null; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const params = { area: place.area.id, question: view.id }
@@ -70,7 +70,7 @@ export function AnswerForm({ place, view, fields, isShown, at, refresh }: Pick<Q
       answer={(answer) => client('questions.answer', { params, body: { answer } })}
       decline={view.system === null ? undefined : () => client('questions.answer', { params, body: { answer: null } })}
       give={(file, field, timeoutMs) => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs })}
-      onTaken={(isDeclined) => place.goOn(t(isDeclined ? 'inbox.done.notAnswered' : 'inbox.done.answered', { title: visible(view.title) }), [view.id])}
+      onTaken={(isDeclined) => place.goOn(t(isDeclined ? 'inbox.done.notAnswered' : 'inbox.done.answered', { title }), [view.id])}
     />
   )
 }

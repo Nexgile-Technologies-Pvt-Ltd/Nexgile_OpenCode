@@ -3,7 +3,7 @@
  * finished and has its shape. Here its sentences are held against what was read, the record gets the result, and when too few of them have a source, a
  * person can let it go, take sentences out or stop it. Whether the agent answers once more is in the hands of the step itself.
  */
-import { type AnswerText, claimsOf, isEnough, markOf, percentOf, type StretchOfField, textsIn, withoutSentences } from '@nexgile/agent-spec/claims'
+import { type AnswerText, claimsOf, isEnough, markOf, percentOf, type StretchOfField, textsIn, titleOfAsked, withoutSentences } from '@nexgile/agent-spec/claims'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type AskModel, holdAnswer } from '../claims/index.ts'
 import {
@@ -121,7 +121,7 @@ export interface Said {
 
 /** `rest`: what is left when all sentences without a source go. Null: then the answer would not have its shape, so nobody can choose it. */
 export async function askAboutSentences(
-  { ctx, scope, step, questions, agentId, until, onWait }: SentencesOf & { questions: Questions; agentId: string; until?: Date | null; onWait?: HearsWaits },
+  { ctx, scope, step, questions, agent, until, onWait }: SentencesOf & { questions: Questions; /** Its title. */ agent: string; until?: Date | null; onWait?: HearsWaits },
   looked: LookedAt,
   rest: Json | null,
 ): Promise<Said> {
@@ -134,7 +134,7 @@ export async function askAboutSentences(
       const { questionId } = await questions.ask({
         scope,
         requestKey,
-        title: `May the answer of "${agentId}" go on? ${without.length} of its ${looked.share.claims} ${looked.share.claims === 1 ? 'sentence' : 'sentences'} ${without.length === 1 ? 'has' : 'have'} no source.`,
+        title: titleOfAsked({ agent, without: without.length, claims: looked.share.claims }),
         text: textFor(looked, without),
         ...formFor(looked, without, rest !== null),
         people: {

@@ -48,6 +48,8 @@ export interface RunIndex {
   isAnswered(id: string): boolean
   /** The chat programs in which people said yes or no to this approval, each once. */
   channelsOf(approvalId: string): readonly string[]
+  /** The request with which a question was asked. Undefined: the event is not among these. */
+  requestOf(questionId: string): string | undefined
   /** Whether another model of the list answers from this call on, or the first one again. A run of many calls says that once. */
   isOtherModel(event: RunEvent): boolean
   /** This run repeats another one: who wanted it, and from where. It is the first event of its record. */
@@ -257,6 +259,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     titleOfJob: (planKey, job) => jobs.get(`${planKey} ${job}`),
     nameOfFile: (id) => files.get(id),
     channelsOf: (approvalId) => [...(channels.get(approvalId) ?? [])],
+    requestOf: (questionId) => questions.get(questionId),
     isOtherModel: (event) => otherModel.has(event),
     repeats,
     finished,

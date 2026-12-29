@@ -156,6 +156,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   packageName: string
   agent: {
     id: string
+    /** What people call it, in a question about its answer. */
+    title?: string
     role: string
     instructions: string
     prompts?: readonly StepPrompt[]

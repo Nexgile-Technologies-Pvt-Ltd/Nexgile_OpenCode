@@ -7,7 +7,7 @@ import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { oftenIn } from '../../inbox/often.ts'
 import { Until } from '../../inbox/pages/parts.tsx'
-import { deedOf } from '../../inbox/words.ts'
+import { nameOfEntry } from '../../sentences/question.ts'
 import { Inbox } from '../../pages/Inbox.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { caseInWords, nameOfRun } from '../../runs/name.ts'
@@ -93,7 +93,7 @@ function ForYou({ area }: { area: AreaOfMe }) {
         {entries.slice(0, FIRST).map((entry) => (
           <li key={entry.id} className="px-4 py-3">
             <Link to={workPath(area.id, 'cases', 'asked', entry.id)} aria-describedby={`${id}-${entry.id}`} className="font-medium break-words underline-offset-2 hover:underline">
-              {deedOf(texts, entry)}
+              {nameOfEntry(texts, entry)}
             </Link>
             <p id={`${id}-${entry.id}`} className="text-label break-words text-secondary">
               <bdi>{visible(caseInWords(t, entry, entry.isTalk))}</bdi> · <Until until={entry.until} times={times} now={now} />
