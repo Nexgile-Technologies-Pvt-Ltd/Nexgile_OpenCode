@@ -54,7 +54,6 @@ export const MeResponse = z.strictObject({
     'specs.enabled': z.boolean(),
     'studio.enabled': z.boolean(),
     'cloud.cowork.direct': z.boolean().optional(),
-    'specs.new_screens': z.boolean().optional(),
   })).optional(),
   /** The organisation this session last chose (`PUT /api/v1/me/current-org`), or null. */
   currentOrgId: Id.nullable(),

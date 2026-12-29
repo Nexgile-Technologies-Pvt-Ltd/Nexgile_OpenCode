@@ -2761,17 +2761,6 @@ export const FLAGS = [
     enforcedIn: 'handoff/models.ts (when a round of a run starts), automations/actions/run.ts and specs/agent-chat/models.ts (the models of jobs and answers); the web app shows no choice',
   },
   {
-    key: 'specs.new_screens',
-    description:
-      'The new screens of Specs (UIK-1, plan #1848) were rolled out with it. Everyone has them and nothing goes by it any more: it stands here for tabs that were opened with an older web app, and goes when there are none (SHL-6, #1883).',
-    owner: OWNER,
-    killSwitch: false,
-    defaultOn: true,
-    created: '2026-12-28',
-    expires: '2027-06-25',
-    enforcedIn: 'nowhere: me.get still says it, for a tab with a web app of before',
-  },
-  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,

@@ -84,7 +84,6 @@ describe('the flag routes', () => {
       'specs.enabled': own.body.flags['specs.enabled'],
       'studio.enabled': own.body.flags['studio.enabled'],
       'cloud.cowork.direct': own.body.flags['cloud.cowork.direct'],
-      'specs.new_screens': true,
     })
     expect(session.body.productFlags[ctx.orgB.id]).toBeUndefined()
     // Neither rules nor another organisation's id are in the answer
@@ -95,29 +94,6 @@ describe('the flag routes', () => {
     expect((await app.call(ctx.members.B.owner, 'GET', `/api/v1/orgs/${ctx.orgA.id}/flags`)).status).toBe(404)
     expect((await app.call(null, 'GET', `/api/v1/orgs/${ctx.orgA.id}/flags`)).status).toBe(401)
     await change('cloud.terminal', () => ({ enabled: true }))
-  })
-
-  test('specs.new_screens (SHL-6): on for everyone, off for one organisation alone, off for everyone, in the session’s answer too, and on again', async () => {
-    const read = async (who: typeof ctx.members.A.viewer, orgId: string) => {
-      const own = await app.call(who, 'GET', `/api/v1/orgs/${orgId}/flags`)
-      const me = await app.call(who, 'GET', '/api/v1/me')
-      return [own.body.flags['specs.new_screens'], me.body.productFlags[orgId]['specs.new_screens']]
-    }
-    const both = async () => [await read(ctx.members.A.viewer, ctx.orgA.id), await read(ctx.members.B.viewer, ctx.orgB.id)]
-    const after = async (rules: Parameters<typeof change>[1]) => {
-      await change('specs.new_screens', rules)
-      await flags.refresh()
-      return both()
-    }
-    expect(await both()).toEqual([[true, true], [true, true]])
-    // An organisation that cannot find its way gets the screens of before, and nobody learns that from outside
-    expect(await after(() => ({ enabled: true, denyOrgs: [ctx.orgB.id] }))).toEqual([[true, true], [false, false]])
-    expect((await app.call(ctx.members.A.owner, 'GET', `/api/v1/orgs/${ctx.orgB.id}/flags`)).status).toBe(404)
-    // Rules of before the switch was on for everyone, which name one organisation or a part of them, take the screens from nobody
-    expect(await after(() => ({ enabled: true, allowOrgs: [ctx.orgA.id] }))).toEqual([[true, true], [true, true]])
-    expect(await after(() => ({ enabled: true, percent: 0, allowOrgs: [ctx.orgA.id] }))).toEqual([[true, true], [true, true]])
-    expect(await after(() => ({ enabled: false }))).toEqual([[false, false], [false, false]])
-    expect(await after(() => ({ enabled: true }))).toEqual([[true, true], [true, true]])
   })
 
   test('GET /api/v1/me/flags: signed out 401; signed in, the flags without an organisation', async () => {

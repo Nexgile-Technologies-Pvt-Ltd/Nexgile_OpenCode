@@ -243,8 +243,6 @@ export const FLAG_KEYS = [
   'specs.run_check',
   // CWK-7: Recommended, Strong and Quick in place of the names of models
   'specs.model_words',
-  // UIK-1: the new screens of Specs, off until all of them are there (SHL-6)
-  'specs.new_screens',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',

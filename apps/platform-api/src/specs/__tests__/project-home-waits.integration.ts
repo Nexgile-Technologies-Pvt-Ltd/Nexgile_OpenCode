@@ -587,18 +587,6 @@ describe('the list', () => {
 })
 
 describe('who gets what', () => {
-  test('an organisation that was given the screens of before gets the list, the numbers and the agents too: the home of today draws nothing without them', async () => {
-    const p = await newProject()
-    await oneOfEach(w.t.admin, forMia(p))
-    await flag('specs.new_screens', false)
-    try {
-      const home = await homeOf(P.mia, p)
-      expect([home.waits?.total, home.stages !== undefined, home.agentsAtWork !== undefined]).toEqual([ALL, true, true])
-    } finally {
-      await flag('specs.new_screens', true)
-    }
-  })
-
   test('a guest of the project whom a difference waits for: that it is in the code, and not what the code says', async () => {
     const p = await newProject()
     const spec = await newSpec(p, 'Baskets')

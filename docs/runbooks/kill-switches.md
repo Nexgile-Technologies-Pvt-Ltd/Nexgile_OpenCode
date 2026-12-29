@@ -2861,12 +2861,6 @@ The words Recommended, Strong and Quick in place of the names of models (CWK-7,
 - **Command and back on**: `kill specs.model_words` (or `set specs.model_words --deny-org <slug>` for one organisation), then
   `set specs.model_words --enabled true --percent 100`.
 
-### specs.new_screens
-
-Not a kill switch: it was the rollout of the new screens of Specs (UIK-1, plan #1848). Web app and server no longer go by it: everyone
-has these screens, an organisation with a rule from before too, so there is nothing to take away or to bring back with it. Only the
-answer of `/api/v1/me` still names it, for tabs that were opened before. It goes, with this section, once there are none (SHL-6, #1883).
-
 ### studio.enabled
 
 Not a kill switch: the rollout of Studio, the area in which business agents are built, tested and released (STU-1,
