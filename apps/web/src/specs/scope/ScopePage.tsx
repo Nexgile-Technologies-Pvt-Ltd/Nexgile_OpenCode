@@ -23,7 +23,7 @@ import { byTitle } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { FoundCount, LineSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
+import { FoldedSearch, FoundCount, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT } from '../components/specs-styles'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useWordsInAddress } from '../hooks/useInAddress'
@@ -395,10 +395,10 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3" data-scope-line-above="">
             {picker}
             {board !== null && board.requirements.length > 0 && <PlanToggle board={board} panel={`${id}-plan`} isOpen={isPlanOpen} onToggle={() => setPlanOpen((now) => !now)} />}
-            {board !== null && board.requirements.length > 0 && hasSearch && <LineSearch id={`${id}-q`} label={t('specs.scope.search')} placeholder={t('specs.scope.search')} value={words} maxLength={SEARCH_CHARS} onChange={(event) => setWords(event.target.value)} data-scope-search="" />}
+            {board !== null && board.requirements.length > 0 && hasSearch && <FoldedSearch id={`${id}-q`} label={t('specs.scope.search')} placeholder={t('specs.scope.search')} value={words} maxLength={SEARCH_CHARS} onChange={(event) => setWords(event.target.value)} data-scope-search="" />}
             <FoundCount found={found ? found.size : null} />
             {board !== null && board.requirements.length > 0 && (
-              <p className={`min-w-0 text-label-sm text-foreground/70 ${mayChange(board, project) ? 'max-lg:hidden' : ''}`} data-scope-hint="">{t(mayChange(board, project) ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
+              <p className={`min-w-0 text-label-sm text-foreground/70 ${mayChange(board, project) ? (hasSearch ? 'max-[87rem]:hidden' : 'max-lg:hidden') : ''}`} data-scope-hint="">{t(mayChange(board, project) ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
             )}
           </div>
         )}

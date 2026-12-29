@@ -174,6 +174,26 @@ test('the Scope board: a requirement is found in every column, moved, and still 
   await expect(column('unsorted')).not.toContainText(' of ')
   await owner.setViewportSize({ width: 320, height: 700 })
   await noSideScroll(owner)
+
+  // on a phone one button of the line opens the field: the board begins high up until somebody looks for something
+  await owner.setViewportSize({ width: 390, height: 844 })
+  await reloadShown(owner, team, owner.locator('[data-scope-board]'))
+  const opens = owner.getByRole('button', { name: en('specs.scope.search') })
+  await expect(field).toBeHidden()
+  await opens.press('Enter')
+  await expect(field).toBeFocused()
+  await expect(opens).toHaveCount(0)
+  await owner.keyboard.type('courier')
+  await expect(cards('must')).toHaveCount(1)
+  await field.fill('')
+  await expect(field, 'who deletes the words goes on in it').toBeFocused()
+  await field.fill('courier')
+  await expect.poll(() => new URL(owner.url()).searchParams.get('q')).toBe('courier')
+  await reloadShown(owner, team, owner.locator('[data-scope-board]'))
+  await expect(field, 'a search of the address is open').toHaveValue('courier')
+  await expect(field).toBeVisible()
+  await noSideScroll(owner)
+  await expectNoSeriousViolations(owner)
 })
 
 test('automations of a team: found by name and by when they start, and kept by Back', async ({ page, specsTeam }) => {

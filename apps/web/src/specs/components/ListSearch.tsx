@@ -1,4 +1,5 @@
-import { useEffect, useState, type InputHTMLAttributes } from 'react'
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes } from 'react'
+import { flushSync } from 'react-dom'
 import { Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatNumber } from '../../format'
@@ -38,6 +39,38 @@ export function LineSearch({ label, ...props }: InputHTMLAttributes<HTMLInputEle
       <label htmlFor={props.id} className="sr-only">{label}</label>
       <ListSearch {...props} />
     </div>
+  )
+}
+
+/**
+ * The same for a line that is full: on a phone a button opens the field below it, so that the list begins high up. A field
+ * with words in it is open, and stays when they are deleted.
+ */
+export function FoldedSearch({ label, value, ...props }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; value: string }) {
+  const [isOpen, setOpen] = useState(value !== '')
+  useEffect(() => {
+    if (value !== '') setOpen(true)
+  }, [value])
+  const place = useRef<HTMLDivElement>(null)
+  const placeId = useId()
+  const isShown = isOpen || value !== ''
+  // at once, or a phone does not bring up its keyboard
+  const open = () => {
+    flushSync(() => setOpen(true))
+    place.current?.querySelector('input')?.focus()
+  }
+  return (
+    <>
+      {!isShown && (
+        <button type="button" className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground/70 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent sm:hidden pointer-coarse:size-11" aria-label={label} title={label} aria-expanded={false} aria-controls={placeId} onClick={open} data-search-open="">
+          <Search aria-hidden="true" className="size-4" />
+        </button>
+      )}
+      <div ref={place} id={placeId} className={`w-full min-w-0 sm:w-64 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border sm:[&_input]:h-8 ${isShown ? '' : 'max-sm:hidden'}`}>
+        <label htmlFor={props.id} className="sr-only">{label}</label>
+        <ListSearch {...props} value={value} />
+      </div>
+    </>
   )
 }
 
