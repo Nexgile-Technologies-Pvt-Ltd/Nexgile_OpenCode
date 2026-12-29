@@ -20,7 +20,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import type { RunParams } from './dialogs'
 import { isOver, RULE_SHOWN, type RuleShown } from './model'
 import { usePersonName } from './parts'
-import { chosenKey, countOf, firstShown, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, rulesChecked, rulesProblem, ruleReasonKey, ruleStateKey, verdictKey } from './rules-model'
+import { chosenKey, countOf, firstShown, isWrittenAgain, mayChoose, rulesChecked, rulesProblem, ruleReasonKey, ruleStateKey, shownKey, verdictKey } from './rules-model'
 import { RuleLines, type ReadLines } from './RuleLines'
 import { useRuleList } from './useRuleList'
 
@@ -82,7 +82,7 @@ function Facts({ rule, place, mayDecide }: { rule: RuleVerdictView; place: RuleP
 
 export const ruleRowId = (id: string) => `recovery-rule-${id}`
 
-export function RuleRow({ rule, place, mayDecide, busy, onChoose, readLines }: { rule: RuleVerdictView; place: RulePlace; mayDecide: boolean; readLines: ReadLines; busy: boolean; onChoose(rule: RuleVerdictView, version: number): void }) {
+export function RuleRow({ rule, place, mayDecide, busy, hasEnded = false, onChoose, readLines }: { rule: RuleVerdictView; place: RulePlace; mayDecide: boolean; readLines: ReadLines; busy: boolean; hasEnded?: boolean; onChoose(rule: RuleVerdictView, version: number): void }) {
   const { t } = useTranslation()
   const id = useId()
   // whoever has to decide sees all of it at once
@@ -96,7 +96,7 @@ export function RuleRow({ rule, place, mayDecide, busy, onChoose, readLines }: {
           <p className="min-w-0 text-label wrap-anywhere">{rule.ref && <span className="font-medium">{rule.ref} </span>}<bdi data-rule-text="">{rule.text}</bdi></p>
           <p className="text-foreground/70 wrap-anywhere"><bdi>{rule.under}</bdi></p>
         </div>
-        <span className={`${BADGE} ${LOOK[rule.state]}`}>{t(ruleStateKey(rule))}</span>
+        <span className={`${BADGE} ${LOOK[rule.state]}`}>{t(ruleStateKey(rule, hasEnded))}</span>
       </div>
       {reason && <p className="wrap-anywhere" data-rule-reason="">{t(reason)}</p>}
       <Facts rule={rule} place={place} mayDecide={mayDecide} />
@@ -203,7 +203,7 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
         <label className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
           {t('specs.recovery.areas.show')}
           <select className={SPECS_FILTER_SELECT} value={show} onChange={(event) => onShow(event.target.value as RuleShown)} data-recovery-rules-show="">
-            {RULE_SHOWN.map((s) => <option key={s} value={s}>{t('specs.recovery.areas.option', { label: t(RULE_SHOWN_KEYS[s]), number: formatNumber(countOf(run.rules, s)) })}</option>)}
+            {RULE_SHOWN.map((s) => <option key={s} value={s}>{t('specs.recovery.areas.option', { label: t(shownKey(s, isOver(run))), number: formatNumber(countOf(run.rules, s)) })}</option>)}
           </select>
         </label>
         <p role="status" className="text-label-sm wrap-anywhere empty:hidden" data-recovery-rules-said="">{said.text}</p>
@@ -213,7 +213,7 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
       {list?.items.length === 0 && <p className="border-t border-border px-4 py-3 text-label-sm text-foreground/70" data-recovery-rules-none="">{t(show === 'person' ? 'specs.recovery.rules.none.person' : 'specs.recovery.rules.none.shown')}</p>}
       {list && list.items.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col divide-y divide-border border-t border-border">
-          {list.items.map((rule) => <RuleRow key={`${rule.id}:${rule.state}`} rule={rule} place={place} mayDecide={list.mayDecide} busy={busy} onChoose={choose} readLines={readLines} />)}
+          {list.items.map((rule) => <RuleRow key={`${rule.id}:${rule.state}`} rule={rule} place={place} mayDecide={list.mayDecide} hasEnded={isOver(run)} busy={busy} onChoose={choose} readLines={readLines} />)}
         </ul>
       )}
       {list?.next && (

@@ -16,6 +16,9 @@ export const RULE_SHOWN_KEYS = {
   all: 'specs.recovery.rules.show.all',
 } as const satisfies Record<RuleShown, string>
 
+/** The name of a filter. In a run that has ended nothing is being checked any more: those rules were not reached. */
+export const shownKey = (shown: RuleShown, isOver: boolean): string => (shown === 'open' && isOver ? 'specs.recovery.rules.notReached' : RULE_SHOWN_KEYS[shown])
+
 export const countOf = (counts: RuleVerdictCounts, shown: RuleShown): number => (shown === 'agrees' ? counts.agree : shown === 'to_accept' ? counts.toAccept : counts[shown])
 /** What the list opens with where nobody chose: the rules that need somebody, those that wait for a decision first. */
 export const firstShown = (counts: RuleVerdictCounts): RuleShown => (['person', 'to_accept'] as const).find((s) => countOf(counts, s) > 0) ?? 'person'
@@ -51,9 +54,9 @@ const STATE_KEYS = {
 /** Its words are not the first ones, so an agent wrote it again. */
 export const isWrittenAgain = (rule: Pick<RuleVerdictView, 'versions' | 'text'>): boolean => rule.versions.length > 1 && rule.versions[0]!.text !== rule.text
 
-/** Where a rule is, in a word or two. */
-export const ruleStateKey = (rule: Pick<RuleVerdictView, 'state' | 'versions' | 'text' | 'turnedDown' | 'changedSince'>): string =>
-  rule.turnedDown ? 'specs.recovery.rules.state.turnedDown' : rule.changedSince ? 'specs.recovery.rules.state.changedSince' : rule.state === 'agrees' && isWrittenAgain(rule) ? 'specs.recovery.rules.state.writtenAgain' : STATE_KEYS[rule.state]
+/** Where a rule is, in a word or two. `isOver`: its run has ended, so nothing is being checked any more. */
+export const ruleStateKey = (rule: Pick<RuleVerdictView, 'state' | 'versions' | 'text' | 'turnedDown' | 'changedSince'>, isOver = false): string =>
+  rule.state === 'open' && isOver ? 'specs.recovery.rules.notReached' : rule.turnedDown ? 'specs.recovery.rules.state.turnedDown' : rule.changedSince ? 'specs.recovery.rules.state.changedSince' : rule.state === 'agrees' && isWrittenAgain(rule) ? 'specs.recovery.rules.state.writtenAgain' : STATE_KEYS[rule.state]
 /** Why a person is asked or nobody reads it; what somebody decided needs no reason any more. */
 export const ruleReasonKey = ({ state, reason }: Pick<RuleVerdictView, 'state' | 'reason'>): string | null => ((state === 'person' || state === 'skipped') && reason ? REASON_KEYS[reason] : null)
 

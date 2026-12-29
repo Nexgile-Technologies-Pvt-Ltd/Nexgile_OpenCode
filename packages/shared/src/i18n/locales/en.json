@@ -30259,6 +30259,7 @@
   "specs.recovery.rules.loading": "Loading the rules…",
   "specs.recovery.rules.none.person": "No rule waits for a person.",
   "specs.recovery.rules.none.shown": "There is no such rule in this run.",
+  "specs.recovery.rules.notReached": "Not checked before the end",
   "specs.recovery.rules.openDocument": "Open its document",
   "specs.recovery.rules.person_one": "{{number}} rule waits for a person.",
   "specs.recovery.rules.person_other": "{{number}} rules wait for a person.",

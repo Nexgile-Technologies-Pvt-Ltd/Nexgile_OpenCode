@@ -8,7 +8,7 @@ import { isCheckingRules, isComparing, readRecoveryQuery, recoverySearch, RULE_S
 import { Runs } from '../RecoveryPage'
 import { RuleNumbers, RuleRow } from '../RulesChecked'
 import { RuleLinesView } from '../RuleLines'
-import { chosenKey, countOf, firstShown, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, ruleReasonKey, ruleStateKey, rulesChecked, rulesProblem, stateQuery, verdictKey } from '../rules-model'
+import { chosenKey, countOf, firstShown, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, ruleReasonKey, ruleStateKey, rulesChecked, rulesProblem, shownKey, stateQuery, verdictKey } from '../rules-model'
 import { RunFacts, useStateText } from '../RunView'
 import { readRules } from '../useRuleList'
 import { AT, run } from './fixtures'
@@ -70,6 +70,19 @@ describe('which rules the page shows', () => {
     expect(RULE_SHOWN.map((s) => countOf(counts({ open: 1, toAccept: 4 }), s))).toEqual([12, 4, 8_102, 1, 6, 300, 8_420])
     expect(RULE_SHOWN.map(stateQuery)).toEqual([{ state: 'person' }, { state: 'to_accept' }, { state: 'agrees' }, { state: 'open' }, { state: 'decided' }, { state: 'skipped' }, {}])
     expect(rulesChecked(counts({ open: 420 }))).toBe(8_000)
+  })
+})
+
+describe('a run that ended before every rule was read', () => {
+  test('says of the rest that nobody reached them, and nowhere that they are being checked', () => {
+    expect(RULE_SHOWN.map((s) => shownKey(s, false))).toEqual(RULE_SHOWN.map((s) => RULE_SHOWN_KEYS[s]))
+    expect(RULE_SHOWN.map((s) => en(shownKey(s, true)))).toEqual(['Waiting for a person', 'New words to accept', 'Agree with the code', 'Not checked before the end', 'Decided by a person', 'Not checked', 'All rules'])
+    const open: Partial<RuleVerdictView> = { state: 'open', versions: [version(OLD, null)], reason: null }
+    expect(textOf(row(open, { hasEnded: true }))).toContain('Not checked before the end')
+    expect(textOf(row(open, { hasEnded: true }))).not.toContain('Being checked')
+    expect(textOf(row(open))).toContain('Being checked')
+    // what was read keeps its words
+    expect(textOf(row({ state: 'agrees', versions: [version(OLD, 'agrees')], text: OLD }, { hasEnded: true }))).toContain('Agrees with the code')
   })
 })
 
