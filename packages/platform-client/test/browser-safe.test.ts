@@ -1321,6 +1321,8 @@ describe('browser build', () => {
       // the whole route table, which the web app loads after its first page (`createClient`'s `moreRoutes`)
       './routes': './src/routes.ts',
       './schemas/*': './src/schemas/*.ts',
+      // Studio's part of it, which its pages load instead (`routesOf`)
+      './studio-routes': './src/studio-routes.ts',
     })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])
   })

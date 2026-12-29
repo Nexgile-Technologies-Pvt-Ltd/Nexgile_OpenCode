@@ -105,10 +105,6 @@ export const AUTOMATION_SKIP_REASONS = [
 ] as const
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
 
-/** Why an automation is paused: its run-as person lost access or was deleted, or five refusals in a row. */
-export const AUTOMATION_PAUSED_REASONS = ['run_as_no_access', 'run_as_left', 'failing'] as const
-export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number]
-
 /**
  * The codes of a run that ended `failed` or `canceled`, besides the agent job's or the cloud run's own code (SAG-01's
  * and HND-02's, kept as they are): the webhook guard refused the address (nothing was sent), the receiver answered

@@ -14,7 +14,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { StudioFinding } from './studio-assistant.ts'
+import { StudioFinding } from './studio-finding.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioRead, studioWrite } from './studio-rights.ts'
 

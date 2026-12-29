@@ -14,12 +14,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { PAGE_ALERT_KINDS } from './names-in-addresses.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
-
-/** In the order of their weight, the heaviest first; the list "Waits for you" of the home has the same order. */
-export const PAGE_ALERT_KINDS = ['difference', 'contradiction', 'flags', 'value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'work_behind', 'ready'] as const
-export type PageAlertKind = (typeof PAGE_ALERT_KINDS)[number]
 
 export const PAGE_ALERT_LIMITS = {
   /** Alerts of one answer; `total` counts all. */

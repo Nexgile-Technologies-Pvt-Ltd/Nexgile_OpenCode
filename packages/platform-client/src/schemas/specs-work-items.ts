@@ -68,8 +68,6 @@ import { TimeZone } from './workspaces.ts'
 /** Statuses, in the order of the board (SPC-11). */
 export const WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number]
-/** SHL-3: work that is late when its last day is over, beside what is blocked: that waits for something else. */
-export const LATE_ITEM_STATUSES = ['backlog', 'ready', 'in_progress', 'in_review'] as const satisfies readonly WorkItemStatus[]
 /** WI-4: the built-in name of each category (a project that never customised its statuses shows these, translated). */
 export const WORK_ITEM_STATUS_NAMES: Readonly<Record<WorkItemStatus, string>> = {
   backlog: 'Backlog',

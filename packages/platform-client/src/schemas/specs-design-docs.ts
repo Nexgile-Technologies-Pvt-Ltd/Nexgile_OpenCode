@@ -97,6 +97,7 @@ import { defineRoute } from '../define.ts'
 import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, readAsText, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
+import { DESIGN_BLOCK_NAME_PATTERN } from './names-in-addresses.ts'
 import { PROJECT_REPOSITORIES_MAX, SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
 import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './specs-releases.ts'
@@ -843,8 +844,6 @@ export const DESIGN_BLOCK_KINDS = ['component', 'model', 'integration'] as const
 export const DesignBlockKindSchema = z.enum(DESIGN_BLOCK_KINDS)
 export type DesignBlockKindName = z.infer<typeof DesignBlockKindSchema>
 
-/** A block's name (`@nexgile/spec-model/design-blocks` `DESIGN_BLOCK_NAME_PATTERN`; a test keeps them equal). */
-export const DESIGN_BLOCK_NAME_PATTERN = /^\p{L}[\p{L}\p{N}_.-]{0,63}$/u
 export const DesignBlockName = z.string().regex(DESIGN_BLOCK_NAME_PATTERN)
 
 /**

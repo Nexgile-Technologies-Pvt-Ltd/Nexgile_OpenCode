@@ -10,7 +10,6 @@
 import { i18n } from '@nexgile/shared/i18n'
 import { withSpecsStrings } from '../../app-strings'
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
-import { serviceTokensAvailable } from './service-token-routes'
 
 // What is left to set up, in any order, and handing a step to a colleague (docs/cloud/setup.md)
 registerOrgSettingsPage({ id: 'setup', group: 'organisation', titleKey: 'web.setup.title', order: 5, action: 'org.update', minRole: 'admin', load: () => import('./SetupPage') })
@@ -33,8 +32,8 @@ registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.setti
 registerOrgSettingsPage({ id: 'ai', group: 'agents', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
 // Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
 registerOrgSettingsPage({ id: 'network', group: 'security', titleKey: 'web.settings.network.title', action: 'org.update', minRole: 'admin', load: () => import('./NetworkAccessPage') })
-// WEB-18. API tokens: owners and admins, only while platform-client has PLT-14's organisation token routes.
-if (serviceTokensAvailable()) registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', minRole: 'admin', load: () => import('./ApiTokensPage') })
+// WEB-18. API tokens: owners and admins.
+registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', minRole: 'admin', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).
 registerOrgSettingsPage({ id: 'usage', group: 'usage', titleKey: 'web.settings.usage.title', order: 80, load: () => import('./UsagePage') })
 registerOrgSettingsPage({ id: 'billing', group: 'usage', titleKey: 'web.settings.billing.title', order: 90, action: 'billing.manage', minRole: 'owner', load: () => import('./BillingPage') })

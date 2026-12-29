@@ -21,7 +21,8 @@ import { DIFFERENCE_LIMITS, DIFFERENCE_OPINIONS, DIFFERENCE_STATES } from './sch
 import { COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES, CommentOffer, CommentPlace, CommentPlaceInput, FINDING_KINDS, FindingCounts } from './schemas/specs-comments.ts'
 import { STUDIO_ASSISTANT_LIMITS, STUDIO_FORMAT_PARTS } from './schemas/studio-assistant.ts'
 import { STUDIO_PROJECT_LIMITS } from './schemas/studio-projects.ts'
-import { FEEDBACK_KEY_PATTERN, FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_SOURCES, FEEDBACK_STATUSES, FeedbackMetadata, THEME_KEY_PATTERN, THEME_SORTS, THEME_STATUSES, THEME_TYPES, ThemeCounts } from './schemas/specs-feedback.ts'
+import { FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, THEME_KEY_PATTERN } from './schemas/names-in-addresses.ts'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_SOURCES, FEEDBACK_STATUSES, FeedbackMetadata, THEME_SORTS, THEME_STATUSES, THEME_TYPES, ThemeCounts } from './schemas/specs-feedback.ts'
 import { THEME_VERDICT_ANSWERS, THEME_VERDICT_LIMITS, THEME_VERDICTS } from './schemas/specs-theme-verdicts.ts'
 import { THEME_CASE_BASES, THEME_CASE_COST_SIZES, THEME_CASE_LIMITS, THEME_CASE_STATES } from './schemas/specs-theme-cases.ts'
 import {
@@ -56,7 +57,7 @@ import { CODE_RELEASE_ERRORS, CODE_REPOSITORY_ERRORS, CODE_REPOSITORY_STEPS } fr
 import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-docs.ts'
 import { RECOVERY_RUN_STATES } from './schemas/specs-recovery.ts'
 import { CONTENTS_DOCUMENTS, SPEC_CONTENTS_LIMITS } from './schemas/specs-contents.ts'
-import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, NO_DEVICE_NAME, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
+import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, NO_DEVICE_NAME, PROJECT_DOC_DEVICE_NAME } from './schemas/specs-project-docs.ts'
 import { PROJECT_REPOSITORIES_MAX, SPEC_PROJECT_KEY_PATTERN, SPEC_STARTER_TEMPLATES, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { PROJECT_WAIT_KINDS, ProjectWaitCommon, ProjectWaitId, ProjectWaitList } from './schemas/specs-home.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'

@@ -74,13 +74,13 @@ import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
-import type { PageAlertKind } from './specs-page-alerts.ts'
 import { OLD_SYSTEM_STEPS } from './specs-old-system.ts'
 import { OPEN_POINT_KINDS } from './specs-open-point-kinds.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
 import { SourceCounts } from './specs-sources.ts'
+import { PROJECT_STAGE_LISTS, UNTAKEN_ITEM_STATUSES, type PageAlertKind, type ProjectStageList } from './names-in-addresses.ts'
 import { TimeZone } from './workspaces.ts'
 
 export const PROJECT_HOME_LIMITS = {
@@ -112,9 +112,6 @@ export const PROJECT_HOME_LIMITS = {
   begin: 2,
   beginPeople: 3,
 } as const
-
-/** QAL: of the work items that nobody has, those that somebody could take now. */
-export const UNTAKEN_ITEM_STATUSES = ['backlog', 'ready'] as const satisfies ReadonlyArray<(typeof WORK_ITEM_STATUSES)[number]>
 
 /**
  * The prompt chips, in the order they show:
@@ -354,9 +351,6 @@ export const ProjectStages = z.strictObject({
 export type ProjectStages = z.infer<typeof ProjectStages>
 export type ProjectStage = keyof ProjectStages
 
-/** The numbers with a list of their own here. */
-export const PROJECT_STAGE_LISTS = ['requirements', 'designs', 'tests'] as const
-export type ProjectStageList = (typeof PROJECT_STAGE_LISTS)[number]
 /** Which rows: every one, those that are done, those that are not, or those with something open (flags, no longer matches). */
 export const PROJECT_STAGE_SHOWS = ['all', 'done', 'open', 'waiting'] as const
 export type ProjectStageShow = (typeof PROJECT_STAGE_SHOWS)[number]

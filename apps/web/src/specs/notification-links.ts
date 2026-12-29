@@ -86,14 +86,13 @@
  * Imported by `routes.tsx` (the Specs area) and by `notifications/runtime.ts` (every alert and inbox row goes through
  * its `itemLink`), never by `shell/routes.tsx` or `notifications/links.ts`, which would make an import cycle.
  */
-import { PAGE_ALERT_KINDS } from '@nexgile/platform-client'
+import { PAGE_ALERT_KINDS, THEME_KEY_PATTERN } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
 import { alertHref, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, suggestionHref, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
-import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -147,7 +146,7 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // FDB-2: a theme whose Not now is over; FDB-3: one that is live, or came back
   if (item.type === 'specs.theme_answer.returned' || item.type === 'specs.feedback.live' || item.type.startsWith('specs.theme_live.')) {
     const themeKey = payloadString(item, 'themeKey')
-    return themeKey && isThemeKey(themeKey) ? themePath(org.slug, key, themeKey) : themesPath(org.slug, key)
+    return themeKey && THEME_KEY_PATTERN.test(themeKey) ? themePath(org.slug, key, themeKey) : themesPath(org.slug, key)
   }
   if (item.type.startsWith('specs.test_case.')) {
     if (isOfSeveral(item)) return testsPath(org.slug, key)
@@ -239,7 +238,7 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // SCP-8: a case that waits for a decision again, or whose value to look at
   if (item.type.startsWith('specs.theme_case.')) {
     const themeKey = payloadString(item, 'themeKey')
-    return themeKey && isThemeKey(themeKey) ? `${themePath(org.slug, key, themeKey)}#case` : themesPath(org.slug, key)
+    return themeKey && THEME_KEY_PATTERN.test(themeKey) ? `${themePath(org.slug, key, themeKey)}#case` : themesPath(org.slug, key)
   }
   // DSI-2: the rule's owner decides on the organisation's page
   if (item.type === 'specs.standards.exception_requested') return standardsPath(org.slug)

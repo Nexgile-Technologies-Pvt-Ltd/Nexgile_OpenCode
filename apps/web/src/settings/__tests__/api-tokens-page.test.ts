@@ -6,13 +6,13 @@
  * 201 answer only, never in a row the list keeps; the page is registered only with PLT-14's routes.
  */
 import { describe, expect, test } from 'bun:test'
-import { ApiToken, ORG_ROLES, ROUTES } from '@nexgile/platform-client'
+import { ApiToken, ORG_ROLES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { createTokenBody, type TokenFormValues } from '../../account/tokens/token-form'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
 import { orgSettingsRegistry } from '../pages'
-import { defaultTokenRole, listOrgTokens, namelessKey, revokeOrgToken, serviceTokenProblem, serviceTokensAvailable, SERVICE_TOKEN_ROUTES, TOKEN_ROLE_KEYS, tokenRolesFor } from '../pages/api-tokens-model'
+import { defaultTokenRole, listOrgTokens, namelessKey, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor } from '../pages/api-tokens-model'
 import { pageAllowed } from '../registry'
 
 const words = en as Record<string, string>
@@ -136,13 +136,6 @@ describe('the lists and Revoke', () => {
 })
 
 describe('registration', () => {
-  test('only with PLT-14\'s three routes in ROUTES', () => {
-    expect(serviceTokensAvailable(ROUTES)).toBe(true)
-    expect(serviceTokensAvailable({})).toBe(false)
-    expect(serviceTokensAvailable({ 'orgs.apiTokens.list': {}, 'orgs.apiTokens.create': {} })).toBe(false)
-    expect(serviceTokensAvailable(Object.fromEntries(SERVICE_TOKEN_ROUTES.map(id => [id, {}])))).toBe(true)
-  })
-
   test('registered as api-tokens, order 70, for owners and admins (api_token.service.manage)', () => {
     const def = orgSettingsRegistry.page('api-tokens')!
     expect([def.titleKey, def.order, def.action]).toEqual(['web.settings.apiTokens.title', 70, 'api_token.service.manage'])

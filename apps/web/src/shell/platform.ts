@@ -122,6 +122,11 @@ export interface WebPlatformClientOptions {
   moreRoutes?: () => Promise<Routes>
 }
 
+/** What a page needs without the rest: the schemas of all routes take a browser nearly half a second. The bell is on every page. */
+const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
+const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
+const ROUTES_OF = { 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
 export function createWebPlatformClient(options: WebPlatformClientOptions): PlatformClient {
   // Bound at creation: no file of apps/web/src calls the global fetch by name
@@ -132,6 +137,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
   return createClient<Routes>({
     routes: SHELL_API_ROUTES,
     moreRoutes: options.moreRoutes ?? (async () => (await import('@nexgile/platform-client/routes')).ROUTES),
+    ...(!options.moreRoutes && { routesOf: ROUTES_OF }),
     baseUrl: '',
     auth: { type: 'cookie' },
     clientName: 'web',

@@ -70,7 +70,6 @@ import { z } from 'zod'
 import {
   AGENT_PROMPT_TOOL_POLICIES,
   AUTOMATION_LIMITS,
-  AUTOMATION_PAUSED_REASONS,
   AUTOMATION_PENDING_CALL_STATUSES,
   AUTOMATION_RUN_STATUSES,
   AUTOMATION_SKIP_REASONS,
@@ -84,6 +83,7 @@ import {
 } from '../automations.ts'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { AUTOMATION_PAUSED_REASONS } from './names-in-addresses.ts'
 import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })

@@ -141,6 +141,11 @@ export interface ClientOptions<T extends RouteTable> extends Omit<PlatformClient
    * makes that call fail as `network`, and the next one tries again.
    */
   moreRoutes?: () => Promise<T>
+  /**
+   * Parts of the table that load alone, by what the ids of their routes begin with (`studio.`): at the first call of such a route its part is
+   * loaded, and the whole table only when the route is not in it.
+   */
+  routesOf?: Readonly<Record<string, () => Promise<Partial<T>>>>
   /** For a client whose buttons people press: the same request again, after one without an answer, is the same press. */
   samePress?: boolean
 }
@@ -202,7 +207,7 @@ export interface PlatformClient<T extends RouteTable = Routes> {
   redirectUrl<R extends RedirectRouteId<T>>(id: R, input: RouteInput<T[R]>, opts?: DownloadOptions): Promise<string>
   /** The CSRF token of cookie mode (from `me.get`); null forgets it. */
   setCsrfToken(token: string | null): void
-  /** The routes it knows: what it was given, and the whole table once `moreRoutes` has loaded it. */
+  /** The routes it knows: what it was given, the parts that `routesOf` has loaded, and the whole table once `moreRoutes` has. */
   readonly routes: T
 }
 
@@ -296,7 +301,6 @@ type Attempt = { kind: 'response'; res: Response; text: string } | { kind: 'netw
 
 export function createClient<T extends RouteTable = Routes>(options: ClientOptions<T>): PlatformClient<T> {
   let routes = options.routes as T
-  let loadingMore: Promise<void> | null = null
   const doFetch: (url: string, init: RequestInit) => Promise<Response> = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const validateResponses = options.validateResponses ?? true
@@ -439,19 +443,32 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     }
   }
 
-  /** Before a call of a route the table does not hold yet: loads the whole table, one load for all who wait for it. */
+  const loading = new Map<string, Promise<void>>()
+  /** One load for all who wait for it. One that fails is tried again by the next call. */
+  function loadOnce(name: string, load: () => Promise<void>): Promise<void> {
+    const before = loading.get(name)
+    if (before) return before
+    const now = load().catch((error: unknown) => {
+      loading.delete(name)
+      throw error
+    })
+    loading.set(name, now)
+    return now
+  }
+  let hasAll = false
+  /** Before a call of a route the table does not hold yet: loads the part that has it, or the whole table. */
   async function loadMoreRoutes(id: string): Promise<void> {
-    loadingMore ??= (options.moreRoutes as () => Promise<T>)().then(
-      (all) => {
-        routes = all
-      },
-      (error: unknown) => {
-        loadingMore = null
-        throw error
-      },
-    )
+    const [name, part] = Object.entries(options.routesOf ?? {}).find(([start]) => id.startsWith(start)) ?? []
     try {
-      await loadingMore
+      if (part) await loadOnce(name!, async () => {
+        const some = await part()
+        // The whole table has them too, and may have come first
+        if (!hasAll) routes = { ...routes, ...some }
+      })
+      if (!Object.hasOwn(routes, id)) await loadOnce('', async () => {
+        routes = await (options.moreRoutes as () => Promise<T>)()
+        hasAll = true
+      })
     } catch (error) {
       throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the route table did not load (${error instanceof Error ? error.message : 'network error'})`, routeId: id })
     }

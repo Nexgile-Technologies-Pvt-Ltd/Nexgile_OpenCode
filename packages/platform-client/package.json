@@ -15,7 +15,8 @@
     "./mcp-tools": "./src/mcp-tools.ts",
     "./newer-answers": "./src/newer-answers.ts",
     "./routes": "./src/routes.ts",
-    "./schemas/*": "./src/schemas/*.ts"
+    "./schemas/*": "./src/schemas/*.ts",
+    "./studio-routes": "./src/studio-routes.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
