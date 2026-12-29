@@ -97,6 +97,11 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
   [goals](../specs/goals.md), folders, templates and [terms](../specs/terms.md), missing topics and quality targets,
   variants, places and product merges, requests between projects, [programmes](../specs/programmes.md), deputies and handovers, and where specs
   are published (never the credential); also the settings of each project and your Word template;
+- in `tables/` too, everything about [replacing an old system](../specs/parity.md): the plan with what was decided on each feature
+  and rule and why, the steps, the days on which both systems got the same input with the differences that somebody expects, the
+  switch with its log, and what was closed with its proof; what a long recovery run read and what people left out of it; and of
+  features their rules with who confirmed them, where each is live, which are retired and why, what a second look at the code found,
+  and how they compare with a fork or with the same feature of another project;
 - in `specs/<project key>/`, the feedback and the automations.
 
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it. The same

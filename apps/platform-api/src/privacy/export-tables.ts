@@ -19,6 +19,7 @@ import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
+import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
@@ -406,6 +407,8 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...TEST_TABLE_FILES,
   // QAL-4 (#2107): demands, questions, goals, terms, programmes and the other plans of Specs
   ...PLAN_TABLE_FILES,
+  // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
+  ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
   ...STUDIO_TABLE_FILES,
 }
@@ -628,6 +631,17 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     knowledge_picture_descriptions: ['file_id', 'description', 'decided_at'],
     knowledge_recordings: ['file_id', 'version', 'agreed_at'],
     automation_pending_calls: ['tool', 'status', 'note', 'decided_at'],
+    // replacement-words.json (QAL-4, specs/parity/own-words-export.ts): what the person said about replacing an old system, and the rules that they confirmed
+    parity_items: ['old_name', 'old_ref', 'decision', 'reason', 'decided_at'],
+    parity_run_rules: ['field', 'reason', 'created_at'],
+    parity_run_groups: ['field', 'state', 'note', 'decided_at'],
+    parity_closings: ['switched_off_on', 'open_reason', 'closed_at'],
+    parity_closing_points: ['name', 'proof_kind', 'proof', 'proof_at'],
+    parity_closing_checks: ['due_on', 'worked', 'note', 'done_at'],
+    cutover_entries: ['kind', 'body', 'at'],
+    feature_retirements: ['reason', 'touched', 'told', 'asked_at', 'decision_note', 'decided_at', 'back_reason', 'back_at'],
+    feature_retirement_work: ['decision', 'note', 'decided_at'],
+    feature_rules: ['ref', 'confirmed_text', 'confirmed_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons
