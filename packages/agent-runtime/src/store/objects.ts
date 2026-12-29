@@ -16,6 +16,8 @@ export interface ObjectStore {
   put(key: string, bytes: Uint8Array): Promise<void>
   /** The bytes, or null when nothing is there. */
   get(key: string): Promise<Uint8Array | null>
+  /** Deletes one. When it is not there, that is fine. */
+  delete(key: string): Promise<void>
   /** Deletes everything whose key begins with `prefix`, which ends in `/`. Returns how many. It can be run again after a stop. */
   deleteUnder(prefix: string): Promise<number>
   /** Throws when bytes cannot be written and read now; for the health check. */
@@ -142,6 +144,15 @@ export class FolderObjects implements ObjectStore {
       if (errorCode(err) === 'ENOENT') return null
       if (err instanceof TypeError) throw err
       throw folderAway('read', err)
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    try {
+      await rm(this.pathOf(assertKey(key)), { force: true })
+    } catch (err) {
+      if (err instanceof TypeError) throw err
+      throw folderAway('changed', err)
     }
   }
 

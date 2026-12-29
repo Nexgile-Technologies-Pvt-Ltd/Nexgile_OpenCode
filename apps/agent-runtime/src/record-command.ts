@@ -6,7 +6,7 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
 import {
-  CannotDecrypt, type CaseCopy, CaseIsOpen, createRecordVerifier, deletePersonalData, exportCase, exportRecords, type ExportCount, fileNameFor, findCases, type FoundCase, type FoundPlace, type PersonText, personText, type RecordProblem,
+  CannotDecrypt, type CaseCopy, CaseIsHeld, CaseIsOpen, createRecordVerifier, deletePersonalData, exportCase, exportRecords, type ExportCount, fileNameFor, findCases, type FoundCase, type FoundPlace, type PersonText, personText, type RecordProblem,
   SIGNING_KEY_BYTES, signersOf, TextTooShort, verifyArea, verifyRecord,
 } from '@nexgile/agent-runtime/record'
 import { listAreas, openStore, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
@@ -312,7 +312,7 @@ async function forget(store: Store, { areas: [areaId = ''], cases, reason }: Rec
       }
       output.err(`There is no case ${JSON.stringify(caseId)} in the area ${JSON.stringify(areaId)}`)
     } catch (err) {
-      if (!(err instanceof CaseIsOpen)) throw err
+      if (!(err instanceof CaseIsOpen || err instanceof CaseIsHeld)) throw err
       output.err(err.message)
     }
     failed++

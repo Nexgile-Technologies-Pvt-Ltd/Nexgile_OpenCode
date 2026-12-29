@@ -11,7 +11,7 @@ import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
 import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
-import { DecimalSchema, DurationSchema, PositiveDecimalSchema } from '../schema/values.ts'
+import { DecimalSchema, DurationSchema, PositiveDecimalSchema, WholeDaysSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
 import { REMEMBER_WAYS, type StepPath } from '../schema/workflows.ts'
 import { XML_PATTERN } from '../schema/xml.ts'
@@ -20,7 +20,7 @@ import { choicesOf, formsOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
 
 /** What a text holds, so that a page can show the right field and an example. */
 export type TextForm =
-  | 'line' | 'lines' | 'expression' | 'duration' | 'amount' | 'currency' | 'date' | 'moment' | 'role' | 'owner' | 'time_zone' | 'schedule' | 'id' | 'field_name'
+  | 'line' | 'lines' | 'expression' | 'duration' | 'days' | 'amount' | 'currency' | 'date' | 'moment' | 'role' | 'owner' | 'time_zone' | 'schedule' | 'id' | 'field_name'
   /** Something for machines, such as a digest or the path of an address. */
   | 'code'
   | 'xml'
@@ -88,7 +88,7 @@ export interface FormField {
 
 const patternOf = (schema: z.ZodType) => String(schema.meta()?.pattern)
 const PATTERNS = new Map<string, TextForm>([
-  [patternOf(DurationSchema), 'duration'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(AnsweredBySchema), 'role'], [patternOf(OwnerSchema), 'owner'],
+  [patternOf(DurationSchema), 'duration'], [patternOf(WholeDaysSchema), 'days'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(AnsweredBySchema), 'role'], [patternOf(OwnerSchema), 'owner'],
   [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'], [XML_PATTERN, 'xml'],
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }

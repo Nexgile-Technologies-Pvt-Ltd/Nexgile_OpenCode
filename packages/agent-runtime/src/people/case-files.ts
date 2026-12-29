@@ -11,12 +11,12 @@ import { kindOfBytes, plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { pagesOfPicture, PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
-import type { ContentOf, RunScope } from '../contracts/index.ts'
+import type { ContentKind, ContentOf, RunScope } from '../contracts/index.ts'
 import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isReadOnce, isTable, LOST, nameOfPage, NO_FILES_HERE, NO_TABLE, type Paper, paperOf, readerTypeOf, type RowsOrder, sheetOfText, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
 import { FileLost, FileParts } from '../files/index.ts'
 import { type OwnerOfFile, type PageOfFile, type ReadPages, textOfPages } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, loadFile, type Store } from '../store/index.ts'
+import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, loadFile, noteFoundInFile, PERSONAL_KINDS, type Store } from '../store/index.ts'
 
 /** Those that are text already are read as such. For PDF and Word, the text is what the reader would have found: a PDF has no headings, only pages. */
 const AS_TOLD: Readonly<Record<Form, Form>> = { pdf: 'text', docx: 'markdown', html: 'html', markdown: 'markdown', table: 'table', text: 'text' }
@@ -48,6 +48,11 @@ export class StoredCaseFiles implements CaseFiles {
   constructor(private readonly deps: { store: Store; keys: RuntimeKeys; reader?: DocumentReader; pictures?: PicturesOfCases }) {
     this.reader = deps.reader ?? createDocumentReader()
     this.parts = new FileParts({ objects: deps.store.objects, keys: deps.keys })
+  }
+
+  async noteFound({ areaId }: Pick<RunScope, 'areaId'>, id: string, kinds: readonly ContentKind[]): Promise<void> {
+    const personal = [...new Set(kinds)].filter((kind) => PERSONAL_KINDS.includes(kind))
+    if (personal.length > 0) await this.deps.store.inArea(areaId, (tx) => noteFoundInFile(tx, id, personal), 'files.note_found')
   }
 
   async read({ areaId, caseId, releaseDigest }: Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>, id: string, signal?: AbortSignal): Promise<FileOfCase | null> {

@@ -21,6 +21,7 @@ import {
   followAreaEvents,
   forgetCase,
   forgetRuns,
+  getLegalHold,
   getRecordTime,
   holdArea,
   listAreaEvents,
@@ -28,6 +29,7 @@ import {
   listPlainKeys,
   listRunsDeletedBy,
   markRecordsDeleted,
+  namesOfHeldFiles,
   type RecordListRun,
   replacePlainKeys,
   type Store,
@@ -130,6 +132,11 @@ export class CaseIsOpen extends Error {
   override readonly name = 'CaseIsOpen'
 }
 
+/** The case has to stay for a legal case (FIL-7): nothing of it is deleted before somebody has ended the hold. It names the files that stay with it. */
+export class CaseIsHeld extends Error {
+  override readonly name = 'CaseIsHeld'
+}
+
 /**
  * Deletes the personal data of a case: the key that opens it in the events, and the values of its runs. What happened
  * stays: who decided, when, by which rule. It cannot be undone. Returns the runs, or null when there is no such case.
@@ -142,6 +149,7 @@ export async function deletePersonalData(options: DeletionOptions & { engine?: F
     areaId,
     async (tx: AreaTx) => {
       const found = await forgetCase(tx, caseId)
+      if (found === 'held') return { hold: await getLegalHold(tx, { kind: 'case', target: caseId }), files: await namesOfHeldFiles(tx, caseId, MOST_NAMED + 1) }
       if (found === null || found === 'open') return found
       await hideKeys(tx, keys, found.runs)
       if (!found.wasForgotten) await addAreaEvent(tx, clock, { type: 'case.forgotten', v: 1, actor: by.actor, details: { case: caseId, runs: found.runs.length, reason: by.reason } })
@@ -150,13 +158,19 @@ export async function deletePersonalData(options: DeletionOptions & { engine?: F
     'record.forget',
   )
   if (answer === 'open') throw new CaseIsOpen(`A run of the case ${JSON.stringify(caseId)} is not over. End it first.`)
+  if (answer && 'hold' in answer) throw new CaseIsHeld(`The case ${JSON.stringify(caseId)} has to stay for a legal case${answer.hold ? `, since ${answer.hold.at.toISOString().slice(0, 10)}: ${JSON.stringify(answer.hold.reason)}` : ''}. ${staysToo(answer.files)}End the hold first, on the page Files of the Console.`)
   if (answer && engine) await cleanUp({ store, clock, engine }, areaId)
   return answer
 }
 
+/** Of a case with thousands of files, the first ones are enough to know which case it is. */
+const MOST_NAMED = 20
+const staysToo = (files: readonly string[]): string =>
+  files.length === 0 ? '' : `So ${files.length === 1 ? 'its file stays' : 'its files stay'} too: ${files.slice(0, MOST_NAMED).map((name) => JSON.stringify(name)).join(', ')}${files.length > MOST_NAMED ? ' and others' : ''}. `
+
 /**
  * Deletes the values of runs of a case that goes on, such as the oldest messages of a conversation. Their events stay, and the chain holds. What lies in
- * the object store and in the engine goes with the next `cleanUp`. False: one of them is not over, or nobody knows yet what became of an action.
+ * the object store and in the engine goes with the next `cleanUp`. False: one of them is not over, nobody knows yet what became of an action, or the case has to stay for a legal case.
  */
 export async function deleteValuesOfRuns(tx: AreaTx, keys: RuntimeKeys, caseId: string, runIds: readonly string[]): Promise<boolean> {
   const runs = await forgetRuns(tx, caseId, runIds)

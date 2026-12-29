@@ -84,6 +84,7 @@ describe('the kinds', () => {
     ],
     content: [{}, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }], topics: [{ name: 'Law', about: 'A question about the law' }] }],
     doorRequestsPerMinute: [1, 100_000],
+    fileDays: [false, 1, 36_500],
     improvesIn: [false],
     memoryServices: [{ address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }, { address: 'https://memory.acme.example', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true }],
     modelConnections: [

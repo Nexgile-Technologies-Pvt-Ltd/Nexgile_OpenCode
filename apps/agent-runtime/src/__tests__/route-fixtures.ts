@@ -20,7 +20,7 @@ import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './han
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
 import { emptyBase, knownBase, newBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameSource } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
-import { recordedRun } from './recorded-run.ts'
+import { recordedRun, scopeOf } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { activeLetters, keep } from './letters.ts'
 import { FIRST_STEP, orderThatIsDone, ordersIn } from './orders.ts'
@@ -336,6 +336,15 @@ async function proposedIn(program: Program, field = 'customerId', value?: string
 const ownProposal = async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/my-memory/proposals/${await proposedIn(program, 'employee', `${caller?.id || crypto.randomUUID()}@acme.test`)}/refuse` })
 
 /** One that has to stay for a legal case. */
+const caseOf = async (program: Program): Promise<string> => (await scopeOf(program, await recordedRun(program))).caseId
+
+/** The number of a hold on a case. */
+async function heldCase(program: Program): Promise<string> {
+  const id = await caseOf(program)
+  await program.runtime.files.ofArea.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
+  return (await program.runtime.files.ofArea.holds('finance')).find(({ target }) => target === id)!.id
+}
+
 async function heldMemory(program: Program): Promise<string> {
   const id = await rememberedIn(program)
   await program.runtime.memory.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
@@ -899,6 +908,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'webhook_calls.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/webhook-calls') },
   'webhook_calls.send_again': { who: ['administrator', 'operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/webhook-calls/${await sentCall(program)}/again`, body: {} }) },
   // others may hand in a file too when a start is open to a role of theirs, and whoever is asked something that names a file sees it: files.integration.ts, given-file.integration.ts
+  'files.list': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/files?search=${(await handedIn(program)).name}` }) },
+  'files.space': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/files-space') },
+  'files.delete': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/files/deletions', body: { files: [(await handedIn(program)).id], reason: WHY } }) },
+  'holds.list': { who: ['operator', 'auditor'], status: 200, request: async (program) => { await heldCase(program); return { path: '/api/v1/areas/finance/holds' } } },
+  'holds.put': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: '/api/v1/areas/finance/holds', body: { case: await caseOf(program), reason: 'A case at court.' } }) },
+  'holds.end': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/holds/${await heldCase(program)}/end`, body: { reason: 'The case is over.' } }) },
   'files.begin': { who: 'any_role', status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
   'files.go_on': { who: 'any_role', status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
   'files.drop': { who: 'any_role', status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },

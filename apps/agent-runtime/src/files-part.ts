@@ -1,15 +1,17 @@
 /** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
 import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles, type Printer, RemoteOffice } from '@nexgile/agent-runtime/documents'
+import { AreaFiles } from '@nexgile/agent-runtime/area-files'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import { type ContentChecksOptions, keepsFromModels, rulesForFiles, type RulesForFiles } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentOf, ContentPlace, RunScope } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
 import { createPageShower, type PageShower, PapersOfFiles, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
-import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { type FileGiver, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import type { ForgettingEngine, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { type FileGiver, listAreas, settleTroubles, type Store } from '@nexgile/agent-runtime/store'
 import type { Look } from '@nexgile/agent-runtime/written-files'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { rulesOf, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
@@ -19,6 +21,8 @@ import type { Settings } from './settings.ts'
 
 /** How often the unused ones are looked for. One goes at most so much later than the settings say. */
 const EVERY_MS = 3_600_000
+/** As the Console and every shop count them. */
+const GB = 1_000_000_000
 
 /** The service of all areas, and which of them take files. */
 export const LINKS_PATH = '/api/v1/file-links'
@@ -27,6 +31,8 @@ export const fileLinksAt = (addressNow: () => string) => (areaId: string, token:
 
 export type FileDesk = Files & {
   isOn(areaId: string): boolean
+  /** All files of an area: the list, how long they stay, how much room they take, and holds for a legal case (FIL-7). */
+  ofArea: AreaFiles
   /** The letter head and the slides of an area. */
   lookOf(areaId: string): Look
   /** For how many minutes a system may fetch a file by a link. Null: this area gives none. */
@@ -52,7 +58,7 @@ export type FileDesk = Files & {
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
-export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; areaSettings: Pick<AreaSettingsNow, 'of'>; engine: ForgettingEngine; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
@@ -60,8 +66,17 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
   const office = settings.office && new RemoteOffice({ ...settings.office, fetch })
   const documents = createDocumentReader({ office })
   const printer = createPrinter(office)
-  const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
+  const spaces = new Map(settings.areas.map(({ id, files: { spaceGb } }) => [id, spaceGb === null ? null : Math.round(spaceGb * GB)]))
+  const ofArea = new AreaFiles({
+    store, clock, record, engine,
+    // a closed area keeps the time that it had
+    daysOf: (area) => (spaces.has(area) ? areaSettings.of(area, 'fileDays') || null : undefined),
+    mostOf: (area) => spaces.get(area) ?? null,
+    onError: (area, error) => log.error('files_not_deleted_yet', { area, ...errorWords(error) }),
+  })
+  const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, hasRoom: (area, size) => ofArea.hasRoom(area, size), onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
+    ofArea,
     lookOf: (areaId: string): Look => settings.areas.find(({ id }) => id === areaId)?.files.look ?? {},
     linkMinutesOf: (areaId: string) => (hasFeature(settings, areaId, 'files') ? (settings.areas.find(({ id }) => id === areaId)?.files.linkMinutes ?? null) : null),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
@@ -102,14 +117,28 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
       })
     }
   }
+  /** What goes wrong in one area holds up no other. */
+  const cleanArea = async (area: string, signal: AbortSignal): Promise<void> => {
+    let failed: unknown = null
+    const attempt = async (work: () => Promise<void>) => work().catch((err: unknown) => void (failed ??= err))
+    await attempt(async () => {
+      const count = await ofArea.keep(area, signal)
+      if (count > 0) log.info('old_files_deleted', { area, count })
+    })
+    await attempt(async () => {
+      const count = await files.cleanUp(area)
+      if (count > 0) log.info('unused_files_deleted', { area, count })
+    })
+    if (failed !== null) log.error('files_cleaning_failed', { area, ...errorWords(failed) })
+    const now = failed === null ? [] : [{ about: {}, message: 'Files whose time is over could not be deleted. The log of the program says more. It is tried again every hour.' }]
+    await store.inArea(area, (tx) => settleTroubles(tx, 'files.not_deleted', now, clock.now()), 'files.trouble').catch(() => {})
+  }
   const clean = async (): Promise<void> => {
     const { signal } = stopped
     while (!signal.aborted) {
       try {
-        let count = 0
         // also in an area that takes no more files, and in a closed one: what is there already has an end too
-        for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'files.clean')) count += await files.cleanUp(id)
-        if (count > 0) log.info('unused_files_deleted', { count })
+        for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'files.clean')) if (!signal.aborted) await cleanArea(id, signal)
       } catch (err) {
         log.error('files_cleaning_failed', errorWords(err))
       }

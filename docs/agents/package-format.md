@@ -176,6 +176,7 @@ they make a file hard to read or read it in a way that nobody meant:
 | `content_rules.harm[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
 | `content_rules.harm[].then` | yes | `note`, `ask`, `refuse` | "note": the record says it. "ask": people are told at once, and a text that comes in waits for them. "refuse": the text does not go on. |
 | `content_rules.orders_wait` |  | `true` | The next action waits for a person when a text holds a sign of a hidden order, such as "ignore your instructions", also where the area only notes it. |
+| `keep_files` |  | text | For how long after the end of a case its files are kept, in whole days: "30d". An area can keep them for less, and a package never for more than the area. Without it, the time of the area holds. An older Runtime does not know this field, and refuses the release. |
 
 <!-- end -->
 

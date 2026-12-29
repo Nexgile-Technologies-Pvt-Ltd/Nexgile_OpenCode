@@ -24,7 +24,7 @@ beforeEach(async () => {
   at = 0
   asked = []
   const inner = new FolderObjects(folder)
-  own = new OwnObjects({ kind: 'folder', put: (key, value) => inner.put(key, value), get: (key) => (asked.push(key), inner.get(key)), deleteUnder: (prefix) => inner.deleteUnder(prefix), check: () => inner.check() }, () => at)
+  own = new OwnObjects({ kind: 'folder', put: (key, value) => inner.put(key, value), get: (key) => (asked.push(key), inner.get(key)), delete: (key) => inner.delete(key), deleteUnder: (prefix) => inner.deleteUnder(prefix), check: () => inner.check() }, () => at)
   await own.put(MARK, bytes('ours'))
   await own.put('finance/runs/r-1/a', bytes('a value'))
 })
@@ -75,7 +75,7 @@ test('many values are written after one look, and a found value needs none', asy
 
 test('a store that does not answer at the look is away as before, and is not another one', async () => {
   const gone = new Error('no answer')
-  const shaky: ObjectStore = { kind: 's3', put: async () => {}, get: async (key) => { if (key === MARK) throw gone; return null }, deleteUnder: async () => 0, check: async () => {} }
+  const shaky: ObjectStore = { kind: 's3', put: async () => {}, get: async (key) => { if (key === MARK) throw gone; return null }, delete: async () => {}, deleteUnder: async () => 0, check: async () => {} }
   const objects = new OwnObjects(shaky, () => at)
   objects.isShownBy(MARK)
   await expect(objects.get('finance/x')).rejects.toBe(gone)

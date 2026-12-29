@@ -324,7 +324,7 @@ describe('the signed lists', () => {
       await lists.sign('finance')
     }
     let calls = 0
-    const failing = new RecordLists({ store: w.t.store, clock: w.clock, signer, copies: { kind: 'folder', get: (key) => copies.get(key), check: async () => {}, deleteUnder: async () => 0, put: (key, bytes) => (++calls === 2 ? Promise.reject(new Error('no space')) : copies.put(key, bytes)) } })
+    const failing = new RecordLists({ store: w.t.store, clock: w.clock, signer, copies: { kind: 'folder', get: (key) => copies.get(key), check: async () => {}, delete: async () => {}, deleteUnder: async () => 0, put: (key, bytes) => (++calls === 2 ? Promise.reject(new Error('no space')) : copies.put(key, bytes)) } })
     expect(failing.copy('finance')).rejects.toThrow('no space')
     expect((await verifyArea(options, 'finance')).problems.map((p) => [p.code, p.number])).toEqual([['copy_missing', 2], ['copy_missing', 3]])
     expect(await lists.copy('finance')).toBe(2)

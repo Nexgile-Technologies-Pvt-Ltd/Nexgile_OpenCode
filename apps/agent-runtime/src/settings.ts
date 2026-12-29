@@ -75,6 +75,8 @@ export interface AreaSettings {
   recordDays: number | null
   /** For how many days the Runtime keeps what an agent has read, to compare it before something is changed. */
   observationDays: number
+  /** So many days after the end of its case a file goes. False: with the record of its run. */
+  fileDays: number | false
   /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
   content: ContentPolicy
   /** Which of the servers of `checks` are asked about its texts and its actions, where, and what follows while one is away. */
@@ -412,6 +414,7 @@ const MOST_CHECKS = 50
 /** The fields of an area that a page of the Console can change too: each reads what the file has, and what comes from a page. */
 export const AREA_VALUES = {
   observationDays: z.int().min(1).max(36_500),
+  fileDays: z.union([z.literal(false), z.int().min(1).max(36_500)], { error: 'is not a number of days from 1 to 36500, and not false' }),
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
@@ -601,6 +604,7 @@ function schemas({ folder, env }: SettingsSource) {
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
+    fileDays: AREA_VALUES.fileDays.nullish().transform((v) => v ?? false),
     observationDays: AREA_VALUES.observationDays.nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
     content: contentSchema,
     checks: AREA_VALUES.checks.nullish().transform((v): AreaChecks => v ?? NO_CHECKS),

@@ -570,6 +570,7 @@ package = agent_package(
         harm=[content.harm("threats", "hate", level="medium", places=["input"], then="note")],
         orders_wait=True,
     ),
+    keep_files="90d",
     parts=[
         everything, count_again, about_a_person, order_buyer, by_table, by_query, by_question, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),

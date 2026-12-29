@@ -92,12 +92,17 @@ function cellOf(cell: Cell, { comma, decimal }: { comma: string; decimal: string
   return safe.includes(comma) || /["\r\n]/.test(safe) || safe !== safe.trim() ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
+/** One line of a file: a program gets a comma and a point, and somebody who reads German a semicolon and a decimal comma. No text in it becomes a formula. */
+export function csvRow(cells: readonly Cell[], language: CsvLanguage | null): string {
+  const form = language === 'de' ? { comma: ';', decimal: ',' } : { comma: ',', decimal: '.' }
+  return `${cells.map((cell) => cellOf(cell, form)).join(form.comma)}\r\n`
+}
+
 /** The file, a line at a time. `language` null: for a program. */
 export function* usageCsv({ month, by, lines }: { month: string; by: UsageBy; lines: Iterable<UsageLine> }, titles: UsageTitles, language: CsvLanguage | null): Generator<string> {
   const words = WORDS[language ?? 'en']
-  const form = language === 'de' ? { comma: ';', decimal: ',' } : { comma: ',', decimal: '.' }
   const columns = [...COLUMNS[by], ...NUMBERS]
-  const row = (cells: Cell[]): string => `${cells.map((cell) => cellOf(cell, form)).join(form.comma)}\r\n`
+  const row = (cells: Cell[]): string => csvRow(cells, language)
   const head = language === null ? usageColumns(by) : [language === 'de' ? 'Monat' : 'Month', ...columns.map((column) => column[language])]
   // without this mark, Excel takes the letters of a file for those of its own country
   yield `${language === null ? '' : '\ufeff'}${row(head)}`

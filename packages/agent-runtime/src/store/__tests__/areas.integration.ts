@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -1444,6 +1444,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addQuestionFile: { call: (tx) => store.addQuestionFile(tx, fileOf('new')), answer: 'refused' },
   listQuestionFiles: { call: (tx) => store.listQuestionFiles(tx, 'question'), answer: [] },
   getQuestionFile: { call: (tx) => store.getQuestionFile(tx, 'letter'), answer: null },
+  getQuestionFiles: { call: (tx) => store.getQuestionFiles(tx, ['file', 'gone-letter']), answer: [] },
   listQuestionFilesOfCase: { call: (tx, ids) => store.listQuestionFilesOfCase(tx, ids.caseId), answer: [] },
   addFile: { call: (tx) => store.addFile(tx, givenFile(FILE.new), { files: 1, bytes: 10 }), answer: true },
   getFile: { call: async (tx) => [await store.getFile(tx, FILE.coming), await store.getFile(tx, FILE.given)], answer: [null, null] },
@@ -1477,6 +1478,23 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   isMadeForTalkOf: { call: (tx, ids) => store.isMadeForTalkOf(tx, { runId: ids.runId, personId: PERSON }), answer: false },
   receiptOfProgram: { call: (tx, ids) => store.receiptOfProgram(tx, { runId: ids.runId, requestKey: 'program' }), answer: null },
   placesOfMadeFile: { call: (tx, ids) => store.placesOfMadeFile(tx, { id: FILE.made, caseId: ids.caseId }), answer: [] },
+  // area-files.ts
+  listAreaFiles: { call: (tx) => store.listAreaFiles(tx, {}), answer: [] },
+  countAreaFiles: { call: (tx) => store.countAreaFiles(tx, {}), answer: { files: 0, bytes: 0 } },
+  getAreaFiles: { call: (tx) => store.getAreaFiles(tx, [FILE.given, 'file', 'gone-letter']), answer: [] },
+  noteFoundInFile: { call: async (tx) => [await store.noteFoundInFile(tx, FILE.given, ['iban']), await store.noteFoundInFile(tx, 'file', ['iban'])], answer: [undefined, undefined] },
+  holdCaseToDelete: { call: (tx, ids) => store.holdCaseToDelete(tx, ids.caseId), answer: { state: 'forgotten', endedAt: null } },
+  dropFilesOfCase: { call: (tx, ids) => store.dropFilesOfCase(tx, ids.caseId, [FILE.given, FILE.letter, 'file']), answer: [] },
+  listRunsOfCase: { call: (tx, ids) => store.listRunsOfCase(tx, ids.caseId), answer: [] },
+  listFileDays: { call: (tx) => store.listFileDays(tx, at), answer: [] },
+  listFilesPastTime: { call: (tx) => store.listFilesPastTime(tx, { now: new Date('2040-01-01'), areaDays: 1 }), answer: [] },
+  listGoneAnswerFiles: { call: (tx) => store.listGoneAnswerFiles(tx), answer: [] },
+  forgetAnswerFile: { call: (tx) => store.forgetAnswerFile(tx, 'gone-letter'), answer: undefined },
+  listLegalHolds: { call: (tx) => store.listLegalHolds(tx), answer: [] },
+  holdLegalHold: { call: (tx) => store.holdLegalHold(tx, 'hold-of-sales'), answer: null },
+  takeCaseToHold: { call: (tx, ids) => store.takeCaseToHold(tx, ids.caseId), answer: null },
+  isCaseHeld: { call: (tx) => store.isCaseHeld(tx, HELD_CASE), answer: false },
+  namesOfHeldFiles: { call: (tx, ids) => store.namesOfHeldFiles(tx, ids.caseId), answer: [] },
   // file-readings.ts
   readingsOf: { call: (tx, ids) => store.readingsOf(tx, [{ id: FILE.given, caseId: ids.caseId }]), answer: new Map() },
   // read-pages.ts
@@ -1691,6 +1709,8 @@ const WAITS: store.InboxTimes = { askedAt: at, remindAt: at, deadlineAt: at, rem
 const approvalIn = (runId: string, id: string): store.NewApproval => ({ ...WAITS, id, runId, requestKey: 'refund/1', digest: id, rule: 'r', title: 't', effect: 'final', amount: null, request: { inline: {} }, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
 const questionIn = (runId: string, id: string): store.NewQuestion => ({ ...WAITS, id, runId, requestKey: 'ask', title: 't', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
 const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question', personId: PERSON, field: 'photo', name: 'a.jpg', type: 'image/jpeg', digest: 'a'.repeat(64), size: 1, told: null, addedAt: at })
+/** One that the other area keeps for a legal case. */
+const HELD_CASE = 'held-case-of-sales'
 const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`
 const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12), letter: fileNumber(13), nextLetter: fileNumber(14), page: fileNumber(15) }
 const linkOf = (runId: string, name: string): store.NewFileLink => ({ digest: store.sha256(new TextEncoder().encode(name)), runId, fileId: FILE.given, requestKey: 'send', connection: 'prices', account: 'prices', at, endsAt: new Date('2030-01-01') })
@@ -1862,6 +1882,7 @@ beforeAll(async () => {
     await store.takeMemoryToCarry(tx, SERVICE, { holder: 'p', until: new Date('2030-01-01'), now: at, most: 10 })
     await store.noteCarried(tx, SERVICE, CARRIED, 'p', { state: 'there', of: 1, there: 'there-of-sales', version: 1, seenAt: at })
     await store.useMemoryService(tx, SERVICE, at)
+    await store.putLegalHold(tx, { id: 'case-hold-of-sales', kind: 'case', target: HELD_CASE, reason: 'A case at court.', person: 'p', at })
     await store.putLegalHold(tx, { id: 'hold-of-sales', kind: 'memory', target: 'memory-of-sales', reason: 'A case at court.', person: 'p', at })
     await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-2'], tryCase: null }, 'leaving-memory-of-sales')
     await store.addMemoryEntry(tx, 'leaving-memory-of-sales', { text: 'Wants mail.', by: { runId, requestKey: 'remember/2' }, at, until: new Date('2030-01-01') }, null)
@@ -1910,6 +1931,7 @@ beforeAll(async () => {
     await store.endSignal(tx, 'approval', 'used')
     await store.addQuestion(tx, questionIn(runId, 'question'))
     await store.addQuestionFile(tx, fileOf('file'))
+    await store.addQuestionFile(tx, { ...fileOf('gone-letter'), name: 'gone.jpg' })
     await store.addOutside(tx, outsideOn('question', 'jonas'))
     await store.noteOutsideCode(tx, 'jonas', { hash: 'code of jonas', at, codes: 1, since: at })
     await store.addOutsideMail(tx, { outsideId: 'jonas', kind: 'asked', linkNumber: 1 }, at)
@@ -2056,6 +2078,7 @@ beforeAll(async () => {
     await inTests(id, over, state)
   }
   await owner`update files set given_as = 'connection', given_by = ${CAME.connection}, digest = ${CAME.digest} where area_id = 'sales' and id = ${FILE.given}`
+  await owner`update question_files set state = 'gone' where area_id = 'sales' and id = 'gone-letter'`
   await owner`insert into wrong_groups (area_id, id, package, name, cause, made_at) values ('sales', ${WRONG_GROUP}::uuid, 'refunds', 'Forgets the day', 'instructions', ${at}), ('sales', ${WRONG_OTHER}::uuid, 'refunds', 'Is not polite', 'example', ${at})`
   await owner`insert into wrong_cases (area_id, id, package, kind, run_id, test_id, at, group_id) values ('sales', ${WRONG_CASE}::uuid, 'refunds', 'mark', ${runId}, null, ${at}, ${WRONG_GROUP}::uuid), ('sales', ${WRONG_WAITS}::uuid, 'refunds', 'test', null, 'large', ${at}, null)`
   ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, ...ofBase }

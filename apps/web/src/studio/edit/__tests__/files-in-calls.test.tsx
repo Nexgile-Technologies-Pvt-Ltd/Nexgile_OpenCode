@@ -1,5 +1,5 @@
 /** Files in the call of a read and of an action (FIL-5): where the form offers them, and what they are called there. */
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { checkPackage } from '@nexgile/agent-spec/check'
@@ -56,4 +56,27 @@ test('files in ServiceNow, in SharePoint and on a server are ways to read and to
   const reads = (hasFiles: boolean) => ['Which files are there', 'One file<'].map((word) => formOf(contracts, 'ontology/reads/find-ticket.yaml', hasFiles).includes(word))
   expect([reads(true), reads(false)]).toEqual([[true, true], [false, false]])
   expect(['sftp', 'app', 'http'].map((kind) => kindNeeds('connections', ['connections', 'archive', 'kind'], kind))).toEqual(['hasFiles', 'hasConnections', undefined])
+})
+
+describe('for how long the files of a case are kept (FIL-7)', () => {
+  const HEAD = 'agent-package.yaml'
+  const label = 'How long files of a case are kept after its end'
+  const keeps = (value: string): PackageFiles => {
+    const done = edit(example('refund'), { do: 'setField', file: HEAD, path: ['keep_files'], value })
+    if (!done.ok) throw new Error(done.problem.message)
+    return done.files
+  }
+
+  test('is a field of the head of a package where files are switched on, and shows in any case when the package has it', () => {
+    expect(formOf(example('refund'), HEAD, true)).toContain(label)
+    expect(formOf(example('refund'), HEAD, false)).not.toContain(label)
+    expect(formOf(keeps('30d'), HEAD, false)).toContain(label)
+  })
+
+  test('is whole days, and says so', () => {
+    const wrong = (value: string) => checkPackage(keeps(value)).findings.filter(({ path }) => path[0] === 'keep_files').map(({ message }) => message)
+    expect(wrong('30d')).toEqual([])
+    for (const value of ['48h', '20m']) expect(wrong(value)).toEqual(['Write whole days. For example "30d".'])
+    for (const value of ['0d', 'for ever', '99999d']) expect(wrong(value)).toHaveLength(1)
+  })
 })

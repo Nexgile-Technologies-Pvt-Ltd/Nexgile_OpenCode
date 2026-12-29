@@ -108,8 +108,8 @@ export function isOfBases(part: PartName, path: StepPath, call: unknown): boolea
 }
 /** What came with the content rules (SAF-1): the rules of a package for texts. An older Runtime refuses a package that has them. */
 export const isOfContentRules = (part: PartName, path: StepPath): boolean => part === 'manifest' && path.length === 1 && path[0] === 'content_rules'
-/** What came with files over HTTP (FIL-5): how a call sends one. */
-export const isOfSentFiles = (part: PartName, path: StepPath): boolean => (part === 'reads' || part === 'actions') && path.join('.') === 'call.as'
+/** What came with files: how a call sends one (FIL-5), and for how long the files of a case are kept (FIL-7). */
+export const isOfFiles = (part: PartName, path: StepPath): boolean => ((part === 'reads' || part === 'actions') && path.join('.') === 'call.as') || (part === 'manifest' && path.join('.') === 'keep_files')
 /** What has to be switched on before a form offers this kind of a connection. */
 export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): 'hasConnections' | 'hasBases' | 'hasFiles' | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)
 /** The field without which a connection of this kind says nothing, such as which knowledge base it is. A form shows it at once. */

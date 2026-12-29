@@ -24,11 +24,13 @@ export interface NewRelease {
   keyIds: readonly string[]
   installedBy: string
   installedAt: Date
+  /** For so many days after the end of a case the package wants its files to be kept (`keep_files`). Left out: it says nothing. */
+  keepFilesDays?: number | null
   /** The files of a draft that somebody tries (`../tries`): nobody signed them, and no start takes them. */
   isDraft?: boolean
 }
 
-export interface ReleaseRow extends NewRelease {
+export interface ReleaseRow extends Omit<NewRelease, 'keepFilesDays'> {
   isDraft: boolean
   state: ReleaseState
   stateReason: string | null
@@ -84,9 +86,9 @@ export async function lockReleases(tx: AreaTx): Promise<void> {
 /** Installs a release. The version that is there already is answered instead: with another digest it is another package. */
 export async function addRelease(tx: AreaTx, release: NewRelease): Promise<{ isAdded: true } | { isAdded: false; there: ReleaseRow }> {
   const rows = await sqlOf(tx)`
-    insert into releases (area_id, id, package, version, digest, format, signer, signed_at, statement, archive_digest, archive_size, needs_connections, key_ids, installed_by, installed_at, is_draft)
+    insert into releases (area_id, id, package, version, digest, format, signer, signed_at, statement, archive_digest, archive_size, needs_connections, key_ids, installed_by, installed_at, is_draft, keep_files_days)
     values (${tx.area}, ${release.id}, ${release.package}, ${release.version}, ${release.digest}, ${release.format}, ${release.signer}, ${release.signedAt}, ${JSON.stringify(release.statement)}::text::jsonb,
-      ${release.archive.digest}, ${release.archive.size}, array(select jsonb_array_elements_text(${JSON.stringify(release.needsConnections)}::text::jsonb)), array(select jsonb_array_elements_text(${JSON.stringify(release.keyIds)}::text::jsonb)), ${release.installedBy}, ${release.installedAt}, ${release.isDraft ?? false})
+      ${release.archive.digest}, ${release.archive.size}, array(select jsonb_array_elements_text(${JSON.stringify(release.needsConnections)}::text::jsonb)), array(select jsonb_array_elements_text(${JSON.stringify(release.keyIds)}::text::jsonb)), ${release.installedBy}, ${release.installedAt}, ${release.isDraft ?? false}, ${release.keepFilesDays ?? null})
     on conflict (area_id, package, version) do nothing returning id`
   if (rows.length > 0) return { isAdded: true }
   return { isAdded: false, there: (await findRelease(tx, release.package, release.version))! }

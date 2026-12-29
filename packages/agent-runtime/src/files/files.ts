@@ -29,6 +29,8 @@ export type FileProblem =
   | 'file_name'
   /** The sender has too many unused files here. */
   | 'too_many_files'
+  /** The files of the area take all the room that its settings give them. */
+  | 'area_full'
   /** Nobody gave this caller such a file, or its time is over. */
   | 'file_unknown'
   /** The bytes do not go on where the last ones ended. */
@@ -51,6 +53,8 @@ export interface FilesOptions {
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>
   rulesOf(areaId: string): FileRules
+  /** Whether a file of this size still has room in the area. Left out: it always has. */
+  hasRoom?(areaId: string, size: number): Promise<boolean>
   /** A look that broke for a reason that is none of the file. */
   onError(error: unknown, file: { areaId: string; id: string }): void
 }
@@ -108,6 +112,8 @@ export class Files {
     if (size > MOST_OF_A_FILE) return refused('file_too_large', `This file is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB, and nothing takes such a file here.`)
     const name = fileName(given)
     if (name === null) return refused('file_name', 'This file has no name that can be saved. Rename it, and choose it again.')
+    // what a case at work gets and makes comes in in any case: no run ends because the room is full
+    if (told === null && (FROM_OUTSIDE.has(by.kind) || forBase) && (await this.options.hasRoom?.(areaId, size)) === false) return AREA_FULL
     const at = clock.now()
     const file = await store.inArea(areaId, async (tx) => {
       const row = { id, name, type: safeType(type), size, digest: digest ?? null, told, givenBy: by, addedAt: at, dataKey: newFileKey(keys, areaId, id), until: this.until(areaId, at) }
@@ -341,6 +347,9 @@ async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
 }
 
 const refused = (reason: FileProblem, message: string, received?: number): FileRefused => ({ kind: 'refused', reason, message, ...(received !== undefined && { received }) })
+const AREA_FULL = refused('area_full', 'The files of this area take all the room that they may have, so no new one comes in. Whoever looks after the area can delete old files, or give them more room.')
+/** Those that hand in a file before anything works with it. */
+const FROM_OUTSIDE: ReadonlySet<FileGiver['kind']> = new Set(['person', 'api', 'event'])
 const UNKNOWN = refused('file_unknown', 'You gave no such file here, or its time is over.')
 const otherPlace = ({ received }: FileRow): FileRefused => refused('other_place', `${received} bytes of this file are here. Go on behind them.`, received)
 const isOf = ({ givenBy }: FileRow, by: FileGiver): boolean => givenBy.kind === by.kind && givenBy.id === by.id

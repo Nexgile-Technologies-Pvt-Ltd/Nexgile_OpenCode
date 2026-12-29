@@ -11362,6 +11362,61 @@ export interface ApiRoutes {
       }
     }
   }
+  /** Every file that came into the area or was written in it, the newest first, with its case, who gave it, its size and until when it stays. Names and sizes alone: `mayOpen` says whether the caller may open one. As JSON or as a file with commas (CSV). */
+  'files.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      origin?: "came" | "written"
+      olderThanDays?: number
+      only?: "held" | "personal" | "bank"
+      before?: string
+      limit?: number
+      format?: "json" | "csv"
+      language?: "en" | "de"
+    }
+    body: undefined
+    answer: {
+      files: Array<{
+        id: string
+        name: string | null
+        type: string
+        size: number
+        addedAt: string
+        who: {
+          kind: "person" | "outside" | "key" | "event" | "system" | "source" | "agent" | "workflow"
+          name: string | null
+        }
+        case: {
+          id: string
+          key: string | null
+          run: string | null
+          isTry: boolean
+        } | null
+        package: string | null
+        workflow: {
+          id: string
+          title: string | null
+        } | null
+        base: {
+          id: string
+          title: string | null
+        } | null
+        kept: {
+          why: "day" | "hold" | "open" | "base" | "always" | "deleting"
+          at: string | null
+        }
+        personal: Array<string>
+        sameElsewhere: number
+        mayOpen: boolean
+      }>
+      next: string | null
+      timeZone: string
+    }
+  }
   /** Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to or with which an agent talks. */
   'files.begin': {
     params: {
@@ -11427,6 +11482,107 @@ export interface ApiRoutes {
       } | null
       hasPictures: boolean
     }
+  }
+  /** How many files the area has, how much room they take and may take, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list. */
+  'files.space': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      origin?: "came" | "written"
+      olderThanDays?: number
+      only?: "held" | "personal" | "bank"
+    }
+    body: undefined
+    answer: {
+      files: number
+      bytes: number
+      most: number | null
+      state: "free" | "tight" | "full"
+      found: {
+        files: number
+        bytes: number
+      } | null
+      time: {
+        days: number | null
+        next: {
+          days: number
+          from: string
+        } | null
+        recordDays: number | null
+      }
+    }
+  }
+  /** Deletes files whose case is over, for ever and with every copy of their text here. The record of each case stays and says who deleted which file, when and why. What cannot go stays, and the answer says why. */
+  'files.delete': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      files: Array<string>
+      reason: string
+    }
+    answer: {
+      deleted: Array<string>
+      left: Array<{
+        file: string
+        why: "gone" | "open" | "held" | "base" | "try"
+        message: string
+      }>
+      deleting: number
+    }
+  }
+  /** What has to stay for a legal case, the newest first: cases with their files, and what agents remember about somebody. */
+  'holds.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      holds: Array<{
+        id: string
+        kind: "case" | "memory"
+        target: string
+        case: string | null
+        run: string | null
+        package: string | null
+        files: number
+        reason: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      }>
+    }
+  }
+  /** Keeps a case for a legal case: from now on nothing deletes its files, its record or its personal data, not by hand, not after their time and not by the command that forgets a person. Work goes on. */
+  'holds.put': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      case: string
+      reason: string
+    }
+    answer: null
+  }
+  /** Ends a hold: what is past its time goes with the next round, within an hour. */
+  'holds.end': {
+    params: {
+      area: string
+      hold: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: null
   }
   /** Takes the next bytes of a file, which begin where the last ones ended (`received`). After a break, files.get says how much has arrived. The answer to the last ones says what a look into the file has found. */
   'files.go_on': {
@@ -11978,7 +12134,7 @@ export interface ApiRoutes {
     }
     answer: null
   }
-  /** Deletes what was said, for everybody and for ever, and stops an answer that is on its way. The record keeps that there was a conversation, what it changed in other systems, and that it was deleted. */
+  /** Deletes what was said, for everybody and for ever, and stops an answer that is on its way. The record keeps that there was a conversation, what it changed in other systems, and that it was deleted. One that has to stay for a legal case is not deleted: `409` with the reason `held`. */
   'conversations.delete': {
     params: {
       area: string
@@ -17478,7 +17634,13 @@ schedules.history GET ~/schedules/{schedule}/starts builder,approver,operator,au
 schedules.pause POST ~/schedules/{schedule}/pause operator,administrator
 schedules.go_on POST ~/schedules/{schedule}/go-on operator,administrator
 schedules.start POST ~/schedules/{schedule}/start operator,administrator
+files.list GET ~/files operator,auditor
 files.begin POST ~/files * application/octet-stream
+files.space GET ~/files-space operator,auditor,administrator
+files.delete POST ~/files/deletions operator
+holds.list GET ~/holds operator,auditor
+holds.put POST ~/holds operator
+holds.end POST ~/holds/{hold}/end operator
 files.go_on PATCH ~/files/{file} * application/octet-stream
 files.drop DELETE ~/files/{file} *
 files.get GET ~/files/{file} *

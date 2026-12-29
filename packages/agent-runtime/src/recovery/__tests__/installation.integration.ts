@@ -431,7 +431,7 @@ test('an object store that does not answer: the beat fails, nothing is decided, 
   let isAway: 'get' | 'put' | null = null
   const away = async () => Promise.reject(new Error('away'))
   const { objects } = t.store
-  const shaky: ObjectStore = { kind: objects.kind, get: (key) => (isAway === 'get' ? away() : objects.get(key)), put: (key, bytes) => (isAway === 'put' ? away() : objects.put(key, bytes)), deleteUnder: (prefix) => objects.deleteUnder(prefix), check: () => objects.check() }
+  const shaky: ObjectStore = { kind: objects.kind, get: (key) => (isAway === 'get' ? away() : objects.get(key)), put: (key, bytes) => (isAway === 'put' ? away() : objects.put(key, bytes)), delete: (key) => objects.delete(key), deleteUnder: (prefix) => objects.deleteUnder(prefix), check: () => objects.check() }
   const one = installation(Object.assign(Object.create(t.store) as Store, { objects: shaky }))
   // the very first mark is not written: the next start is no restore
   isAway = 'put'

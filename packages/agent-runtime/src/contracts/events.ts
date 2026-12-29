@@ -23,6 +23,7 @@ export type RunEvent =
   | FileFetched
   | FilePlaced
   | FileTakenAway
+  | FileDeleted
   | FileMade
   | FileWritten
   | FileRead
@@ -201,6 +202,24 @@ interface FileTakenAway {
   connection: string
   kind: string
   there: string
+}
+
+/**
+ * A file of the case is deleted here, after the case was over (FIL-7): its bytes, and every copy of its text. Who did it is the actor. This event and the
+ * one with which the file came are all that is left of it.
+ */
+interface FileDeleted {
+  type: 'file.deleted'
+  v: 1
+  file: string
+  name: string
+  size: number
+  /** `person`: somebody has deleted it, and says why in `reason`. `time`: it was kept for `days` after the end of its case. */
+  because: 'person' | 'time'
+  reason: string | null
+  days: number | null
+  /** Of a PDF that went along: the file of which it was made. */
+  madeFrom: string | null
 }
 
 /** A file that a program of an agent has written, such as a chart or a table, belongs to the case from now on (SBX-3), one event for each. */
@@ -1161,6 +1180,7 @@ export const RUN_EVENTS = {
   'file.fetched': [1],
   'file.placed': [1],
   'file.taken_away': [1],
+  'file.deleted': [1],
   'file.made': [1],
   'file.written': [1],
   'file.read': [1, 2],

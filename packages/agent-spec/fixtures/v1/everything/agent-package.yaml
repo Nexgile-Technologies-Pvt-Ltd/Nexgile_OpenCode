@@ -43,3 +43,4 @@ content_rules:
         - input
       then: note
   orders_wait: true
+keep_files: 90d

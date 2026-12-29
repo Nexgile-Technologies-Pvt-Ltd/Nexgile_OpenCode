@@ -24,6 +24,7 @@ import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { filePageRoutes } from './file-pages.ts'
 import { fileVersionRoutes } from './file-versions.ts'
+import { areaFileRoutes } from './area-files.ts'
 import { fileLinkRoutes } from './file-links.ts'
 import { fileRoutes } from './files.ts'
 import { findRunRoutes } from './find-runs.ts'
@@ -121,6 +122,7 @@ export const ROUTES: readonly Route[] = [
   ...toolRoutes,
   ...startRoutes,
   ...scheduleRoutes,
+  ...areaFileRoutes,
   ...fileRoutes,
   ...fileLinkRoutes,
   ...filePageRoutes,

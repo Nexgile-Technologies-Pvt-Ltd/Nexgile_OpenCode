@@ -280,7 +280,7 @@ export async function getTurnOfRun(tx: AreaTx, runId: string): Promise<TurnOfRun
 /** Conversations of which a message was sent before this moment, by their ids, after `after`. */
 export async function listConversationsWithOldTurns(tx: AreaTx, before: Date, page: { after?: string; limit?: number } = {}): Promise<string[]> {
   const rows = all(await sqlOf(tx)<{ id: string }>`
-    select id from conversations c where area_id = ${tx.area} and id > ${page.after ?? ''} and state <> 'deleting' and created_at < ${before}
+    select id from conversations c where area_id = ${tx.area} and id > ${page.after ?? ''} and state <> 'deleting' and created_at < ${before} and not case_is_held(c.area_id, c.case_id)
       and (select t.said_at from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id order by t.number limit 1) < ${before}
     order by id limit ${pageSize(page.limit)}`)
   return rows.map(({ id }) => id)
@@ -341,7 +341,7 @@ export async function isNothingLeft(tx: AreaTx, conversationId: string): Promise
 /** Those whose time is over and that have no open work, those of which nothing is left, and those whose deletion has begun: the oldest first. */
 export async function listConversationsToDelete(tx: AreaTx, now: Date, limit = 100): Promise<Array<Pick<ConversationRow, 'id' | 'state'>>> {
   return all(await sqlOf(tx)<Pick<ConversationRow, 'id' | 'state'>>`
-    select id, state from conversations c where area_id = ${tx.area} and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null))
+    select id, state from conversations c where area_id = ${tx.area} and not case_is_held(area_id, case_id) and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null))
       or (not exists (select 1 from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id) and not exists (select 1 from conversation_summaries s where s.area_id = c.area_id and s.conversation_id = c.id)))
     order by until, id limit ${limit}`)
 }

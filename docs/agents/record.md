@@ -90,6 +90,8 @@ Without a setting, for ever. With `recordDays` in the settings of an area, the r
 - At its start the Runtime writes a changed `recordDays` into the record of the area (`records.days_set`). **A shorter time holds one week later**, and so does the first one of an area; a longer one, or none, holds at once. So you have a week to see a mistake in the settings.
 - A run whose time is not quite over waits for the next hour, and the others go. The lists are copied before anything is deleted.
 - One event of the area says how many records were deleted and holds a digest over them. So the check tells a deletion after its time from one that somebody did by hand.
+- **Files can go sooner** than the record, after the [`fileDays`](files.md#how-long-files-stay) of the area or by hand. The record then says `file.deleted`. They never stay for longer than it.
+- A case that [has to stay for a legal case](files.md#hold-a-case-for-a-legal-case) keeps its records until somebody ends the hold, also after their time.
 - What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions, in the same form as [after a case was forgotten](#delete-the-personal-data-of-one-case). With them, no action is ever done a second time.
 
 ## When a person asks for their data
@@ -139,7 +141,7 @@ bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193â
 
 `--case` can stand there several times. Each case is deleted by itself: one that cannot go holds up no other, is named, and the command ends with 1.
 
-It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first, in the Console or with a [stop](stops.md). A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
+It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first, in the Console or with a [stop](stops.md). So is a case that [has to stay for a legal case](files.md#hold-a-case-for-a-legal-case): the command says since when, why, and which files stay with it. A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
 
 A case can also lose the values of some of its runs and go on: the oldest messages of a [conversation](conversations.md#how-long-it-is-kept) go after the `messageDays` of the area. The key of the case stays for the others, so in each event of such a run the personal part itself is deleted, and the digest that it had stands in its place. It is a digest of encrypted bytes, from which nobody can guess anything. With it, the check of the run finds what it found before.
 

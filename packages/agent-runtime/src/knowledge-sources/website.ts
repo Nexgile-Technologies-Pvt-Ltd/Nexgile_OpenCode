@@ -312,7 +312,7 @@ class WebsiteReading {
     const { areaId } = this.work
     const begun = await files.begin({ areaId, by: this.giver, name, type, size: bytes.length, forBase: 'source' })
     if (begun.kind === 'refused') {
-      if (begun.reason === 'too_many_files') throw new GivenUp('no_room', null)
+      if (begun.reason === 'too_many_files' || begun.reason === 'area_full') throw new GivenUp('no_room', null)
       return { why: begun.reason === 'file_empty' ? 'empty' : begun.reason === 'file_too_large' ? 'too_large' : 'unreadable' }
     }
     try {

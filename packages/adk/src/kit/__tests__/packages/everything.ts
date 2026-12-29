@@ -459,6 +459,7 @@ export default agentPackage({
     harm: [{ kinds: ['threats', 'hate'], level: 'medium', places: ['input'], then: 'note' }],
     ordersWait: true,
   },
+  keepFiles: '90d',
   connections: {
     finance: { kind: 'http', title: 'Finance', description: 'Invoices and refunds.', access: 'itself' },
     tools: { kind: 'mcp', access: 'person' },

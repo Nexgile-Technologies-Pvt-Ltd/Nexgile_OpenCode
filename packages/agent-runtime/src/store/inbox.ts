@@ -491,7 +491,7 @@ export async function addQuestionFile(tx: AreaTx, f: Omit<QuestionFile, 'told'> 
 export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise<QuestionFile[]> {
   const rows = await sqlOf(tx)<Omit<QuestionFile, 'size'> & { size: string | number }>`
     select id, question_id as "questionId", coalesce('outside:' || outside_id, person_id) as "personId", field, name, type, digest, size, told, added_at as "addedAt"
-    from question_files where area_id = ${tx.area} and question_id = ${questionId} order by added_at, id`
+    from question_files where area_id = ${tx.area} and question_id = ${questionId} and state <> 'gone' order by added_at, id`
   return rows.map(row => ({ ...row, size: Number(row.size) }))
 }
 
@@ -499,6 +499,9 @@ export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise
 /** `isAnswered`: until then it is a draft of whoever has put it into the form. */
 export type AnswerFile = QuestionFile & { runId: string; caseId: string; givenBy: string | null; isAnswered: boolean }
 export const getQuestionFile = async (tx: AreaTx, id: string): Promise<AnswerFile | null> => one(await answerFiles(tx, partOf(tx)`f.id = ${id}`))
+/** Those of these that are there. */
+export const getQuestionFiles = async (tx: AreaTx, ids: readonly string[]): Promise<AnswerFile[]> =>
+  ids.length === 0 ? [] : answerFiles(tx, partOf(tx)`f.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`)
 /** Those of all questions of a case, the oldest first. */
 export const listQuestionFilesOfCase = (tx: AreaTx, caseId: string): Promise<AnswerFile[]> => answerFiles(tx, partOf(tx)`q.run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId})`)
 
@@ -507,7 +510,7 @@ async function answerFiles(tx: AreaTx, which: ReturnType<ReturnType<typeof partO
     select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt",
       q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
-    where f.area_id = ${tx.area} and ${which} order by f.added_at, f.id`)
+    where f.area_id = ${tx.area} and f.state <> 'gone' and ${which} order by f.added_at, f.id`)
 }
 
 /**
