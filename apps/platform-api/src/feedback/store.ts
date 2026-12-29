@@ -47,6 +47,7 @@ import {
   type AlarmTool,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { tellFeedbackChanged } from '../specs/activity.ts'
 import { alarmOfItem, alarmSummary } from './alarms/view.ts'
 import { readOnlyRow } from '../specs/authz.ts'
 import { HAS_LEFT } from '../specs/guests/former.ts'
@@ -266,6 +267,7 @@ export async function writeItemTriage(tx: OrgTx, id: string, next: { status: Fee
     where org_id = ${tx.orgId} and id = ${id}
     returning ${ITEM_COLUMNS(tx)}`
   if (!rows[0]) throw new ApiError('not_found')
+  await tellFeedbackChanged(tx, rows[0].projectId)
   return rows[0]
 }
 
@@ -409,6 +411,7 @@ export async function insertTheme(tx: OrgTx, input: { projectId: string; title: 
     insert into feedback_themes (id, org_id, project_id, number, title, description, created_by, created_at, updated_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${input.projectId}, ${number}, ${input.title}, ${input.description}, ${input.createdBy}, ${input.now}, ${input.now})
     returning id`
+  await tellFeedbackChanged(tx, input.projectId)
   return (await readTheme(tx, rows[0]!.id)) as ThemeRow
 }
 
@@ -448,6 +451,7 @@ export async function writeTheme(tx: OrgTx, id: string, next: ThemeFields, now: 
       feature_id as "featureId", assignee_id as "assigneeId", brief, created_by as "createdBy", created_at as "createdAt",
       updated_at as "updatedAt"`
   if (!rows[0]) throw new ApiError('not_found')
+  await tellFeedbackChanged(tx, rows[0].projectId)
   return rows[0]
 }
 

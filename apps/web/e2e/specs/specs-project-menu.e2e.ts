@@ -462,6 +462,10 @@ test('the numbers: 0, 5 and 120 with their words; one that changes; an answer th
   const item = await clientOf(team).call('specs.workItems.create', { params, body: { title: 'Print the label' } })
   await clientOf(team).call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version, status: 'in_progress', assigneeId: team.owner.userId } })
   await expect(count('items')).toContainText('1', { timeout: 10_000 })
+  // somebody sorts the message: it goes from the number at once, not with the next minute
+  const [message] = (await clientOf(team).call('specs.feedback.list', { params, query: {} })).items
+  await clientOf(team).call('specs.feedback.update', { params: { orgId: team.orgId, itemId: message!.id }, body: { status: 'triaged', updatedAt: message!.updatedAt } })
+  await expect(count('feedback')).toHaveCount(0, { timeout: 10_000 })
 
   // the answer fails: the menu stands without numbers and works; nothing is said about it
   const failed = await numbers(page, 'fails')

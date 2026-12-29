@@ -12,6 +12,7 @@
  *   `<project_id>:knowledge`): the streams send one `knowledge_file.changed` about the project, without the file's id, so
  *   that nobody hears of a file they cannot open. It is a hint: a stream that was away does not get it later, because a
  *   page reads its list again when it connects. Somebody with a role on a part (SGN-7) does not get it either.
+ *   Feedback that was sorted, and a theme that changed, are told the same way (`tellFeedbackChanged`, `feedback_item.changed`).
  * - Order: rows commit out of the order of their ids. An id is taken inside the change's transaction, so of two changes
  *   made at the same moment the one with the higher id may be there first. A stream therefore remembers which rows it
  *   read in the last minute (`EVENTS_LATE_MS`) and leaves out only those, never "every id below the last one": the
@@ -43,7 +44,7 @@ import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjec
 import { ApiError } from '../../http/errors.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { KNOWLEDGE_CHANGED, SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
+import { FEEDBACK_CHANGED, KNOWLEDGE_CHANGED, SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
 
 /** SHL-4: `<projectId>`, or `<projectId>:<userId>` for what is that person's alone. Sent by triggers of the database. */
@@ -157,10 +158,18 @@ export class ReadRows {
   }
 }
 
-/** The event that says that some knowledge file of the project changed; `last` is the highest id the stream sent. */
-export function knowledgeChangedEvent(projectId: string, last: bigint, at: Date): SpecsProjectEvent {
+/** What changes without an activity row, by what stands in place of the row's id. */
+const HINTS = {
+  [KNOWLEDGE_CHANGED]: { type: 'knowledge_file.changed', verb: 'specs.knowledge.changed', objectType: 'knowledge_file' },
+  [FEEDBACK_CHANGED]: { type: 'feedback_item.changed', verb: 'specs.feedback.changed', objectType: 'feedback_item' },
+} as const
+type Hint = keyof typeof HINTS
+const isHint = (what: string): what is Hint => Object.hasOwn(HINTS, what)
+
+/** The event that says that something of the kind changed in the project; `last` is the highest id the stream sent. */
+function hintEvent(hint: Hint, projectId: string, last: bigint, at: Date): SpecsProjectEvent {
   // a project without any activity has no id to name: 1 is the lowest one there is
-  return { id: (last > 0n ? last : 1n).toString(), type: 'knowledge_file.changed', verb: 'specs.knowledge.changed', objectType: 'knowledge_file', objectId: projectId, at: at.toISOString() }
+  return { id: (last > 0n ? last : 1n).toString(), ...HINTS[hint], objectId: projectId, at: at.toISOString() }
 }
 
 /** The event that says that the stream's own person may do something else in the project now, for a change that has no row of it. */
@@ -201,8 +210,8 @@ interface Stream {
   rows: ReadRows
   /** What agents do in the project changed since the last read. */
   agentsAtWork: boolean
-  /** A knowledge file changed since the last read (`tellKnowledgeChanged`). */
-  knowledgeChanged: boolean
+  /** What changed since the last read without a row of its own (`tellKnowledgeChanged`, `tellFeedbackChanged`). */
+  hints: Set<Hint>
   send(text: string): void
   end(): void
   closed: boolean
@@ -303,7 +312,7 @@ export class ProjectEventStreams {
       last,
       rows,
       agentsAtWork: false,
-      knowledgeChanged: false,
+      hints: new Set(),
       closed: false,
       reading: null,
       again: false,
@@ -385,9 +394,9 @@ export class ProjectEventStreams {
     if (/^[1-9]/.test(what)) {
       const id = BigInt(what)
       for (const stream of streams) if (!stream.rows.has(id)) void this.read(stream)
-    } else if (what === KNOWLEDGE_CHANGED) {
+    } else if (isHint(what)) {
       for (const stream of streams) {
-        stream.knowledgeChanged = true
+        stream.hints.add(what)
         void this.read(stream)
       }
     }
@@ -488,11 +497,10 @@ export class ProjectEventStreams {
       if (r.documentId && !out.readable.get(r.documentId) && !out.deletes.has(r.id)) continue
       stream.send(sseMessage(toProjectEvent(r), stream.last.toString()))
     }
-    if (stream.knowledgeChanged) {
-      stream.knowledgeChanged = false
-      // SGN-7: somebody with a part of the project is not told that something changed outside of it
-      if (out.part === '') stream.send(sseMessage(knowledgeChangedEvent(stream.projectId, stream.last, new Date()), stream.last.toString()))
-    }
+    const hints = [...stream.hints]
+    stream.hints.clear()
+    // SGN-7: somebody with a part of the project is not told that something changed outside of it
+    if (out.part === '') for (const hint of hints) stream.send(sseMessage(hintEvent(hint, stream.projectId, stream.last, new Date()), stream.last.toString()))
     const tellOwnAccess = (verb: Parameters<typeof ownAccessEvent>[2]) => stream.send(sseMessage(ownAccessEvent(stream.userId, stream.last, verb, new Date()), stream.last.toString()))
     if (stream.part !== out.part) {
       stream.part = out.part

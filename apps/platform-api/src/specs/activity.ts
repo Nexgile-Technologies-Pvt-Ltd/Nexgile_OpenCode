@@ -35,6 +35,8 @@ import { projectResource, READS } from './http.ts'
 export const SPECS_ACTIVITY_CHANNEL = 'spec_activity'
 /** What stands in place of the row's id when a knowledge file of the project changed and no activity row says so. */
 export const KNOWLEDGE_CHANGED = 'knowledge'
+/** The same for its feedback: a message that was sorted, a theme that was made or changed. */
+export const FEEDBACK_CHANGED = 'feedback'
 
 /** Every specs verb is an audit action of the catalogue (src/audit/catalogue.ts). */
 export type SpecsVerb = Extract<AuditAction, `specs.${string}`>
@@ -149,6 +151,14 @@ export interface SpecsEventContext {
 export async function tellKnowledgeChanged(tx: OrgTx, projectId: string | null): Promise<void> {
   if (projectId === null) return
   await tx.named('specs.activity.knowledge_changed')`select pg_notify(${SPECS_ACTIVITY_CHANNEL}, ${`${projectId}:${KNOWLEDGE_CHANGED}`})`
+}
+
+/**
+ * The same for the feedback of the project (QAL): a message was sorted, a theme was made, changed or merged. It names neither, and the
+ * menu's "2 not sorted yet" and the open desk of a colleague follow at once.
+ */
+export async function tellFeedbackChanged(tx: OrgTx, projectId: string): Promise<void> {
+  await tx.named('specs.activity.feedback_changed')`select pg_notify(${SPECS_ACTIVITY_CHANNEL}, ${`${projectId}:${FEEDBACK_CHANGED}`})`
 }
 
 /**
