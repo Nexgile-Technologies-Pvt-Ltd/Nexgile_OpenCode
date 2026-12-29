@@ -242,6 +242,13 @@ describe('the report for an auditor', () => {
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
   })
 
+  test('letters that the PDF has no font for: it says so, and not that somebody should try again; the JSON has them', async () => {
+    const words = 'כן, מאושר'
+    await s.signed(answered(on({}, 'gdpr'), 'gdpr', { special: { says: 'yes', words } }))
+    expect(await s.refused(s.call(A.viewer, 'GET', '/sets/gdpr/report?format=pdf'))).toEqual([409, 'conflict', 'no_font'])
+    expect(JSON.stringify(await report('gdpr'))).toContain(words)
+  })
+
   test('the words of a secret list stand in no report, and what is not there is 404', async () => {
     await s.signed(on({ content: { own: [{ name: 'Projects', words: ['Falcon-Seven'], secret: true }] } }, 'fair'))
     expect(JSON.stringify(await report('fair', '', A.owner))).not.toContain('Falcon')

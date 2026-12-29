@@ -79,6 +79,7 @@ export function studioProblem(error: unknown): StudioProblem {
   const locked = lockedOf(error)?.lock
   if (locked) return { key: locked.path === '' ? 'studio.locks.refused.project' : 'studio.locks.refused.part', values: { part: locked.path, reason: written(locked.reason) } }
   if (reasonOf(error) === 'locked_already') return { key: 'studio.locks.refused.already' }
+  if (reasonOf(error) === 'no_font') return { key: 'studio.errors.noFont' }
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined

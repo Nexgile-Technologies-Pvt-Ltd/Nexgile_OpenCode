@@ -28,12 +28,28 @@ export function scriptRuns(text: string): { script: Script; text: string }[] {
   return runs.map((run) => ({ script: run.script ?? 'latin', text: run.text }))
 }
 
-/** Whether a paragraph is written from right to left: its first letter decides, as in a browser (`dir="auto"`). */
+/** Whether a paragraph is written from right to left: its first letter decides, as in a browser (`dir="auto"`), and what is set apart has no say. */
 export function isRightToLeft(text: string): boolean {
   if (PLAIN.test(text)) return false
-  for (const char of text) if (LETTER.test(char)) return RIGHT_TO_LEFT.test(char)
+  let depth = 0
+  for (const char of text) {
+    if (char >= '\u2066' && char <= '\u2068') depth++
+    else if (char === '\u2069') depth = Math.max(0, depth - 1)
+    else if (depth === 0 && LETTER.test(char)) return RIGHT_TO_LEFT.test(char)
+  }
   return false
 }
+
+/**
+ * Words of a person as they go into a sentence of ours. A name that is written from right to left is set apart from the words around it (Unicode's
+ * first-strong isolate), which else change places with its brackets and numbers. A sign with which somebody turns the direction of a text goes.
+ */
+export const apart = (words: string): string =>
+  words
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
+    .split('\n')
+    .map((line) => (RIGHT_TO_LEFT.test(line) ? `\u2068${line}\u2069` : line))
+    .join('\n')
 
 /** The language East Asian text is most likely in: kana is Japanese, hangul Korean, and Han characters alone are read as Chinese. */
 export function eastAsianLanguage(text: string): 'ja' | 'ko' | 'zh' | null {

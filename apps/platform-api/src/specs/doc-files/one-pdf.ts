@@ -16,7 +16,7 @@ export async function pdfOf({ job, document }: { job: DocFileJob; document: DocF
       if (err instanceof MakerFailed) throw failed()
       throw err
     })
-    if (!('ok' in answer)) throw failed()
+    if (!('ok' in answer)) throw answer.refused === 'no_font' ? new ApiError('conflict', 'The PDF has no font for some letters, such as Hebrew, Thai or Korean ones.', { details: { reason: 'no_font' } }) : failed()
     return Bun.file(join(folder, 'out')).bytes()
   })
 }

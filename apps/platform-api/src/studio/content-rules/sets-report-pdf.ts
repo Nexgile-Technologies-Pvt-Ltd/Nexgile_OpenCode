@@ -3,6 +3,7 @@ import type { StudioRulesReport, StudioRulesReportRule } from '@nexgile/platform
 import { N } from '@nexgile/spec-editor'
 import type { JSONContent } from '@tiptap/core'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
+import { apart } from '../../doc-files/scripts.ts'
 import { fileWords, type Translate } from '../../specs/doc-files/words.ts'
 
 const SETS = 'studio.contentRules.sets'
@@ -19,7 +20,7 @@ const link = (value: string, href: string): JSONContent => text(value, { type: N
 const inline = (line: Line): JSONContent[] => line.filter(({ type, text: words }) => type !== N.text || words !== '')
 const lines = (all: readonly Line[]): JSONContent[] => all.filter((line) => inline(line).length > 0).flatMap((line, at) => [...(at === 0 ? [] : [{ type: N.hardBreak }]), ...inline(line)])
 /** What a person wrote, with their own line breaks. */
-const typed = (words: string): Line[] => words.split(/\r?\n/).map((line) => [text(line.trim())])
+const typed = (words: string): Line[] => words.split(/\r\n|\r|\n/).map((line) => [text(line.trim())])
 const heading = (level: number, words: string): JSONContent => ({ type: N.heading, attrs: { level }, content: [text(words)] })
 const paragraph = (...all: Line[]): JSONContent => ({ type: N.paragraph, content: lines(all) })
 const table = (head: readonly string[], rows: ReadonlyArray<ReadonlyArray<readonly Line[]>>): JSONContent => ({
@@ -31,7 +32,7 @@ const table = (head: readonly string[], rows: ReadonlyArray<ReadonlyArray<readon
 })
 
 export function reportPdf(report: StudioRulesReport, t: Translate, timeZone: string): { job: DocFileJob; document: DocFileDocument } {
-  const w = (key: string, values?: Record<string, unknown>) => t(`${SETS}.${key}`, values)
+  const w = (key: string, values: Record<string, unknown> = {}) => t(`${SETS}.${key}`, Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'string' ? apart(value) : value])))
   const days = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone })
   const minutes = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone })
   const whole = new Intl.NumberFormat('en')
@@ -131,7 +132,7 @@ class Said {
   versions({ versions }: StudioRulesReport): JSONContent {
     return table([this.w('report.versionColumn'), this.w('report.written'), this.w('report.reason'), this.w('report.approved')], versions.map((one) => [
       [[bold(String(one.number))], [text(this.day(one.signed_at))]],
-      [[text(one.written_by.map((name) => this.name(name)).join(', '))]],
+      [[text(one.written_by.map((name) => apart(this.name(name))).join(', '))]],
       typed(one.reason),
       typed(this.w('report.approvedOn', { name: this.name(one.approved_by), date: this.day(one.approved_at), words: one.approved_words })),
     ]))
