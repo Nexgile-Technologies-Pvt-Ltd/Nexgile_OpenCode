@@ -500,7 +500,7 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {people.length >= FIND_FROM && (
-        <input type="search" value={find} aria-label={t('specs.approvals.policy.findPerson')} placeholder={t('specs.approvals.policy.findPerson')} aria-controls={`${id}-people`} onChange={(event) => setFind(event.target.value)} className={`${FIELD} w-full border-border`} data-policy-find="" />
+        <input type="search" autoComplete="off" value={find} aria-label={t('specs.approvals.policy.findPerson')} placeholder={t('specs.approvals.policy.findPerson')} aria-controls={`${id}-people`} onChange={(event) => setFind(event.target.value)} className={`${FIELD} w-full border-border`} data-policy-find="" />
       )}
       <div id={`${id}-people`} className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto">
         {shown.map((person) => {

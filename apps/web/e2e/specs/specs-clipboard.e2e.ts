@@ -1,11 +1,16 @@
 /**
- * Copying where the browser gives no page its clipboard (SHL-6, #1883): a page without HTTPS has no `navigator.clipboard`, and a company's
+ * The clipboard (SHL-6, #1883).
+ *
+ * Copying where the browser gives no page its clipboard: a page without HTTPS has no `navigator.clipboard`, and a company's
  * settings can refuse it. The older way still copies, from the menu of a document, a comment, the settings of a project and the public
  * form, with the focus and the marked text left alone. Where that is refused too, each of them says so: a button that says nothing
  * leaves somebody to paste what they copied an hour ago.
+ *
+ * Pasting two cells of a table or two lines into the title of something new: the words stay apart and it is made. Before, the form refused
+ * a tab that nobody sees, and a browser joins the lines without a space.
  */
 import type { Page } from '@playwright/test'
-import { pasteElsewhere } from '../support/clipboard.ts'
+import { copyElsewhere, pasteElsewhere } from '../support/clipboard.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { pressTool } from './support/own-bar.ts'
@@ -101,4 +106,31 @@ test('a browser that lets nobody copy: each place says it, and leaves something 
   await expect(page.locator('[data-form-copy]')).toHaveText(en('specs.feedback.formSettings.copy'))
   const marked = await page.evaluate(() => { const field = document.activeElement as HTMLInputElement; return field.value.slice(field.selectionStart!, field.selectionEnd!) })
   expect(marked).toMatch(/^https?:\/\/\S+\/f\/\S+$/)
+})
+
+test('two cells of a table and two lines, pasted into a title: the words stay apart, the feature is made, and one step back takes them out', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await setNewScreens(team, true)
+  const { project } = await editorSpec(team, {})
+  const { page } = team.owner
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/features`, page.locator('[data-new-feature]').first())
+  await page.locator('[data-new-feature]').first().click()
+  const title = page.getByRole('dialog').getByRole('textbox').first()
+
+  await copyElsewhere(page, 'Checkout\tand payment\r\n')
+  await title.focus()
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(title).toHaveValue('Checkout and payment')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(title).toHaveValue('')
+
+  await copyElsewhere(page, 'Checkout\r\n   and payment\n')
+  await title.focus()
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(title).toHaveValue('Checkout and payment')
+  // the page heard of it as of typed words: the name of its file follows
+  await expect(page.getByRole('dialog').getByRole('textbox').nth(1)).toHaveValue('checkout-and-payment')
+  await page.locator('[data-create-feature]').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 }).or(page.locator('main')).filter({ hasText: 'Checkout and payment' }).first()).toBeVisible()
 })
