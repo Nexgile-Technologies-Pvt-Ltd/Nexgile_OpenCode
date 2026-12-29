@@ -1,0 +1,12 @@
+# What Dropbox gets and what it answers, played at the made-up copy of Dropbox (infra/dev/fake-apps/dropbox.ts), which follows its documents. People,
+# companies and numbers are made up.
+account:
+  request: { method: POST, path: /users/get_current_account }
+  answer: { account_id: "dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc", name: { display_name: Olivia Owner }, email: owner@acme.test, email_verified: true, root_info: { ".tag": team, root_namespace_id: "3235641", home_namespace_id: "3235642", home_path: /Olivia Owner } }
+  name: owner@acme.test
+  id: "dbid:AAH4f99T0taONIb-OurWxbNQ6ywGRopQngc"
+actions: {}
+tasks:
+- { language: en, text: Which invoices are in our Dropbox?, finds: find-files }
+- { language: en, text: Who can open this file in Dropbox?, finds: read-file-facts }
+- { language: de, text: Welche Rechnungen liegen in unserer Dropbox?, finds: find-files }

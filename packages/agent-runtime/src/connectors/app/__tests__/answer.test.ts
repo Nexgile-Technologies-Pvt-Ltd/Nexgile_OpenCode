@@ -44,6 +44,14 @@ describe('what a refusal means', () => {
     expect([meant({ message: 'Unauthorized; SCOPE does not match' }, 401).as, meant({ message: 'Unauthorized' }, 401).as, meant({ message: 'scope' }, 400).as]).toEqual([403, null, null])
     expect([true, false].map((isChange) => meantBy({ message: 'Not Found' }, 404, refusals, { isChange }).as)).toEqual([403, null])
   })
+  test('is told by the last word that has one, where a code is several words', () => {
+    const own = { code: 'error_summary', between: '/', codes: { path: 'not_possible', not_found: 'not_found', slow: 'too_many_calls' }, unless: [{ code: 'full', says: 'today', means: 'day_used_up' }] } as const satisfies Parameters<typeof meantBy>[2]
+    const told = (error_summary: Json, more = {}) => meantBy({ error_summary, ...more }, 409, own)
+    expect([told('path/not_found/..').as, told('path/conflict/file/').as, told('slow').as, told('other/not_found_here/...').as, told(7).as]).toEqual([404, 422, 429, null, null])
+    expect([told('path/full/.', { words: 'Today' }).as, told('path/full/.').as]).toEqual(['day_used_up', 422])
+    // a system without such words has one code, whatever signs are in it
+    expect(meantBy({ error_summary: 'path/not_found' }, 409, { code: 'error_summary', codes: { not_found: 'not_found' } }).as).toBeNull()
+  })
   test('has the words of each field, from a list or an object', () => {
     const { words } = meant([{ code: 'NEW', fields: [{ name: 'Subject', message: 'is too long' }, { name: 'Origin' }], others: { a: [{ message: 'A rule says no.' }] } }])
     expect(words).toContain('Subject: is too long')

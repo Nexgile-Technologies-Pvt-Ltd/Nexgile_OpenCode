@@ -16,6 +16,7 @@ import * as calendly from './calendly.ts'
 import * as clickup from './clickup.ts'
 import * as confluence from './confluence.ts'
 import * as discord from './discord.ts'
+import * as dropbox from './dropbox.ts'
 import * as dynamics from './dynamics.ts'
 import * as freshdesk from './freshdesk.ts'
 import * as github from './github.ts'
@@ -38,7 +39,7 @@ import * as zendesk from './zendesk.ts'
 export { fieldNameOf } from '../names.ts'
 export * from './fields.ts'
 
-export { BadInput, ChangedThere, NotAllowed, NotDone } from '../calls/fill.ts'
+export { BadInput, ChangedThere, NotAllowed, NotDone, NotYet } from '../calls/fill.ts'
 export { inParts, wholeOf } from './files.ts'
 
 /** A file of the case that the input names. */
@@ -71,6 +72,8 @@ export interface AskHow {
   ifVersion?: string
   /** Statuses that are an answer here and no failure, such as 409 for "that is there already". */
   takes?: readonly number[]
+  /** Beside `takes`: only with one of these codes, for a system that says every no with one status. Any other code is the failure that it is. */
+  only?: readonly string[]
   /** The answer is a file, of at most so many bytes. */
   asFile?: number
   /** Doing it twice is as doing it once, so it goes again by itself when no answer comes. A question always does. */
@@ -126,6 +129,8 @@ export interface FunctionParts {
   known: JsonObject | null
   /** For a change: stays until the action has its end. A later one takes the place of the one before. */
   writeDown(value: JsonObject): Promise<void>
+  /** For a system that takes an order and does it later: some moments until it is asked how far it is. Never more than a few seconds in all. */
+  wait(ms: number): Promise<void>
 }
 
 /** Gives the answer as if one request had given it: `answer` of the description says what becomes of it. For a list, all its entries. */
@@ -165,7 +170,7 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, trello: trello.RUN }
+export const FUNCTIONS: AppFunctions = { asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, trello: trello.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>

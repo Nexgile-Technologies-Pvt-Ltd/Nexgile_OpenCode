@@ -45,6 +45,7 @@ import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
 import { createDiscord } from './fake-apps/discord.ts'
 import { createBox } from './fake-apps/box.ts'
+import { createDropbox } from './fake-apps/dropbox.ts'
 import { createCalendly } from './fake-apps/calendly.ts'
 import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
 import { createClickup } from './fake-apps/clickup.ts'
@@ -76,6 +77,7 @@ export { cardProblem, DEV_TEAMS_BOT, teamsUser } from './fake-apps/teams.ts'
 export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
 export { DEV_DISCORD_BOT, DISCORD_CHANNELS, discordUser } from './fake-apps/discord.ts'
 export { boxToken, DEV_BOX } from './fake-apps/box.ts'
+export { contentHash, DEV_DROPBOX, dropboxToken } from './fake-apps/dropbox.ts'
 export { calendlyToken, calendlyUser, DEV_CALENDLY } from './fake-apps/calendly.ts'
 export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.ts'
 export { DEV_JIRA, JIRA_FIELDS, jiraSignature, jiraToken } from './fake-apps/atlassian.ts'
@@ -102,7 +104,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox }
 
 /** What a test does with the services in its own process. */
 export interface Apps {

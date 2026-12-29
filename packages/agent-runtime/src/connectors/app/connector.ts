@@ -245,12 +245,14 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       // a function that takes "there is one already" does not mean "ask again later", which some systems say with the same status and another code
       if (!isAnswer && how.takes?.includes(status)) {
         let meant: Meant['as'] = null
+        let isWanted = true
         const failure = await failureIn(response.clone() as Response, system.name, at, secrets, (body) => {
           const found = meantBy(body, status, refusals, { isChange, headers, now: at })
           meant = found.as
+          isWanted = how.only?.some((one) => found.codes?.includes(one)) ?? true
           return found
         })
-        if (failure && meant !== status && LATER.includes(meant)) throw failure
+        if (failure && (!isWanted || (meant !== status && LATER.includes(meant)))) throw failure
       }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       const { value, notes } = await valueIn(response, system.name)

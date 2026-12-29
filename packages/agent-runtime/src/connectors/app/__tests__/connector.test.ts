@@ -279,6 +279,23 @@ test('a setting that only stands beside a key is asked for with a key, and not w
   expect([exampleSettings(app, 'key').fields, exampleSettings(app, 'person').fields]).toEqual([expect.objectContaining({ app_key: 'app-1' }), expect.not.objectContaining({ app_key: 'app-1' })])
 })
 
+test('a function can take only some codes of a status, for a system that says every no with the same one', async () => {
+  let said = ''
+  const taken: unknown[] = []
+  const service = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ error_summary: said }, { status: 409 }) })
+  const functions = { odd: { ...ODD_FUNCTIONS.odd, 'read-old-paper': async ({ ask }: FunctionParts) => { taken.push((await ask({ method: 'GET', path: '/x' }, {}, { takes: [409], only: ['not_found', 'conflict'] })).value); return { paper: null } } } }
+  const app = { ...ODD, refusals: { code: 'error_summary', between: '/', codes: { not_found: 'not_found' as const, no_permission: 'not_allowed' as const } } }
+  const asking = async (code: string) => {
+    said = code
+    return connectorTo({ odd: { settings: settingsAt(service.url.origin), secret: 'key-of-mia' } }, { functions, apps: { odd: app } }).read(callOf('read-old-paper', { id: 'p-1' }))
+  }
+  for (const code of ['path/not_found/..', 'path/conflict/file/']) await asking(code)
+  expect(taken).toEqual([{ error_summary: 'path/not_found/..' }, { error_summary: 'path/conflict/file/' }])
+  expect(await asking('path/no_permission/')).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+  expect(await asking('path/other/')).toMatchObject({ kind: 'refused' })
+  expect(taken.length).toBe(2)
+  await service.stop(true)
+})
 test('a function that takes a status as an answer does not get the refusals that only say "later" with it', async () => {
   let said = ''
   const taken: unknown[] = []

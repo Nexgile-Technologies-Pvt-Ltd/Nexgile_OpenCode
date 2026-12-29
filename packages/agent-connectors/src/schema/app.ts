@@ -136,6 +136,7 @@ export type SaysNo = z.infer<typeof SaysNoSchema>
 /** A bad status with a code that says more than the status: 403 for a day whose calls are used up. */
 const RefusalsSchema = z.strictObject({
   code: PlaceSchema.describe('Where the code stands in the answer.'),
+  between: line(5).describe('The code is several words with this between them, from the whole to its part, such as "path/not_found/..". Each of them can have a meaning in "codes", and the last one that has one counts.').optional(),
   codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }),
   unless: z.array(z.strictObject({
     code: line(200).optional(),
