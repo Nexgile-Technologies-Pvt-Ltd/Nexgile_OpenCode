@@ -125,6 +125,7 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
   }
   /** The conversation in which the guide was asked for first. */
   let talk = ''
+  const forMia = (device: string): string => `A new ${device} for member@acme.test`
   const desk = async (): Promise<{ tickets: string[]; orders: string[] }> => {
     const { servicely } = (await (await fetch(`${world.business}/_dev/state`)).json()) as { servicely: { tables: Record<string, Array<{ short_description: string }>> } }
     const of = (table: string): string[] => (servicely.tables[table] ?? []).map((one) => one.short_description)
@@ -187,7 +188,8 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     await settled(page)
     await main(page).getByRole('button', { name: /^Order a device/ }).click()
     await answered(words.ordered)
-    expect((await desk()).orders).toHaveLength(1)
+    // the Runtime writes in who asks, and nobody had to say it
+    expect((await desk()).orders).toEqual([forMia('laptop')])
   })
 
   // ── In Teams ──────────────────────────────────────────────────────────────────────────
@@ -250,7 +252,7 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     expect(card.words).toContain('phone')
     await company.tell('pressInTeams', { person: 'olivia', id: card.id, button: card.buttons.find((one) => /^Yes/.test(one))! })
     await botSays('mia', 'The IT lead has agreed. The new phone is ordered:')
-    expect((await desk()).orders).toHaveLength(2)
+    expect((await desk()).orders.sort()).toEqual([forMia('laptop'), forMia('phone')])
   })
   await step('Mia, employee', 'orders a screen in Teams, which is away when Olivia says yes in the Inbox, and hears of it later', async () => {
     await company.tell('say', { person: 'mia', text: 'I need a new screen, mine is broken for good.' })
@@ -261,7 +263,7 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     await main(page).getByRole('listitem').filter({ hasText: 'Order a device' }).getByRole('link').first().click()
     await settled(page)
     await main(page).getByRole('button', { name: /^Order a device/ }).click()
-    await expect.poll(async () => (await desk()).orders.length, { timeout: 45_000 }).toBe(3)
+    await expect.poll(async () => (await desk()).orders.sort(), { timeout: 45_000 }).toEqual([forMia('laptop'), forMia('phone'), forMia('screen')])
     await company.tell('teams', { isThere: true })
     await botSays('mia', 'The new screen is ordered:')
   })
