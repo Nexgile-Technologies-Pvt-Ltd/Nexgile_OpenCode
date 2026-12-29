@@ -14,6 +14,8 @@ export const withoutPrivateObjects = <T>(tx: OrgTx, read: (isOfOthers: ReturnTyp
       where f.org_id = o.org_id and o.class in ('knowledge', 'knowledge_recording') and o.owner_ref = 'knowledge_file:' || f.id)`),
   )
 
-/** SQL: whether the transaction's reader may have the object `o`. One that is no version of a file any more is nobody's. */
+/** SQL: whether the transaction's reader may have the object `o`. One that is no version of a file any more is nobody's; a recording is for who may read its file. */
 export const objectIsReadable = (tx: OrgTx): ReturnType<OrgTx['fragment']> =>
-  tx.fragment`(o.class <> 'knowledge' or exists (select 1 from knowledge_versions v where v.org_id = o.org_id and v.object_id = o.id))`
+  tx.fragment`case o.class when 'knowledge' then exists (select 1 from knowledge_versions v where v.org_id = o.org_id and v.object_id = o.id)
+    when 'knowledge_recording' then exists (
+      select 1 from knowledge_files f where f.org_id = o.org_id and f.id = case when o.owner_ref ~ '^knowledge_file:[0-9a-f-]{36}$' then substr(o.owner_ref, 16)::uuid end) else true end`

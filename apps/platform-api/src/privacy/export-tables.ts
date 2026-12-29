@@ -643,11 +643,16 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
   },
 }
 
+/**
+ * How an organisation's export reads: as the person who asked for it, by the rules of the rows. `files` alone is not enough: the files of
+ * a list of demands (SCP-2) and the projects of Studio (ORG-1) are kept to people by the person of the transaction, and without one they are open.
+ */
+export const asWhoAsked = (ctx: Pick<ExportPartContext, 'userId'>) => ({ userId: ctx.userId, files: { userId: ctx.userId } })
+
 /** One table file, page by page; returns its row count. */
 async function writeTableFile(ctx: ExportPartContext, table: string, file: TableFile): Promise<number> {
   const encoder = new TextEncoder()
   const limit = file.pageRows ?? TABLE_PAGE_ROWS
-  const ofStudio = Object.hasOwn(STUDIO_TABLE_FILES, table)
   let after: Row | null = null
   let rows = 0
   let done = false
@@ -657,7 +662,7 @@ async function writeTableFile(ctx: ExportPartContext, table: string, file: Table
         controller.close()
         return
       }
-      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, limit), { name: `privacy.export_t_${table}`, files: { userId: ctx.userId }, ...(ofStudio && { userId: ctx.userId }) })
+      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, limit), { name: `privacy.export_t_${table}`, ...asWhoAsked(ctx) })
       if (page.length < limit) done = true
       if (page.length === 0) {
         controller.close()

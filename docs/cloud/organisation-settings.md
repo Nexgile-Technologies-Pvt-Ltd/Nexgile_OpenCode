@@ -96,6 +96,9 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
 
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it.
 [Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in nobody's.
+A file copied from a document system where you may not open it is not in your export, nor what is quoted from it. The same
+holds for the files that a [list of demands](../specs/demands.md) keeps to named people, when you are not one of them. The
+manifest says how many files were left out.
 
 What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
 exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).

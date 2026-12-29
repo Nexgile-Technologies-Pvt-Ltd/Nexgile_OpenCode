@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { createHash } from 'node:crypto'
 import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platform-db.ts'
 import type { ExportPartContext } from '../../privacy/index.ts'
+import { objectsPart } from '../../privacy/export-job.ts'
 import { SPEC_TABLE_FILES } from '../../privacy/export-spec-tables.ts'
 import { tablesPart } from '../../privacy/export-tables.ts'
 import { SPECS_EXPORT_PAGE, specsOrgPart } from '../org-export.ts'
@@ -33,6 +34,7 @@ const CLOSED = 'Salaries are paid on the 25th'
 async function exported(orgId: string, userId: string) {
   const files: Record<string, string> = {}
   const counts: Record<string, number> = {}
+  const notes: string[] = []
   const add = (path: string, text: string) => {
     expect({ path, twice: path in files }).toEqual({ path, twice: false })
     files[path] = text
@@ -42,14 +44,18 @@ async function exported(orgId: string, userId: string) {
     orgId,
     userId,
     db: t.db,
+    now: new Date(),
+    deps: { objects: { classes: { knowledge: { retentionDays: null }, knowledge_recording: { retentionDays: null } }, read: async (_org: string, id: string) => new Response(`bytes of ${id}`).body } },
+    note: (part: string, text: string) => void notes.push(text),
     archive: { addText: add, addStream: async (path: string, body: ReadableStream<Uint8Array>) => add(path, await new Response(body).text()) },
     count: (name: string, n: number) => void (counts[name] = (counts[name] ?? 0) + n),
     signal: new AbortController().signal,
   } as unknown as ExportPartContext
   await specsOrgPart(ctx)
   await tablesPart(ctx)
+  await objectsPart(ctx)
   const rows = (table: string): Row[] => files[`tables/${table}.jsonl`]!.split('\n').filter(Boolean).map((l) => JSON.parse(l) as Row)
-  return { files, counts, rows, text: Object.values(files).join('\n') }
+  return { files, counts, notes, rows, text: Object.values(files).join('\n') }
 }
 
 async function addDocument(kind: string, name: string, markdown: string, more: { specId?: string; exportPath?: string } = {}): Promise<string> {
@@ -159,5 +165,41 @@ describe('the specs of an organisation in its export', () => {
     expect(closed.text).not.toContain(CLOSED)
     expect(closed.rows('spec_documents').some((d) => d.id === documentId)).toBe(false)
     expect(closed.rows('requirement_sources').find((s) => s.id === sourceId)).toMatchObject({ file_id: fileId, label: null, quote: null })
+  })
+
+  test('SCP-2: a file that is kept to named people is in the export of none but them: its page, its versions, its bytes and what is quoted from it', async () => {
+    const { owner, admin } = { owner: f.people.owner.userId, admin: f.people.orgAdmin.userId }
+    const said = 'The penalty is two hundred thousand a day'
+    const documentId = await addDocument('knowledge', 'contract', `# Contract\n\n${said}.\n`)
+    const fileId = Bun.randomUUIDv7()
+    await t.admin`insert into knowledge_files (id, org_id, project_id, name, kind, status, document_id) values (${fileId}, ${f.orgA.id}, ${f.project.id}, 'Vogelsang contract.md', 'note', 'ready', ${documentId})`
+    const objects: Record<string, string> = {}
+    for (const [version, kind] of (['knowledge', 'knowledge_recording'] as const).entries()) {
+      const id = Bun.randomUUIDv7()
+      objects[kind] = id
+      await t.admin`
+        insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, ready_at)
+        values (${id}, ${f.orgA.id}, ${kind}, 'objects', ${`${f.orgA.id}/${id}`}, ${`knowledge_file:${fileId}`}, 'Vogelsang contract.pdf', 'application/pdf', 9, 'ready', now())`
+      if (kind === 'knowledge') {
+        await t.admin`insert into knowledge_versions (org_id, file_id, version, object_id, sha256, size_bytes, content_type) values (${f.orgA.id}, ${fileId}, ${version + 1}, ${id}, ${sha('contract')}, 9, 'application/pdf')`
+      }
+    }
+    const [requirements] = (await t.admin`select id from spec_documents where spec_id = ${f.spec.id} and kind = 'requirements'`) as Array<{ id: string }>
+    const sourceId = Bun.randomUUIDv7()
+    await t.admin`
+      insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, file_id, file_version, label, quote, quote_sha256, origin, source, activated_at)
+      values (${sourceId}, ${f.orgA.id}, ${f.project.id}, ${requirements!.id}, 'requirement-1', 'knowledge', ${fileId}, 1, 'Vogelsang contract.md', ${said}, ${sha(said)}, 'named', 'person', now())`
+    const listId = Bun.randomUUIDv7()
+    await t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${listId}, ${f.orgA.id}, ${f.project.id}, 'Vogelsang', 'contract', true, array[${fileId}]::uuid[])`
+    await t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${f.orgA.id}, ${listId}, ${admin})`
+
+    // the project's own Owner is not on the list, the Admin is
+    const [theirs, hers] = [await exported(f.orgA.id, owner), await exported(f.orgA.id, admin)]
+    expect({ said: theirs.text.includes(said), named: /Vogelsang/.test(theirs.text), files: Object.keys(theirs.files).filter((p) => p.includes(objects.knowledge!) || p.includes(objects.knowledge_recording!)) }).toEqual({ said: false, named: false, files: [] })
+    expect(theirs.rows('requirement_sources').find((s) => s.id === sourceId)).toMatchObject({ file_id: fileId, label: null, quote: null })
+    expect(theirs.notes).toEqual(expect.arrayContaining([expect.stringMatching(/^knowledge files not included: 2 .*named people/)]))
+    expect(hers.rows('spec_documents').some((d) => d.id === documentId)).toBe(true)
+    expect(hers.rows('requirement_sources').find((s) => s.id === sourceId)).toMatchObject({ label: 'Vogelsang contract.md', quote: said })
+    expect(Object.keys(hers.files).filter((p) => p.endsWith('contract.pdf'))).toHaveLength(2)
   })
 })

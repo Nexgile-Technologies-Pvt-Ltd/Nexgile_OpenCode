@@ -18,6 +18,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { KNOWLEDGE_EXPORT_ROOT } from '@nexgile/spec-model/knowledge-tree'
 import { pagesForArchive } from '../knowledge/tree/export-pages.ts'
 import { linksInExport } from '../knowledge/tree/export-paths.ts'
+import { asWhoAsked } from '../privacy/export-tables.ts'
 import { registerExportPart, safeSegment, type ExportPartContext } from '../privacy/index.ts'
 import { projectDocumentPath, projectDocumentText, specFiles, type LayoutDocument, type SpecType } from './repo-sync/layout.ts'
 
@@ -54,7 +55,7 @@ export function archivePath(projectKey: string, path: string, taken: Set<string>
 
 /** The pages of Knowledge of a project, or of the organisation (null), at their places in the tree. */
 async function writePages(ctx: ExportPartContext, orgId: string, projectId: string | null, write: (path: string, text: string) => void): Promise<number> {
-  const read = { name: 'specs.org_export.pages', files: { userId: ctx.userId } }
+  const read = { name: 'specs.org_export.pages', ...asWhoAsked(ctx) }
   const { documentIds, pathOf } = await ctx.db.withOrg(orgId, (tx) => pagesForArchive(tx, projectId, ctx.userId, safeSegment), read)
   for (let at = 0; at < documentIds.length; at += SPECS_EXPORT_PAGE) {
     if (ctx.signal.aborted) throw new Error('the job was taken over')
@@ -69,7 +70,7 @@ async function writePages(ctx: ExportPartContext, orgId: string, projectId: stri
 export async function specsOrgPart(ctx: ExportPartContext): Promise<void> {
   const orgId = ctx.orgId
   if (!orgId) return
-  const read = { name: 'specs.org_export', files: { userId: ctx.userId } }
+  const read = { name: 'specs.org_export', ...asWhoAsked(ctx) }
   const projects = await ctx.db.withOrg(
     orgId,
     (tx) => tx.named('specs.org_export.projects')<{ id: string; key: string }>`select id, key from spec_projects where org_id = ${tx.orgId} order by key, id`,

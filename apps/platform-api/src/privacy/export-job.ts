@@ -58,7 +58,7 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { ObjectStoreUnavailableError } from '../modules/storage/object-store.ts'
 import type { Logger } from '../observability/logger.ts'
 import { ExportArchive, redactExportValue, redactSessionBundle, safeSegment } from './export-archive.ts'
-import { tablesPart } from './export-tables.ts'
+import { asWhoAsked, tablesPart } from './export-tables.ts'
 import { EXPORT_JOB, EXPORT_JOB_ATTEMPTS, exportById, markFailed, markReady, markRunning, type ExportKind, type ExportRow } from './exports.ts'
 import type { PrivacyMetrics } from './metrics.ts'
 import { DAY_MS } from './requests.ts'
@@ -412,6 +412,7 @@ const isRealTestData = (tx: OrgTx) => tx.fragment`exists (
 /**
  * Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes.
  * SRC-6: without the knowledge files that the person who asked may not read, and without real test data; the notes say how many.
+ * SRC-6, SCP-2: without the knowledge files that the person who asked may not read; the notes say how many.
  */
 export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)
@@ -426,7 +427,7 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
         select o.id, o.class, o.file_name, not ${objectIsReadable(tx)} as closed from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and o.class = any(${textArray(lasting)}::text[]) and ${isOfOthers}
           and not ${isRealTestData(tx)}
         order by o.class, o.created_at, o.id`),
-      { name: 'privacy.export_objects', files: { userId: ctx.userId } },
+      { name: 'privacy.export_objects', ...asWhoAsked(ctx) },
     )
     for (const r of rows) {
       if (r.closed) {
@@ -442,7 +443,7 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const elsewhere = await ctx.db.withOrg(
     ctx.orgId!,
     (tx) => tx.named('privacy.export_at_source')<{ n: number }>`select count(*)::int as n from knowledge_versions where org_id = ${tx.orgId} and original_ref is not null`,
-    { name: 'privacy.export_at_source', files: { userId: ctx.userId } },
+    { name: 'privacy.export_at_source', ...asWhoAsked(ctx) },
   )
   const [real] = await ctx.db.withOrg(
     ctx.orgId!,
@@ -451,7 +452,7 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   )
   if (real!.n > 0) ctx.note('objects', `tables of real test data not included: ${real!.n}, which are promised to be deleted on the last day of their set`)
   if (elsewhere[0]!.n > 0) ctx.note('objects', `knowledge files not included: ${elsewhere[0]!.n} (every version counts), whose originals stay in their document system`)
-  if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), copied from a document system where the person who asked may not open them`)
+  if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), which the person who asked may not open: they are for named people here, or closed to them in the document system they come from`)
   ctx.count('objects', n)
 }
 
