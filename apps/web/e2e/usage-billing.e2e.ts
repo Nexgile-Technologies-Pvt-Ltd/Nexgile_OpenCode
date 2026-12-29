@@ -147,13 +147,13 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
   await page.locator('[data-usage-daily-to]').fill(to)
   await expect(page.getByText(en('web.settings.usage.daily.rangeOrder'))).toHaveCount(0)
 
-  // Export CSV: a file whose first line is PLT-11's header
+  // Export CSV: a file whose first line is PLT-11's header, with the mark and the ends of lines that a spreadsheet wants
   const download = page.waitForEvent('download')
   await page.locator('[data-usage-export]').click()
   const file = await download
   expect(file.suggestedFilename()).toBe(`usage-${org.slug}-${from}-${to}.csv`)
   const csv = await readFile((await file.path())!, 'utf8')
-  expect(csv.split('\n')[0]).toBe('day,meter,dimension,quantity')
+  expect(csv.split('\n')[0]).toBe('\uFEFFday,meter,dimension,quantity\r')
   // Kept with the results: the closing comment quotes its first lines
   await writeFile(testInfo.outputPath('usage-export-head.csv'), csv.split('\n').slice(0, 6).join('\n'))
 })
