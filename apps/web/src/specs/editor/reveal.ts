@@ -6,6 +6,7 @@
 import { TextSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/core'
 import { uncoverText } from './document-frame'
+import { ACTS, OPENING_MS } from './open-at-text'
 
 type RevealEditor = Pick<Editor, 'state' | 'view'>
 
@@ -38,11 +39,8 @@ export function revealRange(editor: RevealEditor, range: { from: number; to: num
   bringIntoSight(view, from, options.toTop)
 }
 
-/** How long a page that is being opened may still move its text, and how often that is looked at. */
-export const OPENING_MS = 5_000
+/** How often it is looked at whether a page that is being opened has moved its text. */
 const LOOK_MS = 100
-/** What a person does with the page: from then on it stays where they put it. */
-export const ACTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 
 /**
  * Keeps the caret in sight while the page is still being opened: what comes above the text later (the approvals, the

@@ -4,15 +4,15 @@
  * document has such a link for each of its rows.
  *
  * The text goes there without loading the page again, now or as soon as it has arrived, and the place is marked for two seconds.
- * Pressed once more, the same link leads there once more (`askForPlace`), although the address stays as it is.
+ * Pressed once more, the same link leads there once more (`askForPlace` in `place-asked.ts`), although the address stays as it is.
  */
-import { useSyncExternalStore } from 'react'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { headingPosition, slugOfHash } from '../agent/chat/cited-heading'
 import { markBlock } from '../search/jump-in-text'
 import { placesIn } from '../sources/useRequirementSources'
-import { keepInSight, OPENING_MS, revealRange } from './reveal'
+import { OPENING_MS } from './open-at-text'
+import { keepInSight, revealRange } from './reveal'
 
 export const PLACE_MARK_MS = 2_000
 /** How long a page waits for the place of its address to arrive. */
@@ -20,26 +20,6 @@ export const PLACE_WAIT_MS = 30_000
 const HASH_CHARS = 1_000
 /** While the text arrives, or somebody writes, it is not looked through at every change. */
 const LOOK_AGAIN_MS = 100
-
-let asked = 0
-const listeners = new Set<() => void>()
-
-/** The place in the address was asked for again. */
-export function askForPlace(): void {
-  asked++
-  for (const listener of [...listeners]) listener()
-}
-
-/** Changes each time the place in the address is asked for again. */
-export const usePlaceAsked = (): number =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => asked,
-    () => 0,
-  )
 
 /** Where the words of the part begin that `hash` names; null when the text has none of that name. */
 export function placeOfHash(editor: Pick<Editor, 'state'>, kind: string, hash: string): number | null {

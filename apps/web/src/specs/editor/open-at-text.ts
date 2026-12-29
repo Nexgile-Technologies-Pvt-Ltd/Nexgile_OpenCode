@@ -6,7 +6,11 @@
  * so the place is held until the person does something. A link to a place in the text goes there instead.
  */
 import { useEffect, type RefObject } from 'react'
-import { ACTS, OPENING_MS } from './reveal'
+
+/** How long a page that is being opened may still move its text. */
+export const OPENING_MS = 5_000
+/** What a person does with the page: from then on it stays where they put it. */
+export const ACTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 
 const LOOK_MS = 100
 /** The room above the steps. */
