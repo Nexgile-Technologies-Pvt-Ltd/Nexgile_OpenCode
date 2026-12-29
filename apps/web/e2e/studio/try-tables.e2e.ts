@@ -188,6 +188,8 @@ test('the whole way with a real Runtime and a real database', async ({ page, org
     const says = async (question: string, words: string | RegExp) => {
       await send(page, question)
       await expect(lastAnswer(page)).toContainText(words, { timeout: 30_000 })
+      // the words stand there before the answer is over, and until then the page sends no other question
+      await expect(lastAnswer(page)).toHaveAttribute('data-answer-state', 'done', { timeout: 30_000 })
     }
     await says('How did turnover change by month in 2026, compared with 2025?', 'This is what the tables say')
     const last = card(page).last()

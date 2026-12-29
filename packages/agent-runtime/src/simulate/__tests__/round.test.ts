@@ -311,6 +311,24 @@ describe('a round', () => {
     expect(calls).toBe(before)
   })
 
+  test('somebody stops it just while a conversation is judged: the round ends with that, and no question fails with nobody to hear it', async () => {
+    const stop = new AbortController()
+    const stopsAtJudging = (bench: TalkBench) => {
+      const open = bench.open.bind(bench)
+      bench.open = async (...of) => {
+        const room = await open(...of)
+        const evidence = room.evidence.bind(room)
+        room.evidence = async (runId) => {
+          stop.abort(new Error('stopped'))
+          await Bun.sleep(20)
+          return evidence(runId)
+        }
+        return room
+      }
+    }
+    await expect(round(world(), ONE, stop.signal, stopsAtJudging)).rejects.toThrow('stopped')
+  })
+
   test('what cannot begin says what to do', async () => {
     const no = (options: Partial<TalkWorld['options']>, order = {}) => round(world({}, options), { ...ONE, ...order })
     expect(no({}, { users: ['nobody'] })).rejects.toThrow('There is no simulated user "nobody" in this package.')
