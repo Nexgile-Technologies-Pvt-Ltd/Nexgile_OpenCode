@@ -218,7 +218,7 @@ its right end, on the item's page and in the sheet:
   ago**, with **See how**, which opens the run, and **Tick the line**; or **Did not hold when Cowork tried it in the app**, whatever else is known. That is
   no test: the line still says **No test**, in grey, because it was looked at. It is the last try that counts, and it is no longer said after files were changed or a change was asked
   for, for a line that has other words now, and when the pull request was closed without being merged.
-- **Draft tests for the rest**, under the lines, opens the agent with a request for one case for each line that nothing checked: no test, no draft and no run in which it held (20 at a time). A
+- **Draft tests for the rest**, under the lines (not of an item of the type Test, whose own work is to write tests), opens the agent with a request for one case for each line that nothing checked: no test, no draft and no run in which it held (20 at a time). A
   press on **No test** has **Draft a test** for one line that held. The person sends it, and
   presses **Create drafts** under the answer: the cases are linked to their lines and stay drafts until somebody makes them Active.
 - Before an item is set to Done, the lines that nothing checked and nobody ticked, those with a failed test and those that did not hold in the application are named; the person may go on

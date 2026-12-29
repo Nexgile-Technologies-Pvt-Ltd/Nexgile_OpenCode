@@ -254,7 +254,7 @@ describe('IMP-2: rules without a test', () => {
   test('lists them with the values on both sides of each limit; those known to have none are chosen, and can be held by hand', () => {
     const html = section([rule(), rule({ name: 'Old orders are kept.', what: '', how: 'evidence', tested: null })])
     const text = textOf(html)
-    for (const words of ['Rules without a test (2)', 'REQ-SHOP-003 An order of 100.00 EUR or more', 'Values to test: 99.99, 100.00 and 100.01', 'This spec changes the rule', 'in Orders', 'The rule rests on code that is touched', 'Not known whether it has a test', '1 of 2 chosen']) expect(text).toContain(words)
+    for (const words of ['Rules that may have no test (2)', 'REQ-SHOP-003 An order of 100.00 EUR or more', 'Values to test: 99.99, 100.00 and 100.01', 'This spec changes the rule', 'in Orders', 'The rule rests on code that is touched', 'Not known whether it has a test', '1 of 2 chosen']) expect(text).toContain(words)
     expect(text.match(/Not known whether/g)).toHaveLength(1)
     expect(checked(html, 'data-impact-rule-choose')).toEqual([true, false])
     // only what is chosen asks how it is to be held
@@ -262,6 +262,23 @@ describe('IMP-2: rules without a test', () => {
     expect(html).toContain('aria-label="By hand: REQ-SHOP-003"')
     expect(buttons(html)).toEqual(["Hold today's behaviour", 'Choose all'])
     expect(section([rule()], { byHandOn: false })).not.toContain('By hand')
+  })
+
+  test('the heading says that a rule has no test only when that is known of each; a sleeping machine knows it of none', () => {
+    const [none, unknown] = [rule(), rule({ tested: null, name: 'Old orders are kept.' })]
+    const words = (entries: ImpactEntry[], may = true) => textOf(section(entries, { may }))
+    const how = "Hold today's behaviour makes work items that write such tests first."
+    for (const [entries, title, intro] of [
+      [[none, rule({ name: 'Two' })], 'Rules without a test (2)', 'No test was found that reaches the code of these rules, so it may go unseen'],
+      [[none, unknown], 'Rules that may have no test (2)', 'No test was found that reaches the code of these rules, or it is not known whether there is one. It may go unseen'],
+      [[unknown], 'Rules that may have no test (1)', 'It is not known whether a test reaches the code of these rules, so it may go unseen'],
+    ] as Array<[ImpactEntry[], string, string]>) {
+      expect(words(entries)).toContain(title)
+      expect(words(entries)).toContain(intro)
+      expect(words(entries)).toContain(how)
+      // who may not make work items is not told what a button that is not there does
+      expect([words(entries, false).includes(intro), words(entries, false).includes(how)]).toEqual([true, false])
+    }
   })
 
   test('a rule with a test is not listed; without any the section is not there', () => {

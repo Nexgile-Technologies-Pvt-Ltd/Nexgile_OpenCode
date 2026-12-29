@@ -46,7 +46,8 @@ how many steps. The same code and the same documents always give the same report
 
 The sentence on top counts files and their folders ("modules"), routes, jobs and rules, and the rules without a test: no
 live test case checks them, and no test in the code reaches the code they rest on. When that code was not looked at, the
-sentence says that nobody knows it: "It is not known whether 2 of these rules have a test."
+sentence says that nobody knows it: "It is not known whether 2 of these rules have a test." In a repository without one test file
+they have none, also when the machine sleeps ([hold-behavior.md](hold-behavior.md#rules-without-a-test)).
 
 Below the starting points, **Rules without a test** lists these rules, and **Hold today's behaviour** makes the work items that
 write tests for them before the spec changes anything: see [hold-behavior.md](hold-behavior.md).

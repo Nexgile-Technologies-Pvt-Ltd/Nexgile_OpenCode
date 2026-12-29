@@ -300,8 +300,8 @@ export function ItemScreen(props: ItemScreenProps) {
                 </div>
                 {doneWhen.isOpen && canChange && <TextForm {...doneWhen} />}
                 <ItemLines item={item} orgSlug={orgSlug} projectKey={project.key} withOwn={!doneWhen.isOpen} tests={props.lineTests} onTick={canChange ? props.onTick : null} now={now} locale={locale} />
-                {/* Under the lines that it is about: above them it would be one control more before the first line (screen-measures) */}
-                {canChange && !doneWhen.isOpen && <DraftTheRest tests={props.lineTests} />}
+                {/* Under the lines that it is about: above them it would be one control more before the first line (screen-measures). An item that writes tests is about nothing else */}
+                {canChange && !doneWhen.isOpen && item.type !== 'test' && <DraftTheRest tests={props.lineTests} />}
               </section>
             )}
             {!hasCriteria(item) && canChange && !doneWhen.isOpen && props.onPropose && (

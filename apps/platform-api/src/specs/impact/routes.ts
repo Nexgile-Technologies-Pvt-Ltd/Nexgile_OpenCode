@@ -18,6 +18,7 @@ import { apiCallersEnv } from '../api-callers/routes.ts'
 import { impactApis } from '../api-callers/spec.ts'
 import { onDemandFor, startAgent } from '../code-uses/machine.ts'
 import { COMPARE_RATE } from '../contracts/routes.ts'
+import { coverageEnv } from '../design-docs/routes.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { HOLD_FLAG, holdBehavior } from '../holds/service.ts'
 import { ODDITIES_FLAG } from '../open-points/oddities.ts'
@@ -28,6 +29,7 @@ import { askForReport } from './ask.ts'
 import { IMPACT_FLAG, WAIT_MS, type ImpactEnv } from './job.ts'
 import { marksJson, marksOf, setMarks } from './marks.ts'
 import { holdJson, holdsOfEntries, impactJson, openEntries, readImpact, ruleKeyOf, shownEntries, unreadRepositories, type ImpactRead, type Reader } from './read.ts'
+import { repositoryHasNoTest } from './no-tests.ts'
 import { reportsOf } from './store.ts'
 
 const LOOKS: RateLimitRule = { key: 'user', limit: IMPACT_LIMITS.requestsPerMinute, windowSeconds: 60 }
@@ -43,6 +45,7 @@ export const impactEnv = (deps: AppDeps): ImpactEnv => ({
   enabled: (orgId) => deps.flags.isEnabled(IMPACT_FLAG, { orgId }),
   odditiesEnabled: (orgId) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }) && deps.flags.isEnabled(ODDITIES_FLAG, { orgId }),
   onDemand: (orgId) => onDemandFor(deps, orgId),
+  hasNoTest: (at) => repositoryHasNoTest(coverageEnv(deps), at),
 })
 
 export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUTES> {
