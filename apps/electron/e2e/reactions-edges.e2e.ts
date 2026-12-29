@@ -207,6 +207,9 @@ test('reactions in a chat hold up at the edges', async ({ launch }) => {
   await expect(toast(window, "Couldn't save the reaction")).toBeVisible()
   await expect(toast(window, "Couldn't save the reaction")).toContainText('at most 20 different emoji')
   await expect(chips(answer)).toHaveCount(20)
+  // Closed as a person does: under the pointer it stays, and it lies over the short answer below
+  await toast(window, "Couldn't save the reaction").getByRole('button', { name: 'Close toast' }).click()
+  await expect(toast(window, "Couldn't save the reaction")).toHaveCount(0)
   // The refused emoji is no recent pick: not in the quick row, not under Recently used
   await answer.hover()
   await answer.getByTestId('react-button').first().click()
