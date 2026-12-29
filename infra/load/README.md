@@ -45,7 +45,7 @@ under the staging one, is refused before anything is sent.
 
 ### The Agent Runtime
 
-A1 to A6 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) need no stack. Each starts an installation of its own: the real program, one or several, on a new database of a
+A1 to A7 ([SHP-5](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1441)) need no stack. Each starts an installation of its own: the real program, one or several, on a new database of a
 PostgreSQL on this machine, with a signed release, and takes it all away afterwards. An address on another machine is
 refused.
 
@@ -58,6 +58,7 @@ bun run load:run --scenario A1 --env local --scale 1 --duration 10m
 |---|---|
 | `AGENTS_LOAD_DATABASE_URL` | the login of an administrator of the PostgreSQL; without it `TEST_DATABASE_URL` |
 | `AGENTS_LOAD_SECOND_DATABASE_URL` | for A6: a second PostgreSQL on this machine, a smaller one |
+| `AGENTS_LOAD_BOXES`, `AGENTS_LOAD_BOXES_KEY` | for A7: the address of a service of [sealed boxes](../../docs/agents/sealed-box.md#on-a-machine-with-docker) on this machine, with `most: 20`, and its key |
 | `AGENTS_LOAD_DATABASE_AWAY_MS` | how many milliseconds later each answer of the database comes, as from a server in another place (0). The result file says what a question really took: `tripToTheDatabaseMs`. Not for A6 |
 | `AGENTS_LOAD_DATABASE_CONNECTIONS` | the setting `database.connections` of each program (10) |
 | `AGENTS_LOAD_PROGRAMS` | how many programs share the work (1) |
@@ -180,6 +181,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | A4 Agent Runtime, waiting | 100,000 cases wait for a person, and others go on beside them | 5,000 cases | the gateway adds ≤ 100 ms p95, beside them and after a new start, and ≤ 1.5 times what it adds without them, also from ten seconds after a new start on; none of them in memory, and ≤ 100 MiB more memory; the inbox and a yes ≤ 1 s, a program that starts again is ready within 60 s |
 | A5 Agent Runtime, a slow system | the archive needs 25 s, and 10 cases a second ask it; 5 refunds a second go on beside them | the same | a refund takes at most 1.2 times as long as before |
 | A6 Agent Runtime, a moved database | the database moves to a second, smaller server while cases are open | the same | every case goes on, and the gateway adds ≤ 100 ms p95 there |
+| A7 Agent Runtime, everything at once | 200 people talk with an agent, a shop sends 50 events a second, 20 programs are at work in sealed boxes, 10 reports are written, and a refund a second goes on beside them, for 5 minutes. Meanwhile somebody opens one page of the Console after the other | `--scale 0.1` | 95 of 100 answers of the Console are there within a second; no event, answer, sum, report or payment is lost or there twice |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local

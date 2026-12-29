@@ -194,6 +194,24 @@
         { "id": "agents-open-move", "metric": "agents.open_at_the_move", "op": ">", "value": 0, "unit": "count", "source": "driver", "describe": "cases that were open when it moved" }
       ],
       "record": ["agents.away_s", "agents.gateway_before.p95", "agents.case.p95_s", "agents.case_before.p95_s"]
+    },
+    "A7": {
+      "title": "Agent Runtime: conversations, events, programs in boxes, reports, refunds and the Console at the same moment",
+      "thresholds": [
+        { "id": "agents-wrong", "metric": "agents.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments lost, doubled or not as the Runtime says" },
+        { "id": "agents-repeated", "metric": "agents.repeated_calls", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments sent a second time with the same key" },
+        { "id": "agents-not-paid", "metric": "agents.not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that ended without the payment" },
+        { "id": "agents-open", "metric": "agents.open_at_the_end", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs still open at the end" },
+        { "id": "agents-not-taken", "metric": "agents.not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "cases that the API never took" },
+        { "id": "agents-console-p95", "metric": "agents.console.p95_ms", "op": "<", "value": 1000, "unit": "ms", "source": "driver", "describe": "an answer of the Console p95" },
+        { "id": "agents-answers-missing", "metric": "agents.answers_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "messages in conversations without an answer" },
+        { "id": "agents-events-not-taken", "metric": "agents.events_not_taken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "events that the API never took" },
+        { "id": "agents-events-lost", "metric": "agents.events_lost", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "events that were taken and whose run did not end well" },
+        { "id": "agents-events-doubled", "metric": "agents.events_doubled", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs that no event began" },
+        { "id": "agents-sums-missing", "metric": "agents.sums_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "programs in boxes without a result, or with a wrong one" },
+        { "id": "agents-reports-missing", "metric": "agents.reports_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "reports that were not written" }
+      ],
+      "record": ["agents.console.p50_ms", "agents.console_slowest_page.p95_ms", "agents.answers", "agents.answer.p50_s", "agents.answer_added.p95_ms", "agents.events", "agents.event_taken.p95_ms", "agents.sums", "agents.sum.p95_s", "agents.reports", "agents.report.p95_s", "agents.gateway.p95_ms", "agents.orders_behind", "agents.drain_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors"]
     }
   }
 }

@@ -18,6 +18,8 @@ import { A2 } from '../scenarios/A2-agents-week.ts'
 import { A3 } from '../scenarios/A3-agents-rush.ts'
 import { A4 } from '../scenarios/A4-agents-waiting.ts'
 import { A6 } from '../scenarios/A6-agents-moved-database.ts'
+import { A7, boxesOf } from '../scenarios/A7-agents-everything.ts'
+import { everythingFiles, everythingSettings, TOTAL } from '../agents/everything.ts'
 
 const paid = (invoiceId: string, over: Partial<ToldCase> = {}): ToldCase => ({ invoiceId, state: 'done', payment: 'done', ...over })
 
@@ -278,6 +280,25 @@ describe('A1: the plan and the size', () => {
       if (before !== undefined) process.env.AGENTS_LOAD_SECOND_DATABASE_URL = before
     }
     expect(() => secondDatabase({ AGENTS_LOAD_SECOND_DATABASE_URL: 'postgres://a:b@db.example.com/x' })).toThrow('not on db.example.com')
+  })
+
+  it('A7 is what the issue #2091 asks for at scale 1, and a small run has some of everything', () => {
+    expect(A7.plan(1)).toEqual({ conversations: 200, eventsPerSecond: 50, programsInBoxes: 20, reportsAtOnce: 10, refundsPerSecond: 1 })
+    expect(Object.values(A7.plan(0.001)).every((many) => many >= 1)).toBe(true)
+  })
+
+  it('A7 says which boxes it needs, and asks none on another machine', () => {
+    for (const env of [{}, { AGENTS_LOAD_BOXES: 'http://127.0.0.1:4155' }, { AGENTS_LOAD_BOXES_KEY: 'k' }]) expect(() => boxesOf(env)).toThrow('Set AGENTS_LOAD_BOXES')
+    for (const address of ['https://boxes.example.com', 'http://10.0.0.8:4155', 'http://127.0.0.1.example.com']) expect(() => boxesOf({ AGENTS_LOAD_BOXES: address, AGENTS_LOAD_BOXES_KEY: 'k' })).toThrow('on this machine')
+    expect(boxesOf({ AGENTS_LOAD_BOXES: 'http://127.0.0.1:4155', AGENTS_LOAD_BOXES_KEY: 'k' })).toEqual({ address: 'http://127.0.0.1:4155', key: 'k' })
+  })
+
+  it('the package of A7 has no mistakes, and what a right sum of its rows is does not hang on the program that adds them up', () => {
+    const read = readPackage(everythingFiles())
+    expect(read.ok ? [] : read.problems).toEqual([])
+    // 1,000 rows: eleven times 1 to 90 and once 1 to 10, and ten times 0 to 99 cents
+    expect(TOTAL).toBe((11 * 4095 + 55 + (10 * 4950) / 100).toFixed(2))
+    expect(everythingSettings('http://127.0.0.1:4155')('areas:\n  - id: finance\n    name: Finance\n    more: 1\n')).toBe('areas:\n  - id: finance\n    name: Finance\n    features: [chat, files, programs, quality, runs, sealed_box, settings]\n    more: 1\nboxes: { address: "http://127.0.0.1:4155", key: { env: LOAD_BOXES } }\n')
   })
 
   it('a payment that nobody knows about counts as not paid, and a case that the API never took is told', () => {

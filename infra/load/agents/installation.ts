@@ -67,6 +67,11 @@ export interface InstallationOptions {
   around?: { connections: string; modelUrl: string; modelKey?: string; env: Record<string, string> }
   /** The file that runs a program, in place of `main.ts run`. It gets `--settings <file>` too. */
   main?: string
+  /** What this installation says in its settings beyond the usual ones, and what they need in the environment. */
+  settings?: (settings: string) => string
+  env?: Record<string, string>
+  /** What an administrator allows before the release is there. */
+  allows?: (installation: Installation) => Promise<void>
   /** `host:port` at which the programs find the database, when something stands between. */
   databaseAt?: string
   /** The address of a Vault, where the secret of the finance system lies: the field `key` of `secret/data/finance/ledger`. Its token is `t-root`. */
@@ -277,6 +282,7 @@ export class Installation {
     // the first program makes the tables
     await this.addProgram()
     await this.people()
+    await this.options.allows?.(this)
     await this.release(this.options.files ?? loadFiles())
     while (this.programs.length < (this.options.programs ?? 1)) await this.addProgram()
   }
@@ -304,7 +310,7 @@ export class Installation {
     const [number, port] = [places.size + 1, await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
     const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
-    writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails }))
+    writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails })))
     const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
     places.set(program, place)
     await this.startUntilItStays(program)
@@ -328,7 +334,7 @@ export class Installation {
   private environment(place: Place): Record<string, string> {
     const { around, databaseAt } = this.options
     const { urls } = this.database
-    return { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...(this.options.movesClock && { MOVED_CLOCK: this.clockFile }), ...this.secrets, ...around?.env, ...place.env }
+    return { ...this.options.env, PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...(this.options.movesClock && { MOVED_CLOCK: this.clockFile }), ...this.secrets, ...around?.env, ...place.env }
   }
 
   private async start(program: Program): Promise<void> {
@@ -489,6 +495,19 @@ export class Installation {
   /** The program that starts the runs has another access key from now on. */
   useKey(key: string): void {
     this.headers.program = { authorization: `Bearer ${key}` }
+  }
+
+  /** More people of the area with one role, all of them signed in: what their browsers send. */
+  async crowd(count: number, role: string): Promise<Array<Record<string, string>>> {
+    const at = new Date(this.now())
+    const crowd: Array<Record<string, string>> = []
+    for (let number = 1; number <= count; number++) {
+      const id = `${role}-${number}`
+      await this.owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
+      await this.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${id}, ${role}, 'hand', 'load', ${at})`
+      crowd.push(await this.signIn(id))
+    }
+    return crowd
   }
 
   private async signIn(personId: string): Promise<Record<string, string>> {
