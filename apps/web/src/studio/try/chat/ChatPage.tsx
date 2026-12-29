@@ -1,6 +1,6 @@
 /**
  * "Chat" under "Try it" (CHT-6, docs/agents/try-a-draft.md, "Talk with an agent"): a person talks with an agent of the draft, in an area for tests of a
- * connected Runtime. Up to three models get the same message side by side. The models, the person who is played and the place belong to the
+ * connected Runtime. Up to four models get the same message side by side. The models, the person who is played and the place belong to the
  * conversation, so another one of them begins a new conversation; the version is the newest one with each message.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
@@ -28,7 +28,7 @@ import { useKept } from '../../tests/use-kept'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../unsent'
 import { roleWords } from '../../words'
 import { Refused } from '../parts'
-import { NEW_CHAT, type TryPlace } from '../place'
+import { type ChatStart, NEW_CHAT, type TryPlace } from '../place'
 import { areasFor, type TryArea } from '../start'
 import { NoArea, NotForRole, Ours } from '../StartForm'
 import { goneOn, tryProblem } from '../words'
@@ -48,6 +48,10 @@ export interface ChatPageProps {
   orgSlug: string
   /** The id of a conversation, or `new`. */
   chatId: string
+  /** With what the new one begins, when the address says it. */
+  begin: ChatStart | null
+  /** `studio.gaps.mdl`: models of a Runtime can come by the address, and one more has room. */
+  takesModels: boolean
   read: ReadResult
   /** The version of `read`: the next message goes to it. */
   version: number
@@ -97,12 +101,13 @@ const filesToSend = (files: readonly GivenFile[]): StudioTryMessageFile[] => fil
   const { path: _, ...sent } = asSent(file, ['message'])
   return [sent]
 })
-const COLUMNS: readonly string[] = ['', '', 'min-[60rem]:grid-cols-2', 'min-[60rem]:grid-cols-3']
+const COLUMNS: readonly string[] = ['', '', 'min-[60rem]:grid-cols-2', 'min-[60rem]:grid-cols-3', 'min-[60rem]:grid-cols-2 min-[90rem]:grid-cols-4']
 
-export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEdit, mayManageRuntimes, isApart, desk, heading, hrefOf, onMove, onArrived, onReload, onTestMade }: ChatPageProps) {
+export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, read, version, mayEdit, mayManageRuntimes, isApart, desk, heading, hrefOf, onMove, onArrived, onReload, onTestMade }: ChatPageProps) {
   const { t } = useTranslation()
   const { model } = read.package
   const isNew = chatId === NEW_CHAT
+  const most = takesModels ? STUDIO_TRY_LIMITS.chatModels : 3
 
   // --- What there is ----------------------------------------------------------------------------------------------------------------------
 
@@ -130,13 +135,24 @@ export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEd
   const [written, write] = useWritten(params.projectId, chatId)
   const { text, files, wish } = written
   const talkers = useMemo(() => talkersOf(model), [model])
+  // It becomes the choice of this person, and the address goes back to the one of every new conversation: a reload must not undo what they change here
+  useEffect(() => {
+    if (!begin) return
+    const own = talkers.find(({ id }) => id === begin.agent)?.model
+    write({ wish: { agent: begin.agent, place: placeKey({ runtimeId: begin.runtime, area: begin.area }), models: begin.models.map((one) => (one === own ? null : one)).slice(0, most) } }, NEW_CHAT)
+    navigateShell(hrefOf({ chat: NEW_CHAT }), { replace: true })
+  }, [begin]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each such address
   const { ready, notReady } = useMemo(() => (runtimes.value ? areasFor(runtimes.value, isApart) : { ready: [], notReady: [] }), [runtimes.value, isApart])
   const places = ready.filter(({ takesChat }) => takesChat)
   const talker = isNew ? (talkers.find(({ id }) => id === wish.agent) ?? talkers[0] ?? null) : (talkers.find(({ id }) => id === chat?.agent) ?? null)
   const area = isNew ? (places.find((one) => placeKey(one) === wish.place) ?? places[0] ?? null) : (places.find((one) => chat && one.runtimeId === chat.runtime.id && one.area === chat.area) ?? null)
   const roles = talker ? rolesFor(talker) : []
   const role = isNew ? (roles.find((one) => one === wish.role) ?? roles[0] ?? '') : (chat?.roles[0] ?? '')
-  const known = (wish.models ?? []).filter((one) => one === null || area?.models.some((other) => other.role === one)).slice(0, STUDIO_TRY_LIMITS.chatModels)
+  const known = (wish.models ?? []).filter((one) => one === null || area?.models.some((other) => other.role === one)).slice(0, most)
+  // a role that somebody has just given comes with the next message of the Runtime
+  const notKnown = takesModels && isNew && area && placeKey(area) === wish.place ? (wish.models ?? []).filter((one) => one !== null && !area.models.some(({ role: other }) => other === one)) : []
+  const isAnother = takesModels && isNew && talker !== null && wish.agent !== undefined && talker.id !== wish.agent
+  const isElsewhere = takesModels && isNew && area !== null && wish.place !== undefined && placeKey(area) !== wish.place
   const models: readonly (string | null)[] = isNew ? (known.length > 0 ? known : [null]) : (chat?.models ?? [null])
   const nameOf = (one: string | null) => modelWords(t, one, talker, area ?? null)
   const agentTitle = (id: string) => (Object.hasOwn(model.agents, id) ? model.agents[id]!.title : id)
@@ -253,7 +269,7 @@ export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEd
       <div className="flex min-w-0 flex-col gap-3 px-4 py-3 sm:px-8 sm:py-4 min-[70rem]:min-h-0 min-[70rem]:flex-1 min-[70rem]:overflow-y-auto min-[70rem]:px-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <TwoWays now="chat" hrefOf={hrefOf} onMove={onMove} />
-          {mayTalk && <Compare agent={talker} area={area} models={models} disabled={locked} onChange={(next) => choose({ models: next })} />}
+          {mayTalk && <Compare agent={talker} area={area} models={models} most={most} disabled={locked} onChange={(next) => choose({ models: next })} />}
         </div>
         {!isNew && <p><ShellLink href={hrefOf({ chat: NEW_CHAT })} onClick={onMove} className={LINK} data-all-chats="">{t('studio.try.chat.all')}</ShellLink></p>}
         {!mayEdit && isNew && <NotForRole />}
@@ -266,6 +282,9 @@ export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEd
           {isNew ? (talker ? t('studio.try.chat.with', { agent: talker.title }) : t('studio.try.chat.new')) : (title ?? '')}
         </h2>
         <SaidHere>
+          {mayTalk && isAnother && <Notice tone="info"><span data-no-agent="">{t('studio.try.chat.noAgent', { agent: wish.agent, now: talker!.title })}</span></Notice>}
+          {mayTalk && isElsewhere && <Notice tone="info"><span data-not-there="">{t('studio.try.chat.notThere', { area: wish.place!.slice(wish.place!.indexOf(' ') + 1), now: area.area })}</span></Notice>}
+          {mayTalk && notKnown.length > 0 && <Notice tone="info"><span data-not-known={notKnown.length}>{t('studio.try.chat.notKnown', { count: notKnown.length, roles: notKnown.join(', '), area: area!.area })}</span></Notice>}
           {isNew && cameFrom !== null && <Notice tone="info"><span data-began-anew="">{t('studio.try.chat.anew')}</span>{' '}<ShellLink href={hrefOf({ chat: cameFrom })} onClick={onMove} className={LINK}>{t('studio.try.chat.backToIt')}</ShellLink></Notice>}
           {!isNew && mayEdit && newest > version && (
             <Notice tone="info">

@@ -36,7 +36,7 @@ export const STUDIO_TRY_LIMITS = {
   /** Models that work on the same input at the same time. */
   models: 4,
   /** Models that answer the same message side by side. */
-  chatModels: 3,
+  chatModels: 4,
   /** Messages of a person in one conversation. */
   chatTurns: 50,
   /** Characters of a message, and its files. */
@@ -158,7 +158,7 @@ export const StudioNewTry = z.strictObject({
   from: z.strictObject({ tryId: Id, step: Name, input: z.record(z.string(), z.unknown()).optional(), files: StudioTryFiles.optional() }).optional(),
   /** The pinned answers that it takes (`studio.tryPins.list`). The Runtime has to be new enough. */
   pins: z.array(Id).max(2 * STUDIO_TRY_PIN_LIMITS.each).refine((pins) => new Set(pins).size === pins.length, 'must be different').optional(),
-  /** A message to the agent `start`, in place of `input`, `files`, `from` and `pins`. At most three models answer it side by side. */
+  /** A message to the agent `start`, in place of `input`, `files`, `from` and `pins`. At most four models answer it side by side. */
   chat: StudioTryMessage.optional(),
 })
 export type StudioNewTry = z.infer<typeof StudioNewTry>

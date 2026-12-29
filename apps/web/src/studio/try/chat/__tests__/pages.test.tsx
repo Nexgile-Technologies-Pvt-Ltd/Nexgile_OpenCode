@@ -167,10 +167,12 @@ describe('what it is held with', () => {
     // the area has no third one
     expect(page).not.toContain('data-another-model')
   })
-  test('no more than three, and one that the area has no more keeps its place', () => {
-    const five = { ...place, models: ['main', 'a', 'b', 'c'].map((role) => ({ role, model: `${role}-1` })) }
-    expect(show([null, 'a'], { area: five })).toContain('data-another-model')
-    expect(show([null, 'a', 'b'], { area: five })).not.toContain('data-another-model')
+  test('no more than four, and one that the area has no more keeps its place', () => {
+    const five = { ...place, models: ['main', 'a', 'b', 'c', 'd'].map((role) => ({ role, model: `${role}-1` })) }
+    expect(show([null, 'a', 'b'], { area: five })).toContain('data-another-model')
+    expect(show([null, 'a', 'b', 'c'], { area: five })).not.toContain('data-another-model')
+    // while `studio.gaps.mdl` is off, one less
+    expect(show([null, 'a', 'b'], { area: five, most: 3 })).not.toContain('data-another-model')
     expect(offered(show(['gone', null]))[0]).toContain('gone')
   })
   test('a choice of one is a line of text', () => {

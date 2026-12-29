@@ -10337,6 +10337,32 @@ export interface ApiRoutes {
       }
     }
   }
+  /** Where somebody can talk in Studio with an agent through other models: the areas for tests in which they have a role, with the models that have a role there. `whyNot`: the Runtime has no Studio, takes no tries from it, or is not connected. */
+  'models.places_to_try': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      studio: {
+        address: string
+        runtime: string
+      } | null
+      whyNot: "none" | "not_taken" | "not_connected" | null
+      areas: Array<{
+        id: string
+        name: string
+        canAdd: boolean
+        connections: Array<string>
+        models: Array<{
+          role: string
+          connection: string
+          model: string
+        }>
+      }>
+    }
+  }
   /** Every model that the connections of the area lead to, for whoever chooses one: its price, its sizes, what it can, when it ends, which roles have it, and what the test reports of the area say about it. Those in use come first. Never a key. */
   'models.catalogue': {
     params: {
@@ -17795,6 +17821,7 @@ settings.proposals GET ~/settings/proposals administrator,auditor
 settings.approve POST ~/settings/proposals/{proposal}/approve administrator
 settings.refuse POST ~/settings/proposals/{proposal}/refuse administrator
 models.list GET ~/models builder,operator,auditor,administrator
+models.places_to_try GET ~/models/try builder,operator,auditor,administrator
 models.catalogue GET ~/models/catalogue builder,operator,auditor,administrator
 models.test POST ~/models/test operator,administrator
 models.run_tests POST ~/models/release-tests operator,administrator

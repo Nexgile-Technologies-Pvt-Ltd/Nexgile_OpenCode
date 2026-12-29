@@ -17,6 +17,7 @@ import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { type LastTests as LastTestsOfRole, placesFor, studioForTests } from '../tests-again.ts'
+import { placesToTry } from '../where-to-try.ts'
 import { ChangedBy, namesIn } from './people.ts'
 
 /** So long the answer waits for the end of a test. A model may think longer, and then the page asks again. */
@@ -372,6 +373,24 @@ export const modelRoutes = [
         })),
       }
     },
+  }),
+  route({
+    id: 'models.places_to_try',
+    method: 'GET',
+    path: '/api/v1/areas/:area/models/try',
+    feature: 'models',
+    who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+    summary: 'Where somebody can talk in Studio with an agent through other models: the areas for tests in which they have a role, with the models that have a role there. `whyNot`: the Runtime has no Studio, takes no tries from it, or is not connected.',
+    answer: z.object({
+      studio: z.object({ address: z.string(), /** What Studio calls this Runtime. */ runtime: z.string() }).nullable(),
+      whyNot: z.enum(['none', 'not_taken', 'not_connected']).nullable(),
+      areas: z.array(z.object({
+        id: z.string(), name: z.string(), canAdd: z.boolean(), connections: z.array(z.string()),
+        /** The first model of each role. */
+        models: z.array(z.object({ role: z.string(), connection: z.string(), model: z.string() })),
+      })),
+    }),
+    handle: ({ runtime, caller }) => placesToTry(runtime, caller),
   }),
   route({
     id: 'models.catalogue',

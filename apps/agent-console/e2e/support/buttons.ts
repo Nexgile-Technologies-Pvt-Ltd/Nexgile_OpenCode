@@ -10,6 +10,7 @@ import { type GivenIndex, INDEX_AREA, testedWell, typeIndex } from './indexes.ts
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
 import { began, studioOfModels } from './studio-of-models.ts'
+import { studioToTry } from './studio-to-try.ts'
 import { answerOf, invoice, read, summed, talking } from './talk.ts'
 import { atWork } from './work.ts'
 
@@ -608,6 +609,27 @@ async function judgeOf(bench: Bench, context: BrowserContext, area: string, role
   const judge = main(opened.page).getByRole('region', { name: 'Role “judge”' })
   await settled(opened.page)
   return { ...opened, judge, saved: async (): Promise<any> => (await opened.get('models')).roles.find((one: any) => one.role === 'judge') }
+}
+
+/** A model of the company's own that no list has (#2032): what the area has written down about it, open on the page of the model, or with `isThere: false` the list of all. */
+async function ownModel(bench: Bench, context: BrowserContext, { isThere = true, isToTry = false } = {}) {
+  const [area, forTests, model] = ['trellis', 'maquette', unique('own').toLowerCase()]
+  const { id } = await bench.tell('person', { name: 'Walter', roles: { [area]: ['administrator'] } })
+  const key = model.replaceAll(/[^a-z0-9]+/g, '-')
+  if (isThere) await bench.tell('settings', { area, by: id, changes: [{ name: `modelFacts.${key}`, value: { connection: 'in-our-network', model, prices: { input: '0.10', output: '0.40' } }, reason: 'What it costs us' }] })
+  if (isToTry) {
+    await bench.tell('testedBookings', { area, models: ['large'] })
+    await studioToTry(bench, context, area, [{ id: forTests, name: 'Maquette' }])
+    // one session has both areas
+    await bench.signInAs(context, unique('Pia'), { [area]: ['administrator'], [forTests]: ['administrator'] })
+  }
+  const path = isThere ? `one?${new URLSearchParams({ model: `in-our-network/${model}` }).toString()}` : ''
+  const page = isToTry ? await context.newPage() : (await at(bench, context, area, `models/choose/${path}`, ['administrator'])).page
+  if (isToTry) await page.goto(`${bench.address}/areas/${area}/models/choose/${path}`)
+  await settled(page)
+  const get = async (of: string, where = area): Promise<any> => (await context.request.get(`${bench.address}/api/v1/areas/${where}/${of}`)).json()
+  const known = async (): Promise<any> => (await get('models/catalogue')).models.find((one: any) => one.model === model)
+  return { page, model, known, roles: async (): Promise<string[]> => (await get('models', forTests)).roles.map((one: any) => one.role), said: main(page).getByRole('region', { name: 'What this area has written down' }) }
 }
 
 /** A resource in Azure (#2029) with its card open on the page: without a key, or with one that nobody has given yet. */
@@ -1268,6 +1290,48 @@ export const BUTTONS: Record<string, PressedButton> = {
       await judge.getByRole('slider', { name: /^Temperature/ }).press('ArrowLeft')
       const form = await inDialog(page, judge.getByRole('button', { name: 'Save' }), 'Reason, for the record', 'Save now')
       return { page, ...form, shows: () => expect(judge.getByText('It is not saved yet')).toHaveCount(0), count: async () => ((await saved()).setting.change.number > number ? 1 : 0) }
+    },
+  },
+  'a model that the list does not have': {
+    route: 'settings.set',
+    hears: /^It is written down, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, model, known } = await ownModel(bench, context, { isThere: false })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Add a model' }), 'Reason, for the record', 'Save')
+      await dialog(page).getByRole('combobox', { name: 'Provider' }).selectOption('in-our-network')
+      await dialog(page).getByRole('textbox', { name: 'Name of the model', exact: true }).fill(model)
+      await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill('0.10')
+      await dialog(page).getByRole('textbox', { name: 'What it writes' }).fill('0.40')
+      return { page, ...form, shows: () => expect(main(page).getByRole('link', { name: model, exact: true })).toBeVisible(), count: async () => ((await known()) ? 1 : 0) }
+    },
+  },
+  'something else that is known about a model': {
+    route: 'settings.set',
+    hears: /^It is written down, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, known, said } = await ownModel(bench, context)
+      const form = await inDialog(page, said.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
+      await dialog(page).getByRole('combobox', { name: 'Calls tools' }).selectOption('Yes')
+      return { page, ...form, shows: () => expect(main(page)).toContainText('Yes (written down here)'), count: async () => ((await known()).tools?.yes ? 1 : 0) }
+    },
+  },
+  'what is known about a model, forgotten': {
+    route: 'settings.back',
+    hears: /^It is forgotten\./,
+    async open(bench, context) {
+      const { page, known, said } = await ownModel(bench, context)
+      const form = await inDialog(page, said.getByRole('button', { name: 'Forget it' }), 'Reason, for the record', 'Forget it')
+      return { page, ...form, shows: () => expect(main(page)).toContainText('There is no such model here.'), count: async () => ((await known()) ? 0 : 1) }
+    },
+  },
+  'a role to try a model': {
+    route: 'settings.set',
+    hears: /^The roles are there\. Studio hears of them within a minute\./,
+    async open(bench, context) {
+      const { page, model, roles } = await ownModel(bench, context, { isToTry: true })
+      const tries = main(page).getByRole('region', { name: 'Try it' })
+      const form = await inDialog(page, tries.getByRole('button', { name: 'Give it a role there' }), 'Reason, for the record', 'Give the roles')
+      return { page, ...form, shows: () => expect(tries).toContainText('has the role “try-own'), count: async () => (await roles()).filter((one) => one === `try-${model.replaceAll(/[^a-z0-9]+/g, '-')}`).length }
     },
   },
   'a provider that is added': {

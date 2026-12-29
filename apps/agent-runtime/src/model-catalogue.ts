@@ -24,6 +24,7 @@ import type { Runtime } from './runtime.ts'
 export const MOST_MODELS = 5_000
 /** Of the results of one model, the newest ones. */
 const MOST_RESULTS = 20
+const MOST_PACKAGES = 200
 /** Of the agents that somebody can choose for. */
 const MOST_AGENTS = 500
 
@@ -185,7 +186,7 @@ export async function catalogueOf(runtime: Base, area: string) {
         waits: waiting ? { at: waiting.at, by: waiting.by } : null,
       },
       headline: headlineOf(ofModel),
-      results: ofModel.slice(0, MOST_RESULTS),
+      results: shortened(ofModel),
     }
   }))
   return {
@@ -216,9 +217,17 @@ function resultsByModel(tests: readonly ReleaseTests[], asked: readonly AskedTes
   return new Map([...Map.groupBy(all, ({ model }) => model)].map(([model, some]) => [model, some.map(({ result }) => result)]))
 }
 
+const isWhole = ({ as }: Pick<ResultOfModel, 'as'>): boolean => as === 'role' || as === 'reserve'
+
+/** The newest of each package with which the headline counts, whatever there is, and the others as long as there are few. */
+export function shortened(results: readonly ResultOfModel[]): ResultOfModel[] {
+  const newest = new Set([...Map.groupBy(results, (one) => JSON.stringify([one.package, isWhole(one)])).values()].map(([first]) => first!))
+  return results.filter((one, index) => index < MOST_RESULTS || newest.has(one)).slice(0, MOST_PACKAGES)
+}
+
 /** The newest result of each package: tests with the model alone, and only without any of them those in which it answered the easy or the hard requests. */
-function headlineOf(results: readonly ResultOfModel[]): Headline | null {
-  const whole = results.filter(({ as }) => as === 'role' || as === 'reserve')
+export function headlineOf(results: readonly ResultOfModel[]): Headline | null {
+  const whole = results.filter(isWhole)
   const some = whole.length > 0 ? whole : results
   const newest = [...Map.groupBy(some, (one) => one.package).values()].map(([first]) => first!)
   if (newest.length === 0) return null

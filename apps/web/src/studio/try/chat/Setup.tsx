@@ -27,7 +27,7 @@ export function TwoWays({ now, hrefOf, onMove }: { now: 'case' | 'chat'; hrefOf(
   )
 }
 
-export function Compare({ agent, area, models, disabled, onChange }: { agent: Talker | null; area: TryArea | null; models: readonly (string | null)[]; disabled: boolean; onChange(models: (string | null)[]): void }) {
+export function Compare({ agent, area, models, most = STUDIO_TRY_LIMITS.chatModels, disabled, onChange }: { agent: Talker | null; area: TryArea | null; models: readonly (string | null)[]; most?: number; disabled: boolean; onChange(models: (string | null)[]): void }) {
   const { t } = useTranslation()
   // null is the model that the package names for the agent, so that one is not offered a second time
   const known = [null, ...(area?.models ?? []).map(({ role }) => role).filter((role) => role !== agent?.model)]
@@ -52,7 +52,7 @@ export function Compare({ agent, area, models, disabled, onChange }: { agent: Ta
           )}
         </span>
       ))}
-      {models.length < STUDIO_TRY_LIMITS.chatModels && free.length > 0 && (
+      {models.length < most && free.length > 0 && (
         <SecondaryButton onClick={() => onChange([...models, free[0]!])} disabled={disabled} aria-label={t('studio.try.chat.anotherModel')} className="min-h-9 gap-1.5 px-3" data-another-model=""><Plus aria-hidden="true" className="size-4" />{t('studio.try.chat.modelWord')}</SecondaryButton>
       )}
     </div>

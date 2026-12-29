@@ -80,7 +80,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     routes: Object.keys(STUDIO_TRY_FILE_ROUTES),
     enforcedIn: 'studio/tries/routes.ts (the files of a try)',
   },
-  mdl: { about: 'More models: more makers of models, and what an agent does when one fails.', routes: [] },
+  mdl: { about: 'More models: more makers of models, and what an agent does when one fails. The Console of a Runtime leads to the chat of Studio with the models that somebody compares there.', routes: [], enforcedIn: 'studio/tries/place.ts (the way from the models of a Runtime to the chat)' },
   saf: {
     about: 'Safe content: rules for texts that hold for everybody. While it is off, nobody writes content rules for the organisation, no Runtime hears of a new version, and each one keeps the version that it has.',
     routes: [...Object.keys(STUDIO_CONTENT_RULES_ROUTES), ...Object.keys(STUDIO_RULE_TRY_ROUTES)],

@@ -610,6 +610,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.runtimes.*', 'STU-12'],
   ['studio.trial.*', 'HST-1'],
   ['me.trials.*', 'HST-1'],
+  ['me.tryPlace.*', 'MDL-4'],
   ['studioLink.*', 'STU-12'],
   ['guest.changeRequests.*', 'SCP-3'],
   ['specs.skills.*', 'SSK-1'],

@@ -39,7 +39,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `dat` | Questions to databases in plain words |
 | `cnx` | The catalogue of systems, their pages, MCP and OpenAPI |
 | `fil` | Files that agents read and write |
-| `mdl` | More makers of models, and what happens when one fails |
+| `mdl` | More makers of models, what happens when one fails, and [the way from the models of a Runtime](models.md#choose-a-model) to a chat with them |
 | `saf` | Rules for texts that hold for everybody |
 | `qua` | Judges, marks and samples |
 | `obs` | What agents do and cost, and who hears of it: [all Runtimes on one page](all-runtimes.md) |

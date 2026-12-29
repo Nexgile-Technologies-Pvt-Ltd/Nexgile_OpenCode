@@ -12,9 +12,10 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { asValue, type Connection, type Draft, draftOf, isChanged, type ModelsOfArea, type OneLevel, type Role, savedDraft, type Test, testKey, testOf } from '../draft.ts'
+import { asValue, type Connection, type Draft, isChanged, type ModelsOfArea, type OneLevel, type Role, savedDraft, type Test, testKey, testOf } from '../draft.ts'
 import { areOnlyLevelsChanged, mayHaveLevels } from '../levels.ts'
-import { linesOf } from '../standing.ts'
+import { type Edit, hasCome, keep, keptOf } from '../kept.ts'
+import { type Elsewhere, linesOf } from '../standing.ts'
 import { namesIn, roleUse, valueNames } from '../words.ts'
 import { LevelsCard } from './LevelsCard.tsx'
 import { AddModel } from './ModelDialog.tsx'
@@ -41,23 +42,16 @@ export interface RoleCardProps {
   knownModels: readonly OneLevel[]
   /** This person can add a connection on this page. */
   canAdd: boolean
+  /** What the catalogue says of each model, by its key. Empty as long as it is not there. */
+  elsewhere?: Elsewhere
 }
 
-/** `base`: the number of the change on which it was made. Null: there was none. */
-export interface Edit {
-  draft: Draft
-  base: number | null
-}
-/** What nobody has saved yet stays while the person looks at another page. */
-const kept = new Map<string, Edit>()
-
-export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMainList, known, packageTests, models, knownModels, canAdd }: RoleCardProps) {
+export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMainList, known, packageTests, models, knownModels, canAdd, elsewhere }: RoleCardProps) {
   const texts = useTexts()
   const { t } = texts
   const { client, voice } = useConsole()
   const id = useId()
-  const place = `${area.id}/${role.role}`
-  const [edit, setKept] = useState<Edit | null>(() => kept.get(place) ?? null)
+  const [edit, setKept] = useState<Edit | null>(() => keptOf(area.id, role.role))
   const [tests, setTests] = useState<ReadonlyMap<string, Test>>(new Map())
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
   const [problem, setProblem] = useState<ApiError | Lost | 'long' | null>(null)
@@ -67,6 +61,17 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
     return () => void (isThere.current = false)
   }, [])
 
+  useEffect(() => {
+    if (!hasCome(area.id, role.role)) return
+    // after the heading of the page, which gets the focus of every page that opens
+    const later = requestAnimationFrame(() => {
+      const heading = document.getElementById(id)
+      heading?.scrollIntoView({ block: 'start' })
+      heading?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(later)
+  }, [])
+
   const { setting } = role
   const number = setting?.change?.number ?? null
   const mayChange = maySee({ needs: 'settings.set' }, area.roles)
@@ -74,8 +79,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
   const saved = savedDraft(role)
   const draft = edit?.draft ?? saved
   const setEdit = (next: Edit | null): void => {
-    if (next) kept.set(place, next)
-    else kept.delete(place)
+    keep(area.id, role.role, next)
     setKept(next)
   }
   const change = (next: Draft): void => setEdit(isChanged(next, setting!.value) ? { draft: next, base: edit?.base ?? number } : null)
@@ -89,7 +93,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
 
   useHeard(() => (edit ? t('models.unsaved') : ''))
 
-  const lines = linesOf(draft, role, tests, running)
+  const lines = linesOf(draft, role, tests, running, elsewhere)
   const mayTest = maySee({ needs: role.writes ? 'models.test' : 'models.test_search' }, area.roles) && lines.length > 0
   const keys = draft.models.map((one) => testKey({ ...one, ...draft.values }))
   const test = async (): Promise<void> => {

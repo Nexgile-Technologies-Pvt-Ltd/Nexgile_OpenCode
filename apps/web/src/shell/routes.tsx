@@ -40,6 +40,7 @@ export type ShellRouteName =
   | 'guestQuestions'
   | 'answerQuestions'
   | 'runLink'
+  | 'tryLink'
   | 'setupStep'
   | 'account'
   | 'accountTab'
@@ -132,6 +133,7 @@ async function loadStudio() {
   return page
 }
 const StudioArea = lazy(loadStudio)
+const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
 
 // Code and translations only. No project reads, workspace creation or runner
 // connections until the chosen product actually renders.
@@ -187,6 +189,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'answerQuestions', pattern: '/answer/:orgSlug/:setId', page: MemberAnswerPage, signIn: true, area: 'specs' },
   // CWK-5: the link of a pull request to the film of a run, which names nothing but the run
   { name: 'runLink', pattern: '/run/:runId', page: RunLinkPage, signIn: true, area: 'specs' },
+  // MDL-4: from the models of a Runtime to a conversation with them, which names the package and not the project
+  { name: 'tryLink', pattern: '/try-models', page: TryLinkPage, signIn: true, area: 'studio' },
   // A step of an organisation's setup handed to a colleague (docs/cloud/setup.md): the link of the email
   { name: 'setupStep', pattern: SETUP_STEP_PATH, page: lazy(() => import('../setup-step/SetupStepPage')), signIn: false, area: 'settings' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
