@@ -87,7 +87,7 @@ export interface Route {
   /** The largest body in bytes (1 MB). */
   maxBody?: number
   /** In place of `body`: the route takes the bytes of a file, of this type, or one of these, and no more than `max`. */
-  file?: { type: string | readonly string[]; max: number; /** Where less than `max` is taken, such as in an area with a part switched off. */ maxHere?(runtime: Runtime, params: Record<string, string>): number }
+  file?: { type: string | readonly string[]; max: number; /** Where less than `max` is taken, such as in an area with a part switched off. */ maxHere?(runtime: Runtime, params: Record<string, string>): number; /** Where any other type is taken too, and the route reads what it is. */ anyTypeHere?(runtime: Runtime, params: Record<string, string>): boolean }
   /** In place of `file`: the route reads the bytes while they come in, so that a large file is never whole in the memory. */
   pieces?: { type: string; max: number }
   /** What it answers as JSON; what the schema does not name is never sent. Null: nothing (204). `own`: the route makes the whole answer, which the text describes. */

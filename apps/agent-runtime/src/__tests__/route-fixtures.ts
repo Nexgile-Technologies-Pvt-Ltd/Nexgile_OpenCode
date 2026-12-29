@@ -26,6 +26,7 @@ import { activeLetters, keep } from './letters.ts'
 import { FIRST_STEP, orderThatIsDone, ordersIn } from './orders.ts'
 import { seenThere, TEAMS, teamsThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
+import { ADDRESSES, arrivalIn, BY_SHOP, shopIn } from './event-address-things.ts'
 import { NIGHTLY, nightsIn, SCHEDULES } from './schedule-things.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
@@ -626,6 +627,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the settings of the area name nobody who may read what others say
   'conversations.read': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/messages` }) },
   'conversations.read_summary': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/summary` }) },
+  'event_addresses.list': { who: EVERY_ROLE, status: 200, request: at(ADDRESSES) },
+  'event_addresses.choices': { who: ['administrator'], status: 200, request: at(`${ADDRESSES}/choices`) },
+  'event_addresses.look': { who: ['administrator'], status: 200, request: async () => ({ path: `${ADDRESSES}/look`, body: { name: 'shop_returns_shop', value: { sign: { form: 'github' } } } }) },
+  'event_addresses.get': { who: EVERY_ROLE, status: 200, request: async (program) => (await shopIn(program), { path: `${ADDRESSES}/${BY_SHOP}` }) },
+  'event_addresses.make_secret': { who: ['administrator'], status: 201, request: async (program) => (await shopIn(program), { path: `${ADDRESSES}/${BY_SHOP}/secret`, body: { endsOld: true } }) },
+  'event_addresses.end_old_secrets': { who: ['administrator'], status: 200, request: async (program) => (await shopIn(program), { path: `${ADDRESSES}/${BY_SHOP}/secret/end-old` }) },
+  'event_addresses.send_example': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await arrivalIn(program), { path: `${ADDRESSES}/${BY_SHOP}/example`, body: { event: 'order.returned', body: '{"order":"A-1"}' } }) },
+  'event_addresses.arrivals': { who: EVERY_ROLE, status: 200, request: async (program) => (await shopIn(program), { path: `${ADDRESSES}/${BY_SHOP}/arrivals` }) },
+  'event_addresses.arrival': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `${ADDRESSES}/${BY_SHOP}/arrivals/${await arrivalIn(program)}` }) },
+  'event_addresses.take_again': { who: ['operator', 'administrator'], status: 200, request: async (program) => ({ path: `${ADDRESSES}/${BY_SHOP}/arrivals/${await arrivalIn(program)}/again` }) },
   'schedules.list': { who: EVERY_ROLE, status: 200, request: at(SCHEDULES) },
   'schedules.choices': { who: ['administrator'], status: 200, request: at(`${SCHEDULES}/choices`) },
   'schedules.look': { who: ['administrator'], status: 200, request: async () => ({ path: `${SCHEDULES}/look`, body: { name: 'nights_returns_nightly', value: { at: ['0 7 * * *'] } } }) },

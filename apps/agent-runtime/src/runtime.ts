@@ -37,6 +37,7 @@ import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
+import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
@@ -164,6 +165,9 @@ export interface Runtime {
   readonly starts: Starts
   /** The schedules of an area: what comes next, what became of each start, and the buttons of the page. */
   readonly schedules: ScheduleDesk
+  /** Where events come in whose address the area can set up, and the page about these addresses: who sent what, and what came of it. */
+  readonly addressDoor: AddressDoor
+  readonly eventAddresses: AddressDesk
   /** Where an operator repeats a run from one of its steps. */
   readonly repeats: Repeats
   /** Where events of other systems show who sent them, and start runs. */
