@@ -55,10 +55,11 @@ refusals:
     unauthorized: sign_in_needed
     restricted_resource: not_allowed
     object_not_found: not_found
-    conflict_error: version_changed
+    # "Conflict occurred while saving. Please try again.": nothing was saved, and the same change is right a moment later
+    conflict_error: too_many_calls
     rate_limited: too_many_calls
   unless:
-    # a workspace that its owner has closed for programs: waiting does not help
+    # Notion has closed the way for this connection, and says itself that asking again does not help: https://developers.notion.com/reference/request-limits
     - { code: rate_limited, says: public_api_request_blocked, means: not_allowed }
   details: [{ at: [message] }]
 
