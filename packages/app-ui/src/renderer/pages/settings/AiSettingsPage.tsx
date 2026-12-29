@@ -39,6 +39,7 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { confirmDeleteConnection } from '@/lib/confirm-delete'
 import { cn } from '@/lib/utils'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 
 import {
@@ -1168,7 +1169,7 @@ export default function AiSettingsPage() {
 
   // In place, the form comes into view when it opens (Edit and Re-authenticate open it from further up)
   useEffect(() => {
-    if (showApiSetup) apiSetupRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    if (showApiSetup) apiSetupRef.current?.scrollIntoView({ block: 'nearest', behavior: slideThere() })
   }, [showApiSetup])
 
   // Saved: the form closes and the list shows the connection (no "You're all set" inside Settings)

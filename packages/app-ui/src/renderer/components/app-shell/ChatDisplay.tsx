@@ -87,6 +87,7 @@ import { RPC_CHANNELS, type BackgroundTaskOutput } from "@nexgile/shared/protoco
 import { agentDocument } from "./BackgroundTaskChip"
 import { sendRequestAnswer, type AnswerSent } from "@/lib/request-answer"
 import { runCommandMessage } from "@/lib/run-command-message"
+import { slideThere } from "@nexgile/ui/reduced-motion"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
 import { useNavigation } from "@/contexts/NavigationContext"
 import { useAppShellContext } from "@/context/AppShellContext"
@@ -432,7 +433,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const endFollow = React.useRef(new EndFollow()).current
   const smoothScrollToEnd = React.useCallback(() => {
     if (scrollViewportRef.current) endFollow.placed(scrollViewportRef.current)
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    messagesEndRef.current?.scrollIntoView({ behavior: slideThere() })
   }, [endFollow])
   const jumpToEnd = React.useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
@@ -1571,7 +1572,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           if (found) { target = found; break }
         }
       }
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      target.scrollIntoView({ behavior: slideThere(), block: 'center' })
       return true
     }
 

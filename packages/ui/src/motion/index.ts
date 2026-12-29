@@ -22,7 +22,6 @@ export {
   flipTransform,
   playFlip,
   playSlideX,
-  prefersReducedMotion,
   snapshotRects,
   springTiming,
   type FlipAxis,
@@ -32,4 +31,5 @@ export {
   type PlayFlipOptions,
   type RectLike,
 } from './flip'
+export { prefersReducedMotion, slideThere } from './reduced'
 export { FlipOnChange, type FlipOnChangeProps } from './FlipOnChange'

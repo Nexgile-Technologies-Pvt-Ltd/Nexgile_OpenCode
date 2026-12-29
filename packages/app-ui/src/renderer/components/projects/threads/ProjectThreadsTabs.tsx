@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import { CHAT_LAYOUT } from '@/config/layout'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadAppCheck, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
@@ -245,7 +246,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
         toast.info(t('chat.reply.originalGone'))
         return
       }
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      target.scrollIntoView({ behavior: slideThere(), block: 'center' })
       target.setAttribute('data-reply-flash', 'true')
       setTimeout(() => target.removeAttribute('data-reply-flash'), 2400)
     },

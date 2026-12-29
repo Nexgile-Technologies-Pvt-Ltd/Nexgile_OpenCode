@@ -13,6 +13,8 @@
  * - Light and dark, on a phone and on a computer, axe finds nothing serious or critical.
  * - On paper (Ctrl+P) each page says its name, fits the sheet and cuts nothing off (`support/on-paper.ts`).
  * - With a contrast theme of the system nothing is lost that a colour, a background or a shadow says (`support/high-contrast.ts`).
+ * - For who asked the system for less motion (the Editor) all of this holds too, and nothing slides, turns or goes round for ever, from
+ *   the first moment of a page on (`support/less-motion.ts`).
  * - As Owner, Editor, Viewer and as a guest with the whole project: each link leads to a page that is there, and nothing a page asks for is
  *   refused.
  * - Two teams with a part of the project each (`docs/specs/areas.md`): the same of the pages that a part has, and on none of them, nor in a tip
@@ -31,6 +33,7 @@ import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { lostInHighContrast } from './support/high-contrast.ts'
 import { isInDocumentMenu } from './support/document-actions.ts'
+import { watchMotion } from './support/less-motion.ts'
 import { liesOver } from './support/lies-over.ts'
 import { openStill } from './support/measure.ts'
 import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
@@ -85,12 +88,15 @@ interface Windows {
   /** The first is the one that axe reads. */
   sizes: readonly Size[]
   look: 'phone' | 'computer' | 'zoomed'
+  /** For a person who asked the system for less motion. */
+  isCalm?: true
 }
 const onPhone = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 844 })), look: 'phone' })
 const onComputer = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 900 })), look: 'computer' })
 const WHOLE: readonly Windows[] = [onPhone(390, 320), onComputer(1280, 768, 1024, 1440, 2560)]
 /** For who sees less of the same pages. */
 const SHORT: readonly Windows[] = [onPhone(390), onComputer(1280)]
+const CALM: readonly Windows[] = [{ ...onPhone(390, 320), isCalm: true }, { ...onComputer(1280), isCalm: true }]
 /** 1280 by 900 at 200 percent, 1280 by 1024 at 400 percent, and letters of 32 pixels on a computer and on a phone. */
 const ZOOMED: readonly Windows[] = [{ sizes: [{ width: 640, height: 450, room: 0.4 }, { width: 320, height: 256, room: 0.9 }, { width: 1280, height: 900, letters: 200 }, { width: 390, height: 844, letters: 200 }], look: 'zoomed' }]
 
@@ -173,7 +179,7 @@ const tracesOf = (page: Page, names: readonly string[]): Promise<string[]> =>
     return names.filter((name) => all.includes(name.toLowerCase()))
   }, names)
 
-async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look }: Windows, { problems, outside }: Found, notTheirs: readonly string[]): Promise<void> {
+async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look, isCalm }: Windows, { problems, outside }: Found, notTheirs: readonly string[]): Promise<void> {
   const page = await context.newPage()
   const errors: string[] = []
   const refused: string[] = []
@@ -182,6 +188,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
   // The windows side by side, and the tests of another worker, are one person: a sixth stream of theirs waits (guards.ts)
   const waits = (one: { status(): number; url(): string }) => one.status() === 429 && one.url().endsWith('/me/notifications/stream')
   page.on('response', (one) => { if (one.status() >= 400 && !waits(one)) refused.push(`${one.status()} ${one.request().method()} ${new URL(one.url()).pathname}`) })
+  const moved = isCalm ? await watchMotion(page) : async () => []
   let isOpen = false
   await pages.forEach(async (path) => {
     const say = ({ width, letters }: Size, what: string, all: readonly string[]) => {
@@ -209,6 +216,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         if (look === 'computer') say(size, 'one over the other', await liesOver(page))
         if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
       }
+      say(first, 'moves', await moved())
       if (look === 'zoomed') {
         // on a phone's width the list of the documents stands in the place of the text
         const low = sizes.find((size) => size.height < 300)!
@@ -292,7 +300,7 @@ test('an Editor, a Viewer and a guest: what they see leads to pages that are the
   await expect(guest.page.locator('[data-guest-open]')).toHaveCount(0)
 
   const found: Record<string, string[]> = {}
-  found.editor = (await walkAs(browser, shop, 'an Editor', shop.editor.page, SHORT, thingsOf(shop))).problems
+  found.editor = (await walkAs(browser, shop, 'an Editor with less motion', shop.editor.page, CALM, thingsOf(shop))).problems
   found.viewer = (await walkAs(browser, shop, 'a Viewer', team.people[VIEWER]!.page, SHORT, ['', '/tools'])).problems
   const ofGuest = await walkAs(browser, shop, 'a guest', guest.page, SHORT, [''])
   found.guest = ofGuest.problems

@@ -10,6 +10,7 @@ import type { Editor } from '@tiptap/core'
 import type { PlatformClient } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 import { showSpecSidePanel } from '../editor/registries'
 import { showPlace } from '../editor/reveal'
 import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
@@ -44,7 +45,7 @@ export function startComment(store: CommentStore, draft: NewThreadDraft | 'tooLo
  * A page that opens at a thread goes there at once (`auto`): what is drawn into the text meanwhile (the tests of each
  * criterion) moves the place, and a scroll under way ends where the place was.
  */
-export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | null, store: CommentStore, id: string, behavior: ScrollBehavior = 'smooth'): boolean {
+export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | null, store: CommentStore, id: string, behavior: ScrollBehavior = slideThere()): boolean {
   const range = store.placed().get(id)
   if (!editor || editor.isDestroyed || !range) return false
   // its own highlight first: the text may stand in one long block (an API contract, DSI-1)

@@ -90,6 +90,7 @@ import { useSession } from '../../shell/session'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { askPath } from '../paths'
 import { serverNow } from '../../server-clock'
+import { slideThere } from '@nexgile/ui/reduced-motion'
 
 /** How many decided and outdated suggestions the Decided list shows (newest first). */
 export const DECIDED_SHOWN = 20
@@ -515,7 +516,7 @@ export function showSuggestion(editor: Editor | null, id: string): boolean {
   if (!s) return false
   uncoverText()
   choosingWords(editor, s).focus().scrollIntoView().run()
-  showPlace(editor.view, s.from, 'smooth')
+  showPlace(editor.view, s.from, slideThere())
   return true
 }
 

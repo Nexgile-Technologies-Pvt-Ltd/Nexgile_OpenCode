@@ -151,6 +151,11 @@
   :is(.h-1\.5, .h-2).rounded-full:is(.overflow-hidden, .bg-fill-selected) {
     outline: 1px solid CanvasText;
   }
+  /* A dot (of a state, of who wrote something) in a colour of its own or in a pale one is a ring, a full one stays filled */
+  :is(.size-1\.5, .size-2, .size-2\.5, .h-2.w-2).rounded-full:empty:not(.bg-transparent) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
 
   /* Where a field, a menu or a dialog ends was said by a shadow */
   :is(.field-surface, .popover-styled, .shadow-elev-1, .shadow-elev-2, .shadow-elev-3, .shadow-minimal, .shadow-middle, .shadow-medium, .shadow-strong, .shadow-modal-small, .shadow-hero, .keycap) {

@@ -79,6 +79,7 @@ import { WorkLog } from './turn/WorkLog'
 import { ANSWER_BLOCK_IN, ANSWER_PROSE, SIZE_CONFIG } from './turn/turn-classes'
 import { useStreamReveal } from './turn/use-stream-reveal'
 import { CHAT_LAYOUT } from '../../lib/layout'
+import { slideThere } from '../../motion/reduced'
 import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
 import { TurnChangesCard } from './turn/TurnChangesCard'
 import { AnsweredQuestionCard } from './turn/AnsweredQuestionCard'
@@ -1842,7 +1843,7 @@ export const TurnCard = React.memo(function TurnCard({
       const timer = setTimeout(() => {
         activitiesContainerRef.current?.scrollTo({
           top: activitiesContainerRef.current.scrollHeight,
-          behavior: 'smooth'
+          behavior: slideThere()
         })
       }, 260)
       return () => clearTimeout(timer)

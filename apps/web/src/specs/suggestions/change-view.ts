@@ -2,6 +2,7 @@
  * LIV-5: brings the change that is decided into view together with its card, and nothing over it: the text scrolls only when a part of
  * them is out of sight, and then to the middle. One that is higher than the view begins at its top.
  */
+import { slideThere } from '@nexgile/ui/reduced-motion'
 
 /** So much stays free above and below, where there is room for it, so that what stands around the change can be read too. */
 const AROUND_PX = 40
@@ -39,6 +40,5 @@ export function bringIntoView(card: HTMLElement, bar: HTMLElement | null): void 
   const isBarOver = barTop > box.top && barTop < box.bottom
   const by = scrollFor({ from: change.getBoundingClientRect().top, to: card.getBoundingClientRect().bottom }, { top: box.top, bottom: isBarOver ? barTop : box.bottom })
   if (by === 0) return
-  const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  scroller.scrollTo({ top: scroller.scrollTop + by, behavior: isStill ? 'auto' : 'smooth' })
+  scroller.scrollTo({ top: scroller.scrollTop + by, behavior: slideThere() })
 }
