@@ -19,10 +19,14 @@ const ITEM = /^\s*(?:[-*+]|\p{N}{1,4}[.)])\s+/u;
 const ROW = /^\s*\|/;
 const FRAME = /^[\s|:=+\-_*]+$/;
 const FENCE = /^\s*(?:```|~~~)/;
+/** A line with a wide gap inside it: the row of a table as a PDF has it, `REQ-001   The supplier must deliver.   must`. */
+const CELLS = /\S {3,}\S/;
+/** Whether such a line begins a row: `on time.   must` ends the one above. */
+const beginsRow = (line: string) => CELLS.test(line) && !/^\s*\p{Ll}/u.test(line);
 /** A piece this short joins the one after it: the end of `Art.` or `No.` is not the end of a sentence. */
 const SHORT_CHARS = 12;
 
-/** The lines of a text that belong together: a paragraph, a list item with its wrapped lines, one table row, one line of code. */
+/** The lines of a text that belong together: a paragraph, a list item or a row of a PDF with its wrapped lines, one table row, one line of code. */
 export function textBlocks(text: string): string[] {
   const out: string[] = [];
   let open: string[] = [];
@@ -40,7 +44,7 @@ export function textBlocks(text: string): string[] {
       close();
       out.push(line);
     } else {
-      if (ITEM.test(line)) close();
+      if (ITEM.test(line) || beginsRow(line)) close();
       open.push(line);
     }
   }

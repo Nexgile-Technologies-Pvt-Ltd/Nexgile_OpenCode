@@ -966,7 +966,8 @@ A PDF has no paragraphs, tables or spaces of its own: it says where each piece o
 order in which the page draws them.
 
 - **A gap is a space, and a wide one keeps two columns apart**: `REQ-001   The system must keep each order.   must`. So a number in the
-  first column of a table is found, and `2026   12   500` is not one number. The table itself is not drawn: each row is a line.
+  first column of a table is found, and `2026   12   500` is not one number. The table itself is not drawn: each row is a line, and the
+  chip of an answer marks that row.
 - **A small digit** above or below the line stays in it: `10²`, `H₂O`, `the shop¹`.
 - **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
 - **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.

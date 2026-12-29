@@ -405,6 +405,21 @@ describe('a table without a heading row', () => {
     ]);
   });
 
+  test('a cell over all columns is no demand with a number, but the name of a group or one sentence', () => {
+    const over = (text: string) => [text, text, text];
+    expect(read(table(['No.', 'Requirement', 'Kind'], ['REQ-1', 'Sign in with a badge', 'must'], over('**Part two: Security 4**'), over('The supplier must read this.'), ['REQ-2', 'Print a label', 'should']))).toEqual([
+      ['REQ-1', 'must', null, 'Sign in with a badge'],
+      [null, 'must', null, 'The supplier must read this.'],
+      ['REQ-2', 'should', null, 'Print a label'],
+    ]);
+  });
+
+  test('the names of many groups hide neither the numbers nor must and should', () => {
+    const group = (n: number) => [`Part ${'ABCD'[n]}`, '', ''];
+    const rows = [0, 1, 2, 3].flatMap((n) => [group(n), [`${n + 1}.1`, 'Sign in with a badge', n % 2 ? 'must' : 'should']]);
+    expect(read(table(['Id', 'What', 'Priority'], ...rows)).map(([number, kind]) => [number, kind])).toEqual([['1.1', 'should'], ['2.1', 'must'], ['3.1', 'should'], ['4.1', 'must']]);
+  });
+
   test('headings that say much, or have numbers, stay headings', () => {
     expect(read(table(['No.', 'Say here how the demand must be met.', 'Kind'], ['1', 'Sign in with a badge', 'must'])).map((p) => p[0])).toEqual(['1']);
     expect(read(table(['Requirement 2026', 'Phase 1', 'Phase 2'], ['The system must print.', 'yes', 'no'])).map((p) => p[3])).toEqual(['The system must print.']);

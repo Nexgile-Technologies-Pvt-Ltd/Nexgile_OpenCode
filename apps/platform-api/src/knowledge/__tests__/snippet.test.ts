@@ -42,6 +42,20 @@ describe('a passage that is a table', () => {
     expect(snippetOf(wide, 600, 'row 7')).toBe('Heading number 1: Row 7; Heading number 2: a \\| b; Heading number 40: last 7')
   })
 
+  test('a number of five digits or more is that number, not one that begins like it', () => {
+    const norms = `| Norm | Text |\n| --- | --- |\n${Array.from({ length: 40 }, (_, i) => `| DIN ${18300 + i} | What is said about work number ${i} |`).join('\n')}`
+    expect(snippetOf(norms, 300, '18335')).toBe('| Norm | Text |\n| --- | --- |\n…\n| DIN 18335 | What is said about work number 35 |\n…')
+    const text = Array.from({ length: 60 }, (_, i) => `Order AB${10_000 + i} is paid.`).join(' ')
+    expect(snippetOf(text, 100, 'AB10047')).toContain('Order AB10047 is paid.')
+  })
+
+  test('a row that is longer than a hit may be shows the place with the words', () => {
+    const long = `| No. | Text |\n| --- | --- |\n| 1 | ${Array.from({ length: 80 }, (_, i) => `Sentence ${i} says something.`).join(' ')} It ends with a penguin. |\n| 2 | Short |`
+    const shown = snippetOf(long, 300, 'penguin')
+    expect(shown).toContain('It ends with a penguin.')
+    expect(shown.length).toBeLessThanOrEqual(300)
+  })
+
   test('never longer than it may be', () => {
     for (const max of [1, 2, 10, 60, 80, 100, 200, 600]) for (const question of ['Landia 290', 'landia', '150']) expect(snippetOf(TABLE, max, question).length).toBeLessThanOrEqual(max)
   })

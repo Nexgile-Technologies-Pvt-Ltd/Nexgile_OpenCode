@@ -194,7 +194,11 @@ function placesInTable(table: Table): DemandPlace[] {
   const headings = written.map((heading) => heading.replace(/ \(hidden\)$/, ''));
   const rowColumn = ROW_HEADING.test(headings[0] ?? '') && rows.every((r) => !r[0] || rowOf(r[0]) !== null) ? 0 : -1;
   const columns = headings.map((_, i) => i).filter((i) => i !== rowColumn);
-  const cellsOf = (column: number) => rows.map((r) => r[column] ?? '').filter((cell) => cell !== '');
+  // a cell over all columns has its words in each of them: the name of a group, or one sentence
+  const isOneCell = (r: string[]) => columns.length > 1 && columns.every((i) => (r[i] ?? '') === (r[columns[0]!] ?? ''));
+  /** The rows that say what the columns are for; the name of a group stands alone in its row. */
+  const full = rows.filter((r) => !isOneCell(r) && columns.filter((i) => (r[i] ?? '') !== '').length > 1);
+  const cellsOf = (column: number) => (full.length > 0 ? full : rows).map((r) => r[column] ?? '').filter((cell) => cell !== '');
   const looksNumbered = (column: number) => {
     const cells = cellsOf(column);
     return cells.length > 0 && cells.filter((cell) => NUMBER_CELL.test(plain(cell)) && cell.length <= 24).length >= cells.length * 0.6 && new Set(cells).size >= cells.length * 0.9;
@@ -214,7 +218,7 @@ function placesInTable(table: Table): DemandPlace[] {
   const areDemands = COLUMN_LETTER.test(headings[texts]!) && rows.filter((r) => demandKindOf(plain(r[texts] ?? ''))).length * 2 >= rows.length;
   return rows.flatMap((r): DemandPlace[] => {
     const text = plain(r[texts] ?? '');
-    const number = numbers === -1 ? '' : plain(r[numbers] ?? '');
+    const number = numbers === -1 || isOneCell(r) ? '' : plain(r[numbers] ?? '');
     const asks = demandKindOf(text);
     if ((text.match(/\p{L}/gu)?.length ?? 0) < 5 || (!number && !asks)) return [];
     const isGroup = !asks && wordsIn(text) < 6 && (saysMore ? others.every((i) => i === texts || (r[i] ?? '') === '') : false);
