@@ -4,6 +4,7 @@
  * theme, which begins with the question "What should happen?", or the message.
  *
  * - Without a theme in the address the first one of the list is open beside it. On a narrow page there is only the list, and a theme takes its place.
+ *   So does that first one, once somebody wrote in it: a window made smaller, or the agent beside it, takes no words away.
  * - A message moves to another theme with its menu, several at once, or by dragging it onto a theme.
  * - Everything the pages of before had is behind the three dots at the top (all feedback with its filters, all themes, business
  *   cases, new feedback, Suggest themes) or in the theme's own menu and its part "More".
@@ -20,7 +21,7 @@ import { serverNow } from '../../../server-clock'
 import { usePagedList } from '../../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../../shell/page-heading'
+import { typingIn, usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { useSession } from '../../../shell/session'
@@ -182,8 +183,16 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   // the first theme stays the one that is shown while the list beside it changes its order
   const first = useRef<string | null>(null)
   if (!growing.some((theme) => theme.key === first.current)) first.current = growing[0]?.key ?? null
-  const shown: DeskOpen = open ?? (hasRoom && first.current ? { kind: 'theme', key: first.current } : null)
-  const showsList = hasRoom !== false || open === null
+  // somebody wrote in it: it stays without the room for the list too, with its own address, and nothing typed is lost
+  const wroteIn = useRef<string | null>(null)
+  // from its own address the way back leads to the list
+  if (open !== null) wroteIn.current = null
+  const staysOpen = open === null && hasRoom === false && first.current !== null && wroteIn.current === first.current ? first.current : null
+  useEffect(() => {
+    if (staysOpen !== null) navigateShell(themePath(org.slug, project.key, staysOpen), { replace: true, asked: true })
+  }, [staysOpen, org.slug, project.key])
+  const shown: DeskOpen = open ?? ((hasRoom || staysOpen !== null) && first.current ? { kind: 'theme', key: first.current } : null)
+  const showsList = hasRoom !== false || shown === null
   const showsPane = shown !== null && hasRoom !== null
 
   const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
@@ -354,7 +363,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
                 </div>
               )}
               {showsPane && (
-                <div className="flex min-w-0 flex-col gap-3" data-desk-pane={shown.key}>
+                <div className="flex min-w-0 flex-col gap-3" data-desk-pane={shown.key} onFocusCapture={({ target }) => open === null && typingIn(target) && (wroteIn.current = shown.key)}>
                   {!showsList && <ShellLink href={feedbackPath(org.slug, project.key)} className="inline-flex min-h-9 items-center gap-1.5 self-start rounded-md text-label-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11" data-desk-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.feedback.desk.back')}</ShellLink>}
                   {shown.kind === 'theme' ? (
                     <ThemePane key={shown.key} org={org} project={project} client={client} themeKey={shown.key} canTriage={canTriage} moves={moves} chosen={chosen} onChoose={choose} onMove={setMoving} onChanged={refresh} onTitle={setTitle} takesFocus={!showsList} />
