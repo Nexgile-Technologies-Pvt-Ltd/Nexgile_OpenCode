@@ -3,16 +3,14 @@ import { type ReactNode, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
-import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
-import { Lingers } from '../../ui/Lingers.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
-import { Question } from '../../ui/Question.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { ShownOnce } from '../../ui/ShownOnce.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import type { Address } from '../form.ts'
 import { nameOf } from '../words.ts'
@@ -27,19 +25,23 @@ interface SecretPartProps {
   at: number | null
   refresh(): void
 }
-type Made = { secret: string } | { isLost: true } | { isEntered: true }
+type Made = { secret: string } | { isLost: true } | { isEntered: true } | { hasEnded: true }
 
 export function SecretPart({ area, address, mayChange, isOther = false, at, refresh }: SecretPartProps) {
   const texts = useTexts()
   const { t } = texts
   const [made, setMade] = useState<Made | null>(null)
+  /** Somebody is about to end the old ones. The question stays until they know what became of it. */
+  const [isEnding, setEnding] = useState(false)
+  const box = useRef<HTMLElement>(null)
+  const focusOn = useFocusAfterDrawing()
   const { madeBy, all, inFile } = address.secret
   const [newest, ...before] = all
   if (isOther) return <Part>{t('addresses.secret.keepFirst')}</Part>
   if (address.form === 'access_key') return <Part>{t('addresses.secret.accessKey')}</Part>
   if (madeBy === 'none') return <Part>{t('addresses.secret.none')}</Part>
   return (
-    <section aria-label={t('addresses.secret')} className="min-w-0 space-y-2 text-label">
+    <section ref={box} aria-label={t('addresses.secret')} className="min-w-0 space-y-2 text-label">
       {made && 'secret' in made && (
         <ShownOnce
           key={made.secret}
@@ -57,6 +59,7 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
       <Said when={made} className="empty:hidden">
         {made && 'isLost' in made && <Notice kind="bad">{t('addresses.secret.lost')}</Notice>}
         {made && 'isEntered' in made && <Notice kind="good">{t('addresses.secret.entered')}</Notice>}
+        {made && 'hasEnded' in made && <Notice kind="good">{t('addresses.secret.ended')}</Notice>}
       </Said>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
@@ -81,7 +84,21 @@ export function SecretPart({ area, address, mayChange, isOther = false, at, refr
           {one.isUsed && <span className="font-medium text-foreground"> {t('addresses.secret.before.used')}</span>}
         </p>
       ))}
-      {before.length > 0 && mayChange && <EndOld area={area} address={address} refresh={refresh} />}
+      {(before.length > 0 || isEnding) && mayChange && (
+        <EndOld
+          area={area}
+          address={address}
+          at={at}
+          refresh={refresh}
+          onAsking={setEnding}
+          onEnded={() => {
+            setEnding(false)
+            setMade({ hasEnded: true })
+            // the button that was pressed goes away
+            focusOn(() => box.current?.querySelector('button'))
+          }}
+        />
+      )}
       {mayChange && newest && before.length === 0 && <p className="text-secondary">{t(madeBy === 'there' ? 'addresses.secret.after.there' : 'addresses.secret.after')}</p>}
     </section>
   )
@@ -195,34 +212,29 @@ function NotMade({ failure: { error, isHeard } }: { failure: Failure }) {
   return known ? <Notice kind="bad">{t(known)}</Notice> : <ErrorWords error={error} />
 }
 
-function EndOld({ area, address, refresh }: Pick<SecretPartProps, 'area' | 'address' | 'refresh'>) {
+function EndOld({ area, address, at, refresh, onAsking, onEnded }: Omit<SecretPartProps, 'mayChange' | 'isOther'> & { onAsking(is: boolean): void; onEnded(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
-  const [isAsking, setAsking] = useState(false)
-  const [isSending, setSending] = useState(false)
-  const [failed, setFailed] = useState<{ error: ApiError | null } | null>(null)
-  const end = async (): Promise<void> => {
-    setSending(true)
-    setFailed(null)
-    try {
-      await client('event_addresses.end_old_secrets', { params: { area, address: address.id } })
-      setAsking(false)
-    } catch (error) {
-      setFailed({ error: error instanceof ApiError ? error : null })
-    } finally {
-      setSending(false)
-      refresh()
-    }
-  }
   return (
-    <div className="space-y-2">
-      <Lingers isShown={!isAsking}>
-        <Button onClick={() => setAsking(true)}>{t('addresses.secret.endOld')}</Button>
-      </Lingers>
-      {isAsking && <Question text={t('addresses.secret.endOld.sure')} sure={t('addresses.secret.endOld')} isSending={isSending} onSure={() => void end()} onBack={() => setAsking(false)} />}
-      <div role="alert" className="empty:hidden">
-        {failed && (failed.error ? <ErrorWords error={failed.error} /> : <Notice kind="bad">{t('addresses.secret.unsure')}</Notice>)}
-      </div>
-    </div>
+    <ReasonDialog
+      label={t('addresses.secret.endOld')}
+      title={t('addresses.secret.endOld.title', { title: nameOf(address) })}
+      confirm={t('addresses.secret.endOld')}
+      reasonLabel={null}
+      onOpen={() => onAsking(true)}
+      onClose={() => onAsking(false)}
+      send={() => client('event_addresses.end_old_secrets', { params: { area, address: address.id } })}
+      failed={(failure) => <NotMade failure={failure} />}
+      refresh={refresh}
+      at={at}
+      hasArrived={() => address.secret.all.length < 2}
+      said={() => ''}
+      onDone={() => {
+        onEnded()
+        refresh()
+      }}
+    >
+      <p className="text-label">{t('addresses.secret.endOld.more')}</p>
+    </ReasonDialog>
   )
 }

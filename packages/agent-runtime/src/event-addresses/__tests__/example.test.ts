@@ -14,7 +14,7 @@ const STANDARD = `whsec_${Buffer.from('0123456789abcdef0123456789abcdef').toStri
 const input = { type: 'object', properties: { order: { type: 'string', maxLength: 80 }, pieces: { type: 'integer', minimum: 2 }, note: { type: 'string', format: 'date' }, kind: { type: 'string', enum: ['a', 'b'] } }, required: ['order'] } as const
 const pkg = { workflows: { returns: { title: 'Returns', input } } } as unknown as AgentPackage
 const KEY = 'shop_returns__k3f9a2xy'
-const madeUp = (address: Partial<EventAddress>, id?: string) => madeUpMessage(pkg, KEY, { title: 'Orders', sign: { form: 'standard' }, ...address } as EventAddress, id)
+const madeUp = (address: Partial<EventAddress>, id?: string) => madeUpMessage(pkg, KEY, { title: 'Orders', sign: { form: 'standard' }, ...address } as EventAddress, id)!
 
 /** The message as it would arrive, read by the address. */
 function arrives(sign: Sign, address: Partial<EventAddress>, secret = SECRET) {
@@ -30,7 +30,7 @@ function arrives(sign: Sign, address: Partial<EventAddress>, secret = SECRET) {
 
 describe('each system takes its own example', () => {
   const mapped = { input: { order: { from: 'body.data.order.id' }, pieces: { from: 'body.data.pieces' }, note: { from: 'body.data.day' }, kind: { value: 'a' } } } as const
-  const right = { order: 'example', pieces: 2, note: '2027-01-11', kind: 'a' }
+  const right = { order: 'evt-1', pieces: 2, note: '2027-01-11', kind: 'a' }
   test.each<[string, Sign, string, string]>([
     ['Standard Webhooks', { form: 'standard' }, 'order.returned', STANDARD],
     ['GitHub', { form: 'github' }, 'issues.opened', SECRET],
@@ -51,7 +51,7 @@ describe('each system takes its own example', () => {
     const sign = { form: 'salesforce', organization: '00D000000000001AAA' } as const
     const at = 'body.Notification.sObject'
     const address = { take: ['Order'], input: { order: { from: `${at}.OrderNumber` }, pieces: { from: `${at}.Lines.Count` }, note: { from: `${at}.Day` } } }
-    expect(arrives(sign, address)).toMatchObject({ proof: { ok: true }, isTaken: true, names: ['Order'], id: 'evt-1', input: { order: 'example', pieces: 2, note: '2027-01-11' }, others: [] })
+    expect(arrives(sign, address)).toMatchObject({ proof: { ok: true }, isTaken: true, names: ['Order'], id: 'evt-1', input: { order: 'evt-1', pieces: 2, note: '2027-01-11' }, others: [] })
     // nothing that stands in a setting can write a tag of its own
     const { body } = madeUp({ sign, take: ['A"><Id>x</Id>'], input: { order: { from: `${at}["<b>"]` } } })
     expect(body).toContain('xsi:type="sf:A&quot;&gt;&lt;Id&gt;x&lt;/Id&gt;"')
@@ -64,9 +64,19 @@ describe('each system takes its own example', () => {
 })
 
 const bodyOf = (address: Partial<EventAddress>, id?: string): Json => JSON.parse(madeUp(address, id).body) as Json
+test('a workflow that the release does not have any more gets none', () => {
+  expect(madeUpMessage(pkg, 'shop_others__k3f9a2xy', { title: 'Orders', sign: { form: 'github' } } as EventAddress)).toBeNull()
+})
 test('each example has an id of its own', () => {
   const address: Partial<EventAddress> = { sign: { form: 'stripe' }, take: ['charge.refunded'] }
   expect(new Set([1, 2, 3].map(() => (bodyOf(address) as { id: string }).id)).size).toBe(3)
+})
+test('a text is that of the example, as long as the workflow takes it, so that each example is a case of its own', () => {
+  const textFor = (more: object, id = 'example-ab12cd34') => {
+    const fits = { workflows: { returns: { title: 'Returns', input: { type: 'object', properties: { order: { type: 'string', ...more } } } } } } as unknown as AgentPackage
+    return (JSON.parse(madeUpMessage(fits, KEY, { sign: { form: 'github' } }, id)!.body) as { order: string }).order
+  }
+  expect([textFor({}), textFor({ maxLength: 16 }), textFor({ maxLength: 8 }), textFor({ minLength: 20 })]).toEqual(['example-ab12cd34', 'example-ab12cd34', 'ab12cd34', 'example-ab12cd34xxxx'])
 })
 test('where the run takes a value from the place of the id or the name, it gets one that fits', () => {
   const sign = { form: 'hmac', header: 'x-signature' } as const
@@ -74,9 +84,9 @@ test('where the run takes a value from the place of the id or the name, it gets 
   expect(bodyOf({ sign, id: 'body.count', input: { pieces: { from: 'body.count' } } }, 'evt-1')).toEqual({ count: 2 })
 })
 test('without a mapping, the message is the input and has nothing else in it', () => {
-  expect(bodyOf({ sign: { form: 'github' } }, 'evt-1')).toEqual({ order: 'example', pieces: 2, note: '2027-01-11', kind: 'a' })
+  expect(bodyOf({ sign: { form: 'github' } }, 'evt-1')).toEqual({ order: 'evt-1', pieces: 2, note: '2027-01-11', kind: 'a' })
   // whoever wants only some events needs their name all the same
-  expect(bodyOf({ take: ['order.returned'] }, 'evt-1')).toMatchObject({ type: 'order.returned', order: 'example' })
+  expect(bodyOf({ take: ['order.returned'] }, 'evt-1')).toMatchObject({ type: 'order.returned', order: 'evt-1' })
 })
 
 test('an example that is no JSON is sent as it is, and the address says what is wrong with it', () => {

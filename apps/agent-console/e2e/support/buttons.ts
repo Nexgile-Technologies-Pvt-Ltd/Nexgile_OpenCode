@@ -657,6 +657,41 @@ async function schedulesOf(bench: Bench, context: BrowserContext, { isPaused = f
   return { ...opened, id, title, row, one, changes, asked }
 }
 
+/** The addresses for events of an area of their own, with one that the area has made, open below the list. `isRefused`: an event was refused there, and the address was repaired since. */
+async function addressesOf(bench: Bench, context: BrowserContext, { isNew = false, secrets = 0, isRefused = false } = {}) {
+  const area = 'wicket'
+  const name = `_${unique('').replaceAll('-', '')}`
+  const id = `orders.returns.${name}`
+  const title = `Shop ${name.slice(1)}`
+  const opened = await at(bench, context, area, `starts/systems?${isNew ? 'new=yes' : `open=${id}`}`, ['administrator', 'operator'], {
+    first: async (send, get) => {
+      // a release that is active is not made active again
+      await bench.tell('starts', { area, triggers: '- { id: desk, kind: manual }' })
+      if (isNew) return
+      const says = (from: string, replaces: number | null) => send('PUT', `settings/eventAddresses.orders_returns_${name}`, { value: { title, sign: { form: 'github' }, take: ['order.returned'], input: { order: { from } } }, replaces, reason: 'For the handbook' })
+      await says(isRefused ? 'body.number' : 'body.id', null)
+      for (let made = 0; made < secrets; made++) await send('POST', `event-addresses/${id}/secret`, {})
+      if (!isRefused) return
+      await send('POST', `event-addresses/${id}/example`, { event: 'order.returned', body: JSON.stringify({ id: name }) })
+      await says('body.id', (await get(`event-addresses/${id}`)).setting.change.number)
+    },
+  })
+  const { page, get } = opened
+  const row = page.locator(`[data-address="${id}"]`)
+  const its = main(page).getByRole('region', { name: title, exact: true })
+  const one = (): Promise<any> => get(`event-addresses/${id}`)
+  const arrivals = async (): Promise<any[]> => (await get(`event-addresses/${id}/arrivals`)).arrivals
+  const changes = async (): Promise<number> => (await get('settings/changes?limit=200')).changes.filter((each: any) => each.name === `eventAddresses.orders_returns_${name}`).length
+  /** The dialog of a button of the form. */
+  const asked = async (button: string, confirm: string): Promise<{ button(): Locator }> => {
+    await its.getByRole('button', { name: button, exact: true }).click()
+    await expect(dialog(page)).toBeVisible()
+    return { button: () => dialog(page).getByRole('button', { name: confirm, exact: true }) }
+  }
+  await settled(page)
+  return { ...opened, id, title, row, its, one, arrivals, changes, asked }
+}
+
 /** The alerts of an area of their own. `made`: a new one that tells a webhook, open beside the list. `told`: one of which somebody was told, on its own page. */
 async function alertsOf(bench: Bench, context: BrowserContext, made?: 'made' | 'told') {
   const area = 'moidore'
@@ -1652,6 +1687,79 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, row, changes } = await schedulesOf(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take it away')
       return { page, ...form, shows: () => expect(row).toHaveCount(0), count: changes }
+    },
+  },
+  'an address for events that says something else': {
+    route: 'settings.set',
+    hears: /^Kept\. It holds from now on\./,
+    async open(bench, context) {
+      const { page, its, one, changes } = await addressesOf(bench, context, { secrets: 1 })
+      await its.getByRole('textbox', { name: 'Take only the event' }).fill('order.*')
+      const form = await inDialog(page, its.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect.poll(async () => (await one()).value.take).toEqual(['order.*']), count: changes }
+    },
+  },
+  'a new address for events': {
+    route: 'settings.set',
+    hears: /^The address is made\./,
+    async open(bench, context) {
+      const { page, get } = await addressesOf(bench, context, { isNew: true })
+      const title = unique('Shop')
+      const its = main(page).getByRole('region', { name: 'New address' })
+      await its.getByRole('combobox', { name: 'What starts' }).selectOption('Take back an order')
+      await its.getByRole('textbox', { name: 'Title' }).fill(title)
+      await its.getByRole('combobox', { name: 'How it signs' }).selectOption('GitHub: X-Hub-Signature-256')
+      await its.getByRole('radio', { name: /^The message itself/ }).check()
+      const form = await inDialog(page, its.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(page.locator('[data-address]').filter({ hasText: title })).toHaveCount(1), count: async () => (await get(`event-addresses?search=${title}`)).addresses.length }
+    },
+  },
+  'an address for events that is taken away': {
+    route: 'settings.back',
+    hears: /^The address is taken away\./,
+    async open(bench, context) {
+      const { page, row, changes } = await addressesOf(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: changes }
+    },
+  },
+  'the secret of an address for events': {
+    route: 'event_addresses.make_secret',
+    // nobody can read a secret a second time, so whoever did not get the answer renews it
+    hears: /^The secret of “Shop \w+”|^A new secret was made, and the answer with it got lost\./,
+    async open(bench, context) {
+      const { page, one, asked } = await addressesOf(bench, context)
+      return { page, ...(await asked('Make a secret', 'Make it')), shows: says(page, /The secret of “Shop \w+”|A new secret was made, and the answer with it got lost\./), count: async () => (await one()).address.secret.all.length }
+    },
+  },
+  'the secrets of before that end': {
+    route: 'event_addresses.end_old_secrets',
+    hears: /^The secrets of before have ended\./,
+    async open(bench, context) {
+      const { page, its, one, asked } = await addressesOf(bench, context, { secrets: 2 })
+      return { page, ...(await asked('End it now', 'End it now')), shows: () => expect(its).not.toContainText('The one of before'), count: async () => 2 - (await one()).address.secret.all.length }
+    },
+  },
+  'an example that is sent to an address for events': {
+    route: 'event_addresses.send_example',
+    // after an answer that got lost, the second press finds the run of the first
+    hears: /^The example is sent\. (A run began|The same event was here before, so no second run began)\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, arrivals, asked } = await addressesOf(bench, context, { secrets: 1 })
+      const { button } = await asked('Send an example', 'Send it')
+      return { page, button, shows: () => expect(main(page).locator('[data-arrival]').first()).toContainText('Example of'), count: async () => (await arrivals()).filter(({ outcome }) => outcome === 'started').length }
+    },
+  },
+  'an event that is taken again': {
+    route: 'event_addresses.take_again',
+    hears: /^The message was read once more\. (A run began|The same event was here before, so no second run began)\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, arrivals } = await addressesOf(bench, context, { secrets: 1, isRefused: true })
+      const button = (): Locator => main(page).locator('[data-arrival]').last().getByRole('button', { name: /^Take again/ })
+      await expect(button()).toBeVisible()
+      return { page, button, shows: () => expect(main(page).locator('[data-arrival]').first()).toContainText('Taken again by'), count: async () => (await arrivals()).filter(({ outcome }) => outcome === 'started').length }
     },
   },
   'the alerts that are proposed': {

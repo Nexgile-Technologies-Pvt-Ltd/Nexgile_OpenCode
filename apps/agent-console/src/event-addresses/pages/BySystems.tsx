@@ -16,6 +16,7 @@ import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { type Asked, askedOf, listQuery, NOTHING, type Open, pathTo, STATES } from '../asked.ts'
 import type { OneAddress } from '../form.ts'
@@ -25,6 +26,7 @@ import { ADDRESS_HEADING, AddressForm, type AddressFormProps } from './AddressFo
 import { AddressList, type Addresses } from './AddressList.tsx'
 import { Arrived } from './Arrived.tsx'
 import { OneEvent } from './OneEvent.tsx'
+import { SendExample, type Sent } from './SendExample.tsx'
 import type { TakenAgain } from './TakeAgain.tsx'
 import { useArrived, usePasted } from './TryWith.tsx'
 
@@ -195,6 +197,7 @@ interface BelowProps {
 function One({ area, me, id, event, asked, changes, refreshList, say }: BelowProps & { id: string; event: string; changes: number }) {
   const { t } = useTexts()
   const { address } = useConsole()
+  const focusOn = useFocusAfterDrawing()
   const known = useAnswer('event_addresses.get', { params: { area: area.id, address: id } })
   useAfter(changes, known.refresh)
   const { data, error } = known
@@ -210,10 +213,16 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
     address.go(pathTo(area.id, without))
     refreshList()
   }, [isGone])
+  const closeEvent = (): void => {
+    address.go(pathTo(area.id, { ...asked, open: { kind: 'address', address: id, event: '' } }))
+    // back to its line, which may be on another page of the list by now
+    focusOn(() => document.querySelector<HTMLElement>(`[data-arrival="${CSS.escape(event)}"] a`) ?? document.getElementById('arrived'))
+  }
   const onTaken = (taken: TakenAgain): void => {
     say('error' in taken ? taken : { result: taken.result, isExample: false }, asked)
     refreshList()
   }
+  const onSent = ({ results }: Sent): void => say({ result: results[0] ?? null, isExample: true }, asked)
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <Box id={ADDRESS_HEADING} title={data ? nameOf(data.address) : t('addresses.title')} close={() => address.go(pathTo(area.id, without))}>
@@ -231,7 +240,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
                     open={event}
                     refresh={refreshList}
                     onSaved={(text) => say({ text }, asked)}
-                    onSent={({ results: [result = null] }) => say({ result, isExample: true }, asked)}
+                    onSent={onSent}
                     onGoing={(is) => (isGoing.current = is)}
                     onRemoved={(text) => {
                       say({ text }, without)
@@ -239,7 +248,10 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
                     }}
                   />
                 ) : (
-                  <AddressFacts area={area.id} one={data} isAdministrator={area.roles.includes('administrator')} at={known.at} refresh={refreshList} />
+                  <div className="space-y-4">
+                    <AddressFacts area={area.id} one={data} isAdministrator={area.roles.includes('administrator')} at={known.at} refresh={refreshList} />
+                    {data.mayAct && data.example && <SendExample area={area.id} one={data} example={data.example} isChanged={false} refresh={refreshList} onSent={onSent} />}
+                  </div>
                 )}
               </div>
             </>
@@ -249,7 +261,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
       {data && (
         <div className="min-w-0 space-y-4">
           <Arrived area={area.id} address={data.address} asked={asked} open={event} mayAct={data.mayAct} changes={changes} onTaken={onTaken} />
-          {event !== '' && <TheEvent area={area.id} address={id} event={event} changes={changes} close={() => address.go(pathTo(area.id, { ...asked, open: { kind: 'address', address: id, event: '' } }))} onTaken={onTaken} />}
+          {event !== '' && <TheEvent area={area.id} address={id} event={event} changes={changes} close={closeEvent} onTaken={onTaken} />}
         </div>
       )}
     </div>
@@ -315,7 +327,7 @@ function NewOne({ area, me, asked, refreshList, say }: BelowProps) {
               onRemoved={() => undefined}
             />
           ) : (
-            <p className="text-label">{t('schedules.new.noWorkflow')}</p>
+            <p className="text-label">{t('addresses.new.noWorkflow')}</p>
           ))}
       </KnownPart>
     </Box>

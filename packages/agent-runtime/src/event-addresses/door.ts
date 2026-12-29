@@ -239,7 +239,7 @@ export class AddressDoor {
     const ok = okOf(address.sign.form)
     const named = await this.nameOf(areaId, event)
     const write = (result: Result) => this.write(arrived, keeping, { ...result, ...about, ...named }, now)
-    if (event.isHello) return write(hello(null, ok))
+    if (event.isHello) return write(hello(challengeIn(address.sign, event.body) === null ? null : 'question', ok))
     if (!isTaken(address.take, event.names)) return write({ ...hello(null, ok), outcome: 'not_wanted' })
     // a system that gives its events no id sends the same message again when it got no answer
     const key = takesKey ? ((await arrived.accessKey?.()) ?? null) : null

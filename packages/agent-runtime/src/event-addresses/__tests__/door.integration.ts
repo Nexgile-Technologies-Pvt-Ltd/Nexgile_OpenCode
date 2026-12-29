@@ -278,6 +278,7 @@ describe('the ways of the systems that are known', () => {
       return arrived(made.headers, Buffer.from(text))
     }
     expect(await take(say('{"type":"url_verification","challenge":"3eZbrw"}'))).toEqual({ kind: 'question', text: '3eZbrw', status: 200 })
+    expect((await lines())[0]).toBe('url_verification 200 hello question')
     expect(await take(say('{"type":"event_callback","event_id":"Ev1","event":{"type":"app_mention","ts":"1736586720.1"}}'))).toMatchObject({ kind: 'taken', form: 'slack', status: 200, events: [{ outcome: 'started', event: 'app_mention' }] })
   })
 
@@ -596,8 +597,8 @@ describe('before somebody saves', () => {
     const value = (await desk().one(area.id, SHOP))!.value!
     const { body } = (await desk().madeUp(area.id, NAME, value))!
     expect(await desk().look(area.id, NAME, value, { text: body })).toMatchObject({ events: [{ problems: [], isTaken: true }] })
-    expect(await desk().madeUp(area.id, 'orders_other__k3f9a2xy', value)).toMatchObject({ contentType: 'application/json' })
-    expect(await desk().madeUp(area.id, 'nobody_returns__k3f9a2xy', value)).toBeNull()
+    // without the package or without its workflow there is none
+    for (const gone of ['orders_other__k3f9a2xy', 'nobody_returns__k3f9a2xy']) expect(await desk().madeUp(area.id, gone, value)).toBeNull()
   })
 })
 
