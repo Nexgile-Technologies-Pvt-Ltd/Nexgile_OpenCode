@@ -6,6 +6,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
+import { insertAsStep } from '../../one-step'
 
 export const DIAGRAM_EXAMPLES = [
   {
@@ -58,7 +59,7 @@ export function DiagramArea({ value, onText, 'aria-describedby': described, ...b
     it.focus()
     it.setSelectionRange(slash!.start, caret)
     // As if it was typed, so that Undo takes it back; a browser that refuses gets the text without that
-    if (!document.execCommand('insertText', false, block)) {
+    if (!insertAsStep(block)) {
       it.setRangeText(block, slash!.start, caret, 'end')
       onText(it.value)
     }

@@ -19,21 +19,29 @@ export const LISTS = 'main, [data-keeps-place]'
 const STILL_MS = 150
 /** So many things that stick at the upper edge are passed, such as the name of a page and that of a group. */
 const STUCK_AT_MOST = 6
-/** Less is only the rounding of the browser. */
-const LEAST_PX = 2
+/** Less is only the rounding of the browser: of a scrolled list, and of a place in whole pixels. */
+const LEAST_PX = { exact: 1, whole: 2 }
 
 interface Held {
   one: HTMLElement
-  /** How far it was from the beginning of the page, whatever is scrolled. */
-  at: number
+  /** How far below the edge of the list it was. It stays so, however many changes there are: what each one rounds does not add up. */
+  below: number
   /** How far down the list was. */
   top: number
 }
 
+/** How far down the page this stands, in whole pixels, whatever is scrolled or drawn elsewhere by a `transform`. */
 function placeOf(one: HTMLElement): number {
   let top = one.offsetTop
   for (let around = one.offsetParent; around instanceof HTMLElement; around = around.offsetParent) top += around.offsetTop + around.clientTop
   return top
+}
+
+/** How far this stands from the beginning of the list; exact where no `transform` is under way. */
+function placeIn(list: HTMLElement, one: HTMLElement): { at: number; least: number } {
+  const whole = placeOf(one) - placeOf(list)
+  const exact = one.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+  return Math.abs(exact - whole) < LEAST_PX.whole ? { at: exact, least: LEAST_PX.exact } : { at: whole, least: LEAST_PX.whole }
 }
 
 /** What sticks to the edge around this, or stands there for good: it says nothing about the rows. */
@@ -67,6 +75,9 @@ function atEdge(list: HTMLElement): HTMLElement | null {
   return null
 }
 
+/** A browser may give back a scrolled place with a fraction first and in whole pixels a moment later. */
+const isSame = (a: number, b: number): boolean => Math.abs(a - b) < 1
+
 const holdsItself = (list: HTMLElement): boolean => (list.style as CSSStyleDeclaration & { overflowAnchor?: string }).overflowAnchor === 'none'
 
 /** Holds the places until the returned function is called. Every browser of an iPhone is Safari in this. */
@@ -90,7 +101,7 @@ export function installSteadyPlaces(isSafari = navigator.vendor.startsWith('Appl
     if (!list.isConnected || list.scrollTop <= 0) return forget(list)
     if (lists.size === 0) changes.observe(document.body, { subtree: true, childList: true, characterData: true, attributeFilter: ['class', 'style', 'open', 'hidden'] })
     const one = atEdge(list) ?? lists.get(list)?.one
-    lists.set(list, one?.isConnected ? { one, at: placeOf(one) - placeOf(list), top: list.scrollTop } : null)
+    lists.set(list, one?.isConnected ? { one, below: placeIn(list, one).at - list.scrollTop, top: list.scrollTop } : null)
     // a picture that has come, or rows that get their true height, change no element
     for (const part of list.children) {
       if (measured.has(part)) continue
@@ -102,19 +113,19 @@ export function installSteadyPlaces(isSafari = navigator.vendor.startsWith('Appl
     for (const [list, held] of [...lists]) {
       if (!list.isConnected) forget(list)
       if (!list.isConnected || held === null) continue
-      const { one, at, top } = held
+      const { one, below, top } = held
       // it was taken out, or put somewhere else in the list
       if (!one.isConnected || one.offsetParent === null || removed.some((node) => node.contains(one))) {
         note(list)
         continue
       }
-      const by = placeOf(one) - placeOf(list) - at
-      if (Math.abs(by) < LEAST_PX || holdsItself(list)) continue
+      const { at, least } = placeIn(list, one)
+      if (Math.abs(at - below - top) < least || holdsItself(list)) continue
       // what is shorter now than it was scrolled has been moved up by the browser; else somebody scrolls, and it is noted when they are done
       const isCutShort = list.scrollTop < top && list.scrollTop + list.clientHeight >= list.scrollHeight - 1
-      if (list.scrollTop !== top && !isCutShort) continue
-      list.scrollTop = top + by
-      lists.set(list, { one, at: at + by, top: list.scrollTop })
+      if (!isSame(list.scrollTop, top) && !isCutShort) continue
+      list.scrollTop = Math.round(at - below)
+      lists.set(list, { one, below, top: list.scrollTop })
     }
   }
   const changes = new MutationObserver((records) => hold(records.flatMap((record) => [...record.removedNodes])))
@@ -123,7 +134,8 @@ export function installSteadyPlaces(isSafari = navigator.vendor.startsWith('Appl
   const onScroll = ({ target }: Event) => {
     if (!(target instanceof HTMLElement) || !target.matches(LISTS)) return
     // moved here
-    if (lists.get(target)?.top === target.scrollTop) return
+    const held = lists.get(target)
+    if (held && isSame(held.top, target.scrollTop)) return
     if (lists.has(target)) lists.set(target, null)
     clearTimeout(still.get(target))
     still.set(target, setTimeout(() => note(target), STILL_MS))

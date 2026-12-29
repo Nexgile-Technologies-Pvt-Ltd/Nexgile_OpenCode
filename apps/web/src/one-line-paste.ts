@@ -8,6 +8,7 @@
  * It also puts in what a field reads out of the clipboard in another way (`paste-instead.ts`), and in every field an address that a mail
  * program wrapped as the one it leads to (`straight-address.ts`).
  */
+import { insertAsStep } from './one-step'
 import { textOfPaste } from './paste-instead'
 import { straightAddresses } from './straight-address'
 
@@ -43,9 +44,9 @@ export function installOneLinePaste(): () => void {
   const pasted = (event: ClipboardEvent) => {
     const text = textForField(event)
     if (text === null || text === (event.clipboardData?.getData('text/plain') ?? '')) return
-    // as if it was typed: the page hears of it, `maxLength` holds, and one step back takes it out again. A browser that
+    // as if it was typed: the page hears of it, `maxLength` holds, and one step back takes it out again, and nothing else. A browser that
     // does not take it pastes in its own way.
-    if (!text || document.execCommand('insertText', false, text)) event.preventDefault()
+    if (!text || insertAsStep(text)) event.preventDefault()
   }
   document.addEventListener('paste', pasted)
   return () => document.removeEventListener('paste', pasted)

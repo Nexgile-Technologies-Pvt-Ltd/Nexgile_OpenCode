@@ -172,8 +172,10 @@ test('five tabs, one sign-in: the others go back to where they were by themselve
   await second.goto(board)
   await expect(second.locator('[data-board], [data-work-item-row], [data-board-card]').first()).toBeVisible()
   await comment(first).fill(WORDS)
+  // the place of the press is taken before: a page that asks for something by itself in the moment between is at the sign-in page already
+  const home = (await second.locator('[data-project-menu] a').first().boundingBox())!
   await endSignIn(first)
-  await second.locator('[data-project-menu] a').first().click()
+  await second.mouse.click(home.x + home.width / 2, home.y + home.height / 2)
   // the first tab hears of it without a request of its own, and keeps what stood on it
   for (const tab of [first, second]) await expect.poll(() => new URL(tab.url()).pathname).toBe('/sign-in')
   await first.goto(signInPath(EDDIE, item))

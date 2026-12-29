@@ -36,6 +36,7 @@ export default function NotFoundPage({ wasOpen = false, left }: { wasOpen?: bool
   const path = useShellPath()
   const project = useContext(PageHomeContext)
   const home = left ? null : project
+  useEffect(() => project?.lookAgain?.(), [project])
   const name = nameOfShown(path)
   const was = home && name
   // The page that is gone is still drawn while this one renders for the first time

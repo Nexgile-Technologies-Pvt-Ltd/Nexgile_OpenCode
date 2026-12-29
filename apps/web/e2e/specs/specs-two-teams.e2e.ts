@@ -3,7 +3,8 @@
  * SPC-16's `specsTeam`): Eddie works in the shop, changes to the warehouse while pages of the shop are open, and sees nothing of the
  * shop from then on but what the two projects share.
  *
- * - The open document, board, item, file and home of the shop close by themselves, and say "Page not found".
+ * - The open document, board, item, file and home of the shop close by themselves, and say "Page not found", with the menu of the project,
+ *   also where the text is told first.
  * - The two projects are connected: a shared requirement, a request, one repository, a programme, and a text with links to the shop.
  *   On the pages of the warehouse and of the organisation, no answer of the service and no word of a page tells of the shop's own words.
  * - The inbox has no line of the shop, and has them again when Eddie comes back.
@@ -139,4 +140,31 @@ test('somebody changes from one team to the other while pages are open: they clo
   await addProjectMember(team, shop.id, EDDIE, 'viewer')
   await openInbox(page, team)
   await expect(page.getByText(shop.item)).toBeVisible()
+})
+
+test('the text of a document says that it is gone before the project does: the menu, the name and the way back of the project go with it', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const shop = await createProject(team, { name: 'Storefront', key: 'SHOP' })
+  await addProjectMember(team, shop.id, EDDIE, 'editor')
+  const spec = await createSpec(team, shop.id, { name: 'Saved basket', type: 'feature' })
+  await seedDocument(team, spec.documents.find((d) => d.kind === 'requirements')!.id, '# Requirements\n\nA basket is kept.\n')
+  const { page, consoleGuard } = team.people[EDDIE]!
+  consoleGuard.allow(/status of 404/)
+  // from then on neither the connection of the text nor that of the project says that he is out: the page reads its document again, as after any change
+  let isSilent = false
+  await page.route(/\/spec-projects\/[^/]+\/events(\?|$)/, (route) => (isSilent ? route.fulfill({ contentType: 'text/event-stream', body: ': still here\n\n' }) : route.continue()))
+  await page.routeWebSocket(/\/collab/, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((message) => { if (!isSilent) socket.send(message) })
+    server.onClose((code, reason) => { if (!isSilent) void socket.close({ code, reason }) })
+  })
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/s/${spec.slug}/requirements`, editorContent(page))
+  await expect(editorContent(page)).toContainText('A basket is kept.')
+  await expect(page.locator('nav[data-project-menu]')).toBeVisible()
+  isSilent = true
+  await clientOf(team).call('specs.members.remove', { params: { orgId: team.orgId, projectId: shop.id, userId: team.people[EDDIE]!.userId } })
+  await expect(notFound(page)).toBeVisible(CLOSES)
+  await expect(page.locator('[data-was-open]')).toBeVisible()
+  await expect(page.locator('nav[data-project-menu], [data-page-home]')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('Storefront')
 })

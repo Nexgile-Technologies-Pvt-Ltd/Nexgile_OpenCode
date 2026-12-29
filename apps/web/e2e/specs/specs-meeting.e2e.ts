@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
-import { holds } from '../support/waits.ts'
+import { holds, steady } from '../support/waits.ts'
 import { buildBigProject } from './support/big-project.ts'
 import { clientOf, expect, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
@@ -97,7 +97,8 @@ test('the requirement and the change that the room looks at stay where they are 
   await expect(third).toBeInViewport()
   const at = () => third.evaluate((one) => Math.round(one.getBoundingClientRect().top))
   await expect(card).toBeInViewport()
-  const before = await at()
+  // Safari's engine rolls on for a moment after the wheel
+  const before = await steady(at, 400)
 
   const colleague = editor.page
   await openShown(colleague, team, path, colleague.locator('[data-dock-counter="1/1"]'))

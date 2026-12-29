@@ -355,7 +355,9 @@ export function WithProject({ projectKey, client = platform, render }: { project
   }, [isMoving, org.slug, projectKey, keyNow])
   const address = projectPath(org.slug, projectKey)
   const name = state.status === 'ready' ? state.project.name : null
-  const home = useMemo(() => (name === null ? null : { href: address, name }), [address, name])
+  // who is taken out of the project loses its pages too: a document may answer so before anything says it of the project, and with the
+  // document goes the connection that would have told
+  const home = useMemo(() => (name === null ? null : { href: address, name, lookAgain: () => void look() }), [address, name, look])
   useEffect(() => {
     if (!publish || state.status === 'loading') return
     if (state.status !== 'ready' || denied) {

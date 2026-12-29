@@ -55,6 +55,16 @@ describe.skipIf(fixture.isMissing)('what is read stays where it is', () => {
     expect([await topOf(page, 'row-25'), await down(page)]).toEqual([row, was])
   }), 60_000)
 
+  test('lines that are no whole number of pixels high: what is rounded does not add up', () => open(async (page) => {
+    await scroll(page, 1000)
+    const top = () => page.locator('#row-25').evaluate((row) => row.getBoundingClientRect().top)
+    const was = await top()
+    for (const height of [1.4, 17.45, 34.9, 52.35, 69.8, 87.25, 104.7, 1.4, 0]) {
+      await change(page, 'setNotice', height)
+      expect(Math.abs(await top() - was), `${height} px`).toBeLessThanOrEqual(1)
+    }
+  }), 60_000)
+
   test('it is never drawn at another place, not for one picture', () => open(async (page) => {
     await scroll(page, 1000)
     const seen = await page.evaluate(async () => {

@@ -81,6 +81,37 @@ describe.skipIf(typeof browser === 'string')('pasted into the fields of a browse
     }
   }, 30_000)
 
+  test('what was typed before a paste and after it is not taken back with it', async () => {
+    const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../one-line-paste.ts')], format: 'esm', target: 'browser' })
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent('<textarea id="from">a\tb</textarea><input id="title"><textarea id="note"></textarea>')
+      await page.addScriptTag({ type: 'module', content: `${await built.outputs[0]!.text()}\n;installOneLinePaste()\ndocument.body.dataset.ready = ''` })
+      await page.waitForSelector('body[data-ready]')
+      const steps = async (field: string, text: string) => {
+        await page.fill('#from', text)
+        await page.focus('#from')
+        await page.keyboard.press('ControlOrMeta+a')
+        await page.keyboard.press('ControlOrMeta+c')
+        await page.focus(field)
+        await page.keyboard.type('Before ')
+        await page.keyboard.press('ControlOrMeta+v')
+        await page.keyboard.type(' after')
+        const seen = [await page.inputValue(field)]
+        for (let step = 0; step < 3; step++) {
+          await page.keyboard.press('ControlOrMeta+z')
+          seen.push(await page.inputValue(field))
+        }
+        return seen
+      }
+      expect(await steps('#title', 'a\tb')).toEqual(['Before a b after', 'Before a b', 'Before ', ''])
+      const wrapped = `https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent('https://shop.test/terms')}&data=05%7C02%7Cmara%40shop.test%7C1&reserved=0`
+      expect(await steps('#note', wrapped)).toEqual(['Before https://shop.test/terms after', 'Before https://shop.test/terms', 'Before ', ''])
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
   test('a field of one line gets one line at the caret; every other field gets what the browser pastes', async () => {
     const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../one-line-paste.ts'), join(import.meta.dir, '../cut-paste.ts')], format: 'esm', target: 'browser' })
     const [oneLinePaste, cutPaste] = await Promise.all(built.outputs.map((output) => output.text()))

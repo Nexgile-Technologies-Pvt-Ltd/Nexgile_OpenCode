@@ -35,7 +35,7 @@ async function begin(team: SpecsTeam, roles: Record<string, 'editor'> = {}): Pro
   }
 }
 
-test('typed words and decided changes go back in the order in which they were done, from the text and from the bar', async ({ browser, specsTeam }) => {
+test('typed words and decided changes go back in the order in which they were done, from the text and from the bar', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
   const { target, documentId, suggest } = await begin(team)
@@ -76,8 +76,13 @@ test('typed words and decided changes go back in the order in which they were do
   await accept(page).click()
   await untilStored(team, documentId, (m) => m.includes('waits 5 minutes'), 'accepted a third time')
   await caretAtEndOf(page, 'The last paragraph.')
-  const tools = await page.context().newCDPSession(page)
-  await tools.send('Input.dispatchKeyEvent', { type: 'keyDown', commands: ['undo'] } as Parameters<typeof tools.send<'Input.dispatchKeyEvent'>>[1])
+  if (browserName === 'chromium') {
+    const tools = await page.context().newCDPSession(page)
+    await tools.send('Input.dispatchKeyEvent', { type: 'keyDown', commands: ['undo'] } as Parameters<typeof tools.send<'Input.dispatchKeyEvent'>>[1])
+  } else {
+    // a test reaches the menu of Chromium only: what the page gets of it, elsewhere
+    await page.locator('[data-spec-editor-content]').evaluate((text) => text.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true })))
+  }
   await expect(accept(page)).toBeVisible()
   await expect.poll(() => markdown(page)).toBe(start)
 

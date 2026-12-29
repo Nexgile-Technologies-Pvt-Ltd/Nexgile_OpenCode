@@ -157,6 +157,8 @@ async function answers(page: Page, all: Awaited<ReturnType<typeof shop>>): Promi
 async function madeOne(page: Page): Promise<string> {
   await start(page).click()
   await expect(page).toHaveURL((url) => url.pathname.endsWith(`/agents/w/${NEW}`) && url.searchParams.has('returnTo'))
+  // It is made up, so its page does not find it. Whoever leaves before that ends the network of WebKit on Linux, with the cookies (a fault of its libsoup)
+  await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 30_000 })
   return new URL(page.url()).searchParams.get('returnTo')!
 }
 

@@ -236,7 +236,9 @@ test('notifications that were read on the phone leave the bell on the computer',
   await clientOf(team).call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: target.documents.requirements! }, body: { anchor: { type: 'document' }, body } })
   await expect(bell(computer)).toHaveAttribute('data-unread', '1', { timeout: 15_000 })
   await expect(bell(phone)).toHaveAttribute('data-unread', '1', { timeout: 15_000 })
-  if ((await phone.locator('[data-notification-menu]').count()) === 0) await bell(phone).click()
+  // the menu of before is closing or closed
+  await expect(phone.locator('[data-notification-menu]')).toHaveCount(0)
+  await bell(phone).click()
   await all.click()
   await expect(bell(phone)).toHaveAttribute('data-unread', '0')
   await expect(bell(computer)).toHaveAttribute('data-unread', '0', soon)

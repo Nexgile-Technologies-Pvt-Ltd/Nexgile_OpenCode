@@ -345,9 +345,22 @@ test('a file that does not arrive although the site answers: the page says so, a
   const { context, page, base } = await ownTab(shop)
   let loads = 0
   page.on('request', (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1 })
-  let isLost = (_type: string, _file: string) => false
+  // the agent from the first load on: a file that was here once, WebKit shows again without a word to the network
+  let isLost = (_type: string, file: string) => file.includes('AskAgentPanel')
   await page.route(/\/(?:SkillsPage|KnowledgeScreen|AskAgentPanel)[-.\w]*\.(?:js|tsx)/, (route) => (isLost(route.request().resourceType(), route.request().url()) ? route.abort('failed') : route.fallback()))
   await openStill(page, base)
+
+  await test.step('the agent does not arrive: its place says so, and the page beside it stays', async () => {
+    await page.locator('[data-agent-drawer-toggle]').click()
+    const part = page.locator('[data-agent-drawer] [data-part-new-build]')
+    await expect(part).toContainText(en('specs.project.errors.partNotLoaded'), { timeout: 30_000 })
+    await expectNoSeriousViolations(page)
+    isLost = () => false
+    await part.getByRole('button', { name: en('web.shell.crash.reload') }).click()
+    await expect(page.locator('[data-agent-drawer] [data-agent-setup-body], [data-agent-drawer] [data-chat-question]').first()).toBeVisible({ timeout: 20_000 })
+    await expect(menu(page)).toBeVisible()
+    await page.locator('[data-agent-drawer-close]').click()
+  })
 
   await test.step('it does not arrive at all: the page says so, with the menu beside it, and is not loaded again and again', async () => {
     const before = loads
@@ -369,20 +382,6 @@ test('a file that does not arrive although the site answers: the page says so, a
     await expect.poll(() => loads, { timeout: 30_000 }).toBe(before + 1)
     await isThere(page, 'skills')
     await holds(async () => loads, before + 1, 2_000, 'the loads of the page')
-  })
-
-  await test.step('the agent does not arrive: its place says so, and the page beside it stays', async () => {
-    isLost = (_, file) => file.includes('AskAgentPanel')
-    await page.reload()
-    await isThere(page, 'skills')
-    await page.locator('[data-agent-drawer-toggle]').click()
-    const part = page.locator('[data-agent-drawer] [data-part-new-build]')
-    await expect(part).toContainText(en('specs.project.errors.partNotLoaded'), { timeout: 30_000 })
-    await expectNoSeriousViolations(page)
-    isLost = () => false
-    await part.getByRole('button', { name: en('web.shell.crash.reload') }).click()
-    await expect(page.locator('[data-agent-drawer] [data-agent-setup-body], [data-agent-drawer] [data-chat-question]').first()).toBeVisible({ timeout: 20_000 })
-    await isThere(page, 'skills')
   })
   await context.close()
 })
@@ -495,9 +494,9 @@ test('every answer takes three seconds: each place says at once where one is and
 test('every answer takes three seconds: what is pressed twice, and Enter after it, is made once', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
-  const { context, base } = await ownTab(shop)
   const makeOnce = async ([path, marker]: readonly [path: string, marker: string]) => {
-    const page = await context.newPage()
+    // a window each: the tabs of one share the six connections that a browser opens to a host, and the slow answers of the others fill them
+    const { context, page, base } = await ownTab(shop)
     let isSlow = false
     await slowly(page, () => isSlow)
     await openStill(page, base + path)
@@ -515,7 +514,7 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
     await expect(submit, path).toHaveCount(0)
     // a release is checked too, once it is there
     expect(sent.filter((url) => url === answer.url()), path).toHaveLength(1)
-    await page.close()
+    await context.close()
   }
   const ways = [
     ['/items', '[data-new-item-open]'],
@@ -529,16 +528,14 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
   // A person may have five live connections to a project
   await Promise.all(ways.slice(0, 4).map(makeOnce))
   await Promise.all(ways.slice(4).map(makeOnce))
-  await context.close()
 })
 
 test('a project that is full says of what, how many there can be and what to do; the words stay, and with room the same press makes it', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
-  const { context, base } = await ownTab(shop)
   const NAME = 'The one that is too many'
   const isFull = async ([path, marker, limit, max, key]: readonly [path: string, marker: string, limit: string, max: number, key: string]) => {
-    const page = await context.newPage()
+    const { context, page, base } = await ownTab(shop)
     await openStill(page, base + path)
     await (await tool(page, marker)).first().click()
     const fields = dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true })
@@ -555,7 +552,7 @@ test('a project that is full says of what, how many there can be and what to do;
     await submit.click()
     expect((await answered).ok(), path).toBe(true)
     await expect(submit, path).toHaveCount(0)
-    await page.close()
+    await context.close()
   }
   const ways = [
     ['/items', '[data-new-item-open]', 'work_items_per_project', 50_000, 'specs.refusals.limits.workItems'],
@@ -564,7 +561,6 @@ test('a project that is full says of what, how many there can be and what to do;
     ['/features', '[data-new-feature]', 'features_per_project', 200, 'specs.features.errors.tooManyFeatures'],
   ] as const
   await Promise.all(ways.map(isFull))
-  await context.close()
 })
 
 test('who was taken out a minute ago sees nothing of the project: on the open page, after a press, a reload, in another tab and in the list', async ({ browser, specsTeam }) => {

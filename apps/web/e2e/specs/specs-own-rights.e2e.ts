@@ -124,7 +124,7 @@ test('a role that changes while a page is still opening: the page follows once i
     await isDue
     await route.continue()
   })
-  const asked = page.waitForRequest(/\/spec-projects\/[^/]+\/events\?role=editor$/)
+  const asked = page.waitForRequest(/\/spec-projects\/[^/]+\/events\?role=editor(&|$)/)
   const button = page.locator('[data-new-case-open]')
   await openShown(page, team, `${base}/tests`, button.first())
   await asked
