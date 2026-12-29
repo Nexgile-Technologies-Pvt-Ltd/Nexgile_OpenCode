@@ -51,10 +51,18 @@ export function keepsWords(keep: () => boolean): () => void {
 /** Everything that says so with `keepsWords` puts its words away; false when a part of them cannot be kept. */
 export const keepWords = (): boolean => [...keepers].map((keep) => keep()).every(Boolean)
 
+/** Whether somebody wrote in a box since the app was loaded. Before that, a box holds only what the app put there: a stored text, or one that it keeps. */
+let hasWritten = false
+if (typeof document !== 'undefined') {
+  document.addEventListener?.('input', ({ target }) => {
+    hasWritten ||= target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)
+  }, true)
+}
+
 /** Whether something that a person wrote is gone when the page is loaded again. */
 export function hasWordsToLose(): boolean {
   if (asksFirst() || !keepWords()) return true
-  return [...document.querySelectorAll<HTMLElement>('textarea, [contenteditable="true"]')]
+  return hasWritten && [...document.querySelectorAll<HTMLElement>('textarea, [contenteditable="true"]')]
     .some((box) => (box instanceof HTMLTextAreaElement ? box.value : box.textContent ?? '').trim() !== '')
 }
 
