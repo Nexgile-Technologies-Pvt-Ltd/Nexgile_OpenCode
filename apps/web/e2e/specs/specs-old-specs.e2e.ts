@@ -458,6 +458,47 @@ test.describe('with runner containers', () => {
     await expect(viewer.locator('[data-old-difference]')).toHaveCount(count.condition)
     await expect(viewer.locator('[data-old-differences-bar], [data-old-difference-choose]')).toHaveCount(0)
 
+    // of all kinds: found by words of the old handbook and of the rule together, on any page; a reload keeps what is looked for
+    const [first] = planned(rules, 'value')
+    await editor.locator('[data-old-differences-all]').click()
+    await expect(list(editor, 'all open')).toBeVisible()
+    const search = editor.locator('[data-old-differences-search]')
+    const found = (number: number) => expect(editor.locator('[data-old-differences-found]')).toHaveText(d(number === 1 ? 'filter.found_one' : 'filter.found_other', { number }))
+    await search.fill(`${first!.says!.split(' ').slice(0, 6).join(' ').toUpperCase()} ${first!.code.path}`)
+    await expect(editor).toHaveURL(/[?&]q=/)
+    await found(1)
+    await expect(row(editor, first!.text)).toBeVisible()
+    await editor.reload()
+    await found(1)
+    await expect(search).toHaveValue(new RegExp(`${first!.code.path}$`))
+    // a press on its name chooses it, another one lets it go
+    await row(editor, first!.text).locator('h4 label').click()
+    await expect(box(editor, first!.text)).toBeChecked()
+    await expect(editor.locator('[data-old-differences-bar="1"]')).toBeVisible()
+    await row(editor, first!.text).locator('h4 label').click()
+    await expect(editor.locator('[data-old-differences-bar="0"]')).toBeAttached()
+    await search.fill('nobody ever wrote this')
+    await expect(editor.locator('[data-old-differences-none]')).toHaveText(d('none.found'))
+    await editor.locator('[data-old-differences-clear]').click()
+    await expect(search).toHaveValue('')
+    await expect(editor.locator('[data-old-differences-clear]')).toHaveCount(0)
+    // those about one document of today, with their number; also what is about none
+    const inClaims = rules.filter((r) => r.documentId === documents.get('claims') && r.is !== 'same').length
+    const ofDocument = editor.locator('[data-old-differences-document]')
+    await ofDocument.selectOption(documents.get('claims')!)
+    await found(inClaims)
+    await expect(editor.locator('[data-old-difference]')).toHaveCount(inClaims)
+    await expect(ofDocument.locator('option:checked')).toHaveText(w('verdict.count', { verdict: titleOf('claims'), number: inClaims }))
+    await editor.setViewportSize({ width: 320, height: 800 })
+    await fits(editor, 'the search and the documents at 320 px')
+    await expectNoSeriousViolations(editor, { include: '[data-old-differences]' })
+    await editor.setViewportSize({ width: 1280, height: 800 })
+    await ofDocument.selectOption('none')
+    await found(ONLY_HANDBOOK.length)
+    await bar(editor, 'value').click()
+    await expect(list(editor, 'value open')).toBeVisible()
+    await expect(editor.locator('[data-old-difference]')).toHaveCount(count.value)
+
     // five together, by keyboard; without a reason nothing is sent
     const five = planned(rules, 'value').slice(0, 5)
     for (const r of five) {

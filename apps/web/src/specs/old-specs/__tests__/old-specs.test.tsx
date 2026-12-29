@@ -62,17 +62,17 @@ const RAW_KEY = /specs\.[a-z]+[A-Z]?[\w.]*\.[\w.]+/
 
 describe('the address', () => {
   test('what it names is read and written again; what is not this page\'s stays', () => {
-    const query = { show: 'only_old', verdict: null, file: id(5), code: 'found', kind: null, state: null } as const
+    const query = { show: 'only_old', verdict: null, file: id(5), code: 'found', kind: null, state: null, words: null, document: null } as const
     expect(readOldSpecsQuery(oldSpecsSearch(query))).toEqual(query)
-    const differences = { show: 'differs', verdict: null, file: null, code: null, kind: 'only_code', state: 'decided' } as const
+    const differences = { show: 'differs', verdict: null, file: null, code: null, kind: 'only_code', state: 'decided', words: 'notice & 90 days?', document: id(8) } as const
     expect(readOldSpecsQuery(oldSpecsSearch(differences))).toEqual(differences)
     expect(oldSpecsSearch({ show: 'files', verdict: 'differs' }, '?chat=abc&show=only_old&code=found')).toBe('?chat=abc&verdict=differs')
     expect(oldSpecsSearch({ show: 'files' }, '')).toBe('')
   })
   test('nonsense, and a filter of another list, are left out', () => {
-    expect(readOldSpecsQuery('?show=x&verdict=y&file=1&code=z')).toEqual({ show: 'files', verdict: null, file: null, code: null, kind: null, state: null })
-    expect(readOldSpecsQuery(`?verdict=waiting&file=${id(5)}&code=found`)).toEqual({ show: 'files', verdict: 'waiting', file: null, code: null, kind: null, state: null })
-    expect(readOldSpecsQuery(`?show=differs&verdict=waiting&file=${id(5).toUpperCase()}&code=found`)).toEqual({ show: 'differs', verdict: null, file: id(5), code: null, kind: null, state: null })
+    expect(readOldSpecsQuery('?show=x&verdict=y&file=1&code=z')).toEqual({ show: 'files', verdict: null, file: null, code: null, kind: null, state: null, words: null, document: null })
+    expect(readOldSpecsQuery(`?verdict=waiting&file=${id(5)}&code=found`)).toEqual({ show: 'files', verdict: 'waiting', file: null, code: null, kind: null, state: null, words: null, document: null })
+    expect(readOldSpecsQuery(`?show=differs&verdict=waiting&file=${id(5).toUpperCase()}&code=found`)).toEqual({ show: 'differs', verdict: null, file: id(5), code: null, kind: null, state: null, words: null, document: null })
   })
 })
 

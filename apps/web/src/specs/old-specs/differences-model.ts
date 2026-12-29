@@ -74,6 +74,22 @@ export function nameOfDifference(d: Pick<OldSpecDifference, 'title' | 'today' | 
   return signs.length > TITLE_CHARS ? `${signs.slice(0, TITLE_CHARS - 1).join('')}…` : signs.join('')
 }
 
+/**
+ * Where those of a list stand whose name another one has too: two places of a handbook can answer the same question. The place in
+ * the old file, or else the rule or the document of today.
+ */
+export function placesOfTwins(list: ReadonlyArray<Pick<OldSpecDifference, 'id' | 'title' | 'today' | 'handbook' | 'kind'>>, t: Translate): Map<string, string> {
+  const twins = [...Map.groupBy(list, (d) => nameOfDifference(d, t)).values()].filter((same) => same.length > 1).flat()
+  return new Map(
+    twins.flatMap((d) => {
+      const file = d.handbook?.files[0]
+      const today = [d.today.document?.title, d.today.heading].filter(Boolean).join(', ')
+      const place = [file && [file.name, placeOf(file, t)].filter(Boolean).join(', '), today].filter(Boolean).join(' · ')
+      return place === '' ? [] : [[d.id, place] as const]
+    }),
+  )
+}
+
 /** Nobody can say who is right without the words of both sides, or while one of them is another one by now. */
 export const mayChoose = (d: Pick<OldSpecDifference, 'handbook' | 'today'>): boolean => d.handbook?.hidden !== true && !d.today.changed
 

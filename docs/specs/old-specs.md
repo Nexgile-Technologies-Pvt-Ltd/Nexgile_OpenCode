@@ -119,6 +119,12 @@ old file with its heading, its page and the year of the file. When the rule has 
 mention, a line says so: **Says nothing about** the age of the customer. The ones with the largest amount of money come first. The kind and the
 state are in the address of the page, so a link leads to the same list.
 
+From six differences on, the list has a search and, when they are about more than one document of today, a choice of the document with the
+number of its differences. The search takes up to ten words, which all have to be there: in the question, the sentence of the old file, its
+heading, the file's name, the rule of today, its document or the path of its code. It looks through all pages of the list, and
+never in the words of a file that the reader may not open. Both stand in the address too. The question is a press to choose the difference, as its box is. When two
+differences of the list have the same question, each says behind it where it stands.
+
 The page is the one that the sentence begins on. Of a file that was read before this existed, only the page is known on which each passage of
 some paragraphs begins: the difference then names a page only when the whole passage is on it. A new version of the file has them all.
 

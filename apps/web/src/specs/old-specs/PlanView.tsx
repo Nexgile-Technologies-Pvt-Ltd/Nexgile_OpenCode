@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, GitCompare } from 'lucide-react'
-import { OLD_SPEC_LIMITS, OLD_SPEC_VERDICTS, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
+import { OLD_SPEC_LIMITS, OLD_SPEC_VERDICTS, type OldSpecDifferenceState, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -242,7 +242,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
   const version = plan && JSON.stringify([plan.runs, plan.counts, plan.onlyOld, plan.withoutPoint, plan.files.reduce((sum, f) => sum + f.differs, 0)])
   const isNew = useNewScreens()
   const state = query.state ?? 'open'
-  const differences = useDifferences(client, params, { kind: query.kind, state }, { version: `${version} ${JSON.stringify(plan?.rules)} ${seq}`, isOn: isNew && plan !== null })
+  const differences = useDifferences(client, params, { kind: query.kind, state, words: query.words, document: query.document }, { version: `${version} ${JSON.stringify(plan?.rules)} ${seq}`, isOn: isNew && plan !== null })
 
   // what one file says otherwise is a list of its own, with the open point of each
   const ofKinds = isNew && query.show === 'differs' && query.file === null
@@ -262,6 +262,13 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
   const only = { found, otherwise, not_found: notFound, not_looked: notLooked }
   const ofFile = query.file === null ? null : (plan.files.find((f) => f.id === query.file) ?? null)
   const differencesHref: DifferencesHref = (kind, s) => hrefOf({ show: 'differs', kind, state: s })
+  /** The list goes on with the same words when another state of it is shown; each letter is no place to come back to. */
+  const filter = {
+    words: query.words,
+    document: query.document,
+    set: (next: Partial<Pick<OldSpecsQuery, 'words' | 'document'>>) => navigateShell(hrefOf({ show: 'differs', kind: query.kind, state, words: query.words, document: query.document, ...next }), { replace: true }),
+    hrefOf: (s: OldSpecDifferenceState) => hrefOf({ show: 'differs', kind: query.kind, state: s, words: query.words }),
+  }
   return (
     <div className="flex min-w-0 flex-col gap-5" data-old-specs-plan={plan.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -285,7 +292,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       </div>
       {query.show === 'files' && <Files key={query.verdict ?? ''} plan={plan} at={at} query={query} hrefOf={hrefOf} busy={busy} onReplaced={onReplaced} />}
       {ofKinds && (differences.numbers ? (
-        <Differences client={client} params={params} at={at} kind={query.kind} state={state} numbers={differences.numbers} read={differences} hrefOf={differencesHref} mayDecide={differences.numbers.mayDecide} onChanged={readAgain} />
+        <Differences client={client} params={params} at={at} kind={query.kind} state={state} numbers={differences.numbers} read={differences} filter={filter} hrefOf={differencesHref} mayDecide={differences.numbers.mayDecide} onChanged={readAgain} />
       ) : differences.problem ? (
         <SpecsProblemNotice problem={differences.problem} onRetry={() => void differences.load(null)} />
       ) : (

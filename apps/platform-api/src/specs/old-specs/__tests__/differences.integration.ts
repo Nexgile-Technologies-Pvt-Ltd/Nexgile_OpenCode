@@ -205,6 +205,60 @@ describe('the numbers', () => {
     for (const query of ['kind=none', 'state=gone', 'page=2']) expect([query, (await app.call(P.viewer, 'GET', `${at(s, id)}?${query}`)).status]).toEqual([query, 400])
   })
 
+  test('a search finds words of the question, of both sides, of the file and of the code, and never of a file that the reader may not open; and those of one document', async () => {
+    const s = await compared()
+    const all = await differences(s, s.id)
+    const having = async (q: string, who = P.viewer, more = '') => {
+      const answer = await page(s, s.id, `q=${encodeURIComponent(q)}${more}`, who)
+      expect(answer.found).toBe(answer.differences.length)
+      return answer.differences.map(says).toSorted()
+    }
+    // the question; words of the handbook in any order, small or large letters; today's words; the document; the lines of code; the chapter and the file
+    expect(await having('customer borrow')).toEqual([SAYS.loan.text])
+    expect(await having('SURRENDER value')).toEqual([SAYS.loan.text])
+    expect(await having('Fridays printed')).toEqual([SAYS.letters.text])
+    expect(await having('REQ-POL-006')).toEqual([RULES.commission])
+    const ofRules = all.filter((d) => d.today.ruleId !== null)
+    expect(ofRules.length).toBeGreaterThan(5)
+    expect(await having('booking')).toEqual(ofRules.map(says).toSorted())
+    const inFile = ofRules.filter((d) => d.today.places.some((x) => x.path === 'src/lockers.ts'))
+    expect([inFile.length > 0, inFile.length < ofRules.length]).toEqual([true, true])
+    expect(await having('src/lockers.ts')).toEqual(inFile.map(says).toSorted())
+    expect(await having('handbook-2009.pdf loans')).toContain(SAYS.loan.text)
+    // one word on each side: what only the handbook says, and the lines of the rule, which no finding holds
+    const both = all.find((d) => d.handbook?.quote && d.today.places.length > 0 && d.today.ruleId !== null)!
+    expect(await having(`${both.handbook!.quote} ${both.today.places[0]!.path} REQ-`)).toEqual([says(both)])
+    // each word has to be there; nothing in it is a pattern; and without a word it is the list
+    for (const q of ['customer unicorn', 'cust%er', 'cust_mer', '\\', "'", '\u0000 unicorn']) expect([q, await having(q)]).toEqual([q, []])
+    for (const q of ['', '   ', '\u0000']) expect([q, (await having(q)).length]).toEqual([q, all.length])
+    // with a kind
+    expect(await having('customer borrow', P.viewer, '&kind=value')).toEqual([])
+
+    // the documents of today, with how many are about each; one kind has fewer
+    const { documents, found } = await page(s, s.id)
+    expect(found).toBe(all.length)
+    expect(documents).toEqual([
+      { document: { id: s.feature, title: 'Booking', specTitle: null }, count: ofRules.length },
+      { document: { id: s.product, title: expect.any(String), specTitle: null }, count: 1 },
+      { document: null, count: 1 },
+    ])
+    expect((await page(s, s.id, `document=${s.feature}&q=customer%20borrow`)).documents).toEqual(documents)
+    expect((await page(s, s.id, 'kind=only_handbook')).documents).toEqual([{ document: null, count: 1 }])
+    expect((await page(s, s.id, `document=${s.product}`)).differences.map(says)).toEqual([SAYS.letters.text])
+    expect((await page(s, s.id, 'document=none')).differences.map(says)).toEqual([SAYS.bonus.text])
+    expect(await having('customer', P.viewer, `&document=${s.product}`)).toEqual([])
+    for (const query of ['document=booking', `q=${'x'.repeat(201)}`]) expect([query.slice(0, 20), (await app.call(P.viewer, 'GET', `${at(s, s.id)}?${query}`)).status]).toEqual([query.slice(0, 20), 400])
+
+    // of a file for named people only the others find what holds today, and no word of the file
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    expect(await having('SURRENDER value', P.editor)).toEqual([SAYS.loan.text])
+    for (const q of ['insured', 'handbook-2009.pdf', 'customer borrow?']) expect([q, (await page(s, s.id, `q=${encodeURIComponent(q)}`)).found]).toEqual([q, 0])
+    expect((await page(s, s.id, 'q=printed%20fridays')).differences.map((d) => [d.today.text, d.handbook?.hidden])).toEqual([['Letters are printed on Fridays.', true]])
+    // its document is retired: it is none of today
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${s.product}`
+    expect((await page(s, s.id)).documents.at(-1)).toEqual({ document: null, count: 2 })
+  })
+
   test('rules about technical code only are not looked for; a rule that is of the business again is', async () => {
     scripted.answer = reader()
     const s = await insurance()
@@ -1541,6 +1595,7 @@ describe('many', () => {
       return Math.round(times.toSorted((a, b) => a - b)[2]!)
     }
     const list = await time(() => page(s, s.id))
+    const looked = await time(() => page(s, s.id, `q=${encodeURIComponent('a e i src/ nobody')}`))
     const whole = await time(() => read(s, s.id))
     const results = await time(() => inResults(s))
     expect(results).toBeLessThan(2_000)
@@ -1550,8 +1605,9 @@ describe('many', () => {
     const said = Math.round(performance.now() - from)
     const back = performance.now()
     await decided(s, s.id, { outcome: 'open', differences: ids })
-    console.log(`2,000 rules: a page of differences ${list} ms, the plan ${whole} ms, the results ${results} ms, 100 decided ${said} ms, taken back ${Math.round(performance.now() - back)} ms`)
+    console.log(`2,000 rules: a page of differences ${list} ms, a search ${looked} ms, the plan ${whole} ms, the results ${results} ms, 100 decided ${said} ms, taken back ${Math.round(performance.now() - back)} ms`)
     expect(list).toBeLessThan(1_000)
+    expect(looked).toBeLessThan(1_500)
     expect(whole).toBeLessThan(1_000)
     expect(said).toBeLessThan(10_000)
   })
