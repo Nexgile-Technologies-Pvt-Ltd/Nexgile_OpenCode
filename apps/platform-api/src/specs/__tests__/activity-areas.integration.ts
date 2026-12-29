@@ -33,7 +33,7 @@ async function call(who: Person, method: string, path: string, body?: unknown): 
 async function feed(query: Record<string, string>, id = projectId, limit = 100): Promise<SpecActivityEntry[]> {
   const items: SpecActivityEntry[] = []
   for (let cursor: string | null = ''; cursor !== null; ) {
-    const page: SpecActivityPage = SpecActivityPage.parse(await call(owner, 'GET', `${org()}/spec-projects/${id}/activity?${new URLSearchParams({ ...query, limit: String(limit), ...(cursor ? { cursor } : {}) })}`))
+    const page: ReturnType<typeof SpecActivityPage.parse> = SpecActivityPage.parse(await call(owner, 'GET', `${org()}/spec-projects/${id}/activity?${new URLSearchParams({ ...query, limit: String(limit), ...(cursor ? { cursor } : {}) })}`))
     items.push(...page.items)
     cursor = page.nextCursor
   }

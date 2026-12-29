@@ -650,7 +650,7 @@ describe('the brief', () => {
     expect(texts(read.body)).toEqual(texts(made.body))
     expect(read.body.version).toBe(made.body.version)
     const context = await w.t.admin`select l.kind, l.document_id::text as id, l.created_by::text as by from work_item_context_links l join work_items i on i.id = l.item_id where i.id = ${made.body.id}`
-    expect(context.map((l) => ({ ...l }))).toEqual([{ kind: 'document', id: lapse, by: P.editor.userId }])
+    expect(context.map((l: object) => ({ ...l }))).toEqual([{ kind: 'document', id: lapse, by: P.editor.userId }])
     // both of them in the Context: which one is meant is not known
     expect((await api(P.editor, 'POST', `${item(made.body.key)}/context`, { kind: 'document', targetId: reminders })).status).toBe(201)
     expect(texts((await api(P.viewer, 'GET', item(made.body.key))).body)).toEqual({ 'REQ-PRL-004': null, 'REQ-PRL-005': 'Reminders go by post.', 'REQ-PRL-007': null })

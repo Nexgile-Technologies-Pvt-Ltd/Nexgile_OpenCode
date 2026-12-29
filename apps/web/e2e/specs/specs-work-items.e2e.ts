@@ -509,7 +509,7 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
 test('QAL-2: a new item is for a feature that the product has and for one of its rules, chosen by keyboard: its page says the words of the rule and has the feature beside it', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const project = await createProject(team, { name: 'Contracts', key: 'CON', visibility: 'internal' })
+  const project = await createProject(team, { name: 'Contracts', key: 'CON', visibility: 'organisation' })
   const client = clientOf(team)
   const at = { orgId: team.orgId, projectId: project.id }
   const feature = async (name: string, title: string, rules: string[]) => {
