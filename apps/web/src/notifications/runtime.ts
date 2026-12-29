@@ -159,13 +159,13 @@ export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
   // whose organisation it is, for the link of the alert's click
   if (isGuestItem(item)) void guestOrgs.load()
   // Outside React, so outside `SpaceWording`: the item's own space decides the wording (ADR 0014)
-  const { subject, detail } = linesOf(item, lineWords((key) => i18n.t(key), i18n.language || 'en'))
+  const { subject, detail } = linesOf(item, lineWords((key, values) => i18n.t(key, values), i18n.language || 'en'))
   const words = [subject, detail && i18n.t(detail.key, detail.values)].filter(Boolean).join(' · ')
   const session = sessionStore.snapshot().session
   const own = session?.memberships.find(m => m.orgId === item.orgId)
   const space = own ? { slug: own.slug, name: spaceName(own, key => i18n.t(key)) } : orgOfItem(item)
   const current = session?.memberships.find(m => m.orgId === session.currentOrgId)?.slug ?? null
-  return { title: i18n.t(titleKeyOf(item.type), wordingOfSpace(session?.memberships, item.orgId)), subject: alertSubject(words, space, window.location.pathname, current), link: itemLink(item) }
+  return { title: i18n.t(titleKeyOf(item.type, item.payload), wordingOfSpace(session?.memberships, item.orgId)), subject: alertSubject(words, space, window.location.pathname, current), link: itemLink(item) }
 }
 
 let alertsOff: (() => void) | null = null

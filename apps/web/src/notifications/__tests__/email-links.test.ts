@@ -19,8 +19,8 @@ const { templateFor } = (await import(join(EMAILS, 'email/templates/index.ts')))
 const { notificationTypeSpec } = (await import(join(EMAILS, 'catalogue.ts'))) as { notificationTypeSpec(type: string): { guests?: unknown } }
 
 const ORG = { slug: 'acme' }
-const inEmail = (type: string, guest = false) =>
-  templateFor(type)(SAMPLE_PAYLOADS[type], { t: (key) => key, publicUrl: 'https://app.nexgile.example', orgName: 'Acme', orgSlug: ORG.slug, personal: false, detail: 'full', guest, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null }).action?.href ?? null
+const inEmail = (type: string, guest = false, payload = SAMPLE_PAYLOADS[type]) =>
+  templateFor(type)(payload, { t: (key) => key, publicUrl: 'https://app.nexgile.example', orgName: 'Acme', orgSlug: ORG.slug, personal: false, detail: 'full', guest, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null }).action?.href ?? null
 const row = (type: string) => item(1, { type, payload: SAMPLE_PAYLOADS[type]! })
 
 /** Sent to guests alone, whose pages are others than those of members. */
@@ -32,6 +32,13 @@ const types = NOTIFICATION_TYPES_PUBLIC.filter((info) => !isEmailOnly(info)).map
 describe('where an email leads', () => {
   test.each(types.filter((type) => !GUESTS_ONLY.includes(type) && !FIRST_PAGE.includes(type)))('%s: to the page of its row in the inbox', (type) => {
     expect(inEmail(type)).toBe(linkFor(row(type), ORG)!)
+  })
+
+  test.each(['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked', 'specs.test_case.assigned'])('%s of several at once: to the same list', (type) => {
+    const payload = { ...SAMPLE_PAYLOADS[type]!, more: 13 }
+    const href = linkFor(item(1, { type, payload }), ORG)!
+    expect(inEmail(type, false, payload)).toBe(href)
+    expect(matchSpecsRoute(href.split('?')[0]!.slice('/o/acme/specs/'.length)).page).not.toBe('notFound')
   })
 
   test.each(types.filter((type) => notificationTypeSpec(type).guests !== undefined || GUESTS_ONLY.includes(type)))('%s: the same for a guest', (type) => {

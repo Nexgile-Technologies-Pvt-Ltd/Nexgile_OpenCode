@@ -110,7 +110,7 @@ describe('subjectOf', () => {
   })
 })
 
-const WORDS = lineWords((key) => en[key] ?? key, 'en')
+const WORDS = lineWords((key, values) => (en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name])), 'en')
 
 describe('referenceOf', () => {
   test('the key of the thing, with its project where the key does not say it', () => {
@@ -136,6 +136,19 @@ describe('referenceOf', () => {
     expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', documentKind: 'tasks', stepName: 'Security' })).toBe('PAY · refund-reasons · tasks.md · Security')
     expect(referenceOf({ projectKey: 'PAY', specSlug: null, documentKind: 'knowledge' })).toBeNull()
     for (const payload of [null, 'x', {}, { projectKey: 'PAY' }, { itemKey: 7 }]) expect(referenceOf(payload)).toBeNull()
+  })
+
+  test('with the name that the thing has now', () => {
+    const line = (payload: Record<string, unknown>, name?: string) => linesOf({ type: 'specs.work_item.assigned', payload: { projectKey: 'PAY', ...payload }, name }, WORDS).subject
+    expect(line({ itemKey: 'PAY-12' }, 'Refund in two steps')).toBe('PAY-12 · Refund in two steps')
+    expect(line({ pointKey: 'OP-3' }, 'Who may refund?')).toBe('PAY · OP-3 · Who may refund?')
+    // of a spec it stands in place of its short name
+    expect(line({ specSlug: 'refund-reasons', documentKind: 'requirements' }, 'Reasons for a refund')).toBe(`PAY · Reasons for a refund · ${WORDS.document('requirements')}`)
+    // several at once: the first, and how many more
+    expect(line({ itemKey: 'PAY-12', more: 13 }, 'Refund in two steps')).toBe('PAY-12 · Refund in two steps and 13 more')
+    for (const more of [0, -1, 1.5, '3', null]) expect(line({ itemKey: 'PAY-12', more })).toBe('PAY-12')
+    // a server of before, a deleted thing, or somebody who sees a part of the project
+    expect(line({ itemKey: 'PAY-12' })).toBe('PAY-12')
   })
 })
 
@@ -215,7 +228,7 @@ describe('linesOf', () => {
 
   test('an AI connection that stopped says its name and what the provider said', () => {
     const connection = { connectionId: 'x', name: 'Our Claude' }
-    const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en', document: () => null })
+    const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
     expect(AI_CONNECTION_STOP_REASONS.map((stop) => words(stop).detail?.key)).toEqual(['web.settings.ai.lastErrorInvalidApiKey', 'web.settings.ai.lastErrorBilling', 'web.settings.ai.lastErrorInvalidModel', 'web.settings.ai.lastErrorDataPolicy'])
     for (const stop of AI_CONNECTION_STOP_REASONS) {
       expect(words(stop).subject).toBe('Our Claude')
@@ -276,11 +289,23 @@ describe('detailOf (SGN-8)', () => {
     }
   })
 
+  test('the title of a notice about several items says so', () => {
+    for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked']) {
+      expect(en[titleKeyOf(type, { more: 1 })]).toStartWith('Work items ')
+      expect(titleKeyOf(type, { more: 0 })).toBe(titleKeyOf(type))
+    }
+    expect(en[titleKeyOf('specs.test_case.assigned', { more: 3 })]).toBe('Test cases assigned to you')
+    expect(titleKeyOf('specs.test_bug.assigned', { more: 3 })).toBe(titleKeyOf('specs.test_bug.assigned'))
+  })
+
   test.each(['specs.work_item.unassigned', 'specs.open_point.unassigned', 'specs.test_bug.unassigned'])("%s: what is no longer the person's, and who has it now", (type) => {
     const given = (payload: Record<string, unknown>) => said(type, { actorName: 'Olivia', ...payload })
     expect(given({ to: 'somebody', toName: 'Mia' })).toEqual({ key: 'web.notifications.inbox.itemGiven', values: { actorName: 'Olivia', name: 'Mia' } })
     expect(given({ to: 'somebody', toName: null })!.values.name).toBe('somebody')
     expect(given({ to: 'nobody' })).toEqual({ key: 'web.notifications.inbox.itemOfNobody', values: { actorName: 'Olivia' } })
+    expect(given({ to: 'somebody', toName: 'Mia', more: 2 })!.key).toBe('web.notifications.inbox.itemsGiven')
+    expect(given({ to: 'nobody', more: 2 })!.key).toBe('web.notifications.inbox.itemsOfNobody')
+    expect(given({ more: 2 })!.key).toBe('web.notifications.inbox.itemsTaken')
     // also one of before today, which said nothing more
     expect(given({})).toEqual({ key: 'web.notifications.inbox.itemTaken', values: { actorName: 'Olivia' } })
   })

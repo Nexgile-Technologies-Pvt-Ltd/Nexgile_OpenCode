@@ -7,6 +7,7 @@
  */
 import type { Db, Tx } from '@nexgile/db'
 import { isNotificationType, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
+import { namesOf } from './names.ts'
 import { ownPreferences, uuidArray, type PreferenceRow } from './preferences.ts'
 
 export const UNREAD_COUNT_CAP = 1000
@@ -20,6 +21,8 @@ export interface NotificationItem {
   actor: { id: string; displayName: string | null } | null
   resource: { type: string; id: string } | null
   payload: Record<string, unknown>
+  /** What the thing is called now (names.ts). */
+  name?: string
 }
 
 interface Row {
@@ -44,6 +47,19 @@ const item = (r: Row): NotificationItem => ({
   actor: r.actor_id ? { id: r.actor_id, displayName: r.actor_name } : null,
   resource: r.resource_type && r.resource_id ? { type: r.resource_type, id: r.resource_id } : null,
   payload: r.payload,
+})
+
+/** An item as the list and the stream send it. */
+export const itemJson = (i: NotificationItem) => ({
+  id: i.id,
+  orgId: i.orgId,
+  type: i.type,
+  createdAt: i.createdAt.toISOString(),
+  readAt: i.readAt ? i.readAt.toISOString() : null,
+  actor: i.actor,
+  resource: i.resource,
+  payload: i.payload,
+  ...(i.name === undefined ? {} : { name: i.name }),
 })
 
 /** The page after (`createdAt`, `id`); newest first. */
@@ -83,8 +99,14 @@ const theirs = (tx: Tx, userId: string) => tx.fragment`(
 export class Inbox {
   constructor(private readonly db: Db) {}
 
+  /** The items with the names of what they are about, read now with the person's rights. */
+  private async named(userId: string, items: NotificationItem[]): Promise<NotificationItem[]> {
+    const names = await namesOf(this.db, userId, items)
+    return names.size === 0 ? items : items.map((i) => (names.has(i.id) ? { ...i, name: names.get(i.id)! } : i))
+  }
+
   async list(userId: string, opts: { orgId?: string; unreadOnly?: boolean; limit: number; cursor?: ListCursor | null }): Promise<{ items: NotificationItem[]; nextCursor: ListCursor | null }> {
-    return this.db.withUser(
+    const page = await this.db.withUser(
       userId,
       async (tx) => {
         const c = opts.cursor ?? null
@@ -104,6 +126,7 @@ export class Inbox {
       },
       { name: 'notifications.list' },
     )
+    return { ...page, items: await this.named(userId, page.items) }
   }
 
   /**
@@ -111,7 +134,7 @@ export class Inbox {
    * `limit`; with `ids`, only those (the stream re-reads what a NOTIFY named, under the person's own rights).
    */
   async newer(userId: string, opts: { afterId?: string | null; ids?: readonly string[]; limit: number }): Promise<NotificationItem[]> {
-    return this.db.withUser(
+    const items = await this.db.withUser(
       userId,
       async (tx) => {
         const rows = await tx.named('notifications.newer')<Row>`
@@ -127,6 +150,7 @@ export class Inbox {
       },
       { name: 'notifications.newer' },
     )
+    return this.named(userId, items)
   }
 
   /** The id of the person's newest notification (archived or not), or null: where a new stream starts. */

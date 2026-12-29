@@ -50,7 +50,7 @@ token or an OAuth client acts as its person, narrowed by its scopes: `specs:read
 changes and comments; deleting needs a person signed in to the web app.
 
 A person who leaves the project, or whose new role may no longer write test cases, stops being the default assignee of
-its cases (history entry of source `system`). Someone else making a person the default assignee tells them through
+its cases (history entry of source `system`). Someone else making a person the default assignee tells them (once, for all the cases of a bulk change) through
 their notifications (`specs.test_case.assigned`); a mention tells the person mentioned (`specs.test_case.mentioned`).
 
 ## In the web app

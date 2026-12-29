@@ -53,8 +53,8 @@ export interface EmailBody {
   paragraphs: Msg[]
   /** What it is about, for a digest's line, where the subject alone does not say it. */
   about?: Msg | null
-  /** A digest's lines. */
-  items?: Msg[]
+  /** A digest's lines, each with the page it is about. */
+  items?: Array<Msg & { href?: string | null }>
   /** "and N more" under the items. */
   more?: Msg | null
   action: { label: Msg; href: string } | null
@@ -119,13 +119,14 @@ function textOf(ctx: RenderContext, m: Msg): string {
 
 const STYLE = {
   body: 'margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#18181b;',
-  card: 'max-width:560px;margin:24px auto;background:#ffffff;border-radius:8px;padding:32px;',
+  card: 'max-width:560px;margin:24px auto;background:#ffffff;border-radius:8px;padding:32px;overflow-wrap:anywhere;',
   brand: 'font-size:14px;font-weight:600;color:#52525b;margin:0 0 24px;',
   heading: 'font-size:20px;line-height:28px;font-weight:600;margin:0 0 16px;',
   p: 'font-size:15px;line-height:22px;margin:0 0 12px;',
   li: 'font-size:15px;line-height:22px;margin:0 0 6px;',
+  itemLink: 'color:#18181b;',
   button: 'display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:10px 18px;border-radius:6px;',
-  footer: 'max-width:560px;margin:0 auto 24px;padding:0 32px;font-size:12px;line-height:18px;color:#71717a;',
+  footer: 'max-width:560px;margin:0 auto 24px;padding:0 32px;font-size:12px;line-height:18px;color:#71717a;overflow-wrap:anywhere;',
   footerLink: 'color:#52525b;',
 }
 
@@ -152,7 +153,7 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
 <p style="${STYLE.brand}">${htmlOf(ctx, body.from ?? BRAND)}</p>
 <h1 style="${STYLE.heading}">${htmlOf(ctx, body.heading)}</h1>
 ${body.paragraphs.map((p) => html`<p style="${STYLE.p}">${htmlOf(ctx, p)}</p>\n`)}${
-    body.items && body.items.length > 0 ? html`<ul style="padding-left:20px;margin:0 0 12px;">${body.items.map((i) => html`<li style="${STYLE.li}">${htmlOf(ctx, i)}</li>`)}</ul>\n` : ''
+    body.items && body.items.length > 0 ? html`<ul style="padding-left:20px;margin:0 0 12px;">${body.items.map((i) => html`<li style="${STYLE.li}">${i.href ? html`<a href="${link(ctx.publicUrl, i.href)}" style="${STYLE.itemLink}">${htmlOf(ctx, i)}</a>` : htmlOf(ctx, i)}</li>`)}</ul>\n` : ''
   }${body.more ? html`<p style="${STYLE.p}">${htmlOf(ctx, body.more)}</p>\n` : ''}${
     action ? html`<p style="margin:24px 0 0;"><a href="${action.href}" style="${STYLE.button}">${htmlOf(ctx, action.label)}</a></p>\n` : ''
   }</div>
@@ -167,7 +168,7 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     textOf(ctx, body.heading),
     '',
     ...body.paragraphs.flatMap((p, i) => (i === 0 ? [textOf(ctx, p)] : ['', textOf(ctx, p)])),
-    ...(body.items && body.items.length > 0 ? ['', ...body.items.map((i) => `- ${textOf(ctx, i)}`)] : []),
+    ...(body.items && body.items.length > 0 ? ['', ...body.items.map((i) => `- ${textOf(ctx, i)}${i.href ? `\n  ${link(ctx.publicUrl, i.href)}` : ''}`)] : []),
     ...(body.more ? [textOf(ctx, body.more)] : []),
     ...(action ? ['', `${textOf(ctx, action.label)}: ${action.href}`] : []),
     '',

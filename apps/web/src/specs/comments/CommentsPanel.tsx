@@ -323,7 +323,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   useEffect(() => {
     if (!selected?.unread) return
     store.upsert({ ...selected, unread: false })
-    void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).then(commentRead, () => undefined)
+    void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).then(() => commentRead(selected.id), () => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
   }, [selected?.id, selected?.unread])
 

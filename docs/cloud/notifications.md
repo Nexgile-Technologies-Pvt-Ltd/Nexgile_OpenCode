@@ -178,6 +178,17 @@ project of Studio that is shut to them, and to a private project of Specs on whi
 emails are checked in the same way before each is sent. Nothing is deleted: somebody who comes back finds them again. A
 type without a `resource` is also for people without a role on the project (a question set, a deputy), so it stays.
 
+**The name of the thing.** A payload holds keys and never a title. The list and the stream add `name`, what a work item, an open
+point, a bug, a test case, a change request, a theme or the spec of a document is called now (`names.ts`), read each time with
+the person's own rights. Whoever sees a part of a project only, and a guest, get none. Emails go without it.
+
+**Read by opening the page.** The web app marks a notice read once the page that its link opens was in front of the person for
+1.5 seconds, however they came there; one about a comment, once its thread was opened (`apps/web/src/notifications/visited.ts`).
+A notice that comes while its page is on the screen stays unread.
+
+**Several things at once.** A bulk edit sends through `tellTogether()` (`together.ts`): each person hears of the same news once,
+with the first thing and `more`, the number of the others.
+
 ## Tables
 
 | Table | What it holds |
@@ -256,10 +267,11 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 ### Digests
 
 A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
-`specs.suggestion.decided`, `specs.suggestion.proposed`, `studio.answer.not_right`, `studio.note.named`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
+`specs.suggestion.decided`, `specs.suggestion.proposed`, `specs.work_item.assigned`, `specs.open_point.assigned`, `specs.test_case.assigned`,
+`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
 goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is
-about a document, then "and N more", and a link
+about a document, each with its link, then "and N more", and a link
 to the inbox.
 The other rows end `sent` with `sent_with` set to the row that carried them.
 

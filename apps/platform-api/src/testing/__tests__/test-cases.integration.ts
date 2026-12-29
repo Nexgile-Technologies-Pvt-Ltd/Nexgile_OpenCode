@@ -555,6 +555,19 @@ describe('bulk changes', () => {
     expect((await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids: [ids[0], foreign.id], status: 'draft' })).body.error.details).toEqual({ missing: [foreign.id] })
   })
 
+  test('many cases given to somebody in one go are one notice, which names the first and says how many more; one alone names itself', async () => {
+    const p = await project()
+    const cases = [await made(p), await made(p), await made(p)]
+    const give = async (ids: string[]) => expect((await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, defaultAssigneeId: P.admin.userId })).status).toBe(200)
+    const told = async () =>
+      ((await w.t.admin`select payload from notifications where user_id = ${P.admin.userId} and type = 'specs.test_case.assigned' and payload ->> 'projectId' = ${p.id} order by created_at, id`) as Array<{ payload: { caseKey: string; more?: number } }>).map((n) => [n.payload.caseKey, n.payload.more])
+    await give([cases[1]!.id, cases[0]!.id])
+    expect(await told()).toEqual([[cases[1]!.key, 1]])
+    // the third is the only one that is new to them
+    await give(cases.map((x) => x.id))
+    expect(await told()).toEqual([[cases[1]!.key, 1], [cases[2]!.key, undefined]])
+  })
+
   test('labels added and removed, a default assignee; delete needs an admin and goes alone', async () => {
     const p = await project()
     const a = await made(p, { labels: ['old'] })

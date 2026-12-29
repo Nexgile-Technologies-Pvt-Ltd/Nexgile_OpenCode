@@ -164,7 +164,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const act of ['approved', 'sent_back', 'reopened'] as const) one('specs.phase.done_for_you', { ...SAMPLE_PAYLOADS['specs.phase.done_for_you'], act }, ctx)
   for (const to of [{ to: 'somebody', toName: 'Lea Example' }, { to: 'somebody', toName: null }, { to: 'nobody' }] as const) {
     for (const type of ['specs.work_item.unassigned', 'specs.open_point.unassigned', 'specs.test_bug.unassigned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], ...to }, ctx)
+    for (const more of [1, 13]) one('specs.work_item.unassigned', { ...SAMPLE_PAYLOADS['specs.work_item.unassigned'], ...to, more }, ctx)
   }
+  // SPC-11, TST-1: several at once
+  for (const more of [1, 13]) one('specs.test_case.assigned', { ...SAMPLE_PAYLOADS['specs.test_case.assigned'], more }, ctx)
+  for (const more of [1, 13]) for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
+  one('specs.work_item.blocked', { ...SAMPLE_PAYLOADS['specs.work_item.blocked'], more: 2 }, { ...ctx, detail: 'minimal' })
   for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)

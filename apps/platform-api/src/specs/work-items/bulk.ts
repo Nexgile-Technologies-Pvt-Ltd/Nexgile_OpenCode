@@ -14,6 +14,7 @@ import { wholeProject, type OrgTx } from '@nexgile/db'
 import { WORK_ITEM_LIMITS, type BulkUpdateWorkItemsBody, type MoveWorkItemBody, type WorkItemStatus } from '@nexgile/platform-client'
 import { keyBetween, spreadKeys } from '@nexgile/spec-model/order-key'
 import { ApiError } from '../../http/errors.ts'
+import { tellTogether } from '../../notifications/together.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { findItem, itemJson, keyOf, readItem, type WorkItemRow } from './records.ts'
 import { uuidArray } from './rules.ts'
@@ -81,6 +82,8 @@ export async function bulkUpdateWorkItems(
   const fields = new Set<string>()
   let changed = 0
   const rows: WorkItemRow[] = []
+  const together = c.notifier ? tellTogether(c.notifier, ['itemKey']) : null
+  const one = together ? { ...c, notifier: together.notifier } : c
   for (const l of located) {
     try {
       const row = (await readItem(tx, l.id)) as WorkItemRow
@@ -99,7 +102,7 @@ export async function bulkUpdateWorkItems(
         if (names.length > WORK_ITEM_LIMITS.labelsPerItem) throw invalid('body.set.labelsAdd', `would give the item more than ${WORK_ITEM_LIMITS.labelsPerItem} labels`)
         patch.labels = names
       }
-      const after = await updateWorkItem(tx, c, actor, l.id, patch)
+      const after = await updateWorkItem(tx, one, actor, l.id, patch)
       if (after.version !== row.version) {
         changed++
         // WI-4: a status of the project's own is a status change in the audit row
@@ -110,6 +113,7 @@ export async function bulkUpdateWorkItems(
       throw aboutItem(err, l.key)
     }
   }
+  await together?.send(tx)
   await recordSpecsEvent(tx, c, {
     projectId,
     verb: 'specs.work_items.bulk_updated',

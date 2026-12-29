@@ -221,8 +221,8 @@ export class InboxStore {
     }
   }
 
-  /** Marks these items read. */
-  async markRead(ids: string[]): Promise<void> {
+  /** Marks these items read. `quiet`: nobody pressed anything, so a failure is not said. */
+  async markRead(ids: string[], { quiet = false }: { quiet?: boolean } = {}): Promise<void> {
     const wanted = new Set(ids)
     const changed = this.snap.items.filter(item => wanted.has(item.id) && item.readAt === null)
     if (changed.length === 0) return
@@ -237,7 +237,7 @@ export class InboxStore {
       this.deps.center.publish({ kind: 'read', ids: all, orgId: null, at })
     } catch (error) {
       this.set({ items: before.items, unread: before.unread })
-      this.deps.failed('read', error)
+      if (!quiet) this.deps.failed('read', error)
     }
   }
 

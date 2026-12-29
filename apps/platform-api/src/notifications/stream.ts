@@ -21,7 +21,7 @@
 import type { Db } from '@nexgile/db'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
-import type { Inbox, NotificationItem } from './inbox.ts'
+import { itemJson, type Inbox, type NotificationItem } from './inbox.ts'
 import type { NotificationMetrics } from './metrics.ts'
 import { NOTIFICATIONS_CHANNEL } from './notify.ts'
 
@@ -76,17 +76,6 @@ interface Sub {
   closed: boolean
   close(): void
 }
-
-const json = (i: NotificationItem) => ({
-  id: i.id,
-  orgId: i.orgId,
-  type: i.type,
-  createdAt: i.createdAt.toISOString(),
-  readAt: i.readAt ? i.readAt.toISOString() : null,
-  actor: i.actor,
-  resource: i.resource,
-  payload: i.payload,
-})
 
 export class NotificationStreams {
   private readonly byUser = new Map<string, Set<Sub>>()
@@ -320,7 +309,7 @@ export class NotificationStreams {
     for (const i of items) {
       // a row the stream sent already (a NOTIFY and a catch-up of the same row)
       if (sub.sent.has(i.id)) continue
-      sub.send(`id: ${i.id}\nevent: notification\ndata: ${JSON.stringify(json(i))}\n\n`)
+      sub.send(`id: ${i.id}\nevent: notification\ndata: ${JSON.stringify(itemJson(i))}\n\n`)
       sub.sent.add(i.id)
       if (sub.sent.size > STREAM_SENT_MEMORY) sub.sent.delete(sub.sent.values().next().value!)
       if (!sub.lastId || i.id > sub.lastId) sub.lastId = i.id

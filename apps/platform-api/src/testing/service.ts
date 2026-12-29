@@ -45,6 +45,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
 import { enforceText } from '../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../notifications/producers.ts'
+import { tellTogether } from '../notifications/together.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../specs/activity.ts'
 import { partRoleOn } from '../specs/areas/reach.ts'
@@ -493,6 +494,7 @@ export async function bulkTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor,
   const addNames = new Map((body.labelsAdd ?? []).map((n, i) => [n.toLowerCase(), { id: add[i] as string, name: n }]))
   let changed = 0
   const fieldsSeen = new Set<TestCaseField>()
+  const together = env.notifier ? tellTogether(env.notifier, ['caseId', 'caseKey']) : null
   for (const row of rows) {
     const before = labelsNow.get(row.id) ?? []
     let after = before.filter((l) => !removeNames.has(l.name.toLowerCase()))
@@ -509,10 +511,11 @@ export async function bulkTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor,
       ...(labelsChange ? { labels: after.map((l) => l.name) } : {}),
     }
     if (Object.keys(update).length === 1) continue
-    const result = await updateTestCase(tx, env, actor, row.id, update)
+    const result = await updateTestCase(tx, together ? { ...env, notifier: together.notifier } : env, actor, row.id, update)
     if (result.changed.length > 0) changed++
     for (const f of result.changed) fieldsSeen.add(f)
   }
+  await together?.send(tx)
   await recordBulk(tx, env, actor, projectId, rows.length, changed, [...fieldsSeen])
   return { changed, deleted: 0 }
 }

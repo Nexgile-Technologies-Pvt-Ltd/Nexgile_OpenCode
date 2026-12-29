@@ -30,6 +30,8 @@ export type { PublicNotificationTypeEntry } from './notification-types.generated
 /** A type of the catalogue (`thread.needs_you`, `member.joined`, …). */
 export const NotificationTypeName = z.string().regex(/^[a-z_]+(\.[a-z_]+)+$/).max(100)
 export const NotificationChannelSchema = z.enum(['in_app', 'email'])
+/** Of a longer title the inbox shows the beginning. */
+export const NOTIFICATION_NAME_CHARS = 200
 
 export const NotificationItem = z.strictObject({
   id: Id,
@@ -43,6 +45,12 @@ export const NotificationItem = z.strictObject({
   resource: z.strictObject({ type: z.string().max(64), id: z.string().max(200) }).nullable(),
   /** The type's payload (ids and short display values; its schema is the type's). */
   payload: z.record(z.string().max(100), z.unknown()),
+  /**
+   * What the thing that the payload names by its key is called now: a work item, an open point, a bug, a test case, a change
+   * request, a theme, or the spec of a document. Absent for everything else, for what is deleted, and for who does not see the
+   * whole project.
+   */
+  name: z.string().max(NOTIFICATION_NAME_CHARS).optional(),
 })
 export type NotificationItem = z.infer<typeof NotificationItem>
 

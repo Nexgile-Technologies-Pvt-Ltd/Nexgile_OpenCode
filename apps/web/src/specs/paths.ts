@@ -1535,6 +1535,9 @@ export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'boa
 /** The person's own work whose last day is over, without what is blocked: as many as the line on the project's home says (SHL-3). */
 export const lateItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=mine&status=${LATE_ITEM_STATUSES.join(',')}&assignee=me&due=overdue`
 
+/** The person's own work, for a notice about several items given to them at once. */
+export const givenItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=mine&assignee=me`
+
 /** One **Check against code** (SAG-08) in its panel above the work items, and the proposal of it that is in view (SHL-3). */
 export interface AskedCheck {
   jobId: string

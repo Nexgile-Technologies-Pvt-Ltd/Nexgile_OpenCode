@@ -765,6 +765,42 @@ describe('notifications', () => {
     expect((await api(P.owner, 'PATCH', item(key), { version: (await api(P.owner, 'GET', item(key))).body.version, title: 'Another title' })).status).toBe(200)
     expect([(await gone(P.editor)).length, (await gone(third)).length, (await gone(P.owner)).length]).toEqual([2, 1, 0])
   })
+
+  test('many items changed in one go: each person is told once of the same news, in the app and by email', async () => {
+    const p = await aProject()
+    const third = P.commenter
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, third.userId, 'editor'), { userId: P.owner.userId })
+    // three of nobody, two of the editor, one that the third person has already
+    const made = await Promise.all([null, null, null, P.editor, P.editor, third].map(async (who, i) => (await create(P.owner, p.id, { title: `One of many ${i}`, ...(who ? { assigneeId: who.userId } : {}) })).body as { key: string }))
+    const keys = made.map((i) => i.key)
+    const told = async (who: Person, type: string) => (await notes(p.key, who.userId, `specs.work_item.${type}`)).map((n) => [n.payload.itemKey, n.payload.more, n.payload.to])
+    const emails = async (who: Person) =>
+      ((await w.t.admin`select data from email_outbox where user_id = ${who.userId} and template = 'specs.work_item.assigned' and data ->> 'projectKey' = ${p.key} order by created_at, id`) as Array<{ data: { itemKey: string; more?: number } }>).map((e) => [e.data.itemKey, e.data.more])
+    const before = [await told(third, 'assigned'), await emails(third)]
+    expect(before).toEqual([[[keys[5], undefined, undefined]], [[keys[5], undefined]]])
+    const all = async (set: Record<string, unknown>, of = keys, who = P.owner) => {
+      w.clock.now += 600_000
+      const items = await Promise.all(of.map(async (key) => ({ key, version: (await api(who, 'GET', item(key))).body.version as number })))
+      expect((await api(who, 'PATCH', `${org(A)}/spec-projects/${p.id}/work-items/bulk`, { items, set })).status).toBe(200)
+    }
+    await all({ assignee: third.userId })
+    expect((await told(third, 'assigned')).slice(1)).toEqual([[keys[0], 4, undefined]])
+    expect((await emails(third)).slice(1)).toEqual([[keys[0], 4]])
+    expect(await told(P.editor, 'unassigned')).toEqual([[keys[3], 1, 'somebody']])
+    // one alone is told as ever
+    await all({ assignee: P.editor.userId }, [keys[2]!])
+    expect((await told(P.editor, 'assigned')).at(-1)).toEqual([keys[2], undefined, undefined])
+    expect(await told(third, 'unassigned')).toEqual([[keys[2], undefined, 'somebody']])
+    // what each has of their own stays apart: blocked is told to who has an item and to who made it, never to who did it
+    await all({ status: 'blocked', blockedReason: 'The warehouse is closed' }, keys, third)
+    expect(await told(P.owner, 'blocked')).toEqual([[keys[0], 5, undefined]])
+    expect(await told(P.editor, 'blocked')).toEqual([[keys[2], undefined, undefined]])
+    expect(await told(third, 'blocked')).toEqual([])
+    // refused as a whole: nobody hears of the half that was done
+    const items = [{ key: keys[0]!, version: (await api(P.owner, 'GET', item(keys[0]!))).body.version }, { key: keys[1]!, version: 1 }]
+    expect((await api(P.owner, 'PATCH', `${org(A)}/spec-projects/${p.id}/work-items/bulk`, { items, set: { assignee: P.editor.userId } })).status).toBe(409)
+    expect(await told(P.editor, 'assigned')).toHaveLength(3)
+  })
 })
 
 describe('specs_work_items', () => {

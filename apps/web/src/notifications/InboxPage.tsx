@@ -218,7 +218,7 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
   const { subject, detail } = linesOf(item, lineWords(t, locale))
   const unread = item.readAt === null
   const when = relativeTime(item.createdAt, new Date(minute), locale)
-  const title = t(titleKeyOf(item.type), spaceWording({ personal }))
+  const title = t(titleKeyOf(item.type, item.payload), spaceWording({ personal }))
   const category = notificationTypeInfo(item.type)?.category
   const Icon = category ? CATEGORY_ICONS[category] : Bell
   const onOpen = (event: MouseEvent<HTMLAnchorElement>) => {

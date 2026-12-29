@@ -10,7 +10,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { unsuppressIn } from './email/suppressions.ts'
-import { checkPreferenceItems, decodeListCursor, encodeListCursor, Inbox, type NotificationItem } from './inbox.ts'
+import { checkPreferenceItems, decodeListCursor, encodeListCursor, Inbox, itemJson } from './inbox.ts'
 import type { PreferenceRow } from './preferences.ts'
 
 type Routes = typeof ROUTES
@@ -26,17 +26,6 @@ function userOf(ctx: RequestContext): string {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   return ctx.principal.userId
 }
-
-const json = (i: NotificationItem) => ({
-  id: i.id,
-  orgId: i.orgId,
-  type: i.type,
-  createdAt: i.createdAt.toISOString(),
-  readAt: i.readAt ? i.readAt.toISOString() : null,
-  actor: i.actor,
-  resource: i.resource,
-  payload: i.payload,
-})
 
 const prefJson = (p: PreferenceRow) => ({ orgId: p.orgId, type: p.type, channel: p.channel, enabled: p.enabled })
 
@@ -63,7 +52,7 @@ export function notificationHandlers(deps: AppDeps): {
         if (query.cursor && !cursor) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'Not a cursor of this list.' }] })
         const page = await inbox.list(userOf(ctx), { limit: query.limit, cursor, unreadOnly: query.unreadOnly === 'true', ...(query.orgId ? { orgId: query.orgId } : {}) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: page.items.map(json), nextCursor: page.nextCursor ? encodeListCursor(page.nextCursor) : null }
+        return { items: page.items.map(itemJson), nextCursor: page.nextCursor ? encodeListCursor(page.nextCursor) : null }
       },
     },
 

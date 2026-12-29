@@ -9,6 +9,8 @@
  * - `specs.work_item.blocked` to the assignee and the item's creator when an agent or another person sets Blocked, with
  *   the reason (an agent's setter is not left out: the person it acts for learns that it is blocked).
  *
+ * A change of many items at once (SPC-11's bulk edit) tells each person once (`notifications/together.ts`): the first item, and how many more.
+ *
  * Changes made by the document (`tasks_md`) or the platform (`system`: a person removed from the project) notify
  * nobody. `dedupeKey` is `work-item:<project id>:<key>:<type>:<5-minute window>`, so a burst of edits gives one
  * notification; the project id keeps apart items of the same key in two organisations (a dedupe key is unique per person,

@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -110,6 +110,8 @@ export const SpecsWorkItemPayload = z.strictObject({
   itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN),
   actorName: Display.nullable(),
 })
+/** `more`: the change was of several things at once (together.ts). The payload names the first, and so many others came with it. */
+const Several = { more: z.number().int().min(1).max(WORK_ITEM_QUERY_LIMITS.bulkItems).optional() }
 /** The business case of a feedback theme (SCP-8): its project and the theme's key (`THM-3`), for the link to it. Never a word of the case. */
 export const ThemeCasePayload = z.strictObject({
   projectId: Id,
@@ -1051,6 +1053,7 @@ export const NOTIFICATION_TYPES = {
     owner: 'REG-1',
     payload: OpenPointAssignedPayload,
     defaults: { inApp: true, email: true },
+    batch: true,
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // a person who was to decide it is not asked any more: somebody else is, or nobody
@@ -1201,18 +1204,20 @@ export const NOTIFICATION_TYPES = {
   // item was assigned to the recipient by someone else; `unassigned`: someone else took over the recipient's item;
   // `blocked`: an agent or another person set Blocked on an item the recipient is assigned to or created. To people
   // who may still see the project.
+  // Somebody who goes through a list gives out one after the other: their emails become one
   'specs.work_item.assigned': {
     category: 'specs',
     owner: 'SPC-10',
-    payload: SpecsWorkItemPayload,
+    payload: SpecsWorkItemPayload.extend(Several),
     defaults: { inApp: true, email: true },
+    batch: true,
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
   'specs.work_item.unassigned': {
     category: 'specs',
     owner: 'SPC-10',
-    payload: SpecsWorkItemPayload.extend(NoLongerYours),
+    payload: SpecsWorkItemPayload.extend({ ...Several, ...NoLongerYours }),
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
@@ -1220,7 +1225,7 @@ export const NOTIFICATION_TYPES = {
   'specs.work_item.blocked': {
     category: 'specs',
     owner: 'SPC-10',
-    payload: SpecsWorkItemPayload.extend({ reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
+    payload: SpecsWorkItemPayload.extend({ ...Several, reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
@@ -1250,8 +1255,9 @@ export const NOTIFICATION_TYPES = {
   'specs.test_case.assigned': {
     category: 'specs',
     owner: 'TST-1',
-    payload: SpecsTestCasePayload,
+    payload: SpecsTestCasePayload.extend(Several),
     defaults: { inApp: true, email: true },
+    batch: true,
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
   },
   'specs.test_case.mentioned': {
@@ -1278,6 +1284,7 @@ export const NOTIFICATION_TYPES = {
     owner: 'TST-5',
     payload: SpecsTestBugPayload,
     defaults: { inApp: true, email: true },
+    batch: true,
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
   },
   // TST-5: an open bug the recipient had is somebody else's now, or nobody's

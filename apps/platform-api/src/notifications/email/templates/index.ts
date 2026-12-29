@@ -828,7 +828,21 @@ const noLongerYours = (data: { to?: 'somebody' | 'nobody' | undefined }): NoLong
 /** Who has it now, where that is said (`{{name}}`). */
 const nowOf = (toName: string | null | undefined, ctx: RenderContext) => (toName === undefined ? {} : { name: toName ?? String(ctx.t(`${P}.specs.deputy.somebody`)) })
 
+/** `more` in the payload: several items at once, which the project's list has together. */
+function workItemsEmail(kind: 'assigned' | NoLongerYours | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey, projectKey: data.projectKey, count: data.more ?? 0, ...nowOf(data.toName, ctx) }
+  const subject: Msg = { key: `${P}.specs.work_item.many.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: blockedReason ? [{ key: `${P}.specs.work_item.many.blocked.bodyWithReason`, params: { ...params, reason: blockedReason } }] : [{ key: `${P}.specs.work_item.many.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.work_item.many.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items${kind === 'assigned' ? '?view=mine&assignee=me' : ''}` },
+    reason: reason(ctx),
+  }
+}
+
 function workItemEmail(kind: 'assigned' | NoLongerYours | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
+  if (data.more) return workItemsEmail(kind, data, ctx, blockedReason)
   const someone = String(ctx.t(`${P}.specs.work_item.someone`))
   const params = { actorName: data.actorName ?? someone, itemKey: data.itemKey, ...nowOf(data.toName, ctx) }
   const subject: Msg = { key: `${P}.specs.work_item.${kind}.subject`, params }
@@ -1276,6 +1290,16 @@ export function testCasePath(ctx: RenderContext, data: { projectKey: string; cas
 /** TST-1: a case the recipient became the default assignee of, or a mention in its discussion (never the comment's text). */
 function testCaseEmail(kind: 'assigned' | 'mentioned', data: NotificationPayload<'specs.test_case.assigned'>, ctx: RenderContext): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.test_case.someone`)), caseKey: data.caseKey }
+  if (data.more) {
+    const many: Msg = { key: `${P}.specs.test_case.many.assigned.subject`, params: { ...params, count: data.more } }
+    return {
+      subject: many,
+      heading: many,
+      paragraphs: [{ key: `${P}.specs.test_case.many.assigned.body`, params: { projectKey: data.projectKey } }],
+      action: { label: { key: `${P}.specs.test_case.many.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests` },
+      reason: reason(ctx),
+    }
+  }
   const subject: Msg = { key: `${P}.specs.test_case.${kind}.subject`, params }
   return {
     subject,
@@ -1881,9 +1905,10 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
   const ctx = inSpaceWording(given)
   const lines = items.slice(0, DIGEST_MAX_ITEMS).map((i) => {
     const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
-    const { subject, about } = (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx)
+    const { subject, about, action } = (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx)
     // five times "Dana accepted your suggestion" says nothing without where
-    return about ? { key: `${P}.digest.item`, params: { subject: String(ctx.t(subject.key, subject.params ?? {})), about: String(ctx.t(about.key, about.params ?? {})) } } : subject
+    const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: String(ctx.t(subject.key, subject.params ?? {})), about: String(ctx.t(about.key, about.params ?? {})) } } : subject
+    return { ...line, href: action?.href ?? null }
   })
   const rest = items.length - lines.length
   const subject: Msg = { key: `${P}.digest.subject`, params: { count: items.length, orgName: ctx.orgName } }

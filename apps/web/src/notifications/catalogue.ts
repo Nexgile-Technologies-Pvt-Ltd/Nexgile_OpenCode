@@ -43,8 +43,22 @@ export function isEmailOnly(info: Pick<NotificationTypeInfo, 'defaults'>): boole
   return !info.defaults.inApp
 }
 
-/** The en.json key of a type's title; a type the catalogue does not know gets the generic one. */
-export function titleKeyOf(type: string): string {
+/** SPC-11: how many more things one notice is about than the one that it names; 0 for nearly all. */
+const moreOf = (payload: unknown): number => {
+  const more = payload && typeof payload === 'object' ? (payload as Record<string, unknown>).more : undefined
+  return typeof more === 'number' && Number.isInteger(more) && more > 0 ? more : 0
+}
+
+const TITLES_OF_MANY: Readonly<Record<string, string>> = {
+  'specs.work_item.assigned': 'web.notifications.inbox.many.assigned',
+  'specs.work_item.unassigned': 'web.notifications.inbox.many.unassigned',
+  'specs.work_item.blocked': 'web.notifications.inbox.many.blocked',
+  'specs.test_case.assigned': 'web.notifications.inbox.many.testCases',
+}
+
+/** The en.json key of a type's title, with its payload that of one about several things; a type the catalogue does not know gets the generic one. */
+export function titleKeyOf(type: string, payload?: unknown): string {
+  if (moreOf(payload) > 0 && Object.hasOwn(TITLES_OF_MANY, type)) return TITLES_OF_MANY[type]!
   return notificationTypeInfo(type)?.titleKey ?? 'web.notifications.unknownType'
 }
 
@@ -100,31 +114,35 @@ export interface LineWords {
   locale: string
   /** What a document of this kind is called; null for one without a word of its own. */
   document: (kind: string) => string | null
+  /** "SHOP-4 and 13 more". */
+  andMore: (subject: string, count: number) => string
 }
 
-export const lineWords = (t: (key: string) => string, locale: string): LineWords => ({
+export const lineWords = (t: (key: string, values?: Record<string, unknown>) => string, locale: string): LineWords => ({
   somebody: t('web.notifications.email.specs.deputy.somebody'),
   locale,
   document: (kind) => (Object.hasOwn(DOCUMENT_WORDS, kind) ? t(DOCUMENT_WORDS[kind]!) : null),
+  andMore: (subject, count) => t('web.notifications.inbox.andMore', { subject, count }),
 })
 
 /**
  * Which thing of a project a notification is about when it carries no name: the key of a work item, an open point or a
  * test case, or the document of a spec. Payloads hold keys in place of titles, and "A work item was assigned to you"
- * without its key says nothing.
+ * without its key says nothing. `name` is what the thing is called now, which the server adds for whoever may read it.
  */
-export function referenceOf(payload: unknown, documentName: LineWords['document'] = () => null): string | null {
+export function referenceOf(payload: unknown, documentName: LineWords['document'] = () => null, name: string | null = null): string | null {
   if (!payload || typeof payload !== 'object') return null
   const record = payload as Record<string, unknown>
   const project = textOf(record, 'projectKey')
   for (const field of THING_FIELDS) {
     const key = textOf(record, field)
-    if (key) return project && !key.startsWith(`${project}-`) ? `${project} · ${key}` : key
+    if (key) return [project && !key.startsWith(`${project}-`) ? `${project} · ${key}` : key, name].filter(Boolean).join(' · ')
   }
   // The document as the emails name it, and the approval step; a knowledge note is no file of a spec (#1138)
   const kind = textOf(record, 'documentKind')
   const file = textOf(record, 'fileName') ?? (kind && kind !== 'knowledge' ? (documentName(kind) ?? `${kind}.md`) : null)
-  const place = [textOf(record, 'specSlug'), file, textOf(record, 'docName'), textOf(record, 'stepName')].filter(Boolean)
+  const spec = textOf(record, 'specSlug')
+  const place = [spec && (name ?? spec), file, textOf(record, 'docName'), textOf(record, 'stepName')].filter(Boolean)
   return place.length > 0 ? [project, ...place].filter(Boolean).join(' · ') : null
 }
 
@@ -137,10 +155,12 @@ function gitConnectionOf({ type, payload }: { type: string; payload: unknown }):
 }
 
 /** The two short lines under a notification's title: what it is about, and what became of it. The project alone when there is neither. */
-export function linesOf(item: { type: string; payload: unknown }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
+export function linesOf(item: { type: string; payload: unknown; name?: string | undefined }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
   const detail = detailOf(item, words)
   const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
-  return { subject: gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document) ?? project, detail }
+  const subject = gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document, item.name ?? null) ?? project
+  const more = moreOf(item.payload)
+  return { subject: subject && more > 0 ? words.andMore(subject, more) : subject, detail }
 }
 
 export interface NotificationDetail {
@@ -209,10 +229,13 @@ const ofRequest = (payload: Record<string, unknown>, somebody: string, which: 'd
 }
 
 /** Work, a bug or an open point that is not the reader's any more: who has it now. */
-const noLongerYours = ({ to, toName, actorName }: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail => {
+const noLongerYours = (payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail => {
+  const { to, toName, actorName } = payload
   const values = { actorName: personName(actorName, somebody) }
-  if (to === 'somebody') return { key: 'web.notifications.inbox.itemGiven', values: { ...values, name: personName(toName, somebody) } }
-  return { key: to === 'nobody' ? 'web.notifications.inbox.itemOfNobody' : 'web.notifications.inbox.itemTaken', values }
+  const many = moreOf(payload) > 0
+  if (to === 'somebody') return { key: many ? 'web.notifications.inbox.itemsGiven' : 'web.notifications.inbox.itemGiven', values: { ...values, name: personName(toName, somebody) } }
+  if (to === 'nobody') return { key: many ? 'web.notifications.inbox.itemsOfNobody' : 'web.notifications.inbox.itemOfNobody', values }
+  return { key: many ? 'web.notifications.inbox.itemsTaken' : 'web.notifications.inbox.itemTaken', values }
 }
 
 const DONE_FOR_YOU_KEYS: Readonly<Record<string, string>> = {
