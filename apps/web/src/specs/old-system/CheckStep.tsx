@@ -5,6 +5,7 @@
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OldSystemStepOf, SpecProjectDetail } from '@nexgile/platform-client'
+import { writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -12,7 +13,8 @@ import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK_WRAP } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { featuresPath, recoveryPath } from '../paths'
+import { featurePath, featuresPath, placeHref, recoveryPath } from '../paths'
+import { projectAllows } from '../permissions'
 import { readRecoveryQuery, recoverySearch, type RecoveryQuery } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
 import { Fact, Facts } from './Facts'
@@ -20,7 +22,7 @@ import { Fact, Facts } from './Facts'
 type Numbers = NonNullable<OldSystemStepOf<'check'>['numbers']>
 
 /** What is counted beside the rules that agree, in this order; what is nothing is left out. */
-const FACTS = ['again', 'toAccept', 'person', 'decided', 'left', 'hidden', 'noCode'] as const
+const FACTS = ['again', 'toAccept', 'person', 'decided', 'left', 'hidden', 'noCode', 'reworded'] as const
 const FACT_KEYS = {
   again: 'specs.oldSystem.check.rules.again',
   toAccept: 'specs.oldSystem.check.rules.toAccept',
@@ -29,28 +31,48 @@ const FACT_KEYS = {
   left: 'specs.oldSystem.check.rules.left',
   hidden: 'specs.oldSystem.check.rules.hidden',
   noCode: 'specs.oldSystem.check.rules.noCode',
+  reworded: 'specs.oldSystem.check.rules.reworded',
 } as const satisfies Record<(typeof FACTS)[number], string>
 
 /** What came of reading each rule beside its code, and the way to those that wait for a person in a run that is not shown here. */
-export function CheckedRules({ rules, shownRun, runHref, list = null }: {
+export function CheckedRules({ rules, shownRun, runHref, ruleHref, mayEdit, list = null }: {
   rules: NonNullable<Numbers['rules']>
   shownRun: string | null
   runHref(runId: string): string
+  /** A rule in its feature, with its sources open. */
+  ruleHref(feature: string, anchor: string): string
+  /** Says that lines of code still fit a rule in new words. */
+  mayEdit: boolean
   /** Where the rules stand one by one beside their code, when no run shows them here: those that were checked while they were written. */
   list?: { href: string; onOpen(): void } | null
 }) {
   const { t } = useTranslation()
   const elsewhere = rules.personIn.filter((r) => r.runId !== shownRun)
+  const isChecked = rules.withCode > rules.left
+  const more = rules.reworded - rules.rewordedFirst.length
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {rules.withCode > rules.left && (
+      {(isChecked || rules.reworded > 0) && (
         <Facts>
-          <Fact name="agree" label={t('specs.oldSystem.check.rules.agree')}>{t('specs.oldSystem.of', { part: formatNumber(rules.agree), all: formatNumber(rules.withCode) })}</Fact>
+          {isChecked && <Fact name="agree" label={t('specs.oldSystem.check.rules.agree')}>{t('specs.oldSystem.of', { part: formatNumber(rules.agree), all: formatNumber(rules.withCode) })}</Fact>}
           {FACTS.map((name) => rules[name] > 0 && <Fact key={name} name={name} label={t(FACT_KEYS[name])}>{formatNumber(rules[name])}</Fact>)}
         </Facts>
       )}
       <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.oldSystem.check.rules.how')}</p>
-      {list && !shownRun && rules.withCode > rules.left && (
+      {rules.reworded > 0 && (
+        <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-old-check-reworded={rules.reworded}>
+          <p className="max-w-3xl">{t(mayEdit ? 'specs.oldSystem.check.rules.rewordedHow' : 'specs.oldSystem.check.rules.rewordedWhy', { stillRight: t('specs.sources.code.stillRight') })}</p>
+          <ul role="list" className="flex min-w-0 flex-col gap-1">
+            {rules.rewordedFirst.map((r) => (
+              <li key={`${r.name} ${r.anchor}`}>
+                <ShellLink href={ruleHref(r.name, r.anchor)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.check.rules.rewordedRule', { rule: writtenAnchorId(r.anchor).id, feature: r.title })}</ShellLink>
+              </li>
+            ))}
+            {more > 0 && <li>{t('specs.oldSystem.check.rules.rewordedMore', { count: more, number: formatNumber(more) })}</li>}
+          </ul>
+        </div>
+      )}
+      {list && !shownRun && isChecked && (
         <ShellLink href={list.href} onClick={list.onOpen} className={`w-fit text-label-sm ${SPECS_LINK_WRAP}`} data-old-check-list="">{t('specs.oldSystem.check.rules.list')}</ShellLink>
       )}
       {elsewhere.length > 0 && (
@@ -97,7 +119,7 @@ export function CheckStep({ org, project, client, numbers, list, seq, starting, 
   if (!rules) return looks
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <CheckedRules rules={rules} shownRun={runId} runHref={(id) => recoveryPath(org.slug, project.key, id)} list={list} />
+      <CheckedRules rules={rules} shownRun={runId} runHref={(id) => recoveryPath(org.slug, project.key, id)} ruleHref={(feature, anchor) => placeHref(featurePath(org.slug, project.key, feature), anchor)} mayEdit={projectAllows(project, 'document.edit')} list={list} />
       {runId && session && <RunView key={runId} org={org} project={project} client={client} runId={runId} userId={session.user.id} seq={seq} query={query} isStarting={starting === runId} onStarted={() => onStarting(null)} onQuery={onQuery} onChanged={onChanged} />}
       {looks}
     </div>

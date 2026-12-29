@@ -41,6 +41,8 @@ export interface RuleWithCode {
   text: string
   textKey: string
   evidence: EvidenceLines[]
+  /** It has no `evidence`, but had: lines of code that are named for words it has no longer, until somebody says that they still fit. */
+  isReworded: boolean
 }
 
 interface SourceRow {
@@ -65,7 +67,7 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
   if (documents.length === 0) return []
   const ids = uuidArray(documents.map((d) => d.id))
   const titles = new Map(documents.map((d) => [d.id, d.title]))
-  const rules = await tx.named('specs.rule_verdicts.rules')<Omit<RuleWithCode, 'title' | 'evidence'>>`
+  const rules = await tx.named('specs.rule_verdicts.rules')<Omit<RuleWithCode, 'title' | 'evidence' | 'isReworded'>>`
     select r.id, r.document_id as "documentId", r.anchor, r.heading, r.position, r.text, r.text_key as "textKey" from (${RULES(tx, tx.fragment`f.document_id = any(${ids}::uuid[])`)}) r
     order by r.document_id, r.position, r.id`
   const sources = await tx.named('specs.rule_verdicts.sources')<SourceRow>`
@@ -80,12 +82,11 @@ export async function rulesWithCode(tx: OrgTx, projectId: string, documentIds: r
   const linesOf = Map.groupBy(lines, (l) => l.sourceId)
   const at = (documentId: string, anchor: string | null) => `${documentId} ${anchor}`
   const sourcesOf = Map.groupBy(sources, (s) => at(s.documentId, s.anchor))
-  return rules.map((r) => ({
-    ...r,
-    title: titles.get(r.documentId)!,
-    textKey: r.textKey || wordingKey(r.text),
-    evidence: (r.anchor === null ? [] : (sourcesOf.get(at(r.documentId, r.anchor)) ?? [])).filter((s) => s.key === null || s.key === r.textKey).flatMap((s) => (linesOf.get(s.id) ?? []).map(({ sourceId: _, ...line }) => line)),
-  }))
+  return rules.map((r) => {
+    const named = (r.anchor === null ? [] : (sourcesOf.get(at(r.documentId, r.anchor)) ?? [])).filter((s) => linesOf.has(s.id))
+    const evidence = named.filter((s) => s.key === null || s.key === r.textKey).flatMap((s) => linesOf.get(s.id)!.map(({ sourceId: _, ...line }) => line))
+    return { ...r, title: titles.get(r.documentId)!, textKey: r.textKey || wordingKey(r.text), evidence, isReworded: evidence.length === 0 && named.length > 0 }
+  })
 }
 
 /** What was said last of a rule with these words and this code; `isSame`: also its lines are the ones that were read. */

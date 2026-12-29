@@ -14,7 +14,7 @@ run is on the page of [the recovery runs](recovery-runs.md).
 | **Read** | The code is read and cut into pieces | Programs and jobs | [Business or technical](business-or-technical.md#the-pieces) |
 | **Sort** | Agents say which code is about the business, and which only serves the machine | The part that is about the business, in percent of the lines | [Business or technical](business-or-technical.md) |
 | **Write** | An agent writes the rules down, area by area | Rules in plain words | [Long recovery runs](recovery-runs.md) |
-| **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again, wait for a person or name no lines of code | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
+| **Check** | An agent that did not write a rule reads it beside its code. What is wrong is written again | Rules that agree with the code, and how many of them were written again, wait for a person, name no lines of code or have new words | [Each rule checked](rule-verdicts.md), [Second look](second-look.md) |
 | **Compare** | The old handbook is compared with the rules, and the rules are looked for in it | The differences that wait for a decision | [Where code and handbook differ](old-specs.md#where-code-and-handbook-differ) |
 | **Experts** | People who know the business grade rules that chance picked | How much of the sample is graded, then the share of right rules with its range. Without a sample: rules that they confirmed | [How sure can we be](rule-checks.md#how-sure-can-we-be) |
 | **Publish** | The rules leave as pages, Excel, PDF and data, each with its proof | The rules of the last publishing, and its day | [Publish what an old system does](publish-old-system.md) |
@@ -47,6 +47,9 @@ are read are listed in [the code index](../cloud/code-index.md#what-is-indexed).
   rule as it was. Rules that wait in an earlier run have a link to it. Rules that were checked while they were
   written stand in "Write": **Read the rules beside their code** leads there. Below stands the [second look](second-look.md), which finds what nobody
   wrote down; it is no part of the number on the card once rules were checked.
+- **The rules in new words**, in "Check". When somebody changes the words of a rule, its lines of code are named for the words before, and nobody compares
+  the two. The step says how many rules that are and leads to the first five. Press **Still right** at the lines when they do what the rule says now: then it is
+  checked, by itself where the steps [go on by themselves](#starting-the-steps).
 - **Questions one after the other.** Where the agents do not agree whether a piece of code is about the business, a person sees the code and what
   each agent said, and answers with one press. The next piece follows. "Later" puts it at the end.
 - **New documents hold the agent's text as suggestions**, and a rule counts once somebody accepts it. "Write" says how many documents wait for that,

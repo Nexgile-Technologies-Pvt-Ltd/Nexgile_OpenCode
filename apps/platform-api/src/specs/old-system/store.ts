@@ -216,6 +216,15 @@ export async function newestRunId(tx: OrgTx, projectId: string, repositoryIds: r
 const NOT_ACCEPTED = (tx: OrgTx) => tx.fragment`
   exists (select 1 from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.document_id and s.status = 'pending' and s.source = 'agent' and s.source_ref->>'agentChatMessageId' = d.message_id::text)`
 
+/** Rules by the feature in which a page finds them. */
+export async function placesOf(tx: OrgTx, rules: ReadonlyArray<{ documentId: string; anchor: string }>): Promise<Array<{ name: string; title: string; anchor: string }>> {
+  if (rules.length === 0) return []
+  const features = await tx.named('specs.old_system.places')<{ id: string; name: string; title: string }>`
+    select id, name, title from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(rules.map((r) => r.documentId))])}::uuid[])`
+  const of = new Map(features.map((f) => [f.id, f]))
+  return rules.flatMap(({ documentId, anchor }) => (of.has(documentId) ? [{ name: of.get(documentId)!.name, title: of.get(documentId)!.title, anchor }] : []))
+}
+
 /** The documents that people created of a run, and that still hold the agent's text as suggestions: how many, and the first in the order of the review bar. */
 export async function textsToAccept(tx: OrgTx, runId: string | null): Promise<Pick<OldSystemNumbers<'write'>, 'toAccept' | 'firstToAccept'>> {
   const [row] = await tx.named('specs.old_system.to_accept')<{ kind: 'feature' | 'system_design'; name: string; documents: number }>`

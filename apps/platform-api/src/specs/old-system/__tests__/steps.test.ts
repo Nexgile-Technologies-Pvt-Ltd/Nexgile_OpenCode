@@ -174,7 +174,7 @@ describe('write', () => {
 type Rules = NonNullable<CheckFacts['rules']>
 const NO_LOOKS: CheckFacts['looks'] = { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }
 const checkOf = (rules: Partial<Rules>, more: Partial<CheckFacts> = {}) =>
-  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
+  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, reworded: 0, rewordedFirst: [], ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
 
 describe('check, compare, experts, publish', () => {
   const none = NO_LOOKS

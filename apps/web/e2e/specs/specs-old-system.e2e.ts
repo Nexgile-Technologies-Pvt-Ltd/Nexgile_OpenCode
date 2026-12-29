@@ -686,8 +686,7 @@ test.describe('To "Check", with runner containers', () => {
 
     // the steps may go on by themselves: with nothing left to start the page does not promise that one does
     await openShown(owner, team, url, next(owner, 'publish'))
-    await owner.locator('[data-page-bar-menu]').click()
-    await owner.getByRole('menuitemcheckbox', { name: w('auto.button') }).click()
+    await menu(owner, 'auto')
     await dialog(owner).getByLabel(en('specs.recovery.budget.label')).fill('10')
     await owner.keyboard.press('Enter')
     await expect(dialog(owner)).toHaveCount(0)
@@ -700,7 +699,15 @@ test.describe('To "Check", with runner containers', () => {
     await editor.keyboard.press('End')
     await editor.keyboard.type(' It goes to the holder of the contract.')
     await untilStored(team, document.id, (text) => text.includes('holder of the contract'), 'the rule with one more sentence')
-    await theRule.locator('[data-source-mark="REQ-REM-001"]').click()
+    // its lines were named for the words before: the step "Check" says so, and leads to them
+    await openShown(editor, team, `${url}${url.includes('?') ? '&' : '?'}step=check`, work(editor, 'check').locator('[data-old-check-reworded="1"]'))
+    await expect(fact(editor, 'reworded')).toHaveText('1')
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    await editor.setViewportSize({ width: 320, height: 800 })
+    await fits(editor, 'a rule in new words')
+    await editor.setViewportSize({ width: 1280, height: 900 })
+    await work(editor, 'check').getByRole('link', { name: w('check.rules.rewordedRule', { rule: 'REQ-REM-001', feature: 'Reminders' }) }).click()
+    await expect(editor).toHaveURL(/\/features\/reminders\?place=REQ-REM-001$/)
     const lines = editor.locator('[data-source]').filter({ has: editor.locator('[data-source-code-earlier]') })
     await expect(lines).toHaveCount(1, { timeout: 30_000 })
     await lines.locator('[data-source-still-right]').click()
