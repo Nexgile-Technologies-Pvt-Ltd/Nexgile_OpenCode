@@ -238,11 +238,13 @@ test('SCP-8: two people on one case: the second one’s words stay, and they tak
   await form(second).locator('[data-case-save]').click()
   await expect(form(second).locator('[data-case-conflict]')).toContainText(en('specs.cases.errors.conflict'))
   await expect(text(second, 'problem')).toHaveValue('From the second')
+  // the first one has it open as it was, before it is saved over: a page that only reads follows at once, and then nothing is in the way
+  await section(editor).locator('[data-case-edit]').click()
+  await expect(text(editor, 'problem')).toHaveValue('From the first')
   await form(second).locator('[data-case-conflict-over]').click()
   await expect(field(second, 'problem')).toHaveText('From the second')
 
-  // the first one has the old case open: they take the case as it is now
-  await section(editor).locator('[data-case-edit]').click()
+  // so they take the case as it is now
   await text(editor, 'risks').fill('Mine')
   await form(editor).locator('[data-case-save]').click()
   await form(editor).locator('[data-case-conflict-reload]').click()
