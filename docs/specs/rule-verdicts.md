@@ -35,7 +35,7 @@ An agent never changes a rule of your documents.
 
 | The rule | What happens to the new words |
 | --- | --- |
-| is in a document that the agent proposed and nobody created yet | The proposal gets them, so you create the document with the right words |
+| is in a document that the agent proposed and nobody created yet | The proposal gets them, so you create the document with the right words. **Create all** waits for the documents whose rules are still checked |
 | is in a document of the project | They wait there as a [suggestion](suggestions.md) on the rule, with the reason. The rule keeps its number and its lines of code |
 | was [confirmed by people](rule-evidence.md#read-concluded-or-confirmed) | It is **never written again**. An [open point](open-points.md#a-rule-that-looks-wrong) asks whether the rule or the code is right |
 
@@ -43,7 +43,7 @@ A person decides about a rule when three rounds did not help, when no reader cou
 answer, or when the words could not be put into the document because it is approved. You choose one of the texts. The first one means "the
 rule stays as it is". Nobody is asked about that rule again until its words or its code change.
 
-**New words count once somebody accepts them.** Until then the document says what the code does not do, so such a rule is not one that agrees, also when
+**New words count once somebody accepts them.** A document in which they wait has a pencil with their number beside its name, in the tree of the features and in the one beside a document. Until then the document says what the code does not do, so such a rule is not one that agrees, also when
 you chose the words yourself: it says **New words wait to be accepted**, and leads to its place in the document. Accepted, it agrees. Rejected or
 withdrawn, it says **New words turned down**, by whom and when, and has its own words again. That is a decision like "the rule stays as it is".
 When somebody types into the document while new words wait, the text there wins: the same words agree at once, and with other words the rule says

@@ -42,7 +42,7 @@ import { projectRepositories } from '../design-docs/coverage.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { collectExisting } from '../rule-verdicts/collect.ts'
-import { countVerdicts, openVerdicts, verdictCosts } from '../rule-verdicts/store.ts'
+import { countVerdicts, openRulesOf, openVerdicts, verdictCosts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { estimateOf, MEASURED_FROM, timeLeftOf, withChecks } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
@@ -213,6 +213,7 @@ export async function areaDocuments(tx: OrgTx, runId: string, areaId: string): P
   const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
   const keep = new Map((await readMerges(tx, runId)).map((m) => [m.drop.name, m.keep.title]))
   const there = await featureNames(tx, runId, [...new Set(own.flatMap((d) => d.parent ?? []))])
+  const open = await openRulesOf(tx, runId, areaId)
   return {
     items: parentsFirst(own)
       .slice(0, RECOVERY_LIMITS.areaDocuments)
@@ -223,6 +224,7 @@ export async function areaDocuments(tx: OrgTx, runId: string, areaId: string): P
         parent: parent !== null && there.has(parent) ? parent : null,
         created: documentId !== null,
         sameAs: kind === 'feature' ? (keep.get(name) ?? null) : null,
+        rulesOpen: open.get(`${messageId}:${proposalId}`) ?? 0,
         chatId: chats.get(messageId)?.chatId ?? null,
         chatOf: personJson(names(chats.get(messageId)?.userId)),
         messageId,

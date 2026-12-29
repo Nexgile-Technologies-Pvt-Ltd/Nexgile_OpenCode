@@ -138,6 +138,8 @@ export function RuleNumbers({ run }: { run: Pick<RecoveryRun, 'state'> & { rules
   )
 }
 
+const NOTHING_SAID = { text: '', waitsAmong: null }
+
 export function RulesChecked({ client, params, run, place, seq, shown, onShow, onDecided }: {
   client: SpecsClient
   params: RunParams
@@ -159,7 +161,16 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
   const show = shown ?? first
   const { list, problem, isReading, load, replace } = useRuleList(client, params, show, `${seq} ${JSON.stringify(run.rules)}`)
   const { busy, problem: refused, send } = useSendOf(rulesProblem, () => void load(null))
-  const [said, setSaid] = useState('')
+  /** `waitsAmong`: the text that somebody took waits to be accepted, as one of so many. */
+  const [said, setSaid] = useState<{ text: string; waitsAmong: number | null }>(NOTHING_SAID)
+  const { toAccept } = run.rules
+  useEffect(() => {
+    setSaid((now) => {
+      if (now.waitsAmong === null || toAccept === now.waitsAmong) return now
+      // one of them waits no longer: what was said of it may be over
+      return toAccept < now.waitsAmong ? NOTHING_SAID : { ...now, waitsAmong: toAccept }
+    })
+  }, [toAccept])
   const heading = useRef<HTMLHeadingElement>(null)
   /** The rule that somebody decided here: its buttons go at once, and its row when the list is read again. */
   const pressed = useRef<{ id: string; at: number } | null>(null)
@@ -176,11 +187,11 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
   const readLines: ReadLines = (verdictId) => client.call('specs.ruleVerdicts.code', { params: { ...params, verdictId } })
   const choose = (rule: RuleVerdictView, version: number) =>
     void send(async () => {
-      setSaid('')
+      setSaid(NOTHING_SAID)
       const now = await client.call('specs.ruleVerdicts.decide', { params: { ...params, verdictId: rule.id }, body: { version } })
       pressed.current = { id: rule.id, at: Math.max(0, list?.items.findIndex((r) => r.id === rule.id) ?? 0) }
       replace(now)
-      setSaid(t(chosenKey(now, version), { rule: rule.ref ?? rule.text.slice(0, 80) }))
+      setSaid({ text: t(chosenKey(now, version), { rule: rule.ref ?? rule.text.slice(0, 80) }), waitsAmong: now.suggested ? toAccept : null })
       onDecided()
     })
   return (
@@ -195,7 +206,7 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
             {RULE_SHOWN.map((s) => <option key={s} value={s}>{t('specs.recovery.areas.option', { label: t(RULE_SHOWN_KEYS[s]), number: formatNumber(countOf(run.rules, s)) })}</option>)}
           </select>
         </label>
-        <p role="status" className="text-label-sm wrap-anywhere empty:hidden" data-recovery-rules-said="">{said}</p>
+        <p role="status" className="text-label-sm wrap-anywhere empty:hidden" data-recovery-rules-said="">{said.text}</p>
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : () => void load(null)} />
         {!list && !problem && <SkeletonRows rows={3} label={t('specs.recovery.rules.loading')} />}
       </div>

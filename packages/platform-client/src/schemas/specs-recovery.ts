@@ -346,6 +346,8 @@ export const RecoveryDocument = z.strictObject({
   created: z.boolean(),
   /** The title of the feature that the last job of the run would keep in place of it. */
   sameAs: z.string().nullable(),
+  /** OLD-3: how many of its rules the run still checks against the code. What it corrects goes into the document by itself only until it is created. */
+  rulesOpen: Count.default(0),
   /** Where its proposal is; null: the chat was deleted. */
   chatId: Id.nullable(),
   chatOf: Person,

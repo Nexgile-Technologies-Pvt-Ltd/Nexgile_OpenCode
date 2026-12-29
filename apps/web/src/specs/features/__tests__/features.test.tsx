@@ -50,6 +50,7 @@ const node = (n: number, name: string, title: string, parent: number | null, lev
   level,
   updatedAt: T0,
   unreadThreads: 0,
+  suggestions: 0,
   specs: [],
   specCount: 0,
   ...o,
@@ -102,6 +103,11 @@ describe('the Features page', () => {
     expect(button(SPEC_FEATURE_LIMITS.perProject - 1)).toBeTruthy()
     for (const none of [button(SPEC_FEATURE_LIMITS.perProject), button(0), button(1, false)]) expect(none).toBeFalsy()
   })
+  test('a feature with suggestions that wait has a mark, and says so', () => {
+    const html = list({ state: { status: 'ready', nodes: [node(1, 'checkout', 'Checkout', null, 1, { suggestions: 3, unreadThreads: 1 }), node(2, 'search', 'Search', null, 1)], error: null } })
+    expect(rowNames(html, 'treeitem')).toEqual(['Checkout (3 suggestions to accept or reject, 1 unread comment thread)', 'Search'])
+    expect([...html.matchAll(/data-suggestions-mark="(\d+)"/g)].map((m) => m[1])).toEqual(['3'])
+  })
   test('DOC-2.2: a tree of the features with their sub-features, then their specs (open first), their files and unread marks', () => {
     const html = list()
     const text = textOf(html)
@@ -122,6 +128,7 @@ describe('the Features page', () => {
     expect(html).not.toMatch(/role="treeitem"[^>]*aria-label/)
     expect(rowNames(html, 'treeitem').slice(0, 4)).toEqual(['Checkout 💳 チェックアウト (2 unread comment threads)', 'Saved cards', 'Pay by link (spec, open, 1 unread comment thread)', 'Apple Pay (spec, finished)'])
     expect(html).toContain('data-unread-mark="2"')
+    expect(html).not.toContain('data-suggestions-mark')
     // one row in the tab order
     expect(html.match(/tabindex="0"/g)?.length).toBe(1)
     expect(html).toContain('data-new-feature=""')

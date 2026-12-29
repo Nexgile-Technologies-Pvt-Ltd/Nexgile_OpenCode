@@ -20,6 +20,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../components/parts'
+import { SuggestionsMark } from '../components/SuggestionsMark'
 import { featurePath, specPath } from '../paths'
 import { RetireMark } from '../retirement/RetiredFeatures'
 import { useVersionTimes } from '../versions/parts'
@@ -254,11 +255,13 @@ export function FeatureTree(props: FeatureTreeProps) {
           const isFeature = row.kind === 'feature'
           const title = row.kind === 'spec' ? row.spec.title : row.feature.title
           const unread = row.kind === 'more' ? 0 : row.kind === 'spec' ? row.spec.unreadThreads : row.feature.unreadThreads
+          const suggestions = isFeature ? row.feature.suggestions : 0
+          const suggested = suggestions > 0 ? t('specs.tree.suggestions', { count: suggestions }) : ''
           const state = row.kind === 'spec' ? t(row.spec.state === 'finished' ? 'specs.features.tree.finished' : 'specs.features.tree.open') : ''
           // IMP-11: its end is approved
           const retireOn = isFeature ? row.feature.retireOn : undefined
           // what the marks beside the title show is said after it; a label of the whole row would leave out what else it shows
-          const said = [...(row.kind === 'spec' ? [t('specs.features.tree.specState', { state })] : []), ...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
+          const said = [...(row.kind === 'spec' ? [t('specs.features.tree.specState', { state })] : []), ...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(suggested ? [suggested] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
           const current = (row.kind === 'feature' && row.feature.id === currentFeatureId) || (row.kind === 'spec' && row.spec.id === currentSpecId)
           const selected = onSelect !== undefined && isFeature && row.feature.id === selectedId
           return (
@@ -336,6 +339,7 @@ export function FeatureTree(props: FeatureTreeProps) {
                   {state}
                 </span>
               )}
+              <SuggestionsMark count={suggestions} words={suggested} />
               {unread > 0 && (
                 <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-solid px-1.5 text-label-sm font-medium text-on-accent" data-unread-mark={unread} title={unreadText(unread)}>
                   <span className="size-1.5 rounded-full bg-current" />

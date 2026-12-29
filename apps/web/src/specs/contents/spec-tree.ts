@@ -52,6 +52,8 @@ interface NodeBase {
   title: string
   href: string | null
   flags: OpenFlags
+  /** Changes of its text that wait to be accepted or rejected; of a folder: of all documents in it. */
+  suggestions?: number
   children: TreeNode[]
   /** With a filter: it is there for what is below it. */
   onTheWay?: boolean
@@ -97,6 +99,8 @@ export const FEATURE_DESIGNS_KEY = 'feature-designs'
 const NOTHING: OpenFlags = { open: 0, mine: 0 }
 const sumOf = (nodes: readonly TreeNode[]): OpenFlags => nodes.reduce((sum, { flags }) => ({ open: sum.open + flags.open, mine: sum.mine + flags.mine }), NOTHING)
 
+const suggestedIn = (nodes: readonly { suggestions?: number }[]): number => nodes.reduce((sum, { suggestions = 0 }) => sum + suggestions, 0)
+
 /** The specs and documents with the place that the tree gives them. */
 export function treeItems(tree: Pick<SpecTree, 'specs' | 'documents' | 'tree'>): TreeItem[] {
   const places = new Map(tree.tree.places.map((p) => [contentsKey(p), p]))
@@ -140,14 +144,14 @@ function itemNode({ orgSlug, projectKey }: TreePlace, item: TreeItem, half: Tree
     const { document } = item
     if (half === 'designs' && document.kind !== 'system_design') return null
     const href = document.kind === 'system_design' ? designDocPath(orgSlug, projectKey, document.name) : projectDocPath(orgSlug, projectKey, document.name)
-    return { ...node, href, flags: document.openFlags, children: partNodes(document.id, href, document), documentId: document.id, agreed: null }
+    return { ...node, href, flags: document.openFlags, suggestions: document.suggestions, children: partNodes(document.id, href, document), documentId: document.id, agreed: null }
   }
   const spec = item.spec!
   const document = documentOf(spec, half)
   if (!document) return half === 'designs' ? null : { ...node, href: specPath(orgSlug, projectKey, spec.slug), flags: spec.openFlags, children: [], documentId: spec.id, agreed: null }
   // an API contract has its place on the page of its spec
   const href = specPath(orgSlug, projectKey, spec.slug, SPEC_DOCUMENT_KINDS.find((kind) => kind === document.kind))
-  return { ...node, href, flags: half === 'designs' ? document.openFlags : spec.openFlags, children: partNodes(document.id, href, document), documentId: document.id, agreed: document.agreed }
+  return { ...node, href, flags: half === 'designs' ? document.openFlags : spec.openFlags, suggestions: half === 'designs' ? document.suggestions : suggestedIn(spec.documents.filter((d) => d.kind !== 'design')), children: partNodes(document.id, href, document), documentId: document.id, agreed: document.agreed }
 }
 
 function featureNodes(place: TreePlace, features: readonly TreeFeature[]): FeatureNode[] {
@@ -155,7 +159,7 @@ function featureNodes(place: TreePlace, features: readonly TreeFeature[]): Featu
   const nodesOf = (parentId: string | null): FeatureNode[] =>
     (below.get(parentId) ?? []).map((feature) => {
       const href = featurePath(place.orgSlug, place.projectKey, feature.name)
-      return { kind: 'feature', key: `feature:${feature.id}`, title: feature.title, href, flags: feature.openFlags, children: [...partNodes(feature.id, href, feature), ...nodesOf(feature.id)], feature, documentId: feature.id }
+      return { kind: 'feature', key: `feature:${feature.id}`, title: feature.title, href, flags: feature.openFlags, suggestions: feature.suggestions, children: [...partNodes(feature.id, href, feature), ...nodesOf(feature.id)], feature, documentId: feature.id }
     })
   return nodesOf(null)
 }
@@ -195,6 +199,7 @@ export function treeNodes(place: TreePlace, tree: SpecTree, items: readonly Tree
       if (node.kind !== 'folder') return [node]
       node.children = finish(node.children)
       node.flags = sumOf(node.children)
+      node.suggestions = suggestedIn(node.children)
       // a folder without a design has no place among the designs
       return half === 'designs' && node.children.length === 0 ? [] : [node]
     })
@@ -202,11 +207,11 @@ export function treeNodes(place: TreePlace, tree: SpecTree, items: readonly Tree
   const ofFeatures = featureNodes(place, tree.features)
   if (half === 'designs') {
     const children = featureDesignNodes(place, ofFeatures, items)
-    return children.length === 0 ? all : [...all, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: features, href: null, flags: sumOf(children), children }]
+    return children.length === 0 ? all : [...all, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: features, href: null, flags: sumOf(children), suggestions: suggestedIn(children), children }]
   }
   if (tree.features.length === 0) return all
   const flags = tree.features.reduce((sum, { openFlags }) => ({ open: sum.open + openFlags.open, mine: sum.mine + openFlags.mine }), NOTHING)
-  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, children: ofFeatures }]
+  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, suggestions: suggestedIn(tree.features), children: ofFeatures }]
 }
 
 /** Each node with the nodes above it, from the top. */

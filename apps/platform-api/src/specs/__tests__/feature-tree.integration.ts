@@ -277,6 +277,23 @@ describe('the feature tree', () => {
     expect((await tree(projectId))[0]!.specs.map((s) => s.title)).toEqual(['Zebra open'])
   })
 
+  test('suggestions that wait in a feature: the same number for everybody who reads the tree, until each is decided', async () => {
+    const projectId = await aProject()
+    const [pay, ship, gone] = [await aFeature(projectId, 'pay'), await aFeature(projectId, 'ship'), await aFeature(projectId, 'gone')]
+    const other = await aFeature(await aProject(), 'other')
+    const suggest = (documentId: string, status = 'pending') => w.t.admin`
+      insert into spec_suggestions (id, org_id, project_id, document_id, source, source_key, kind, anchor, status, decided_at)
+      select gen_random_uuid(), org_id, project_id, id, 'agent', 'agent:x', 'replace', '{}'::jsonb, ${status}, ${status === 'pending' ? null : new Date(w.clock.now)} from spec_documents where id = ${documentId}`
+    const waiting = async (who?: Person) => (await tree(projectId, who)).map((n) => [n.title, n.suggestions])
+    expect(await waiting()).toEqual([['pay', 0], ['ship', 0], ['gone', 0]])
+    for (const documentId of [pay.id, pay.id, gone.id, other.id, other.id]) await suggest(documentId)
+    for (const over of ['accepted', 'rejected', 'withdrawn']) await suggest(ship.id, over)
+    for (const who of [P.owner, P.editor, P.viewer]) expect(await waiting(who)).toEqual([['pay', 2], ['ship', 0], ['gone', 1]])
+    expect((await w.call(P.admin, 'DELETE', `${org()}/documents/${gone.id}`)).status).toBe(204)
+    await w.t.admin`update spec_suggestions set status = 'rejected', decided_at = now() where id = (select id from spec_suggestions where document_id = ${pay.id} limit 1)`
+    expect(await waiting()).toEqual([['pay', 1], ['ship', 0]])
+  })
+
   test('rights: a Viewer and a Commenter read the tree and may not move; signed out 401; another organisation 404', async () => {
     const projectId = await aProject()
     const a = await aFeature(projectId, 'a')

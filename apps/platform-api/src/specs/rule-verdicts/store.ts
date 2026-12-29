@@ -173,6 +173,17 @@ export async function openVerdicts(tx: OrgTx, runId: string): Promise<{ open: nu
   return row!
 }
 
+/** How many rules of each document of an area a run has still to check, or to write into it; of a run that is over nobody waits. By the document's proposal. */
+export async function openRulesOf(tx: OrgTx, runId: string, areaId: string): Promise<Map<string, number>> {
+  const rows = await tx.named('specs.rule_verdicts.open_of_area')<{ messageId: string; proposalId: string; rules: number }>`
+    select d.message_id as "messageId", d.proposal_id as "proposalId", count(*)::int as rules
+    from recovery_documents d join recovery_runs r on r.org_id = d.org_id and r.id = d.run_id and r.ended_at is null
+    join rule_verdicts v on v.org_id = d.org_id and v.run_id = d.run_id and v.recovery_document_id = d.id
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId} and d.area_id = ${areaId} and d.document_id is null and (v.state in ('check', 'rewrite') or v.to_place = 'suggestion')
+    group by d.id`
+  return new Map(rows.map((r) => [`${r.messageId}:${r.proposalId}`, r.rules]))
+}
+
 /** The course of a rule as `@nexgile/spec-model/rule-verdicts` knows it. */
 export const courseOf = (r: VerdictRow): RuleCourse => ({ step: r.state as RuleCourse['step'], reason: null, rounds: r.rounds, tries: r.tries, askedMore: r.askedMore })
 export const withCourse = (r: VerdictRow, c: RuleCourse): VerdictRow => ({ ...r, state: c.step, reason: c.reason, rounds: c.rounds, tries: c.tries, askedMore: c.askedMore })

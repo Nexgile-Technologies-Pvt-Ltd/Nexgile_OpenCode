@@ -391,7 +391,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       )}
       {open?.dialog === 'budget' && <BudgetDialog {...common} />}
       {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} />}
-      {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} onClose={() => setOpen(null)} onChanged={readAgain} />}
+      {open?.dialog === 'area' && asked && open.what === 'create' && <CreateAreaDialog client={client} params={params} area={asked} userId={userId} seq={seq} onClose={() => setOpen(null)} onChanged={readAgain} />}
       {open?.dialog === 'area' && asked && open.what !== 'create' && (
         <AreaDialog
           change={open.what}

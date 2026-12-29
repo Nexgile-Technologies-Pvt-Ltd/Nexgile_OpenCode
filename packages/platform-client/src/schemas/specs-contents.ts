@@ -170,6 +170,8 @@ const WithParts = z.strictObject({
   id: Id,
   /** What is open on the document, wherever it is in it. */
   openFlags: OpenFlags,
+  /** Changes of its text that somebody or an agent suggested and that nobody accepted or rejected yet. Absent: none. */
+  suggestions: z.number().int().min(1).optional(),
   parts: z.array(DocumentPart).max(SPEC_TREE_LIMITS.parts),
   /** Parts that are not in the list. */
   more: z.number().int().min(0),

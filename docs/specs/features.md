@@ -327,6 +327,7 @@ someone moves it.
 - Under each feature are the specs that change it, open ones first, and each feature and spec says how many comment
   threads hold a comment you have not read yet. A thread counts until you open it, and again when someone else
   answers.
+- A pencil with a number says how many [suggestions](suggestions.md) wait in the feature's document for somebody to accept or reject them.
 - The agent can propose a move in the chat ("put Saved cards under Checkout"). Nothing moves until you confirm it, and
   it is refused, with a sentence saying why, if the tree changed since in a way that no longer allows it. A rename
   applied first is followed: the move then names the feature by its new title

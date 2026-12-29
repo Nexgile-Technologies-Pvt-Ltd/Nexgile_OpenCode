@@ -180,6 +180,13 @@ const flags = {
     else await s.w.t.admin`insert into open_point_links (id, org_id, project_id, point_id, spec_id, document_id) values (${id()}, ${s.A}, ${shop.projectId}, ${point}, ${about.specId ?? null}, ${about.documentId ?? null})`
     return point
   },
+  /** A suggestion in the text of a document, as its record. */
+  async suggestion(documentId: string, status: 'pending' | 'accepted' | 'rejected' | 'outdated' | 'withdrawn' = 'pending'): Promise<string> {
+    const suggestion = id()
+    await s.w.t.admin`insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_key, kind, anchor, status, decided_at)
+      select ${suggestion}, org_id, project_id, id, ${s.P.lead.userId}, 'agent', 'agent:x', 'replace', '{}'::jsonb, ${status}, ${status === 'pending' || status === 'outdated' ? null : new Date(s.w.clock.now)} from spec_documents where id = ${documentId}`
+    return suggestion
+  },
   /** A question about a source of a requirement, asked of `to`. */
   async question(shop: Shop, documentId: string, anchor: string, to: Person | null, conversation: { kind?: string; mentions?: Person } = {}): Promise<string> {
     const [source, thread] = [id(), await flags.comment(shop, documentId, { kind: null, ...conversation })]
@@ -397,17 +404,42 @@ describe('what is open', () => {
     expect([seen.enabled, seen.mayEdit, seen.specs.length]).toEqual([false, false, 1])
   })
 
+  test('suggestions that wait for a person: at the document they are in, not counted as open; decided or outdated, they are gone', async () => {
+    const shop = await aShop()
+    const asked = async () => {
+      const tree = await treeOf(shop)
+      expect(numbers(tree, shop)).toEqual({})
+      return Object.fromEntries(Object.entries(shop.docs).flatMap(([name, documentId]) => { const n = documentOf(tree, documentId)?.suggestions; return n === undefined ? [] : [[name, n]] }))
+    }
+    // where none waits, there is no number: an old page reads the same tree as before
+    expect(await asked()).toEqual({})
+    const first = await flags.suggestion(shop.docs.requirements!)
+    await flags.suggestion(shop.docs.requirements!)
+    for (const place of ['design', 'goals', 'system', 'later']) await flags.suggestion(shop.docs[place]!)
+    for (const over of ['accepted', 'rejected', 'outdated', 'withdrawn'] as const) await flags.suggestion(shop.docs.checkout!, over)
+    expect(await asked()).toEqual({ requirements: 2, design: 1, goals: 1, system: 1, later: 1 })
+    await s.w.t.admin`update spec_suggestions set status = 'accepted', decided_at = now(), decided_by = ${s.P.whole.userId} where id = ${first}`
+    await s.w.t.admin`update spec_suggestions set status = 'rejected', decided_at = now(), decided_by = ${s.P.whole.userId} where document_id = ${shop.docs.design!}`
+    expect(await asked()).toEqual({ requirements: 1, goals: 1, system: 1, later: 1 })
+    // a deleted document takes its number with it
+    expect((await s.w.call(s.P.lead, 'DELETE', s.org(`/documents/${shop.docs.later!}`))).status).toBe(204)
+    expect(await asked()).toEqual({ requirements: 1, goals: 1, system: 1 })
+  })
+
   test('when they cannot be counted, the tree is there without numbers, and says so', async () => {
     const shop = await aShop()
     await flags.comment(shop, shop.docs.requirements!)
+    await flags.suggestion(shop.docs.goals!)
     await s.w.t.admin`revoke select on open_points from nexgile_app`
     try {
       const tree = await treeOf(shop)
       expect([tree.counted, numbers(tree, shop), documentOf(tree, shop.docs.requirements!)!.parts.length]).toEqual([false, {}, 2])
+      expect(documentOf(tree, shop.docs.goals!)).not.toHaveProperty('suggestions')
     } finally {
       await s.w.t.admin`grant select on open_points to nexgile_app`
     }
-    expect(numbers(await treeOf(shop), shop)).toEqual({ spec: '1', requirements: '1' })
+    const back = await treeOf(shop)
+    expect([numbers(back, shop), documentOf(back, shop.docs.goals!)!.suggestions]).toEqual([{ spec: '1', requirements: '1' }, 1])
   })
 })
 
@@ -432,6 +464,7 @@ describe('who sees what', () => {
     await flags.comment(shop, shop.docs.requirements!, { on: 'a parcel leaves' })
     await flags.comment(shop, shop.docs.hidden!, { on: 'a parcel leaves' })
     await flags.point(shop, { documentId: shop.docs.hidden! })
+    for (const place of ['requirements', 'hidden', 'hidden']) await flags.suggestion(shop.docs[place]!)
     // of its two sides, sue sees the one
     await flags.difference(shop, [['requirement', shop.docs.requirements!, '1.1'], ['requirement', shop.docs.hidden!, '1.1']])
     // a folder says in a sentence what is in it: that may be about what they do not see
@@ -447,6 +480,9 @@ describe('who sees what', () => {
     expect([part.documents, part.features.map((f) => f.id).sort()]).toEqual([[], [s.features.shipping, s.features.parcels].sort()])
     expect(numbers(part, shop)).toMatchObject({ requirements: '2', 'requirements 1': '2' })
     expect(numbers(part, shop)).not.toHaveProperty('hidden')
+    const suggested = (of: SpecTree) => [...of.specs.flatMap((x) => x.documents), ...of.documents, ...of.features].filter((d) => d.suggestions).map((d) => [d.id, d.suggestions]).sort()
+    expect(suggested(part)).toEqual([[shop.docs.requirements!, 1]])
+    expect(suggested(await treeOf(shop))).toEqual([[shop.docs.requirements!, 1], [shop.docs.hidden!, 2]].sort())
     expect(traces(s, mine.text)).toEqual([])
     const found = await call(s.P.sue, 'specs.contents.search', { ...shop, q: 'parcel' })
     expect(good<TreeSearch>(found).documents.map((d) => d.id).sort()).toEqual([s.shipping.docs.requirements!, s.both.docs.requirements!].sort())
@@ -503,8 +539,8 @@ describe('many', () => {
     return shop
   }
 
-  test('two questions to the database, whatever the size, also when no text was read before', async () => {
-    const own = () => asked.filter((name) => name.startsWith('specs.tree.'))
+  test('three questions to the database, whatever the size, also when no text was read before', async () => {
+    const own = () => asked.filter((name) => name.startsWith('specs.tree.') || name.startsWith('specs.suggestions.'))
     const small = await aShop()
     const large = await aLarge(20, 300)
     for (const shop of [small, large]) {
@@ -512,7 +548,7 @@ describe('many', () => {
       for (const round of ['cold', 'warm']) {
         asked.length = 0
         await treeOf(shop, s.P.whole, counting)
-        expect([round, own()]).toEqual([round, ['specs.tree.read', 'specs.tree.flags']])
+        expect([round, own()]).toEqual([round, ['specs.tree.read', 'specs.tree.flags', 'specs.suggestions.pending_by_document']])
       }
       // and the texts need not come along another time
       const { rows } = await s.w.t.db.withOrg(s.A, async (tx) => ({ rows: await treeRows(tx, shop.projectId) }), { userId: s.P.whole.userId })

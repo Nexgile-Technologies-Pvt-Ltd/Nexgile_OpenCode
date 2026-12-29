@@ -23,6 +23,7 @@ const node = (n: number, title: string, parent: number | null, level: number, ov
   title,
   parentId: parent === null ? null : ID(parent),
   position: 'i',
+  suggestions: 0,
   level,
   updatedAt: `2026-12-${String(10 + n).padStart(2, '0')}T00:00:00.000Z`,
   unreadThreads: 0,

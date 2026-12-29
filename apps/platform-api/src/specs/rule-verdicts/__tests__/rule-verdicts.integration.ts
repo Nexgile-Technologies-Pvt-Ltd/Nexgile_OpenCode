@@ -17,7 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
-import { FeatureRuleList, OldSystemView, OpenPointList, RecoveryRun, RecoveryRunList, RequirementSourceList, RuleVerdictList, RuleVerdictCode, RuleVerdictView, type CodeVerdict, type OldSystemStepOf, type RuleVerdictState } from '@nexgile/platform-client'
+import { FeatureRuleList, OldSystemView, OpenPointList, RecoveryDocuments, RecoveryRun, RecoveryRunList, RequirementSourceList, RuleVerdictList, RuleVerdictCode, RuleVerdictView, type CodeVerdict, type OldSystemStepOf, type RuleVerdictState } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
@@ -1317,6 +1317,37 @@ describe('the documents that a run proposes', () => {
     expect([requests.length, before]).toEqual([3, []])
     expect((await get(s, p.runId)).toReview).toEqual({ areas: 1, documents: 1 })
     expect(await told()).toMatchObject([['ended', { state: 'done', documents: 1, rules: { agree: 2, person: 0 } }]])
+  })
+
+  test('whoever creates the documents of an area reads how many rules of each are still checked: none once they are, once it is created, and once the run is over', async () => {
+    const s = await scene()
+    const p = await proposed(s, [AGE, [FEE_WRONG, at('MOVE 5.00 TO FEE')], ['The customer is told in a letter.']])
+    const [area] = (await w.t.admin`select id from recovery_areas where run_id = ${p.runId}`) as Array<{ id: string }>
+    const open = async (who = P.viewer) => {
+      const res = await app.call(who, 'GET', `${s.runs}/${p.runId}/areas/${area!.id}/documents`)
+      return res.status === 200 ? RecoveryDocuments.parse(res.body).items.map((d) => [d.name, d.rulesOpen]) : res.status
+    }
+    const [{ name }] = (await proposalsIn(p.messageId)) as [StoredProposal]
+    const seenOpen: unknown[] = []
+    script = async (r) => {
+      seenOpen.push([stepOf(r.prompt), await open()])
+      return undefined
+    }
+    await settle()
+    // the one without code is none that anybody checks; the first is done while the second is written again
+    expect(seenOpen).toEqual([['check', [[name, 2]]], ['rewrite', [[name, 1]]], ['check', [[name, 1]]]])
+    expect(await open()).toEqual([[name, 0]])
+    expect(await open(P.outsider)).toBe(404)
+    // words that wait to be written into it count as well, until a person made it or the run is over
+    const wait = () => w.t.admin`update rule_verdicts set state = 'agrees', to_place = 'suggestion' where run_id = ${p.runId} and anchor = 'REQ-FEE-002'`
+    await w.t.admin`update recovery_runs set state = 'running', ended_at = null where id = ${p.runId}`
+    await wait()
+    expect(await open()).toEqual([[name, 1]])
+    ok(await act(s, p.runId, 'stop'), RecoveryRun)
+    expect(await open()).toEqual([[name, 0]])
+    await w.t.admin`update recovery_runs set state = 'running', ended_at = null where id = ${p.runId}`
+    await createdFrom(p)
+    expect(await open()).toEqual([[name, 0]])
   })
 
   test('three times wrong: a person chooses, and the proposal gets those words', async () => {

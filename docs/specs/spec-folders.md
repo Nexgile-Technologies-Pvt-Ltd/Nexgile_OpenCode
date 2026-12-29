@@ -130,6 +130,9 @@ A number beside a document or a folder says how much is **open** there, and a do
 - [open points](open-points.md) without an answer,
 - questions about a source that nobody answered.
 
+A **pencil with a number** says how many [suggestions](suggestions.md) wait there for somebody to accept or reject them. A folder
+shows the sum of what is in it.
+
 The designs have a tree of their own, **Designs**, beside every design. What is open only on the design of a spec is counted there.
 
 It is orange when one of them waits for you, or for somebody you [stand in for](deputies.md), and grey when all of them wait for others. A thing

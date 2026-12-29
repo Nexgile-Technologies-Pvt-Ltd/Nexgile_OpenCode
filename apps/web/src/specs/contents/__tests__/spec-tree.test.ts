@@ -107,6 +107,20 @@ describe('the nodes', () => {
     expect(['folder:basket', 'folder:checkout', 'folder:payment', 'folder:empty', 'features', 'feature:sign-in'].map((key) => nodeAt(key).flags)).toEqual([flags(3, 2), flags(4), flags(4), flags(), flags(3, 1), flags(1)])
   })
 
+  test('suggestions that wait stand at their document, and a folder has the sum; the design of a spec has its own', () => {
+    const suggested: SpecTree = {
+      ...tree,
+      specs: tree.specs.map((s) => ({ ...s, documents: s.documents.map((d) => ({ ...d, ...(d.id === 'pay-r' ? { suggestions: 2 } : d.id === 'pay-d' ? { suggestions: 5 } : d.id === 'pay-t' ? { suggestions: 1 } : {}) })) })),
+      documents: tree.documents.map((d) => (d.id === 'system' ? { ...d, suggestions: 4 } : d)),
+      features: tree.features.map((f) => (f.id === 'sign-out' ? f : { ...f, suggestions: f.id === 'by-code' ? 6 : 1 })),
+    }
+    const has = (half: TreeHalf) => Object.fromEntries([...eachNode(nodesOf(half, suggested))].flatMap(({ node }) => (node.suggestions ? [[node.title, node.suggestions]] : [])))
+    expect(has('requirements')).toEqual({ Checkout: 7, Payment: 7, 'Card payment': 3, 'The system': 4, Features: 7, 'Sign in': 1, 'By a code': 6 })
+    expect(has('designs')).toEqual({ Checkout: 9, Payment: 9, 'Card payment': 5, 'The system': 4 })
+    // the tree of nothing that waits says nothing
+    expect([...eachNode(nodes)].filter(({ node }) => (node.suggestions ?? 0) > 0)).toEqual([])
+  })
+
   test('beside a design: the designs only, with their own numbers, and no folder without one', () => {
     const designs = nodesOf('designs')
     expect(lines(treeRows(designs, everything))).toEqual(['Checkout', '  Payment', '    Card payment', '      Overview', '    The system', '      Layers'])
