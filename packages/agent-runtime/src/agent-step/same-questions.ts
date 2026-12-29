@@ -22,13 +22,18 @@ export class SameQuestions {
 
   /**
    * `about` is a digest of the question, and `key` that of the call that has it. Which call asks is kept: after a restart the helpers can come
-   * here in another order, and the wait for the answer belongs to the one that began it.
+   * here in another order, and the wait for the answer belongs to the one that began it. `isTakenBack`: a person has ended whoever had asked, and
+   * nobody has answered. Then the next one asks.
    */
-  async ask<T>(about: string, key: string, ask: () => Promise<T>): Promise<T> {
-    const asker = await this.ctx.step(`${this.key}/same-question/${about}`, async () => key, RECORD_OPTIONS)
-    const answer = this.answerTo(about)
-    if (asker === key) ask().then(answer.resolve, answer.reject)
-    return answer.promise as Promise<T>
+  async ask<T>(about: string, key: string, ask: () => Promise<T>, isTakenBack: (answer: T) => boolean = () => false): Promise<T> {
+    for (let round = 1; ; round++) {
+      const name = round === 1 ? about : `${about}/${round}`
+      const asker = await this.ctx.step(`${this.key}/same-question/${name}`, async () => key, RECORD_OPTIONS)
+      const answer = this.answerTo(name)
+      if (asker === key) ask().then(answer.resolve, answer.reject)
+      const given = (await answer.promise) as T
+      if (asker === key || !isTakenBack(given)) return given
+    }
   }
 
   private answerTo(about: string): Answer {

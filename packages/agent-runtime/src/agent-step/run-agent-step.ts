@@ -57,7 +57,7 @@ import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools } from './write-step.ts'
 import type { AskModel } from '../claims/index.ts'
-import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, StepTool } from './types.ts'
+import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, StepEnds, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
 const MOST_REPAIRS = 2
@@ -688,7 +688,7 @@ class AgentStep {
   /** With everything that is around every call: the stops, the content checks, the limits and budgets, and the record. */
   private call(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, { onAsked, ...more }: Pick<ModelStepInput, 'limits'> & Partial<Pick<ModelStepInput, 'use' | 'ask' | 'isAskedOnce' | 'goesElsewhere' | 'watch' | 'waitsForModel' | 'waitsForRepair'>> & { onAsked?(given: ModelRequest): Promise<void> }): Promise<ModelStepResult> {
     const { ctx, models, stops, content, questions, budgets } = this.services
-    const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, reader } = this.request
+    const { agent, scope, workflowId, until = null, waitsForModel = false, waitsForRepair = [], calledBy, reader, ends } = this.request
     return callModel({
       ctx,
       models,
@@ -713,7 +713,8 @@ class AgentStep {
       waitsForModel,
       waitsForRepair,
       isWatched: this.request.isWatched === true,
-      ...(reader && { watch: () => quietWatch(reader) }),
+      ...(reader && { watch: () => quietWatch(() => reader.begins(), reader.enough) }),
+      ...(ends && { watch: () => quietWatch(() => ends.look(), ends.signal) }),
       use: this.use,
       counted,
       report: (callKey, answer, note, shown) => {
@@ -841,8 +842,8 @@ class AgentStep {
 
   private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
-    const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy, pinned, reader } = this.request
-    return callTool({ ctx, gateway, stops, workflowId, until, ...(reader && { enough: reader.enough }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
+    const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy, pinned, reader, ends } = this.request
+    return callTool({ ctx, gateway, stops, workflowId, until, ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
   }
 
   private ruleTool(rule: StepRule): Omit<Offered, 'check'> {
@@ -1287,6 +1288,8 @@ class AgentStep {
     const words = texts.map((part) => part.text ?? '').join('\n')
     if (this.sources) return this.readWords(words, cut, this.sources)
     const reading = readAnswer(words, this.output, this.request.agent.output)
+    const wrong = reading.ok && !cut ? (this.request.accepts?.(reading.value) ?? null) : null
+    if (wrong !== null) return this.askAgain(wrong, 'answer_invalid', wrong)
     if (reading.ok && !cut) {
       const settled = (await this.decision?.settle(reading.value)) ?? { kind: 'decided' }
       if (settled.kind === 'decided') {
@@ -1505,9 +1508,9 @@ const stemOf = ({ id }: StepTemplate): string => id.slice(0, id.lastIndexOf('.')
 const NO_BOX = 'No program was run: there is no sealed box on this server. Go on without it. Say which numbers you could not calculate, and do not guess them.'
 const NOT_WANTED = { kind: 'failed', code: 'not_wanted', message: 'The person who asked has stopped this answer.', attemptId: null } as const
 /** For what the person who waits does not read: it only ends when they want no more. */
-async function quietWatch(reader: AnswerReader): Promise<Watch> {
-  await reader.begins()
-  return { text: () => {}, enough: reader.enough, hasShown: () => false, ends: async () => {}, drop: () => {} }
+async function quietWatch(begins: () => Promise<void>, enough: AbortSignal): Promise<Watch> {
+  await begins()
+  return { text: () => {}, enough, hasShown: () => false, ends: async () => {}, drop: () => {} }
 }
 /** The next part of an answer behind those before it, between which the agent has used its tools. */
 const withPart = (said: string, part: string): string => (said === '' || part.trim() === '' ? said || part.trim() : `${said}${betweenParts(said)}${part.trim()}`)
@@ -1530,4 +1533,9 @@ function titleOfRead(title: string, input: unknown): string {
 
 function textOf(result: { content?: ReadonlyArray<{ type: string; text?: string }> }): string {
   return (result.content ?? []).map((part) => part.text ?? '').join('\n')
+}
+
+async function hasEnded(ends: StepEnds): Promise<boolean> {
+  await ends.look()
+  return ends.signal.aborted
 }

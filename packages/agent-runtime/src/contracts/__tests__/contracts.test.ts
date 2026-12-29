@@ -109,6 +109,11 @@ describe('the events of a run', () => {
       case 'file.shown':
       case 'case.given_out':
       case 'case.kept_back':
+      case 'plan.made':
+      case 'job.asked':
+      case 'job.stopped':
+      case 'plan.told':
+      case 'plan.ended':
       case 'run.stopped':
       case 'run.continued':
       case 'run.finished':

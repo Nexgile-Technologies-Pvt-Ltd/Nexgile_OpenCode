@@ -227,6 +227,7 @@ function givenBy(pkg: AgentPackage, step: Step): unknown {
   switch (step.kind) {
     case 'agent':
     case 'improve':
+    case 'plan':
       return pkg.agents[step.agent]?.output ?? null
     case 'read':
       return pkg.reads[step.read]?.output ?? null

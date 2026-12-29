@@ -38,7 +38,7 @@ export const TryPins = z.object({
 export type TryPins = z.infer<typeof TryPins>
 
 /** The steps that give something and change nothing. */
-const GIVES: ReadonlySet<StepKind> = new Set<StepKind>(['agent', 'read', 'rule', 'ask', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'classify', 'rank', 'improve', 'workflow'])
+const GIVES: ReadonlySet<StepKind> = new Set<StepKind>(['agent', 'read', 'rule', 'ask', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'classify', 'rank', 'improve', 'plan', 'workflow'])
 export const mayBePinned = (step: Pick<Step, 'kind'> & { event?: string }): boolean => GIVES.has(step.kind) && (step.kind !== 'wait' || step.event !== undefined)
 
 /** A key of a try without how often its steps were done again: a pin holds for each time. */
