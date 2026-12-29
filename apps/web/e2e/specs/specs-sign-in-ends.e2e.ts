@@ -110,7 +110,8 @@ test('the agent has its question again by itself; a short word and a search do n
   await question(page).fill('Which work waits for the bank, and since when?')
   await comment(page).fill('ok')
   await endSignIn(page)
-  await send(page).click()
+  // the agent beside the page may ask for something by itself before this press, and the page goes to the sign-in without it
+  await send(page).click({ timeout: 3_000 }).catch(() => undefined)
   await atSignIn(page, item)
   await expect(page.getByText(en('web.signIn.endedKept'))).toBeVisible()
   await page.goto(signInPath(EDDIE, item))
