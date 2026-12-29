@@ -702,6 +702,7 @@
   "agents.change.call.action": "Was die fertige Verbindung tut",
   "agents.change.call.answer": "Wie es antwortet",
   "agents.change.call.as": "Wie eine Datei gesendet wird",
+  "agents.change.call.ask_facts": "Frage, die über die Fakten geht",
   "agents.change.call.behind": "Wie alt die Daten sein dürfen",
   "agents.change.call.body": "Was gesendet wird",
   "agents.change.call.by": "Wie gesucht wird",

@@ -539,7 +539,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { quality, part: qualityPart } = createQuality({ settings, areaSettings, store, record, releases, stops, content, models, files, programId, clock, log }, options.qualityTimes)
     const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, harm, engine, workflows, line, clock, files, live, budgets, log, runtime: () => runtime })
     const { part: channelsPart, channels, setAsking } = createChannels({ settings, areaSettings, store, secrets, network, talks: talksIn(settings, conversations, files), asks: (there) => asksIn(() => runtime, there), clock, machineClock, log }, options.channels)
-    const callsOver = options.callsWith ? { ...network, fetch: options.callsWith } : network
+    // what stands in for the way out in a test knows the made-up hosts, as a company's proxy does; what lies inside is refused all the same
+    const callsOver = options.callsWith ? { ...network, fetch: options.callsWith, isOverProxy: () => true } : network
     const { part: programsPart, programs } = createPrograms({ settings, store, record, secrets, network: callsOver, clock, log, runtime: () => runtime })
     const { alerts, part: alertsPart } = createAlerts({ settings, areaSettings, store, budgets, stops, repairs, mailer, network: callsOver, isMadeUp: Boolean(tape) || options.inTest !== undefined, clock, log }, options.alertTimes)
     const { runQuestions, part: runQuestionsPart } = createRunQuestions({ settings, areaSettings, store, releases, models, stops, labelsOf: labelsOfAgents(releases), rules: rulesOutside, programId, clock, log }, options.runQuestionTimes)

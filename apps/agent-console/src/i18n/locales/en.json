@@ -702,6 +702,7 @@
   "agents.change.call.action": "What the ready connection does",
   "agents.change.call.answer": "How it answers",
   "agents.change.call.as": "How a file is sent",
+  "agents.change.call.ask_facts": "Question that goes over the facts",
   "agents.change.call.behind": "How late the data may be",
   "agents.change.call.body": "What is sent",
   "agents.change.call.by": "How it searches",
