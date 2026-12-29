@@ -60,6 +60,17 @@ export interface ReleaseTests {
   models: ModelInTests[]
 }
 
+interface ToInstall {
+  areaId: string
+  archive: Uint8Array
+  actor: AreaActor
+  /** `upload`, `studio`, or the name of a file in the watched folder. */
+  from: string
+  /** The digest of the package that the person chose from a list. */
+  expected?: string
+}
+/** The keys that count are others than those with which the signature was looked at. */
+class KeysChanged extends Error {}
 type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'>
 /** Null: it cannot be read any more. */
 type OpensPackage = (tx: AreaTx, digest: string) => Promise<AgentPackage | null>
@@ -99,7 +110,22 @@ export class StoredReleases implements Releases {
   // --- Install ----------------------------------------------------------------------------------------------------------------------------
 
   /** Checks a release and keeps it. It does not become active. Of one that is refused, only the refusal stays, in the record of the area. */
-  async install(input: { areaId: string; archive: Uint8Array; actor: AreaActor; /** `upload`, `studio`, or the name of a file in the watched folder. */ from: string; /** The digest of the package that the person chose from a list. */ expected?: string }): Promise<InstallResult> {
+  async install(input: ToInstall): Promise<InstallResult> {
+    const { pageKeys } = this.options
+    for (;;) {
+      // another copy of the program may have heard a moment ago that two people trust its key
+      await pageKeys?.look()
+      try {
+        return await this.installWith(input, pageKeys?.seen)
+      } catch (error) {
+        // between the look at the signature and the row a key was taken back or trusted: it is looked at once more
+        if (!(error instanceof KeysChanged)) throw error
+      }
+    }
+  }
+
+  /** `seen`: the newest change of the keys that it knows. When there is a newer one, nothing is written, and `KeysChanged` is thrown. */
+  private async installWith(input: ToInstall, seen: number | undefined): Promise<InstallResult> {
     const { store, clock, isForTests } = this.options
     const { areaId, archive, actor, from } = input
     const refuse = async (reason: InstallRefusal, message: string, more: { file?: string; problems?: Extract<InstallResult, { kind: 'refused' }>['problems']; name?: string; version?: string } = {}): Promise<InstallResult> => {
@@ -132,9 +158,9 @@ export class StoredReleases implements Releases {
       // what is here already may come again: it brings its new signature
       const noCode = there ? null : await this.noCodeIn(areaId, read.model)
       if (noCode !== null) return refuse('code_not_allowed', noCode, { name, version })
-      const { isNew, release } = there ? { isNew: false, release: there } : await this.add(input, read)
+      const { isNew, release } = there ? { isNew: false, release: there } : await this.add(input, read, seen)
       if (release.digest !== digest) return refuse('version_taken', `${name} ${version} is installed already, with other files. A version never changes: give this one a new number.`, { name, version })
-      const now = isNew ? release : await this.broughtAgain(input, read, release)
+      const now = isNew ? release : await this.broughtAgain(input, read, release, seen)
       // Null: somebody has deleted it in this moment, so it is a new one
       if (now) {
         this.options.onChange?.(areaId)
@@ -144,7 +170,7 @@ export class StoredReleases implements Releases {
   }
 
   /** `isNew: false`: somebody else was faster. */
-  private async add({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: VerifiedRelease): Promise<{ isNew: boolean; release: ReleaseRow }> {
+  private async add({ areaId, archive, actor, from }: ToInstall, read: VerifiedRelease, seen: number | undefined): Promise<{ isNew: boolean; release: ReleaseRow }> {
     const { store, clock } = this.options
     const { name, version, digest, format } = read.statement
     const id = Bun.randomUUIDv7()
@@ -152,22 +178,26 @@ export class StoredReleases implements Releases {
     const release: NewRelease = { id, package: name, version, digest, format, ...signed, needsConnections: connectionsOf(read.model), keepFilesDays: daysOfFiles(read.model.manifest), installedBy: nameOf(actor, from), installedAt: clock.now() }
     const result = await store.inArea(areaId, async (tx) => {
       await lockReleases(tx)
+      await mustKnowKeys(tx, seen)
       const added = await addRelease(tx, release)
       if (!added.isAdded) return { isNew: false, release: added.there }
       await addAreaEvent(tx, clock, { type: 'release.installed', v: 1, actor, details: { releaseId: id, package: name, version, digest, signer: signed.signer, keyIds: [...signed.keyIds], releasedBy: read.statement.released_by, from } })
       return { isNew: true, release: (await getRelease(tx, id))! }
-    }, 'releases.install')
+    }, 'releases.install').catch(async (error: unknown) => {
+      if (error instanceof KeysChanged) await store.objects.deleteUnder(folderOf(areaId, id))
+      throw error
+    })
     if (!result.isNew) await store.objects.deleteUnder(folderOf(areaId, id))
     return result
   }
 
   /** A release that is here comes once more. Its file is kept when its signature counts more, or when the object store has lost the one of before. */
-  private async broughtAgain(input: Parameters<StoredReleases['install']>[0], read: VerifiedRelease, release: ReleaseRow): Promise<ReleaseRow | null> {
-    if (countsMore(read, release)) return this.signedAgain(input, read, release)
+  private async broughtAgain(input: ToInstall, read: VerifiedRelease, release: ReleaseRow, seen: number | undefined): Promise<ReleaseRow | null> {
+    if (countsMore(read, release)) return this.signedAgain(input, read, release, seen)
     const { objects } = this.options.store
     const key = folderOf(input.areaId, release.id) + release.archive.digest
     if ((await objects.get(key)) !== null) return release
-    if (sha256(input.archive) !== release.archive.digest) return this.signedAgain(input, read, release, { isLost: true })
+    if (sha256(input.archive) !== release.archive.digest) return this.signedAgain(input, read, release, seen, { isLost: true })
     await objects.put(key, input.archive)
     return release
   }
@@ -176,11 +206,12 @@ export class StoredReleases implements Releases {
    * The same files with a signature that counts more than the one that is there: with a key that is trusted, or made later. It can bring the
    * report of new tests too. The release keeps its id, its place as the active one and its runs. Null: it is not there any more.
    */
-  private async signedAgain({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: VerifiedRelease, { id }: ReleaseRow, { isLost = false } = {}): Promise<ReleaseRow | null> {
+  private async signedAgain({ areaId, archive, actor, from }: ToInstall, read: VerifiedRelease, { id }: ReleaseRow, seen: number | undefined, { isLost = false } = {}): Promise<ReleaseRow | null> {
     const { store, clock } = this.options
     const signed = await this.keepArchive(areaId, id, archive, read)
     const result = await store.inArea(areaId, async (tx) => {
       await lockReleases(tx)
+      await mustKnowKeys(tx, seen)
       const before = await getRelease(tx, id)
       if (!before) return null
       if (!isLost && !countsMore(read, before)) return before
@@ -959,6 +990,10 @@ class ChangedMeanwhile extends Error {}
 
 const NOT_FOUND: Refused = { kind: 'refused', reason: 'not_found', message: 'There is no such release in this area.' }
 
+/** After `lockReleases`: whoever takes a key back from now on compares the releases once this transaction is over, so it finds what this one writes. */
+const mustKnowKeys = async (tx: AreaTx, seen: number | undefined): Promise<void> => {
+  if (seen !== undefined && (await lastTrustChange(tx)) > seen) throw new KeysChanged()
+}
 const refusedAsRevoked = ({ package: name, version, stateReason }: ReleaseRow): Refused => ({ kind: 'refused', reason: 'release_revoked', message: `${name} ${version} was taken back. ${stateReason ?? ''} Sign it again with a key that is trusted, and install that file.` })
 
 function reasonProblem(reason: string): Refused | null {

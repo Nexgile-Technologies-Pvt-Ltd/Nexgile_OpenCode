@@ -1,7 +1,7 @@
 /** Releases with a key that two people trust on a page (FIN-6, #2101), in two copies of the program of which one hears of it later than the other. */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { getRelease, putPerson } from '../../store/index.ts'
+import { getRelease, putPerson, type Store } from '../../store/index.ts'
 import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { StudioTrust } from '../../studio-trust/index.ts'
 import { StoredReleases } from '../index.ts'
@@ -26,21 +26,43 @@ afterAll(async () => {
   await sql?.close()
   await t?.drop()
 })
-beforeEach(async () => {
+async function newArea(): Promise<void> {
   area = `area-${++count}`
+  await sql`insert into areas (id, name, time_zone, settings, created_at) values (${area}, ${area}, 'Europe/Berlin', '{}', now())`
+}
+beforeEach(async () => {
   await sql`delete from studio_trust where answers is not null`
   await sql`delete from studio_trust`
-  await sql`insert into areas (id, name, time_zone, settings, created_at) values (${area}, ${area}, 'Europe/Berlin', '{}', now())`
+  await newArea()
 })
 
 /** A copy of the program. It hears of what another one did only when it looks, which nothing here does for it. */
-async function copy(isOn = true) {
-  const trust = new StudioTrust({ store: t.store, clock, keys, inFile: [inFile!.trust], isOn, log: { info: () => {}, warn: () => {} } })
+async function copy(isOn = true, store: Store = t.store) {
+  const trust = new StudioTrust({ store, clock, keys, inFile: [inFile!.trust], isOn, log: { info: () => {}, warn: () => {} } })
   await trust.look()
-  const releases = new StoredReleases({ store: t.store, clock, keys: [inFile!.trust], pageKeys: trust, models: () => ({ main: 'made-up', reserve: 'made-up-small' }), isForTests: () => true })
+  const releases = new StoredReleases({ store, clock, keys: [inFile!.trust], pageKeys: trust, models: () => ({ main: 'made-up', reserve: 'made-up-small' }), isForTests: () => true })
   return { trust, releases, install: async (version: string, key = house!) => releases.install({ areaId: area, archive: await testRelease(key, { version }), actor: MIA, from: 'upload' }) }
 }
 type Copy = Awaited<ReturnType<typeof copy>>
+/** A copy of the program in which this happens once after the signature of a release was looked at, and before the release is written down. */
+async function copyIn(deed: (it: Copy) => Promise<unknown>): Promise<Copy> {
+  let isDone = false
+  const put = async (key: string, bytes: Uint8Array) => {
+    if (!isDone) {
+      isDone = true
+      await deed(it)
+    }
+    await t.store.objects.put(key, bytes)
+  }
+  const it = await copy(true, { ...t.store, objects: Object.assign(Object.create(t.store.objects) as Store['objects'], { put }) })
+  return it
+}
+/** What the program does by itself after a key was taken back: it hears of it, and stops what works with it. */
+async function takeBack({ trust, releases }: Copy, others: Copy[] = []): Promise<void> {
+  expect(await trust.end(await idOf(), 'ada', 'It leaked')).toBe(true)
+  for (const one of others) await one.trust.look()
+  for (const one of [releases, ...others.map((other) => other.releases)]) await one.followKeys(area)
+}
 async function agree({ trust }: Copy, name = '2027', key = house!): Promise<void> {
   const asked = await trust.ask({ name, publicKey: key.trust.public_key }, 'ada', 'ours')
   if (asked.kind !== 'asked') throw new Error(asked.kind)
@@ -110,19 +132,55 @@ test('a key that is taken back stops the open runs of its releases in every area
   expect((await (await copy(false)).releases.followKeys(area)).takenBack.map(({ stateReason }) => stateReason)).toEqual(['The key "2027" was trusted on a page, and the settings do not allow that any more ("studio.onPages").'])
 })
 
+test('a key that is taken back while a release with it is on its way in: the release does not come in, and nothing of it is left', async () => {
+  const here = await copyIn((it) => takeBack(it))
+  await agree(here)
+  expect(await here.install('1.0.0')).toMatchObject({ kind: 'refused', reason: 'key_revoked' })
+  expect(await sql`select id from releases where area_id = ${area}`).toHaveLength(0)
+  expect(await t.store.objects.deleteUnder(`${area}/`)).toBe(0)
+})
+
+test('a release whose key was taken back comes with another signature, and that key is taken back in this moment: it stays stopped', async () => {
+  const before = await copy()
+  await agree(before)
+  const installed = await before.install('1.0.0')
+  if (installed.kind !== 'installed') throw new Error(installed.kind)
+  await takeBack(before)
+  expect(await stateOf(installed.release.id)).toBe('revoked')
+
+  const third = await testKey('2028')
+  const here = await copyIn(async ({ trust, releases }) => {
+    expect(await trust.end(trust.now.keys.find(({ name, ended }) => name === '2028' && !ended)!.signingKey, 'ada', 'It leaked')).toBe(true)
+    await releases.followKeys(area)
+  })
+  await agree(here, '2028', third)
+  expect(await here.install('1.0.0', third)).toMatchObject({ kind: 'refused', reason: 'key_revoked' })
+  expect(await stateOf(installed.release.id)).toBe('revoked')
+})
+
+test('two people have trusted a key at one copy of the program: a release that comes to the other one in the same second is not refused', async () => {
+  const [here, there] = [await copy(), await copy()]
+  await agree(here)
+  expect(await there.install('1.0.0')).toMatchObject({ kind: 'installed' })
+})
+
 test('with a key of the settings file beside it nothing changes, and 40 times the race of taking back and installing ends in one of two ways', async () => {
   const here = await copy()
   const own = await here.install('9.0.0', inFile!)
   if (own.kind !== 'installed') throw new Error(own.kind)
+  const first = area
+  const archive = await testRelease(house!)
   const ends = { refused: 0, revoked: 0 }
+  let took = 0
   for (let round = 1; round <= 40; round++) {
+    await newArea()
     const [one, two] = [await copy(), await copy()]
     await agree(one)
     await two.trust.look()
-    const [result] = await Promise.all([two.install(`1.${round}.0`), idOf().then((key) => Bun.sleep(round % 8).then(() => one.trust.end(key, 'ada', 'lost'))).then(() => one.releases.followKeys(area))])
-    // what the other copy installed after this one had looked is taken back by its own look
-    await two.trust.look()
-    await two.releases.followKeys(area)
+    const begun = performance.now()
+    const install = two.releases.install({ areaId: area, archive, actor: MIA, from: 'upload' }).finally(() => (took = performance.now() - begun))
+    // at every moment of the way in
+    const [result] = await Promise.all([install, Bun.sleep(took * (round / 40) * 1.2).then(() => takeBack(one, [two]))])
     if (result.kind === 'refused') ends.refused++
     else {
       ends.revoked++
@@ -130,5 +188,5 @@ test('with a key of the settings file beside it nothing changes, and 40 times th
     }
   }
   expect(ends.refused + ends.revoked).toBe(40)
-  expect(await stateOf(own.release.id)).toBe('installed')
+  expect((await t.store.inArea(first, (tx) => getRelease(tx, own.release.id)))?.state).toBe('installed')
 }, 60_000)
