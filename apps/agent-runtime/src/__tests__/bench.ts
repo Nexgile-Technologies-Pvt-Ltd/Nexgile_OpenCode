@@ -1281,6 +1281,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const files = { ...workflow({ triggers, key: '${input.order}' }), 'connections.yaml': `connections:\n${connections.map((name) => `  ${name}: { kind: app, app: todoist, title: Tasks of the team, access: itself }\n`).join('')}` }
     await activate(program!, files, area)
   },
+  /** A release whose workflow begins with each new mail in the inbox of this connection to the made-up Microsoft 365. */
+  async mailStart({ area, connection }: { area: string; connection: string }) {
+    const files = {
+      ...workflow({ triggers: `- { id: mail-came, kind: app, connection: ${connection}, start: mail-came, version: "1", input: { order: "\${output.subject}" } }`, key: '${input.order}' }),
+      'connections.yaml': `connections:\n  ${connection}: { kind: app, app: microsoft-365, title: Mails of the team, access: itself }\n`,
+    }
+    await activate(program!, files, area)
+  },
+  /** A command of the made-up Microsoft 365, such as `mail`. */
+  async microsoft({ command, ...input }: { command: string }) {
+    return apps.do('microsoft', command, input)
+  },
   /** The package `tasks` of the format, with its reads and actions over this connection. A person agrees before a task is ticked off. */
   async tasksRelease({ area, connection = 'with-key' }: { area: string; connection?: string }) {
     const folder = join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/tasks')

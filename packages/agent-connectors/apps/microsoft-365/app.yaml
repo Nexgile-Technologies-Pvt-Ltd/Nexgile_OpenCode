@@ -1616,3 +1616,46 @@ actions:
       required: [message, chat, writtenAt]
     bounds: { chat: { of: values }, person: { of: mail_domains } }
     code: write-in-chat
+
+starts:
+  mail-came:
+    version: "1"
+    title: { en: A mail came, de: Eine E-Mail ist gekommen }
+    about:
+      en: "It counts when the mail came into the mailbox. One that somebody moves into the folder later starts nothing."
+      de: "Es zählt, wann die E-Mail im Postfach angekommen ist. Eine, die jemand später in den Ordner verschiebt, startet nichts."
+    words:
+      en: [new email, on a new mail, when somebody writes, mail from this sender, mail with a file, new mail in a shared mailbox]
+      de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail von diesem Absender, E-Mail mit einer Datei, neue E-Mail in einem freigegebenen Postfach]
+    docs: https://learn.microsoft.com/en-us/graph/outlook-change-notifications-overview
+    right: *mail_read
+    right_with: *mail_read_shared
+    input:
+      type: object
+      properties:
+        folder: { type: string, title: 'Only in this folder, such as "Invoices/2026". Without it, the inbox', maxLength: 500 }
+        from: { type: string, title: "Only from this address, or from everybody of a domain such as acme.test", maxLength: 320 }
+        subject: { type: string, title: Only with these words in the subject, maxLength: 255 }
+        hasFile: { type: boolean, title: With files only }
+        mailbox: *mailbox
+    output:
+      type: object
+      properties:
+        <<: *mail_fields
+        text: *mail_text
+        files: { type: array, title: Names of its files, items: { type: string } }
+      required: [mail, conversation, from, subject, at, text]
+    event:
+      # nothing is signed: https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks#processing-the-change-notification
+      secret_in: clientState
+      question: validationToken
+      list: value
+      tells_only: true
+      # it lasts for some days, and Microsoft says before that when the sign-in behind it ends: https://learn.microsoft.com/en-us/graph/change-notifications-lifecycle-events
+      renew: { every: 1h, code: tell-of-mails, when: lifecycleEvent }
+    ask:
+      every: 1m
+      code: mail-came
+      answer: { list: mails }
+      id: "{mail}"
+      time: at

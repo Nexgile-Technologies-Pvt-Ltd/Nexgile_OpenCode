@@ -18,7 +18,7 @@ const waits = ({ version = '1', chosen = '', input = '{ order: "${output.title}"
 /** A system with a list of what has happened there, as it would answer. */
 class System {
   readonly entries: AppEntry[] = []
-  readonly asked: Array<Pick<AskForStart, 'since' | 'until' | 'chosen'>> = []
+  readonly asked: Array<Pick<AskForStart, 'since' | 'until' | 'chosen' | 'renew'>> = []
   problem: { code: string; message: string } | null = null
   unread = 0
   most = 1_000
@@ -30,8 +30,8 @@ class System {
   hold: Promise<void> | null = null
 
   constructor(private readonly area: TestArea) {
-    area.happened = async ({ since, until, chosen }) => {
-      this.asked.push({ since, until, chosen })
+    area.happened = async ({ since, until, chosen, renew }) => {
+      this.asked.push({ since, until, chosen, ...(renew && { renew }) })
       await this.hold
       if (this.problem) return { ok: false, ...this.problem }
       const cut = this.wholeMinutes ? MINUTE : 1000
@@ -453,6 +453,48 @@ describe('an event', () => {
     expect(await tell()).toEqual({ kind: 'taken', runs: [] })
     await round()
     expect(await orders()).toEqual(['A-1'])
+  })
+
+  test('that says that the system stops telling is a reason to ask it to go on, until it was heard', async () => {
+    await area.activate(waits())
+    await round()
+    const renewed = () => system.asked.splice(0).map(({ renew = false }) => renew)
+    renewed()
+    area.proven = async () => ({ kind: 'proven', found: [{ trigger: TRIGGER, entry: null, renew: true }] })
+    system.problem = { code: 'server_unavailable', message: 'Away.' }
+    expect(await tell()).toEqual({ kind: 'taken', runs: [] })
+    await round()
+    system.problem = null
+    await later(5 * MINUTE)
+    await later(5 * MINUTE)
+    expect(renewed()).toEqual([true, true, false])
+    // the system says it again while it is asked: that is for the next look
+    let letGo = (): void => {}
+    system.hold = new Promise((done) => (letGo = done))
+    await tell()
+    await area.program.asker.begin()
+    while (system.asked.length === 0) await Bun.sleep(5)
+    await tell()
+    letGo()
+    system.hold = null
+    await round()
+    await later(5 * MINUTE)
+    await later(5 * MINUTE)
+    expect(renewed().filter(Boolean)).toEqual([true, true])
+    // one that only tells that something is new asks for nothing more
+    area.proven = async () => ({ kind: 'proven', found: [{ trigger: TRIGGER, entry: null }] })
+    await tell()
+    await round()
+    expect(renewed()).toEqual([false])
+    expect(await troubles()).toEqual([])
+  })
+
+  test('that does not bring the secret of the connection is told with words for it, and a question of the system is passed on', async () => {
+    await area.activate(waits())
+    area.proven = async () => ({ kind: 'not_proven', reason: 'wrong_secret' })
+    expect(await tell()).toEqual({ kind: 'not_proven' })
+    expect(await area.troubles()).toMatchObject([{ code: 'event.refused', message: expect.stringContaining('does not bring the secret that the connection "to-do" has') }])
+    expect([await area.program.appDoor.answerTo(area.id, 'to-do', { question: 'Is it you?' }), await area.program.appDoor.answerTo(area.id, 'to-do', {})]).toEqual(['Is it you?', null])
   })
 
   test('that nobody has proven is told once a minute, and one for nobody not at all', async () => {

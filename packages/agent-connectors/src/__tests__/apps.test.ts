@@ -97,7 +97,7 @@ describe.each(appIds())('%s', (id) => {
           if (start.event.account !== undefined) expect(accountIn(start.event, event)).toBe(start.event.account_by === 'name' ? examples.account.name : examples.account.id)
         }
         expect(example.renew !== undefined).toBe(start.event?.renew !== undefined)
-        if (example.renew) expect(difference(requestOf(app, start.event!.renew!.request, { input: withCodes(start.codes, example.input as JsonObject), run: {}, settings }), example.renew.request)).toBeNull()
+        if (example.renew && start.event!.renew!.request) expect(difference(requestOf(app, start.event!.renew!.request, { input: withCodes(start.codes, example.input as JsonObject), run: {}, settings }), example.renew.request)).toBeNull()
         expect(checkData(start.output, example.output)).toEqual([])
       }
     }

@@ -1,6 +1,6 @@
 /** What a system tells by itself, with the shapes of several systems and with what somebody would try. */
 import { describe, expect, test } from 'bun:test'
-import { accountIn, entryInEvent, eventsIn, isChosen, isMeant, nameOfEntry, signedBytes, startIn, timeOfEntry } from '../index.ts'
+import { accountIn, entryInEvent, eventsIn, isAboutTelling, isChosen, isMeant, nameOfEntry, secretsIn, signedBytes, startIn, timeOfEntry } from '../index.ts'
 import type { Json } from '../json.ts'
 import type { AppDescription, StartDescription } from '../schema/index.ts'
 
@@ -39,6 +39,21 @@ describe('an event', () => {
     expect(eventsIn({}, [{ a: 1 }])).toEqual([[{ a: 1 }]])
     expect(eventsIn({ list: true }, [{ a: 1 }, 7])).toEqual([{ a: 1 }, 7])
     for (const odd of [{ a: 1 }, null, 'text']) expect(eventsIn({ list: true }, odd)).toEqual([])
+  })
+  test('is each one of a list that lies deeper, and brings a secret only when all of them do', () => {
+    const about = { list: 'value', secret_in: 'clientState' }
+    const two = { value: [{ clientState: 'a', id: 1 }, { clientState: 'b', id: 2 }] }
+    expect([eventsIn(about, two), secretsIn(about, two)]).toEqual([two.value, ['a', 'b']])
+    for (const odd of [{ value: { clientState: 'a' } }, {}, [], null, 'text'] as Json[]) expect([eventsIn(about, odd), secretsIn(about, odd)]).toEqual([[], null])
+    for (const one of [{}, { clientState: '' }, { clientState: 7 }, { clientState: ['a'] }, null, 'a'] as Json[]) expect(secretsIn(about, { value: [...two.value, one] })).toBeNull()
+    expect(secretsIn({ secret_in: ['in', 'secret'] }, { in: { secret: 'a' } })).toEqual(['a'])
+    expect(secretsIn({ list: 'value' }, two)).toBeNull()
+  })
+  test('is about the telling itself when something stands at that place', () => {
+    const about = { renew: { every: '1h', code: 'tell', when: 'lifecycleEvent' } }
+    expect([{ lifecycleEvent: 'missed' }, { lifecycleEvent: '' }, { lifecycleEvent: null }, {}, null, 'x'].map((event) => isAboutTelling(about, event as Json))).toEqual([true, false, false, false, false, false])
+    expect(isAboutTelling({ renew: { every: '1h', code: 'tell' } }, { lifecycleEvent: 'missed' })).toBeFalse()
+    expect(isAboutTelling({}, { lifecycleEvent: 'missed' })).toBeFalse()
   })
   test('means the start, whether its name is a text or a number', () => {
     expect(isMeant(start.event!, { event_name: 'item:completed' })).toBeTrue()

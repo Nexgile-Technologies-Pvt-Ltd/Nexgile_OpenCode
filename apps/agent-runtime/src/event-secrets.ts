@@ -71,6 +71,18 @@ export function connectionEventSecrets(now: Pick<ConnectionsNow, 'of'>, { folder
   }
 }
 
+/** Where a system sends the events of one ready connection. */
+export const addressOfEvents = ({ address: { origin, path } }: Pick<Settings, 'address'>, areaId: string, connection: string): string => `${origin}${path}/api/v1/connection-events/${areaId}.${connection}`
+
+/** What the Runtime tells a system that wants to know from a program where its events go: that address, and the secret that holds now. Null: nobody has given one. */
+export function eventsToTell(settings: Pick<Settings, 'address'>, secretsOf: ReturnType<typeof connectionEventSecrets>): (areaId: string, connection: string) => Promise<{ address: string; secret: string } | null> {
+  return async (areaId, connection) => {
+    // the first is the new one, while it is changed
+    const secret = (await secretsOf(areaId, connection)[0]?.())?.[0]
+    return secret === undefined ? null : { address: addressOfEvents(settings, areaId, connection), secret }
+  }
+}
+
 /** Says at the start which secrets are not there. A key service is not asked: it may be slow, and one secret stops no other event. */
 export async function lookAtEventSecrets({ areas }: Pick<Settings, 'areas'>, secretsOf: ReturnType<typeof eventSecrets>, secretsOfConnection: ReturnType<typeof connectionEventSecrets>, log: Log): Promise<void> {
   for (const { id, events, connections } of areas) {

@@ -198,8 +198,8 @@ export const ShownSettings = z.object({
   oldUntil: Time.nullable(),
   /** Whether the secret of before may go on beside a new one for a while: the system can take two. */
   mayGoOn: z.boolean(),
-  /** Of a ready connection: the secret with which its system signs events, under the name `events` among the parts. Null: it needs none of its own. */
-  eventSecret: z.object({ state: z.enum(['kept', 'missing', 'elsewhere']), endsAt: Time.nullable(), oldUntil: Time.nullable() }).nullable(),
+  /** Of a ready connection: the secret with which its system signs events or that they bring, under the name `events` among the parts. Null: it needs none of its own. `isMadeHere`: the Runtime gives it to the system, so it is made up here. */
+  eventSecret: z.object({ state: z.enum(['kept', 'missing', 'elsewhere']), isMadeHere: z.boolean(), endsAt: Time.nullable(), oldUntil: Time.nullable() }).nullable(),
   /** The settings file names this connection. Of one that a page has: what stands there does not count. */
   isInFile: z.boolean(),
   /** Of the settings file: whether an administrator can take it over into the Console, and else why not. Null: it is there already, or the area is only set up in the file. */
@@ -552,6 +552,8 @@ export const connectionRoutes = [
         throw new HttpError('bad_request', `The value ${result.message}.`, { fields: [{ field, message: result.message }] })
       }
       if (test) await runtime.repairs.tested({ areaId: area, connection }, actor.id, () => Promise.resolve(test))
+      // what waited for the secret goes on now: an account that works again, or a system that is to be told the secret of its events
+      await runtime.appAsker.hurryConnection(area, connection)
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
     },

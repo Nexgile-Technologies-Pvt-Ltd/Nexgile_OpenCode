@@ -6,7 +6,7 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, NotAllowed, type PrepareParts } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, NotAllowed, type PrepareParts } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
 import { CallFailure, VERSION_CHANGED } from '../failure.ts'
@@ -29,6 +29,8 @@ export const answerFor = ({ status, value, headers, file }: Answered): AskedAnsw
 /** `note` and the rest as for a function that prepares a request. */
 export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   kind: 'read' | 'write'
+  /** Where the system has to send its events, for the function that tells it. */
+  told?: FunctionParts['told']
   /** `make-file of Todoist` */
   what: string
   named: AppFunction

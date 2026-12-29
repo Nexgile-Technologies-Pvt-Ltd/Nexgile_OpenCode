@@ -12,7 +12,7 @@ import type { Clock, ConnectionTest, Json, JsonObject } from '@nexgile/agent-run
 import { type AreaSecrets, EVENT_SECRET, type KeptSecrets, lookAtEventSecret, referenceOf, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaTx, Store } from '@nexgile/agent-runtime/store'
 import type { SecretPart } from '@nexgile/agent-connectors/secrets'
-import { needsEventSecret } from '@nexgile/agent-connectors/all'
+import { givesEventSecret, needsEventSecret } from '@nexgile/agent-connectors/all'
 import { otherWay } from './area-settings/connection-kinds.ts'
 import { asOfPage, type BringSecrets, insteadOfFile, isInsteadOfFile, leadsElsewhere, writeConnection } from './area-settings/connections.ts'
 import { type ConnectionSettings, type ConnectionsNow, secretNames } from './connectors-part.ts'
@@ -78,8 +78,8 @@ export interface ShownConnectionSettings {
   oldUntil: Date | null
   /** Whether the secret of before may go on beside a new one for a while. */
   mayGoOn: boolean
-  /** Of a ready connection: the secret with which its system signs events. Null: none of its own is needed. */
-  eventSecret: { state: 'kept' | 'missing' | 'elsewhere'; endsAt: Date | null; oldUntil: Date | null } | null
+  /** Of a ready connection: the secret with which its system signs events, or that they bring. Null: none of its own is needed. `isMadeHere`: the Runtime gives it to the system. */
+  eventSecret: { state: 'kept' | 'missing' | 'elsewhere'; isMadeHere: boolean; endsAt: Date | null; oldUntil: Date | null } | null
   /** Of a page: the settings file names it too, and what stands there does not count. */
   isInFile: boolean
   /** Of the file: whether a page can take it over, or why not. */
@@ -345,15 +345,15 @@ export class SavedConnections {
     const own = [...(row?.secret ? [{ ...row.secret, name: null }] : []), ...(row?.functionSecrets ?? [])]
     const ends = own.flatMap(({ kept }) => kept?.endsAt ?? [])
     const events = row?.eventSecret ?? null
+    const connection = this.options.now.of(areaId).all.find((one) => one.name === name)
     const times = {
       endsAt: ends.length === 0 ? null : new Date(Math.min(...ends.map(Number))), oldUntil: row?.secret?.kept?.oldUntil ?? null,
-      eventSecret: events && { state: events.source !== 'stored' ? ('elsewhere' as const) : events.kept === null ? ('missing' as const) : ('kept' as const), endsAt: events.kept?.endsAt ?? null, oldUntil: events.kept?.oldUntil ?? null },
+      eventSecret: events && { state: events.source !== 'stored' ? ('elsewhere' as const) : events.kept === null ? ('missing' as const) : ('kept' as const), isMadeHere: connection !== undefined && givesEventSecret(connection.settings), endsAt: events.kept?.endsAt ?? null, oldUntil: events.kept?.oldUntil ?? null },
     }
     if (own.length === 0) return { secret: 'none', missing: [], ...times }
     if (own.every(({ source }) => source !== 'stored')) return { secret: 'elsewhere', missing: [], ...times }
     const missing = own.filter(({ source, kept }) => source === 'stored' && kept === null)
     if (missing.length === 0) return { secret: 'kept', missing: [], ...times }
-    const connection = this.options.now.of(areaId).all.find((one) => one.name === name)
     return { secret: 'missing', ...times, missing: missing.flatMap((one) => one.name ?? (connection ? partsOf(connection).filter(({ isRequired }) => isRequired).map((part) => part.name) : [])) }
   }
 

@@ -1,7 +1,7 @@
 /**
  * What HTTP alone cannot say: a file that is made first and filled afterwards, a number that has to be looked up, a question in a language of
  * the system. A description names such a function in `code` or `prepare`, and it lies in `./<system>.ts`. Whoever calls it gives it a way to ask
- * the system: the function never sees the secret, and cannot ask anybody else.
+ * the system: the function never sees the secret of the account, and cannot ask anybody else.
  *
  * A change that takes several requests can stop between any two of them. With `repeat: key` the same function runs again with the same key, so it
  * has to do the work once all the same. It writes down what it needs for that (`writeDown`) before the request that nobody may do twice, and finds
@@ -111,6 +111,8 @@ export interface FunctionParts {
   keep(file: FileThere): string
   /** What whoever reads the answer has to know: "The account may not see the field …". Never a value. */
   note(words: string): void
+  /** For a function in `event.renew`, and for no other: where the system has to send its events, and the secret that each of them has to bring. */
+  told?: { address: string; secret: string }
   /** What this action has written down with the same key before. Null: nothing. */
   known: JsonObject | null
   /** For a change: stays until the action has its end. A later one takes the place of the one before. */
