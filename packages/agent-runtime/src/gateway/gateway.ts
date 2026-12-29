@@ -356,6 +356,7 @@ export class Gateway implements ActionGateway {
     const input = await this.input(p, tool) // 5
     if (input.needsPerson) {
       const { inFiles } = input
+      waitForAway(input.checks)
       throw new Refused('content', `${inFiles.length === 0 ? '' : `${heldInFiles(inFiles)} `}A person has to allow that this leaves, and nobody is asked for a read.`, inFiles.length === 0 ? undefined : { files: inFiles as unknown as JsonObject[] })
     }
     // What was asked is kept beside what was seen, and the database takes no such text. The same read would fail in the same way each time, so
@@ -796,6 +797,7 @@ export class Gateway implements ActionGateway {
       const checked = await this.parts.content.check({ areaId, caseId, place: 'to_system', value: standing.answers.map(({ responses }) => responses), about: aboutOf(p.request, p.run) }, p.signal)
       await this.noteContent(p, checked)
       if (checked.verdict === 'refuse') throw new Refused('content', 'The answer for the system holds something that must not leave.')
+      waitForAway(checked.checks ?? [])
       if (checked.verdict === 'ask' || checked.raisesApproval) throw new Refused('content', 'A person has to allow that the answer for the system leaves, and nobody is asked for that.')
     }
     if (by === 'agent') return { answers: await this.revealed(p.request.scope, standing.answers), keep: async () => null, wordsFor: howToAnswer }
@@ -1700,6 +1702,11 @@ const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string, person?: RunPerson | null): NonNullable<ExprValues['run']> => ({ id: run.origin?.runId ?? scope.runId, caseId: scope.caseId, startedAt: run.origin?.startedAt ?? run.startedAt, timeZone, ...(person && { person }) })
 
+/** Where nobody is asked: a server of the company that is away is asked again as soon as it is back, and what it says then holds. */
+function waitForAway(checks: readonly CheckFinding[]): void {
+  const away = checks.filter(({ isAway, says }) => isAway && says === 'ask').map(({ check }) => check)
+  if (away.length > 0) throw notNow(awayWords(away))
+}
 const notNow = (why: string): Refused => new RefusedForNow(`${why} Nothing was done now. Try it again later.`)
 const cannotUndo = (reason: NoUndo, message: string): Refused => new Refused('cannot_undo', message, { reason })
 

@@ -330,6 +330,8 @@ new words will often not be found.
 
 100,000 characters take about 15 milliseconds on a machine with four processors.
 
+A normal answer with every check that needs no service outside takes about 40 milliseconds more, and 51 at most in 95 of 100 answers. That is the letter and the sources that the model reads, and what it answers: all kinds of personal data with names and addresses, harmful subjects, 20 own rules, values that were hidden before, and the numbers, days and names of each sentence against the sources. A question to a model about [topics](#words-patterns-and-topics-of-the-area) or [sources](sources-of-answers.md), and a server of the company, take their own time on top.
+
 A Runtime has one thread for all of its work, so a large value is checked in pieces of 10 milliseconds. Between two of them the other runs, the inbox
 and the health check go on. Measured on the same machine on 26 December 2026:
 

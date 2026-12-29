@@ -253,7 +253,7 @@ Your server is away when it cannot be reached, when its answer comes later than 
 | `away` | What follows |
 | --- | --- |
 | `stop` | Nothing goes on that your server has to look at, and nothing is lost. A run waits and asks again by itself, after half a second at first and then after longer pauses, up to 30 seconds. An agent hears about its action that it can try again later. Who sends something in gets the status 503 with `check_away`, and sends it again |
-| `ask` | A person decides, and reads that the check did not answer. Nobody is asked for a read, so it is refused, nor about the answer of an agent, so that waits as with `stop` |
+| `ask` | A person decides, and reads that the check did not answer. Nobody is asked for a read, nor about the answer of an agent, so those wait as with `stop` |
 | `go_on` | It goes on without the check, and the record says so |
 
 A value of more than 4 MB never passes, so nothing waits for it: `stop` refuses it, and with `ask` a person decides.
