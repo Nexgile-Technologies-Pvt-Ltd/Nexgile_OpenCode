@@ -3,7 +3,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { INVENTORY, inventoryFromMarkdown, inventoryProblems, readMigrations, schemaFromMigrations, stripped, type MigrationSource } from '../data-inventory.ts'
+import {
+  INVENTORY, inventoryFromMarkdown, inventoryProblems, listedTables, NOT_EXPORTED_YET, readMigrations, schemaFromMigrations, stripped, withoutReason, type MigrationSource,
+} from '../data-inventory.ts'
 
 const DOC = readFileSync(INVENTORY, 'utf8')
 const MIGRATIONS = readMigrations()
@@ -40,6 +42,35 @@ describe('docs/privacy/data-inventory.md', () => {
       expect({ line, basis: /\b(contract|instructions|legitimate interests|legal obligation|consent)\b/.test(cells[4] as string) }).toEqual({ line, basis: true })
       for (const i of [2, 5, 6, 7]) expect({ line, i, empty: (cells[i] as string).length === 0 }).toEqual({ line, i, empty: false })
     }
+  })
+})
+
+describe('what is in no export says why (QAL-4)', () => {
+  const row = (table: string, category: string, exported: string) => `| \`${table}\` | \`id\` | what | ${category} | contract | as the project | org | ${exported} |`
+
+  test('every table with something that people wrote, or that is about somebody', () => {
+    const [open, listed] = [withoutReason(DOC), listedTables(readFileSync(NOT_EXPORTED_YET, 'utf8'))]
+    // a new table: export its columns (apps/platform-api/src/privacy/export-tables.ts), or write "no: <why>" in the last column of its row
+    expect({ exportItOrSayWhy: open.filter((t) => !listed.includes(t)) }).toEqual({ exportItOrSayWhy: [] })
+    // the list only gets shorter: nothing is added to it, and what is done leaves it
+    expect({ doneSoTakeItOffTheList: listed.filter((t) => !open.includes(t)) }).toEqual({ doneSoTakeItOffTheList: [] })
+    expect(new Set(listed).size).toBe(listed.length)
+    expect(listed.length).toBeLessThanOrEqual(245)
+  })
+
+  test('a bare "no" is refused, and so is one that says nothing', () => {
+    const rows = [
+      row('a_bare', 'customer-content', 'no'), row('b_dash', 'personal', 'no: -'), row('c_word', 'customer-content', 'no (internal)'),
+      row('d_said', 'customer-content', 'no: made again from the text'), row('e_said', 'personal', 'no (the ticket is in the tracker)'), row('f_part', '`note` customer-content, the rest operational', 'no'),
+      row('g_key', 'credential', 'no'), row('h_run', 'operational', 'no'), row('i_there', 'customer-content', 'org export'),
+      // one row says why and the other does not
+      row('j_both', 'personal', 'no: of the service'), row('j_both', 'customer-content', 'no'),
+    ]
+    expect(withoutReason(doc(rows))).toEqual(['a_bare', 'b_dash', 'c_word', 'f_part', 'j_both'])
+  })
+
+  test('the list may have comments and empty lines', () => {
+    expect(listedTables('# part 1\n\nusers\n  jobs # why\n#x\n')).toEqual(['users', 'jobs'])
   })
 })
 

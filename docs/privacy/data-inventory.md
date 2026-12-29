@@ -51,7 +51,10 @@ A row with two categories names which columns are which.
 - `personal export`: in the person's own export, from every organisation they belong to.
 - `pending (<issue>)`: exported once that issue adds its part to the archive (`registerExportPart`); until then the
   archive's `manifest.json` says "not available yet".
-- `no`: never exported (credentials, hashes, encrypted values and internal state).
+- `no`: never exported. For a credential, and for what the service needs to run and is about no one, the word is enough. A row with
+  personal data or an organisation's content says why in a few words: `no: made again from the text`, `no: of the service, not of the
+  organisation`. The guard refuses a row that does not. What had no reason when the rule began (QAL-4) is in
+  `scripts/not-exported-yet.txt`, which only gets shorter.
 
 `EXPORTED_COLUMNS` in `apps/platform-api/src/privacy/export-tables.ts` lists every column each archive carries, and
 `apps/platform-api/src/privacy/__tests__/export.test.ts` fails when it and this column disagree.
