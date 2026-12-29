@@ -19,6 +19,9 @@ interface KeptShelf {
   bytes: number
 }
 
+/** Of two that are equally near, the same one always comes first, as with pgvector: PostgreSQL names the documents in one order now and in another one later. */
+const isNearer = (a: NearPart, b: NearPart): boolean => a.likeness > b.likeness || (a.likeness === b.likeness && (a.document < b.document || (a.document === b.document && a.number < b.number)))
+
 export class OneByOne {
   private readonly shelves = new Map<string, KeptShelf>()
 
@@ -38,8 +41,9 @@ export class OneByOne {
       for (let i = 0; i < numbers.length; i++) {
         let likeness = 0
         for (let at = 0, from = i * length; at < shared; at++) likeness += vector[at]! * all[from + at]!
-        if (best.length === most && likeness <= best.at(-1)!.likeness) continue
-        best.splice(best.findLastIndex((one) => one.likeness >= likeness) + 1, 0, { document: id, number: numbers[i]!, likeness })
+        const part = { document: id, number: numbers[i]!, likeness }
+        if (best.length === most && !isNearer(part, best.at(-1)!)) continue
+        best.splice(best.findLastIndex((one) => !isNearer(part, one)) + 1, 0, part)
         if (best.length > most) best.pop()
       }
       if (turns.isOver) await turns.rest()

@@ -350,6 +350,18 @@ describe.each([['with pgvector', false], ['without pgvector', true]] as const)('
     }
   })
 
+  test.skipIf(skips)('those that are equally near always come in the same order', async () => {
+    const shelf = await shelve(own('equal'), Array.from({ length: 40 }, (_, i) => document(`equal-${i}`, `Equal ${i}`, `The text of number ${i}.`)), { meaning: () => madeUpMeaning('the same') })
+    const inOrder = async () => (await search().ask({ areaId: 'finance', shelf, question: 'What is the same?', by: 'meaning', limit: 20 }))!.parts.map(({ document: id }) => id)
+    const first = await inOrder()
+    expect(first).toHaveLength(20)
+    expect(first).toEqual(first.toSorted())
+    // from then on PostgreSQL reads the documents in the order of the table, where a changed one stands at another place
+    await owner`update search_documents set editions = '{[1,9)}' where id = any(array(select jsonb_array_elements_text(${JSON.stringify(first.slice(0, 7))}::text::jsonb)::uuid))`
+    await owner`analyze search_documents, search_work`
+    expect(await inOrder()).toEqual(first)
+  })
+
   test.skipIf(skips)('both ways of comparing give the same parts', async () => {
     const random = randomFrom(50)
     const others = ['apple', 'river', 'stone', 'cloud', 'paper', 'glass', 'metal', 'wood', 'sand', 'wind', 'grass', 'snow', 'rain', 'fire', 'salt', 'milk', 'bread', 'lamp', 'door', 'roof']
@@ -367,10 +379,10 @@ describe('the indexes of PostgreSQL', () => {
   const usedBy = async (index: string, work: () => Promise<unknown>): Promise<boolean> => {
     const before = await scans(index)
     await work()
-    // a connection hands in what it has counted within a second or so
+    // a connection hands in what it has counted at the end of a transaction, a second later or so: one that nobody uses keeps it for ten seconds, so each of them gets one
     for (let i = 0; i < 40; i++) {
       if ((await scans(index)) > before) return true
-      await t.store.inArea('finance', (tx) => takeShelf(tx, 'release', 'nothing'))
+      await Promise.all(Array.from({ length: 20 }, () => t.store.inArea('finance', (tx) => takeShelf(tx, 'release', 'nothing'))))
       await Bun.sleep(100)
     }
     return false
