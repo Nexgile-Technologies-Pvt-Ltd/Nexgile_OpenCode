@@ -21562,6 +21562,7 @@
   "specs.knowledge.page.noText": "This file cannot be shown here. Download it to read it.",
   "specs.knowledge.page.openOriginal": "Open the original",
   "specs.knowledge.page.reading": "This file is being read. You can go on, it takes a moment.",
+  "specs.knowledge.page.readingLong": "This file is being read. A long one takes a while: you can go on, or close this page.",
   "specs.knowledge.page.recording": "Recording",
   "specs.knowledge.page.recordingLong_one": "Recording, {{count}} minute",
   "specs.knowledge.page.recordingLong_other": "Recording, {{count}} minutes",
