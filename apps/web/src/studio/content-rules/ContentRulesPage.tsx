@@ -1,12 +1,13 @@
 /**
  * The content rules of the whole organisation, `/o/:orgSlug/studio/content-rules` (SAF-1, docs/agents/content-rules.md#in-studio): what no agent may take in
  * or give out. Whoever may write changes the draft right here, a second person approves it, and the page says in which area of which Runtime a version
- * works. `?version=` shows an older one, and `?page=key` the key that signs.
+ * works. `?version=` shows an older one, `?set=` a ready set of rules for a law (SAF-8), and `?page=key` the key that signs.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import type { StudioContentRulesAt, StudioContentRulesPage } from '@nexgile/platform-client'
+import type { LawSetId } from '@nexgile/agent-spec/content-rules'
+import type { PlatformClient, StudioContentRulesAt, StudioContentRulesPage } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -35,9 +36,12 @@ import { Models, Others } from './Others'
 import type { CardProps } from './parts'
 import { Refused, SMALL_BUTTON } from './parts'
 import { PersonalData } from './PersonalData'
+import { SetPage } from './SetPage'
+import { setIn, Sets, SetsAdd } from './Sets'
 import { rulesOf } from './rules'
 import { Sources } from './Sources'
 import { type RulesPage, useRules } from './use-rules'
+import { type SetsSeen, useSetsSeen } from './use-sets'
 import { FileLink, GoBack, Versions } from './Versions'
 import { everywhereWords, nameOr } from './words'
 import { Where } from './Where'
@@ -45,6 +49,7 @@ import { Where } from './Where'
 /** Every rule of a version. Without `edit` nothing can be changed. */
 const Rules = (props: CardProps) => (
   <div className="flex min-w-0 flex-col gap-4">
+    <SetsAdd rules={props.rules} />
     <PersonalData {...props} />
     <Harmful {...props} />
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
@@ -87,22 +92,28 @@ function Note({ page, slug }: { page: StudioContentRulesPage; slug: string }) {
   return null
 }
 
+/** The report for an auditor is a file, so the page also loads one. */
+type RulesClient = StudioClient & Pick<PlatformClient, 'download'>
+
 interface ViewProps {
   of: RulesPage
-  client: StudioClient
+  client: RulesClient
   orgId: string
   slug: string
   /** The older version that is open, or null. */
   older: number | null
   isKeyOpen: boolean
+  sets: SetsSeen
+  /** The ready set that is open, or null. */
+  set: LawSetId | null
 }
 
-export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen }: ViewProps) {
+export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, sets, set }: ViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   useShellTitle('studio.contentRules.pageTitle')
   const { page, error, again, rules, notSaved, isSaving, save, choose, take } = of
-  const here = isKeyOpen ? 'key' : older === null ? '' : String(older)
+  const here = isKeyOpen ? 'key' : older !== null ? String(older) : (set ?? '')
   /** What was done, and on which page of these rules somebody reads it: on another one it is old. */
   const [saidAt, setSaidAt] = useState<{ words: string; at: string } | null>(null)
   const said = saidAt?.at === here ? saidAt.words : null
@@ -119,7 +130,7 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen }: 
   const draft = page?.draft ?? null
   const mayEdit = page !== null && page.mayWrite && !page.isPersonal && (!draft || draft.version.state === 'draft')
   const mayAsk = mayEdit && draft !== null && draft.changes.length > 0
-  const isMain = older === null && !isKeyOpen
+  const isMain = older === null && !isKeyOpen && set === null
   return (
     <div className={STUDIO_PAGE} data-content-rules="" data-ready={page ? '' : undefined} data-saving={isSaving || undefined}>
       <header className="flex min-w-0 flex-col items-start gap-3">
@@ -144,6 +155,13 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen }: 
       {!page && error === null && <LoadingRows label={t('studio.contentRules.reading')} />}
       {page && isKeyOpen && <Key client={client} orgId={orgId} onSay={setSaid} onChanged={again} />}
       {page && older !== null && !isKeyOpen && <Older key={older} number={older} {...steps} page={page} />}
+      {page && set !== null && older === null && !isKeyOpen && (
+        <>
+          <Note page={page} slug={slug} />
+          <Refused error={notSaved} />
+          <SetPage key={set} id={set} rules={rules} edit={mayEdit ? { choose, save } : null} client={client} orgId={orgId} page={page} sets={sets} />
+        </>
+      )}
       {page && isMain && (
         <>
           <Note page={page} slug={slug} />
@@ -153,6 +171,7 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen }: 
               <>
                 <Where number={page.newest?.version.number ?? null} runtimes={page.runtimes} now={serverNow()} orgSlug={slug} />
                 {draft && <DraftCard {...steps} page={page} isSaving={isSaving} />}
+                {!page.isPersonal && <Sets rules={rules} edit={mayEdit ? { choose, save } : null} page={page} slug={slug} sets={sets} />}
                 {page.newest && <Newest at={page.newest} orgId={orgId} mayLoad={page.mayWrite} />}
                 {page.newest && <Versions {...steps} page={page} open={draft ? null : page.newest.version.number} />}
               </>
@@ -223,21 +242,30 @@ function Key({ client, orgId, onSay, onChanged }: { client: StudioClient; orgId:
   return <Keys client={client} params={{ orgId }} heading={heading} signing={value} about={t('studio.contentRules.key.about')} isKeyOnly onSay={onSay} onChanged={() => { again(); onChanged() }} />
 }
 
-function ContentRules({ client }: { client: StudioClient }) {
+function ContentRules({ client }: { client: RulesClient }) {
   const org = useCurrentOrg()
   const query = new URLSearchParams(useShellSearch())
   const written = query.get('version')
   const older = written !== null && /^[1-9]\d{0,9}$/.test(written) ? Number(written) : null
   const of = useRules(client, org.orgId)
+  const sets = useSetsSeen(client, org.orgId)
+  // a new version has other writers, and the Runtimes hold something else
+  const { again: readSets } = sets
+  const signed = of.page?.newest?.version.number
+  const before = useRef(signed)
+  useEffect(() => {
+    if (before.current !== undefined && before.current !== signed) readSets()
+    before.current = signed
+  }, [signed, readSets])
   const switchedOff = of.error !== null && studioProblem(of.error).switchedOff === true
   useEffect(() => {
     if (switchedOff) void flagsStore.load(org.orgId)
   }, [switchedOff, org.orgId])
   if (switchedOff) return <FeatureDisabledPage flag="studio.gaps.saf" />
-  return <ContentRulesView of={of} client={client} orgId={org.orgId} slug={org.slug} older={older} isKeyOpen={query.get('page') === 'key'} />
+  return <ContentRulesView of={of} client={client} orgId={org.orgId} slug={org.slug} older={older} isKeyOpen={query.get('page') === 'key'} sets={sets} set={setIn(query)} />
 }
 
 /** Another organisation starts anew: nothing of the one before shows. */
-export default function ContentRulesPage({ client = platform }: { client?: StudioClient }) {
+export default function ContentRulesPage({ client = platform }: { client?: RulesClient }) {
   return <ContentRules key={useCurrentOrg().orgId} client={client} />
 }

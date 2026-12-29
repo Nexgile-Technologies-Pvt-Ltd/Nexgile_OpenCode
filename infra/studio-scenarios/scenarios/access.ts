@@ -112,6 +112,7 @@ const QUERIES: Record<string, string> = {
   'studio.assistant.addDocument': '?name=a.txt',
   'studio.documents.read': '?name=a.txt',
   'studio.contentRules.tryFile': '?name=a.txt',
+  'studio.contentRules.setReport': '?format=json',
   'studio.store.compare': '?from=1&to=1',
   'studio.skills.file': '?path=SKILL.md',
 }
@@ -119,7 +120,7 @@ const QUERIES: Record<string, string> = {
 async function call(route: Route, who: Person, projectId: string, more: Ask = {}, orgId?: string) {
   const org = orgId ?? (await owner()).org(ORG).orgId
   const path = route.path
-    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':kind', 'rule').replace(':number', '1').replace(':caseId', '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(':beginning', 'bank').replace(/:[a-zA-Z]+/g, NONE)
+    .replace(':orgId', org).replace(':projectId', projectId).replace(':version', '1').replace(':set', 'gdpr').replace(':kind', 'rule').replace(':number', '1').replace(':caseId', '0'.repeat(16)).replace(':entryId', route.id.startsWith('studio.store.') ? NONE : 'refund-limit').replace(':beginning', 'bank').replace(/:[a-zA-Z]+/g, NONE)
   const isUpload = UPLOADS.has(route.id)
   return who.ask(`${path}${QUERIES[route.id] ?? ''}`, {
     method: route.method,

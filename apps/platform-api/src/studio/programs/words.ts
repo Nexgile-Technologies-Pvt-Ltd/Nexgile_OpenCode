@@ -119,6 +119,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.contentRules.tryFile': { says: 'The text that stands in a file, to try the rules on it. The body is the file itself.' },
   'studio.contentRules.tryInRuntime': { says: 'The same in a connected Runtime, with the checks that only the network of your company has.' },
   'studio.contentRules.examples': { says: 'The examples that must stay right when somebody changes the rules. A program does not get their texts.' },
+  'studio.contentRules.setsSeen': { says: 'What the records of the connected Runtimes and the tests of the projects show for the ready sets of rules for laws.' },
+  'studio.contentRules.setReport': { says: 'The report for an auditor about one of these sets, as JSON or as PDF.' },
   'studio.contentRules.runExamples': { says: 'Whether these examples are right with a version of the rules, some at a time.' },
   'studio.caseTests.list': { says: 'The tests from real cases that Runtimes propose for a project.' },
   'studio.caseTests.get': { says: 'One of them, with its file and what does not fit in the project.' },

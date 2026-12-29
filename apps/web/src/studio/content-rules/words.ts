@@ -47,6 +47,12 @@ export function checkWords(t: TFunction, id: string, { places, away, found }: On
 export const leastWord = (t: TFunction, least: string): string => (Number(least) === 1 ? t('studio.contentRules.sources.whole') : Number.isFinite(Number(least)) ? t('studio.contentRules.sources.atLeast', { least: formatPercent(Number(least) * 100) }) : least)
 export const belowWord = (t: TFunction, below: string): string => t(`studio.contentRules.sources.then.${below}`, { defaultValue: below })
 
+// ── ready sets for laws ──────────────────────────────────────────────────────
+
+/** A set or a rule that this page does not know has its id. */
+export const setTitle = (t: TFunction, set: string): string => t(`studio.contentRules.sets.of.${set}.title`, { defaultValue: set })
+export const setRuleTitle = (t: TFunction, set: string, rule: string): string => t(`studio.contentRules.sets.of.${set}.${rule}.title`, { defaultValue: rule })
+
 // ── what is different ────────────────────────────────────────────────────────
 
 export interface Difference { key: string; what: string; before: string; after: string }
@@ -57,6 +63,7 @@ const isMark = (what: string): what is OrderMark => MARKS.includes(what)
 
 /** The word that says what follows, in the words of its part of the page. */
 function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value: string | null): string {
+  if (value === null && part.startsWith('set')) return t(part === 'set' ? 'studio.contentRules.sets.off' : part === 'set_lawyer' ? 'studio.contentRules.sets.lawyer.no' : 'studio.contentRules.sets.noAnswer')
   if (value === null && (part === 'sources' || part === 'sources_below')) return t('studio.contentRules.sources.agents')
   if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
@@ -69,6 +76,13 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'topic': return t(`studio.contentRules.topics.then.${value}`, { defaultValue: value })
     case 'check': return t(`studio.contentRules.checks.away.${value}`, { defaultValue: value })
     case 'shown': return t('studio.contentRules.difference.shown')
+    case 'set': return t('studio.contentRules.sets.inUse')
+    case 'set_answer': return t(`studio.contentRules.sets.says.${value}`, { defaultValue: value })
+    case 'set_edition': return value
+    case 'set_lawyer': {
+      const [, name, on] = /^(.*), (\d{4}-\d\d-\d\d)$/.exec(value) ?? []
+      return name && on ? t('studio.contentRules.sets.lawyer.yes', { name, date: formatDate(`${on}T12:00:00`) }) : value
+    }
     case 'model': case 'label': return t(part === 'model' ? 'studio.contentRules.difference.allowed' : 'studio.contentRules.difference.needed')
     default: return ruleWord(t, value)
   }
@@ -91,6 +105,13 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     case 'check': return t('studio.contentRules.difference.check', { name: checkName(t, what) })
     case 'model': return t('studio.contentRules.difference.model', { name: written(what) })
     case 'label': return t('studio.contentRules.difference.label', { name: written(what) })
+    case 'set': return t('studio.contentRules.difference.set', { name: setTitle(t, what) })
+    case 'set_edition': return t('studio.contentRules.difference.setEdition', { name: setTitle(t, what) })
+    case 'set_lawyer': return t('studio.contentRules.difference.setLawyer', { name: setTitle(t, what) })
+    case 'set_answer': {
+      const [set = '', rule = ''] = what.split('/')
+      return t('studio.contentRules.difference.setAnswer', { name: setTitle(t, set), rule: setRuleTitle(t, set, rule) })
+    }
     default: return t(`studio.contentRules.difference.part.${part}`, { defaultValue: part })
   }
 }
@@ -127,7 +148,7 @@ const NAMED = 3
 
 /** "“Dates of birth” from only counted to hidden, one topic added". Empty: nothing is different. */
 export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChange[], moreChanges = 0): string {
-  const words: string[] = []
+  const words: string[] = changes.filter(({ part }) => part === 'set').map(({ what = '', after }) => t(after === null ? 'studio.contentRules.summary.setGone' : 'studio.contentRules.summary.setNew', { name: setTitle(t, what) }))
   for (const [kind, all] of Map.groupBy(changes.filter(({ part }) => part === 'kind'), ({ what }) => what!)) {
     const name = kindWord(t, kind)
     const [first] = all
@@ -144,6 +165,11 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   }
   const has = (...parts: string[]) => changes.some(({ part }) => parts.includes(part))
   if (has('harm', 'harm_away', 'harm_says', 'harm_tell')) words.push(t('studio.contentRules.summary.harm'))
+  if (has('set_answer')) {
+    const count = changes.filter(({ part }) => part === 'set_answer').length
+    words.push(t('studio.contentRules.summary.setAnswers', { count, number: formatNumber(count) }))
+  }
+  if (has('set_lawyer')) words.push(t('studio.contentRules.summary.setLawyer'))
   if (has('sources', 'sources_below')) words.push(t('studio.contentRules.summary.sources'))
   for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
   const rest = Math.max(0, words.length - NAMED) + (moreChanges > 0 ? 1 : 0)

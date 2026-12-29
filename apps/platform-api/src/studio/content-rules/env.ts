@@ -1,5 +1,5 @@
 /** What the parts of the organisation's content rules share (SAF-1): who asks, how the rules lie in the database, and the no of a step. */
-import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
+import { type OrganizationRules, withSets, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioContentRulesConflict, StudioContentRulesRefusal } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
@@ -37,9 +37,12 @@ export async function seal(env: Pick<ReleaseEnv, 'encryptForOrg'>, tx: OrgTx, la
 export async function unseal(env: Pick<ReleaseEnv, 'decryptForOrg'>, tx: OrgTx, label: string, id: string, sealed: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await env.decryptForOrg(tx, { label, id }, unpackEncrypted(sealed)))
 }
-export async function rulesOf(env: Pick<ReleaseEnv, 'decryptForOrg'>, tx: OrgTx, { id }: { id: string }): Promise<OrganizationRules> {
-  return JSON.parse(new TextDecoder().decode(await unseal(env, tx, RULES_LABEL, id, await sealedRules(tx, id)))) as OrganizationRules
+/** As somebody wrote them, with the ready sets beside them (SAF-8). */
+export async function rulesOf(env: Pick<ReleaseEnv, 'decryptForOrg'>, tx: OrgTx, { id }: { id: string }): Promise<WrittenRules> {
+  return JSON.parse(new TextDecoder().decode(await unseal(env, tx, RULES_LABEL, id, await sealedRules(tx, id)))) as WrittenRules
 }
+/** What holds with this version: its own rules and those of its sets. That is what a text is looked at with, and what is signed. */
+export const holdsOf = async (env: Pick<ReleaseEnv, 'decryptForOrg'>, tx: OrgTx, row: { id: string }): Promise<OrganizationRules> => withSets(await rulesOf(env, tx, row))
 
 /** 409 of a step. The page reads the reason, and shows how the version is now. */
 export const refuseStep = (reason: StudioContentRulesRefusal, message: string, more: Omit<StudioContentRulesConflict, 'reason'> = {}): ApiError =>

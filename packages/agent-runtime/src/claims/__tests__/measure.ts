@@ -18,7 +18,11 @@ await held(
     const began = Date.now()
     const messages = [{ role: 'system', content: instructions }, { role: 'user', content: text }, ...(before ? [{ role: 'assistant', content: before.answer }, { role: 'user', content: before.message }] : [])]
     const key_ = process.env.MEASURE_KEY
-    const response = await fetch(`${url}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', ...(key_ && { authorization: `Bearer ${key_}` }) }, body: JSON.stringify({ model, messages, temperature: 0, max_tokens: mostTokens, ...(process.env.MEASURE_MORE && (JSON.parse(process.env.MEASURE_MORE) as object)) }) })
+    const response = await fetch(`${url}/chat/completions`, {
+      method: 'POST', headers: { 'content-type': 'application/json', ...(key_ && { authorization: `Bearer ${key_}` }) }, body: JSON.stringify({ model, messages, temperature: 0, max_tokens: mostTokens + Number(process.env.MEASURE_EXTRA ?? 0), ...(process.env.MEASURE_MORE && (JSON.parse(process.env.MEASURE_MORE) as object)) }),
+      // a slow model on a small machine can take longer than the five minutes after which Bun gives up
+      timeout: false,
+    })
     if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`)
     const said = ((await response.json()) as { choices: Array<{ message: { content: string } }> }).choices[0]!.message.content
     times.push(Date.now() - began)

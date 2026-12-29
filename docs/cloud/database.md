@@ -2051,6 +2051,8 @@ The base tables:
   most that one area may cost, when somebody said what all steps of an old system may cost together. Expand only.
 - `0535_studio_runtime_console.sql` (OBS-5, [../agents/all-runtimes.md](../agents/all-runtimes.md#from-a-number-to-its-runs)) adds `console_address` to
   `studio_runtimes`: where the Console of a Runtime is, when its settings let Studio know it. Expand only.
+- `0538_studio_runtime_proofs.sql` (SAF-8, [sets of rules for laws](../agents/rules-for-laws.md#what-proves-a-rule)) adds `proofs` to
+  `studio_runtime_areas`: how many events of each kind the record of an area holds that prove a rule of a ready set, as the Runtime told it last. Expand only: a new column.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

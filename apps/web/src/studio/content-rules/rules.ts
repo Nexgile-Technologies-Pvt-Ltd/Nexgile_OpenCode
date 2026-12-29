@@ -6,10 +6,11 @@ import {
   type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, type FoundRule, HARM_AT_FIRST, HARM_LEVELS, harmIn, type HarmLevels, type HarmRule, type HarmSetting, isSameHarm,
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, writtenSays,
 } from '@nexgile/agent-spec/content'
-import { changesOfRules, type OrganizationRules, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf } from '@nexgile/agent-spec/content-rules'
+import { findLawSet, isSameWritten, type LawSetId, type SetAnswer, type SetInUse, type SetLawyer, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
 
-export type Rules = ShownRules
+/** The own rules of the organisation, and beside them the ready sets that are on (SAF-8). */
+export type Rules = ShownRules & Pick<WrittenRules, 'sets'>
 export type OwnRule = ShownOwnRule
 type Content = NonNullable<Rules['content']>
 export type Topic = NonNullable<Content['topics']>[number]
@@ -19,7 +20,7 @@ export type Change = (rules: Rules) => Rules
 export const rulesOf = (at: Pick<StudioContentRulesAt, 'rules'> | null): Rules => (at?.rules ?? {}) as Rules
 
 /** For whoever sees every word, so nothing is hidden from the comparison. */
-export const isSameRules = (a: Rules, b: Rules): boolean => changesOfRules(a as OrganizationRules, b as OrganizationRules).length === 0
+export const isSameRules = (a: Rules, b: Rules): boolean => isSameWritten(a as WrittenRules, b as WrittenRules)
 
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const saysNothing = (value: unknown): boolean => value === undefined || (Array.isArray(value) ? value.length === 0 : isGroup(value) && Object.keys(value).length === 0)
@@ -171,3 +172,21 @@ export const differenceOf = (was: readonly string[], is: readonly string[]): { a
 /** Models: a list that is empty allows each name, so it is left out. */
 export const withModels = (change: { names: { added: string[]; gone: string[] }; labels: { added: string[]; gone: string[] } }): Change => (rules) =>
   said({ ...rules, models: said({ names: withWords(rules.models?.names, change.names), labels: withWords(rules.models?.labels, change.labels) }) })
+
+// ── ready sets for laws ──────────────────────────────────────────────────────
+
+/** Switching a set on again takes in what a newer edition of it adds. Its answers stay. */
+export const withSet = (id: LawSetId, isOn: boolean): Change => (rules) => (isOn ? switchedOn(rules as WrittenRules, findLawSet(id)) : switchedOff(rules as WrittenRules, id)) as Rules
+
+const inSet = (id: LawSetId, change: (set: SetInUse) => SetInUse): Change => (rules) => {
+  const set = rules.sets?.[id]
+  // somebody else has switched it off meanwhile
+  return set ? { ...rules, sets: { ...rules.sets, [id]: change(set) } } : rules
+}
+/** Null: the answer goes. The server writes down who answered, and when. */
+export const withAnswer = (id: LawSetId, rule: string, answer: Pick<SetAnswer, 'says' | 'words'> | null): Change => inSet(id, ({ answers, ...set }) => {
+  const { [rule]: _, ...others } = answers ?? {}
+  const next = answer ? { ...others, [rule]: answer } : others
+  return { ...set, ...(Object.keys(next).length > 0 && { answers: next }) }
+})
+export const withLawyer = (id: LawSetId, lawyer: Pick<SetLawyer, 'name' | 'on'> | null): Change => inSet(id, ({ lawyer: _, ...set }) => ({ ...set, ...(lawyer && { lawyer }) }))

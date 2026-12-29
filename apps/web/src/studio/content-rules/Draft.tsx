@@ -44,20 +44,21 @@ export function Differences({ at, isShort = false }: { at: StudioContentRulesAt;
   return <DifferenceTable changes={at.changes} moreChanges={at.moreChanges} isShort={isShort} />
 }
 
-export function DifferenceTable({ changes, moreChanges = 0, isShort = false }: { changes: readonly StudioContentRulesChange[]; moreChanges?: number; isShort?: boolean }) {
+/** `isAll`: these are not changes but everything that holds, so there is no before. */
+export function DifferenceTable({ changes, moreChanges = 0, isShort = false, isAll = false }: { changes: readonly StudioContentRulesChange[]; moreChanges?: number; isShort?: boolean; isAll?: boolean }) {
   const { t } = useTranslation()
   const lines = differenceLines(t, changes)
   return (
-    <div className={`min-w-0 overflow-y-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent ${isShort ? 'max-h-72' : 'max-h-[55vh]'}`} role="region" aria-label={t('studio.contentRules.difference.title')} tabIndex={0}>
+    <div className={`min-w-0 overflow-y-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent ${isShort ? 'max-h-72' : 'max-h-[55vh]'}`} role="region" aria-label={t(isAll ? 'studio.contentRules.sets.allTitle' : 'studio.contentRules.difference.title')} tabIndex={0}>
       <table className="w-full border-collapse text-start text-label-sm" data-rules-differences={changes.length}>
         <thead className="sticky top-0 bg-raised">
-          <tr className="text-secondary">{(['what', 'before', 'after'] as const).map((column) => <th key={column} scope="col" className="px-2.5 py-2 text-start font-normal">{t(`studio.contentRules.difference.column.${column}`)}</th>)}</tr>
+          <tr className="text-secondary">{(['what', ...(isAll ? [] : ['before'] as const), 'after'] as const).map((column) => <th key={column} scope="col" className="px-2.5 py-2 text-start font-normal">{t(`studio.contentRules.difference.column.${column}`)}</th>)}</tr>
         </thead>
         <tbody>
           {lines.map(({ key, what, before, after }) => (
             <tr key={key} className="border-t border-border align-top">
               <th scope="row" dir="auto" className="min-w-0 px-2.5 py-2 text-start font-normal wrap-anywhere">{what}</th>
-              <td className="min-w-0 px-2.5 py-2 text-secondary wrap-anywhere">{before}</td>
+              {!isAll && <td className="min-w-0 px-2.5 py-2 text-secondary wrap-anywhere">{before}</td>}
               <td className="min-w-0 px-2.5 py-2 wrap-anywhere">{after}</td>
             </tr>
           ))}

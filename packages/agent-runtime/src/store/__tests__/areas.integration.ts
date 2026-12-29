@@ -413,6 +413,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // studio-agents.ts
   addStudioScore: { call: (tx) => store.addStudioScore(tx, { day: '2026-12-04', package: 'refunds', score: '1' }), answer: undefined },
   readWaitingForPeople: { call: (tx) => store.readWaitingForPeople(tx), answer: { runs: 0, since: null } },
+  readProofs: { call: (tx) => store.readProofs(tx, ['run.started'], 5), answer: { events: [], deletedRuns: 0, keepsDays: null, list: null } },
   addAgentCounts: { call: (tx, ids) => store.addAgentCounts(tx, { calls: [{ at, package: 'refunds', agent: 'reader', costUsd: '2' }], ends: [{ at, package: 'refunds', run: ids.runId, number: 100, failed: true }] }), answer: undefined },
   listAgentSigns: { call: (tx) => store.listAgentSigns(tx), answer: [] },
   // it is another agent of the same name, which was not asked yet

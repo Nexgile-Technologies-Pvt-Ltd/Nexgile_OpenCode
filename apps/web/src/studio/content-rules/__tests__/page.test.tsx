@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { CONTENT_PLACES, type ContentPlace } from '@nexgile/agent-spec/content'
-import { changesOfRules, type OrganizationRules, withoutSecrets } from '@nexgile/agent-spec/content-rules'
+import { changesOfRules, NOTHING_SEEN, type OrganizationRules, withoutSecrets } from '@nexgile/agent-spec/content-rules'
 import { StudioContentRulesPage, type StudioContentRulesVersion } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { formatBytes } from '../../../format'
@@ -52,7 +52,7 @@ const draft = (state: 'draft' | 'asked' | 'approved', more: Partial<StudioConten
 
 const view = (of: StudioContentRulesPage | null, more: Partial<RulesPage> = {}, props: Partial<ComponentProps<typeof ContentRulesView>> = {}) => whole(
   <ContentRulesView
-    client={client} orgId={IDS.acme} slug="acme" older={null} isKeyOpen={false}
+    client={client} orgId={IDS.acme} slug="acme" older={null} isKeyOpen={false} set={null} sets={{ seen: null, outside: NOTHING_SEEN, error: null, again: () => {} }}
     of={{ page: of, error: null, again: () => {}, rules: rulesOf(of?.draft ?? of?.newest ?? null), notSaved: null, isSaving: false, save: async () => {}, choose: () => {}, take: () => {}, ...more } as RulesPage} {...props}
   />,
 )

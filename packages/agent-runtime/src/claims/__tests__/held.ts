@@ -27,6 +27,15 @@ export async function held(ask: Asks, { from = 0, to = SCENES.length, tell = () 
     for (const answer of scene.answers)
       for (const isWrong of [false, true]) {
         const { text, wrong } = madeUp(answer, isWrong)
+        // what the program finds alone is found whatever a model says, so nobody asks one about it
+        const alone = wrong === null ? [] : (await holdAnswer([{ field: '', text }], scene.sources, () => Promise.resolve({ text: '' }))).claims.filter((one) => wrong.includes(one.text) && one.missing.length > 0)
+        if (alone.length > 0) {
+          counted.wrong++
+          counted.found++
+          counted.byProgram++
+          tell(`found     ${answer.wrong[2].padEnd(8)} ${scene.name}, by the program: ${wrong}`)
+          continue
+        }
         const { claims, share } = await holdAnswer([{ field: '', text }], scene.sources, async (_nth, question) => ({
           text: await ask(createHash('sha256').update(JSON.stringify([question.instructions, question.text, question.before ?? null])).digest('hex').slice(0, 16), question),
         }))
@@ -36,7 +45,6 @@ export async function held(ask: Asks, { from = 0, to = SCENES.length, tell = () 
           counted.wrong++
           if (found.length > 0) counted.found++
           else counted.notFound.push({ scene: scene.name, sentence: wrong, how: answer.wrong[2] })
-          if (found.some(({ missing }) => missing.length > 0)) counted.byProgram++
           tell(`${found.length > 0 ? 'found    ' : 'NOT FOUND'} ${answer.wrong[2].padEnd(8)} ${scene.name}: ${wrong}`)
           for (const one of without) if (!found.includes(one)) tell(`   and also: ${one.text} ${one.missing.join('|')}`)
         } else {

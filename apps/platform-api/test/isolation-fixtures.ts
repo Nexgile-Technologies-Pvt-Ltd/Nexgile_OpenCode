@@ -4310,13 +4310,13 @@ const EXAMPLE_BY_B = { place: 'input', text: 'By B', then: 'pass', waits: false,
 const NOBODYS_ID = '00000000-0000-7000-8000-000000000000'
 
 /** SAF-1, SAF-2: a fixture of a route of the content rules of A. A has a signed version 1, version 2 is in `state`, and there is an example. */
-function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'approved'; number?: true; example?: true; params?: Record<string, string>; query?: Record<string, string>; body?: (draft: { id: string; revision: number }) => unknown } = {}): IsolationFixture {
+function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'approved'; number?: true; example?: true; set?: true; params?: Record<string, string>; query?: Record<string, string>; body?: (draft: { id: string; revision: number }) => unknown } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const [signed, open, key] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       const [word, why, digest] = [`a-secret-word-${++n}`, `Why a secret rule of A is so ${n}`, createHash('sha256').update(signed).digest('hex')]
       const [state, { userId }, db] = [request.state ?? 'draft', ctx.members.A.editor, ctx.world.t.admin]
-      const rules = { content: { own: [{ name: 'a-secret-list', words: [word] }] } }
+      const rules = { content: { own: [{ name: 'a-secret-list', words: [word] }] }, sets: { gdpr: { edition: 1, adds: {}, by: userId, lawyer: { name: `A secret lawyer ${n}`, on: '2026-12-01', by: userId } } } }
       const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
       await db`delete from studio_content_rules where org_id = ${A(ctx)}`
       // the page about signing shows a limited number of keys, and a run of all requests makes one here each time
@@ -4338,10 +4338,10 @@ function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'appro
         insert into studio_rule_examples (org_id, id, revision, example_encrypted, chars, added_by, added_at, changed_by, changed_at)
         values (${A(ctx)}, ${exampleId}, 1, ${await seal('studio-rule-example', exampleId, { place: 'input', text, then: 'pass', waits: false, hidden: [], note: '' })}, ${text.length}, ${userId}, now(), ${userId}, now())`
       const make = (orgId: string): FixtureRequest => ({
-        params: { orgId, ...(request.number && { number: '1' }), ...(request.example && { exampleId }), ...request.params }, ...(request.query && { query: request.query }),
+        params: { orgId, ...(request.number && { number: '1' }), ...(request.example && { exampleId }), ...(request.set && { set: 'gdpr' }), ...request.params }, ...(request.query && { query: request.query }),
         ...(request.body && { body: request.body({ id: open, revision: 1 }) }),
       })
-      return { input: make(A(ctx)), ids: [signed, open, key, word, why, digest, exampleId, text, 'a-secret-list', 'a-secret-model', 'A secret key of A'], ...((request.number || request.example) && { mixed: make(B(ctx)) }) }
+      return { input: make(A(ctx)), ids: [signed, open, key, word, why, digest, exampleId, text, 'a-secret-list', 'a-secret-model', 'A secret lawyer', 'A secret key of A'], ...((request.number || request.example || request.set) && { mixed: make(B(ctx)) }) }
     },
   }
 }
@@ -7515,6 +7515,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.contentRules.changeExample': studioContentRulesFixture({ example: true, body: () => ({ revision: 1, example: EXAMPLE_BY_B }) }),
   'studio.contentRules.deleteExample': studioContentRulesFixture({ example: true }),
   'studio.contentRules.runExamples': studioContentRulesFixture({ body: () => ({ rules: 'newest', after: null }) }),
+  'studio.contentRules.setsSeen': studioContentRulesFixture(),
+  'studio.contentRules.setReport': studioContentRulesFixture({ set: true, query: { format: 'json' } }),
   'studio.contentRules.begin': studioContentRulesFixture({ params: { beginning: 'bank' }, body: (draft) => ({ draft, newest: 1 }) }),
   'studio.judges.list': {
     setup: async (ctx) => {
