@@ -296,6 +296,12 @@ describe('retries', () => {
   })
 
   describe('samePress: a button that is pressed once more, because nobody answered the first time', () => {
+    // the option of the client that the web app makes (`createClient`)
+    function client(answer: (call: RecordedCall, n: number) => MockAnswer | Promise<MockAnswer>, extra: Partial<Parameters<typeof createClient<typeof TEST_ROUTES>>[0]> = {}) {
+      const m = mockFetch(answer)
+      return { c: createClient<typeof TEST_ROUTES>({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, routes: TEST_ROUTES, ...extra }), calls: m.calls }
+    }
+
     const at = { params: { orgId: ORG } }
     const make = (c: PlatformClient<typeof TEST_ROUTES>, name = 'one', key?: string) => c.call('things.create', { ...at, body: { name } }, key ? { idempotencyKey: key } : {})
     /** What the first request became, and whether the second one was the same press. */
