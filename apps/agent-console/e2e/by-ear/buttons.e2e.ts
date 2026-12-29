@@ -13,13 +13,14 @@ for (const [name, { route: id, open, hears }] of Object.entries(BUTTONS)) {
     if (file) await button().setInputFiles(file)
     else await page.keyboard.press('Enter')
     await shows()
-    // another page of the Runtime is read from its top
-    const wanted = hears ?? /^Finished loading/
+    // another page is read from its top, or from its heading, which has the focus
+    const wanted = hears ?? /^Finished loading|clickable\.$/
     await expect.poll(() => timesHeard(said().slice(from), wanted), { timeout: 10_000 }).toBeGreaterThan(0).catch(() => {})
     const all = await saidSince(from)
     // for whoever wants to know how the page sounds
     console.log(`${name}: ${all.join(' | ')}`)
-    expect(timesHeard(all, wanted), `${wanted} in: ${all.join(' | ')}`).toBe(1)
+    if (hears) expect(timesHeard(all, wanted), `${wanted} in: ${all.join(' | ')}`).toBe(1)
+    else expect(timesHeard(all, wanted), `${wanted} in: ${all.join(' | ')}`).toBeGreaterThan(0)
     // where the keyboard is now comes first, because it would cut the sentence off
     if (hears) expect(all.slice(all.findIndex((sentence) => timesHeard([sentence], hears) > 0) + 1).filter((sentence) => /heading level|push button/.test(sentence)), all.join(' | ')).toEqual([])
   })

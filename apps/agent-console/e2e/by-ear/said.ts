@@ -27,7 +27,10 @@ export async function saidSince(from: number): Promise<string[]> {
 
 /** How often it was heard. The voice of the Console says two sentences that come together in one go, and the second one is heard as well as the first. */
 export const timesHeard = (all: readonly string[], wanted: RegExp): number =>
-  all.reduce((times, sentence) => times + [0, ...[...sentence.matchAll(/(?<=[.!?…”]) /g)].map(({ index }) => index + 1)].filter((from) => wanted.test(sentence.slice(from))).length, 0)
+  all.reduce((times, sentence) => {
+    const begins = wanted.source.startsWith('^') ? [0, ...[...sentence.matchAll(/(?<=[.!?…”]) /g)].map(({ index }) => index + 1)] : [0]
+    return times + begins.filter((from) => wanted.test(sentence.slice(from))).length
+  }, 0)
 
 /** Opens a page and listens until Orca has read what it reads by itself. Without a word it is not listening, and a test would blame the page. */
 export async function heardFirst<Opened extends { page: Page }>(open: () => Promise<Opened>): Promise<Opened & { from: number }> {

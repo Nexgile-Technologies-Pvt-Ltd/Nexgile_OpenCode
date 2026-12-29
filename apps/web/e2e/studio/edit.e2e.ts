@@ -10,6 +10,7 @@
  * - The heading of a panel, which stays at the top, never covers what the keyboard is on.
  * - Two people in the same workflow, and a network that is gone for a minute.
  * - The forms of a step, of an action and of the workflow in the light and in the dark theme, and on a phone (320 px).
+ * - A tablet that is turned takes no words away that somebody was writing.
  * - A viewer sees the picture as before.
  */
 import type { Locator, Page } from '@playwright/test'
@@ -379,6 +380,23 @@ test('an empty project gets its first workflow, and the last step can go again',
   await page.reload()
   await expect(page.locator('[data-workflow-canvas="ask-for-a-holiday"]')).toBeVisible()
   await expect(page.locator('[data-insert]')).toHaveCount(1)
+})
+
+test('a tablet is turned while somebody writes in a step: the words are in the field of the list, and in that of the picture again', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'book' }))
+  const title = field(form(page, 'book'), 'title').getByRole('textbox')
+  for (const [width, height, now, word] of [[768, 1024, 'list', ' at once'], [1024, 768, 'picture', ' or later']] as const) {
+    const before = await title.inputValue()
+    await title.press('End')
+    await title.pressSequentially(word)
+    await page.setViewportSize({ width, height })
+    await expect(page.locator(`[data-canvas-form="${now}"]`)).toBeVisible()
+    await expect(title).toHaveValue(`${before}${word}`)
+  }
+  await isSaved(page)
+  expect((await filesOf(page, org, project)).files.get(FLOW)).toContain('title: Book the refund at once or later')
 })
 
 test('on a phone the list has the same functions, and a viewer changes nothing', async ({ page, org, addMember, browser, signInAs }) => {

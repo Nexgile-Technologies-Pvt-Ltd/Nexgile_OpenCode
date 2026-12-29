@@ -30,10 +30,33 @@
     }
 
     /* the areas in it that scroll by themselves, and the frames that are as high as the window for them */
-    & #main :is([class*="overflow-auto"], [class*="overflow-x-auto"], [class*="overflow-y-auto"], [class*=":h-full"], [class*="100dvh"]) {
+    & #main :is([class*="overflow-auto"], [class*="overflow-x-auto"], [class*="overflow-y-auto"], [class*=":h-full"], [class*="100dvh"], .home-recent > ul, .ask-people > div) {
       height: auto !important;
       max-height: none !important;
       overflow: visible !important;
+    }
+
+    /* an editor of code draws all its lines when it hears that the page is printed */
+    & #main :is(.cm-editor, :has(.cm-editor)) {
+      display: block !important;
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+
+    & #main .cm-scroller {
+      overflow: visible !important;
+    }
+
+    & #main .cm-gutters {
+      position: static !important;
+    }
+
+    /* a field shows as many lines as it holds */
+    & #main textarea {
+      field-sizing: content;
+      height: auto !important;
+      max-height: none !important;
     }
 
     /* a bar that stays in the window while one scrolls would stand on every sheet, over the text */
@@ -84,7 +107,8 @@
       background: none !important;
     }
 
-    & #main :is(tr, [role="row"], li, h1, h2, h3, h4, img, svg, figure) {
+    /* a step of a workflow with others in it, or with its fields open, may be longer than a sheet */
+    & #main :is(tr, [role="row"], li:not(:has(li, input)), h1, h2, h3, h4, img, svg, figure) {
       break-inside: avoid;
     }
 

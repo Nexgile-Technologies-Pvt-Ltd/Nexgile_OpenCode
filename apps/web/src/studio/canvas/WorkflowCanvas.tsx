@@ -2,7 +2,8 @@
  * One workflow, as a picture or as a list, with its search and with everything about the step that is open (STU-4). It only shows. Who uses
  * it keeps which step is open (`step`), so that an address, a finding or another view can open one.
  *
- * The list is the same content with the same functions. It shows by itself where a picture has no room (`PICTURE_WIDTH`).
+ * The list is the same content with the same functions. It shows by itself where a picture has no room (`PICTURE_WIDTH`), and on paper, which
+ * would cut the picture off. What the person has open stays as it is meanwhile, with the words that they are writing in it.
  */
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,10 +11,11 @@ import { ChevronDown, ChevronUp, List, Maximize, Search, StickyNote, Workflow, Z
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { arrange, findSteps, fitZoom, nameOfStep, nextZoom, pictureOf, pixel, startZoom, ZOOMS, type Finding, type Picture, type PictureStep, type StepMarks } from '@nexgile/agent-picture'
-import { useEnoughRoom } from '@nexgile/agent-picture/page'
 import { formatPercent, lowerCase } from '../../format'
+import { usePrinting } from '../../printing'
 import { SaidHere } from '../changes/parts'
 import { PANEL_BUTTON } from '../edit/panel'
+import { useEnoughRoom } from '../enough-room'
 import { notNow } from '../not-now'
 import { placeNotes, type PlaceOnPicture } from '../notes/model'
 import type { CanvasNotes } from '../notes/use-notes'
@@ -121,6 +123,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
 
   const [chosen, setChosen] = useState(chosenForm)
   const hasRoom = useEnoughRoom()
+  const isPrinted = usePrinting()
   // A choice for the picture is not one for a phone: there it is made again
   const [onPhone, setOnPhone] = useState<CanvasForm>('list')
   const form = hasRoom ? (chosen ?? 'picture') : onPhone
@@ -377,10 +380,11 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
       </SaidHere>
       <Findings findings={findings} picture={picture} onOpen={onFinding} />
       <PullContext.Provider value={pull}>
-        <div ref={stage} {...hands} className={`flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row ${hands ? PULLED : ''}`}>
+        <div ref={stage} {...hands} className={`flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row print:block ${hands ? PULLED : ''}`}>
           {arrangement ? (
             <>
-              <div className="flex h-[70dvh] min-w-0 flex-col min-[50rem]:h-auto min-[50rem]:min-h-0 min-[50rem]:flex-1">
+              {isPrinted && <ListView {...views} places={undefined} onInsert={undefined} onStart={undefined} notes={shownNotes} onNote={notes?.onOpen} renderDetails={() => null} />}
+              <div className="flex h-[70dvh] min-w-0 flex-col print:hidden min-[50rem]:h-auto min-[50rem]:min-h-0 min-[50rem]:flex-1">
                 <PictureView {...views} active={active} arrangement={arrangement} zoom={shownZoom} onZoom={setZoom} notes={withNotes && notes ? { of: withNotes, on: notes } : null} onPlace={onPlace} />
                 {bar}
               </div>

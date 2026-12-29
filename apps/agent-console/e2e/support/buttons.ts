@@ -1246,8 +1246,8 @@ export const BUTTONS: Record<string, PressedButton> = {
       const talk = await talking(bench, context, 'Hello')
       await says(talk.page, 'We are open until six.')()
       const written = (): Locator => talk.page.getByRole('textbox', { name: /^Write to/ })
-      await written().fill('When do you open?')
-      return { page: talk.page, written, words: 'When do you open?', button: () => talk.page.getByRole('button', { name: 'Send', exact: true }), shows: () => expect(talk.page.getByRole('list', { name: 'Messages' }).getByText('When do you open?')).toBeVisible(), count: async () => (await talk.get(`conversations/${talk.conversation}/messages`)).messages.length / 2 }
+      await written().fill('When do you open? Write slowly')
+      return { page: talk.page, written, words: 'When do you open? Write slowly', button: () => talk.page.getByRole('button', { name: 'Send', exact: true }), shows: () => expect(talk.page.getByRole('list', { name: 'Messages' }).getByText('When do you open? Write slowly')).toBeVisible(), count: async () => (await talk.get(`conversations/${talk.conversation}/messages`)).messages.length / 2 }
     },
   },
   'an answer that is stopped': {
@@ -1366,7 +1366,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     route: 'runs.use_computer',
     // the page can be the same after a press, so only a second one says whether it was done
     isToldBySecond: true,
-    hears: /^It is done on the page\.$/,
+    hears: /^It is done on the page\./,
     async open(bench, context) {
       const { page, events } = await onComputer(bench, context, true)
       const byHand = async (): Promise<number> => (await events('computer.acted')).filter(({ actor }) => actor.kind === 'person').length

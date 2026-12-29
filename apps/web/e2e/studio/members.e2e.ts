@@ -869,6 +869,7 @@ test('of 1,000 files the right one is found, and as many locks as there can be a
   await expect(form.locator('[data-lock-parts="100"]')).toBeVisible()
   await page.locator('[data-lock-send]').click()
   await expect(form.locator('[data-lock-part-missing]')).toBeVisible()
+  await expect(form.locator('[data-lock-find]')).toBeFocused()
   await form.locator('[data-lock-find]').fill('nothing like it')
   await expect(form.locator('[data-lock-found="0"]')).toHaveText(en('studio.locks.new.foundNone'))
   await form.locator('[data-lock-find]').fill('0777')
