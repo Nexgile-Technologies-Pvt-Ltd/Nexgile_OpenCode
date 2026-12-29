@@ -810,7 +810,7 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
   creator, for a new one.
 - If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** ("Paused:
   its person lost access") and its creator, the run-as person and the project's Admins and Owners are told. It runs
-  again as soon as another member takes it over: open it, choose yourself under **Runs as** and save, or choose another
+  again as soon as another member takes it over: open it, choose yourself under **Run as** and save, or choose another
   member, who then presses **Take over** (only the member who was asked has that button). The Automations page tells
   that member so in a card above its numbers, and everybody else in the automation's row ("Waits for …"). **Turn on** is refused until
   then ("Ask a member to take it over first"), except when the person has access again. **Pass on** asks one person to
