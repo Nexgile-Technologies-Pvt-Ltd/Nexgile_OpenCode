@@ -19,6 +19,7 @@ import { mayGoOn } from './secret-look.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSftpConnector } from './sftp/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
+import { needsNoSecret } from './settings.ts'
 import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 import { createWebConnector, USUALLY_HIDDEN, type WebConnectorOptions, type WebSettings } from './web/index.ts'
@@ -140,7 +141,9 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
   const sql = createSqlConnector({
     async connectionOf(areaId, name) {
       const row = await rowOf(areaId, name)
-      if (row?.kind !== 'sql' || row.secret === null) return null
+      if (row?.kind !== 'sql') return null
+      // the machine proves who it is, so nothing is stored
+      if (row.secret === null) return needsNoSecret(row.settings) ? { settings: row.settings, password: '' } : null
       const { value, old } = await secretsOf(areaId, row, row.secret)
       return { settings: row.settings, password: value, old }
     },

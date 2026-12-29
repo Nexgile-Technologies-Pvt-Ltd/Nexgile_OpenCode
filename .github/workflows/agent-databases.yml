@@ -22,6 +22,7 @@ on:
       - "apps/agent-runtime/src/__tests__/command-line-map*"
       - "apps/agent-runtime/src/__tests__/command-line-map/**"
       - "apps/agent-runtime/src/__tests__/killed-reads/**"
+      - "apps/agent-runtime/src/__tests__/sqlserver-identity.container.ts"
   push:
     branches:
       - main
@@ -40,6 +41,7 @@ on:
       - "apps/agent-runtime/src/__tests__/command-line-map*"
       - "apps/agent-runtime/src/__tests__/command-line-map/**"
       - "apps/agent-runtime/src/__tests__/killed-reads/**"
+      - "apps/agent-runtime/src/__tests__/sqlserver-identity.container.ts"
   schedule:
     # Monthly: a new image of a database may change what it answers
     - cron: "17 5 4 * *"
@@ -61,6 +63,25 @@ jobs:
       fail-fast: false
       matrix:
         database: [dynamodb, mongodb, mysql, mariadb, oracle, sqlserver]
+
+    # Of the Runtime itself: a program that is killed while it reads keeps its runs there
+    services:
+      postgres:
+        # The image infra/compose.yaml pins
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+          POSTGRES_DB: nexgile
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile -d nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
 
     steps:
       - name: Checkout
