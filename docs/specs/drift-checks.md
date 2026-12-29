@@ -305,11 +305,16 @@ project Admins and Owners change the settings.
 
 | Setting | Default | What it does |
 |---|---|---|
-| Check linked pull requests | on | Off, no pull request gets a check from this project |
+| Check linked pull requests | on | Each pull request that names a work item of the project gets a check. When it is off, none does. The words under a switch say what holds now |
 | When the code and the spec differ | Neutral | **Neutral** shows the differences without failing; **Failure** fails the check |
 | Comment on pull requests | off | One comment on each checked pull request holds the latest result and is updated in place; it starts with the hidden marker `<!-- nexgile-drift-check -->`. Never on a public repository |
 | Check pull requests from forks | off | Pull requests from forks are checked too. Their text and code come from outside the organisation |
 | When nobody answers | 3 and 7 working days, UTC | After how many days a second person, and the project's Owners and Admins, are asked about a [difference](#who-is-asked) too, and the time zone its days are counted in |
+
+**After each merge** stands below them: the other check that finds differences, which is no setting of the project but the
+automation [Detect code drift](#switching-the-checks-on), one for each repository. The page of the automations calls it **Compare code
+and documents**, and so does the tab. The tab says whether it is on, or for which repositories it is off, and leads to that page. An
+Owner or Admin switches it on in the tab, with what it costs in a month beside the button.
 
 The comment shows the same table as the check run: work item keys, verdicts and evidence, to everyone who can read the
 repository.

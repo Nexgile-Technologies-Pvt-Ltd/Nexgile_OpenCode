@@ -13,7 +13,7 @@
  * - DFT-6, on the new screens: one card asks the Owner once, where the repository was connected, at the home and in Get started, whether
  *   to be told when code and documents say different things: what is on already, what it costs from the project's own merges or that nobody
  *   knows, Yes, Only on pull requests and Not now, which holds for the next repository too; the empty list keeps the offer, and says to
- *   others who can. With runner containers: Yes, a merge, and the first difference is in the list.
+ *   others who can. The settings name both checks, and the one after a merge is switched on there too. With runner containers: Yes, a merge, and the first difference is in the list.
  */
 import type { Page } from '@playwright/test'
 import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -32,6 +32,8 @@ const VIC = 'viewer@acme.test'
 const usd = (amount: number) => `$${amount.toFixed(2)}`
 
 const line = (page: Page) => page.locator('[data-drift-offer-line]')
+/** **After each merge** on the Drift checks tab of the settings. */
+const merges = (page: Page) => page.locator('[data-drift-merges]')
 const designPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/design`
 
 /** A project with `repository` connected, Ana an Editor and Vic a Viewer of it. */
@@ -199,15 +201,15 @@ test('DFT-6: connecting a repository asks once whether to be told of differences
   await openShown(page, team, `${specsPaths.project(team.orgSlug, 'DOA')}/settings/repositories`, offer(page, 'repositories'))
   await expect(offer(page, 'repositories').getByRole('heading')).toHaveText('Shall I tell you when code and documents say different things?')
   await expect(offer(page, 'repositories')).toContainText(`In ${demo.fullName}.`)
-  const [pulls, merges] = [offer(page, 'repositories').getByLabel('On pull requests'), offer(page, 'repositories').getByLabel('After each merge')]
+  const [pulls, onMerges] = [offer(page, 'repositories').getByLabel('On pull requests'), offer(page, 'repositories').getByLabel('After each merge')]
   await expect(pulls).toBeChecked()
   await expect(pulls).toBeDisabled()
   await expect(page.locator('[data-checks-on="pulls"]')).toHaveText('It is on already.')
-  await expect(merges).toBeChecked()
+  await expect(onMerges).toBeChecked()
   await expect(cost(page)).toHaveText(/^What it costs in a month is not known yet\. The first look reads 1 document once, for about \$\d\.\d\d\.$/)
-  await merges.uncheck()
+  await onMerges.uncheck()
   await expect(cost(page)).not.toContainText('The first look')
-  await merges.check()
+  await onMerges.check()
   await wellMade(page)
 
   // the home and Get started have the same card; an Editor is not asked, and reads in the list who can
@@ -225,6 +227,13 @@ test('DFT-6: connecting a repository asks once whether to be told of differences
   await expect(offer(ana, 'list').locator('[data-checks-who]')).toHaveText('Olivia Owner can switch it on.')
   await expect(offer(ana, 'list').locator('button, input')).toHaveCount(0)
   await wellMade(ana)
+
+  // the settings of the checks say the same, and who can
+  await openShown(ana, team, specsPaths.settings(team.orgSlug, 'DOA', 'drift-checks'), merges(ana))
+  await expect(merges(ana)).toHaveAttribute('data-drift-merges', 'off')
+  await expect(merges(ana).locator('[data-drift-merges-who]')).toHaveText('Olivia Owner can switch it on.')
+  await expect(merges(ana).getByRole('button')).toHaveCount(0)
+  await openShown(ana, team, differencesPage(team, 'DOA'), offer(ana, 'list'))
 
   // Not now, by keyboard: said, gone everywhere and after a reload, and nothing is on
   await answer(page, 'not_now').focus()
@@ -276,6 +285,9 @@ test('DFT-6: connecting a repository asks once whether to be told of differences
   await wellMade(page)
   await outcome(page).locator('[data-checks-settings]').click()
   await expect(page).toHaveURL(/\/settings\/drift-checks$/)
+  await expect(merges(page)).toHaveAttribute('data-drift-merges', 'on')
+  await expect(merges(page).locator('[data-drift-merges-says]')).toHaveText(en('specs.drift.settings.mergesOn'))
+  await expect(merges(page).getByRole('button')).toHaveCount(0)
 })
 
 test("DFT-6: what the checks cost is worked out from the project's own merges; Only on pull requests leaves the other one off; another repository is asked about", async ({ browser, specsTeam, fakeGithub }) => {
@@ -307,6 +319,35 @@ test("DFT-6: what the checks cost is worked out from the project's own merges; O
   expect((await client.call('specs.automations.list', { params })).items).toEqual([])
   await reloadShown(page, team, page.getByRole('heading', { level: 1, name: 'Home' }))
   await expect(page.locator('[data-checks-offer]')).toHaveCount(0)
+  // the settings name both checks and say what holds now, also under a switch that is on; the one after a merge is switched on there
+  const SETTINGS = specsPaths.settings(team.orgSlug, 'DOB', 'drift-checks')
+  await openShown(page, team, SETTINGS, merges(page))
+  const hint = page.locator('[data-drift-settings] [id$="-checks-hint"]')
+  const pulls = page.locator('[data-drift-setting="checks"]')
+  await expect(pulls).toHaveAttribute('aria-checked', 'true')
+  await expect(hint).toHaveText(en('specs.drift.settings.checksOn'))
+  await pulls.click()
+  await expect(pulls).toHaveAttribute('aria-checked', 'false')
+  await expect(hint).toHaveText(en('specs.drift.settings.checksOff'))
+  await pulls.click()
+  await expect(hint).toHaveText(en('specs.drift.settings.checksOn'))
+  await expect(merges(page).locator('[data-drift-merges-says]')).toHaveText(en('specs.drift.settings.mergesOffIn', { repositories: demo.fullName }))
+  await expect(cost(page)).toHaveText(/^About \$\d+\.\d\d a month, from the 2 pull requests that were merged in the last 4 weeks\. The first look reads 1 document once, for about \$\d\.\d\d\.$/, { timeout: 20_000 })
+  await wellMade(page)
+  await merges(page).locator('[data-drift-merges-switch]').dblclick()
+  await expect(merges(page)).toHaveAttribute('data-drift-merges', 'on', { timeout: 20_000 })
+  await expect(merges(page).locator('[data-drift-merges-says]')).toBeFocused()
+  await expect(merges(page).getByRole('button')).toHaveCount(0)
+  expect((await client.call('specs.automations.list', { params })).items.map((a) => a.enabled)).toEqual([true])
+  for (const [width, height] of [[720, 450], [390, 844], [320, 700]] as const) {
+    await page.setViewportSize({ width, height })
+    await wellMade(page)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await merges(page).locator('[data-drift-merges-automations]').click()
+  await expect(page).toHaveURL(/\/automations$/)
+  // by the name that the page of the automations has for it
+  await expect(page.getByRole('switch', { name: 'Compare code and documents' })).toBeChecked()
   // another repository is another question: there, at the home and in Get started
   await connectByHand(page, team, 'DOB', hello.fullName)
   await expect(offer(page, 'repositories')).toContainText(hello.fullName)

@@ -86,7 +86,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
         {props.isPart ? <p className="text-label-sm">{t('specs.feedback.formSettings.description')}</p> : <ProjectSettingsHeading title={t('specs.feedback.formSettings.title')} description={t('specs.feedback.formSettings.description')} />}
       </div>
       <div className="col-span-full grid gap-3 @xl:grid-cols-2">
-        <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t('specs.feedback.formSettings.enabledHint')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
+        <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t(settings.enabled ? 'specs.feedback.formSettings.enabledOn' : 'specs.feedback.formSettings.enabledOff')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
         <Switch id={`${id}-anonymous`} name="allowAnonymous" on={settings.allowAnonymous} label={t('specs.feedback.formSettings.anonymous')} hint={t('specs.feedback.formSettings.anonymousHint')} disabled={busy} onChange={(on) => props.onSwitch({ allowAnonymous: on })} />
         {props.showsTelling && <Switch id={`${id}-tell`} name="tellByItself" on={settings.tellByItself} label={t('specs.feedback.formSettings.tellByItself')} hint={`${t('specs.feedback.formSettings.tellByItselfHint')}${settings.toldBefore || settings.tellByItself ? '' : ` ${t('specs.feedback.formSettings.tellByItselfNotYet')}`}`} disabled={busy || (!settings.toldBefore && !settings.tellByItself)} onChange={(on) => props.onSwitch({ tellByItself: on })} />}
       </div>
