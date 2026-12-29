@@ -19,6 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { SpecsRoleSchema } from './specs.ts'
 
 export const SPECS_COLLAB_ACCESS = ['write', 'read'] as const
 export type SpecsCollabAccess = (typeof SPECS_COLLAB_ACCESS)[number]
@@ -121,8 +122,11 @@ export const SPECS_COLLAB_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/events',
     params: z.strictObject({ orgId: Id, projectId: Id }),
-    /** Where to resume when the `Last-Event-ID` header cannot be sent (a new EventSource after an error). */
-    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional() }),
+    /**
+     * `lastEventId`: where to resume when the `Last-Event-ID` header cannot be sent (a new EventSource after an error). `role`: the
+     * role that the page knows its person has; when it is another one by now, the stream begins with a `member.changed` about them.
+     */
+    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional(), role: SpecsRoleSchema.optional() }),
     response: { kind: 'sse' },
     auth: 'session',
     scope: 'org',

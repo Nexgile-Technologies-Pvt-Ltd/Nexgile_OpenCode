@@ -328,7 +328,7 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |
+| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
 | **Go on** | the old system, with its next step open |

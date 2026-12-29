@@ -353,7 +353,7 @@ export function WithProject({ projectKey, client = platform, render }: { project
   const { state, reload, look, replace } = useSpecsProject(org.orgId, projectKey, client)
   const isLiveText = page !== null && LIVE_TEXT_PAGES.has(page)
   const rights = useOwnRights({ orgId: org.orgId, project: state.status === 'ready' ? state.project : null, look, replace, isLiveText })
-  useProjectAccess(org.orgId, state.status === 'ready' && !isLiveText ? state.project.id : null, () => void rights.renew())
+  useProjectAccess(org.orgId, state.status === 'ready' && !isLiveText ? state.project.id : null, () => void rights.check())
   // Guests and people with access to part of the project can only open certain pages.
   const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : PART_PAGES) : null
   const denied = page !== null && pages !== null && !pages.has(page)
