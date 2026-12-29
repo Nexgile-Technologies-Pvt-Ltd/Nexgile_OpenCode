@@ -28,6 +28,7 @@ import * as notion from './notion.ts'
 import * as salesforce from './salesforce.ts'
 import * as sap from './sap.ts'
 import * as slack from './slack.ts'
+import * as stripe from './stripe.ts'
 import * as telegram from './telegram.ts'
 import * as trello from './trello.ts'
 import * as zendesk from './zendesk.ts'
@@ -161,7 +162,7 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { asana: asana.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, slack: slack.RUN, trello: trello.RUN }
+export const FUNCTIONS: AppFunctions = { asana: asana.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, slack: slack.RUN, stripe: stripe.RUN, trello: trello.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>

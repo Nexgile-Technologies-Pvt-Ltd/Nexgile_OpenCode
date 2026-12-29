@@ -7,6 +7,7 @@ This page says how an administrator connects each system for finance and orders 
 - **An amount is a text and never a computer number**, with the places of its currency: `"1250.00"` in euros, `"1250"` in yen, `"1250.500"` in dinars. Nothing is rounded. An amount with more places than its currency has is refused before anything leaves.
 - **A number with zeros in front of it stays as it is.** The material `000000000000004711` and the material `4711` are two names, and a package gets the one that the system has.
 - **Nothing is posted twice.** Each action asks the system first whether it was done already, or sends the number of its attempt. When an answer gets lost, the Runtime looks for what was made and does not make it again.
+- **A refund is never more than what is left of the payment.** The Runtime reads the payment right before, and refuses more than is left, another currency and a payment whose money was never taken. When two refunds of one payment go out at the same moment, the system refuses the one that is too much.
 - **Whoever posts is the account of the connection.** So give the agents an account of their own. Which person approved a step stands in the [record](record.md) of the run.
 
 ## SAP S/4HANA
@@ -76,3 +77,52 @@ A service that is not switched on, or not given to the user, answers "not allowe
 - **Before a change the Runtime asks for a token**, which belongs to this user and ends after some time without use. When it has run out between a read and a change, the Runtime gets a new one and sends the change once more. SAP did nothing the first time.
 - **Starts** ask every five minutes which orders to suppliers or orders of customers have a newer time of change. An order that somebody changes twice starts the workflow twice.
 - **Material, customers and prices are not made here**, and nothing is paid. The payment run stays in SAP.
+
+## Stripe
+
+```yaml
+payments:
+  kind: app
+  settings:
+    app: stripe
+    sign_in: key
+    fields: { account: acct_1MadeUpAcme0000 }     # Settings, Business, Account details
+  secret: { env: STRIPE_KEY }
+  events: { secret: { env: STRIPE_EVENTS } }   # only to hear of things at once, see "Starts"
+```
+
+**Signing in.** With a restricted key (`rk_…`) that an administrator makes at [dashboard.stripe.com/apikeys](https://dashboard.stripe.com/apikeys), with these permissions and no other ones:
+
+| What the agents do | Permission |
+| --- | --- |
+| Find and read payments and refunds, and the test of every connection | Charges and refunds: read |
+| Refund, cancel a refund, write a note on a payment | Charges and refunds: write |
+| Find and read customers | Customers: read |
+| Make, change and delete customers | Customers: write |
+| Start a workflow when something happens | Events: read |
+
+A key of a sandbox (`rk_test_…`) works in the same way, with the number of the sandbox. Stripe does not tell such a key whose account it opens, so the number of the account stands in the settings and is shown on the page of the connection. **A key that may do everything (`sk_…`) works too. Do not use one:** it could also pay out money.
+
+**Payments and refunds**
+
+- **What Stripe calls a charge (`ch_…`) is a payment here.** A shop often keeps the number of the payment intent (`pi_…`). Every action takes both.
+- **`left` says what can still be refunded.** It is what was really taken, without what went back. A payment that is only reserved has nothing left, and its state is `not_taken`.
+- **A refund is made once**, also when its answer gets lost and the Runtime asks again days later. Stripe forgets the key of a call after a day, so the Runtime writes the same key into the refund (`nexgile_key` in the metadata) and looks for it first.
+- **When a colleague was faster, nothing is refunded.** A refund can carry the version of the payment that an earlier step has read. When somebody has refunded or changed something in between, for example while an approval was waiting, the step says so.
+- **`state` of a refund:** `done` means that the money is on its way, and it can take a week until the customer has it. `pending` means that your balance at Stripe is too low for now. `needs_customer` means that Stripe has written to the customer, because the way of paying takes no refund. Give the address with `askAt`.
+- **A refund can fail days later**, for example because a card was closed. The start "A refund has failed" tells you, and then somebody has to pay the customer in another way.
+- **A refund to a card cannot be taken back here.** Stripe allows that in its Dashboard only, for some minutes. Only a refund that waits for the customer can be cancelled.
+- **A disputed payment is not refunded.** The bank has taken the money back already, and Stripe refuses a refund beside it.
+- For a payment of which a shop took only a part, with a version of the API from before 31 March 2025, Stripe counts the rest as refunded. Then `left` is less than what could be refunded. Refund the rest in the Dashboard.
+
+**Amounts** are written with the places of their currency, and the Runtime counts them as Stripe does: a yen has no coins, and a dinar has three places, of which the last one has to be 0.
+
+**What to know**
+
+- **The search of Stripe is about a minute behind.** Customers by their mail address, and payments by customer, number and day, are found at once. Everything else goes to the search. Stripe has none for accounts in India.
+- **Stripe takes a second customer with the same address without a word.** Look for the customer first.
+- "Delete a customer" cannot be undone, and ends what the customer has subscribed to.
+- Stripe has no versions of its own. The Runtime makes one from everything that it shows of a payment or a customer.
+- **Not here:** taking money, subscriptions, invoices, payouts, and accounts that work for other ones (Connect).
+
+**Starts.** "A payment has come in", "A refund has failed" and "A customer disputes a payment" ask Stripe every five minutes. To hear of it at once, add an endpoint at [dashboard.stripe.com/webhooks](https://dashboard.stripe.com/webhooks) with the address that the page of the connection shows and these events: `charge.succeeded`, `charge.captured`, `refund.failed` and `charge.dispute.created`. Put its signing secret (`whsec_…`) into the part `events` of the connection. The Runtime reads the event itself from Stripe, so it does not matter which version of the API the endpoint has.

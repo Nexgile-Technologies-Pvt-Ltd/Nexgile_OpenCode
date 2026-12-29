@@ -250,19 +250,23 @@ export const ActionDescriptionSchema = z
   .superRefine((action, ctx) => actionProblems(action, ctx))
 export type ActionDescription = z.infer<typeof ActionDescriptionSchema>
 
+const PartNameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,29}$/)
 const SignatureSchema = z
   .strictObject({
     header: HeaderNameSchema,
     form: z.enum(['base64', 'hex']),
     before: line(50).describe('What stands in front of it, such as "sha256=".').optional(),
-    of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}". "{address}" is our address that gets the event.'),
+    part: PartNameSchema.describe('The header says several things, with commas between them, as "t=1700000000,v1=5257a8". The signature is what it says under this name. It can say several, and one that is right is enough.').optional(),
+    of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}". "{part:t}" is what the header of the signature says under "t", and "{address}" is our address that gets the event.'),
     time: z
-      .union([HeaderNameSchema, z.strictObject({ at: PlaceSchema.describe('The place in the body, when the whole body is signed.') })])
-      .describe('The header with the time that is signed, or its place in the body: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.')
+      .union([HeaderNameSchema, z.strictObject({ at: PlaceSchema.describe('The place in the body, when the whole body is signed.') }), z.strictObject({ part: PartNameSchema.describe('What the header of the signature calls it.') })])
+      .describe('The header with the time that is signed, its place in the body, or its name in the header of the signature: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.')
       .optional(),
     secret: z.enum(['client_secret', 'own']).describe('"client_secret": the one of the program. "own": one that is only for events.'),
   })
-  .refine(({ of, time }) => typeof time !== 'object' || of.includes('{body}'), { path: ['time'], message: 'A time in the body counts only when the body is signed.' })
+  .refine(({ of, time }) => typeof time !== 'object' || !('at' in time) || of.includes('{body}'), { path: ['time'], message: 'A time in the body counts only when the body is signed.' })
+  .refine(({ of, time }) => typeof time !== 'object' || !('part' in time) || of.includes(`{part:${time.part}}`), { path: ['time'], message: 'A time counts only when it is signed: name it in "of", as "{part:t}".' })
+  .refine(({ part, of }) => part !== undefined || !of.includes('{part:'), { path: ['part'], message: '"of" names something that the header says beside the signature. Say under which name the signature is.' })
   .describe('HMAC with SHA-256 over the bytes of the event.')
 export type AppSignature = z.infer<typeof SignatureSchema>
 

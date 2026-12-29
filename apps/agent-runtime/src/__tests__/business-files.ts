@@ -1,7 +1,7 @@
 /** A package that makes one thing in each of the systems of CNX-9 (#2017): an invoice, a refund, an absence, a file, an envelope. No model does anything in it. */
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { entryFromApp } from '@nexgile/agent-spec/apps'
-import type { FakeApps } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_STRIPE, type FakeApps, stripeKey } from '../../../../infra/dev/fake-apps.ts'
 import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_SAP } from '../../../../infra/dev/fake-apps/sap.ts'
 import { APPROVED, CHECKED, file, FINAL, FREE, TEXT } from './customer-files.ts'
@@ -17,12 +17,21 @@ interface BusinessSystem {
   /** How often the thing with this title is there. */
   count(state: any, title: string): number
 }
+/** What the made-up Stripe has at the beginning, with the same number each time. */
+const PAYMENT = 'ch_K69HR7KD5RH2QKVLKSNHSFWY'
 export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
   sap: {
     app: 'sap-s4hana', settings: { sign_in: 'key', fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user } }, key: deskToken('sap', 'adam'),
     makes: ['post-supplier-invoice', { supplier: '17300001', company: '1010', number: '${input.title}', invoicedOn: '2026-12-01', currency: 'EUR', total: '119.00', accounts: [{ account: '61003000', costCenter: '10101301', amount: '100.00', taxCode: 'V1' }] }],
     seen: ['find-supplier-invoices', { number: '${input.title}' }, 'len(${output}) > 0'],
     count: ({ invoices }, title) => invoices.filter((one: any) => one.SupplierInvoiceIDByInvcgParty === title).length,
+  },
+  stripe: {
+    // the same payment each time, of 120 euros: each order gets one of them back
+    app: 'stripe', settings: { sign_in: 'key', fields: { account: DEV_STRIPE.account } }, key: stripeKey('adam'),
+    makes: ['make-refund', { payment: PAYMENT, amount: '1.00', currency: 'EUR', fields: [{ name: 'case', value: '${input.title}' }] }],
+    seen: ['find-refunds', { payment: PAYMENT, fields: [{ name: 'case', value: '${input.title}' }] }, 'len(${output}) > 0'],
+    count: ({ refunds }, title) => refunds.filter((one: any) => one.metadata.case === title).length,
   },
 }
 export const BUSINESS_NAMES = Object.keys(BUSINESS)

@@ -1,6 +1,6 @@
 /** What a system tells by itself, with the shapes of several systems and with what somebody would try. */
 import { describe, expect, test } from 'bun:test'
-import { accountIn, entryInEvent, eventsIn, isAboutTelling, isChosen, isMeant, nameOfEntry, secretsIn, signedBytes, startIn, timeOfEntry } from '../index.ts'
+import { accountIn, entryInEvent, eventsIn, isAboutTelling, isChosen, isMeant, nameOfEntry, saidUnder, secretsIn, signedBytes, startIn, timeOfEntry } from '../index.ts'
 import type { Json } from '../json.ts'
 import type { AppDescription, StartDescription } from '../schema/index.ts'
 
@@ -19,17 +19,27 @@ const start = {
 
 describe('what is signed', () => {
   test('is the body, or the body behind what the headers say', () => {
-    expect(text(signedBytes({ of: '{body}' }, at, body, OURS))).toBe('{"a":1}')
-    expect(text(signedBytes({ of: 'v0:{header:X-Time}:{body}' }, at, body, OURS))).toBe('v0:1700000000:{"a":1}')
-    expect(text(signedBytes({ of: '{body}' }, at, new Uint8Array(), OURS))).toBe('')
+    expect(text(signedBytes({ header: 'x-mark', of: '{body}' }, at, body, OURS))).toBe('{"a":1}')
+    expect(text(signedBytes({ header: 'x-mark', of: 'v0:{header:X-Time}:{body}' }, at, body, OURS))).toBe('v0:1700000000:{"a":1}')
+    expect(text(signedBytes({ header: 'x-mark', of: '{body}' }, at, new Uint8Array(), OURS))).toBe('')
     // a system that signs where it goes
-    expect(text(signedBytes({ of: 'POST{address}{body}{header:X-Time}' }, at, body, OURS))).toBe(`POST${OURS}{"a":1}1700000000`)
+    expect(text(signedBytes({ header: 'x-mark', of: 'POST{address}{body}{header:X-Time}' }, at, body, OURS))).toBe(`POST${OURS}{"a":1}1700000000`)
   })
   test('is nothing when a header is missing, and a body keeps its bytes', () => {
-    expect(signedBytes({ of: '{header:x-other}.{body}' }, at, body, OURS)).toBeNull()
+    expect(signedBytes({ header: 'x-mark', of: '{header:x-other}.{body}' }, at, body, OURS)).toBeNull()
     // no text in UTF-8, and words that look like a place
     const odd = new Uint8Array([0xff, 0x00, ...new TextEncoder().encode('{header:x-time}')])
-    expect(signedBytes({ of: '{body}' }, at, odd, OURS)).toEqual(odd)
+    expect(signedBytes({ header: 'x-mark', of: '{body}' }, at, odd, OURS)).toEqual(odd)
+  })
+  test('can stand in the header of the signature, beside it', () => {
+    const says = (header: string | null) => (name: string) => (name === 'x-mark' ? header : null)
+    const of = { header: 'x-mark', of: '{part:t}.{body}' }
+    expect(text(signedBytes(of, says('t=1700000000,v1=aa,v1=bb,v0=cc,note=x=y'), body, OURS))).toBe('1700000000.{"a":1}')
+    // the first one counts, here and where the time is read
+    expect(text(signedBytes(of, says('v1=aa, t=1700000000 ,t=1800000000'), body, OURS))).toBe('1700000000.{"a":1}')
+    for (const header of [null, '', 'v1=aa', 'T=1700000000,v1=aa', 'xt=1700000000', 't']) expect(signedBytes(of, says(header), body, OURS)).toBeNull()
+    expect(saidUnder('t=1700000000,v1=aa,v1=bb,v0=cc,note=x=y', 'v1')).toEqual(['aa', 'bb'])
+    expect([saidUnder('t=1,note=x=y', 'note'), saidUnder('t=1', 'v1'), saidUnder(null, 'v1')]).toEqual([['x=y'], [], []])
   })
 })
 

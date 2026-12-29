@@ -1,0 +1,189 @@
+# What Stripe gets and what it answers, in the form of its documents. Companies, people and numbers are made up.
+settings: { account: acct_1MadeUpAcme0000 }
+account:
+  request: { method: GET, path: /charges, query: { limit: "1" } }
+  answer: { object: list, data: [ { id: ch_83NF8369CVRY2ACSN5Y2KZXY, object: charge, amount: 8000, amount_captured: 0, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: otto@northwind.test, name: Otto Outside, phone: null }, captured: false, created: 1806318001, currency: eur, customer: cus_RGQPSHMNPZTNM2, description: null, disputed: false, metadata: { order: B-2027-19 }, paid: true, payment_intent: pi_FJRJDTTW537DM9LQZZ7ZRN6Q, payment_method_details: { card: { brand: visa, country: DE, last4: "4242" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_83NF8369CVRY2ACSN5Y2KZXY?s=ap } ], has_more: true, url: /v1/charges }
+  name: acct_1MadeUpAcme0000
+  id: acct_1MadeUpAcme0000
+actions:
+  find-customers:
+    - input: { mail: kim@kunde.test }
+      request: { method: GET, path: /customers, query: { email: kim@kunde.test, limit: "100" } }
+      answer: { object: list, data: [ { id: cus_9QMPQ4R6TZZZSF, object: customer, address: { city: Köln, country: DE, line1: Hafenstraße 4, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1789124401, currency: eur, delinquent: false, description: null, email: kim@kunde.test, metadata: { crm: K-1001 }, name: Kim Kunde, phone: +49 30 0000001 } ], has_more: false, url: /v1/customers }
+      output: [ { customer: cus_9QMPQ4R6TZZZSF, name: Kim Kunde, mail: kim@kunde.test, phone: +49 30 0000001, about: null, street: Hafenstraße 4, street2: null, postalCode: "50667", city: Köln, region: null, country: DE, currency: EUR, balance: "0.00", isBehind: false, fields: [ { name: crm, value: K-1001 } ], madeAt: 2026-09-11T11:00:01Z } ]
+    - title: By words in the name and an own field
+      input: { name: kunde, fields: [ { name: crm, value: K-1001 } ] }
+      request: { method: GET, path: /customers/search, query: { query: 'name~"kunde" AND metadata["crm"]:"K-1001"', limit: "100" } }
+      answer: { object: search_result, data: [ { id: cus_9QMPQ4R6TZZZSF, object: customer, address: { city: Köln, country: DE, line1: Hafenstraße 4, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1789124401, currency: eur, delinquent: false, description: null, email: kim@kunde.test, metadata: { crm: K-1001 }, name: Kim Kunde, phone: +49 30 0000001 } ], has_more: false, next_page: null, url: /v1/customers/search }
+      output: [ { customer: cus_9QMPQ4R6TZZZSF, name: Kim Kunde, mail: kim@kunde.test, phone: +49 30 0000001, about: null, street: Hafenstraße 4, street2: null, postalCode: "50667", city: Köln, region: null, country: DE, currency: EUR, balance: "0.00", isBehind: false, fields: [ { name: crm, value: K-1001 } ], madeAt: 2026-09-11T11:00:01Z } ]
+    - title: Nothing found
+      input: { phone: +49 30 9999999 }
+      request: { method: GET, path: /customers/search, query: { query: phone:"+49 30 9999999", limit: "100" } }
+      answer: { object: search_result, data: [], has_more: false, next_page: null, url: /v1/customers/search }
+      output: []
+  read-customer:
+    - input: { customer: cus_9QMPQ4R6TZZZSF }
+      request: { method: GET, path: /customers/cus_9QMPQ4R6TZZZSF }
+      answer: { id: cus_9QMPQ4R6TZZZSF, object: customer, address: { city: Köln, country: DE, line1: Hafenstraße 4, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1789124401, currency: eur, delinquent: false, description: null, email: kim@kunde.test, metadata: { crm: K-1001 }, name: Kim Kunde, phone: +49 30 0000001 }
+      output: { customer: cus_9QMPQ4R6TZZZSF, name: Kim Kunde, mail: kim@kunde.test, phone: +49 30 0000001, about: null, street: Hafenstraße 4, street2: null, postalCode: "50667", city: Köln, region: null, country: DE, currency: EUR, balance: "0.00", isBehind: false, fields: [ { name: crm, value: K-1001 } ], madeAt: 2026-09-11T11:00:01Z }
+  make-customer:
+    - input: { name: Nina Neu, mail: nina@neu.test, street: Weg 1, postalCode: "50667", city: Köln, country: DE, fields: [ { name: crm, value: K-7 } ] }
+      request: { method: POST, path: /customers, headers: { idempotency-key: "${run.uuid}" }, body: { name: Nina Neu, email: nina@neu.test, "address[line1]": Weg 1, "address[postal_code]": "50667", "address[city]": Köln, "address[country]": DE, "metadata[crm]": K-7, "metadata[nexgile_key]": "${run.uuid}" } }
+      answer: { id: cus_3MAUATW3P8B4PN, object: customer, address: { city: Köln, country: DE, line1: Weg 1, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1806051600, currency: null, delinquent: false, description: null, email: nina@neu.test, metadata: { crm: K-7, nexgile_key: "${run.uuid}" }, name: Nina Neu, phone: null }
+      output: { customer: cus_3MAUATW3P8B4PN }
+      written: { asked: true }
+    - title: "Asked once more after the answer was lost: it is there"
+      input: { name: Nina Neu, mail: nina@neu.test, street: Weg 1, postalCode: "50667", city: Köln, country: DE, fields: [ { name: crm, value: K-7 } ] }
+      request: { method: GET, path: /customers/search, query: { query: 'metadata["nexgile_key"]:"${run.uuid}"', limit: "1" } }
+      answer: { object: search_result, data: [ { id: cus_3MAUATW3P8B4PN, object: customer, address: { city: Köln, country: DE, line1: Weg 1, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1806051600, currency: null, delinquent: false, description: null, email: nina@neu.test, metadata: { crm: K-7, nexgile_key: "${run.uuid}" }, name: Nina Neu, phone: null } ], has_more: false, next_page: null, url: /v1/customers/search }
+      output: { customer: cus_3MAUATW3P8B4PN }
+      known: { asked: true }
+  change-customer:
+    - input: { customer: cus_9QMPQ4R6TZZZSF, phone: null, street: Neuer Weg 5 }
+      request: { method: GET, path: /customers/cus_9QMPQ4R6TZZZSF }
+      answer: { id: cus_9QMPQ4R6TZZZSF, object: customer, address: { city: Köln, country: DE, line1: Hafenstraße 4, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1789124401, currency: eur, delinquent: false, description: null, email: kim@kunde.test, metadata: { crm: K-1001 }, name: Kim Kunde, phone: +49 30 0000001 }
+      output: { customer: cus_9QMPQ4R6TZZZSF }
+      then:
+        - request: { method: POST, path: /customers/cus_9QMPQ4R6TZZZSF, body: { phone: "", "address[line1]": Neuer Weg 5, "address[line2]": "", "address[postal_code]": "50667", "address[city]": Köln, "address[state]": "", "address[country]": DE } }
+          answer: { id: cus_9QMPQ4R6TZZZSF, object: customer, address: { city: Köln, country: DE, line1: Neuer Weg 5, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1789124401, currency: eur, delinquent: false, description: null, email: kim@kunde.test, metadata: { crm: K-1001 }, name: Kim Kunde, phone: null }
+      look:
+        request: { method: GET, path: /customers/cus_9QMPQ4R6TZZZSF }
+        answer: { id: cus_9QMPQ4R6TZZZSF, object: customer, address: { city: Köln, country: DE, line1: Neuer Weg 5, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1789124401, currency: eur, delinquent: false, description: null, email: kim@kunde.test, metadata: { crm: K-1001 }, name: Kim Kunde, phone: null }
+        output: { customer: cus_9QMPQ4R6TZZZSF }
+      version: e9327442016c4f21682f0056dac03b1a
+  delete-customer:
+    - input: { customer: cus_3MAUATW3P8B4PN }
+      request: { method: GET, path: /customers/cus_3MAUATW3P8B4PN }
+      answer: { id: cus_3MAUATW3P8B4PN, object: customer, address: { city: Köln, country: DE, line1: Weg 1, line2: null, postal_code: "50667", state: null }, balance: 0, created: 1806051600, currency: null, delinquent: false, description: null, email: nina@neu.test, metadata: { crm: K-7, nexgile_key: "${run.uuid}" }, name: Nina Neu, phone: null }
+      output: { customer: cus_3MAUATW3P8B4PN }
+      then:
+        - request: { method: DELETE, path: /customers/cus_3MAUATW3P8B4PN }
+          answer: { id: cus_3MAUATW3P8B4PN, object: customer, deleted: true }
+      look:
+        request: { method: GET, path: /customers/cus_3MAUATW3P8B4PN }
+        answer: { id: cus_3MAUATW3P8B4PN, object: customer, deleted: true }
+        output: { customer: cus_3MAUATW3P8B4PN }
+      version: f201be305303df92103399f96bbfb5da
+  find-payments:
+    - input: { customer: cus_9QMPQ4R6TZZZSF, madeFrom: 2027-03-26T00:00:00Z }
+      request: { method: GET, path: /charges, query: { customer: cus_9QMPQ4R6TZZZSF, "created[gte]": "1806019200", limit: "100" } }
+      answer: { object: list, data: [ { id: ch_K69HR7KD5RH2QKVLKSNHSFWY, object: charge, amount: 12000, amount_captured: 12000, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: kim@kunde.test, name: Kim Kunde, phone: null }, captured: true, created: 1806145201, currency: eur, customer: cus_9QMPQ4R6TZZZSF, description: Order B-2027-17, disputed: false, metadata: { order: B-2027-17 }, paid: true, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, payment_method_details: { card: { brand: visa, country: DE, last4: "4242" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_K69HR7KD5RH2QKVLKSNHSFWY?s=ap } ], has_more: false, url: /v1/charges }
+      output: [ { payment: ch_K69HR7KD5RH2QKVLKSNHSFWY, intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, currency: EUR, amount: "120.00", paid: "120.00", refunded: "0.00", left: "120.00", state: done, isDisputed: false, customer: cus_9QMPQ4R6TZZZSF, name: Kim Kunde, mail: kim@kunde.test, about: Order B-2027-17, method: card, cardBrand: visa, cardEnds: "4242", fields: [ { name: order, value: B-2027-17 } ], receipt: https://pay.stripe.com/receipts/payment/ch_K69HR7KD5RH2QKVLKSNHSFWY?s=ap, madeAt: 2027-03-27T11:00:01Z } ]
+    - title: By the number of the order. A yen has no coins
+      input: { fields: [ { name: order, value: B-2027-18 } ], amount: "12000", currency: JPY }
+      request: { method: GET, path: /charges/search, query: { query: 'amount=12000 AND currency:"jpy" AND metadata["order"]:"B-2027-18"', limit: "100" } }
+      answer: { object: search_result, data: [ { id: ch_Y5V3J82PAAMSHL565KZE6U5L, object: charge, amount: 12000, amount_captured: 12000, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: otto@northwind.test, name: Otto Outside, phone: null }, captured: true, created: 1806231601, currency: jpy, customer: cus_RGQPSHMNPZTNM2, description: null, disputed: false, metadata: { order: B-2027-18 }, paid: true, payment_intent: pi_4EQYSUG5Y3CRAWZK4TJJ35YZ, payment_method_details: { card: { brand: mastercard, country: DE, last4: "4444" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_Y5V3J82PAAMSHL565KZE6U5L?s=ap } ], has_more: false, next_page: null, url: /v1/charges/search }
+      output: [ { payment: ch_Y5V3J82PAAMSHL565KZE6U5L, intent: pi_4EQYSUG5Y3CRAWZK4TJJ35YZ, currency: JPY, amount: "12000", paid: "12000", refunded: "0", left: "12000", state: done, isDisputed: false, customer: cus_RGQPSHMNPZTNM2, name: Otto Outside, mail: otto@northwind.test, about: null, method: card, cardBrand: mastercard, cardEnds: "4444", fields: [ { name: order, value: B-2027-18 } ], receipt: https://pay.stripe.com/receipts/payment/ch_Y5V3J82PAAMSHL565KZE6U5L?s=ap, madeAt: 2027-03-28T11:00:01Z } ]
+    - title: Nothing found
+      input: { cardEnds: "9999" }
+      request: { method: GET, path: /charges/search, query: { query: payment_method_details.card.last4:"9999", limit: "100" } }
+      answer: { object: search_result, data: [], has_more: false, next_page: null, url: /v1/charges/search }
+      output: []
+  read-payment:
+    - input: { payment: ch_K69HR7KD5RH2QKVLKSNHSFWY }
+      request: { method: GET, path: /charges/ch_K69HR7KD5RH2QKVLKSNHSFWY }
+      answer: { id: ch_K69HR7KD5RH2QKVLKSNHSFWY, object: charge, amount: 12000, amount_captured: 12000, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: kim@kunde.test, name: Kim Kunde, phone: null }, captured: true, created: 1806145201, currency: eur, customer: cus_9QMPQ4R6TZZZSF, description: Order B-2027-17, disputed: false, metadata: { order: B-2027-17 }, paid: true, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, payment_method_details: { card: { brand: visa, country: DE, last4: "4242" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_K69HR7KD5RH2QKVLKSNHSFWY?s=ap }
+      output: { payment: ch_K69HR7KD5RH2QKVLKSNHSFWY, intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, currency: EUR, amount: "120.00", paid: "120.00", refunded: "0.00", left: "120.00", state: done, isDisputed: false, customer: cus_9QMPQ4R6TZZZSF, name: Kim Kunde, mail: kim@kunde.test, about: Order B-2027-17, method: card, cardBrand: visa, cardEnds: "4242", fields: [ { name: order, value: B-2027-17 } ], receipt: https://pay.stripe.com/receipts/payment/ch_K69HR7KD5RH2QKVLKSNHSFWY?s=ap, madeAt: 2027-03-27T11:00:01Z }
+  change-payment:
+    - input: { payment: ch_K69HR7KD5RH2QKVLKSNHSFWY, about: Broken on arrival, fields: [ { name: case, value: C-12 } ] }
+      request: { method: GET, path: /charges/ch_K69HR7KD5RH2QKVLKSNHSFWY }
+      answer: { id: ch_K69HR7KD5RH2QKVLKSNHSFWY, object: charge, amount: 12000, amount_captured: 12000, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: kim@kunde.test, name: Kim Kunde, phone: null }, captured: true, created: 1806145201, currency: eur, customer: cus_9QMPQ4R6TZZZSF, description: Order B-2027-17, disputed: false, metadata: { order: B-2027-17 }, paid: true, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, payment_method_details: { card: { brand: visa, country: DE, last4: "4242" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_K69HR7KD5RH2QKVLKSNHSFWY?s=ap }
+      output: { payment: ch_K69HR7KD5RH2QKVLKSNHSFWY }
+      then:
+        - request: { method: POST, path: /charges/ch_K69HR7KD5RH2QKVLKSNHSFWY, body: { description: Broken on arrival, "metadata[case]": C-12 } }
+          answer: { id: ch_K69HR7KD5RH2QKVLKSNHSFWY, object: charge, amount: 12000, amount_captured: 12000, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: kim@kunde.test, name: Kim Kunde, phone: null }, captured: true, created: 1806145201, currency: eur, customer: cus_9QMPQ4R6TZZZSF, description: Broken on arrival, disputed: false, metadata: { order: B-2027-17, case: C-12 }, paid: true, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, payment_method_details: { card: { brand: visa, country: DE, last4: "4242" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_K69HR7KD5RH2QKVLKSNHSFWY?s=ap }
+      look:
+        request: { method: GET, path: /charges/ch_K69HR7KD5RH2QKVLKSNHSFWY }
+        answer: { id: ch_K69HR7KD5RH2QKVLKSNHSFWY, object: charge, amount: 12000, amount_captured: 12000, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: kim@kunde.test, name: Kim Kunde, phone: null }, captured: true, created: 1806145201, currency: eur, customer: cus_9QMPQ4R6TZZZSF, description: Broken on arrival, disputed: false, metadata: { order: B-2027-17, case: C-12 }, paid: true, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, payment_method_details: { card: { brand: visa, country: DE, last4: "4242" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_K69HR7KD5RH2QKVLKSNHSFWY?s=ap }
+        output: { payment: ch_K69HR7KD5RH2QKVLKSNHSFWY }
+      version: 76fd452c55d35c57ed960d3eb5f8282d
+  find-refunds:
+    - input: { payment: ch_UVQXYS3LN8CQYFQPZYQEDQM7 }
+      request: { method: GET, path: /refunds, query: { charge: ch_UVQXYS3LN8CQYFQPZYQEDQM7, limit: "100" } }
+      answer: { object: list, data: [ { id: re_XQ4CPNUKMKTFDSF9277ZVC36, object: refund, amount: 1000, charge: ch_UVQXYS3LN8CQYFQPZYQEDQM7, created: 1805713201, currency: eur, destination_details: { card: { reference_status: pending, reference_type: acquirer_reference_number, type: refund }, type: card }, metadata: {}, payment_intent: pi_5E5RGGKEVVKVRC5ZAD3VJWE6, reason: requested_by_customer, status: succeeded } ], has_more: false, url: /v1/refunds }
+      output: [ { refund: re_XQ4CPNUKMKTFDSF9277ZVC36, payment: ch_UVQXYS3LN8CQYFQPZYQEDQM7, intent: pi_5E5RGGKEVVKVRC5ZAD3VJWE6, currency: EUR, amount: "10.00", state: done, reason: requested_by_customer, failedBecause: null, reference: null, fields: [], madeAt: 2027-03-22T11:00:01Z } ]
+    - title: "By an own field: nothing found"
+      input: { fields: [ { name: case, value: C-99 } ] }
+      request: { method: GET, path: /refunds, query: { limit: "100" } }
+      answer: { object: list, data: [ { id: re_XQ4CPNUKMKTFDSF9277ZVC36, object: refund, amount: 1000, charge: ch_UVQXYS3LN8CQYFQPZYQEDQM7, created: 1805713201, currency: eur, destination_details: { card: { reference_status: pending, reference_type: acquirer_reference_number, type: refund }, type: card }, metadata: {}, payment_intent: pi_5E5RGGKEVVKVRC5ZAD3VJWE6, reason: requested_by_customer, status: succeeded } ], has_more: false, url: /v1/refunds }
+      output: []
+  read-refund:
+    - input: { refund: re_YSUJTVXAAGNKTE8JBE6Y2QRS }
+      request: { method: GET, path: /refunds/re_YSUJTVXAAGNKTE8JBE6Y2QRS }
+      answer: { id: re_YSUJTVXAAGNKTE8JBE6Y2QRS, object: refund, amount: 1250, charge: ch_K69HR7KD5RH2QKVLKSNHSFWY, created: 1806148800, currency: eur, destination_details: { card: { reference_status: pending, reference_type: acquirer_reference_number, type: refund }, type: card }, metadata: { case: C-12, nexgile_key: "${run.uuid}" }, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, reason: requested_by_customer, status: succeeded }
+      output: { refund: re_YSUJTVXAAGNKTE8JBE6Y2QRS, payment: ch_K69HR7KD5RH2QKVLKSNHSFWY, intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, currency: EUR, amount: "12.50", state: done, reason: requested_by_customer, failedBecause: null, reference: null, fields: [ { name: case, value: C-12 } ], madeAt: 2027-03-27T12:00:00Z }
+  make-refund:
+    - input: { payment: ch_K69HR7KD5RH2QKVLKSNHSFWY, amount: "12.50", currency: EUR, reason: requested_by_customer, fields: [ { name: case, value: C-12 } ] }
+      request: { method: GET, path: /charges/ch_K69HR7KD5RH2QKVLKSNHSFWY }
+      answer: { id: ch_K69HR7KD5RH2QKVLKSNHSFWY, object: charge, amount: 12000, amount_captured: 12000, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: kim@kunde.test, name: Kim Kunde, phone: null }, captured: true, created: 1806145201, currency: eur, customer: cus_9QMPQ4R6TZZZSF, description: Broken on arrival, disputed: false, metadata: { order: B-2027-17, case: C-12 }, paid: true, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, payment_method_details: { card: { brand: visa, country: DE, last4: "4242" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_K69HR7KD5RH2QKVLKSNHSFWY?s=ap }
+      output: { refund: re_YSUJTVXAAGNKTE8JBE6Y2QRS, payment: ch_K69HR7KD5RH2QKVLKSNHSFWY, currency: EUR, amount: "12.50", state: done, left: "107.50" }
+      then:
+        - request: { method: GET, path: /refunds, query: { charge: ch_K69HR7KD5RH2QKVLKSNHSFWY, limit: "100" } }
+          answer: { object: list, data: [], has_more: false, url: /v1/refunds }
+        - request: { method: POST, path: /refunds, headers: { idempotency-key: "${run.uuid}" }, body: { charge: ch_K69HR7KD5RH2QKVLKSNHSFWY, amount: "1250", reason: requested_by_customer, "metadata[case]": C-12, "metadata[nexgile_key]": "${run.uuid}" } }
+          answer: { id: re_YSUJTVXAAGNKTE8JBE6Y2QRS, object: refund, amount: 1250, charge: ch_K69HR7KD5RH2QKVLKSNHSFWY, created: 1806148800, currency: eur, destination_details: { card: { reference_status: pending, reference_type: acquirer_reference_number, type: refund }, type: card }, metadata: { case: C-12, nexgile_key: "${run.uuid}" }, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, reason: requested_by_customer, status: succeeded }
+      version: 8363c9dccb3d1d7821d973c3a73a817f
+    - title: "Paid by bank transfer: Stripe asks the customer for an account"
+      input: { payment: py_AS3FCZ4UUZC7TKRREXS2BF8K, amount: "100", currency: EUR, askAt: kim@kunde.test }
+      request: { method: GET, path: /charges/py_AS3FCZ4UUZC7TKRREXS2BF8K }
+      answer: { id: py_AS3FCZ4UUZC7TKRREXS2BF8K, object: charge, amount: 30000, amount_captured: 30000, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: kim@kunde.test, name: Kim Kunde, phone: null }, captured: true, created: 1805886001, currency: eur, customer: cus_9QMPQ4R6TZZZSF, description: null, disputed: false, metadata: {}, paid: true, payment_intent: pi_QV2BT7BW5RSBTUQG55SR9N74, payment_method_details: { customer_balance: {}, type: customer_balance }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/py_AS3FCZ4UUZC7TKRREXS2BF8K?s=ap }
+      output: { refund: pyr_8R5U7SVFC9XVPN7D8LA3M77D, payment: py_AS3FCZ4UUZC7TKRREXS2BF8K, currency: EUR, amount: "100.00", state: needs_customer, left: "200.00" }
+      then:
+        - request: { method: GET, path: /refunds, query: { charge: py_AS3FCZ4UUZC7TKRREXS2BF8K, limit: "100" } }
+          answer: { object: list, data: [], has_more: false, url: /v1/refunds }
+        - request: { method: POST, path: /refunds, headers: { idempotency-key: "${run.uuid}" }, body: { charge: py_AS3FCZ4UUZC7TKRREXS2BF8K, amount: "10000", instructions_email: kim@kunde.test, "metadata[nexgile_key]": "${run.uuid}" } }
+          answer: { id: pyr_8R5U7SVFC9XVPN7D8LA3M77D, object: refund, amount: 10000, charge: py_AS3FCZ4UUZC7TKRREXS2BF8K, created: 1806238800, currency: eur, destination_details: { type: customer_balance, customer_balance: {} }, metadata: { nexgile_key: "${run.uuid}" }, payment_intent: pi_QV2BT7BW5RSBTUQG55SR9N74, reason: null, status: requires_action, instructions_email: kim@kunde.test, next_action: { display_details: { email_sent: { email_sent_at: 1806238800, email_sent_to: kim@kunde.test }, expires_at: 1810126800 }, type: display_details } }
+      version: 85347329a31dce76dd3db1331360da13
+  cancel-refund:
+    - input: { refund: pyr_8R5U7SVFC9XVPN7D8LA3M77D }
+      request: { method: GET, path: /refunds/pyr_8R5U7SVFC9XVPN7D8LA3M77D }
+      answer: { id: pyr_8R5U7SVFC9XVPN7D8LA3M77D, object: refund, amount: 10000, charge: py_AS3FCZ4UUZC7TKRREXS2BF8K, created: 1806238800, currency: eur, destination_details: { type: customer_balance, customer_balance: {} }, metadata: { nexgile_key: "${run.uuid}" }, payment_intent: pi_QV2BT7BW5RSBTUQG55SR9N74, reason: null, status: requires_action, instructions_email: kim@kunde.test, next_action: { display_details: { email_sent: { email_sent_at: 1806238800, email_sent_to: kim@kunde.test }, expires_at: 1810126800 }, type: display_details } }
+      output: { refund: pyr_8R5U7SVFC9XVPN7D8LA3M77D }
+      then:
+        - request: { method: POST, path: /refunds/pyr_8R5U7SVFC9XVPN7D8LA3M77D/cancel }
+          answer: { id: pyr_8R5U7SVFC9XVPN7D8LA3M77D, object: refund, amount: 10000, charge: py_AS3FCZ4UUZC7TKRREXS2BF8K, created: 1806238800, currency: eur, destination_details: { type: customer_balance, customer_balance: {} }, metadata: { nexgile_key: "${run.uuid}" }, payment_intent: pi_QV2BT7BW5RSBTUQG55SR9N74, reason: null, status: canceled, instructions_email: kim@kunde.test, failure_reason: merchant_request, failure_balance_transaction: txn_5QW9H6MTXT4PZG4HVSTTR2BL }
+      look:
+        request: { method: GET, path: /refunds/pyr_8R5U7SVFC9XVPN7D8LA3M77D }
+        answer: { id: pyr_8R5U7SVFC9XVPN7D8LA3M77D, object: refund, amount: 10000, charge: py_AS3FCZ4UUZC7TKRREXS2BF8K, created: 1806238800, currency: eur, destination_details: { type: customer_balance, customer_balance: {} }, metadata: { nexgile_key: "${run.uuid}" }, payment_intent: pi_QV2BT7BW5RSBTUQG55SR9N74, reason: null, status: canceled, instructions_email: kim@kunde.test, failure_reason: merchant_request, failure_balance_transaction: txn_5QW9H6MTXT4PZG4HVSTTR2BL }
+        output: { refund: pyr_8R5U7SVFC9XVPN7D8LA3M77D }
+starts:
+  payment-received:
+    - input: { customer: cus_9QMPQ4R6TZZZSF }
+      event:
+        headers: { stripe-signature: "t=1806402000,v1=0000000000000000000000000000000000000000000000000000000000000000,v0=1111111111111111111111111111111111111111111111111111111111111111" }
+        body: { id: evt_KE5ZAEZHPPKUDLGASNXDC5CW, object: event, api_version: 2022-11-15, created: 1806402000, data: { object: { id: ch_CKLPLU394K6WVJ2NMCN8QE5G } }, livemode: false, type: charge.succeeded }
+      ask:
+        request: { method: GET, path: /events, query: { "types[]": [ charge.succeeded, charge.captured ], "created[gte]": "1806400800", "created[lt]": "1806404400", limit: "100" } }
+        answer: { object: list, data: [ { id: evt_KE5ZAEZHPPKUDLGASNXDC5CW, object: event, api_version: 2026-12-16.endive, created: 1806402000, data: { object: { id: ch_CKLPLU394K6WVJ2NMCN8QE5G, object: charge, amount: 2500, amount_captured: 2500, amount_refunded: 0, billing_details: { address: { city: null, country: DE, line1: null, line2: null, postal_code: "50667", state: null }, email: kim@kunde.test, name: Kim Kunde, phone: null }, captured: true, created: 1806402000, currency: eur, customer: cus_9QMPQ4R6TZZZSF, description: null, disputed: false, metadata: { order: B-2027-20 }, paid: true, payment_intent: pi_WDMXRHTBVUNELFFTDJDN3Z7P, payment_method_details: { card: { brand: visa, country: DE, last4: "4242" }, type: card }, receipt_email: null, refunded: false, status: succeeded, receipt_url: https://pay.stripe.com/receipts/payment/ch_CKLPLU394K6WVJ2NMCN8QE5G?s=ap } }, type: charge.succeeded } ], has_more: false, url: /v1/events }
+        nothing: { object: list, data: [], has_more: false, url: /v1/events }
+      output: { payment: ch_CKLPLU394K6WVJ2NMCN8QE5G, intent: pi_WDMXRHTBVUNELFFTDJDN3Z7P, currency: EUR, amount: "25.00", paid: "25.00", refunded: "0.00", left: "25.00", state: done, isDisputed: false, customer: cus_9QMPQ4R6TZZZSF, name: Kim Kunde, mail: kim@kunde.test, about: null, method: card, cardBrand: visa, cardEnds: "4242", fields: [ { name: order, value: B-2027-20 } ], receipt: https://pay.stripe.com/receipts/payment/ch_CKLPLU394K6WVJ2NMCN8QE5G?s=ap, madeAt: 2027-03-30T10:20:00Z, at: 2027-03-30T10:20:00Z }
+  refund-failed:
+    - input: {}
+      event:
+        headers: { stripe-signature: "t=1806402000,v1=0000000000000000000000000000000000000000000000000000000000000000,v0=1111111111111111111111111111111111111111111111111111111111111111" }
+        body: { id: evt_NLNHQXD5NQVKJCBM53EU87QU, object: event, api_version: 2022-11-15, created: 1806402000, data: { object: { id: re_YSUJTVXAAGNKTE8JBE6Y2QRS } }, livemode: false, type: refund.failed }
+      ask:
+        request: { method: GET, path: /events, query: { "types[]": refund.failed, "created[gte]": "1806400800", "created[lt]": "1806404400", limit: "100" } }
+        answer: { object: list, data: [ { id: evt_NLNHQXD5NQVKJCBM53EU87QU, object: event, api_version: 2026-12-16.endive, created: 1806402000, data: { object: { id: re_YSUJTVXAAGNKTE8JBE6Y2QRS, object: refund, amount: 1250, charge: ch_K69HR7KD5RH2QKVLKSNHSFWY, created: 1806148800, currency: eur, destination_details: { card: { reference_status: pending, reference_type: acquirer_reference_number, type: refund }, type: card }, metadata: { case: C-12, nexgile_key: "${run.uuid}" }, payment_intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, reason: requested_by_customer, status: failed, failure_reason: lost_or_stolen_card, failure_balance_transaction: txn_JSSQUCAEZC8ZS5JY4AU3PHBX } }, type: refund.failed } ], has_more: false, url: /v1/events }
+        nothing: { object: list, data: [], has_more: false, url: /v1/events }
+      output: { refund: re_YSUJTVXAAGNKTE8JBE6Y2QRS, payment: ch_K69HR7KD5RH2QKVLKSNHSFWY, intent: pi_6YB6ZQUUWRXKEPXJQ598R2UU, currency: EUR, amount: "12.50", state: failed, reason: requested_by_customer, failedBecause: lost_or_stolen_card, reference: null, fields: [ { name: case, value: C-12 } ], madeAt: 2027-03-27T12:00:00Z, at: 2027-03-30T10:20:00Z }
+  dispute-opened:
+    - input: {}
+      event:
+        headers: { stripe-signature: "t=1806402000,v1=0000000000000000000000000000000000000000000000000000000000000000,v0=1111111111111111111111111111111111111111111111111111111111111111" }
+        body: { id: evt_WNVJER6KV3DLZQB3BV47AHDX, object: event, api_version: 2022-11-15, created: 1806402000, data: { object: { id: dp_JV392FV2AJN3PCGYV4PY6PHY } }, livemode: false, type: charge.dispute.created }
+      ask:
+        request: { method: GET, path: /events, query: { "types[]": charge.dispute.created, "created[gte]": "1806400800", "created[lt]": "1806404400", limit: "100" } }
+        answer: { object: list, data: [ { id: evt_WNVJER6KV3DLZQB3BV47AHDX, object: event, api_version: 2026-12-16.endive, created: 1806402000, data: { object: { id: dp_JV392FV2AJN3PCGYV4PY6PHY, object: dispute, amount: 2500, charge: ch_CKLPLU394K6WVJ2NMCN8QE5G, created: 1806402000, currency: eur, evidence_details: { due_by: 1807611600, has_evidence: false, past_due: false, submission_count: 0 }, is_charge_refundable: false, metadata: {}, payment_intent: pi_WDMXRHTBVUNELFFTDJDN3Z7P, reason: product_not_received, status: needs_response } }, type: charge.dispute.created } ], has_more: false, url: /v1/events }
+        nothing: { object: list, data: [], has_more: false, url: /v1/events }
+      output: { dispute: dp_JV392FV2AJN3PCGYV4PY6PHY, payment: ch_CKLPLU394K6WVJ2NMCN8QE5G, intent: pi_WDMXRHTBVUNELFFTDJDN3Z7P, currency: EUR, amount: "25.00", reason: product_not_received, answerUntil: 2027-04-13T10:20:00Z, at: 2027-03-30T10:20:00Z }
+tasks:
+  - { language: en, text: has this customer paid already, finds: find-payments }
+  - { language: en, text: give the customer 20 euros back, finds: make-refund }
+  - { language: en, text: how much of the payment can still be refunded, finds: read-payment }
+  - { language: en, text: when a customer pays, finds: payment-received }
+  - { language: en, text: a customer disputes a charge at the bank, finds: dispute-opened }
+  - { language: de, text: Zahlung erstatten, finds: make-refund }
+  - { language: de, text: Zahlungen eines Kunden suchen, finds: find-payments }
+  - { language: de, text: wenn eine Erstattung gescheitert ist, finds: refund-failed }
+  - { language: de, text: neuen Kunden anlegen, finds: make-customer }

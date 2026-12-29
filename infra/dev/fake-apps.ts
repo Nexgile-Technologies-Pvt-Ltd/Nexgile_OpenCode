@@ -60,6 +60,7 @@ import { createIntercom } from './fake-apps/intercom.ts'
 import { createNotion } from './fake-apps/notion.ts'
 import { createSalesforce } from './fake-apps/salesforce.ts'
 import { createSap } from './fake-apps/sap.ts'
+import { createStripe } from './fake-apps/stripe.ts'
 import { createZendesk } from './fake-apps/zendesk.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
@@ -84,6 +85,7 @@ export { DEV_TRELLO, trelloToken } from './fake-apps/trello.ts'
 export { DEV_LINEAR, linearKey, linearSignature } from './fake-apps/linear.ts'
 export { DEV_FRESHDESK } from './fake-apps/freshdesk.ts'
 export { DEV_HUBSPOT, hubspotSignature } from './fake-apps/hubspot.ts'
+export { DEV_STRIPE, stripeKey, stripeSignature } from './fake-apps/stripe.ts'
 export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
 
 export const FAKE_APPS_PORT = 4154
@@ -96,7 +98,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly }
 
 /** What a test does with the services in its own process. */
 export interface Apps {

@@ -797,6 +797,44 @@ It follows these documents, read on 2026-12-29: [api.sap.com/products/SAPS4HANAC
 | `POST /_dev/sap/print` | { "invoice": "90000002" }: an invoice to a customer is printed, so there is a file of it |
 | `POST /_dev/sap/revoke` | { "user": "NEXGILE_AGENTS" }: an administrator locks this user |
 
+### Stripe: customers, payments, refunds and disputes
+
+`stripe`, at `/api.stripe.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A refund of more than what is left | 400 "Refund amount (€60.00) is greater than unrefunded amount on charge (€50.00)" | [docs.stripe.com](https://docs.stripe.com/api/refunds/create) |
+| A refund of a payment that went back already | 400 charge_already_refunded | [docs.stripe.com](https://docs.stripe.com/error-codes#charge-already-refunded) |
+| A refund of a payment that the customer disputes | 400 charge_disputed | [docs.stripe.com](https://docs.stripe.com/error-codes#charge-disputed) |
+| A refund of a payment that is only reserved | 400 | [docs.stripe.com](https://docs.stripe.com/refunds#issue-refunds) |
+| The same key with another amount | 400 idempotency_error | [docs.stripe.com](https://docs.stripe.com/api/idempotent_requests) |
+| Cancelling a refund that is on its way | 400 | [docs.stripe.com](https://docs.stripe.com/refunds#cancel-refund) |
+| A key without the permission | 403 with the name of the permission, such as 'rak_charge_write' | [docs.stripe.com](https://docs.stripe.com/keys/permissions-reference) |
+| A key that was taken back, or none | 401 | [docs.stripe.com](https://docs.stripe.com/api/errors) |
+| Something with a number that is not there | 404 resource_missing | [docs.stripe.com](https://docs.stripe.com/error-codes#resource-missing) |
+| A field that the API does not know | 400 parameter_unknown | [docs.stripe.com](https://docs.stripe.com/error-codes#parameter-unknown) |
+| A search with AND and OR, with more than ten parts, or in a field that it does not know | 400 | [docs.stripe.com](https://docs.stripe.com/search#search-query-language) |
+| More than 100 requests in a second, or 20 searches | 429 rate_limit, and no Retry-After | [docs.stripe.com](https://docs.stripe.com/rate-limits) |
+
+It does not play: how a customer pays: the command pay says that somebody has; subscriptions, invoices, products, payouts and the balance; accounts that work for other accounts (Connect); a search that is more than a minute behind; two requests that hold the same record (lock_timeout); GET /v1/account, which most keys with chosen permissions may not ask.
+
+It follows these documents, read on 2026-12-29: [docs.stripe.com/api](https://docs.stripe.com/api), [docs.stripe.com/api/idempotent_requests](https://docs.stripe.com/api/idempotent_requests), [docs.stripe.com/refunds](https://docs.stripe.com/refunds), [docs.stripe.com/search](https://docs.stripe.com/search), [docs.stripe.com/webhooks](https://docs.stripe.com/webhooks), [docs.stripe.com/keys/permissions-reference](https://docs.stripe.com/keys/permissions-reference), [docs.stripe.com/currencies](https://docs.stripe.com/currencies), [docs.stripe.com/error-codes](https://docs.stripe.com/error-codes), [docs.stripe.com/payments/multicapture](https://docs.stripe.com/payments/multicapture).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/stripe/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
+| `POST /_dev/stripe/roll_secret` | {}: the secret of the address is changed, and for a day both sign ("Stripe generates one signature for each secret") |
+| `POST /_dev/stripe/pay` | { "customer": "kim", "coins"?: 12000, "currency"?: "eur", "order"?: "B-2027-20", "by"?: "card" \| "customer_balance", "reserve"?: true }: a customer pays in the shop, or only allows it |
+| `POST /_dev/stripe/capture` | { "payment": "B-2027-19", "coins"?: 5000, "more"?: true, "older"?: true }: the shop takes the money that is reserved, or a part. more: another part comes. older: the shop speaks a version of before 2025-03-31, and the rest counts as refunded |
+| `POST /_dev/stripe/refund` | { "payment": "B-2027-17", "coins"?: 1000, "reason"?: "duplicate" }: a colleague refunds in the Dashboard |
+| `POST /_dev/stripe/refund_becomes` | { "refund": "re_…", "status": "pending" \| "succeeded" \| "failed", "because"?: "lost_or_stolen_card" }: the bank of the customer answers |
+| `POST /_dev/stripe/dispute` | { "payment": "B-2027-17", "reason"?: "product_not_received", "no_answer"?: true }: the customer complains at the bank. no_answer: the bank takes none |
+| `POST /_dev/stripe/customer` | { "customer": "kim", "name"?: "Kim Neu", "phone"?: "+49 30 0000009" }: a colleague changes a customer in the Dashboard |
+| `POST /_dev/stripe/balance` | { "empty": true }: there is no money left at Stripe, so a refund to a card waits, and another one fails |
+| `POST /_dev/stripe/search` | { "on": false }: this account may not search, as one in India |
+| `POST /_dev/stripe/may` | { "person": "eddie", "permissions": ["charge_read"] }: what the key of this person may do: charge_read, charge_write, customer_read, customer_write, event_read |
+| `POST /_dev/stripe/revoke` | { "person": "adam" }: the key of this person is taken back |
+
 ### Jira (cloud)
 
 `jira`, at `/api.atlassian.com`, `/auth.atlassian.com`, `/acme.atlassian.net`.
