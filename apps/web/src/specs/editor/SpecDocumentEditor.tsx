@@ -1105,11 +1105,11 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   }, [editor, synced])
 
   return (
-    <div ref={area} className={wait ? 'spec-editor relative min-h-72' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready}>
+    <div ref={area} className={wait ? 'spec-editor spec-editor-waits relative min-h-[max(50vh,22rem)]' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready}>
       <EditorContent editor={editor} lang={lang} />
-      {/* A page without a word looks like one that nobody wrote yet. This lies over the empty text, so that the text stands where it stays when it comes */}
-      {wait === 'server' && <LoadingRows rows={5} label={t('specs.project.spec.loading')} className="absolute inset-x-0 top-0" data-editor-loading="" />}
-      {wait === 'network' && <p className="absolute inset-x-0 top-0 text-label-sm text-muted-foreground" data-editor-not-here="">{t('specs.editor.status.notHere')}</p>}
+      {/* A page without a word looks like one that nobody wrote yet. This lies over the empty line of the text, under the line of facts, so that the text stands where it stays when it comes */}
+      {wait === 'server' && <LoadingRows rows={5} label={t('specs.project.spec.loading')} className="absolute inset-x-0 -mt-8" data-editor-loading="" />}
+      {wait === 'network' && <p className="absolute inset-x-0 -mt-8 text-label-sm text-muted-foreground" data-editor-not-here="">{t('specs.editor.status.notHere')}</p>}
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
       {isInFrame ? <SelectionBar ctx={ctx} place={place} chosenByPage={chosenByPage} /> : <SelectionMenu ctx={ctx} place={place} />}

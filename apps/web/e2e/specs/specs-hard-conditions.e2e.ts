@@ -236,6 +236,15 @@ test('the text of a document is on its way: the page shows that it waits, says w
   const area = page.locator('[data-editor-ready]')
   const waits = area.locator('[data-editor-loading]')
   const notHere = area.locator('[data-editor-not-here]')
+  /** What stands for the text begins under the line of facts, where the text will begin. */
+  const isUnderFacts = async (what: Locator) => {
+    const facts = area.locator('[data-under-title]')
+    await expect(facts).toContainText(/\S/)
+    await expect.poll(async () => {
+      const [above, line, own] = [await facts.boundingBox(), await area.locator('[data-under-title] ~ p').first().boundingBox(), await what.boundingBox()]
+      return above && line && own ? own.y >= above.y + above.height && Math.abs(own.y - line.y) <= 3 : 'not drawn'
+    }).toBe(true)
+  }
 
   await test.step('it takes long', async () => {
     await page.goto(`${base}/s/${shop.specs[0]!.slug}/requirements`)
@@ -243,6 +252,7 @@ test('the text of a document is on its way: the page shows that it waits, says w
     await expect(area).toHaveAttribute('aria-busy', 'true')
     await holds(() => waits.count(), 1, 1_000, 'the lines that stand for the text')
     await expect(notHere).toHaveCount(0)
+    await isUnderFacts(waits)
     line = 'fine'
     onward()
     await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 20_000 })
@@ -255,6 +265,9 @@ test('the text of a document is on its way: the page shows that it waits, says w
     line = 'gone'
     await page.goto(`${base}/features/saved-basket`)
     await expect(notHere).toHaveText(en('specs.editor.status.notHere'), { timeout: 20_000 })
+    await isUnderFacts(notHere)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await isUnderFacts(notHere)
     line = 'fine'
     // it asks by itself
     await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 40_000 })

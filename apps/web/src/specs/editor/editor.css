@@ -16,6 +16,9 @@
   white-space: pre-wrap;
 }
 
+/* The text is on its way: only its empty line is there, and what stands for the text begins at it (SpecDocumentEditor.tsx) */
+.spec-editor-waits .spec-editor-content { min-height: 0 !important; padding-bottom: 0 !important; }
+
 .spec-editor .spec-editor-content:focus-visible {
   box-shadow: 0 0 0 2px var(--accent-solid);
 }
