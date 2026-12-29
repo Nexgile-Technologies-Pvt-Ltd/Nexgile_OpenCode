@@ -1394,6 +1394,23 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // QAL-2: repositories that cannot be read any more since one moment (the GitHub App suspended, uninstalled or taken away, a repository deleted,
+  // a connection removed): to the Owners and Admins of the projects that use them, once, with how many. `projectId`, `projectKey`: the first of
+  // their projects; `elsewhere`: how many more of them. `mayRepair`: whether they may give the access again.
+  'specs.repositories.unread': {
+    category: 'specs',
+    owner: 'QAL-2',
+    payload: z.strictObject({
+      projectId: Id,
+      projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+      repositories: z.number().int().min(1),
+      why: z.enum(['removed', 'suspended']),
+      elsewhere: z.number().int().min(1).optional(),
+      mayRepair: z.boolean(),
+    }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // RPO-14: fixes of release branches that the default branch does not have after a day (counts only, never a branch or a
   // commit): to the project's Owners and Admins.
   'specs.release_fixes.missing': {

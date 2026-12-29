@@ -313,6 +313,7 @@ import { exportEnv } from './specs/repo-sync/routes.ts'
 import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
 import { registerRepoSyncPushes } from './specs/repo-sync/pushes.ts'
 import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
+import { followUnread, registerUnreadNotice } from './specs/repo-sync/unread-notice.ts'
 import { registerVersionResolver } from './specs/versions/store.ts'
 import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
 import { privacyMetricsFor } from './privacy/metrics.ts'
@@ -1325,6 +1326,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-13: which documents of specs a push to the default branch changed, for the status line of the spec's page
     const removeRepoSyncPushes = registerRepoSyncPushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     deps.lifecycle.onShutdown('specs.repo_sync.pushes', async () => removeRepoSyncPushes())
+    // QAL-2: who looks after a project hears that a repository of it cannot be read any more
+    registerUnreadNotice(registry, () => ({ db, notifier: createSpecsNotifier(deps.notifier), logger }))
+    const removeUnread = followUnread({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now })
+    deps.lifecycle.onShutdown('specs.repositories.unread', async () => removeUnread())
     // STU-11: the same for the folders of Studio's projects, on every branch
     const removeStudioPushes = registerStudioGitPushes({ bus: deps.git.bus, db, queue: deps.git.queue, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) })
     deps.lifecycle.onShutdown('studio.git.pushes', async () => removeStudioPushes())

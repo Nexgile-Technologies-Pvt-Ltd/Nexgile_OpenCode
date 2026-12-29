@@ -136,6 +136,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.new_code.waiting', 'specs', true, true, false),
   entry('specs.drift.differences_waiting', 'specs', true, true, false),
   entry('specs.drift.person_left', 'specs', true, true, false),
+  entry('specs.repositories.unread', 'specs', true, true, false),
   entry('specs.release_fixes.missing', 'specs', true, true, false),
   entry('specs.project_request.received', 'specs', true, true, false),
   entry('specs.project_request.changed', 'specs', true, true, false),

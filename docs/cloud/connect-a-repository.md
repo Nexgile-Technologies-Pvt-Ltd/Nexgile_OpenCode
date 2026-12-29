@@ -69,7 +69,7 @@ GitHub account is chosen; for an account of another host **Manage Git connection
 (owners and admins) asks GitHub for the list again; it can be used once every 5 minutes per account.
 
 When the App is suspended on GitHub, New workspace says so: its repositories cannot be checked out until someone
-unsuspends it on GitHub.
+unsuspends it on GitHub. The people who look after the Specs projects that use its repositories get a message about it.
 
 When the sign-in of a connection to another host no longer works, such as a token that was revoked, New workspace says so
 and owners and admins replace it under **Manage Git connections**. With several connections, New workspace opens with one that

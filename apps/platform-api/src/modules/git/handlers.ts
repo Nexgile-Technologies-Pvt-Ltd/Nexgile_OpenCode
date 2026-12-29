@@ -280,7 +280,7 @@ export function gitHandlers(deps: AppDeps): {
             const removed = await removeInstallation(tx, inst.id, new Date(deps.now()))
             if (!removed) throw new ApiError('not_found')
             if (credential) await deleteCredential(tx, inst.id)
-            if (removed.repositoryIds.length > 0) await enqueueRepositoriesRemoved(git, tx, inst.id, removed.removedAt, 'detached')
+            if (removed.repositoryIds.length > 0) await enqueueRepositoriesRemoved(git, tx, inst.id, removed.removedAt, 'detached', actor.userId)
             await deps.auditSink.record(
               {
                 action: 'git.installation.detached',

@@ -182,7 +182,7 @@ describe('processing', () => {
       await g.until(5000, async () => calls.length === 1, 'the hook is called')
       expect(await repos(g.org.id)).toEqual(['octo-org/alpha', 'octo-org/beta', 'octo-org/gamma'])
       const deltaId = ((await g.w.t.admin`select id from repositories where external_id = '50004'`) as Array<{ id: string }>)[0]!.id
-      expect(calls[0]).toEqual({ orgId: g.org.id, installationId, repositoryIds: [deltaId], reason: 'removed_from_installation' })
+      expect(calls[0]).toEqual({ orgId: g.org.id, installationId, repositoryIds: [deltaId], removedAt: expect.any(Date), byUserId: null, reason: 'removed_from_installation' })
     } finally {
       remove()
     }

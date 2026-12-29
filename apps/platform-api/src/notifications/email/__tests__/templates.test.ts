@@ -46,6 +46,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // DFT-5: one that waits has its own page; one where nobody knows who left, or only pages
   one('specs.drift.differences_waiting', { ...SAMPLE_PAYLOADS['specs.drift.differences_waiting'], differences: 1, number: 12 }, ctx)
   for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
+  // QAL-2: both reasons, of one and of many, for who may give the access again and for who asks
+  for (const some of [{ why: 'suspended', repositories: 3, mayRepair: false }, { why: 'removed', repositories: 2, elsewhere: 1 }, { why: 'suspended', elsewhere: 4 }] as const) one('specs.repositories.unread', { ...SAMPLE_PAYLOADS['specs.repositories.unread'], ...some }, ctx)
   for (const type of TYPES.filter((x) => x.startsWith('thread.'))) one(type, { ...SAMPLE_PAYLOADS['thread.needs_you'], title: null }, ctx)
   one('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], inviterName: null }, ctx)
   // docs/cloud/setup.md: each step that can be handed over, with and without the name of whoever did

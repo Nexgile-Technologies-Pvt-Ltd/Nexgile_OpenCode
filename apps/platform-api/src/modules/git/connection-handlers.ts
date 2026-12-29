@@ -163,7 +163,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
         const caller = callerOf(ctx, params.orgId)
         await quota('git.connections.rotate', params.orgId, TOKEN_ROTATIONS_PER_ORG_HOUR)
         const result = await rotateToken(deps.gitTokens, caller, params.installationId, body, {
-          onRemoved: (tx, removedAt) => enqueueRepositoriesRemoved(deps.git, tx, params.installationId, removedAt, 'sync'),
+          onRemoved: (tx, removedAt) => enqueueRepositoriesRemoved(deps.git, tx, params.installationId, removedAt, 'sync', caller.userId),
         })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return answer(params.orgId, result)
@@ -193,7 +193,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
         const at = new Date(deps.now())
         const removed = await removeRepository(tx, { ...deps.gitTokens, now: () => at.getTime() }, caller, params.installationId, params.repositoryId)
         // PLT-05's hook takes the repository out of the workspaces that use it
-        if (removed.length > 0) await enqueueRepositoriesRemoved(deps.git, tx, params.installationId, at, 'removed_from_installation')
+        if (removed.length > 0) await enqueueRepositoriesRemoved(deps.git, tx, params.installationId, at, 'removed_from_installation', caller.userId)
         return undefined
       },
     },

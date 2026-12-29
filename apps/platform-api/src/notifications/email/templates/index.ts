@@ -710,6 +710,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
   'specs.drift.differences_waiting': (data, ctx) => differencesEmail(data, ctx),
   'specs.drift.person_left': (data, ctx) => personLeftEmail(data, ctx),
+  'specs.repositories.unread': (data, ctx) => unreadRepositoriesEmail(data, ctx),
   'specs.release_fixes.missing': (data, ctx) => releaseFixesEmail(data.projectKey, data.fixes, ctx),
   'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
@@ -1367,6 +1368,28 @@ function personLeftEmail({ projectKey, personName, differences, pages }: Notific
       ...(pages > 0 ? [{ key: `${P}.specs.drift.person_left.pages`, params: { count: pages } }] : []),
     ],
     action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/differences` },
+    reason: reason(ctx),
+  }
+}
+
+/** QAL-2: how many repositories cannot be read any more and why, what that means, and the way to the place where it is repaired. */
+function unreadRepositoriesEmail({ projectKey, repositories, why, elsewhere = 0, mayRepair }: NotificationPayload<'specs.repositories.unread'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey, count: repositories }
+  // whoever a personal space belongs to may always do it
+  const repairs = mayRepair || ctx.personal
+  const subject: Msg = { key: `${P}.specs.repositories.unread.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${P}.specs.repositories.unread.${why}`, params },
+      ...(elsewhere > 0 ? [{ key: `${P}.specs.repositories.unread.elsewhere`, params: { projectKey, count: elsewhere } }] : []),
+      { key: `${P}.specs.repositories.unread.means`, params },
+      { key: `${P}.specs.repositories.unread.${repairs ? 'repair' : 'ask'}`, params },
+    ],
+    action: repairs
+      ? { label: { key: `${P}.specs.repositories.unread.action` }, href: `${orgPath(ctx)}/settings/git` }
+      : { label: { key: `${P}.specs.repositories.unread.actionAsk`, params: { projectKey } }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/settings/repositories` },
     reason: reason(ctx),
   }
 }

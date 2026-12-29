@@ -599,6 +599,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.codeRead.failed.spaceAsk': 'team',
   // who may not repair the connection of a repository reads who can; the owner of a personal space may
   'specs.unread.ask': 'team',
+  'web.notifications.email.specs.repositories.unread.ask': 'team',
   // who may not connect code or places reads whom to ask; the owner of a personal space may
   'specs.start.code.ask': 'team',
   'specs.firstSteps.codeAskNobody': 'team',

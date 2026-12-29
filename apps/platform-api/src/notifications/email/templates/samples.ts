@@ -186,6 +186,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.new_code.weekly': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fresh: 2, folders: 5 },
   'specs.drift.differences_waiting': { projectId: TEST_CASE.projectId, projectKey: 'NEX', differences: 3, number: null, elsewhere: 2 },
   'specs.drift.person_left': { projectId: TEST_CASE.projectId, projectKey: 'NEX', personName: 'Kim Example', differences: 3, pages: 2 },
+  'specs.repositories.unread': { projectId: TEST_CASE.projectId, projectKey: 'NEX', repositories: 1, why: 'removed', mayRepair: true },
   'specs.release_fixes.missing': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fixes: 2 },
   'specs.new_code.waiting': { projectId: TEST_CASE.projectId, projectKey: 'NEX', folders: 1, files: 10, days: 14 },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },

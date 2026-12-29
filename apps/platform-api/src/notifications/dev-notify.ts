@@ -254,6 +254,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', differences: 3, number: null, elsewhere: 2 }
     case 'specs.drift.person_left':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', personName: 'Kim Example', differences: 3, pages: 2 }
+    case 'specs.repositories.unread':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', repositories: 2, why: 'suspended', elsewhere: 1, mayRepair: true }
     case 'specs.release_fixes.missing':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixes: 2 }
     case 'specs.programme.joined':
