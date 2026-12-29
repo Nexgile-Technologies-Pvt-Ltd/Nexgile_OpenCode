@@ -29,8 +29,8 @@ const RADIO = 'mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] outline-none'
 /** The place that is chosen, or the last one when the step beside it went away meanwhile. */
 export const placeOfKey = (places: readonly StepPlace[], key: string): StepPlace | undefined => places.find((place) => place.key === key) ?? places.findLast(({ depth }) => depth === 0)
 
-/** `kinds`: what can be chosen here. A package may hold others. */
-export function NewStepPanel({ context, picture, at, disabled, kinds = STEP_KINDS, onAdd, onClose }: { context: Context; picture: Picture; at: string; disabled: boolean; kinds?: readonly StepKind[]; onAdd(kind: StepKind, title: string, place: StepPlace, language?: ScriptLanguage): void; onClose(): void }) {
+/** `kinds`: what can be chosen here. A package may hold others. `hasOthers`: a step can start a flow of another project. */
+export function NewStepPanel({ context, picture, at, disabled, kinds = STEP_KINDS, hasOthers = false, onAdd, onClose }: { context: Context; picture: Picture; at: string; disabled: boolean; kinds?: readonly StepKind[]; hasOthers?: boolean; onAdd(kind: StepKind, title: string, place: StepPlace, language?: ScriptLanguage): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -69,7 +69,7 @@ export function NewStepPanel({ context, picture, at, disabled, kinds = STEP_KIND
                 <input type="radio" name={`${id}-kind`} value={one} checked={kind === one} onChange={() => setKind(one)} aria-describedby={`${id}-${one}`} className={RADIO} data-new-step-kind={one} />
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5 text-label-sm font-medium"><Icon aria-hidden="true" className="size-4 shrink-0" />{t(KIND_WORDS[one])}</span>
-                  <span id={`${id}-${one}`} className="block text-label-sm text-secondary">{t(KIND_ABOUT[one])}</span>
+                  <span id={`${id}-${one}`} className="block text-label-sm text-secondary">{t(one === 'workflow' && hasOthers ? 'studio.canvas.about.anyWorkflow' : KIND_ABOUT[one])}</span>
                 </span>
               </label>
             )

@@ -31,7 +31,7 @@ const valueOf = (files: PackageFiles, path: string) => lookAt(files, path)?.valu
 const mistakes = (files: PackageFiles) => checkPackage(files).findings.filter(isError).map(({ code, file }) => `${code} ${file}`)
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/g, ' ')
 const formOf = (files: PackageFiles, more: Partial<Editing> = {}, file = READER) => {
-  const editing = { files, model: readPackage(files).package.model, findings: checkPackage(files).findings, isLocked: false, hasConnections: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model: readPackage(files).package.model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasConnections: true, run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 /** The project says fewer sites than the area. */

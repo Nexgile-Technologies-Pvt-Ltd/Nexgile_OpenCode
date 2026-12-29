@@ -17,6 +17,7 @@ import { WAIT_FOR_CHECK_MS, within } from '../code/notes'
 import { secretsToSave } from '../code/secrets'
 import { useCheck } from '../code/use-check'
 import { useGap } from '../gaps'
+import { type Others, useOthers } from '../others/use-others'
 import { useSystems } from '../ready/systems'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
@@ -47,7 +48,11 @@ export interface Editing {
   hasFiles: boolean
   /** A read can say about which tables agents may ask (DAT-5). */
   hasQuestions: boolean
-  /** What the forms know about the ready connections. */
+  /** The other projects whose flows and agents this one may use (FLW-5). */
+  others: Others
+  /** Flows of other projects are offered. */
+  hasOthers: boolean
+  /** What the forms know about the ready connections and about other projects. */
   systems: KnownSystems | undefined
   /** Whether steps with code, and scripts for them, are offered here (SBX-2). */
   hasScripts: boolean
@@ -83,6 +88,7 @@ export function useEditing({ client, project, version, files: saved, findings: f
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const hasMails = useGap('flw', orgId)
+  const hasOthers = hasMails
   const hasConnections = useGap('cnx', orgId)
   const hasBases = useGap('kbs', orgId)
   const hasFiles = useGap('fil', orgId)
@@ -105,10 +111,11 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [client, orgId, project.id, userId, history, keeper])
   const now = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const { files, toDecide, changes } = now.code
-  const systems = useSystems(files, hasConnections)
   const { checked, findingsOf } = useCheck(files, first)
   page.current = { onReload, findingsOf, locks: project.locks }
   const { model } = useMemo(() => readFiles(files), [files]).package
+  const others = useOthers({ client, orgId, files, model, isOn: hasOthers })
+  const systems = useSystems(files, hasConnections, others.known)
 
   useEffect(() => {
     void store.open()
@@ -167,5 +174,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, checkedFiles: checked.files, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, systems, hasScripts, hasContentRules, refusal, setRefusal, said, run, write, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, checkedFiles: checked.files, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, others, hasOthers, systems, hasScripts, hasContentRules, refusal, setRefusal, said, run, write, attempt, undo, redo }
 }

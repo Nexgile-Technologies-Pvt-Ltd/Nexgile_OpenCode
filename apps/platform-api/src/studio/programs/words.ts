@@ -157,6 +157,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.classes.measure': { says: 'Let a Runtime say how sure its model is of the marked cases.' },
   'studio.classes.stop': { says: 'Stop that.' },
   // what the organisation has
+  'studio.packages.list': { says: 'The packages that have a release, and which flows and agents each of them lets another package use.' },
+  'studio.packages.get': { says: 'The releases of one package, with what a flow or an agent takes and gives that another package may use.' },
   'studio.agents.list': { says: 'Every agent of every project that you see.' },
   'studio.progress.list': { says: 'How far each project is on its way to a Runtime.' },
   'studio.allRuntimes.get': { says: 'All Runtimes and their areas: how much works, fails, waits and costs, and who answers for it.' },

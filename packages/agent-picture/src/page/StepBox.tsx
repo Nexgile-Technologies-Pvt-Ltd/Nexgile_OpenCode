@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { Box, PlacedStep } from '../arrange.ts'
 import { CARD } from '../size.ts'
 import { rem } from '../view-model.ts'
-import { iconOf, shapeOf } from './shapes.ts'
+import { iconOfStep, shapeOf } from './shapes.ts'
 import { boxStyle, clamp } from './style.ts'
 
 export interface StepFact {
@@ -45,7 +45,7 @@ const FOUND = 'fill-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-rai
 
 export function StepBox({ placed, kind, title, aside, place, facts, isActive, isOpen, isFound = false, stroke, strokeWidth = 1.25, dashes, roundDashes = false, fill, titleLook = 'text-foreground', onActive, onOpen, data }: StepBoxProps) {
   const { step, titleLines, width, height } = placed
-  const Icon = iconOf(step.known)
+  const Icon = iconOfStep(step)
   const { outline, behind, more } = shapeOf(step.known, width, height)
   return (
     <button

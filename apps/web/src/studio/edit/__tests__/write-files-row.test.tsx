@@ -24,7 +24,7 @@ const withFiles = (value: Json): PackageFiles => {
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/g, ' ')
 const formOf = (files: PackageFiles, more: Partial<Editing> = {}, file = READER) => {
   const { model } = readPackage(files).package
-  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, hasFiles: true, hasScripts: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasFiles: true, hasScripts: true, run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 

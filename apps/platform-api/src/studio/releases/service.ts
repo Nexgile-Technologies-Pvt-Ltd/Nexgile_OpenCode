@@ -434,7 +434,7 @@ export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, proj
   const report = row.forTests ? null : (await findReport(tx, projectId, row.reportId!))!.report
   const packed = await runRelease({ task: 'pack', files: at.files, report, envelope: signed.envelope, key: { name: key.name, publicKey: key.publicKey } })
   if (!packed.ok) throw cannot(packed.message)
-  await setPublished(tx, id, { userId: actor.userId, at: new Date(env.now()), keyId: key.id, statement: signed.envelope, archive: packed.archive, digest: packed.digest })
+  await setPublished(tx, id, { userId: actor.userId, at: new Date(env.now()), keyId: key.id, statement: signed.envelope, archive: packed.archive, digest: packed.digest, offers: packed.offers })
   await record(env, tx, actor, 'studio.release.published', projectId, { releaseId: id, version: row.version, digest, fileDigest: packed.digest, fingerprint: key.keyId, forTests: row.forTests })
   await tellDecided(env, tx, actor, project, row, 'signed')
   await releasesChanged(tx)

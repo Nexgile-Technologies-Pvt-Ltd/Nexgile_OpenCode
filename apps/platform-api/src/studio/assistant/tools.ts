@@ -8,9 +8,10 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
 import { cutText } from '@nexgile/agent-spec/changes'
-import { bytesOfDraft, isNoText, sizeOfWords, wordsOf } from '@nexgile/agent-spec/files'
-import type { Validity } from '@nexgile/agent-spec/schema'
-import { STUDIO_ASSISTANT_LIMITS as L, studioLockHolds, type StudioChange } from '@nexgile/platform-client'
+import { bytesOfDraft, isNoText, lookAt, sizeOfWords, wordsOf } from '@nexgile/agent-spec/files'
+import { rangeFrom } from '@nexgile/agent-spec/others'
+import { filePath, type Validity } from '@nexgile/agent-spec/schema'
+import { STUDIO_ASSISTANT_LIMITS as L, studioLockHolds, type StudioChange, type StudioOtherPackage } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput, SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
 import { questionsCardOf } from '../../specs/agent-chat/questions.ts'
@@ -18,6 +19,7 @@ import { locksNow, type LocksEnv } from '../locks/check.ts'
 import { currentMap, fileOf } from '../ontology/catch-up.ts'
 import { readEntries, stateOf, type MapRow } from '../ontology/store.ts'
 import { openProject } from '../projects/service.ts'
+import { packagesFor } from '../packages/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { Texts } from '../reading/tasks.ts'
 import type { FailedCase } from '../releases/failures.ts'
@@ -122,14 +124,37 @@ export function fenced(path: string, text: string): string {
   return `${path}\n${fence}\n${text}${text.endsWith('\n') || text === '' ? '' : '\n'}${fence}`
 }
 
-export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }: SpecsMcpToolInput<'read_package'>): Promise<Said<SpecsMcpToolOutput<'read_package'>>> {
-  const { project, draft, outdated, files } = await inTurn(env, turn, 'read_package', async (tx) => {
+/** What other projects offer in one answer: characters of it, and never less than one of them. */
+const OFFERS_SHOWN = 20_000
+/** The flows and agents of other projects that this package may use (FLW-5), as a step or a helper names them. `packages` are the ones with a signed release. */
+export function offersText(packages: readonly StudioOtherPackage[]): string[] {
+  const all = packages.flatMap(({ name, title, version, offers }) => offers.map(({ kind, id, title: called, expects }) =>
+    `package: ${name}, release: ${rangeFrom(version)}, ${kind}: ${id}, which is ${JSON.stringify(called)} of the project ${JSON.stringify(title)}\n  expects: ${JSON.stringify(expects)}`))
+  if (all.length === 0) return []
+  const shown: string[] = []
+  for (let [at, size] = [0, 0]; at < all.length && (at === 0 || size + all[at]!.length <= OFFERS_SHOWN); at += 1) {
+    size += all[at]!.length
+    shown.push(all[at]!)
+  }
+  const rest = all.length - shown.length
+  return [`Flows and agents of other projects that this package may use:\n${list(shown)}${rest > 0 ? `\n${plural(rest, 'more one is', 'more are')} not shown. The person sees them when they open a step of the kind "Other workflow".` : ''}`]
+}
+const nameOfPackage = (files: ReadonlyMap<string, string | null>): string | null => {
+  const head = filePath('manifest')
+  const { name } = (lookAt(new Map([[head, new TextEncoder().encode(files.get(head) ?? '')]]), head)?.value ?? {}) as { name?: unknown }
+  return typeof name === 'string' ? name : null
+}
+
+export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }: SpecsMcpToolInput<'read_package'>, { hasOthers = false }: { hasOthers?: boolean } = {}): Promise<Said<SpecsMcpToolOutput<'read_package'>>> {
+  const { project, draft, outdated, files, others } = await inTurn(env, turn, 'read_package', async (tx) => {
     await lockChat(tx, turn.chatId)
     const project = await openProject(tx, turn.projectId)
     const at = new Date(env.now())
     const { draft, outdated } = await bringUpToDate(tx, project, turn.chatId, at)
     await noteOutdated(tx, turn.chatId, outdated, at)
-    return { project, draft, outdated, files: await textsOf(tx, project.id, project.version) }
+    const files = await textsOf(tx, project.id, project.version)
+    const caller = hasOthers && !paths ? nameOfPackage(new Map(layOver(files, draft.files))) : null
+    return { project, draft, outdated, files, others: caller === null ? [] : (await packagesFor(tx, caller)).packages }
   })
   const now = new Map(layOver(files, draft.files))
   if (!paths) {
@@ -142,6 +167,7 @@ export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }:
       ...overtaken(outdated),
       all.length === 0 ? 'It has no file yet.' : `Its files, with your draft over them:\n${list(all.map((path) => (changes.has(path) ? `${path} (${changes.get(path)})` : path)))}`,
       ...(all.length === 0 ? [] : checkLines(checked?.check ?? null)),
+      ...offersText(others),
     ]
     return { result: { version: project.version, files: all.length, shown: [], outdated }, text: text.join('\n\n') }
   }

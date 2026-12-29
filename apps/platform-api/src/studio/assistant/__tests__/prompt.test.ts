@@ -5,7 +5,7 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-ch
 import { SPECS_STUDIO_TOOLS } from '../../../mcp/client-tools.ts'
 import { assistantPrompt, nextMessage, noteText, type PromptMessage, type PromptProject } from '../prompt.ts'
 
-const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, hasSystems: true, hasScripts: true, hasScores: true, hasFiles: true, hasSources: true }
+const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, hasSystems: true, hasOthers: true, hasScripts: true, hasScores: true, hasFiles: true, hasSources: true }
 const person = (text: string): PromptMessage => ({ role: 'person', text, questions: null, note: null })
 const assistant = (text: string, questions: PromptMessage['questions'] = null): PromptMessage => ({ role: 'assistant', text, questions, note: null })
 const note = (kind: 'accepted' | 'refused' | 'outdated', files: string[]): PromptMessage => ({ role: 'note', text: '', questions: null, note: kind === 'accepted' ? { kind, version: 4, files } : { kind, files } })
@@ -47,6 +47,14 @@ describe('what a new session of the assistant is told', () => {
     expect(off).not.toContain('use a step of the kind "classify"')
     expect(off).toContain('- Do not write steps of the kinds "classify", "rank" and "improve" into a package that has none of them: this organisation cannot use them yet.\n')
     expect(on).not.toContain('cannot use them yet')
+  })
+
+  test('it uses flows of other projects only where Studio offers them', () => {
+    const [on, off] = [PROJECT, { ...PROJECT, hasOthers: false }].map((project) => assistantPrompt(project, [person('Check the customer first.')])) as [string, string]
+    expect([on.includes('  - others: '), off.includes('  - others: ')]).toEqual([true, false])
+    expect(on).toContain('is used and not copied. read_package without "paths" lists the flows and agents of other projects')
+    expect(on).toContain('Name nobody in "open_to" of this package unless the person says who may use it.')
+    expect(off).toContain('- Do not write the fields "package", "release", "expects" and "open_to" of steps, helpers, workflows and agents into a package that has none of them')
   })
 
   test('it writes files only where Studio offers them, or where the package has templates already', () => {

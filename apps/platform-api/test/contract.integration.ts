@@ -199,6 +199,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.map.source': 'src/studio/ontology/__tests__/studio-map-service.integration.ts',
   'studio.map.serviceFile': 'src/studio/ontology/__tests__/studio-map-service.integration.ts',
   'studio.map.checks': 'src/studio/ontology/__tests__/studio-map-checks.integration.ts',
+  'studio.packages.list': 'src/studio/packages/__tests__/studio-packages.integration.ts',
+  'studio.packages.get': 'src/studio/packages/__tests__/studio-packages.integration.ts',
   'studio.systems.places': 'src/studio/systems/__tests__/studio-systems.integration.ts',
   'studio.systems.ask': 'src/studio/systems/__tests__/studio-systems.integration.ts',
   'studio.systems.work': 'src/studio/systems/__tests__/studio-systems.integration.ts',

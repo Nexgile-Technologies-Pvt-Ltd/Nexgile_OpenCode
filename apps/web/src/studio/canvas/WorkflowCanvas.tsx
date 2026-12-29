@@ -17,7 +17,7 @@ import { PANEL_BUTTON } from '../edit/panel'
 import { notNow } from '../not-now'
 import { placeNotes, type PlaceOnPicture } from '../notes/model'
 import type { CanvasNotes } from '../notes/use-notes'
-import { contextOf, factWords, searchText } from './facts'
+import { contextOf, factWords, searchText, type OtherTitles } from './facts'
 import { Findings } from './Findings'
 import { stepNamed } from './linked-place'
 import { ListView } from './ListView'
@@ -107,15 +107,17 @@ export interface WorkflowCanvasProps {
   editing?: CanvasEditing
   /** What people wrote to each other on it (FLW-8), also for who only reads. */
   notes?: CanvasNotes
+  /** What the cards say about the projects whose flows are started here. */
+  others?: OtherTitles
 }
 
-export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, editing, notes }, handle) {
+export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, editing, notes, others }, handle) {
   const { t } = useTranslation()
   const searchId = useId()
   const content = useMemo(() => lookAt(files, path)?.value, [files, path])
   const given = editing?.picture
   const picture = useMemo(() => given ?? pictureOf(path, content, findings), [given, path, content, findings])
-  const context = useMemo(() => contextOf(t, model, picture, files), [t, model, picture, files])
+  const context = useMemo(() => contextOf(t, model, picture, files, others), [t, model, picture, files, others])
 
   const [chosen, setChosen] = useState(chosenForm)
   const hasRoom = useEnoughRoom()

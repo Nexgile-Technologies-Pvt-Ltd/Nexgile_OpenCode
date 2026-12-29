@@ -11,7 +11,7 @@ test('every part of the guide is there, short enough to be read, without links a
   for (const part of FORMAT_PARTS) {
     const text = formatHelp(part)
     expect([part, text.length > 1_000 && text.length < 15_000, /\]\([^)]*\.md|\]\(#|<!--/.test(text)]).toEqual([part, true, false])
-    expect(formatPartsAbout({ hasScripts: true, hasFiles: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
+    expect(formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true }).filter((about) => about.startsWith(`${part}: `))).toHaveLength(1)
   }
 })
 
@@ -31,9 +31,20 @@ test('a step with code stands apart: its fields, its file and what it can use, a
   expect(kinds(steps).slice(kinds(steps).indexOf('wait'), kinds(steps).indexOf('wait') + 3)).toEqual(['wait', 'code', 'workflow'])
   expect(kinds(formatHelp('data'))).toEqual(['data', 'remember'])
   expect(kinds(formatHelp('templates'))).toEqual(['write-file'])
-  const all = formatPartsAbout({ hasScripts: true, hasFiles: true })
-  expect(formatPartsAbout({ hasFiles: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
-  expect(formatPartsAbout({ hasScripts: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
+  const all = formatPartsAbout({ hasScripts: true, hasFiles: true, hasOthers: true })
+  expect(formatPartsAbout({ hasFiles: true, hasOthers: true })).toEqual(all.filter((about) => !about.startsWith('scripts: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasOthers: true })).toEqual(all.filter((about) => !about.startsWith('templates: ')))
+  expect(formatPartsAbout({ hasScripts: true, hasFiles: true })).toEqual(all.filter((about) => !about.startsWith('others: ')))
+})
+
+test('how a flow or an agent of another project is used stands apart, and its fields are not with the other steps and agents', () => {
+  const [others, steps, agents] = (['others', 'steps', 'agents'] as const).map(formatHelp) as [string, string, string]
+  for (const words of ['open_to: [new-offer]', 'release: ^3.2', '| `~3.2` |', 'changes: true', 'gave: { onAccount: false }']) expect([words, others.includes(words)]).toEqual([words, true])
+  for (const field of ['package', 'release', 'expects', 'expects.input', 'team.helpers[].package', 'team.helpers[].expects.output', 'open_to']) expect([field, steps.includes(`| \`${field}\` |`), agents.includes(`| \`${field}\` |`)]).toEqual([field, false, false])
+  // what looks like it stays
+  for (const field of ['team.helpers[].agent', 'team.helpers[].hands_over', 'chat.open_to']) expect(agents).toContain(`| \`${field}\` |`)
+  expect(steps).toContain('**`kind: workflow`**')
+  expect(steps).toContain('| `workflow` |')
 })
 
 test('the steps with a score stand apart, with what a score means', () => {
@@ -60,6 +71,6 @@ test('the image of the service has the pages', () => {
   const dockerfile = readFileSync(join(root, 'infra/Dockerfile.api'), 'utf8')
   const ignored = readFileSync(join(root, '.dockerignore'), 'utf8').split('\n')
   const copied = /^COPY ((?:docs\/agents\/\S+\.md )+)docs\/agents\/$/m.exec(dockerfile)![1]!.trim().split(' ')
-  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/scores.md', 'docs/agents/xml.md'])
+  expect(copied).toEqual(['docs/agents/package-format.md', 'docs/agents/expressions.md', 'docs/agents/questions.md', 'docs/agents/scripts.md', 'docs/agents/scores.md', 'docs/agents/xml.md', 'docs/agents/other-packages.md'])
   for (const page of copied) expect(ignored.indexOf(`!/${page}`)).toBeGreaterThan(ignored.indexOf('/docs/'))
 })
