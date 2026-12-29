@@ -19,6 +19,7 @@ import { builtinSkillOf } from '@nexgile/spec-model/skills/builtin'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { isAboutNewChange, newChangeLines } from '../src/specs/agent-chat/new-change.ts'
+import { taskReads } from '../src/specs/agent-chat/workflow-caps.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
@@ -81,10 +82,13 @@ interface Turn {
   token: string
 }
 
-/** An answer that is being written in a chat of `who`, and its token. The project's writing rules were not read. */
+/** An answer to a new change that is being written in a chat of `who`, and its token. The project's writing rules were not read. */
 async function turnOf(who: Person, projectId = shop.id): Promise<Turn> {
   const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
+  await w.t.admin`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, skill_reads, created_at)
+    values (${Bun.randomUUIDv7()}, ${A}, ${chatId}, 'person', 'I want to change something.', 'done', ${taskReads('new_change')}::text::jsonb, now() - interval '1 second')`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
   const issued = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
   return { chatId, messageId, token: issued.accessToken }

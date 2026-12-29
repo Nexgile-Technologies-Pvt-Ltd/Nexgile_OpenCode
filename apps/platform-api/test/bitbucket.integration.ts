@@ -306,7 +306,7 @@ describe('a new token', () => {
     expect((await audits(s, 'git.connection.token_rotated')).map((a) => a.details.repositories_removed)).toEqual([all.length - 1, undefined])
     // the workspaces that use one of them are told, as after a sync
     const jobs = await w.t.admin<Array<{ payload: Record<string, unknown> }>>`select payload from jobs where kind = 'git.repositories.removed' and org_id = ${s.org.id}`
-    expect(jobs.map((j) => j.payload)).toEqual([{ installation_id: id, reason: 'sync', removed_at: expect.any(String) }])
+    expect(jobs.map((j) => j.payload)).toEqual([{ installation_id: id, reason: 'sync', removed_at: expect.any(String), by_user_id: s.owner.userId }])
   })
 
   test('what belongs to another host is refused: a user name, a sign-in, clone addresses, a signing key', async () => {
