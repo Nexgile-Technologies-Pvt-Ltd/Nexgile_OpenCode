@@ -195,7 +195,7 @@ function Comparison({ client, params, planId, href, seq, isStarting, isOffered, 
     <>
       {unread && <SpecsProblemNotice problem={unread} onRetry={() => void read()} />}
       {/* deleting it is for its own page: another system may be compared with it too */}
-      <PlanSummary plan={{ ...plan, allowed: plan.allowed.filter((a) => a !== 'delete' && !(isOffered && a === 'start')) }} busy={busy} onStart={() => onStarting(planId)} onStop={() => void send(async () => take(await client.call('specs.oldSpecs.stop', { params: { orgId, projectId, planId } })))} onDelete={() => {}} />
+      <PlanSummary projectId={projectId} plan={{ ...plan, allowed: plan.allowed.filter((a) => a !== 'delete' && !(isOffered && a === 'start')) }} busy={busy} onStart={() => onStarting(planId)} onStop={() => void send(async () => take(await client.call('specs.oldSpecs.stop', { params: { orgId, projectId, planId } })))} onDelete={() => {}} />
       <SpecsProblemNotice problem={problem} />
       <ShellLink href={href} className={`w-fit text-label-sm ${SPECS_LINK_WRAP}`} data-old-step-more="">{t('specs.oldSystem.compare.more')}</ShellLink>
       {isStarting && plan.allowed.includes('start') && (

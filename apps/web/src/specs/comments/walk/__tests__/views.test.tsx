@@ -101,6 +101,8 @@ describe('a card', () => {
     expect(html).not.toContain('checked')
     expect(html).toContain('data-walk-write-again')
     const bare = card({ question: null, missing: { sentence: 'The agent has no AI connection.' } })
+    // what the AI provider said stands below the sentence, above the button
+    expect(textOf(card({ question: null, missing: { sentence: 'The agent stopped.', trouble: 'No credit.' } }))).toContain(`The agent stopped. No credit. ${t('specs.comments.walk.again')}`)
     expect(textOf(bare)).toContain('The agent has no AI connection.')
     expect(bare).toContain('placeholder="Say it in your own words"')
     const writing = card({ question: null, missing: 'writing' })

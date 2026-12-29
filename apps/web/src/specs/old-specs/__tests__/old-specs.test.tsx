@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_JOB_ERRORS, OLD_SPEC_LEFT_OUT, OLD_SPEC_PAUSES, OLD_SPEC_PLAN_STATES, OLD_SPEC_REFUSALS, OLD_SPEC_VERDICTS, OldSpecFile, OldSpecFinding, OldSpecPlan, type OldSpecPlace } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import { FindingRow } from '../Findings'
 import { budgetFault, budgetOffered, CODE_KEYS, doneOf, errorWords, filesOf, filesShown, oldSpecsProblem, oldSpecsSearch, placeGroups, planWords, readOldSpecsQuery } from '../model'
 import { PlaceForm, PlanList } from '../OldSpecsPage'
@@ -54,7 +55,7 @@ const finding = (over: Partial<OldSpecFinding> = {}): OldSpecFinding =>
     ...over,
   })
 const refusal = (code: string, details: Record<string, unknown> = {}, status = 409) => Object.assign(new Error(code), { code, status, details })
-const summary = (p: OldSpecPlan) => render(<PlanSummary plan={p} busy={false} onStart={() => {}} onStop={() => {}} onDelete={() => {}} />)
+const summary = (p: OldSpecPlan) => render(<PlanSummary projectId="p" plan={p} busy={false} onStart={() => {}} onStop={() => {}} onDelete={() => {}} />)
 const row = (f: OldSpecFile) => render(<ul><FileRow file={f} at={at} hrefOf={(q) => `/p${oldSpecsSearch(q)}`} busy={false} onReplaced={() => {}} /></ul>)
 const shown = (f: OldSpecFinding) => render(<ul><FindingRow finding={f} at={at} /></ul>)
 /** A key without a text shows itself. */
@@ -277,4 +278,15 @@ test('every refusal of the server has its sentence', () => {
   expect(oldSpecsProblem(refusal('not_found', {}, 404))).toEqual({ key: 'specs.oldSpecs.refused.gone', stale: true })
   expect(oldSpecsProblem(refusal('feature_disabled', {}, 403)).stale).toBe(true)
   expect(en(oldSpecsProblem(refusal('agent_not_ready')).key)).not.toMatch(RAW_KEY)
+})
+
+describe('the AI provider refuses', () => {
+  const shown = (over: Partial<OldSpecPlan>) => renderRefused(<PlanSummary projectId={REFUSED_PROJECT} plan={plan({ state: 'paused', pause: 'failures', startedAt: minutesAgo(3), ...over })} busy={false} onStart={() => {}} onStop={() => {}} onDelete={() => {}} />)
+  test('a comparison that stopped at errors says why to an owner; one that a limit stopped does not', async () => {
+    expect(refusals(await shown({ error: 'turn_failed' }))).toBe(1)
+    expect(refusals(await shown({ error: 'cost_limit' }))).toBe(0)
+    expect(refusals(await shown({ pause: 'budget', error: null }))).toBe(0)
+    // it goes on: its last error is over
+    expect(refusals(await shown({ state: 'running', pause: null, error: 'turn_failed' }))).toBe(0)
+  })
 })

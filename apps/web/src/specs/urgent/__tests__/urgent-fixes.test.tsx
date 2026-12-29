@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, UrgentFix, type UrgentFixDraftState } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import { changesOf, valuesOf } from '../EditUrgentFix'
 import { EMPTY_FINISH, FinishView, finishBody, type FinishValues } from '../FinishForm'
 import { pullRequestFixed, dayWords, draftPartOf, draftSaid, filterOf, filterSearch, ownerChoices, pullRequestLabel, quarterWords, reasonWords, recentQuarters, stateOf, suggestedFeatures, urgentFixProblem, waitsFor } from '../model'
@@ -210,7 +211,7 @@ describe('the screens', () => {
     expect(form({ problem: { key: 'specs.urgentFixes.errors.alreadyRecorded', fixId: id(9) } })).toContain(`href="/o/acme/specs/NEX/urgent-fixes/${id(9)}"`)
   })
 
-  const draft = (f: UrgentFix) => render(<DraftSection {...AT} fix={f} busy={false} onDraft={noop} />)
+  const draft = (f: UrgentFix) => render(<DraftSection {...AT} projectId="p" fix={f} busy={false} onDraft={noop} />)
 
   test('what the agent wrote: the words before and after, the feature linked, what was not suggested, the tests; nothing of it as HTML', () => {
     const html = draft(fix({ draft: draftState({ pending: 1, accepted: 0, rejected: 1 }) }))
@@ -314,5 +315,14 @@ describe('the screens', () => {
     expect(read).not.toContain('data-urgent-settings-save')
     expect(textOf(read)).toContain(en('specs.urgentFixes.settings.readOnly'))
     expect(render(<SettingsForm settings={settings} mayChange onSave={async () => settings} />)).toContain('data-urgent-settings-save')
+  })
+})
+
+describe('the AI provider refuses', () => {
+  const shown = (o: Partial<UrgentFixDraftState>) => renderRefused(<DraftSection {...AT} projectId={REFUSED_PROJECT} fix={fix({ report: null, draft: draftState({ state: 'failed', at: minutesAgo(2), ...o }) })} busy={false} onDraft={noop} />)
+  test('below a draft that failed for no reason of its own an owner reads why', async () => {
+    expect(refusals(await shown({ reason: 'turn_failed' }))).toBe(1)
+    expect(refusals(await shown({ reason: 'cost_limit' }))).toBe(0)
+    expect(refusals(await shown({ state: 'ready', reason: null }))).toBe(0)
   })
 })

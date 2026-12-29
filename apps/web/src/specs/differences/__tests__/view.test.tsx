@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Difference } from '@nexgile/platform-client'
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { questionAbout } from '../ask-agent'
 import { DifferenceView, resultWords, type DifferenceViewProps } from '../DifferenceView'
@@ -417,4 +418,16 @@ test('"Ask about it" tells the agent what each side says and where, and leaves t
     ].join('\n'),
   )
   expect(questionAbout(difference({ places: [requirement({ gone: true }), code({ readable: false, says: null, value: null, code: null })] }), t)).toContain('- Code: I cannot open it')
+})
+
+describe('the AI provider refuses', () => {
+  const shown = (o: Parameters<typeof changes>[0]) => {
+    const d = difference({ state: 'text_wrong', waits: false, decision: { by: OLIVIA, at: AT, reason: null, right: 3 }, may: { ...NOTHING, again: true }, changes: changes(o), updatedAt: minutesAgo(2) })
+    return renderRefused(<DifferenceView client={client} org={org} project={{ id: REFUSED_PROJECT, key: 'SHOP' }} difference={d} onChanged={() => {}} reload={async () => {}} />)
+  }
+  test('where the agent suggested nothing for no reason of its own, an owner reads why', async () => {
+    expect(refusals(await shown({ status: 'failed', problem: 'turn_failed' }))).toBe(1)
+    expect(refusals(await shown({ status: 'failed', problem: 'nothing_written' }))).toBe(0)
+    expect(refusals(await shown({ status: 'written' }))).toBe(0)
+  })
 })

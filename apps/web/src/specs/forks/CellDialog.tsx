@@ -1,10 +1,11 @@
 /** RPO-15: the evidence of a cell: what each side does, with the lines that show it in both repositories. */
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ForkCellDetail, ForkFinding, ForkPlace, ForkSide } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { JobTrouble } from '../agent/JobTrouble'
 import { costWords } from '../agent/model'
 import { LINK, usePress, useRead } from '../compare-systems/parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -97,8 +98,8 @@ function Places({ detail: d }: { detail: ForkCellDetail }) {
 }
 
 /** The dialog's body, apart from the request (unit tests render it with `react-dom/server`). */
-export function CellView(props: SuggestProps) {
-  const { detail: d, place } = props
+export function CellView(props: SuggestProps & { /** What the provider of the agent's AI connection said, where the agent stopped. */ trouble?: ReactNode }) {
+  const { detail: d, place, trouble } = props
   const { t, i18n } = useTranslation()
   const help = hasSuggestions(d) && <SuggestHelp detail={d} place={place} />
   const failed = d.error === null || d.error === 'cut' ? null : codeWords(d.error, '', true)
@@ -108,6 +109,7 @@ export function CellView(props: SuggestProps) {
         <VerdictBadge cell={d.cell} />
         {notesOf(d.cell).map((n) => <p key={n.key} className="min-w-0 wrap-anywhere">{t(n.key, n.values)}</p>)}
         {failed && <p className="min-w-0 text-destructive wrap-anywhere" data-fork-cell-error={d.error}>{t(failed.key, failed.values)}</p>}
+        {failed && trouble}
         {d.error === 'cut' && <p className="min-w-0 wrap-anywhere" data-fork-cell-error="cut">{t('specs.forks.cell.cut')}</p>}
       </div>
       {d.findings.length > 0 && (
@@ -131,7 +133,7 @@ export function CellView(props: SuggestProps) {
   )
 }
 
-export function CellDialog({ client, params, place, cellId, row, fork, onClose }: { client: SpecsClient; params: { orgId: string; projectId: string }; place: ForksPlace; cellId: string; row: string; fork: string; onClose(): void }) {
+export function CellDialog({ client, params, place, cellId, row, fork, comparedAt, onClose }: { client: SpecsClient; params: { orgId: string; projectId: string }; place: ForksPlace; cellId: string; row: string; fork: string; /** The agent read it after that. */ comparedAt: string | null; onClose(): void }) {
   const { t } = useTranslation()
   const { value, problem, load, keep } = useRead<ForkCellDetail>(cellId, () => client.call('specs.forks.cell', { params: { ...params, cellId } }), forksProblem)
   const { busy, problem: refused, press } = usePress(() => void load(), forksProblem)
@@ -153,6 +155,7 @@ export function CellDialog({ client, params, place, cellId, row, fork, onClose }
           detail={value}
           place={place}
           busy={busy}
+          trouble={<JobTrouble client={client} projectId={params.projectId} errorCode={value.error} at={comparedAt} />}
           onSuggest={(finding) => void press(async () => keep(await client.call('specs.forks.suggest', { params: { ...params, cellId }, body: { finding } })))}
         />
       )}

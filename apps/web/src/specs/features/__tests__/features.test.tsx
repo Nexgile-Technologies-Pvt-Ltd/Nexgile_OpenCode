@@ -10,6 +10,7 @@ import { createElement } from 'react'
 import { PlatformApiError, SPEC_FEATURE_LIMITS, type PlatformErrorCode, type FeatureChange, type FeatureTreeNode, type ProjectDocumentSummary, type SpecFeature } from '@nexgile/platform-client'
 import { formatDate } from '../../../format'
 import { en, i18n, render, rowNames, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import { NEW_SPEC_DEFAULTS, newSpecBody } from '../../new-spec-form'
 import { NewSpecFields } from '../../components/NewSpecDialog'
 import { ChangesList } from '../ChangesPanel'
@@ -220,7 +221,7 @@ const change = (o: Partial<FeatureChange> = {}): FeatureChange => ({
   ...o,
 })
 
-const changes = (items: FeatureChange[]) => render(createElement(ChangesList, { state: { status: 'ready', items }, locale: 'en', hrefOf: (c: FeatureChange) => `/o/acme-dev/specs/NEX/s/${c.slug}`, onRetry: noop }))
+const changes = (items: FeatureChange[]) => render(createElement(ChangesList, { projectId: 'p', state: { status: 'ready', items }, locale: 'en', hrefOf: (c: FeatureChange) => `/o/acme-dev/specs/NEX/s/${c.slug}`, onRetry: noop }))
 
 describe('the Changes tab of a feature (AC3, AC5)', () => {
   test('no spec yet: how to link one', () => {
@@ -260,7 +261,7 @@ describe('the Changes tab of a feature (AC3, AC5)', () => {
   })
 
   test('a failed read says so with Retry; a spec title is text, never markup', () => {
-    const failed = render(createElement(ChangesList, { state: { status: 'error', error: new Error('offline') }, locale: 'en', hrefOf: () => null, onRetry: noop }))
+    const failed = render(createElement(ChangesList, { projectId: 'p', state: { status: 'error', error: new Error('offline') }, locale: 'en', hrefOf: () => null, onRetry: noop }))
     expect(failed).toContain('role="alert"')
     expect(textOf(failed)).toContain('Retry')
     const html = changes([change({ title: '<img src=x onerror=alert(1)>' })])
@@ -357,8 +358,20 @@ describe('the update words', () => {
   })
 })
 
-test('the question before a feature is deleted says that it cannot come back and where its sub-features go', () => {
+test('the question before a feature is deleted says who can bring it back, for how long, and where its sub-features go', () => {
   const effect = en('specs.features.delete.effect')
-  expect(effect).toContain('cannot be brought back')
+  expect(effect).toContain('An admin or owner of the project can restore it for 30 days')
   expect(effect).toContain('its sub-features move up')
+})
+
+describe('the AI provider refuses', () => {
+  test('of several updates that failed the last one says why to an owner, once', async () => {
+    const failed = (n: number, reason: string, at: string) => change({ specId: `00000000-0000-4000-8000-000000000d0${n}`, slug: `s-${n}`, state: 'finished', finishedAt: T0, update: { state: 'not_updated', reason, jobId: null, suggestionCount: null, at } })
+    const shown = (items: FeatureChange[]) => renderRefused(createElement(ChangesList, { projectId: REFUSED_PROJECT, state: { status: 'ready', items }, locale: 'en', hrefOf: () => null, onRetry: noop }))
+    const html = await shown([failed(1, 'turn_failed', T0), failed(2, 'turn_failed', minutesAgo(2)), failed(3, 'turned_off', minutesAgo(1))])
+    expect(refusals(html)).toBe(1)
+    expect(html.indexOf('data-connection-trouble')).toBeGreaterThan(html.indexOf('data-feature-change="s-2"'))
+    expect(html.indexOf('data-connection-trouble')).toBeLessThan(html.indexOf('data-feature-change="s-3"'))
+    expect(refusals(await shown([failed(3, 'turned_off', minutesAgo(1))]))).toBe(0)
+  })
 })

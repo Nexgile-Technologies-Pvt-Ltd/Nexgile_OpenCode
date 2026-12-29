@@ -11,6 +11,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { SpecsSubNav } from '../components/SpecsSubNav'
@@ -103,7 +104,7 @@ function Files({ plan, at, query, hrefOf, ...actions }: { plan: OldSpecPlan; at:
 }
 
 /** Where the comparison stands, what it cost, and what is left. */
-export function PlanSummary({ plan, busy, onStart, onStop, onDelete }: { plan: OldSpecPlan; busy: boolean; onStart(): void; onStop(): void; onDelete(): void }) {
+export function PlanSummary({ projectId, plan, busy, onStart, onStop, onDelete }: { projectId: string; plan: OldSpecPlan; busy: boolean; onStart(): void; onStop(): void; onDelete(): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
@@ -114,6 +115,7 @@ export function PlanSummary({ plan, busy, onStart, onStop, onDelete }: { plan: O
     <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`} aria-label={t('specs.oldSpecs.now.label')}>
       <div className="flex min-w-0 flex-col gap-1.5" role="status">
         {planWords(plan).map((w) => <p key={w.key} className="min-w-0 text-label wrap-anywhere">{t(w.key, w.values)}</p>)}
+        {plan.state === 'paused' && plan.error !== null && <JobTrouble projectId={projectId} errorCode={plan.error} at={plan.startedAt} />}
         {plan.state !== 'draft' && <p className="text-label-sm" data-old-specs-done={`${done}/${all}`}>{t('specs.oldSpecs.now.files', { done: formatNumber(done, { locale }), ...n(all) })}</p>}
         {plan.rules && plan.rules.looked + plan.rules.failed > 0 && (
           <p className="text-label-sm" data-old-specs-rules={`${plan.rules.looked}/${plan.rules.all}`}>
@@ -278,7 +280,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       {unread && <SpecsProblemNotice problem={unread} onRetry={readAgain} />}
       {refused && <SpecsProblemNotice problem={refused} />}
       <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-specs-said="">{said ?? ''}</p>
-      <PlanSummary plan={plan} busy={busy} onStart={() => setDialog('start')} onStop={onStop} onDelete={() => setDialog('delete')} />
+      <PlanSummary projectId={params.projectId} plan={plan} busy={busy} onStart={() => setDialog('start')} onStop={onStop} onDelete={() => setDialog('delete')} />
       {isNew && plan.state !== 'draft' && differences.numbers && (
         <KindBars kinds={differences.numbers.kinds} same={differences.numbers.same} kind={ofKinds ? query.kind : null} hrefOf={differencesHref} />
       )}

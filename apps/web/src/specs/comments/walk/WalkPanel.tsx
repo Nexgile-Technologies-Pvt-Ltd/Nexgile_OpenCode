@@ -13,6 +13,7 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { LoadingStatus } from '../../../shell/LoadingState'
+import { JobTrouble } from '../../agent/JobTrouble'
 import { jobProblem } from '../../agent/model'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { showThreadText } from '../attach'
@@ -265,7 +266,7 @@ function Card({ ctx, comments, walk: { store, state }, offers, people, placeAt, 
       isOld={step.question !== null && comments.isPreviewOld()}
       hasSheet={!ctx.shared && !ctx.guest}
       isApproved={offers.isApproved}
-      missing={writing.state === 'writing' ? 'writing' : problem ? { sentence: t(problem.key, problem.values) } : writing.left > 0 && writing.state === 'none' ? null : 'none'}
+      missing={writing.state === 'writing' ? 'writing' : problem ? { sentence: t(problem.key, problem.values), trouble: <JobTrouble projectId={ctx.projectId} errorCode={writing.problem!.code} at={writing.startedAt} /> } : writing.left > 0 && writing.state === 'none' ? null : 'none'}
       draft={store.draftOf(finding.id)}
       busy={state.busy === null ? null : state.busy === 'answer' ? 'answer' : 'other'}
       people={people.mention}

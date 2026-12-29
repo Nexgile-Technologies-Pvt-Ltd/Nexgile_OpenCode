@@ -3,7 +3,8 @@
  * connection fails"), on the local stack with runner containers. A scripted model is the provider: it says that the account has no credit,
  * refuses the key, stops in the middle of a document or answers nothing.
  *
- * - In every part where the agent works (a document, the check of its rules, a meeting, the themes of the feedback, an automation) an
+ * - In every part where the agent works (a document, the check of its rules, a meeting, the themes of the feedback, an automation, a
+ *   question about a comment, questions to an expert, an old system that is read area by area) an
  *   Editor reads that it stopped and who can help, and the owner also what the provider said, with the way to the AI settings.
  * - The owners and admins are told in the app and by email, once for a reason, and an Editor is not; the notice leads to the connection.
  * - Nothing is half done: the document keeps its words, and an answer without its end suggests nothing. Once the provider works again,
@@ -194,4 +195,57 @@ test('the provider refuses the key: said once where the setup card stands, and b
   await expect(trouble(owner)).toContainText(REFUSED, { timeout: 30_000 })
   await openShown(owner, team, `${url}?panel=agent`, owner.locator('[data-agent-setup="connection_failing"]').first())
   await holds(() => trouble(owner).count(), 0, 1_500, 'the setup card says it')
+})
+
+const RULES = '# Basket\n\n## Requirements\n\n- REQ-BSK-001: A basket holds at most 40 things.\n- REQ-BSK-002: A basket is emptied after a month.\n'
+const folder = (name: string) => Object.fromEntries([1, 2, 3].map((n) => [`src/${name}/part${n}.ts`, `export const part${n} = ${n}\n`]))
+
+test('no credit while the agent works for somebody who waits: a comment, an expert, an old system', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+  test.setTimeout(600_000)
+  const model = await scriptedModel(() => ANSWERS['no credit'])
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const owner = team.owner.page
+  const eddie = team.people[EDITOR]!
+  const { params, documentId, url, home } = await shop(team)
+  await shareConnection(team, model)
+  const asOwner = clientOf(team)
+  const asEddie = clientOf(team, eddie.page)
+  /** What both read below the end of that work. */
+  const bothRead = async (path: string, part: string) => {
+    await openShown(owner, team, path, owner.locator(part).first())
+    await expect(trouble(owner)).toContainText(NO_CREDIT, { timeout: 30_000 })
+    await expect(trouble(owner)).toHaveCount(1)
+    await openShown(eddie.page, team, path, eddie.page.locator(part).first())
+    await holds(() => trouble(eddie.page).count(), 0, 1_500, 'nothing about the connection for who cannot change it')
+  }
+
+  await test.step('a question about a comment, asked by the Editor', async () => {
+    const thread = await asOwner.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId }, body: { anchor: { type: 'quote', quote: { exact: 'Buyers keep their basket.', prefix: '', suffix: '' } }, body: 'For how long?' } })
+    await asEddie.call('specs.commentChecks.ask', { params: { orgId: team.orgId, documentId }, body: { threadIds: [thread.id] } })
+    await expect.poll(async () => (await asOwner.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: {} })).items[0]?.asked?.state, { timeout: 240_000, message: 'the agent ended' }).toBe('failed')
+    await bothRead(`${url}?thread=${thread.id}`, '[data-ask-failed="turn_failed"]')
+    await expect(eddie.page.locator('[data-ask-failed]')).toHaveText(STOPPED)
+    await expectNoSeriousViolations(owner)
+  })
+
+  await test.step('questions to an expert', async () => {
+    const feature = await asOwner.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: 'basket', title: 'Basket' } })
+    await seedDocument(team, feature.id, RULES)
+    const interview = await asOwner.call('specs.expertInterviews.start', { params, body: { expertId: eddie.userId, documentIds: [feature.id] } })
+    await expect.poll(async () => (await asOwner.call('specs.expertInterviews.get', { params: { ...params, interviewId: interview.id } })).state, { timeout: 240_000, message: 'the agent ended' }).toBe('failed')
+    await bothRead(`${home}/checks/interviews/${interview.id}`, '[data-interview-failed]')
+  })
+
+  await test.step('an old system: the run says why its areas fail', async () => {
+    const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
+    await fakeGithub.pushCommit(repositories[0]!.fullName, { ...folder('billing'), ...folder('orders') }, 'The old system')
+    await asOwner.call('specs.repositories.connect', { params, body: { gitRepositoryId: repositories[0]!.id } })
+    const run = await asOwner.call('specs.recovery.create', { params, body: { filesPerArea: 20, budgetUsd: 50 } })
+    const at = { ...params, runId: run.id }
+    await expect.poll(async () => (await asOwner.call('specs.recovery.get', { params: at })).state, { timeout: 60_000 }).toBe('planned')
+    await asOwner.call('specs.recovery.start', { params: at })
+    await expect.poll(async () => (await asOwner.call('specs.recovery.areas', { params: at, query: {} })).items.some((a) => a.lastError === 'turn_failed'), { timeout: 240_000, message: 'an area failed' }).toBe(true)
+    await bothRead(`${home}/recovery?run=${run.id}`, '[data-recovery-area-error="turn_failed"]')
+    await asOwner.call('specs.recovery.stop', { params: at })
+  })
 })

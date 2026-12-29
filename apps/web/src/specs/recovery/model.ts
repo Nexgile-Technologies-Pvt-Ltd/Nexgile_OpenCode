@@ -152,6 +152,10 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
 }
 export const areaErrorKey = (code: string): string => (Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other')
 
+/** The area whose agent stopped last for no reason of its own: what the provider of the AI connection said then may be why. */
+export const lastStopped = (areas: readonly RecoveryArea[]): RecoveryArea | null =>
+  areas.reduce<RecoveryArea | null>((last, area) => (area.lastError === 'turn_failed' && (area.startedAt ?? '') >= (last?.startedAt ?? '') ? area : last), null)
+
 /** What the commit of an area says: that its files were read there, or only that they were counted for the plan. */
 export const commitKey = (area: Pick<RecoveryArea, 'startedAt'>) => (area.startedAt ? 'specs.recovery.area.commit' : 'specs.recovery.area.planned')
 

@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PlatformErrorCode, STANDARDS_API_LIMITS, type DesignStandardRow, type DesignStandards, type ProjectStandards, type StandardException, type StandardRuleRef, type Standards, type StandardsOverview } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { minutesAgo, REFUSED_PROJECT, refusals, renderRefused } from '../../agent/__tests__/refused'
 import { ApproveNoticeView } from '../ApproveNotice'
 import { DesignStandardsStore, resetDesignStandards } from '../design-store'
 import { asksForPanel, panelShown } from '../index'
@@ -154,7 +155,7 @@ describe('the panel', () => {
 })
 
 describe('the Approve dialog', () => {
-  const show = (value: DesignStandards | null) => render(<ApproveNoticeView state={{ value, error: null, starting: false, problem: null }} onCheck={noop} />)
+  const show = (value: DesignStandards | null) => render(<ApproveNoticeView projectId="p" state={{ value, error: null, starting: false, problem: null }} onCheck={noop} />)
 
   test('nothing where designs are not checked, no rule is for the project or nothing was read', () => {
     for (const value of [null, design('off'), design('no_rules')]) expect(show(value)).toBe('')
@@ -385,5 +386,14 @@ describe('the tab', () => {
     expect([null, design('off'), design('no_rules')].map(standardsShown)).toEqual([false, false, false])
     for (const state of ['unchecked', 'running', 'checked', 'outdated', 'failed'] as const) expect(standardsShown(design(state))).toBe(true)
     expect([asksForPanel('?panel=standards'), asksForPanel('?panel=comments'), asksForPanel('')]).toEqual([true, false, false])
+  })
+})
+
+describe('the AI provider refuses', () => {
+  const shown = (value: DesignStandards) => renderRefused(<ApproveNoticeView projectId={REFUSED_PROJECT} state={{ value, error: null, starting: false, problem: null }} onCheck={noop} />)
+  test('a check that broke off says why to an owner, before they press Check now again', async () => {
+    expect(refusals(await shown(design('failed', [], {}, { reason: 'turn_failed', checkedAt: minutesAgo(2) })))).toBe(1)
+    expect(refusals(await shown(design('failed', [], {}, { reason: 'cost_limit', checkedAt: minutesAgo(2) })))).toBe(0)
+    expect(refusals(await shown(design('running', [], {}, { reason: 'turn_failed', checkedAt: minutesAgo(2) })))).toBe(0)
   })
 })

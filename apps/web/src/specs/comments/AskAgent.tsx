@@ -9,6 +9,7 @@ import { Check, CircleDashed, LoaderCircle, Sparkles, X, type LucideIcon } from 
 import type { CommentCheck as Checked, CommentPlace, CommentVerdict, SpecCommentThread } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { JobTrouble } from '../agent/JobTrouble'
 import { OrConnectAi } from '../agent/missing-ai'
 import type { AgentProblem } from '../agent/model'
 import { placeHref } from '../paths'
@@ -92,6 +93,7 @@ export function AskedHere({ thread, ask, userId }: { thread: SpecCommentThread; 
           {t(failed.key, failed.values)}
         </p>
       )}
+      {failed && ask && <JobTrouble projectId={ask.projectId} errorCode={asked!.problem!.code} at={asked!.at} />}
     </>
   )
 }

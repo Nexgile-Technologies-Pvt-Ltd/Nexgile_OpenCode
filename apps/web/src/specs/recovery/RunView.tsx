@@ -14,6 +14,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { JobTrouble } from '../agent/JobTrouble'
 import { ownersAtWork, ownersOfRun, peopleByOwner } from '../code-owners/model'
 import { RunOwners } from '../code-owners/RunOwners'
 import { useCodeOwners } from '../code-owners/useCodeOwners'
@@ -27,7 +28,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, isCheckingRules, isCheckRun, isComparing, isOver, kept, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, isCheckingRules, isCheckRun, isComparing, isOver, kept, lastStopped, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { rulesChecked } from './rules-model'
 import { RulesChecked } from './RulesChecked'
@@ -332,6 +333,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const ended = run.areas.done + run.areas.failed
   const progress = t('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
   const common = { client, params, run, onClose: () => setOpen(null), onStale: readAgain, onSaved: saved }
+  const stopped = lastStopped(areas ?? [])
   // the dialog has the area as it is now: after somebody else changed it, the next press sends the new version
   const asked = open?.dialog === 'area' ? (areas?.find((a) => a.id === open.area.id) ?? open.area) : null
   return (
@@ -352,6 +354,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         </div>
         {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
         <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
+        {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
         {run.state !== 'planning' && total > 0 && (
           <div className="flex min-w-0 flex-col gap-1">

@@ -9,6 +9,7 @@ import { CircleCheck, LoaderCircle, TriangleAlert } from 'lucide-react'
 import type { Difference, DifferenceChanges, DifferenceDocument } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { documentPath } from '../agent/chat/answer-changes'
+import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink } from '../components/parts'
 import { SPECS_HEADING, SPECS_LINK } from '../components/specs-styles'
 import { suggestionHref, testCasePath } from '../paths'
@@ -21,6 +22,7 @@ interface Place {
 }
 
 export interface ChangesProps {
+  projectId: string
   difference: Difference & { changes: DifferenceChanges }
   place: Place
   /** What is being done now: nothing else can be pressed meanwhile. */
@@ -33,7 +35,7 @@ export interface ChangesProps {
 const PRESS = 'min-h-9 min-w-0 max-w-full text-center text-label-sm wrap-anywhere max-sm:min-h-11 pointer-coarse:min-h-11'
 const LIST = 'flex min-w-0 flex-col gap-1.5'
 
-export function Changes({ difference: d, place, doing, onAgain, onTakeTest }: ChangesProps) {
+export function Changes({ projectId, difference: d, place, doing, onAgain, onTakeTest }: ChangesProps) {
   const { t } = useTranslation()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -59,6 +61,7 @@ export function Changes({ difference: d, place, doing, onAgain, onTakeTest }: Ch
             <span className="min-w-0 wrap-anywhere">{t(problemKey(c.problem))} {c.documents.length > 0 && t('specs.differences.changes.byHand')}</span>
           </p>
         )}
+        {c.status === 'failed' && c.problem && <JobTrouble projectId={projectId} errorCode={c.problem} at={d.updatedAt} />}
         {c.status === 'written' && <p className="wrap-anywhere" data-changes-stand="">{stand(d, t)}</p>}
         {c.outdated && !isOver && <p className="wrap-anywhere" data-changes-old="">{t('specs.differences.changes.outdated')}</p>}
       </div>
