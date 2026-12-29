@@ -78,9 +78,9 @@ function RulesOfPackage({ everywhere, ...of }: OfPackage & { everywhere: readonl
             </Notice>
           </div>
         )}
-        <dl className="divide-y divide-subtle border-t border-subtle">
+        <dl className="@container divide-y divide-subtle border-t border-subtle">
           {linesOfPackage(texts, of, everywhere).map(({ what, about, places, then, look }, index) => (
-            <div key={index} className="grid gap-x-4 gap-y-1 px-4 py-2 sm:grid-cols-[minmax(0,1fr)_13rem_13rem]">
+            <div key={index} className="grid gap-x-4 gap-y-1 px-4 py-2 @2xl:grid-cols-[minmax(0,1fr)_13rem_13rem]">
               <dt className="min-w-0 break-words">
                 {what}
                 {about && <span className="block text-label text-secondary">{about}</span>}

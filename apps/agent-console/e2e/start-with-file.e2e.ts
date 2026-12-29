@@ -196,6 +196,9 @@ test('dropped on the field; what falls beside it or is a folder harms nothing', 
   await expect(field(page, 'Papers')).toContainText('A folder cannot be taken. Open it, and take the files that are in it.')
   await expect(field(page, 'Papers').getByRole('listitem')).toHaveCount(2)
   await expectAccessible(page)
+  // on the narrowest phone, what became of a file stands below its name, and leaves it its place
+  await page.setViewportSize({ width: 320, height: 800 })
+  await fits(page)
 })
 
 test('what is not taken says why in words, is not sent, and holds nothing up', async ({ context, bench }) => {

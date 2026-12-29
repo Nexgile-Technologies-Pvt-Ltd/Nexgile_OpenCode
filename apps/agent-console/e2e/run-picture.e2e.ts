@@ -423,7 +423,7 @@ test('light and dark, wide and on a phone, in both languages, with less movement
   const page = await open(bench, context, `/${broken}/picture`)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
-  for (const path of [`${broken}/picture`, `compare/${slow}/${quick}`, `compare/${slow}/${quick}?show=list`]) {
+  for (const path of [`${broken}/picture`, `compare/${slow}/${quick}`, `compare/${slow}/${quick}?step=read-letter`, `compare/${slow}/${quick}?show=list`]) {
     await page.goto(`${bench.address}/areas/lounge/runs/${path}`)
     await expect(main(page).locator('[data-step-side], [data-both-sides]')).toBeVisible()
     for (const colorScheme of ['light', 'dark'] as const) {

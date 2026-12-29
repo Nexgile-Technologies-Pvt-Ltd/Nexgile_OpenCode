@@ -74,7 +74,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
   test(`whoever has a role in the area reads what each package adds, and where it comes from: ${locale}`, async ({ browser, bench }) => {
     await bench.tell('packageRules', { area: AREA, name: 'refunds', title: 'Refunds', rules: REFUNDS })
     await bench.tell('packageRules', { area: AREA, name: 'long-name', title: LONG, rules: { data: [{ kinds: ['ip_address'], then: 'note' }] } })
-    for (const [role, colorScheme, width] of [['auditor', 'light', 1440], ['operator', 'dark', 390], ['administrator', 'light', 320]] as const) {
+    for (const [role, colorScheme, width] of [['auditor', 'light', 1440], ['operator', 'dark', 390], ['administrator', 'light', 320], ['operator', 'light', 820]] as const) {
       const context = await browser.newContext({ locale, colorScheme, viewport: { width, height: 900 }, reducedMotion: 'reduce' })
       await bench.signInAs(context, 'Ada', { [AREA]: [role] })
       const page = await context.newPage()

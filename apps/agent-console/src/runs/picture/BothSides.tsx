@@ -23,7 +23,7 @@ import { kindWord, stateWord, whyWords } from './words.ts'
 type Pair<T> = readonly [T, T]
 /** So many fields of a value stand here. The page of one run has more. */
 const MOST = 40
-const CELL = 'py-1.5 pe-3 align-top break-words'
+const CELL = 'py-1.5 pe-3 align-top break-words max-[24rem]:px-1.5'
 
 export function BothSides({ area, sides, compared, step, rounds, onStep }: Omit<BothProps, 'comparison' | 'open'> & { area: string; step: ComparedStep }) {
   const { t, language } = useTexts()
@@ -44,7 +44,7 @@ export function BothSides({ area, sides, compared, step, rounds, onStep }: Omit<
   const tokens = either(({ calls, tokens: { input, output } }) => (calls === 0 ? null : new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE').format(input + output)))
   const hasTaken = times.some((time) => time?.isTaken)
   return (
-    <section aria-labelledby={heading} className="min-w-0 rounded-lg border bg-paper p-4" data-both-sides={step.id}>
+    <section aria-labelledby={heading} className="min-w-0 rounded-lg border bg-paper p-4 max-[24rem]:p-3" data-both-sides={step.id}>
       <h2 id={heading} className="text-lg font-semibold break-words">
         <bdi>{visible(step.title)}</bdi>
       </h2>
