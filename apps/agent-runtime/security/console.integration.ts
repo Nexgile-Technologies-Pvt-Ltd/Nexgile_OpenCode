@@ -196,16 +196,16 @@ test('R7 whoever starts a run says that it is for somebody else: only the person
   const names: Array<Record<string, unknown>> = [
     { forPerson: victim.id }, { for_person: victim.id }, { person: victim.id }, { by: { kind: 'person', id: victim.id } }, { startedBy: victim.id }, { inTheirName: true }, { inMyName: victim.id }, { inMyName: { id: victim.id } }, { inMyName: 1 },
   ]
-  for (const more of names) for (const caller of [mighty, key]) expect([more, (await call(program, caller, 'POST', path, { input: input('V-1'), ...more })).status]).toEqual([more, 400])
+  for (const more of names) for (const caller of [mighty, key]) expect([more, (await call(program, caller, 'POST', path, { package: 'orders', input: input('V-1'), ...more })).status]).toEqual([more, 400])
   // a program has no person behind it, also when it says so
-  expect((await call(program, key, 'POST', path, { input: input('V-1'), inMyName: true })).status).toBe(400)
+  expect((await call(program, key, 'POST', path, { package: 'orders', input: input('V-1'), inMyName: true })).status).toBe(400)
   const casesOf = async () => (await t.owner`select c.key, s.for_person as person from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join cases c on c.area_id = r.area_id and c.id = r.case_id where s.area_id = 'finance' and c.key like 'V-%' order by 1`) as Array<{ key: string; person: string | null }>
   expect(await casesOf()).toEqual([])
 
   // where it does no harm, it is not heard: a header, a query, the input of an event
   const strange = { ...mighty, headers: { ...mighty.headers, 'x-person': victim.id, 'x-forwarded-user': victim.id, 'x-remote-user': victim.id } }
-  expect((await call(program, strange, 'POST', `${path}?person=${victim.id}&forPerson=${victim.id}`, { input: input('V-2'), inMyName: true })).status).toBe(201)
-  expect((await call(program, key, 'POST', path, { input: input('V-3') })).status).toBe(201)
+  expect((await call(program, strange, 'POST', `${path}?person=${victim.id}&forPerson=${victim.id}`, { package: 'orders', input: input('V-2'), inMyName: true })).status).toBe(201)
+  expect((await call(program, key, 'POST', path, { package: 'orders', input: input('V-3') })).status).toBe(201)
   expect((await call(program, key, 'POST', '/api/v1/events/finance.orders.returns.partner', { order: 'V-4', forPerson: victim.id, person: victim.id })).status).toBe(202)
   expect((await casesOf()).map(({ key: order, person }) => [order, person])).toEqual([['V-2', mighty.id], ['V-3', null], ['V-4', null]])
 })

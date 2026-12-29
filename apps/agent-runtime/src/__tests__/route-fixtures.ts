@@ -563,7 +563,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 201,
     request: async (program) => {
       await ordersIn(program)
-      return { path: '/api/v1/areas/finance/workflows/returns/runs', body: { input: { order: crypto.randomUUID() } } }
+      return { path: '/api/v1/areas/finance/workflows/returns/runs', body: { package: 'orders', input: { order: crypto.randomUUID() } } }
     },
   },
   'runs.start_with_files': {
@@ -573,7 +573,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 201,
     request: async (program) => {
       await ordersIn(program)
-      return { path: '/api/v1/areas/finance/workflows/returns/runs/with-files', body: formOf({ input: JSON.stringify({ order: crypto.randomUUID() }) }) }
+      return { path: '/api/v1/areas/finance/workflows/returns/runs/with-files', body: formOf({ package: 'orders', input: JSON.stringify({ order: crypto.randomUUID() }) }) }
     },
   },
   // An address of an area that nobody here has a key for. Who may send to one that is there: events.integration.ts
