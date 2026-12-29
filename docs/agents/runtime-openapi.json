@@ -4123,6 +4123,9 @@
                                   "service_account"
                                 ]
                               },
+                              "isInstalled": {
+                                "type": "boolean"
+                              },
                               "account": {
                                 "anyOf": [
                                   {
@@ -4413,6 +4416,7 @@
                               "app",
                               "system",
                               "way",
+                              "isInstalled",
                               "account",
                               "look",
                               "lacks",
@@ -6411,6 +6415,9 @@
                             "service_account"
                           ]
                         },
+                        "isInstalled": {
+                          "type": "boolean"
+                        },
                         "account": {
                           "anyOf": [
                             {
@@ -6701,6 +6708,7 @@
                         "app",
                         "system",
                         "way",
+                        "isInstalled",
                         "account",
                         "look",
                         "lacks",

@@ -12,7 +12,7 @@ import { askedBefore, Catalogue, type Connected, connectedIn, isAllowed, type Pa
 
 const AT = '2026-12-28T09:00:00.000Z'
 const ready = (more: Partial<Ready> = {}): Ready => ({
-  app: 'todoist', system: 'Todoist', way: 'key', account: null, look: { at: AT, account: { id: '1', name: 'Eddie' }, problem: null }, lacks: null, allows: { actions: null, starts: null, only: {} }, actsFor: null, people: null, usedAt: null, fields: {}, isMadeUp: false, ...more,
+  app: 'todoist', system: 'Todoist', way: 'key', isInstalled: false, account: null, look: { at: AT, account: { id: '1', name: 'Eddie' }, problem: null }, lacks: null, allows: { actions: null, starts: null, only: {} }, actsFor: null, people: null, usedAt: null, fields: {}, isMadeUp: false, ...more,
 })
 const connected = (more: Partial<Ready> = {}, pausedAt: string | null = null): Connected => ({ name: 'to-dos', kind: 'app', isOfPeople: false, secret: null, functionSecrets: [], pausedAt, ready: ready(more) })
 const problem = (code: string): Partial<Ready> => ({ look: { at: AT, account: null, problem: { code, message: 'x' } } })

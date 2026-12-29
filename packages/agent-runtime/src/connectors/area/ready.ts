@@ -3,6 +3,7 @@
  * before an agent needs it: when an administrator connects or tests one, when a release is installed, and once a day by itself. What is missing
  * is named with the place where somebody gives it, and the operators have it on their list for as long as it is so.
  */
+import { isInstalled } from '@nexgile/agent-connectors/settings'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AccountNeed, Clock } from '../../contracts/index.ts'
 import {
@@ -31,6 +32,8 @@ export interface Standing {
   /** Its name for people. */
   system: string
   way: SignInWay
+  /** It signs in as an app that somebody has installed over there. Its `way` is a certificate, because it signs a statement of its own too. */
+  isInstalled: boolean
   /** Only where an administrator agrees for the area. */
   account: Omit<AreaAccount, 'connection' | 'scope'> | null
   /** What was found the last time, or null: nobody has looked since the connection is as it is now. */
@@ -159,7 +162,7 @@ export class ReadyConnections {
       const look = found && found.of === digestOf(row) && !isOver ? found : null
       // what somebody agreed to is known without a look
       const granted = scope ?? look?.granted ?? null
-      return [{ row, open, granted, standing: { connection, app: open.app.id, system: open.app.name, way, account: 'state' in account ? account : null, look: look && { problem: look.problem, account: look.account, at: look.at }, lacks: rightsLackingIn(open, granted),
+      return [{ row, open, granted, standing: { connection, app: open.app.id, system: open.app.name, way, isInstalled: isInstalled(open.app, way), account: 'state' in account ? account : null, look: look && { problem: look.problem, account: look.account, at: look.at }, lacks: rightsLackingIn(open, granted),
         allows: allowedIn(open), actsFor: open.acts_for ? [...open.acts_for] : null, people: way === 'person' ? (people.get(row.name) ?? 0) : null, usedAt: uses.get(row.name) ?? null, fields: open.fields, isMadeUp: row.settings.made_up !== undefined,
       } }]
     })

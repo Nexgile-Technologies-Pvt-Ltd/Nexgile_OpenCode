@@ -520,6 +520,7 @@ export interface ApiRoutes {
           app: string
           system: string
           way: "key" | "program" | "certificate" | "area" | "person" | "service_account"
+          isInstalled: boolean
           account: {
             state: "none" | "ready" | "over" | "taken_back"
             agreedBy: {
@@ -824,6 +825,7 @@ export interface ApiRoutes {
         app: string
         system: string
         way: "key" | "program" | "certificate" | "area" | "person" | "service_account"
+        isInstalled: boolean
         account: {
           state: "none" | "ready" | "over" | "taken_back"
           agreedBy: {

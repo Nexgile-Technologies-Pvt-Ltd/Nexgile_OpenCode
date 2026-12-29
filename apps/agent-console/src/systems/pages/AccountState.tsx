@@ -1,5 +1,4 @@
 /** Whose account a connection has, whether somebody has agreed, and the ways to connect it, to connect it again and to take it back. */
-import { isInstalled } from '@nexgile/agent-connectors/settings'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
@@ -22,7 +21,7 @@ import type { OfSystemProps } from './SystemPage.tsx'
 
 export interface AccountProps {
   area: string
-  app: Pick<OfSystemProps['app'], 'name' | 'settings' | 'sign_in'>
+  app: Pick<OfSystemProps['app'], 'name' | 'settings'>
   connection: Connected
   isAdministrator: boolean
   known: Shown<unknown>
@@ -36,7 +35,7 @@ export function AccountState({ area, app, connection, isAdministrator, known }: 
   return (
     <>
       <p className="text-label text-secondary">
-        <Whose isInstalled={isInstalled(app, way)} connection={connection} />
+        <Whose connection={connection} />
       </p>
       {isMadeUp && <p className="text-label">{t('connections.account.madeUp', { system: app.name })}</p>}
       {actsFor && <ActsFor addresses={actsFor} />}
