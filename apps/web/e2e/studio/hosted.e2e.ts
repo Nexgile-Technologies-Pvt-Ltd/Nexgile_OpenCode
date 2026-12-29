@@ -731,11 +731,11 @@ test('beside the trial: each step that fails and is tried again, one that was re
   await expect(wayStep(page, 'sent')).toContainText('Its key is not known.')
   await expect(ways(page)).toHaveCount(0)
   // the third does not: which system it is, and the ways are not there yet
-  now = releaseOf({ state: 'failed', problem: 'systems', said: 'Ledgerly does not answer.', answered: [] })
+  now = releaseOf({ state: 'failed', problem: 'systems', answered: [] })
   await comeBack(page)
   await expect(wayStep(page, 'sent')).toHaveAttribute('data-how', 'done')
   await expect(wayStep(page, 'systems')).toHaveAttribute('data-how', 'failed')
-  await expect(wayStep(page, 'systems')).toContainText('Ledgerly does not answer.')
+  await expect(wayStep(page, 'systems')).toContainText('No answer from: Ledgerly')
   await expectNoSeriousViolations(page)
   await shot(page, 'way-step-3-failed')
 

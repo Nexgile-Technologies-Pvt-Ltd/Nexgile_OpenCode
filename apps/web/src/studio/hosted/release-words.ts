@@ -43,7 +43,8 @@ export type WayStep = 'signed' | 'sent' | 'systems' | 'ready'
 export interface WayStepWords {
   step: WayStep
   title: string
-  more: string
+  /** Each a line of its own. */
+  more: string[]
   /** `yours`: now it is the person's turn. */
   how: 'done' | 'now' | 'next' | 'failed' | 'yours'
 }
@@ -55,24 +56,25 @@ export function wayOf(t: TFunction, release: StudioTrialRelease, trial: StudioTr
   const { madeUp, madeUpNames, leftOut, leftOutNames } = systemsOf(plan)
   const said = problemWords(t, release)
   const isActive = activeAt !== null && state !== 'waiting' && (problem === null || problem === 'systems')
-  const areThere = isActive && madeUp.every(({ name }) => answered.includes(name))
+  const silent = madeUp.filter(({ name }) => !answered.includes(name))
+  const areThere = isActive && silent.length === 0
   const ways = waysOf(release)
   const [talks, begins] = [ways.some(({ kind }) => kind === 'chat'), ways.some(({ kind }) => kind === 'start')]
   return [
     {
       step: 'signed', how: 'done', title: t('studio.trial.way.signed', { version }),
-      more: forTests ? t('studio.trial.way.signed.forTests') : approvedBy ? t('studio.trial.way.signed.by', { name: nameOr(t, approvedBy) }) : t('studio.trial.way.signed.bySomebody'),
+      more: [forTests ? t('studio.trial.way.signed.forTests') : approvedBy ? t('studio.trial.way.signed.by', { name: nameOr(t, approvedBy) }) : t('studio.trial.way.signed.bySomebody')],
     },
     {
       step: 'sent', how: isActive ? 'done' : state === 'failed' ? 'failed' : 'now', title: t('studio.trial.way.sent'),
-      more: isActive ? t('studio.trial.way.sent.done') : said ?? t(WAITS_FOR[trial] ?? 'studio.trial.way.sent.now'),
+      more: [isActive ? t('studio.trial.way.sent.done') : said ?? t(WAITS_FOR[trial] ?? 'studio.trial.way.sent.now')],
     },
     {
       step: 'systems', how: areThere ? 'done' : isActive ? 'failed' : 'next', title: t(madeUp.length > 0 || leftOut.length > 0 ? 'studio.trial.way.systems' : 'studio.trial.way.systems.none'),
-      more: [isActive && !areThere && said, madeUpNames, leftOut.length > 0 && t('studio.trial.way.systems.leftOut', { names: leftOutNames })].filter(Boolean).join(isActive && !areThere ? ' ' : ' · '),
+      more: [...(isActive && !areThere ? [said, t('studio.trial.way.systems.silent', { names: titles(silent) })] : [madeUpNames]), leftOut.length > 0 && t('studio.trial.way.systems.leftOut', { names: leftOutNames })].filter((line): line is string => Boolean(line)),
     },
     // nothing new starts with one that was taken back
-    { step: 'ready', how: areThere && !isTakenBack ? 'yours' : 'next', title: t('studio.trial.way.ready'), more: t(talks && begins ? 'studio.trial.way.ready.both' : talks ? 'studio.trial.way.ready.chat' : begins ? 'studio.trial.way.ready.start' : 'studio.trial.way.ready.none') },
+    { step: 'ready', how: areThere && !isTakenBack ? 'yours' : 'next', title: t('studio.trial.way.ready'), more: [t(talks && begins ? 'studio.trial.way.ready.both' : talks ? 'studio.trial.way.ready.chat' : begins ? 'studio.trial.way.ready.start' : 'studio.trial.way.ready.none')] },
   ]
 }
 
