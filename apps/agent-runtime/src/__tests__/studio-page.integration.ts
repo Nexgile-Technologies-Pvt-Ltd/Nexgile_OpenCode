@@ -88,7 +88,7 @@ test('from nothing to a release that works, by pages alone, and taken back in ev
   studio.publish([await published('1.0.0')], KEYS)
 
   // as somebody copies it from a page
-  const connected = await post(here, olga, '/connection', { code: ` ${newCode().toLowerCase()} ` })
+  const connected = await post(here, olga, '/connection', { code: ` studio pair --code ${newCode().toLowerCase().replaceAll('-', ' ')} ` })
   expect([connected.status, connected.body.connection]).toEqual([200, { name: 'Plant Nürnberg', organization: 'Acme GmbH', connectedAt: expect.any(String), connectedBy: 'Olga', heardAt: null, refused: null, clockBehindMs: 0 }])
   await until('Studio has said with which key it signs', async () => (await page(there)).offered.length === 1)
   expect((await page(there)).offered).toEqual([{ id, name: '2027', publicKey: signer.trust.public_key, replacedAt: null }])

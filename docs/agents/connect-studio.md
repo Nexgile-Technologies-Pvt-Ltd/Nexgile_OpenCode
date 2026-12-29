@@ -81,7 +81,7 @@ The page **Studio** of the Console (`areas/<area>/studio`) is there when the set
 Runtime with an organisation in Studio, disconnects it, and says whose signature under a [release](releases.md) counts. All of it holds in every area, so only a person with the role
 `administrator` in **every** area of the Runtime does it. Everybody with a role in the area reads the page, and administrators find it in the navigation. An access key can read it and nothing more.
 
-- **Connect** takes the code from Studio, as `studio pair` does. The page says why it did not work: the code is wrong or used, Studio is turned off or away, or its answer got lost, when nobody knows whether the code is used up.
+- **Connect** takes the code from Studio, as `studio pair` does: also in small letters, with spaces in place of the dashes, or the whole command. The page says why it did not work: the code is wrong or used, Studio is turned off or away, or its answer got lost, when nobody knows whether the code is used up.
 - **Keys that count** lists the keys of the settings file and those of this page, each with its id, which is the SHA-256 of the public key. The page **Signing key** in Studio shows the same id: compare the two.
   A request also says whether Studio has named this key. When it has not, the name and the reason are all that anybody knows about it: ask the person who keeps the key what its id is.
 - **To trust a key takes two people.** Studio says with which keys the organisation signs. For one that does not count yet, or for one whose public key somebody pastes, one administrator asks, with a reason, and another one agrees within 7 days.

@@ -4,7 +4,7 @@
  * connects it or leaves, and asks that a key is trusted; another one of them agrees. One of them alone takes a key back.
  */
 import { readPublicKey } from '@nexgile/agent-spec/release'
-import { PAIRING_CODE, STUDIO_LINK_LIMITS, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
+import { pairingCodeIn, STUDIO_LINK_LIMITS, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
 import { getStudioLink, getStudioReleases, listReleases, ROLES } from '@nexgile/agent-runtime/store'
 import { leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { ASK_DAYS } from '@nexgile/agent-runtime/studio-trust'
@@ -20,6 +20,12 @@ import { VERSION } from '../version.ts'
 import { administersAll } from './organization-rules.ts'
 import { namesIn, personOf } from './people.ts'
 
+const PairingCode = z.string().max(200).transform((text, ctx): string => {
+  const code = pairingCodeIn(text)
+  if (code !== null) return code
+  ctx.addIssue({ code: 'custom', message: 'is no code of Studio. It looks like ABCD-EFGH-JKMN-PQRS' })
+  return z.NEVER
+})
 const KeyId = z.string().regex(/^[0-9a-f]{64}$/)
 /** Who took a step. `name` null: they have no role in this area any more. */
 const Step = z.object({ id: z.string(), name: z.string().nullable(), at: Time, reason: z.string() })
@@ -143,7 +149,7 @@ export const studioPageRoutes = [
     path: '/api/v1/areas/:area/studio/connection',
     who: DECIDES,
     summary: `Connects this Runtime with the organisation in Studio that made the code, as the command \`studio pair\` does: only for an administrator of every area. A code works once, and for ${STUDIO_LINK_LIMITS.codeMinutes} minutes. \`error.reason\`: \`code_invalid\`, \`there_is_one\`, \`studio_off\`, \`refused\`, \`studio_away\` (the code was not used up) or \`answer_lost\` (it may have been).`,
-    body: z.strictObject({ code: z.string().trim().toUpperCase().regex(PAIRING_CODE, 'is no code of Studio. It looks like ABCD-EFGH-JKMN-PQRS') }),
+    body: z.strictObject({ code: PairingCode }),
     errors: ['bad_request', 'conflict', 'unavailable'],
     answer: StudioPage,
     handle: async ({ runtime, area, caller, body: { code } }) => {

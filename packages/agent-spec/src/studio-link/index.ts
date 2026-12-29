@@ -124,6 +124,17 @@ export type StudioLinkRefusal = (typeof STUDIO_LINK_REFUSALS)[number]
 /** `ABCD-EFGH-JKMN-PQRS`: 80 bits, without the letters that look like digits. */
 export const PAIRING_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/
 
+/**
+ * The code in what somebody typed or pasted: with small letters, with spaces or longer dashes or nothing in place of its own dashes, with an O for a zero,
+ * or the whole command that Studio shows beside it. Null: there is none.
+ */
+export function pairingCodeIn(text: string): string | null {
+  const written = text.toUpperCase().replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
+  const [, ...groups] = /(?<![0-9A-Z])([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[^0-9A-Z]*$/u.exec(written) ?? []
+  const code = groups.join('-').replace(/O/g, '0').replace(/[IL]/g, '1')
+  return PAIRING_CODE.test(code) ? code : null
+}
+
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
 const Digest = z.string().regex(/^[0-9a-f]{64}$/)
 const ProgramVersion = z.string().max(60).regex(/^\d{1,9}\.\d{1,9}\.\d{1,9}(?:[-+][0-9A-Za-z.+-]{1,40})?$/)

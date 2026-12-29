@@ -95,7 +95,7 @@ function Connect({ area, page: { address, connection }, known, wasSent }: OnPage
           <label htmlFor={`${id}-code`} className="mb-1 block text-label font-medium">
             {t('studio.connect.code')}
           </label>
-          <input ref={field} id={`${id}-code`} name="code" type="text" maxLength={100} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder={t('studio.connect.example')} aria-invalid={state === 'missing'} aria-describedby={describes} className={`${FIELD} font-mono`} />
+          <input ref={field} id={`${id}-code`} name="code" type="text" maxLength={200} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder={t('studio.connect.example')} aria-invalid={state === 'missing'} aria-describedby={describes} className={`${FIELD} font-mono`} />
         </div>
         <Button type="submit" look="main" disabled={state === 'sends'}>
           {t(state === 'sends' ? 'studio.connect.busy' : 'studio.connect')}
