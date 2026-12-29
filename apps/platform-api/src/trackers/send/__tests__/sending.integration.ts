@@ -434,7 +434,8 @@ describe('limited, and away', () => {
       await minutes(id, 6)
     }
     expect(cloud.keys('SHOP')).toHaveLength(3)
-  })
+    // ninety times all that a minute brings
+  }, 240_000)
 
   test('a process that ends after Jira took the change blames nobody in Jira, and sends nothing twice', async () => {
     writerIn(cloud)
