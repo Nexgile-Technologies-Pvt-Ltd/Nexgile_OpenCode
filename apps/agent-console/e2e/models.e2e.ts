@@ -556,6 +556,67 @@ test('after a change of the model the page says whose tests have to run again, s
   await others.close()
 })
 
+test.describe('the whole way: a new provider with a key, its test, the role “main”, and whose tests have to run again', () => {
+  const provider = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
+  for (const [area, name, model, price, says] of [
+    ['gimlet', 'azure-new', 'large-2', ['4.25', '17'], /USD 4\.25 in, 17\.00 out \(changed by hand, \d{1,2} \w+ \d{4}\)/],
+    // a name as long as it may be, and a model that costs nothing
+    ['burin', `eu-${'x'.repeat(56)}-1`, 'modèle-ø.v2:🧾', ['0', '0'], /costs nothing \(changed by hand, \d{1,2} \w+ \d{4}\)/],
+  ] as const)
+    test(`with “${model}”, by the keyboard alone and in a browser that knows nothing yet`, async ({ context, bench }) => {
+      const { address, key } = await bench.tell('cloud')
+      await bench.tell('testedBookings', { area, models: ['large'] })
+      const answers: string[] = []
+      const { page, saved } = await open(bench, context, area)
+      page.on('response', async (response) => void (response.url().includes('/api/') && answers.push(await response.text().catch(() => ''))))
+      await main(page).getByRole('button', { name: '+ Add a provider' }).press('Enter')
+      await dialog(page).getByLabel('Name', { exact: true }).fill(name)
+      await dialog(page).getByLabel('Address', { exact: true }).fill(address)
+      await dialog(page).getByRole('radio', { name: 'Key', exact: true }).press('Space')
+      await dialog(page).getByLabel('Key, never shown again').fill(key)
+      await dialog(page).getByLabel('Model to test it with').fill(model)
+      await dialog(page).getByLabel(REASON).fill('The new contract')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      await expect(dialog(page)).toHaveCount(0)
+      await expect(provider(page, name)).toContainText(/1 deployment/)
+      await hears(page, 'The test is over: 1 of 1 is good.')
+
+      await role(page).getByRole('button', { name: 'Add a model' }).press('Enter')
+      await dialog(page).getByRole('combobox', { name: 'Connection' }).selectOption({ label: await dialog(page).getByRole('option', { name: new RegExp(`^${name}:`) }).innerText() })
+      await dialog(page).getByLabel('Name of the model').fill(model)
+      await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill(price[0])
+      await dialog(page).getByRole('textbox', { name: 'What it writes' }).fill(price[1])
+      await dialog(page).getByRole('button', { name: 'Take it over' }).press('Enter')
+      await expect(row(page, 4)).toContainText('(not saved yet)')
+      await handle(page, 4).press('Home')
+      await expect(handle(page, 1)).toBeFocused()
+      // the provider was tested without the temperature of this role
+      await expect(row(page, 1)).toContainText('Not tested')
+      await role(page).getByRole('button', { name: 'Test all' }).press('Enter')
+      await expect(row(page, 1)).toContainText('Can do 5 of 5', { timeout: 20_000 })
+      await save(page, 'It is the first one now')
+      await expect(row(page, 1)).toContainText(model)
+      await expect(row(page, 1).getByText(says)).toBeVisible()
+      await expect(usedBy(page)).toContainText(/Its tests have to run again: on .* they ran with large\./)
+      expect((await saved()).models[0]).toMatchObject({ connection: name, model, staysOut: null, test: { problem: null } })
+      // nowhere in what the page got does the key stand
+      expect(answers.length).toBeGreaterThan(3)
+      expect(answers.join('\n')).not.toContain(key)
+
+      // another tab and a reload show the same
+      const other = await context.newPage()
+      await other.goto(page.url())
+      await page.reload()
+      for (const each of [page, other]) {
+        await expect(row(each, 1)).toContainText(model)
+        await expect(usedBy(each)).toContainText('Its tests have to run again')
+        await fits(each)
+      }
+      await expectAccessible(page)
+    })
+})
+
 test('where this Runtime runs no tests for Studio the page says so; and why the tests did not start, or did not run, has its words in German too', async ({ context, bench }) => {
   await bench.tell('testedBookings', { area: 'billet', models: ['large'] })
   const { page: real } = await open(bench, context, 'billet')

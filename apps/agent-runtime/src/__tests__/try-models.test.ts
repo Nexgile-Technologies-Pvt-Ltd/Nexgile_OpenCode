@@ -1,4 +1,5 @@
 /** The command `try-models`, against made-up vendors on this machine. */
+import { type ConnectionSettings, type ModelChoice, PRICE_LIST, pricesFor } from '@nexgile/agent-runtime/models'
 import { goodAtTheTest, type MadeUpVendors, type SeenRequest, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -57,11 +58,28 @@ test('each model is asked once, however many roles it has, and a tool call, the 
   expect(vendors.seen).toHaveLength(6)
   expect(out).toEqual([
     expect.stringMatching(/^ok {5}big on "claude" \(finance\.main, sales\.main\): answers and calls tools\. made-up-1-20260930, \d+\.\d seconds, 3000 tokens in and 75 out, 0\.\d+ US dollars$/),
+    '       price: 3.00 in and 15.00 out, in US dollars for one million tokens (settings file)',
     ...LINES,
     expect.stringMatching(/^ok {5}small on "own" \(finance\.reserve\): answers, and did not call the tool .* its price is not known: write "prices" for it$/),
     expect.stringMatching(/^ {7}answers in a shape: no\. .*not one JSON value/),
     expect.stringMatching(/^ {7}sends its words while it writes them: no\. /),
     expect.stringMatching(/^ {7}reads a picture: no\. /),
+  ])
+})
+
+test('each price of a model is told with the place where it comes from, also a price of 0 and two for the same model', async () => {
+  allGood()
+  const { code, out, err } = await tryModels(`    finance:
+      main: { connection: claude, model: claude-haiku-4-5, prices: { input: "0", output: "0" } }
+      judge: { connection: claude, model: claude-haiku-4-5, prices: { input: "0", output: "0", cacheRead: "0" } }
+    sales:
+      main: { connection: claude, model: claude-haiku-4-5 }
+`)
+  expect({ code, err }).toEqual({ code: 0, err: [] })
+  const { input, output } = (await pricesFor({ kind: 'anthropic', address: 'https://api.anthropic.com' } as ConnectionSettings, { connection: 'claude', model: 'claude-haiku-4-5' } as ModelChoice)).prices!
+  expect(out.filter((line) => line.includes(' price: '))).toEqual([
+    '       price: 0 in and 0 out, in US dollars for one million tokens (settings file)',
+    `       price: ${input} in and ${output} out, in US dollars for one million tokens (list of ${PRICE_LIST.day})`,
   ])
 })
 

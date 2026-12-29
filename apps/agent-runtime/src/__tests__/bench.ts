@@ -279,6 +279,9 @@ foundry.otherwise = ({ headers, body }) => {
 }
 const OWN_PROVIDERS = '    connectionHosts: [127.0.0.1]\n'
 Object.assign(MODEL_AREAS, {
+  // the whole way, from a new provider to the tests that have to run again (#2010)
+  gimlet: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  burin: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
   furnace: { is: OWN_PROVIDERS, roles: '{}' },
   smelter: { is: OWN_PROVIDERS, roles: '{}' },
   crucible: { is: `${OWN_PROVIDERS}    twoPeople: [modelConnections]\n`, roles: '{}' },

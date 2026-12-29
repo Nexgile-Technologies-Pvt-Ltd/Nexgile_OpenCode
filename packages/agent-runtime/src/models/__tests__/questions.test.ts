@@ -109,6 +109,22 @@ describe('when something fails', () => {
     expect(vendors.seen).toHaveLength(1)
     expect(JSON.stringify([lines, first])).not.toContain(MARKER)
   })
+  test.each([
+    ['its key runs out', { kind: 'error', status: 401, message: `The key sk-${MARKER}-chat has expired` }, 'not_allowed'],
+    ['somebody takes the model away', { kind: 'error', status: 404, code: 'model_not_found', message: 'There is no such model' }, 'model_gone'],
+  ] as Array<[string, VendorPlan, string]>)('%s after the first question: the model cannot do its work, and what the first one cost is not forgotten', async (_what, plan, code) => {
+    const { first, states, lines, costUsd } = await tried({ others: { [SHAPE]: plan, [PICTURE]: plan } })
+    expect(first).toMatchObject({ kind: 'failed', code })
+    expect(states).toEqual({ answers: 'no', shape: 'not_tested', stream: 'not_tested', picture: 'not_tested', tool: 'not_tested' })
+    expect(Number(costUsd)).toBeGreaterThan(0)
+    expect(JSON.stringify([lines, first])).not.toContain(MARKER)
+  })
+  test('a picture alone that is refused says nothing about the rest', async () => {
+    const { first, states, lines } = await tried({ others: { [PICTURE]: { kind: 'error', status: 403, message: 'Pictures are not allowed for this project' } } })
+    expect(first.kind).toBe('answer')
+    expect(states).toEqual({ ...ALL, picture: 'not_tested' })
+    expect(lines.picture!.message).toMatch(/./)
+  })
   test('a limit of the vendor between two questions says nothing about the model', async () => {
     const limit: VendorPlan = { kind: 'error', status: 429, message: 'Too many requests' }
     const { first, states, lines } = await tried({ others: { [SHAPE]: limit, [PICTURE]: limit } })

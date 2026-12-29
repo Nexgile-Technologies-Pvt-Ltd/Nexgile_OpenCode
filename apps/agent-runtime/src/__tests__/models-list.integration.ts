@@ -226,6 +226,24 @@ describe('the change of a list', () => {
     expect((await role('judge')).models).toMatchObject([{ model: 'house-name', knownAs: 'gpt-4o-mini', price: { from: 'list' }, staysOut: null }])
   })
 
+  test('two roles with the same model: one test holds for both, each has its own price, and a change of one leaves the other alone', async () => {
+    const same = { connection: 'house', model: 'shared' }
+    const save = async (name: string, value: object) => {
+      const replaces = (await role(name))?.setting.change?.number ?? null
+      expect((await call(program, who.administrator, 'PUT', `/api/v1/areas/finance/settings/models.${name}`, { value, replaces, reason: 'The same one' })).status).toBe(200)
+    }
+    await save('judge', { ...same, prices: { input: '1.00', output: '2.00' } })
+    await save('simulated-user', { ...same, prices: { input: '0', output: '0' } })
+    vendors.otherwise = (request) => goodAtTheTest(request) ?? { kind: 'text' }
+    expect((await ask(same)).body.test.problem).toBeNull()
+    const [judge, simulated] = [await role('judge'), await role('simulated-user')]
+    expect(judge.models[0].test).toEqual(simulated.models[0].test)
+    expect([judge, simulated].map(({ models }) => [models[0].price.input, models[0].staysOut])).toEqual([['1.00', null], ['0', null]])
+    await save('judge', { ...same, model: 'another', prices: { input: '1.00', output: '2.00' } })
+    expect((await role('judge')).models[0]).toMatchObject({ model: 'another', test: null })
+    expect(await role('simulated-user')).toEqual(simulated)
+  })
+
   test('nobody but an administrator, and no key', async () => {
     const { setting } = await role()
     for (const by of [who.operator, who.auditor, who.builder]) expect((await change(setting.value, setting.change.number, by)).status).toBe(403)

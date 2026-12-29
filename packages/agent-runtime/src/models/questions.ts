@@ -4,7 +4,7 @@
  * Nothing of a case and nothing of a package stands in a question. (docs/agents/models.md)
  */
 import { compileSchema, readAnswer } from '../agent-step/answer.ts'
-import type { ModelAnswer, ModelMessage, ModelRequest, ModelUsage, ModelWatch } from '../contracts/index.ts'
+import type { ModelAnswer, ModelFailure, ModelMessage, ModelRequest, ModelUsage, ModelWatch } from '../contracts/index.ts'
 import { sum } from './decimal.ts'
 
 /** In the order in which a page and the command say them. */
@@ -82,18 +82,27 @@ export interface HowToTry {
   sees: boolean | null
 }
 
+/** After one of these the model answers nobody any more. */
+const ENDS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['not_allowed', 'model_gone'])
+
 export async function tryModel(ask: AskModel, { onlyFirst = false, sees }: HowToTry): Promise<ModelTried> {
   const [first, firstMs] = await timed(() => ask(TEST_QUESTION))
-  const answers = [first]
-  const lines: ModelLines = { answers: first.kind === 'answer' ? { state: 'yes', message: null, ms: firstMs } : { state: 'no', message: first.message, ms: firstMs } }
-  if (first.kind === 'answer') lines.tool = callsTheTool(first) ? { state: 'yes', message: null, ms: firstMs } : { state: 'no', message: whyNoTool(first), ms: firstMs }
-  if (!onlyFirst && first.kind === 'answer') {
-    const [inShape, seen] = await Promise.all([askShape(ask), sees === false ? null : askPicture(ask, sees === null)])
-    Object.assign(lines, inShape.lines, { picture: seen?.line ?? { state: 'no', message: 'The settings or the list of models say that it takes no pictures, so it gets the text alone.', ms: null } })
-    answers.push(inShape.answer, ...(seen ? [seen.answer] : []))
-  } else if (!onlyFirst) for (const question of OF_WRITERS) lines[question] ??= { state: 'not_tested', message: null, ms: null }
+  const isMore = !onlyFirst && first.kind === 'answer'
+  const [inShape, seen] = isMore ? await Promise.all([askShape(ask), sees === false ? null : askPicture(ask, sees === null)]) : []
+  // its key ran out after the first question, or somebody took the model away. A picture alone can be refused for less, so that one does not count
+  const end = inShape?.answer.kind === 'failed' && ENDS.has(inShape.answer.code) ? inShape.answer : first
+  const answers = [first, ...(inShape ? [inShape.answer] : []), ...(seen ? [seen.answer] : [])]
   const costs = answers.map(({ costUsd }) => costUsd)
-  return { first, firstMs, lines, usage: usageOf(answers), costUsd: first.costUsd === null ? null : sum(costs.filter((cost) => cost !== null)) }
+  return { first: end, firstMs, lines: linesOf(end, firstMs, inShape, seen, onlyFirst), usage: usageOf(answers), costUsd: first.costUsd === null ? null : sum(costs.filter((cost) => cost !== null)) }
+}
+
+function linesOf(first: ModelAnswer, ms: number, inShape: { lines: ModelLines } | undefined, seen: { line: ModelLine } | null | undefined, onlyFirst: boolean): ModelLines {
+  if (first.kind === 'failed') return { answers: { state: 'no', message: first.message, ms }, ...(!onlyFirst && Object.fromEntries(OF_WRITERS.filter((question) => question !== 'answers').map((question) => [question, { state: 'not_tested', message: null, ms: null }]))) }
+  return {
+    answers: { state: 'yes', message: null, ms },
+    tool: callsTheTool(first) ? { state: 'yes', message: null, ms } : { state: 'no', message: whyNoTool(first), ms },
+    ...(inShape && { ...inShape.lines, picture: seen?.line ?? { state: 'no', message: 'The settings or the list of models say that it takes no pictures, so it gets the text alone.', ms: null } }),
+  }
 }
 
 export function whyNoTool(answer: Answered): string {
