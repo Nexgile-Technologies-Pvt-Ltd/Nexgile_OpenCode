@@ -167,6 +167,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.closing.due':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', planId: crypto.randomUUID(), kind: 'read_sample', dueOn: '2027-12-24', system: 'The old shop' }
     case 'specs.open_point.assigned':
+    case 'specs.open_point.unassigned':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner' }
     case 'specs.open_point.due':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-24' }
@@ -224,6 +225,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), actorName: 'A development owner' }
     // a spec project whose tests the person may read is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.test_bug.assigned':
+    case 'specs.test_bug.unassigned':
     case 'specs.test_bug.mentioned':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', bugId: crypto.randomUUID(), bugKey: 'BUG-1', actorName: 'A development owner' }
     // a spec project the person may read is needed for them to get this: pass its id with --data '{"projectId":"…"}'

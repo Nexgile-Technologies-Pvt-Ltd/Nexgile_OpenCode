@@ -2,6 +2,8 @@
  * REG-1: whom a change of an open point is told, through PLT-12's notifier in the transaction of the change:
  *
  * - `specs.open_point.assigned`: the person who is to decide it, unless they took it themselves;
+ * - `specs.open_point.unassigned`: who was to decide it until now, when somebody else gave it to another person or to
+ *   nobody, or took it;
  * - `specs.open_point.decided`: who added it, who was to decide it and who commented on it, once it is decided,
  *   confirmed, wrong or dismissed, except the person who did;
  * - `specs.open_point.due`: who is to decide it, and without one who added it, two days before its date; an assumption's
@@ -56,6 +58,22 @@ export async function notifyAssigned(tx: OrgTx, env: NotifyEnv, actorId: string,
     })
   await tell(point.ownerId)
   for (const d of await deputiesFor(tx, env, point, point.ownerId, actorId)) await tell(d.userId, { standsInFor: d.forName })
+}
+
+/** Whoever was to decide it until now (`was`) is not asked any more. */
+export async function notifyNoLongerAsked(tx: OrgTx, env: NotifyEnv, actorId: string, was: string | null, point: OpenPointRow): Promise<void> {
+  if (!env.notifier || !was || was === actorId || was === point.ownerId) return
+  const about = await base(tx, point, actorId)
+  if (!about) return
+  const now = point.ownerId === actorId ? {} : point.ownerId ? { to: 'somebody' as const, toName: point.ownerName?.slice(0, 200) ?? null } : { to: 'nobody' as const }
+  await env.notifier.notify(tx, {
+    type: 'specs.open_point.unassigned',
+    orgId: tx.orgId,
+    recipients: [was],
+    payload: { ...about.payload, actorName: about.actorName, ...now },
+    actorId,
+    dedupeKey: `open-point:${point.id}:unassigned:${versionOf(point)}`,
+  })
 }
 
 export async function notifyDecided(tx: OrgTx, env: NotifyEnv, actorId: string, point: OpenPointRow): Promise<void> {

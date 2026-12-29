@@ -227,6 +227,8 @@ const OpenPointRef = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   pointKey: z.string().regex(OPEN_POINT_KEY_PATTERN),
 })
+/** What was the recipient's: `to`: given to somebody else (`toName`), or taken off everybody; absent: whoever did it has it now. */
+const NoLongerYours = { to: z.enum(['somebody', 'nobody']).optional(), toName: Display.nullable().optional() }
 export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...StandsInFor })
 export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), outcome: z.enum(['decided', 'confirmed', 'wrong', 'dismissed']) })
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
@@ -1051,6 +1053,14 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // a person who was to decide it is not asked any more: somebody else is, or nobody
+  'specs.open_point.unassigned': {
+    category: 'specs',
+    owner: 'REG-1',
+    payload: OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...NoLongerYours }),
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   'specs.open_point.due': {
     category: 'specs',
     owner: 'REG-1',
@@ -1202,8 +1212,7 @@ export const NOTIFICATION_TYPES = {
   'specs.work_item.unassigned': {
     category: 'specs',
     owner: 'SPC-10',
-    // `to`: it was given to somebody else (`toName`), or taken off everybody; absent: whoever did it has it now
-    payload: SpecsWorkItemPayload.extend({ to: z.enum(['somebody', 'nobody']).optional(), toName: Display.nullable().optional() }),
+    payload: SpecsWorkItemPayload.extend(NoLongerYours),
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
@@ -1269,6 +1278,14 @@ export const NOTIFICATION_TYPES = {
     owner: 'TST-5',
     payload: SpecsTestBugPayload,
     defaults: { inApp: true, email: true },
+    resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
+  },
+  // TST-5: an open bug the recipient had is somebody else's now, or nobody's
+  'specs.test_bug.unassigned': {
+    category: 'specs',
+    owner: 'TST-5',
+    payload: SpecsTestBugPayload.extend(NoLongerYours),
+    defaults: { inApp: true, email: false },
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
   },
   // TST-5: someone mentioned the recipient in a bug's discussion (never the comment's text). To people who may still

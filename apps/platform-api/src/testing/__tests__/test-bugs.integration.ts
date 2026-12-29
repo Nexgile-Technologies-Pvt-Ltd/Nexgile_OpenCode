@@ -466,6 +466,36 @@ describe('changing a bug', () => {
     expect((await notices(P.editor.userId)).length).toBe(self)
     expect((await patchBug(P.editor, mine.id, { version: 2, assigneeId: null })).body.bug.assignee).toBeNull()
   })
+
+  test('whoever had an open bug learns that it is not theirs any more and who has it now; not of what they did, and not once it is closed', async () => {
+    const p = await project()
+    const bug = await aBug(P.editor, p)
+    const gone = async (userId: string) =>
+      ((await w.t.admin`select payload from notifications where user_id = ${userId} and type = 'specs.test_bug.unassigned' and payload ->> 'bugId' = ${bug.id} order by created_at, id`) as Array<{ payload: Record<string, unknown> }>)
+        .map((n) => [n.payload.bugKey, n.payload.to, n.payload.toName])
+    let version = 1
+    const give = async (who: Person, assigneeId: string | null) => {
+      expect((await patchBug(who, bug.id, { version: version++, assigneeId })).status).toBe(200)
+      w.clock.now += 6 * 60_000 // a burst of changes is one notice
+    }
+    // to a third person
+    await give(P.editor, P.editor2.userId)
+    await give(P.editor, P.owner.userId)
+    expect(await gone(P.editor2.userId)).toEqual([[bug.key, 'somebody', expect.any(String)]])
+    // to nobody
+    await give(P.editor, null)
+    expect(await gone(P.owner.userId)).toEqual([[bug.key, 'nobody', undefined]])
+    // somebody takes it over
+    await give(P.editor, P.editor2.userId)
+    await give(P.owner, P.owner.userId)
+    expect((await gone(P.editor2.userId)).at(-1)).toEqual([bug.key, undefined, undefined])
+    // who gives their own away knows it
+    await give(P.owner, P.editor2.userId)
+    expect(await gone(P.owner.userId)).toHaveLength(1)
+    // the same change closes it: nothing is left to do
+    expect((await patchBug(P.editor, bug.id, { version: version++, assigneeId: null, status: 'resolved' })).status).toBe(200)
+    expect(await gone(P.editor2.userId)).toHaveLength(2)
+  })
 })
 
 // ---- promotion ----

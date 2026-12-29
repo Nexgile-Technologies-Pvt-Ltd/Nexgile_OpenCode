@@ -119,6 +119,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.recovery_run.paused': { ...RECOVERY_RUN, reason: 'budget' },
   'specs.recovery_run.ended': { ...RECOVERY_RUN, state: 'done', done: 38, failed: 2, documents: 12 },
   'specs.open_point.assigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
+  'specs.open_point.unassigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
   'specs.open_point.due': { ...OPEN_POINT, dueOn: '2026-12-24' },
   'specs.open_point.overdue': { ...OPEN_POINT, dueOn: '2026-12-15', ownerName: 'Priya Shah' },
   'specs.open_point.look_again': { ...OPEN_POINT, why: 'code_changed', dueOn: null },
@@ -193,6 +194,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.release_fixes.missing': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fixes: 2 },
   'specs.new_code.waiting': { projectId: TEST_CASE.projectId, projectKey: 'NEX', folders: 1, files: 10, days: 14 },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
+  'specs.test_bug.unassigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
   'specs.test_bug.mentioned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Ben Editor' },
   'specs.test_run.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000e5', actorName: 'Dana Owner' },
   'automations.run_as_requested': {

@@ -73,7 +73,7 @@ import { differenceOfPoint } from '../old-specs/of-point.ts'
 import { lockSourceDocument } from '../source-rows.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
-import { notifyAssigned, notifyDecided } from './notify.ts'
+import { notifyAssigned, notifyDecided, notifyNoLongerAsked } from './notify.ts'
 import { decideOddity, oddityThere, readPlaces, requireOddities, type OdditiesEnv } from './oddities.ts'
 import { insertPlaces, placesOfPoints, placeWords, samePlaces, type OddityPlace } from './oddity-rows.ts'
 import { alikeOf, isOutdated, pointsLike } from './alike.ts'
@@ -667,7 +667,10 @@ export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   await record(tx, env, actor, before, { verb: 'specs.open_point.updated', data: { fields: [...fields.map((f) => FIELD_CODES[f]), ...(code ? (['code'] as const) : []), ...(owner ? (['owner'] as const) : []), ...(due ? (['due'] as const) : [])] } })
   await touchProject(tx, projectId, now)
   const after = (await readPoint(tx, projectId, number))!
-  if (owner) await notifyAssigned(tx, env, actor.userId, after)
+  if (owner) {
+    await notifyAssigned(tx, env, actor.userId, after)
+    if (after.state === 'open') await notifyNoLongerAsked(tx, env, actor.userId, before.ownerId, after)
+  }
   return pointDetail(tx, reader, after)
 }
 
@@ -778,6 +781,7 @@ export async function decidePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   await record(tx, env, actor, before, { verb: 'specs.open_point.decided', data: { outcome: body.outcome, follows_side: followsSide } })
   await touchProject(tx, projectId, now)
   if (body.outcome === 'accepted' || (body.outcome === 'unknown' && after.ownerId !== before.ownerId)) await notifyAssigned(tx, env, actor.userId, after)
+  if (body.outcome === 'unknown') await notifyNoLongerAsked(tx, env, actor.userId, before.ownerId, after)
   // a proposal that nobody took over tells nobody
   else if (isSettledPoint(after.state) || (body.outcome === 'dismissed' && before.state === 'open')) await notifyDecided(tx, env, actor.userId, after)
   return pointDetail(tx, reader, after)

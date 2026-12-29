@@ -276,8 +276,8 @@ describe('detailOf (SGN-8)', () => {
     }
   })
 
-  test('a work item that is no longer the person\'s: who has it now', () => {
-    const given = (payload: Record<string, unknown>) => said('specs.work_item.unassigned', { itemKey: 'SHOP-4', actorName: 'Olivia', ...payload })
+  test.each(['specs.work_item.unassigned', 'specs.open_point.unassigned', 'specs.test_bug.unassigned'])("%s: what is no longer the person's, and who has it now", (type) => {
+    const given = (payload: Record<string, unknown>) => said(type, { actorName: 'Olivia', ...payload })
     expect(given({ to: 'somebody', toName: 'Mia' })).toEqual({ key: 'web.notifications.inbox.itemGiven', values: { actorName: 'Olivia', name: 'Mia' } })
     expect(given({ to: 'somebody', toName: null })!.values.name).toBe('somebody')
     expect(given({ to: 'nobody' })).toEqual({ key: 'web.notifications.inbox.itemOfNobody', values: { actorName: 'Olivia' } })

@@ -573,8 +573,9 @@ refused). The bug's own title, description and reason follow the same rules as a
   with the rule, its files and lines, what is right, why, and the way back to the point
   ([open-points.md](open-points.md#a-rule-that-looks-wrong)). Once it is resolved and the code changed, the rule gets its new words.
 
-A new assignee other than the person acting is told through their notifications (`specs.test_bug.assigned`), and a
-mention in the bug's discussion tells the person mentioned (`specs.test_bug.mentioned`; never the comment's text).
+A new assignee other than the person acting is told through their notifications (`specs.test_bug.assigned`). Whoever had
+the bug is told that it is somebody else's or nobody's now, while it is Unresolved or Planned (`specs.test_bug.unassigned`,
+in the app). A mention in the bug's discussion tells the person mentioned (`specs.test_bug.mentioned`; never the comment's text).
 
 ### Promote to work item
 

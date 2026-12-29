@@ -280,6 +280,31 @@ describe('who may do what', () => {
 })
 
 describe('deciding', () => {
+  test('whoever was to settle it learns that it does not wait for them any more, and who settles it now', async () => {
+    let p = await made(P.commenter)
+    const give = async (who: Person, ownerId: string | null) => {
+      const res = await patch(who, p, { ownerId })
+      expect(res.status).toBe(200)
+      p = OpenPointDetail.parse(res.body).point
+    }
+    const gone = async () => ((await w.t.admin`select user_id, payload from notifications where type = 'specs.open_point.unassigned' and payload ->> 'pointKey' = ${p.key} order by created_at, id`) as Array<{ user_id: string; payload: Record<string, unknown> }>).map((n) => [n.user_id, n.payload.to, n.payload.toName])
+    await give(P.editor, P.owner.userId)
+    expect(await gone()).toEqual([])
+    await give(P.editor, P.commenter.userId)
+    await give(P.editor, null)
+    // they gave themselves a point, and somebody else takes it
+    await give(P.commenter, P.commenter.userId)
+    await give(P.editor, P.editor.userId)
+    // who gives their own away knows it
+    await give(P.editor, P.owner.userId)
+    expect(await gone()).toEqual([
+      [P.owner.userId, 'somebody', expect.any(String)],
+      [P.commenter.userId, 'nobody', undefined],
+      [P.commenter.userId, undefined, undefined],
+    ])
+    expect(JSON.stringify(await told('unassigned', p.key))).not.toContain(SECRET.title)
+  })
+
   test('a side is chosen with a reason: who, when and why stay, and the people who took part are told', async () => {
     const p = await made(P.commenter)
     await w.call(P.viewer, 'GET', `${base()}/${p.number}`)

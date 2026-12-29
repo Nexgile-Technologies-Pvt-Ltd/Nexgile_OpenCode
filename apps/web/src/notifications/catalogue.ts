@@ -208,6 +208,13 @@ const ofRequest = (payload: Record<string, unknown>, somebody: string, which: 'd
   return { key: REQUEST_KEYS[decision]![which], values: { requestKey, actorName: personName(payload.actorName, somebody) } }
 }
 
+/** Work, a bug or an open point that is not the reader's any more: who has it now. */
+const noLongerYours = ({ to, toName, actorName }: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail => {
+  const values = { actorName: personName(actorName, somebody) }
+  if (to === 'somebody') return { key: 'web.notifications.inbox.itemGiven', values: { ...values, name: personName(toName, somebody) } }
+  return { key: to === 'nobody' ? 'web.notifications.inbox.itemOfNobody' : 'web.notifications.inbox.itemTaken', values }
+}
+
 const DONE_FOR_YOU_KEYS: Readonly<Record<string, string>> = {
   approved: 'web.notifications.inbox.doneForYou.approved',
   sent_back: 'web.notifications.inbox.doneForYou.sentBack',
@@ -386,11 +393,9 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.phase.done_for_you': ({ act, actorName }, { somebody }) => typeof act === 'string' && Object.hasOwn(DONE_FOR_YOU_KEYS, act) ? { key: DONE_FOR_YOU_KEYS[act]!, values: { actorName: personName(actorName, somebody) } } : null,
   'specs.change_request.decided': (payload, { somebody }) => ofRequest(payload, somebody, 'decided'),
   'specs.change_request.done_for_you': (payload, { somebody }) => ofRequest(payload, somebody, 'forYou'),
-  'specs.work_item.unassigned': ({ to, toName, actorName }, { somebody }) => {
-    const values = { actorName: personName(actorName, somebody) }
-    if (to === 'somebody') return { key: 'web.notifications.inbox.itemGiven', values: { ...values, name: personName(toName, somebody) } }
-    return { key: to === 'nobody' ? 'web.notifications.inbox.itemOfNobody' : 'web.notifications.inbox.itemTaken', values }
-  },
+  'specs.work_item.unassigned': noLongerYours,
+  'specs.open_point.unassigned': noLongerYours,
+  'specs.test_bug.unassigned': noLongerYours,
   'specs.document.shared': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.document.shared.subject_untitled', values: { actorName: personName(payload.actorName, somebody) } }),
   'specs.member.added': (payload, { somebody }) => textOf(payload, 'projectName') ? { key: 'web.notifications.email.specs.member.added.subject', values: { name: textOf(payload, 'projectName')!, actorName: personName(payload.actorName, somebody) } } : null,
   // the programme is the item's subject: a person who runs several projects must read which one it is about

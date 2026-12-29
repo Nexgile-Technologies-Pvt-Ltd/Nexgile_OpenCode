@@ -648,6 +648,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.closing.due': closingDueEmail,
   'specs.feature_retirement.changed': featureRetirementEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
+  'specs.open_point.unassigned': (data, ctx) => openPointEmail(noLongerYours(data), data, ctx, { actorName: data.actorName, toName: data.toName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
   'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
   'specs.open_point.look_again': (data, ctx) => openPointEmail(data.why, data, ctx, data.dueOn ? { dueOn: data.dueOn } : {}),
@@ -691,7 +692,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.meeting.waits': meetingWaitsEmail,
   'specs.meeting.sign_in': meetingSignInEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
-  'specs.work_item.unassigned': (data, ctx) => workItemEmail(data.to ? `unassigned.${data.to}` : 'unassigned', data, ctx),
+  'specs.work_item.unassigned': (data, ctx) => workItemEmail(noLongerYours(data), data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
   'specs.work_item.start_asked': workItemStartAskedEmail,
   'specs.work_item.raised': workItemRaisedEmail,
@@ -699,6 +700,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
   'specs.test_bug.assigned': (data, ctx) => testBugEmail('assigned', data, ctx),
+  'specs.test_bug.unassigned': (data, ctx) => testBugEmail(noLongerYours(data), data, ctx),
   'specs.test_bug.mentioned': (data, ctx) => testBugEmail('mentioned', data, ctx),
   'specs.security_finding.reported': (data, ctx) => securityFindingEmail('reported', data, ctx),
   'specs.security_finding.shared': (data, ctx) => securityFindingEmail('shared', data, ctx),
@@ -820,9 +822,15 @@ export function workItemPath(ctx: PathContext, data: { projectKey: string; itemK
  * the link to it. Blocked also says the reason its setter wrote for the team, unless the organisation keeps emails
  * minimal (`notifications.emailDetail`).
  */
-function workItemEmail(kind: 'assigned' | 'unassigned' | 'unassigned.somebody' | 'unassigned.nobody' | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
+type NoLongerYours = 'unassigned' | 'unassigned.somebody' | 'unassigned.nobody'
+/** Whoever did it has it now, or somebody else does, or nobody. */
+const noLongerYours = (data: { to?: 'somebody' | 'nobody' | undefined }): NoLongerYours => (data.to ? `unassigned.${data.to}` : 'unassigned')
+/** Who has it now, where that is said (`{{name}}`). */
+const nowOf = (toName: string | null | undefined, ctx: RenderContext) => (toName === undefined ? {} : { name: toName ?? String(ctx.t(`${P}.specs.deputy.somebody`)) })
+
+function workItemEmail(kind: 'assigned' | NoLongerYours | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
   const someone = String(ctx.t(`${P}.specs.work_item.someone`))
-  const params = { actorName: data.actorName ?? someone, itemKey: data.itemKey, ...(data.toName === undefined ? {} : { name: data.toName ?? String(ctx.t(`${P}.specs.deputy.somebody`)) }) }
+  const params = { actorName: data.actorName ?? someone, itemKey: data.itemKey, ...nowOf(data.toName, ctx) }
   const subject: Msg = { key: `${P}.specs.work_item.${kind}.subject`, params }
   return {
     subject,
@@ -945,11 +953,11 @@ function featureRetirementEmail(data: NotificationPayload<'specs.feature_retirem
 }
 
 /** REG-1: an open point given to the recipient, due soon, long over its date (REG-4), to be looked at again (MAP-5), settled or dismissed. Never its title or the decision. */
-function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' | 'date_over' | 'code_changed' | 'code_gone' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; ownerName?: string | null; dueOn?: string }): EmailBody {
+function openPointEmail(kind: 'assigned' | NoLongerYours | 'due' | 'overdue' | 'overdue_nobody' | 'date_over' | 'code_changed' | 'code_gone' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; toName?: string | null | undefined; ownerName?: string | null; dueOn?: string }): EmailBody {
   const params = {
     pointKey: data.pointKey,
     projectKey: data.projectKey,
-    ...(about.dueOn ? { dueOn: plainDate(about.dueOn), ...(about.ownerName ? { ownerName: about.ownerName } : {}) } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
+    ...(about.dueOn ? { dueOn: plainDate(about.dueOn), ...(about.ownerName ? { ownerName: about.ownerName } : {}) } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)), ...nowOf(about.toName, ctx) }),
   }
   const subject: Msg = { key: `${P}.specs.open_point.${kind}.subject`, params }
   return {
@@ -1328,9 +1336,9 @@ export function testBugPath(ctx: RenderContext, data: { projectKey: string; bugK
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests/bugs${number ? `/${number}` : ''}`
 }
 
-/** TST-5: a bug the recipient was made the assignee of, or a mention in its discussion (its key; never its title, description or the comment's text). */
-function testBugEmail(kind: 'assigned' | 'mentioned', data: NotificationPayload<'specs.test_bug.assigned'>, ctx: RenderContext): EmailBody {
-  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.test_case.someone`)), projectKey: data.projectKey, bugKey: data.bugKey }
+/** TST-5: a bug the recipient was made the assignee of, or is not any more, or a mention in its discussion (its key; never its title, description or the comment's text). */
+function testBugEmail(kind: 'assigned' | NoLongerYours | 'mentioned', data: NotificationPayload<'specs.test_bug.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.test_case.someone`)), projectKey: data.projectKey, bugKey: data.bugKey, ...nowOf(data.toName, ctx) }
   const subject: Msg = { key: `${P}.specs.test_bug.${kind}.subject`, params }
   return {
     subject,

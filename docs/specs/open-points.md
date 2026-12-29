@@ -311,7 +311,8 @@ it, above the text. A spec lists its own where it is approved ([above](#before-a
 
 ## Who is told
 
-Through the notification settings, in the app and by email: the owner when somebody gives them a point; whoever added
+Through the notification settings, in the app and by email: the owner when somebody gives them a point, and
+whoever had it when it is somebody else's or nobody's now (in the app only, unless they ask for the email); whoever added
 it, owns it or commented on it when it is decided or dismissed; the owner (or, without one, whoever added it) two days
 before the date, once for each date; of an assumption, the owner on the date and the Admins five working days later (the
 hourly job `specs.open_points.due`); and, of something that [must stay as it is](oddities.md#do-not-touch), whoever looks after it when
