@@ -25,10 +25,11 @@ import { aboutWords } from '../../open-points/AddPointDialog'
 import { aboutOf, type RuleDecisions } from '../RuleDecision'
 import { lastRules, rulesChanged } from '../rule-list'
 import { numberedKey, numberProblem, NumberRulesView, rulesWithoutId } from '../NumberRules'
-import { filterRules, markWords, placeRules, ruleLabel } from '../model'
+import { filterRules, markWords, ruleLabel } from '../model'
 import { RuleChangeForm, RuleChangesList, searchRules, type FeatureRulesOption } from '../RuleChangesPanel'
 import { RulesList } from '../RulesPanel'
 import { markElement, ruleMarksKey, ruleMarksPlugin, setRuleMarks } from '../rule-marks'
+import { placeRules } from '../rule-places'
 import { ruleMarksOf, startRuleMarks } from '../useRuleMarks'
 
 const noop = () => {}

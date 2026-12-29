@@ -28,11 +28,9 @@ import { useTranslation } from 'react-i18next'
 import type { CodeToday, FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { nameProps } from '../../shell/display'
-import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { SecondaryButton } from '../../pages/page-parts'
 import { CodeTodayNote } from '../components/CodeTodayNote'
 import { ShellLink } from '../components/parts'
 import { uncoverText } from '../editor/document-frame'
@@ -43,7 +41,6 @@ import { RuleHandbook, type RuleHandbookSource } from '../old-specs/RuleHandbook
 import { specPath } from '../paths'
 import { SendRules } from '../rule-checks/SendRules'
 import { SecondLookLink } from '../second-look/SecondLookLink'
-import { specsProblem } from '../specs-errors'
 import { isOtherRule, countsWords, markedCounts, notConfirmed, wordsOfTheCode } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
 import { NumberRules } from './NumberRules'
@@ -52,6 +49,7 @@ import { hasDecisionAction, RuleDecisionAction, RuleDecisionState, useRuleDecisi
 import { codeCounts, RuleCodeState } from './RuleCode'
 import { RuleCodeWrong } from './RuleCodeWrong'
 import { codeWrongOf } from './decision-mark'
+import { RulesError } from './RulesError'
 import { RuleTestsState, testedCounts } from './RuleTests'
 import { hasWhy, useRuleWhy, useWhyPanelId, WhyAnswer, WhyButton, type WhyProps } from './RuleWhy'
 import { rulesChanged } from './rule-list'
@@ -59,21 +57,6 @@ import { useSelectedRule } from './selected-rule'
 import { useQuietRead, type ReadState } from './useQuietRead'
 
 export const RULE_FIELD_CLASS = 'w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
-
-/** The sentence of a failed read or change; the kill switch has its own. */
-export function rulesProblemKey(error: unknown): string {
-  return codeOf(error) === 'feature_disabled' ? 'specs.rules.turnedOff' : specsProblem(error).key
-}
-
-export function RulesError({ error, onRetry }: { error: unknown; onRetry(): void }) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex flex-col items-start gap-2 text-label-sm" role="alert" data-rules-error="">
-      <p>{t(rulesProblemKey(error))}</p>
-      {codeOf(error) !== 'feature_disabled' && <SecondaryButton onClick={onRetry}>{t('specs.rules.retry')}</SecondaryButton>}
-    </div>
-  )
-}
 
 type HrefOf = (spec: Pick<RuleSpec, 'slug'>) => string | null
 
