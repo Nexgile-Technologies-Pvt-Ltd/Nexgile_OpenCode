@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { FolderObjects } from '@nexgile/agent-runtime/store'
 import { readRecordCommand, recordCommand } from '../record-command.ts'
 import { addPerson, call } from './callers.ts'
-import { writeIn } from './handed-in.ts'
+import { handIn, writeIn } from './handed-in.ts'
 import { AREA, DAY, openPaperShop, type PaperShop } from './paper-shop.ts'
 import { createInstallation, withFeatures } from './test-program.ts'
 
@@ -144,6 +144,12 @@ describe('a deletion', () => {
     expect(await shop.objectsWith('Apfelstrudel')).toHaveLength(1)
     expect((await shop.objects()).filter((key) => key.includes(one.file))).toHaveLength(1)
     const before = (await shop.ask('GET', '/files-space')).body
+    // what somebody read on its pages, and what went to a worker and came back
+    await shop.t.owner`insert into read_pages (area_id, file_id, page, run_id, state, tries, words, unsure, certainty, content, version, read_at) values ('finance', ${one.file}, 1, ${one.run}, 'read', 1, 1, 0, 99, ${Buffer.from('Rhabarberkuchen')}, 1, now())`
+    await shop.t.owner`
+      insert into worker_calls (area_id, id, run_id, question, step, connection, function, version, kind, state, ends_with_run, input, input_key, asked_at, ended_at)
+      values ('finance', 'call-1', ${one.run}, 'q', 'read', 'desk', 'read_letter', '1', 'read', 'done', true, ${Buffer.from('Rhabarberkuchen')}, 'k', now(), now())`
+    expect(await shop.rowsWith('Rhabarberkuchen')).toEqual(['agent_engine_dbos.operation_outputs', 'public.read_pages', 'public.worker_calls'])
     // a link that opens the file for some minutes, as a call of the run makes one
     await shop.t.owner`insert into file_links (area_id, digest, run_id, file_id, request_key, connection, account, made_at, ends_at) values ('finance', ${'d'.repeat(64)}, ${one.run}, ${one.file}, 'send', 'post', 'post', now(), now() + interval '1 day')`
 
@@ -168,6 +174,19 @@ describe('a deletion', () => {
     const gone = (file: string | null) => ({ file, why: 'gone', message: 'It is not there any more.' })
     expect((await drop([one.file, two.file, one.file])).body).toEqual({ deleted: [], left: [gone(one.file), gone(two.file)], deleting: 0 })
     expect(await areaEvents('files.deleted')).toHaveLength(1)
+  })
+
+  test('leaves a document of a knowledge base, and takes a file that nobody has used', async () => {
+    const [{ id: document }, { id: unused }] = await Promise.all(['rules.txt', 'unused.txt'].map((name) => handIn(shop.program, name, new TextEncoder().encode(`The text of ${name}`), shop.lea)))
+    const shelf = crypto.randomUUID()
+    await shop.t.owner`insert into search_shelves (area_id, id, kind, owner, made_at) values ('finance', ${shelf}, 'base', 'rules', now())`
+    await shop.t.owner`insert into knowledge_bases (area_id, id, title, owner, shelf_id, made_as, made_by, made_at, changed_at) values ('finance', 'rules', 'Our rules', 'role:operator', ${shelf}, 'person', ${shop.lea.id}, now(), now())`
+    await shop.t.owner`update files set base_id = 'rules', until = null where id = ${document!}`
+    expect((await listed({ search: 'rules.txt' })).files).toMatchObject([{ base: { id: 'rules', title: 'Our rules' }, case: null, kept: { why: 'base', at: null } }])
+    expect((await drop([document!, unused!])).body).toEqual({ deleted: [unused], left: [{ file: document, why: 'base', message: 'It is a document of a knowledge base. Take it out there.' }], deleting: 0 })
+    expect(await names({ search: 'rules.txt' })).toEqual(['rules.txt'])
+    await shop.t.owner`update files set base_id = null, until = now() + interval '1 day' where id = ${document!}`
+    expect((await drop([document!])).body.deleted).toEqual([document])
   })
 
   test('leaves the same file of another case, and what is still needed, and says why', async () => {
@@ -261,6 +280,7 @@ describe('a hold', () => {
       { kind: 'case', target: held.case, case: 'G-1', run: held.run, files: 2 },
     ])
     expect(await names({ only: 'held' })).toEqual(['annex.txt', 'Letter for G-1.txt', 'contract.txt'])
+    expect(await areaEvents('hold.put')).toEqual([held, question].map(({ case: id }) => ({ actor: { kind: 'person', id: shop.olga.id }, details: { hold: expect.any(String), case: id, package: 'papers', reason: 'Court file 7 O 12/27' } })))
 
     // by hand
     const { body } = await drop([held.file, question.file, free.file])
@@ -307,6 +327,22 @@ describe('a hold', () => {
     for (const body of [{}, { case: id }, { case: id, reason: '' }, { case: id, reason: 'x', until: 'tomorrow' }]) expect((await shop.ask('POST', '/holds', body)).status).toBe(400)
     // two at the same moment: one hold, and the other one hears of it
     expect((await Promise.all([1, 2, 3].map(() => shop.ask('POST', '/holds', { case: id, reason: 'x' })))).map(({ status }) => status).sort()).toEqual([204, 409, 409])
+  })
+
+  test('that comes in the moment in which the time of the files is over keeps them', async () => {
+    const { file, case: id } = await shop.paper('L-1', 'last-moment.txt', 'within 5 days')
+    shop.pass(100)
+    let round = Promise.resolve(-1)
+    await shop.t.owner.begin(async (tx) => {
+      await tx`select id from cases where id = ${id} for update`
+      // it has seen that the file is due, and waits for the case
+      round = shop.round()
+      await Bun.sleep(500)
+      await tx`insert into legal_holds (area_id, id, kind, target, reason, person, at) values ('finance', ${`hold-${crypto.randomUUID()}`}, 'case', ${id}, 'Just in time', ${shop.olga.id}, now())`
+    })
+    await round
+    expect((await listed({ search: 'last-moment' })).files).toMatchObject([{ id: file, kept: { why: 'hold' } }])
+    expect((await shop.ask('GET', `/files/${file}/content`)).status).toBe(200)
   })
 
   test('and a deletion at the same moment: the file is there with a hold, or it is gone without one', async () => {

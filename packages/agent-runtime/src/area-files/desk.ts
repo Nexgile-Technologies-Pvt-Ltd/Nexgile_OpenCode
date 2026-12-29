@@ -65,7 +65,7 @@ const DELETED = 'files.deleted'
 /** The database reads this event too: `listFileDays`. */
 const DAYS_SET = 'files.days_set'
 const SPACE = 'files.space'
-/** A sum over all files of an area is right enough for a hundred times as long as it took, and never for longer than this: with a million of them, PostgreSQL adds for a third of a second. */
+/** A sum over all files of an area is right enough for twenty times as long as it took, and never for longer than this: with a million of them, PostgreSQL adds for a third of a second. */
 const SUM_MS = 30_000
 /** Whoever deletes something waits so long for the bytes. */
 const WAIT_MS = 1_500
@@ -116,7 +116,7 @@ export class AreaFiles {
     this.sums.set(areaId, asked)
     try {
       const counted = await sum
-      asked.until = performance.now() + Math.min(SUM_MS, (performance.now() - begun) * 100)
+      asked.until = performance.now() + Math.min(SUM_MS, (performance.now() - begun) * 20)
       return { ...counted, most }
     } catch (error) {
       if (this.sums.get(areaId) === asked) this.sums.delete(areaId)
