@@ -85,10 +85,10 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
     if (focus) heading.current?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the rule appears
   }, [])
-  // other words of the same rule are as new to the reader as another rule
+  // other words of the same rule, or other code, are as new to the reader as another rule
   useEffect(() => {
     appeared.current = Date.now()
-  }, [rule.text, proposal?.text])
+  }, [rule.text, proposal?.text, check.changed?.code])
   const writing = draft !== null
   useEffect(() => {
     onWriting(writing)

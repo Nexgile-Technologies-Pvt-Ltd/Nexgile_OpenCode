@@ -35,6 +35,8 @@ export interface SampledSystem {
   url: string
   /** The document of each area, by its name. */
   documents: Record<string, string>
+  /** Its repository on GitHub, "owner/name". */
+  repository: string
   /** The GitHub installation that its repository comes from. */
   githubInstallationId: number
 }
@@ -65,7 +67,7 @@ export async function sampledSystem(team: SpecsTeam, fakeGithub: FakeGithubHelpe
     ])
   }
   const { system } = await client.call('specs.oldSystem.create', { params, body: { name: 'Policy administration', repositoryIds: (await client.call('specs.repositories.list', { params })).items.map((r) => r.id) } })
-  return { params, systemId: system!.id, url: `${specsPaths.project(team.orgSlug, key)}/old-system?system=${system!.id}&step=experts`, documents, githubInstallationId }
+  return { params, systemId: system!.id, url: `${specsPaths.project(team.orgSlug, key)}/old-system?system=${system!.id}&step=experts`, documents, repository: repositories[0]!.fullName, githubInstallationId }
 }
 
 type Client = ReturnType<typeof clientOf>

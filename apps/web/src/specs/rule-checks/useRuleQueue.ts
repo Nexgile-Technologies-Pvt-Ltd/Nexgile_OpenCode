@@ -22,8 +22,8 @@ export interface RuleQueue {
   reload(): void
 }
 
-/** What changes a rule that waits: the checks themselves, the feature's text, its confirmation. */
-const RELEVANT = new Set(['rule_check.changed', 'document.changed', 'document.restored', 'feature_rule.changed'])
+/** What changes a rule that waits: the checks themselves, the feature's text, its confirmation, its lines of code. */
+const RELEVANT = new Set(['rule_check.changed', 'document.changed', 'document.restored', 'feature_rule.changed', 'requirement_source.changed'])
 
 export function useRuleQueue(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string, writing: () => boolean): RuleQueue {
   const [status, setStatus] = useState<QueueStatus>('loading')

@@ -81,6 +81,21 @@ export class GradingStore {
     }
   }
 
+  /**
+   * Somebody changed the text or the code of the rule that is on the screen: it is read again behind what the person sees. Only the same
+   * rule takes its place, and nothing does once they answered; a read that fails leaves what is there.
+   */
+  again = async (): Promise<void> => {
+    const shown = this.snap.rule
+    if (this.running || shown === null) return
+    try {
+      const { next } = await this.o.client.call('specs.ruleSamples.next', { params: this.o.params })
+      if (next?.id === shown.id && this.snap.rule === shown && !this.running) this.set({ rule: next })
+    } catch {
+      // the answer says what is wrong
+    }
+  }
+
   grade = (rule: RuleToGrade, body: GradeRuleBody): Promise<void> => this.send({ sampleId: this.o.params.sampleId, ruleId: rule.id, text: rule.text, body }, rule)
 
   /** Sends the answer that is kept, or asks for the next rule again. */
