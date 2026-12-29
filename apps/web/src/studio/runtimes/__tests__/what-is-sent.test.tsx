@@ -15,7 +15,7 @@ const MESSAGES: Record<string, keyof typeof link | null> = {
 const INSIDE = ['StudioLinkArea', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow'] as const
 /** Which sentence says it. */
 const SAID: Record<keyof typeof SENT, readonly string[]> = {
-  itself: ['Pair.code', 'Pair.publicKey', 'Pair.version', 'Ask.link', 'Ask.version', 'Ask.takes', 'Ask.health', 'Ask.clockBehindMs', 'Ask.busy', 'Ask.free', 'Ask.heard', 'Ask.wait', 'Ask.textKey'],
+  itself: ['Pair.code', 'Pair.publicKey', 'Pair.version', 'Ask.link', 'Ask.version', 'Ask.takes', 'Ask.health', 'Ask.clockBehindMs', 'Ask.busy', 'Ask.waiting', 'Ask.free', 'Ask.heard', 'Ask.wait', 'Ask.textKey'],
   areas: ['Ask.areas', ...['id', 'isTest', 'open', 'active', 'models', 'files', 'chat', 'code', 'databases', 'improves', 'systems'].map((name) => `Area.${name}`)],
   numbers: [
     'Numbers.days', ...['day', 'area', 'package', 'started', 'done', 'failed', 'canceled', 'overdue', 'costUsd', 'quality', 'keptBack'].map((name) => `Day.${name}`),
