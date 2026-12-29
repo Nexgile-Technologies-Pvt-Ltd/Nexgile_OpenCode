@@ -4,10 +4,9 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { factsOf } from '@nexgile/agent-spec/asked'
-import type { QuestionAnswer } from '@nexgile/agent-spec/schema'
 import { NotWritten, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
-import type { AskedDatabase, Json, JsonObject } from '../../contracts/index.ts'
+import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
+import { questionAnswer } from '../question-answer.ts'
 import type { Question, RawAnswer } from './driver.ts'
 import { noQueries, SqlFailure } from './failure.ts'
 import type { AskedOperation, AskedTable } from './operation.ts'
@@ -100,20 +99,4 @@ export function madeFor({ asks, tables, asker }: AskedOperation, described: Read
 export const mostBytesOf = (settings: SqlSettings): number | null => (SAYS_BEFORE.has(settings.system) ? bytesOf((settings as { most_megabytes?: number }).most_megabytes ?? MOST_MEGABYTES) : null)
 const SAYS_BEFORE: ReadonlySet<SqlSettings['system']> = new Set(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery'])
 
-/** What a person can do about a question that takes too long or too much. */
-export function smallerWords({ asks }: Pick<AskedOperation, 'asks'>): string {
-  const ways = [asks.used.periods.length > 0 ? 'a shorter time' : 'a time, such as the last month', ...(asks.tables.length > 1 ? ['fewer tables at once'] : []), 'one group of rows instead of all of them']
-  return `It gets smaller with ${ways.slice(0, -1).join(', with ')} or with ${ways.at(-1)!}.`
-}
-
-/** The answer as every question gives it: `QUESTION_OUTPUT` of the format. */
-export function answerOf({ asks }: AskedOperation, { read }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): JsonObject {
-  const lines = rows.map((cells) => read(cells))
-  const facts = factsOf(asks, lines, more)
-  return {
-    columns: asks.columns.map(({ title, kind, unit, number, how }) => ({ title, kind, ...(unit !== null && { unit }), ...(number !== null && { number }), ...(how !== null && { how }) })),
-    rows: lines,
-    ...(more && { more }),
-    ...(facts.length > 0 && { facts }),
-  } satisfies QuestionAnswer as unknown as JsonObject
-}
+export const answerOf = ({ asks }: AskedOperation, { read }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): JsonObject => questionAnswer(asks, rows.map((cells) => read(cells)), more)

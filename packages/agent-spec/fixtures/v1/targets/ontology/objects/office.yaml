@@ -1,0 +1,19 @@
+id: office
+title: Offices
+description: The offices that look after a country.
+table: offices
+key: [country]
+fields:
+  country: { type: string, title: Country of the office, column: country, agents_may: [show, join] }
+  city: { type: string, title: City, column: city, agents_may: [show, group] }
+  people: { type: integer, title: People, description: How many people work there., column: people, agents_may: [show, add_up] }
+  head: { type: string, title: Head of the office, column: head, personal: true, agents_may: never }
+questions:
+  connection: our-files
+  rows:
+    - { who: role:sales-de, all: true }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: document, ref: offices.csv }
+owner: role:sales-head
+valid: { from: 2026-01-01, until: null }

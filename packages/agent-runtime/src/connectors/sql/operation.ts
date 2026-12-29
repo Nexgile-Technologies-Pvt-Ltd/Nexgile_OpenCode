@@ -6,6 +6,7 @@ import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { Columns } from '@nexgile/agent-spec/meanings'
 import type { JsonObject } from '../../contracts/index.ts'
+import type { PlaceOfTable } from '../../own-tables/index.ts'
 
 /** A table of the question, as the map describes it. */
 export interface AskedTable {
@@ -19,6 +20,8 @@ export interface AskedTable {
   zone: string | null
   /** The rows that this person may see. `where: null`: every one of them. */
   seen: { where: Expr | null }
+  /** It lies in a file that this person has added to the case, and not in a database. Only the connection of the kind `tables` has such ones. */
+  given?: PlaceOfTable
 }
 
 /** The `operation` of the call. */

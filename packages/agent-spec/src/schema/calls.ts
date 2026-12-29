@@ -12,6 +12,7 @@
  * | `sftp` | the files of a folder | the same |
  * | `worker` | function | function |
  * | `documents` | search, or the facts about a thing | not possible |
+ * | `tables` | the tables about which an agent may ask questions | not possible |
  * | `knowledge` | search | not possible |
  * | `web` | search, the address of one page, or an address with the steps of a browser | not possible |
  * | `app` | an action of the ready connection that changes nothing | one that changes something |
@@ -240,13 +241,18 @@ export const QueryReadCallSchema = z
 export const QuestionReadCallSchema = z.strictObject({
   question: z
     .array(IdSchema)
-    .min(1)
     .max(PACKAGE_LIMITS.askedTables)
     .superRefine((ids, ctx) => ids.forEach((id, index) => { if (ids.indexOf(id) !== index) ctx.addIssue({ code: 'custom', message: `"${id}" stands here twice.`, path: [index] }) }))
-    .describe('The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves.'),
+    .describe('The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables".'),
+  given_tables: z
+    .literal(true)
+    .describe('The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables".')
+    .optional(),
   person: row_rules.describe('The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person.').optional(),
   limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most lines of an answer.'),
   behind,
+}).superRefine((value, ctx) => {
+  if (value.question.length === 0 && value.given_tables !== true) ctx.addIssue({ code: 'custom', message: 'Name at least one business object that a question can be about.', path: ['question'] })
 })
 
 /** How the question is compared with the documents of the package (docs/agents/search.md). */

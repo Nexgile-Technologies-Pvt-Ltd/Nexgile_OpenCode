@@ -14,16 +14,16 @@ from nexgile_adk.checking import Finding, check_files
 from nexgile_adk.content import ContentRules
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import Owner, Part, Place, checked_id, place_of_caller, title_from, written
-from nexgile_adk.resources import SKILL_TEXT, Connection, Document, Model, Policy, Skill, Template, is_of_a_system
+from nexgile_adk.resources import SKILL_TEXT, Connection, Document, Model, Policy, Skill, TableFile, Template, is_of_a_system
 from nexgile_adk.scripts import Script
 
 __all__ = ["AgentPackage", "Built", "agent_package", "build"]
 
 FORMAT = "nexgile.agents/v1"
 HEAD = "agent-package.yaml"
-_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/numbers/", "ontology/examples/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "templates/", "documents/", "facts/", "tests/", "judges/", "personas/", "wishes/", "scripts/")  # fmt: skip
+_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/numbers/", "ontology/examples/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "templates/", "documents/", "tables/", "facts/", "tests/", "judges/", "personas/", "wishes/", "scripts/")  # fmt: skip
 # those that are no YAML
-_FILES = {"skills/": "*/**/*", "templates/": "*.*", "policies/": "*.cedar", "documents/": "*.md", "scripts/": "*.*"}
+_FILES = {"skills/": "*/**/*", "templates/": "*.*", "policies/": "*.cedar", "documents/": "*.md", "tables/": "*.csv", "scripts/": "*.*"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +170,7 @@ def _collected(package: AgentPackage) -> list[Part]:
 
 def _content(part: Part) -> str:
     match part:
-        case Policy() | Script():
+        case Policy() | Script() | TableFile():
             return str(part.value["text"])
         case Skill() | Document():
             head = {name: value for name, value in part.value.items() if name != "body"}

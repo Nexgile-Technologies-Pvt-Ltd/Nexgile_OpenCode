@@ -42,9 +42,10 @@
             "app",
             "knowledge",
             "web",
-            "sftp"
+            "sftp",
+            "tables"
           ],
-          "description": "How the system is reached. \"a2a\" is an agent of another platform, over the open protocol A2A. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account. \"app\" is one of the catalogue of ready connections. \"knowledge\" is a knowledge base of the area, which many agents share. \"web\" are the sites that the area allows, with a search, their pages and a browser. \"sftp\" is a server that keeps files in folders."
+          "description": "How the system is reached. \"a2a\" is an agent of another platform, over the open protocol A2A. \"worker\" runs own functions of the company. \"documents\" are those of this package, in the folder documents/: they need no address and no account. \"app\" is one of the catalogue of ready connections. \"knowledge\" is a knowledge base of the area, which many agents share. \"web\" are the sites that the area allows, with a search, their pages and a browser. \"sftp\" is a server that keeps files in folders. \"tables\" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account."
         },
         "app": {
           "type": "string",

@@ -24,7 +24,7 @@ export interface ComparisonTask {
 export type Compared = Pick<StudioComparison, 'changes' | 'total' | 'form' | 'unreadable' | 'touched' | 'format' | 'notes'>
 
 /** What a person has to look at first, among changes of the same risk. */
-const PARTS: readonly PartName[] = ['actions', 'connections', 'policies', 'agents', 'workflows', 'rules', 'reads', 'objects', 'links', 'numbers', 'examples', 'skills', 'documents', 'facts', 'models', 'tests', 'manifest']
+const PARTS: readonly PartName[] = ['actions', 'connections', 'policies', 'agents', 'workflows', 'rules', 'reads', 'objects', 'links', 'numbers', 'examples', 'skills', 'tables', 'documents', 'facts', 'models', 'tests', 'manifest']
 
 interface Side {
   package: OpenPackage

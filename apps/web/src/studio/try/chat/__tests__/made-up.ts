@@ -8,11 +8,18 @@ import { AT, DONE, look, OLIVIA, RUNTIME, step, tried } from '../../__tests__/ma
 import type { SeenTry } from '../../try-store'
 import type { SeenAnswer, SeenTurn } from '../talk'
 
-const FOLDER = join(import.meta.dirname, '../../../../../../../packages/agent-spec/fixtures/v1/helpdesk')
-const read = readPackage(new Map(readdirSync(FOLDER, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).map((path) => [relative(FOLDER, path).replaceAll(sep, '/'), new Uint8Array(readFileSync(path))])))
-if (!read.ok) throw new Error(JSON.stringify(read.problems))
-export const HELPDESK = read
-export const MODEL = read.package.model
+const FIXTURES = join(import.meta.dirname, '../../../../../../../packages/agent-spec/fixtures/v1')
+const readFixture = (name: string) => {
+  const folder = join(FIXTURES, name)
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name))
+  const read = readPackage(new Map(files.map((path) => [relative(folder, path).replaceAll(sep, '/'), readFileSync(path)])))
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  return read
+}
+/** One of the example packages of the format. */
+export const packageOf = (name: string) => readFixture(name).package
+export const HELPDESK = readFixture('helpdesk')
+export const MODEL = HELPDESK.package.model
 export const AGENT = MODEL.agents.refunds!
 
 /** The nth id: of a try, a message or a conversation. */

@@ -20,6 +20,8 @@ interface How {
   as?: Phrase
   /** Too long for a sentence, so the two sides stand below it: a text for people, or data as it is in the file. */
   below?: 'text' | 'data'
+  /** What stands below, when it is not the value itself. Null: nothing. */
+  shown?: (value: Json | undefined, say: Speaker) => string | null
   /** For something that came: more values than `value`. */
   facts?: Record<string, Phrase>
   /** A reason that stands below the sentence. */
@@ -103,6 +105,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],
   ['call.whole_table', {}],
+  ['call.given_tables', {}],
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],
   // people and lists
@@ -269,6 +272,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
     },
   }],
   ['template', { as: (value, say) => v.bytes(sizeOf(value) ?? 0, say), other: ({ kind, before, after }) => (kind === 'changed' && sizeOf(before) === sizeOf(after) ? 'same_size' : null) }],
+  ['table_file', {
+    as: (value, say) => v.count('rows')(of(value, 'rows'), say), below: 'text', shown: v.rowsOfFile,
+    other: ({ kind, before, after }) => (kind === 'changed' && of(before, 'rows') === of(after, 'rows') ? 'same_size' : null),
+  }],
   ['judge.check', { as: v.judgeCheck }],
   ['judge.examples', { as: v.judgeExample }],
   ['judge.for', { as: v.word('judgedFor') }],
@@ -322,7 +329,10 @@ export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitl
     values.value = kind === 'removed' ? values.before : values.after
   }
   if (kind === 'added' && how?.facts) for (const [name, fact] of Object.entries(how.facts)) values[name] = short(fact(after, say))
-  if (!below && how?.below && kind !== 'renamed') {
+  if (how?.shown) {
+    const [was, is] = [how.shown(before, say), how.shown(after, say)]
+    below = was === null && is === null ? null : { form: 'text', ...(was !== null && { before: was }), ...(is !== null && { after: is }) }
+  } else if (!below && how?.below && kind !== 'renamed') {
         below = { form: how.below, ...(before !== undefined && { before: asData(before, true) }), ...(after !== undefined && { after: asData(after, true) }) }
   }
   if (sizeOf(before) !== null || sizeOf(after) !== null) below = null

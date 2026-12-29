@@ -14,8 +14,9 @@ import type { OldSecret } from '../../secrets/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { whyNoSettings } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
+import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
-import { answerOf, KnownTables, madeFor, smallerWords, type MadeQuestion } from './asked.ts'
+import { answerOf, KnownTables, madeFor, type MadeQuestion } from './asked.ts'
 import { askOver } from './asking.ts'
 import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { noQueries, SqlFailure } from './failure.ts'
@@ -270,7 +271,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         }
       }
     } catch (error) {
-      const smaller = asks ? ` ${smallerWords(asks)}` : ''
+      const smaller = asks ? ` ${smallerWords(asks.asks)}` : ''
       if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: `${withoutSecrets(error.message, secrets)}${TOO_MUCH.has(error.code) ? smaller : ''}`, ...sent }
       if (!(error instanceof OverError)) throw error
       if (error.code === 'canceled') return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.', ...sent }

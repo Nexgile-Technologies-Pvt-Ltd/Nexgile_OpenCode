@@ -22,7 +22,7 @@ export interface ChangeWords {
   after: string | null
 }
 
-const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', examples: 'example', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skillFiles: 'skill_file', skills: 'skill', templates: 'template', tests: 'test', workflows: 'workflow' }
+const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', documents: 'document', examples: 'example', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skillFiles: 'skill_file', skills: 'skill', tables: 'table_file', templates: 'template', tests: 'test', workflows: 'workflow' }
 /** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
 const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', class: 'class', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
 
@@ -42,11 +42,12 @@ export function changeWords(texts: Texts, change: ReleaseChange): ChangeWords {
   const isThing = !key.includes('.') || (kind !== 'changed' && inside.length > 0 && ['policy.statement', 'data.field', 'agent.input', 'action.output'].includes(key))
   const what = isThing ? things.pop()! : nameOf(texts, key)
   const said = kind === 'changed' ? what : t(`agents.change.did.${kind}`, { what })
-  const shows = !words && !(isThing && kind !== 'moved' && kind !== 'renamed')
-  const textOf = (value: unknown): string => (kind === 'moved' ? standing(texts, isObject(value) ? value : {}) : valueText(texts, value))
+  const isTable = key === 'table_file' && kind === 'changed'
+  const shows = !words && (isTable || !(isThing && kind !== 'moved' && kind !== 'renamed'))
+  const textOf = (value: unknown): string => (isTable ? rowsText(texts, value) : kind === 'moved' ? standing(texts, isObject(value) ? value : {}) : valueText(texts, value))
   const [was, is] = [before, after].map((value) => (shows && value !== undefined ? textOf(value) : null)) as [string | null, string | null]
   // two values with the same words, such as "x" and a list with nothing but "x": then as they stand in the package
-  const isAlike = was !== null && was === is
+  const isAlike = was !== null && was === is && !isTable
   return { where: things.join(' › '), what: said, before: isAlike ? visible(JSON.stringify(before)) : was, after: isAlike ? visible(JSON.stringify(after)) : is }
 }
 
@@ -80,6 +81,13 @@ export function valueText(texts: Texts, value: unknown): string {
     return typeof value.sum_of === 'string' ? t('agents.change.value.adds', { limit, value: visible(value.sum_of) }) : limit
   }
   return fields.map(([name, one]) => `${visible(name)}: ${isObject(one) ? `(${valueText(texts, one)})` : valueText(texts, one)}`).join(', ')
+}
+
+/** How many rows a table from a file has, and how many of them are only on this side. */
+function rowsText({ t }: Texts, value: unknown): string {
+  const { rows, different } = isObject(value) ? value : {}
+  const all = t('agents.change.value.rows', { count: Number(rows) })
+  return Number(different) > 0 ? t('agents.change.value.rowsDifferent', { rows: all, different: Number(different) }) : all
 }
 
 /** Where a step or a row stands: behind which other one, and inside of what. */

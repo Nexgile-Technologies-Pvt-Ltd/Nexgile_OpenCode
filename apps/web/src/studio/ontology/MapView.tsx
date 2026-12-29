@@ -19,6 +19,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { mayInProject } from '../access/access-words'
 import type { StudioClient } from '../home-store'
 import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
+import { AddTablesButton } from '../own-tables/TablesCard'
 import { studioProjectPath } from '../paths'
 import { keptCount, useKeepPlace } from '../kept-place'
 import { useNameInTitle } from '../project/title'
@@ -253,6 +254,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
             {mayEdit && (
               <>
                 <ShellLink href={path({ page: 'database' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="database">{t('studio.map.questions.database.title')}</ShellLink>
+                <AddTablesButton client={client} params={params} read={read} version={version} agent={null} role={null} onReload={onReload} />
                 {asked !== null && asked.tables.length > 0 && <ShellLink href={path({ page: 'number' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="number">{t('studio.map.questions.newNumber.title')}</ShellLink>}
               </>
             )}

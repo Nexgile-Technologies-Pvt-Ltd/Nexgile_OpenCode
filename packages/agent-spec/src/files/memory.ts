@@ -1,4 +1,5 @@
 import type { Template } from '../file-templates/index.ts'
+import type { TableFields, TableFileProblem } from '../own-tables/index.ts'
 import type { PackageFiles } from './read.ts'
 
 /**
@@ -18,6 +19,8 @@ export class PackageMemory {
   readonly plain = new WeakSet<Uint8Array>()
   /** Templates as they were read (../file-templates). */
   readonly templates = new WeakMap<Uint8Array, Template>()
+  /** What was found in the files of a table, by the first of them, as each business object describes it. */
+  readonly tables = new WeakMap<Uint8Array, ReadonlyArray<{ fields: TableFields; key: readonly string[]; files: ReadonlyArray<Uint8Array | undefined>; problems: TableFileProblem[] }>>()
   /** The files that came last. */
   private last: PackageFiles = new Map()
 

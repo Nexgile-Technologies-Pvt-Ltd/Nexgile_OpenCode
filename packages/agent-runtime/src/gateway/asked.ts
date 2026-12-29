@@ -7,6 +7,7 @@ import { askableOf, checkQuestion, exampleOf, type Askable, type CheckedQuestion
 import { whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { AskedOperation } from '../connectors/sql/operation.ts'
 import type { JsonObject } from '../contracts/index.ts'
+import { type AskableGiven, namesInMap } from '../own-tables/index.ts'
 import type { Entry } from './release.ts'
 
 /** What the package says about such a read. */
@@ -17,6 +18,8 @@ export interface Asks {
   limit: number
   person?: 'row_rules'
   behind?: string
+  /** The tables of the files that the person has added can be asked too. `taken`: what their names cannot be, because it means something else here. */
+  given: { taken: readonly string[] } | null
   /** What else stands in the call. It goes along, as with every other read: a test with recorded answers names the read there. */
   others: JsonObject
   /** Those of the map that a question can use. Unlike the ones that other reads rest on, one that is not in use is only left out. */
@@ -25,7 +28,7 @@ export interface Asks {
 
 export function asksOf({ call }: Pick<Read, 'call'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, entryOf: (kind: 'object' | 'link' | 'number', id: string) => Entry): Asks | null {
   if (!('question' in call)) return null
-  const { question: ids, limit, person, behind, ...others } = call
+  const { question: ids, limit, person, behind, given_tables: isGiven = false, ...others } = call
   const only = <T>(all: Readonly<Record<string, T>>, fits: (one: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([, one]) => fits(one)))
   const map: MapEntries = {
     objects: Object.fromEntries(ids.flatMap((id) => (Object.hasOwn(pkg.objects, id) ? [[id, pkg.objects[id]!] as const] : []))),
@@ -35,7 +38,8 @@ export function asksOf({ call }: Pick<Read, 'call'>, pkg: Pick<AgentPackage, 'ob
     examples: pkg.examples,
   }
   const entries = [...Object.keys(map.objects).map((id) => entryOf('object', id)), ...Object.keys(map.links).map((id) => entryOf('link', id)), ...Object.keys(map.numbers).map((id) => entryOf('number', id))]
-  return { map, ids, limit, ...(person && { person }), ...(behind && { behind }), others: others as JsonObject, entries }
+  const given = isGiven ? { taken: namesInMap(pkg) } : null
+  return { map, ids, limit, ...(person && { person }), ...(behind && { behind }), given, others: others as JsonObject, entries }
 }
 
 export interface Asker {
@@ -60,8 +64,8 @@ export interface AskedQuery {
 /** `example`: the one whose query this is, with other values. */
 export type Made = { ok: true; operation: AskedOperation; question: CheckedQuestion; example: string | null } | { ok: false; message: string }
 
-/** `today`: the day by a clock, or by that of the area. */
-export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, asker: Asker, today: (zone: string | null) => string): Made {
+/** `today`: the day by a clock, or by that of the area. `places`: where those of the tables lie that came as files into the case. */
+export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, asker: Asker, today: (zone: string | null) => string, places: AskableGiven['places'] = new Map()): Made {
   const options = { today, limit: asks.limit }
   const found = checkQuestion(query.true, askable, options)
   if (!found.ok) return { ok: false, message: wrongIn(query, found.problems, () => checkQuestion(query.shown, askable, options)) }
@@ -73,7 +77,8 @@ export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, 
       const { place, key, fields, zone, seen } = askable.tables.find((one) => one.id === id)!
       // the check lets no question through to a table of which this person sees nothing
       if (!seen) throw new Error(`Nobody has said which rows of "${id}" this person sees.`)
-      return { id, place, key, fields, zone, seen }
+      const given = places.get(id)
+      return { id, place, key, fields, zone, seen, ...(given && { given }) }
     }),
     asker: { id: asker.id, email: asker.email },
     limit: asks.limit,

@@ -418,6 +418,17 @@ export class ProgramRoom implements Room {
     return { ...seen, files: await filesOpened(seen, runs, areaId, files, AbortSignal.timeout(MOST_READING_MS)) }
   }
 
+  async readsOf(runId: string): Promise<Array<{ read: string; output: Json }>> {
+    const { runtime: { record }, areaId } = this.parts
+    const asked = new Map<string, string>()
+    const given: Array<{ read: string; output: Json }> = []
+    for await (const { event } of record.each({ areaId, runId })) {
+      if (event.type === 'action.asked' && event.tool.kind === 'read') asked.set(event.requestKey, event.tool.id)
+      else if (event.type === 'action.done' && asked.has(event.requestKey)) given.push({ read: asked.get(event.requestKey)!, output: event.output })
+    }
+    return given
+  }
+
   async reveal(runId: string, value: Json): Promise<Json> {
     const { runtime: { store, content }, areaId } = this.parts
     const { caseId } = (await store.inArea(areaId, (tx) => getRun(tx, runId), 'tests.case'))!

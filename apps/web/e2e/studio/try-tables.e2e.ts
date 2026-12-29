@@ -8,6 +8,7 @@
  * - One line, no line, a list with text from outside, a part only, a read that failed, a table that the agent read twice.
  * - An answer that is too long for Studio, and one that is no table: no card, and the call stands below the answer as always. A Runtime of before that tells no query.
  * - The keyboard alone, a phone (390 and 320 px), axe in both themes, reload, and a viewer.
+ * - A test of such an answer (DAT-6): the rows that have to come back, out of made-up rows of the tables or as the database answered.
  *
  * With TABLE_PICTURES=<folder> it writes pictures of the card.
  */
@@ -124,6 +125,56 @@ test('two years beside each other under the sentence, all lines, the file, and t
   await page.reload()
   await expect(card(page)).toHaveCount(2)
   await expect(card(page).last().locator('[data-table-answer="figure"]')).toBeVisible()
+})
+
+test('an answer becomes a test: the made-up rows of the tables, and the rows that have to come back', async ({ page, org }) => {
+  test.slow()
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await setGaps(page.request, org, 'dat', true)
+  try {
+    const project = await figures(page, org)
+    const runtime = await connect(page, org)
+    await page.goto(triesPath(org, project, { chat: 'new' }))
+    await expect(page.locator('[data-row-tests="0"]')).toBeVisible()
+    const query = value({ query: "SELECT region, sum(net_amount) FROM order WHERE region IN ('DE', 'AT') GROUP BY region ORDER BY 2 DESC" })
+    const columns = [{ title: 'Region', kind: 'text' }, { title: 'Net amount', kind: 'number', unit: 'EUR' }]
+    await ask(page, runtime, 'What did Germany and Austria order?', 'Germany ordered for 4,812.50 EUR.', [asked({ columns, rows: [['DE', '4812.50'], ['AT', '310']], more: false, facts: [] }, { input: query, query: { ...QUERY, numbers: [] } })])
+    await page.locator('[data-make-test]').click()
+    const dialog = page.locator('[data-settings-dialog="try-chat-test"]')
+    const text = dialog.locator('[data-test-text]')
+    const database = dialog.locator('[data-made-up="warehouse"]')
+    // as it stands, the answer of the database is kept in the test
+    await expect(database.getByRole('radio').first()).toBeChecked()
+    await expect(text).toContainText('recorded:')
+    await expect(dialog.locator('[data-rows-back]')).toHaveCount(0)
+    await database.getByRole('radio').nth(1).check()
+    const back = dialog.locator('[data-rows="back"]')
+    await expect(back).toHaveValue('DE,4812.50\nAT,310')
+    await expect(dialog.locator('[data-of-database]')).toBeVisible()
+    await expect(text).not.toContainText('recorded:')
+
+    // a row that nobody can read is said at its field, and nothing is saved
+    const orders = dialog.locator('[data-rows="order"]')
+    await orders.fill('order_no,region,net_amount,state\nO-1,DE,much,open')
+    await expect(orders).toHaveAttribute('aria-invalid', 'true')
+    await expect(dialog.locator('[data-save-test]')).toBeDisabled()
+    await orders.fill('order_no,region,net_amount,state\nO-1,DE,300.50,open\nO-2,AT,60.25,open\nO-3,DE,20,shipped')
+    await back.fill('DE,320.5\nAT,60.25')
+    await expect(dialog.locator('[data-of-database]')).toHaveCount(0)
+    await expect(text).toContainText('rows:')
+    await expect(text).toContainText('[DE, "320.5"]')
+    await dialog.locator('[data-wanted-lines="has"]').fill('')
+    await expectAccessible(page)
+    await picture(page, 'test-with-rows')
+    await dialog.getByLabel(en('studio.try.test.name')).fill('What two countries ordered')
+    await dialog.locator('[data-save-test]').click()
+    await expect(page).toHaveURL(/\/code\?file=tests%2Fwhat-two-countries-ordered\.yaml$/)
+    // the card beside the conversation counts it
+    await page.goto(triesPath(org, project, { chat: 'new' }))
+    await expect(page.locator('[data-row-tests="1"]')).toBeVisible()
+  } finally {
+    await setGaps(page.request, org, 'dat', false)
+  }
 })
 
 test('the whole way with a real Runtime and a real database', async ({ page, org }) => {

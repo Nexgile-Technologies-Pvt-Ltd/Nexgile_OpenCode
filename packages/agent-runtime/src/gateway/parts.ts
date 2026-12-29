@@ -8,6 +8,7 @@ import type { RulesForFiles } from '../content-checks/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
+import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { ReleaseIndex } from '../search/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
@@ -269,6 +270,8 @@ export interface GatewayParts {
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */
   documents?: ReleaseIndex
+  /** The tables in the CSV and Excel files that people add to a conversation. Without it, no question goes over one of them. */
+  caseFiles?: ReadsGivenTables
   /** Without them, what cannot be told after a restore is refused. */
   operators?: Operators
   /** Every run is a test, and somebody waits for its result: a connection that the settings lack is a failure at once. */

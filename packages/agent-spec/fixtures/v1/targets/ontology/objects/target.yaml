@@ -1,0 +1,28 @@
+id: target
+title: Sales targets
+description: What the management has agreed with each country for a quarter, in turnover without tax.
+table: targets-2026
+key: [country, quarter]
+fields:
+  country:
+    type: string
+    title: Country
+    column: Country
+    agents_may: [show, group, join]
+    examples: [DE, AT, CH]
+    value_words: [{ word: Germany, values: [DE] }, { word: Austria, values: [AT] }, { word: Switzerland, values: [CH] }]
+  quarter: { type: string, title: Quarter, description: "Such as 2026-Q1.", column: Quarter, agents_may: [show, group] }
+  amount: { type: string, format: decimal, currency: EUR, nullable: true, title: Target amount, column: Target (EUR), agents_may: [show, add_up] }
+  new_customers: { type: integer, nullable: true, title: New customers, description: How many new customers were agreed., column: New customers, agents_may: [show, add_up] }
+  agreed_on: { type: string, format: date, title: Agreed on, column: Agreed on, agents_may: [show, group] }
+  is_final: { type: boolean, title: Is final, description: The management has signed it., column: Final, agents_may: [show, group] }
+questions:
+  connection: our-files
+  also: [goals]
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: document, ref: Targets 2026.xlsx, place: "sheet \"Targets\"" }
+owner: role:sales-head
+valid: { from: 2026-01-01, until: null }

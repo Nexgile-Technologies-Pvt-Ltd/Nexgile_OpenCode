@@ -30,9 +30,30 @@ function formatOf(zone: string): Intl.DateTimeFormat | null {
 
 export const isZone = (zone: string): boolean => formatOf(zone) !== null
 
+/** The offset on whole days of UTC. Null: the clock is changed on this day. A table has 200,000 times on some hundred days, and asking for one costs 30 µs. */
+const days = new Map<string, Map<number, number | null>>()
+const MOST_DAYS = 20_000
+
 /** How many seconds the clock of the place is ahead of UTC at this second. */
 function offsetAt(second: number, zone: string): number {
   if (zone === 'UTC') return 0
+  let known = days.get(zone)
+  if (!known) {
+    if (days.size > 50) days.clear()
+    days.set(zone, (known = new Map()))
+  }
+  const day = Math.floor(second / DAY_S)
+  let offset = known.get(day)
+  if (offset === undefined) {
+    const [first, next] = [askedAt(day * DAY_S, zone), askedAt((day + 1) * DAY_S, zone)]
+    offset = first === next ? first : null
+    if (known.size >= MOST_DAYS) known.clear()
+    known.set(day, offset)
+  }
+  return offset ?? askedAt(second, zone)
+}
+
+function askedAt(second: number, zone: string): number {
   const parts: Record<string, string> = {}
   for (const { type, value } of formatOf(zone)!.formatToParts(second * 1000)) parts[type] = value
   const date = new Date(0)

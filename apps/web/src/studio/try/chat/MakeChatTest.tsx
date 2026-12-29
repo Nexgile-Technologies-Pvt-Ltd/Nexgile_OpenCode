@@ -16,8 +16,10 @@ import { wordsOfTool } from '../steps'
 import { TakeFiles, useTakenFiles } from '../TakeFiles'
 import { tryProblem } from '../words'
 import { AnswerText } from './AnswerText'
-import { chatTestOf, linesOf, proposedFor, readsNamed, testedTurns, type TestedTurn, type Wanted } from './chat-test'
+import { chatTestOf, holdsAnything, linesOf, proposedFor, readsNamed, testedTurns, type TestedTurn, type Wanted } from './chat-test'
 import { turnsOf, type SeenChat } from './talk'
+import { databasesOf, isWorkedOut, type MadeUpTexts, NO_ROWS, NOTHING_MADE_UP, problemOfMadeUp, problemOfWanted, proposedRows } from './test-rows'
+import { MadeUpTables, RowsBack } from './TestRows'
 
 const LONGEST_TITLE = 100
 
@@ -44,18 +46,28 @@ export function MakeChatTest({ client, params, read, version, chat, model: first
   const turns = useMemo(() => testedTurns(turnsOf(chat, model)), [chat, model])
   const [title, setTitle] = useState(proposed.slice(0, LONGEST_TITLE))
   const [changed, setChanged] = useState<ReadonlyMap<string, Wanted>>(new Map())
-  const wanted = useMemo(() => new Map(turns.map((turn) => [turn.group, changed.get(`${model} ${turn.group}`) ?? proposedFor(turn)])), [turns, changed, model])
+  const databases = useMemo(() => databasesOf(read.package.model, turns.flatMap(({ answer }) => answer.tools)), [read, turns])
+  const [typed, setTyped] = useState(NOTHING_MADE_UP)
+  /** Of the databases that were asked for the answers that are chosen now. */
+  const madeUp: MadeUpTexts = useMemo(() => new Map([...typed].filter(([connection]) => databases.some((one) => one.connection === connection))), [typed, databases])
+  const wanted = useMemo(() => new Map(turns.map((turn): [string, Wanted] => {
+    const { model: of } = read.package
+    const one = changed.get(`${model} ${turn.group}`) ?? proposedFor(turn, of)
+    return [turn.group, isWorkedOut(of, turn.answer.tools, madeUp) ? one : { ...one, rows: NO_ROWS }]
+  })), [turns, changed, model, read, madeUp])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const taken = useTakenFiles(client, params)
   const handedIn = useMemo(() => [...new Map(turns.flatMap(({ files }) => files.flatMap(({ file, name }) => (file === undefined ? [] : [[file, { id: file, name }] as const])))).values()], [turns])
   const name = title.trim() === '' ? t('studio.try.chat.new') : title.trim()
-  const made = useMemo(() => chatTestOf(read.package, chat, turns, wanted, name, taken.textOf), [read, chat, turns, wanted, name, taken.textOf])
-  const holdsNothing = [...wanted.values()].every(({ has, hasNot, sources }) => linesOf(has).length + linesOf(hasNot).length + sources.length === 0)
+  const made = useMemo(() => chatTestOf(read.package, chat, turns, wanted, name, taken.textOf, madeUp), [read, chat, turns, wanted, name, taken.textOf, madeUp])
+  const holdsNothing = [...wanted.values()].every(holdsAnything)
+  /** A row that cannot be read is said at its field, and is not left out in silence. */
+  const isRight = useMemo(() => [...wanted.values()].every(({ rows }) => problemOfWanted(t, rows) === null) && [...madeUp.values()].every((tables) => [...tables].every(([table, text]) => problemOfMadeUp(t, read.package.model, table, text) === null)), [t, wanted, madeUp, read])
   const once = useOnce()
   const press = usePress(tryProblem)
   const save = async () => {
-    if (!made.text.ok || taken.isReading || title.trim() === '') return
+    if (!made.text.ok || !isRight || taken.isReading || title.trim() === '') return
     const body = { base: version, message: t('studio.try.test.message', { title: title.trim() }).slice(0, 200), files: [{ path: made.path, content: made.text.text }], deleted: [] }
     const now = press()
     setBusy(true)
@@ -75,7 +87,7 @@ export function MakeChatTest({ client, params, read, version, chat, model: first
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('studio.try.test.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || taken.isReading || !made.text.ok} data-save-test="">{t(busy ? 'studio.try.test.saving' : 'studio.try.test.save')}</PrimaryButton>
+          <PrimaryButton type="submit" disabled={busy || taken.isReading || !made.text.ok || !isRight} data-save-test="">{t(busy ? 'studio.try.test.saving' : 'studio.try.test.save')}</PrimaryButton>
         </>
       }
     >
@@ -90,9 +102,10 @@ export function MakeChatTest({ client, params, read, version, chat, model: first
       )}
       <ol role="list" className="flex min-w-0 flex-col gap-3">
         {turns.map((turn) => (
-          <WantedOf key={turn.group} turn={turn} read={read} wanted={wanted.get(turn.group)!} disabled={busy} onChange={(next) => setChanged((now) => new Map([...now, [`${model} ${turn.group}`, next]]))} />
+          <WantedOf key={turn.group} turn={turn} read={read} wanted={wanted.get(turn.group)!} madeUp={madeUp} disabled={busy} onChange={(next) => setChanged((now) => new Map([...now, [`${model} ${turn.group}`, isWorkedOut(read.package.model, turn.answer.tools, madeUp) ? next : { ...next, rows: (now.get(`${model} ${turn.group}`) ?? proposedFor(turn, read.package.model)).rows }]]))} />
         ))}
       </ol>
+      <MadeUpTables model={read.package.model} databases={databases} texts={madeUp} disabled={busy} onChange={setTyped} />
       <p className="text-label-sm">{t('studio.try.test.personal')}</p>
       {holdsNothing && <Notice tone="info"><span data-holds-nothing="">{t('studio.try.chat.test.holdsNothing')}</span></Notice>}
       {made.tooLong.length > 0 && <Notice><span dir="auto" className="wrap-anywhere" data-too-long="">{t('studio.try.chat.test.tooLong', { names: made.tooLong.join(', ') })}</span></Notice>}
@@ -108,12 +121,15 @@ export function MakeChatTest({ client, params, read, version, chat, model: first
   )
 }
 
-function WantedOf({ turn: { group, turn, text, files, answer }, read, wanted, disabled, onChange }: { turn: TestedTurn; read: ReadResult; wanted: Wanted; disabled: boolean; onChange(next: Wanted): void }) {
+function WantedOf({ turn: { group, turn, text, files, answer }, read, wanted, madeUp, disabled, onChange }: { turn: TestedTurn; read: ReadResult; wanted: Wanted; madeUp: MadeUpTexts; disabled: boolean; onChange(next: Wanted): void }) {
   const { t } = useTranslation()
   const id = useId()
   const notHeld = linesOf(wanted.has).filter((line) => !holdsWords(answer.text, line))
   const held = linesOf(wanted.hasNot).filter((line) => holdsWords(answer.text, line))
   const reads = readsNamed(answer)
+  const { model } = read.package
+  // a table that came as a file is in no way made up, so its rows are the ones that have to come back
+  const isOfDatabase = !isWorkedOut(model, answer.tools, NOTHING_MADE_UP) && wanted.rows.text === proposedRows(model, answer.tools).text
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-3 text-label" data-wanted={group}>
       <p dir="auto" className="font-semibold wrap-anywhere">{t('studio.try.chat.told.oneMessage', { number: turn, text: text || files[0]?.name })}</p>
@@ -127,12 +143,13 @@ function WantedOf({ turn: { group, turn, text, files, answer }, read, wanted, di
           <legend className={LABEL}>{t('studio.try.chat.test.sources')}</legend>
           {reads.map((one) => (
             <label key={one} className="flex min-h-7 min-w-0 items-center gap-2">
-              <input type="checkbox" className="size-4 shrink-0" checked={wanted.sources.includes(one)} disabled={disabled} onChange={({ target }) => onChange({ ...wanted, sources: reads.filter((other) => (other === one ? target.checked : wanted.sources.includes(other))) })} data-wanted-source={one} />
+              <input type="checkbox" className="size-4 shrink-0 accent-accent" checked={wanted.sources.includes(one)} disabled={disabled} onChange={({ target }) => onChange({ ...wanted, sources: reads.filter((other) => (other === one ? target.checked : wanted.sources.includes(other))) })} data-wanted-source={one} />
               <span dir="auto" className="min-w-0 wrap-anywhere">{wordsOfTool(read.package.model, { kind: 'read', id: one.replace('read:', '') }).title}</span>
             </label>
           ))}
         </fieldset>
       )}
+      {isWorkedOut(model, answer.tools, madeUp) && <RowsBack model={model} tools={answer.tools} rows={wanted.rows} isMadeUp={isOfDatabase} disabled={disabled} onChange={(rows) => onChange({ ...wanted, rows })} />}
     </li>
   )
 }

@@ -34,14 +34,18 @@ export const ManifestSchema = z
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>
 
-export const CONNECTION_KINDS = ['http', 'mcp', 'a2a', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge', 'web', 'sftp'] as const
+export const CONNECTION_KINDS = ['http', 'mcp', 'a2a', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge', 'web', 'sftp', 'tables'] as const
 /** Those that hold documents. A test has these itself, in `start` or in the package, and they are searched as in real work. */
 export const DOCUMENT_KINDS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint', 'web'])
+/** Those that lead to what the package itself has: no address, no account, and nothing to set up in an area. */
+export const OWN_KINDS: ReadonlySet<string> = new Set(['documents', 'tables'])
+/** Those of which a test records no answer: what they hold stands in the test or in the package, and is searched or asked as in real work. */
+export const HELD_KINDS: ReadonlySet<string> = new Set([...DOCUMENT_KINDS, ...OWN_KINDS])
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
 
 export const ConnectionSchema = z
   .strictObject({
-    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders.'),
+    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account.'),
     app: IdSchema.describe('For the kind "app": which system of the catalogue it is, such as "todoist".').optional(),
     base: IdSchema.describe('For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules".').optional(),
     test_documents: z.array(IdSchema).max(PACKAGE_LIMITS.documents).superRefine(noneTwice).describe('For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them.').optional(),

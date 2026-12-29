@@ -17,6 +17,7 @@ kind of the connection    call
 ``sharepoint``            ``call.search``, ``call.files`` or ``call.fetch`` for a read, ``call.put``, ``call.make_folder`` or ``call.remove_file`` for an action
 ``sftp``                  ``call.files`` or ``call.fetch`` for a read, ``call.put``, ``call.make_folder`` or ``call.remove_file`` for an action
 ``documents``             ``call.search`` or ``call.facts``, for a read
+``tables``                :func:`nexgile_adk.ask_tables`, for a read that answers questions
 ``knowledge``             ``call.search`` or ``call.ask_facts``, for a read
 ``web``                   ``call.search``, ``call.page`` or ``call.browse``, for a read
 ``worker``                ``call.function``

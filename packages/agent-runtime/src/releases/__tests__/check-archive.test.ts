@@ -54,6 +54,18 @@ deadline: 1d
     expect(damaged).toEqual({ ok: false, message: expect.not.stringContaining('finds an error') })
   })
 
+  test('what only waits for its owner comes behind the mistakes, so that a try can go on without it', async () => {
+    const read = new TextDecoder().decode(refundFiles().get('ontology/reads/get-invoice.yaml')).replace(/^state: approved$/m, 'state: draft')
+    const waits = { file: 'ontology/reads/get-invoice.yaml', code: expect.stringMatching(/^(?:READ|WRITE)_NOT_APPROVED$/) }
+    expect(await problemsInArchive(await archive(['ontology/reads/get-invoice.yaml', read]))).toEqual([expect.objectContaining(waits)])
+    // a mistake of the check, and one that only the Runtime finds
+    const agent = new TextDecoder().decode([...refundFiles()].find(([path]) => path.startsWith('agents/'))![1])
+    const both = await problemsInArchive(await archive(['ontology/reads/get-invoice.yaml', read], ['agents/more.yaml', `${agent.replace(/^id: .*$/m, 'id: more').replace(/^model: .*$/m, 'model: nobody')}`]))
+    expect(both.length).toBeGreaterThan(1)
+    expect(both[0]!.file).toBe('agents/more.yaml')
+    expect(both.at(-1)).toMatchObject(waits)
+  })
+
   test('what is no package, or a damaged one, is a problem and no error', async () => {
     for (const wrong of [bytes(''), bytes('no archive'), (await archive()).slice(0, 500)]) expect((await problemsInArchive(wrong)).length).toBeGreaterThan(0)
   })

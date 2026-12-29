@@ -4,7 +4,7 @@
  * A first agent, step by step: docs/agents/kit-typescript.md.
  */
 export type { TemplateOfAgent, WriteFilesSpec } from './agent-files.ts'
-export { agent, document, facts, policy } from './agent.ts'
+export { agent, document, facts, policy, tableFile } from './agent.ts'
 export type { AgentEntry, AgentSpec, ConnectionSpec, Contents, ModelSpec, PackageDescription, PackageSpec, SkillEntry } from './agent.ts'
 export type { AlikeSpec, OwnGroups, PersonWords } from './alike.ts'
 export { deadline } from './asks.ts'

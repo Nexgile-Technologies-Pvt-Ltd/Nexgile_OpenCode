@@ -8,12 +8,12 @@ export const HEAD = { title: 'An entry', state: 'approved', owner: 'role:finance
 
 export type Parts = Partial<Record<'objects' | 'links' | 'numbers' | 'rules' | 'reads' | 'actions', Record<string, object>>>
 
-/** A package with these entries. `erp` is a database, `ledgerly` a service, `desk` a tool server. */
+/** A package with these entries. `erp` is a database, `ledgerly` a service, `desk` a tool server, and `files` holds tables of the package. */
 export function packageOf(parts: Parts): AgentPackage {
   const own = (entries: Record<string, object> = {}) => Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, { ...HEAD, id, source: { kind: 'person', ref: 'Mia' }, ...entry }]))
   return {
     objects: own(parts.objects), links: own(parts.links), numbers: own(parts.numbers), rules: own(parts.rules), reads: own(parts.reads), actions: own(parts.actions),
-    connections: { connections: { erp: { kind: 'sql' }, erp2: { kind: 'sql' }, ledgerly: { kind: 'http' }, desk: { kind: 'mcp' } } },
+    connections: { connections: { erp: { kind: 'sql' }, erp2: { kind: 'sql' }, ledgerly: { kind: 'http' }, desk: { kind: 'mcp' }, files: { kind: 'tables' } } },
   } as unknown as AgentPackage
 }
 

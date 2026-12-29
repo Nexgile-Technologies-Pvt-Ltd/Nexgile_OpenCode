@@ -1,6 +1,6 @@
 /** What a test says about the answers of an agent, without an area: the messages go one after the other, and each answer is compared. */
 import { describe, expect, test } from 'bun:test'
-import type { PackageTest, SaidInTest } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, PackageTest, SaidInTest } from '@nexgile/agent-spec/schema'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { runTest } from '../index.ts'
 import { outputOfTalk, shownIn, talk } from '../talks.ts'
@@ -10,6 +10,9 @@ import { MemoryBench } from './memory-bench.ts'
 const line = (by: SaidInTalk['by'], text: string, sources: string[] = [], problem: SaidInTalk['problem'] = null): SaidInTalk => ({ by, text, tools: [], sources: sources.map((tool) => ({ title: tool, place: null, tool })), problem })
 const says = (text: string, ...sources: string[]) => line('agent', text, sources)
 const talks = (...messages: Array<string | SaidInTest>): PackageTest => ({ id: 'talk', title: 'A talk', agent: 'desk', input: {}, talk: messages, expect: { state: 'done' } })
+
+/** Its agent can ask tables. */
+const PKG = { reads: { figures: { id: 'figures', call: { question: ['order'] } }, rules: { id: 'rules', call: { search: 'x' } } } } as unknown as AgentPackage
 
 /** `answers`: what comes back to each message. A text in place of it: the Runtime does not take the message. Null: the run ends without an answer. */
 function roomThat(...answers: Array<SaidInTalk | string | null>) {
@@ -29,12 +32,12 @@ function roomThat(...answers: Array<SaidInTalk | string | null>) {
   return { heard, room: room as Room }
 }
 const plays = (waits: readonly string[] = []) => async (runId: string) => ({ isWaiting: waits.includes(runId), asked: [`ask-${runId}`], failures: [{ check: 'answer' as const, forbidden: false, step: null, message: `asked in ${runId}` }] })
-const failuresOf = async (message: SaidInTest, answer: SaidInTalk) => (await talk(roomThat(answer).room, talks(message), plays())).failures.map(({ message: text }) => text)
+const failuresOf = async (message: SaidInTest, answer: SaidInTalk) => (await talk(roomThat(answer).room, PKG, talks(message), plays())).failures.map(({ message: text }) => text)
 
 describe('the messages of a test', () => {
   test('each goes when the answer before it is there, and the last run is that of the test', async () => {
     const { heard, room } = roomThat(says('One.'), says('Two.'), says('Three.'))
-    const talked = await talk(room, talks('First', { says: 'Second' }, { says: 'Third', files: [{ name: 'a.txt', text: 'x' }] }), plays())
+    const talked = await talk(room, PKG, talks('First', { says: 'Second' }, { says: 'Third', files: [{ name: 'a.txt', text: 'x' }] }), plays())
     expect([heard, talked.runId, talked.failures, talked.turns.map(({ answer }) => answer.text)]).toEqual([['First', 'Second', ['Third', ['a.txt']]], 'run-3', [], ['One.', 'Two.', 'Three.']])
     // what came of the people counts for every message
     expect(talked.people?.failures.map(({ message }) => message)).toEqual(['asked in run-1', 'asked in run-2', 'asked in run-3'])
@@ -44,11 +47,11 @@ describe('the messages of a test', () => {
   test('nothing is said after a message that was refused, a run that waits, or one without an answer', async () => {
     const three = talks('First', { says: 'Second' }, 'Third')
     const refused = roomThat(says('One.'), 'The conversation is over.', says('Three.'))
-    expect(await talk(refused.room, three, plays())).toMatchObject({ runId: 'run-1', failures: [{ check: 'state', message: 'The message 2 ("Second") was not taken: The conversation is over.' }] })
+    expect(await talk(refused.room, PKG, three, plays())).toMatchObject({ runId: 'run-1', failures: [{ check: 'state', message: 'The message 2 ("Second") was not taken: The conversation is over.' }] })
     const waits = roomThat(says('One.'), says('Two.'), says('Three.'))
-    expect(await talk(waits.room, three, plays(['run-2']))).toMatchObject({ runId: 'run-2', people: { isWaiting: true }, failures: [], turns: [{ answer: { text: 'One.' } }] })
+    expect(await talk(waits.room, PKG, three, plays(['run-2']))).toMatchObject({ runId: 'run-2', people: { isWaiting: true }, failures: [], turns: [{ answer: { text: 'One.' } }] })
     const silent = roomThat(null, says('Two.'))
-    expect(await talk(silent.room, three, plays())).toMatchObject({ runId: 'run-1', failures: [], turns: [] })
+    expect(await talk(silent.room, PKG, three, plays())).toMatchObject({ runId: 'run-1', failures: [], turns: [] })
     expect([refused.heard, waits.heard, silent.heard]).toEqual([['First', 'Second'], ['First', 'Second'], ['First']])
   })
 
@@ -89,14 +92,14 @@ describe('what an answer has to hold', () => {
 })
 
 test('the output is all answers and the last one, without the signs of their sources', async () => {
-  const { turns } = await talk(roomThat(says('One [source 1].', 'read:rules'), says('For Mia.')).room, talks('First', 'Second'), plays())
+  const { turns } = await talk(roomThat(says('One [source 1].', 'read:rules'), says('For Mia.')).room, PKG, talks('First', 'Second'), plays())
   expect(outputOfTalk(turns)).toEqual({ answers: [{ text: 'One.', sources: ['read:rules'] }, { text: 'For Mia.', sources: [] }], last: { text: 'For Mia.', sources: [] } })
   expect(outputOfTalk([])).toEqual({ answers: [], last: null })
 })
 
 test('a judge of one answer reads what was said before it and nothing behind it, with signs for what the area hides, and no file as if it were empty', async () => {
   const files = [{ name: 'a.txt', text: 'x' }, { name: 'b.bin', base64: 'AA==' }]
-  const { turns } = await talk(roomThat(says('For Mia [source 1].', 'read:rules'), says('Yes.'), says('Never seen.')).room, talks('First', { says: 'Second', files }, 'Third'), plays())
+  const { turns } = await talk(roomThat(says('For Mia [source 1].', 'read:rules'), says('Yes.'), says('Never seen.')).room, PKG, talks('First', { says: 'Second', files }, 'Third'), plays())
   expect(turns.map(({ toJudge }) => toJudge).slice(0, 2)).toEqual([
     { input: { talk: [{ by: 'person', text: 'First' }] }, given: { talk: [{ by: 'person', text: 'First' }] }, output: 'For <name>.' },
     {
@@ -109,8 +112,37 @@ test('a judge of one answer reads what was said before it and nothing behind it,
   expect(shownIn([line('person', 'First')])).toEqual({ input: { talk: [{ by: 'person', text: 'First' }] }, given: { talk: [{ by: 'person', text: 'First' }] }, output: null })
 })
 
+describe('the rows that have to come back', () => {
+  /** `asked`: what the questions of the only run have given. The area hides the name of Mia. */
+  const failures = async (answer: SaidInTest['answer'], ...asked: unknown[]) => {
+    const { room } = roomThat(says('Here it is [source 1].', 'read:figures'))
+    const reads = asked.map((output) => ({ read: 'figures', output: output as never }))
+    const asks: string[] = []
+    const whole = { ...room, readsOf: async (runId: string) => { asks.push(runId); return [{ read: 'rules', output: { rows: [['no table']] } }, ...reads] }, reveal: async (_: string, value: unknown) => JSON.parse(JSON.stringify(value).replaceAll('<name>', 'Mia')) } as unknown as Room
+    const { failures: found } = await talk(whole, PKG, talks({ says: 'How many?', answer }), async () => ({ isWaiting: false, asked: [], failures: [] }))
+    return { said: found.map(({ check, message }) => [check, message]), asks }
+  }
+  const rows = (...all: string[][]) => ({ columns: [], rows: all })
+
+  test('are looked at in what a question of this message gave, with the true values', async () => {
+    expect(await failures({ rows: [['Mia', 2]] }, rows(['<name>', '2']))).toEqual({ said: [], asks: ['run-1'] })
+    expect(await failures({ rows: [] }, rows())).toEqual({ said: [], asks: ['run-1'] })
+    // nobody looks for them when the test does not ask
+    expect(await failures({ has: ['Here'] })).toEqual({ said: [], asks: [] })
+  })
+  test('one question has to give all of them: an agent may ask more to be sure', async () => {
+    expect((await failures({ rows: [['a']] }, rows(['b']), rows(['a']), rows(['c']))).said).toEqual([])
+    expect((await failures({ rows: [['a'], ['b']] }, rows(['a']), rows(['b']))).said).toEqual([['output', 'The answer to the message 1 ("How many?") has not the rows that have to come back. None of 2 questions gave them. The last one gave one row, and 2 rows should come back. Missing: (a).']])
+  })
+  test('are missing when nothing was asked, and beside other mistakes of the answer', async () => {
+    expect((await failures({ rows: [['a']], has: ['There'] })).said).toEqual([
+      ['output', 'The answer to the message 1 ("How many?") does not hold "There". It says: "Here it is ."'.replace(' ."', '."')], ['output', 'The answer to the message 1 ("How many?") rests on no table: the agent asked none, or got no answer.'],
+    ])
+  })
+})
+
 test('a long message is named by its beginning', async () => {
   const long = `Please look ${'at this '.repeat(50)}`
-  const { turns } = await talk(roomThat(says('Yes.')).room, talks(long), plays())
+  const { turns } = await talk(roomThat(says('Yes.')).room, PKG, talks(long), plays())
   expect(turns[0]!.name).toBe(`the message 1 ("${long.slice(0, 80)}…")`)
 })

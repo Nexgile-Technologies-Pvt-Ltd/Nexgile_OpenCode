@@ -7,6 +7,7 @@
  * - The run has a case of its own. Two tries never count as the same piece of work, and what a person typed goes with the case after 30 days.
  * - Approvals and questions go to made-up people (`people/testers.ts`), and the person who tries it answers for them.
  */
+import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
 import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
@@ -196,7 +197,8 @@ export class Tries {
     // Studio gives the number. Of a run that is no try it hears nothing, and it does not stop one
     if (there && !isTry) throw new OrderFailed('input_refused', 'The number of this try belongs to other work of this Runtime. Start a new one.')
     if (there && there.state !== 'queued') return begun
-    const [problem] = await problemsInArchive(archive)
+    // what nobody has approved yet counts as approved here, as "asTried" says
+    const problem = (await problemsInArchive(archive)).find(({ code }) => !WAITS_FOR_A_PERSON.has(code))
     if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${sayProblem(problem)}`)
     if (!chat && !Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', `The draft has no ${nameOf(start)}.`)
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)

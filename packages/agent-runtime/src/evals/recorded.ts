@@ -6,17 +6,22 @@
  * what was asked and by when, and what nobody recorded is said in the result of the test.
  */
 import { example } from '@nexgile/agent-spec/make-tests'
-import { type Action, type AgentPackage, type DataSchema, DOCUMENT_KINDS, durationMs, fitData, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
+import { madeUpRows } from '@nexgile/agent-spec/own-tables'
+import { type Action, type AgentPackage, type DataSchema, durationMs, fitData, HELD_KINDS, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolOutcome } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
+import { asksTables } from './rows.ts'
 
 /** The kind of connection that stands in place of each of them: the simplest one, because no call is ever sent. */
 export const RECORDED_AS = 'http' as const
 
-/** The connections of a package whose systems this test answers for, or none when it holds no recorded answers. */
-export function recordedConnections(pkg: AgentPackage, test: Pick<PackageTest, 'recorded'>): string[] {
-  if (!test.recorded) return []
-  return Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (DOCUMENT_KINDS.has(kind) ? [] : [name]))
+/**
+ * The connections of a package whose systems this test answers for: all of them when it holds recorded answers. A database for whose tables it has rows of
+ * its own (`rows.ts`) is there for nothing else either.
+ */
+export function recordedConnections(pkg: AgentPackage, test: Pick<PackageTest, 'recorded' | 'start'>): string[] {
+  const made = madeUpRows(pkg, test)
+  return Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (!HELD_KINDS.has(kind) && (test.recorded || made.has(name)) ? [name] : []))
 }
 
 /** The field of an `operation` that names the tool whose answer is wanted. */
@@ -29,8 +34,9 @@ const LONGEST_ID = 64
  * The package as such a test runs it. Every connection to a system leads to one simple kind of system, and every call says which read or
  * action it is. An action that the test lets happen has happened: there is no system that could show something else.
  */
-export function withRecordedSystems(pkg: AgentPackage): AgentPackage {
-  const here = new Set(recordedConnections(pkg, { recorded: [] }))
+export function withRecordedSystems(pkg: AgentPackage, test: Pick<PackageTest, 'recorded' | 'start'>): AgentPackage {
+  const here = new Set(recordedConnections(pkg, test))
+  if (here.size === 0) return pkg
   const connections = Object.fromEntries(Object.entries(pkg.connections?.connections ?? {}).map(([name, one]) => [name, here.has(name) ? { ...one, kind: RECORDED_AS, app: undefined } : one]))
   const named = <T extends Read | Action>(kind: 'read' | 'action', one: T): T => ({ ...one, call: { ...one.call, [TOOL]: `${kind}:${one.id}` } })
   const reads: Record<string, Read> = Object.fromEntries(Object.entries(pkg.reads).map(([id, one]) => [id, here.has(one.connection) ? named('read', one) : one]))
@@ -75,14 +81,21 @@ export class RecordedSystems {
   private readonly turns = new Map<string, number>()
   private readonly said = new Set<string>()
   private readonly answersFor: ReadonlySet<string>
+  /** The connections whose tables hold rows of the test. */
+  private readonly hasRows: ReadonlySet<string>
   private startedAt: number | null = null
+  /** Whether the test answers for every system. Else only for the databases of whose tables it makes up the rows. */
+  readonly isForAll: boolean
 
   constructor(
     private readonly pkg: AgentPackage,
-    recorded: readonly Recorded[],
+    test: Pick<PackageTest, 'recorded' | 'start'>,
     private readonly now: () => Date,
   ) {
-    this.answersFor = new Set(recordedConnections(pkg, { recorded: [] }))
+    const { recorded = [] } = test
+    this.isForAll = test.recorded !== undefined
+    this.answersFor = new Set(recordedConnections(pkg, test))
+    this.hasRows = new Set(madeUpRows(pkg, test).keys())
     /** By the names of the systems. */
     const done = new Map<string, ReadonlyMap<string, number>>()
     for (const one of recorded) {
@@ -122,10 +135,10 @@ export class RecordedSystems {
     return kind === 'read' ? this.read(id, input, answer) : this.act(id, input, answer)
   }
 
-  /** What a read shows to the test itself. Null: its documents stand in the test, and are searched. */
+  /** What a read shows to the test itself. Null: its documents or its rows stand in the test, and are asked. */
   look(id: string, input: JsonObject): Extract<ToolOutcome, { kind: 'done' | 'refused' }> | null {
     const read = this.pkg.reads[id]!
-    if (!this.answersFor.has(read.connection)) return null
+    if (!this.answersFor.has(read.connection) || (asksTables(read) && this.hasRows.has(read.connection))) return null
     const sent = sentData(read.input, input)
     const seen = this.call({ [TOOL]: `read:${id}` }, (sent.ok ? sent.value : input) as JsonObject) as Extract<ToolOutcome, { kind: 'done' | 'refused' }>
     if (seen.kind !== 'done') return seen

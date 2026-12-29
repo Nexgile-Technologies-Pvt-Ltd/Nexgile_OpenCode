@@ -210,7 +210,8 @@ What is refused, each time with a sentence that says what to write instead:
 
 - everything but one `SELECT`: two of them, one inside of another, `with`, `union`, a function over a window, and every word that changes something;
 - a table, a column or a function that is not in the map, and a column that is `never`, also in a condition, in an order, through `*`, or under another name;
-- a join that is no link of the map, and one by which a row would count several times in a sum;
+- a join that is no link of the map, and one by which a row would count several times in a sum. A price of the other table
+  beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out;
 - a sum of a column without `add_up`, and a sum over several currencies;
 - a table of which the person sees no row.
 
@@ -340,6 +341,58 @@ In a [test of the package](tests.md) a question goes the same way: the map and t
 `person: { account: mia, roles: [role:sales-de] }`. A [try in Studio](try-a-draft.md#talk-with-an-agent) shows the same card below the answer. The person of a try is made up and has a role and no
 email address, so a role whose rows go by `${person.email}` sees none there. In a [test made from a real case](tests.md#from-a-real-case) the answer comes from the test, and the query is still held against the map.
 
+## Tables from files
+
+Targets, a list of offices, prices of a supplier: many tables stand in no database. They come as a file of Excel or CSV, and are asked about in the same
+way, with the same numbers with one meaning, links to other tables from files, rows for each role, and examples:
+
+```yaml
+# connections.yaml
+connections:
+  our-files: { kind: tables, title: Tables from files, access: itself }
+
+# ontology/objects/target.yaml
+table: targets-2026          # tables/targets-2026.csv
+questions:
+  connection: our-files
+```
+
+- **The rows are a part of the package.** [`tables/<id>.csv`](package-format.md#tables) is signed with the release. Everybody who may read the package may read them,
+  whatever the map says about the rows of a person: the map decides what an agent answers.
+- **Nothing else can be reached.** The Runtime works each question out in a process of its own that gets these tables and no other thing: no secret, no
+  database, no address. It is ended after 20 seconds, or when it takes too much memory. A question over 200,000 rows takes about a second.
+- **The same answers.** What is asked goes through the same check as a question to a database, and the result is worked out by the program against which
+  the queries of all nine databases are tested, with exact numbers.
+- **The record** shows the question as a query, in the words of PostgreSQL, although no database ran it. The answer says that its rows came as a file and
+  are as fresh as that file.
+- **One question asks one place.** A table from a file and one of a database are two connections, and no question brings the two together.
+- **A new version of the table** is a new release. [The page with the changes](changes.md) shows how many rows it has now, and the rows that are different.
+
+### Files that people add to a conversation
+
+With `given_tables: true` a read of the kind `question` takes in the files of the person too, beside the tables of the package:
+
+```yaml
+# ontology/reads/ask-our-files.yaml
+call: { connection: our-files, question: [target], given_tables: true }   # question: [] asks nothing but the files of the person
+```
+
+The area needs `features: [chat, questions, files]`. Then a CSV file or a workbook in a message is text for the agent, as before, and a table that it can ask:
+
+- **Only the person who has added a file can ask it,** and only in that conversation, from that message on. What somebody else has added to a shared case,
+  and what an agent or a workflow made, is never asked. An administrator sees in the record that a file was asked, and no row of it.
+- **Each sheet that is shown is a table.** It is called by its file, `umsaetze_maerz` for "Umsätze März.csv", and with several sheets by the sheet too,
+  `bestand_lager`. A name that the package has already gets a number. The names and columns reach the model as data from outside, never as instructions.
+- **The Runtime finds out what each column holds:** whole numbers, amounts, days, moments, yes or no, or text. Decimal commas, signs for money, percentages and
+  days as `14.03.2026` are read by one rule for the whole column. Where a rule was chosen, for example the day before the month, the agent hears it and can say it.
+- **Two of these tables can be joined** by columns with the same name, when no value stands twice in one of the two. Files of a person and tables of a
+  database are two connections, and are never joined.
+- **A table is there as a whole or not at all.** A line with one value too many is named, `Line 88,021 has 4 values, and there are 3 columns.`, and nothing of the
+  sheet can be asked. A formula without a result in the file, a password and a damaged file are said in the same way.
+- **Limits:** 200,000 rows and 200 columns in a table, 30 sheets of a file, and 50 tables in a conversation.
+
+The [example with targets and offices](../../packages/agent-spec/fixtures/v1/targets) holds all of it.
+
 ## In Studio
 
 The step **Rules** of a project has two lists: all entries by their risk, and **Tables and numbers**. A project that holds nothing else opens with
@@ -354,6 +407,25 @@ shows how it was read.
 
 [Three tables and one number in 20 minutes](questions-in-20-minutes.md) is a script to try all of this with somebody who knows the business and no
 SQL.
+
+### Add a file with tables
+
+**Add CSV or Excel** stands beside a conversation in **Try it**, under **Tables from a file**, and above **Tables and numbers** on the business map. It takes a
+file of up to 20 MB (`.csv`, `.tsv`, `.txt`, `.xlsx`, `.xlsm`):
+
+1. **The file is read on the person's computer.** Each sheet that holds a table is shown with its columns, their kinds and their first values, and with
+   everything that is worth knowing: a sum that was left out, an amount or a day that can be read in two ways, a cell that holds an error of Excel. A sheet
+   that cannot be taken in says why, with its line and column. Nothing is saved yet.
+2. **The person decides** which sheets become tables, what each column holds, whether agents may use it, which agents may be asked, and which roles see the
+   rows. A column that looks as if it says something about a person is closed from the start.
+3. **Add** makes one version of the draft: the rows as `tables/<id>.csv`, a business object for each table, and, the first time, the connection `files`
+   and the read `ask-tables` of the agents that were chosen. Where no [policy](policies.md) allows this read yet, the agents and the roles that see the
+   rows get one, because an agent does only what the person behind it may do too. The table can be asked in **Try it** at once, and waits for approval on
+   the business map like every other entry.
+
+A file that was added before is recognised by its name and its sheets. Then only the rows are new: names, meanings and approvals of the columns stay. When
+the new file has lost a column that the table needs, or two of its lines say the same where rows have to differ, the page says so and offers to add it
+as another table.
 
 ### Draft from the database
 
@@ -396,6 +468,7 @@ name that the object gives for it, and a value is handed over beside the query.
 
 `packages/agent-spec/src/asked` reads a query of a model: `askableOf` collects what can be asked, `patterns.ts` finds the examples that fit a question and the one that a query follows, `checkQuestion` holds a query against it and gives a tree
 without a word of the model, and `periods.ts` works out days. `writeQuestion` in `packages/agent-ontology/src/questions` writes the query of each of the
-nine databases from this tree. `packages/agent-runtime/src/testing/answers.ts` works the same tree out row by row without SQL, and
-`packages/agent-runtime/src/ontology-checks/__tests__/asked-tests.ts` holds the two against each other on every database.
+nine databases from this tree. `packages/agent-runtime/src/own-tables/answer.ts` works the same tree out row by row without SQL, for tables from files, and
+`packages/agent-runtime/src/ontology-checks/__tests__/asked-tests.ts` holds the two against each other on every database. `packages/agent-spec/src/own-tables` reads what
+people have written into the cells of a sheet, and holds the file of a package against its business object.
 `packages/agent-spec/src/testing/question-attacks.ts` has the attacks that must never come through. Whoever adds a word to the language adds it to all of them.

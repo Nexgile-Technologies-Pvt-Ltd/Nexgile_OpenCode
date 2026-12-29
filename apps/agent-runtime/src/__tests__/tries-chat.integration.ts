@@ -3,6 +3,8 @@
  * system and the model are made up. What the person sees while the answer is written, what the next message knows, and what a chat never reaches.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { getRun, listConversations, listInbox } from '@nexgile/agent-runtime/store'
@@ -38,8 +40,10 @@ const draft = (...changes: Array<[path: string, from: string, to: string]>): Uin
   // a test talks with the agent, and one that nobody can talk with has none
   if (changes.some(([, from]) => from.startsWith('chat:'))) files.delete('tests/a-talk-about-a-refund.yaml')
   for (const [path, from, to] of changes) {
-    if (!files.get(path)!.includes(from)) throw new Error(`${path} has no ${from}`)
-    files.set(path, files.get(path)!.replace(from, () => to))
+    // nothing stood there before: a new file
+    if (from === '') files.set(path, to)
+    else if (!files.get(path)!.includes(from)) throw new Error(`${path} has no ${from}`)
+    else files.set(path, files.get(path)!.replace(from, () => to))
   }
   const packed = packPackage(new Map([...files].map(([path, text]) => [path, new TextEncoder().encode(text)])))
   if (!packed.ok) throw new Error(JSON.stringify(packed.problems))
@@ -57,7 +61,7 @@ beforeAll(async () => {
       .replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)
       .replace('sign_in: none } }', 'sign_in: none }, test: true }')
       .replace('    connections:\n', '    forTests: true\n    content: { places: { input: { email: hide, iban: refuse } } }\n    connections:\n')
-    return settings.replace(/features: \[chat\]/, 'features: [chat, files]').replace('areas:\n', `areas:
+    return settings.replace(/features: \[chat\]/, 'features: [chat, files, questions]').replace('areas:\n', `areas:
   quiet:
     name: Nobody talks here
     timeZone: Europe/Berlin
@@ -232,6 +236,28 @@ describe('a message to the agent of a draft', () => {
     await resultOf(letter)
     expect(JSON.stringify(told(letter)!.messages)).toContain('The table is broken too.')
     expect(await refusal(say('Look at this.', { files: [kept('program.exe', new TextEncoder().encode('MZ\u0000\u0001'))] }))).toContain('"program.exe"')
+  })
+
+  test('the tables of a file that comes with it can be asked, by a read of the draft that nobody has approved yet', async () => {
+    const READ = new TextDecoder().decode(new Uint8Array(readFileSync(join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/targets/ontology/reads/ask-targets.yaml'))))
+    const asks = draft(
+      ['connections.yaml', 'connections:', 'connections:\n  our-files: { kind: tables, title: Tables from files, access: itself }'],
+      ['ontology/reads/ask-files.yaml', '', READ.replace('id: ask-targets', 'id: ask-files').replace('question: [target, office]', 'question: []').replace('state: approved', 'state: draft').replaceAll('sales-head', 'finance-lead')],
+      ['policies/helpdesk.cedar', '[Action::"get-invoice", Action::"find-rules"]', '[Action::"get-invoice", Action::"find-rules", Action::"ask-files"]'],
+      ['policies/helpdesk.cedar', 'action in [Action::"get-invoice", Action::"find-rules", Action::"book-refund"', 'action in [Action::"get-invoice", Action::"find-rules", Action::"ask-files", Action::"book-refund"'],
+      [AGENT, 'tools: [', 'tools: [read:ask-files, '],
+    )
+    const ask = (query: string): typeof world.script => ({ answers }) => (answers.length === 0 ? { tool: 'ask-files', input: { query } } : `That is it. ${/\[source \d+\]/.exec(answers[0]!)?.[0] ?? answers[0]}`)
+    world.script = ask('select shop, sum(amount) from takings group by shop order by shop')
+    const id = say('What did each shop take?', { files: [{ name: 'takings.csv', text: 'Shop,Amount\nKiel,10.50\nBonn,4\nKiel,0.25\n' }] }, {}, asks)
+    expect(await resultOf(id)).toMatchObject({ state: 'done', problem: null })
+    expect(step(id)!.tools).toMatchObject([{ id: 'ask-files', state: 'done', output: { value: { rows: [['Bonn', '4'], ['Kiel', '10.75']] } } }])
+    expect(JSON.stringify(told(id)!.messages)).toContain('## takings: takings.csv')
+    // it is there for the next message too, with a second file beside it
+    world.script = ask('select t.shop, c.boss from takings t join bosses c on t.shop = c.shop where t.amount = 4')
+    const next = say('Who leads Bonn?', { after: id, files: [{ name: 'bosses.csv', text: 'Shop,Boss\nKiel,A\nBonn,B\n' }] }, {}, asks)
+    await resultOf(next)
+    expect(step(next)!.tools).toMatchObject([{ state: 'done', output: { value: { rows: [['Bonn', 'B']] } } }])
   })
 })
 

@@ -10,12 +10,12 @@ import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
-import { createDocumentReader, type OpensOldFiles, type Printer } from '@nexgile/agent-runtime/documents'
+import type { OpensOldFiles, Printer } from '@nexgile/agent-runtime/documents'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
-import { type CasePicturesOptions, type PicturesOfCases, StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
+import { type CasePicturesOptions, type PicturesOfCases, type StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
 import type { StoredOthers } from '@nexgile/agent-runtime/others'
 import { StoredPlanTalk } from '@nexgile/agent-runtime/plans'
 import type { PageShower } from '@nexgile/agent-runtime/recognition'
@@ -63,6 +63,8 @@ export interface InterpreterBase {
   live: Pick<LiveTalks, 'onStop'>
   /** Who reads the text of scans and photos and shows them to models that can see, and who looks into every file before anybody has it. */
   files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & Required<Pick<WrittenFilesOptions, 'isOn' | 'lookOf'>> & WrittenFilesOptions['files'] & { office: OpensOldFiles | null; printer: Printer; shower: Pick<PageShower, 'count'> }
+  /** What agents read. The gateway answers questions about the tables in the same files, so a file is read once for both. */
+  caseFiles: StoredCaseFiles
   /** Finds what agents remember by its meaning, and hears of new entries. */
   search: { memory: NonNullable<AgentMemoryOptions['search']> }
   memoryServices: NonNullable<AgentMemoryOptions['services']>
@@ -88,7 +90,6 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals, budgets: base.budgetDesk, others: base.others })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const { pages, papers, shower, shownToModels } = base.files
-  const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys, pictures: base.files, reader: createDocumentReader({ office: base.files.office }) })
   const kept = new StoredKeptValues({ store, clock, content: base.content, keys: base.settings.encryptionKeys })
   const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs }, request)
   const services: InterpreterServices = {
@@ -99,7 +100,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
-    files,
+    files: base.caseFiles,
     writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
     memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten }),

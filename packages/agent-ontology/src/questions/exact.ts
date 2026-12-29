@@ -16,7 +16,13 @@ export function exactOf(text: string): Exact | null {
   return places > 0 ? { over: digits, under: 10n ** BigInt(places) } : { over: digits * 10n ** BigInt(-places), under: 1n }
 }
 
-export const plus = (a: Exact, b: Exact): Exact => ({ over: a.over * b.under + b.over * a.under, under: a.under * b.under })
+/** Over the larger of the two, where the other divides it, as with amounts with two and three digits: a sum of 200,000 of them has a short number below it. */
+export function plus(a: Exact, b: Exact): Exact {
+  if (a.under === b.under) return { over: a.over + b.over, under: a.under }
+  if (a.under % b.under === 0n) return { over: a.over + b.over * (a.under / b.under), under: a.under }
+  if (b.under % a.under === 0n) return { over: a.over * (b.under / a.under) + b.over, under: b.under }
+  return { over: a.over * b.under + b.over * a.under, under: a.under * b.under }
+}
 export const minus = (a: Exact, b: Exact): Exact => plus(a, { over: -b.over, under: b.under })
 export const times = (a: Exact, b: Exact): Exact => ({ over: a.over * b.over, under: a.under * b.under })
 /** Divided by zero there is no number. */

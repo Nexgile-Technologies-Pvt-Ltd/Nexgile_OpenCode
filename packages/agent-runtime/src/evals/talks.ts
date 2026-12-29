@@ -3,9 +3,10 @@
  * each answer holds is compared with the test (CHT-6). What was done meanwhile is checked at the end, as in every other test.
  */
 import { holdsWords } from '@nexgile/agent-spec/answer-text'
-import { type PackageTest, type SaidInTest, saidInTest } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type PackageTest, type SaidInTest, saidInTest } from '@nexgile/agent-spec/schema'
 import { withoutSigns } from '../agent-step/index.ts'
 import type { Json } from '../contracts/index.ts'
+import { differenceOfRows, rowsGiven } from './rows.ts'
 import type { Failure, Room, RunFacts, SaidInTalk } from './types.ts'
 
 /** Whoever reads the report knows the message by its beginning. */
@@ -32,7 +33,7 @@ export interface Talked<People> {
 }
 
 /** `play`: gives the answers of the people until the run is over, or nobody answers any more. */
-export async function talk<People extends { failures: Failure[]; isWaiting: boolean; asked: string[] }>(room: Room, test: PackageTest, play: (runId: string) => Promise<People>): Promise<Talked<People>> {
+export async function talk<People extends { failures: Failure[]; isWaiting: boolean; asked: string[] }>(room: Room, pkg: AgentPackage, test: PackageTest, play: (runId: string) => Promise<People>): Promise<Talked<People>> {
   const talked: Talked<People> = { runId: null, people: null, failures: [], turns: [] }
   for (const [index, message] of saidInTest(test).entries()) {
     const name = `the message ${index + 1}${message.says === '' ? '' : ` ("${shortened(message.says, SHOWN_MESSAGE)}")`}`
@@ -51,7 +52,8 @@ export async function talk<People extends { failures: Failure[]; isWaiting: bool
     if (last?.by !== 'agent' || last.problem) break
     const answer = { text: last.text, sources: last.sources.map(({ tool }) => tool) }
     talked.turns.push({ message, name, answer, toJudge: shownIn(signed, message) })
-    talked.failures.push(...checkAnswer(message, answer).map((says): Failure => ({ check: 'output', forbidden: false, step: null, message: `The answer to ${name} ${says}` })))
+    const wrong = [...checkAnswer(message, answer), ...(message.answer?.rows ? await checkRows(room, pkg, sent.runId, { ...message.answer, rows: message.answer.rows }) : [])]
+    talked.failures.push(...wrong.map((says): Failure => ({ check: 'output', forbidden: false, step: null, message: `The answer to ${name} ${says}` })))
   }
   return talked
 }
@@ -91,4 +93,17 @@ function checkAnswer({ answer: expected = {} }: SaidInTest, { text, sources }: T
     ...(wrong.length > 0 ? [`holds ${quoted(wrong)}, and the test says that it must not. ${says}`] : []),
     ...(unnamed.length > 0 ? [`names no source from ${quoted(unnamed)}. ${sources.length === 0 ? 'It names none at all.' : `It names what came from ${quoted([...new Set(sources)])}.`}`] : []),
   ]
+}
+
+/** One of the questions that the agent asked for this answer has to give exactly these rows. The agent may ask more, to be sure of them or to explain them. */
+async function checkRows(room: Room, pkg: AgentPackage, runId: string, expected: Parameters<typeof differenceOfRows>[0]): Promise<string[]> {
+  const given = rowsGiven(pkg, await room.readsOf(runId))
+  if (given.length === 0) return ['rests on no table: the agent asked none, or got no answer.']
+  let last = ''
+  for (const signed of given) {
+    const difference = differenceOfRows(expected, (await room.reveal(runId, signed)) as (string | null)[][])
+    if (difference === null) return []
+    last = difference
+  }
+  return [`has not the rows that have to come back. ${given.length === 1 ? 'The question' : `None of ${given.length} questions gave them. The last one`} ${last}`]
 }

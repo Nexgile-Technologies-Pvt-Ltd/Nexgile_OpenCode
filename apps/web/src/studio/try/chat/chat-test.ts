@@ -6,12 +6,14 @@ import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
-import { byPlace, DOCUMENT_KINDS, filePath, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
+import { byPlace, filePath, HELD_KINDS, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
 import { answersOf, idFrom, type KeptAsMadeUp } from '../as-test'
 import type { SeenTry } from '../try-store'
+import { asksTables } from '../TableOfTool'
 import { answerIn, roleOf, type Answer, type SeenChat, type TurnOfModel } from './talk'
+import { madeUpStart, type MadeUpTexts, NO_ROWS, NOTHING_MADE_UP, proposedRows, type RowsWanted, wantedRows } from './test-rows'
 
 type JsonObject = { [name: string]: Json }
 const isGroup = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -22,7 +24,10 @@ export interface Wanted {
   hasNot: string
   /** `read:get-invoice` */
   sources: readonly string[]
+  /** Those that a question about tables has to give. */
+  rows: RowsWanted
 }
+export const NOTHING_WANTED: Wanted = { has: '', hasNot: '', sources: [], rows: NO_ROWS }
 
 /** A message with an answer that is whole. Nobody can say of another one what it has to hold. */
 export interface TestedTurn extends Omit<TurnOfModel, 'answer'> {
@@ -56,12 +61,15 @@ export function factsOf(text: string, tools: readonly TryTool[]): string[] {
 }
 
 export const readsNamed = ({ sources }: Pick<Answer, 'sources'>): string[] => [...new Set(sources.map(({ tool }) => tool).filter((tool) => tool.startsWith('read:')))]
-export const proposedFor = ({ answer }: Pick<TestedTurn, 'answer'>): Wanted => ({ has: factsOf(answer.text, answer.tools).join('\n'), hasNot: '', sources: readsNamed(answer) })
+export const proposedFor = ({ answer }: Pick<TestedTurn, 'answer'>, model: Pick<PackageModel, 'reads'>): Wanted => ({ has: factsOf(answer.text, answer.tools).join('\n'), hasNot: '', sources: readsNamed(answer), rows: proposedRows(model, answer.tools) })
 
-const asExpected = ({ has, hasNot, sources }: Wanted): SaidInTest['answer'] => {
-  const [words, not] = [linesOf(has), linesOf(hasNot)]
-  return words.length + not.length + sources.length === 0 ? undefined : { ...(words.length > 0 && { has: words }), ...(not.length > 0 && { has_not: not }), ...(sources.length > 0 && { sources: [...sources] }) }
+const asExpected = ({ has, hasNot, sources, rows: { inOrder }, rows: wanted }: Wanted): SaidInTest['answer'] => {
+  const [words, not, rows] = [linesOf(has), linesOf(hasNot), wantedRows(wanted)]
+  if (words.length + not.length + sources.length === 0 && !rows) return undefined
+  return { ...(words.length > 0 && { has: words }), ...(not.length > 0 && { has_not: not }), ...(sources.length > 0 && { sources: [...sources] }), ...(rows && { rows, ...(inOrder && rows.length > 1 && { in_order: true as const }) }) }
 }
+/** An answer that can say anything. */
+export const holdsAnything = (wanted: Wanted): boolean => asExpected(wanted) === undefined
 
 // ── What the systems answered ────────────────────────────────────────────────
 
@@ -77,7 +85,8 @@ interface Systems {
 /** A document or a page of the web, as a test has it. */
 type FoundText = { address?: string; title: string; text: string; changed_at?: string }
 
-function systemsOf(model: PackageModel, turns: readonly TestedTurn[]): Systems {
+/** `madeUp`: the databases whose tables the test makes up. No answer of theirs is kept. */
+function systemsOf(model: PackageModel, turns: readonly TestedTurn[], madeUp: ReadonlySet<string>): Systems {
   const others = new SaidByOthers()
   const recorded: Recorded[] = []
   const found = new Map<string, Map<string, FoundText>>()
@@ -100,8 +109,12 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[]): Systems {
         }
       }
       const connection = own(model.connections?.connections ?? {}, one.connection)
-      if (connection && DOCUMENT_KINDS.has(connection.kind)) {
-        if (connection.kind !== 'documents' && state === 'done' && output && 'value' in output) addDocuments(found, one.connection, output.value, connection.kind === 'web')
+      if (connection && HELD_KINDS.has(connection.kind)) {
+        if (!OWN_KINDS.has(connection.kind) && state === 'done' && output && 'value' in output) addDocuments(found, one.connection, output.value, connection.kind === 'web')
+        if (output && 'value' in output) others.add(output.value as Json)
+        continue
+      }
+      if (madeUp.has(one.connection) && asksTables(model, { kind, id })) {
         if (output && 'value' in output) others.add(output.value as Json)
         continue
       }
@@ -161,10 +174,11 @@ const NOTE = `# Made from a conversation in Studio. It reaches no business syste
 
 const fileOf = ({ name, text, file }: StudioTryMessageFile, kept: KeptAsMadeUp) => (file === undefined ? { name, ...(text !== undefined && { text }) } : kept(file))
 
-/** `wanted`: by the group of the message. */
-export function chatTestOf({ model, files }: { model: PackageModel; files: PackageFiles }, chat: Pick<SeenChat, 'agent' | 'roles'>, turns: readonly TestedTurn[], wanted: ReadonlyMap<string, Wanted>, title: string, kept: KeptAsMadeUp): MadeChatTest {
+/** `wanted`: by the group of the message. `madeUp`: rows for the tables of a database, in the place of what it answered. */
+export function chatTestOf({ model, files }: { model: PackageModel; files: PackageFiles }, chat: Pick<SeenChat, 'agent' | 'roles'>, turns: readonly TestedTurn[], wanted: ReadonlyMap<string, Wanted>, title: string, kept: KeptAsMadeUp, madeUp: MadeUpTexts = NOTHING_MADE_UP): MadeChatTest {
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
-  const { recorded, start, expected, tooLong } = systemsOf(model, turns)
+  const { recorded, start: documents, expected, tooLong } = systemsOf(model, turns, new Set(madeUp.keys()))
+  const start: Record<string, Json> = { ...documents, ...Object.fromEntries(madeUpStart(madeUp)) }
   const compare = byPlace(withChats(model as unknown as AgentPackage).workflows, chatWorkflowId(chat.agent))
   const answers = turns.flatMap(({ seen }) => answersOf(seen.steps, seen, compare, kept).answers)
   const usual = own(model.agents, chat.agent)?.chat?.open_to[0]
@@ -175,7 +189,7 @@ export function chatTestOf({ model, files }: { model: PackageModel; files: Packa
     ...(Object.keys(start).length > 0 && { start }),
     input: {}, talk: turns.map(({ group, text, files: given }): SaidInTest => {
       const taken = given.flatMap((file) => fileOf(file, kept) ?? [])
-      const answer = asExpected(wanted.get(group) ?? { has: '', hasNot: '', sources: [] })
+      const answer = asExpected(wanted.get(group) ?? NOTHING_WANTED)
       return { says: text, ...(taken.length > 0 && { files: taken }), ...(answer && { answer }) }
     }),
     ...(answers.length > 0 && { answers }), ...(recorded.length > 0 && { recorded }),

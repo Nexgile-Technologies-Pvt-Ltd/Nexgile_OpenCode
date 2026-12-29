@@ -322,6 +322,7 @@ export class MemoryRoom implements Room {
     const events = this.workflows.record.events.flatMap((one) => (one.runId === runId && one.event.type !== 'newer' ? [one.event] : []))
     return evidenceOf([{ steps: steps.map(({ key, state, input, output }) => ({ key, agent: agents.get(key.split('/')[0]!) ?? null, isDone: state === 'done', input: (input ?? null) as Json, output: (output ?? null) as Json })), events: [...events, ...this.used] }])
   }
+  readsOf = async (): Promise<[]> => []
   reveal = async (_runId: string, value: Json): Promise<Json> => value
   private kindOf = (runId: string, step: string): string | undefined => [...this.workflows.journal.steps.values()].find((row) => row.runId === runId && row.key === step)?.kind
 

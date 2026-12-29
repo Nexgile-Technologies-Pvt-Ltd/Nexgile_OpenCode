@@ -375,6 +375,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countTurns: { call: (tx) => store.countTurns(tx, TALK.id), answer: { count: 0, first: null } },
   // for this area there is no such conversation, so nothing is left of it
   isNothingLeft: { call: (tx) => store.isNothingLeft(tx, TALK.id), answer: true },
+  listCaseWithBefore: { call: (tx, ids) => store.listCaseWithBefore(tx, ids.caseId), answer: [] },
   listCaseKeys: { call: (tx, ids) => store.listCaseKeys(tx, [ids.caseId]).then((keys) => keys.size), answer: 0 },
   // conversation-summaries.ts
   addSummary: { call: (tx, ids) => store.addSummary(tx, { ...SUMMARY, runId: ids.runId }), answer: null },

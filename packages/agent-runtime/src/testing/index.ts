@@ -2,7 +2,7 @@
  * Doubles of the parts of the Runtime, and the tests that a double and the real part both have to pass. For tests only: no file that ships
  * may import this folder.
  */
-export { answerOf, type AnswerTable } from './answers.ts'
+export { answerOf, type AnswerTable } from '../own-tables/answer.ts'
 export * from './azure-identity.ts'
 export * from './cases.ts'
 export { shop as SHOP_CERTIFICATE } from './certificates-of-senders.ts'

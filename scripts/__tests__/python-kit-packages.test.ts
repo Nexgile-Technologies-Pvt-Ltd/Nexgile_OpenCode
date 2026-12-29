@@ -76,6 +76,8 @@ test.skipIf(!uv).each([
   ['waiting-orders', 'tests/packages/waiting_orders.py'],
   // questions about tables, and the agent that answers them
   ['figures', 'tests/packages/figures.py'],
+  // tables that came as files, and a test with the rows that have to come back
+  ['targets', 'tests/packages/targets.py'],
   // a system of the catalogue of ready connections
   ['tasks', 'tests/packages/tasks.py'],
   // people outside the company who answer, and emails in the words of the package

@@ -68,6 +68,8 @@ export interface StepTool {
   title?: string
   /** For a question about tables: what it can be about. The model writes a query over it. */
   asks?: Askable
+  /** It can be about the tables in the files of the person too. `taken`: what those are never called, because it means something else in the package. */
+  asksGiven?: { taken: readonly string[] }
 }
 
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */

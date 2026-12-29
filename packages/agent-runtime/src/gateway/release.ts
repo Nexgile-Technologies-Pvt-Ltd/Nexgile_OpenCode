@@ -13,6 +13,8 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { baseAccount, createStandIn, KNOWLEDGE } from '../connectors/knowledge/index.ts'
 import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
+import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
+import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { basesIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { type Asks, asksOf } from './asked.ts'
@@ -100,19 +102,20 @@ export class PreparedRelease {
   readonly title: string
   private readonly tools = new Map<string, PreparedTool>()
   private readonly holders = new Map<string, Holder>()
-  private readonly ownDocuments: ToolConnector
+  /** What answers for the package itself, by the kind of the connection. */
+  private readonly itself: ReadonlyMap<ConnectionKind, ToolConnector>
   /** The connections that lead to the package itself. */
   readonly ownConnections: readonly string[]
   /** The connections that lead to a knowledge base of the area, with what stands in the place of an account. The base says who may search in it. */
   readonly baseConnections: ReadonlyMap<string, string>
   private readonly standIns = new Map<string, ToolConnector | null>()
 
-  /** `searched`: the index over its documents. Without it, their words are compared. */
-  constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null) {
+  /** `searched`: the index over its documents. Without it, their words are compared. `given`: the tables in the files that people add to a case. */
+  constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null, given: ReadsGivenTables | null = null) {
     this.name = pkg.manifest.name
     this.title = pkg.manifest.title
-    this.ownDocuments = createOwnDocuments(pkg, { searched })
-    this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === OWN_DOCUMENTS ? [name] : []))
+    this.itself = new Map<ConnectionKind, ToolConnector>([[OWN_DOCUMENTS, createOwnDocuments(pkg, { searched })], [OWN_TABLES, createOwnTables(pkg, { given })]])
+    this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (this.itself.has(kind) ? [name] : []))
     this.baseConnections = new Map([...basesIn(pkg)].map(([name, base]) => [name, baseAccount(base)]))
   }
 
@@ -231,6 +234,7 @@ export class PreparedRelease {
   private makeRead(id: string): PreparedRead | null {
     const read = own(this.pkg.reads, id)
     if (!read) return null
+    const connection = this.connection(read.connection)
     return {
       kind: 'read',
       id,
@@ -239,11 +243,11 @@ export class PreparedRelease {
       input: read.input,
       output: mayFindNothing(read) ? { ...read.output, nullable: true } : read.output,
       use: useOf(read),
-      connection: this.connection(read.connection),
-      own: this.ownConnections.includes(read.connection) ? this.ownDocuments : null,
+      connection,
+      own: this.itself.get(connection.kind) ?? null,
       inTries: this.standIn(read.connection),
       asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers' } as const)[kind]][name] ?? null)),
-      operation: operationFor(this.connection(read.connection), read.call as Read['call'] & JsonObject),
+      operation: operationFor(connection, read.call as Read['call'] & JsonObject),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
     }
   }

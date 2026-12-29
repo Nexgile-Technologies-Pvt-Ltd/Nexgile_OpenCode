@@ -95,7 +95,7 @@ function matches(schema: Schema, field: Field, here: string, seen: Set<string>):
 }
 
 const allGaps = (parts: Partial<Record<PartName, z.ZodType>> = {}) =>
-  (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => !['policies', 'python', 'javascript', 'skillFiles', 'templates', 'notes'].includes(part)).flatMap((part) => gaps(parts[part] ?? PACKAGE_PARTS[part].schema, FILES[part as keyof typeof FILES].shape as Shape, part))
+  (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => !['policies', 'python', 'javascript', 'skillFiles', 'templates', 'tables', 'notes'].includes(part)).flatMap((part) => gaps(parts[part] ?? PACKAGE_PARTS[part].schema, FILES[part as keyof typeof FILES].shape as Shape, part))
 
 describe('the table of fields', () => {
   test('has a line for each field of the format, and none for a field that is not there', () => {

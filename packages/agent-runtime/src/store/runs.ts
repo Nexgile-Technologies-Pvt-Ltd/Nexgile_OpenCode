@@ -111,6 +111,17 @@ export async function hasGoneOnFrom(tx: AreaTx, caseId: string, before: string):
   return rows.length > 0
 }
 
+/** The case, and for one of a try before it those from which it has gone on, the oldest first. */
+export async function listCaseWithBefore(tx: AreaTx, caseId: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    with recursive earlier as (
+      select id, from_try, 0 as back from cases where area_id = ${tx.area} and id = ${caseId}
+      union
+      select c.id, c.from_try, e.back + 1 from earlier e join cases c on c.area_id = ${tx.area} and c.id = e.from_try and c.is_try where e.back < 1000)
+    select id from earlier order by back desc`
+  return rows.map(({ id }) => id)
+}
+
 export interface NewRun {
   id: string
   caseId: string

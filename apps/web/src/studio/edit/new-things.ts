@@ -92,6 +92,7 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     case 'policies':
     case 'python':
     case 'javascript':
+    case 'tables':
     case 'notes': return newFile(part, id, files, day)
     // Such a file comes with its skill, and is written in the code
     case 'skillFiles': return ''

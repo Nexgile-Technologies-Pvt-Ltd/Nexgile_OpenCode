@@ -8,6 +8,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import { StoredTalks } from '@nexgile/agent-runtime/connectors/a2a'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { ContentChecks, Observations, Questions, Stops } from '@nexgile/agent-runtime/contracts'
+import { createDocumentReader } from '@nexgile/agent-runtime/documents'
 import { StoredCameAlong } from '@nexgile/agent-runtime/files'
 import { attemptEvents, Gateway, StoredAsksBack, StoredFacts, StoredSignIns, StoredUses, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredPages } from '@nexgile/agent-runtime/knowledge'
@@ -33,6 +34,8 @@ export interface GatewayInProgram {
   ledger: PostgresLedger
   /** The files of a case, for a worker that asks for them, and what keeps those that it hands over. */
   filesToSend: StoredFilesToSend
+  /** What agents read, and what questions about the tables in files are answered from. */
+  caseFiles: StoredCaseFiles
   fileLinks: FileLinks
   cameAlong: Required<NonNullable<GatewayParts['cameAlong']>>
   part: Part
@@ -70,11 +73,12 @@ export async function createGateway({ settings, store, releases, record, approva
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
-  const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }), rulesFor: files.rulesForSystems })
+  const caseFiles = new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files, reader: createDocumentReader({ office: files.office }) })
+  const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: caseFiles, rulesFor: files.rulesForSystems })
   const fileLinks = new FileLinks({ store, clock, keys: settings.encryptionKeys, record, stops, files: filesToSend, minutesOf: files.linkMinutesOf, addressOf: fileLinksAt(addressNow ?? (() => `${settings.address.origin}${settings.address.path}`)) })
   const came = cameAlong({ store, files, record, clock })
-  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
-  return { gateway, facts, ledger, filesToSend, fileLinks, cameAlong: came, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
+  const gateway = new Gateway({ packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  return { gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong: came, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 
 /** What comes with the answer of an agent of another platform is looked at like every other file, and an area without files gets none. */

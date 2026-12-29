@@ -375,6 +375,7 @@ describe("prefix registry", () => {
       "studio.trend.save.*": "apps/web/src/studio/trend/Trend.tsx",
       "studio.trend.source.*": "apps/platform-api/src/studio/trend/csv.ts",
       "studio.trend.table.*": "apps/web/src/studio/trend/Trend.tsx",
+      "studio.try.chat.test.rows.*": "apps/web/src/studio/try/chat/test-rows.ts",
       "studio.trend.result.*": "apps/web/src/studio/trend/Trend.tsx",
       "studio.trend.fell.*": "apps/web/src/studio/trend/words.ts",
       "studio.trend.rose.*": "apps/web/src/studio/trend/words.ts",

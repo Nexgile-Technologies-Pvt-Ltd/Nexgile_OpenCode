@@ -249,6 +249,12 @@ export function wordIn(policy: string, word: string): number {
   return -1
 }
 
+/** The roles that a readable policy names, in its head and in its conditions. */
+export function rolesIn(policy: string): string[] {
+  const tokens = [...tokensOf(policy)]
+  return tokens.flatMap(({ kind, value }, at) => (kind === 'text' && tokens[at - 1]?.value === '::' && tokens[at - 2]?.kind === 'word' && tokens[at - 2]!.value === 'Role' ? [value] : []))
+}
+
 /** Somebody whom a policy can be about. Only a person has roles, and `id: null` is whoever has them. */
 export interface PolicyPrincipal {
   type: string

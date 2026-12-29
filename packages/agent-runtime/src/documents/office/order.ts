@@ -25,7 +25,7 @@ export type PrintedType = keyof typeof PRINTED_TYPES
 export const OfficeOrder = z.union([
   z.tuple([z.literal('whole'), Old]),
   z.tuple([z.literal('whole'), Old, Letters, Letters]),
-  z.tuple([z.literal('rows'), Old, Order]),
+  z.tuple([z.enum(['rows', 'tables', 'begin']), Old, Order]),
   z.tuple([z.literal('inside'), z.enum([TYPES.zip, ...MESSAGE_CONTENT_TYPES]), Order]),
   z.tuple([z.literal('print'), z.enum([TYPES.docx, TYPES.xlsx, TYPES.pptx])]),
 ])

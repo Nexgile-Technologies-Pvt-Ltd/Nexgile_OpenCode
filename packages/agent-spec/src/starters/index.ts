@@ -198,6 +198,8 @@ Write here what an agent has to know.
   skillFiles: () => '',
   // it is made in Word, Excel or PowerPoint
   templates: () => '',
+  // the first line has the names of the columns, and mostly a table comes from a file
+  tables: () => 'name,amount\nWrite the first row here,0\n',
   facts: ({ id }) => `id: ${id}
 things: {}
 facts: []

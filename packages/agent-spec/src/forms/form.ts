@@ -46,6 +46,8 @@ export type Input =
   | { kind: 'any' }
   /** A file that a person gives in a test: its name and its text, or a list of them. */
   | { kind: 'file'; isMany: boolean; most?: number; types?: string[] }
+  /** Rows that have to come back in a test, each a list of values: a person pastes them as lines out of a spreadsheet. */
+  | { kind: 'rows'; most: number }
   /** Steps are put in order in the picture. */
   | { kind: 'steps'; count: number }
   /** One of several forms, and nobody has said which. */
@@ -132,6 +134,8 @@ function filesOfTestAt(part: PartName, path: StepPath, shape: DataSchema): Input
 const DATA_TYPES: readonly unknown[] = ['string', 'integer', 'boolean', 'array', 'object']
 const isShape = (value: unknown): value is DataSchema => isFields(value) && DATA_TYPES.includes(value.type)
 
+/** `talk[0].answer.rows` of a test. */
+const isRowsBack = (part: PartName, path: StepPath) => part === 'tests' && path.length === 4 && path[0] === 'talk' && path[3] === 'rows'
 const isStepList = (part: PartName, path: StepPath) => part === 'workflows' && path.at(-1) === 'steps'
 /** `-9007199254740991` says only that it is a whole number. */
 const bound = (value: number | undefined) => (value === undefined || !Number.isSafeInteger(value) || Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value)
@@ -157,6 +161,8 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
     const ways: readonly string[] = REMEMBER_WAYS
     return [...(ways.some((name) => has(value, name)) ? ways.filter((name) => !has(value, name)) : []), ...(has(value, 'set') ? [] : ['only_if'])]
   }
+  // only rows have an order
+  if (part === 'tests' && path[0] === 'talk' && path.at(-1) === 'answer' && !has(value, 'rows')) return ['in_order']
   if (part === 'tests' && path.length === 0) {
     const tested = ['workflow', 'agent', 'rule', 'action']
     return tested.some((name) => has(value, name)) ? tested : []
@@ -224,6 +230,7 @@ class Form {
     // A word such as "stop", or nothing at all, says everything
     if (way && (type === 'null' || schema.const !== undefined || schema.enum !== undefined)) return whole({ kind: 'choice', options: [way.blank] }, ways, way)
     if (type === 'object') return whole(schema.properties ? this.group(path, schema, ways, way) : this.named(path, schema), ways, way)
+    if (type === 'array' && isRowsBack(part, path)) return whole({ kind: 'rows', most: schema.maxItems! }, ways, way)
     if (type === 'array') {
       const items = Array.isArray(value) ? value.map((_, index) => this.field([...path, index], { isRequired: false })) : []
       const [least, most] = [bound(schema.minItems), bound(schema.maxItems)]
@@ -274,10 +281,11 @@ class Form {
     // A range begins with "more", and stays one with another end alone
     const mark = own !== undefined && (required.includes(own) || !isFields(value) || Object.keys(value).every((name) => name === own)) ? own : undefined
     const call = this.callOf(path, value)
+    const there = isFields(value) ? value : {}
     const fields = Object.keys(properties).map((name) => this.field([...path, name], {
       isRequired: required.includes(name) || this.isAskedFor([...path, name]) || (name === 'limit' && call?.isList === true),
       ...(name === mark && { isMark: true }),
-      ...(isFields(value) && value[name] === undefined && (idleIn(this.here.part, path, value).includes(name) || (name === 'limit' && call?.isList === false)) && { isIdle: true }),
+      ...(there[name] === undefined && (idleIn(this.here.part, path, there).includes(name) || (name === 'limit' && call?.isList === false)) && { isIdle: true }),
     }))
     const unknown = isFields(value) ? Object.keys(value).filter((name) => !Object.hasOwn(properties, name)) : []
     return { kind: 'group', fields: [...fields, ...unknown.map((name): FormField => ({ path: [...path, name], name, isFree: false, isRequired: false, value: (value as Record<string, unknown>)[name], input: { kind: 'any' }, ways: [], isUnknown: true }))] }

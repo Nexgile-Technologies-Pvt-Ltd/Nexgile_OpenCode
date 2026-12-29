@@ -49,7 +49,7 @@ const byName = <T>(named: { readonly [name: string]: T }): [string, T][] => Obje
 
 const samePlace = (a: CodePlace, b: CodePlace | null): boolean => b !== null && a.file === b.file && a.line === b.line && a.column === b.column
 
-const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', numbers: 'number', examples: 'example', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', templates: 'template', documents: 'document', facts: 'list of facts', policies: 'policy', tests: 'test', judges: 'judge', personas: 'simulated user', wishes: 'wish', python: 'script in Python', javascript: 'script in JavaScript' }
+const PART_WORDS: Record<EntryPart, string> = { objects: 'object', links: 'link', numbers: 'number', examples: 'example', reads: 'read', rules: 'rule', actions: 'action', agents: 'agent', workflows: 'workflow', skills: 'skill', templates: 'template', documents: 'document', tables: 'file with a table', facts: 'list of facts', policies: 'policy', tests: 'test', judges: 'judge', personas: 'simulated user', wishes: 'wish', python: 'script in Python', javascript: 'script in JavaScript' }
 const aPart = (part: EntryPart) => `${'aeiou'.includes(PART_WORDS[part][0]!) ? 'an' : 'a'} ${PART_WORDS[part]}`
 
 /**
@@ -82,7 +82,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   const byKey = new Map<string, Entry>()
   const queue: Entry[] = []
   // people write notes on the picture in Studio, and nobody in code
-  const model: Record<EntryPart | 'skillFiles' | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, numbers: {}, examples: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, python: {}, javascript: {}, notes: {} }
+  const model: Record<EntryPart | 'skillFiles' | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, numbers: {}, examples: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, tables: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, python: {}, javascript: {}, notes: {} }
 
   const add = (entry: Entry, where: string, from: Entry | null): void => {
     const key = `${entry.part}/${entry.id}`

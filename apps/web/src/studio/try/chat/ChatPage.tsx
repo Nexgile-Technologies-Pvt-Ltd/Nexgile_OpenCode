@@ -25,6 +25,7 @@ import { usePress, useStillAt } from '../../meanwhile'
 import { useOnce } from '../../once'
 import { studioProjectPath } from '../../paths'
 import { toldByPackage } from '../../edit/texts-known'
+import { TablesCard } from '../../own-tables/TablesCard'
 import { useNameInTitle } from '../../project/title'
 import { useKept, useKeptFresh } from '../../tests/use-kept'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../unsent'
@@ -45,6 +46,7 @@ import { MarkDeskContext, useMarks } from './mark-desk'
 import { newestRating } from './rating'
 import { Choice, Compare, TwoWays } from './Setup'
 import { answerIn, isBusy, isOpenTry, proposalsFor, rolesFor, talkersOf, turnsOf, type TurnOfModel } from './talk'
+import { TestsCard } from './TestsCard'
 import { Instructions, ToldDialog } from './Told'
 import { WasItRight } from './WasItRight'
 
@@ -135,7 +137,9 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
   const runtimes = useKept(mayEdit ? askRuntimes : null)
   const pathOf = useCallback((entry: { kind: string; id: string }) => studioProjectPath(orgSlug, params.projectId, 'map', { entry: `${entry.kind}/${entry.id}` }), [orgSlug, params.projectId])
   const asksTables = useMemo(() => Object.values(model.objects).some(({ questions }) => questions !== undefined), [model])
-  const isRated = useGap('dat', params.orgId) && asksTables
+  const takesTables = useGap('dat', params.orgId)
+  const isRated = takesTables && asksTables
+  const hasReports = useGap('qua', params.orgId)
   const askExamples = useCallback((signal: AbortSignal) => client.call('studio.examples.list', { params, query: { limit: EXAMPLES_SHOWN } }, { signal }), [client, params])
   const examples = useKeptFresh(isRated ? askExamples : null)
   const marks = useMarks(client, params, isNew ? null : chatId, mayEdit, pathOf, examples.again)
@@ -372,6 +376,13 @@ export function ChatPage({ client, params, orgSlug, chatId, begin, takesModels, 
               <ExamplesCard examples={examples} hrefOf={pathOf} allHref={studioProjectPath(orgSlug, params.projectId, 'map', { state: 'all', kind: 'example' })} />
             </>
           )}
+          {takesTables && (
+            <TablesCard
+              client={client} params={params} read={read} version={version} mayAdd={mayEdit} agent={talker?.id ?? null} role={role || null}
+              hrefOf={pathOf} allHref={studioProjectPath(orgSlug, params.projectId, 'map', { state: 'all', kind: 'object' })} onReload={onReload}
+            />
+          )}
+          {isRated && <TestsCard client={client} params={params} model={model} version={version} hasReports={hasReports} href={studioProjectPath(orgSlug, params.projectId, 'tests')} />}
           <section className="flex min-w-0 flex-col gap-2" data-chat-part="told">
             <h2 className={PART}>{t('studio.try.chat.told.title')}</h2>
             <Instructions key={`${chatId} ${column}`} client={client} params={params} answer={columns[column]!.turns.at(-1)?.answer ?? null} before={before} />

@@ -106,6 +106,12 @@ exports[`every event has a sentence in every language en 1`] = `
     Tables: order"
 ,
   
+"database.asked: Tables from files were asked through “our-files”, with the rows of Mia Member.
+    (plain)
+    The query, written by a program: SELECT count(*) FROM "target" AS t0
+    Tables: target"
+,
+  
 "other_agent.told: “Freight agent” at freight.partner.test was asked for “find-shipment”. It works for another company.
     (waiting)
     What it was told: Where is the parcel of Ada Example?
@@ -2365,6 +2371,12 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Die Abfrage, von einem Programm geschrieben: select count(*) from "orders" as t0 where t0."customer" = $1
     Tabellen: order"
+,
+  
+"database.asked: Über „our-files“ wurden Tabellen aus Dateien abgefragt, mit den Zeilen von Mia Member.
+    (plain)
+    Die Abfrage, von einem Programm geschrieben: SELECT count(*) FROM "target" AS t0
+    Tabellen: target"
 ,
   
 "other_agent.told: „Freight agent“ auf freight.partner.test wurde nach „find-shipment“ gefragt. Er arbeitet für ein anderes Unternehmen.

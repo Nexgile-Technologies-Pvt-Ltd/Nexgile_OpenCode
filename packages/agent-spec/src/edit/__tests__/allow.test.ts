@@ -28,6 +28,34 @@ describe('what a policy can allow', () => {
   })
 })
 
+describe('a role', () => {
+  const role = (id: string) => ({ part: 'roles', id }) as const
+  const policies = (text: string) => withText(refund, POLICIES, text)
+  test('has the right that a policy gives to everybody, to it, or to a list of roles with it', () => {
+    const right = (text: string, id = 'clerk') => rightOf(policies(text), role(id), 'get-invoice')
+    expect(right('permit (principal, action == Action::"get-invoice", resource);')).toBe('allowed')
+    expect(right('permit (principal in Role::"clerk", action == Action::"get-invoice", resource);')).toBe('allowed')
+    expect(right('permit (principal in Role::"clerk", action == Action::"get-invoice", resource);', 'finance')).toBe('nobody')
+    expect(right('permit (principal == Workflow::"refund", action == Action::"get-invoice", resource);')).toBe('nobody')
+    const list = '// for "Role"\npermit (principal, action == Action::"get-invoice", resource) when { principal in Role::"clerk" || principal in Role::"finance" };\npermit (principal in Role::"boss", action, resource);'
+    expect(['clerk', 'finance', 'boss', 'other'].map((id) => right(list, id))).toEqual(['allowed', 'allowed', 'allowed', 'nobody'])
+    // a condition that names no role can hold for everybody
+    expect(right('permit (principal, action == Action::"get-invoice", resource) when { context.input.amount == 1 };')).toBe('allowed')
+    expect(right('permit (principal, action, resource);\nforbid (principal in Role::"clerk", action, resource);')).toBe('forbidden')
+  })
+  test('gets a policy of its own, once', () => {
+    const before = policies('permit (principal == Workflow::"refund", action, resource);\n')
+    const after_ = after(before, { do: 'allow', who: role('clerk'), id: 'get-invoice' })
+    expect(textIn(after_, POLICIES)).toContain('may use')
+    expect(textIn(after_, POLICIES)).toMatch(/\/\/ Whoever has the role "clerk" may use "[^"]+"\.\npermit \(\n {2}principal in Role::"clerk",\n {2}action == Action::"get-invoice",\n {2}resource\n\);\n$/)
+    expect(rightOf(after_, role('clerk'), 'get-invoice')).toBe('allowed')
+    expect(textIn(after(after_, { do: 'allow', who: role('clerk'), id: 'get-invoice' }), POLICIES)).toBe(textIn(after_, POLICIES))
+    // beside several files it stands in one that is named after what they may use
+    const two = withText(withText(withText(refund, POLICIES, null), 'policies/a.cedar', '// a\n'), 'policies/b.cedar', '// b\n')
+    expect([...after(two, { do: 'allow', who: role('clerk'), id: 'get-invoice' }).keys()].filter((file) => file.startsWith('policies/')).sort()).toEqual(['policies/a.cedar', 'policies/b.cedar', 'policies/get-invoice.cedar'])
+  })
+})
+
 describe('allowing an action', () => {
   test('adds one policy behind the others, and the check has nothing to say about it any more', () => {
     const edited = done(edit(more, { do: 'allow', who: WHO, id: 'send-letter' }))

@@ -685,7 +685,6 @@
           "type": "object",
           "properties": {
             "question": {
-              "minItems": 1,
               "maxItems": 60,
               "type": "array",
               "items": {
@@ -693,7 +692,12 @@
                 "pattern": "^[a-z0-9][a-z0-9-]*$",
                 "maxLength": 64
               },
-              "description": "The business objects that a question can be about. Each of them says in \"questions\" which rows a role sees. The numbers and links between them come along by themselves."
+              "description": "The business objects that a question can be about. Each of them says in \"questions\" which rows a role sees. The numbers and links between them come along by themselves. [] only beside \"given_tables\"."
+            },
+            "given_tables": {
+              "type": "boolean",
+              "const": true,
+              "description": "The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind \"tables\"."
             },
             "person": {
               "type": "string",

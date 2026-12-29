@@ -1,0 +1,9 @@
+id: target-office
+title: has to be reached by
+from: { object: target, fields: [country] }
+to: { object: office, fields: [country] }
+many: from
+state: approved
+source: { kind: person, ref: sales-head }
+owner: role:sales-head
+valid: { from: 2026-01-01, until: null }

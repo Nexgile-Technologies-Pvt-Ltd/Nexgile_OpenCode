@@ -6,7 +6,7 @@
  * What a cell shows and what it holds are two things: `00471` in a part number is the number 471 with a format, and `5%` is 0.05.
  */
 import { columnIndex, dayAndTimeOf, plainNumber, richText, shownNumber, storedCells, xmlAttribute, type StoredCell } from '@nexgile/sheet-cells'
-import { csvRows } from './csv.ts'
+import { csvTable } from './csv.ts'
 import { decodeText } from './encoding.ts'
 import { eachElement } from './xlsx-sheets.ts'
 import { allLines, areaOf, isOn, openWorkbook, type WorkbookParts } from './xlsx-workbook.ts'
@@ -26,6 +26,8 @@ export interface SheetRow {
   cells: Map<number, SheetCell>
   /** Of a text: how many cells the row has. */
   width?: number
+  /** Of a workbook: the cells over several columns that somebody has made one. Only the first of them has the value. */
+  across?: Array<{ column: number; until: number }>
 }
 
 /** The file has no such sheet. `sheets`: how many it shows. */
@@ -46,7 +48,7 @@ export function eachRowOfWorkbook(bytes: Uint8Array, sheet: string | number, onR
   const found = typeof sheet === 'number' ? shown[sheet - 1] : (workbook.sheets.find(({ name }) => name === sheet) ?? workbook.sheets.find(({ name }) => name.trim().toLowerCase() === sheet.trim().toLowerCase()))
   if (!found) throw new NoSuchSheet(shown.length)
   const strings = stringsOf(bytes, workbook.stringsPath)
-  const merged = downwardsIn(bytes, found.path)
+  const { downwards: merged, across } = joinedIn(bytes, found.path)
   /** The value of an area that goes on in the rows below, by its column. */
   const lasting = new Map<number, { until: number; cell: SheetCell }>()
   let number = 0
@@ -67,23 +69,26 @@ export function eachRowOfWorkbook(bytes: Uint8Array, sheet: string | number, onR
     }
     if (lasting.size > 0) goOn(cells)
     for (const { column, until } of merged.get(number) ?? []) if (cells.has(column)) lasting.set(column, { until, cell: cells.get(column)! })
-    if (cells.size > 0) onRow({ number, cells })
+    const joined = across.get(number)
+    if (cells.size > 0) onRow({ number, cells, ...(joined && { across: joined }) })
   })
   if (!isThere) throw new Error('a sheet is missing')
 }
 
-/** The rows of a table that is written as text. A text without a sign between cells is a table with one column. */
-export function eachRowOfText(bytes: Uint8Array, onRow: (row: SheetRow) => void): void {
+/** The rows of a table that is written as text. A text without a sign between cells is a table with one column. Answers with that sign. */
+export function eachRowOfText(bytes: Uint8Array, onRow: (row: SheetRow) => void): string | null {
   const text = decodeText(bytes).text.replace(/^\ufeff/, '')
   if (text.includes('\u0000')) throw new Error('the file is no text')
   // the line with which Excel names the sign between the cells is no row, and Excel does not count it either
   let number = 0
-  for (const fields of csvRows(text) ?? linesOf(text)) {
+  const table = csvTable(text)
+  for (const fields of table?.rows ?? linesOf(text)) {
     number += 1
     // a program writes a sign for every cell of its table, also behind the last one that holds something
     const width = fields.findLastIndex((field) => field.trim() !== '') + 1
     if (width > 0) onRow({ number, cells: new Map(fields.flatMap((field, column): Array<[number, SheetCell]> => (field.trim() === '' ? [] : [[column, { kind: 'text', text: field }]]))), width })
   }
+  return table?.separator ?? null
 }
 
 function* linesOf(text: string): Generator<string[]> {
@@ -102,14 +107,22 @@ function stringsOf(bytes: Uint8Array, path: string | null): string[] {
   return strings
 }
 
-/** Areas over several rows whose cells were made one, by their first row: such a value counts for each of these rows. */
-function downwardsIn(bytes: Uint8Array, path: string): Map<number, Array<{ column: number; until: number }>> {
-  const found = new Map<number, Array<{ column: number; until: number }>>()
+type Joined = Map<number, Array<{ column: number; until: number }>>
+
+/** The areas whose cells were made one, by their first row. Over several rows, such a value counts for each of them (`until` is the last row). */
+function joinedIn(bytes: Uint8Array, path: string): { downwards: Joined; across: Joined } {
+  const [downwards, across]: [Joined, Joined] = [new Map(), new Map()]
+  const add = (to: Joined, row: number, one: { column: number; until: number }) => {
+    const there = to.get(row)
+    if (there) there.push(one)
+    else to.set(row, [one])
+  }
   eachElement(bytes, path, ['mergeCell'], (_, xml) => {
     const area = areaOf(xmlAttribute(xml, 'ref') ?? '')
-    if (area && area.toRow > area.fromRow) found.set(area.fromRow, [...(found.get(area.fromRow) ?? []), { column: area.fromColumn, until: area.toRow }])
+    if (area && area.toRow > area.fromRow) add(downwards, area.fromRow, { column: area.fromColumn, until: area.toRow })
+    if (area && area.toColumn > area.fromColumn) add(across, area.fromRow, { column: area.fromColumn, until: area.toColumn })
   })
-  return found
+  return { downwards, across }
 }
 
 /** Null: nothing stands in it. */

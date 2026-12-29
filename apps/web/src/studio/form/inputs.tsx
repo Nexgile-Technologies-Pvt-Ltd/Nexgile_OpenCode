@@ -2,8 +2,10 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { textOfValue, valueOfText, type TextForm } from '@nexgile/agent-spec/forms'
-import type { Json } from '@nexgile/agent-spec/schema'
+import { textOfRows, typedRowsBack } from '@nexgile/agent-spec/own-tables'
+import type { Json, RowsBack } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { formatNumber } from '../../format'
 import { FOCUS } from '../changes/parts'
 
 export const CONTROL = `w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS} aria-invalid:border-destructive disabled:opacity-60`
@@ -165,6 +167,34 @@ export function AnyInput({ value, onCommit, describedBy = '', ...rest }: Control
     </>
   )
 }
+
+/** The rows that have to come back in a test: one line for each of them, as they stand in a spreadsheet. */
+export function RowsInput({ value, most, onCommit, describedBy = '', ...rest }: ControlProps & { value: unknown; most: number; onCommit(value: Json | undefined): void }) {
+  const { t } = useTranslation()
+  const about = useId()
+  const [wrong, setWrong] = useState<string | null>(null)
+  const rows = isRows(value) ? value : null
+  // what is no list of rows yet stands there as it is in the file
+  if (value !== undefined && rows === null) return <AnyInput {...rest} describedBy={describedBy} value={value} onCommit={onCommit} />
+  const commit = (text: string): boolean => {
+    const typed = typedRowsBack(text)
+    const problem = !typed.ok ? t(`studio.try.chat.test.rows.${typed.why}`, { line: formatNumber(typed.line) }) : typed.rows.length > most ? t('studio.try.chat.test.rows.most', { number: formatNumber(most) }) : null
+    setWrong(problem)
+    if (problem === null && typed.ok) onCommit(typed.rows.length === 0 ? undefined : (typed.rows as Json))
+    return problem === null
+  }
+  return (
+    <>
+      <TextInput {...rest} form="expression" isLong example="DE, 300.50" value={textOfRows(rows ?? [])} isWrong={rest.isWrong || wrong !== null} describedBy={`${describedBy} ${wrong === null ? '' : about}`.trim() || undefined} onCommit={commit} />
+      <p id={about} role="alert" dir="auto" className="text-label-sm text-destructive wrap-anywhere empty:hidden">{wrong ?? ''}</p>
+      <label className="flex min-h-7 min-w-0 items-center gap-2 text-label-sm">
+        <input type="checkbox" className={`size-4 shrink-0 ${FOCUS}`} checked={rows?.length === 0} disabled={rest.disabled || (rows !== null && rows.length > 0)} onChange={({ target }) => onCommit(target.checked ? [] : undefined)} data-no-rows="" />
+        <span className="min-w-0 wrap-anywhere">{t('studio.form.noRows')}</span>
+      </label>
+    </>
+  )
+}
+const isRows = (value: unknown): value is RowsBack => Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => cell === null || typeof cell !== 'object'))
 
 export interface Option {
   value: string

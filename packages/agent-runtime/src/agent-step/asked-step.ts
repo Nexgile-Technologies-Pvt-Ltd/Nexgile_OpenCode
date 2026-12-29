@@ -5,6 +5,8 @@
 import { askableOf, QUERY_RULES, tellNamed, tellTables, type Askable, type AskableTable } from '@nexgile/agent-spec/asked'
 import type { AgentPackage, QuestionAnswer, Read } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
+import { askableGiven, type GivenTables, titleOf } from '../own-tables/index.ts'
+import { markAsData } from './data-text.ts'
 import type { ToolOutcome } from './tool-step.ts'
 import type { AgentStepRequest, StepTool } from './types.ts'
 
@@ -19,6 +21,9 @@ const MOST_SAID = 4
 export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, { call }: Pick<Read, 'call'>, day: string): Askable | null =>
   'question' in call ? askableOf(pkg, call.question, day) : null
 
+/** Whether it can be about the files of the person too. */
+export const asksGiven = ({ call }: Pick<Read, 'call'>): boolean => 'question' in call && call.given_tables === true
+
 export const QUERY_INPUT = 'One SELECT over the names of the tables, as your instructions say it.'
 
 /** A part of the instructions. */
@@ -29,6 +34,8 @@ export interface TablesOf {
   onlyNamed: string[]
   /** The examples of right answers that it gets as patterns. */
   examples: string[]
+  /** The files of the person are its tables too. */
+  isGiven?: true
 }
 
 /** What a model reads about the tables of its tools, chosen by the words of the question. */
@@ -36,9 +43,10 @@ export function tablesOf(tools: readonly StepTool[], request: Pick<AgentStepRequ
   const asking = tools.filter(({ asks }) => asks !== undefined)
   if (asking.length === 0) return []
   const said = wordsOf(request)
-  return asking.map(({ name, asks }) => {
+  return asking.map(({ name, asks, asksGiven: isGiven }) => {
+    if (asks!.tables.length === 0 && isGiven) return { tool: name, text: 'It has no tables of its own.', onlyNamed: [], examples: [], isGiven: true }
     if (asks!.tables.length === 0) return { tool: name, text: 'None of its tables is in use now, so it answers nothing.', onlyNamed: [], examples: [] }
-    return { tool: name, ...tellTables(asks!, said) }
+    return { tool: name, ...tellTables(asks!, said), ...(isGiven && { isGiven: true }) }
   })
 }
 function wordsOf({ chat, input }: Pick<AgentStepRequest, 'chat' | 'input'>): string[] {
@@ -54,15 +62,41 @@ export function tablesText(all: readonly TablesOf[], { lookUp, isChat }: { lookU
     ...(isChat ? ['- The person sees all lines of each answer as a table and as a chart. So say in one or two sentences what they come to, and do not write the table again.'] : []),
     '- Sums, differences and percentages stand in the answer of the tool. Take them from there, and never work one out yourself.',
   ]
+  const given = all.filter(({ isGiven }) => isGiven).map(({ tool }) => `"${tool}"`)
+  if (given.length > 0) more.push(GIVEN_RULE(given.join(' and '), isChat))
   return [`# Questions about tables\n\nThis is for ${all.length === 1 ? 'the tool' : 'the tools'} ${tools}. ${QUERY_RULES}\n${more.join('\n')}`, ...all.map(({ tool, text }) => (all.length === 1 ? text : `# The tables of "${tool}"\n\n${text}`))].join('\n\n')
+}
+
+const GIVEN_RULE = (tools: string, isChat: boolean): string =>
+  `- The CSV and Excel files that the person has added are tables of ${tools} too. Their names, columns and links stand beside the ${isChat ? 'message' : 'input'} of the person, as data. When none stands there, there is none.${isChat ? ' When the person wants to know something about a list of their own, say that they can add it as a CSV or Excel file to a message.' : ''}`
+
+/** So many letters about the files of the person go to a model at once. */
+const MOST_GIVEN_TOLD = 20_000
+const MOST_WITHOUT = 20
+
+/** What a model reads about the tables in the files that the person has added. `named`: each of them in full, for a look at one of which `text` has only the name. */
+export interface GivenTold { source: string; text: string; named: Record<string, string> }
+
+/** Null: the person has added no such file. All of it comes out of the files, so a check of the content looks at it before a model does. */
+export function tellGiven(given: GivenTables, tools: readonly StepTool[], request: Pick<AgentStepRequest, 'chat' | 'input' | 'time'>): GivenTold | null {
+  if (given.tables.length + given.without.length === 0) return null
+  const { askable } = askableGiven(given.tables, tools.flatMap(({ asksGiven: about }) => about?.taken ?? []), request.time.timeZone)
+  const { text } = tellTables(askable, wordsOf(request), MOST_GIVEN_TOLD)
+  const without = given.without.slice(0, MOST_WITHOUT).map(({ fileName, sheet, why }) => `- ${titleOf({ fileName, sheet, ofSheets: sheet === null ? 1 : 2 })}: ${why}`)
+  const left = given.without.length - without.length
+  return {
+    source: 'the tables in the files that the person has added',
+    text: [...(text === '' ? [] : [text]), ...(without.length > 0 ? [`These cannot be asked:\n${without.join('\n')}${left > 0 ? `\n- and ${left} more` : ''}`] : [])].join('\n\n'),
+    named: Object.fromEntries(askable.tables.map(({ name }) => [name, tellNamed(askable, [name]).text])),
+  }
 }
 
 export const LOOK_UP = {
   description: 'Tells you the columns, numbers and links of tables of which you have only the names. It changes nothing.',
   input: { type: 'object', properties: { tables: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5 } }, required: ['tables'], additionalProperties: false } as JsonObject,
 }
-/** It is a part of the signed package, like the instructions, so it is not marked as data. */
-export function lookUpTables(tools: readonly StepTool[], names: readonly string[]): ToolOutcome {
+/** It is a part of the signed package, like the instructions, so it is not marked as data. What comes out of a file of the person is. */
+export function lookUpTables(tools: readonly StepTool[], names: readonly string[], given: GivenTold | null): ToolOutcome {
   const parts: string[] = []
   const left = new Set(names)
   for (const { asks } of tools) {
@@ -71,7 +105,10 @@ export function lookUpTables(tools: readonly StepTool[], names: readonly string[
     if (text !== '') parts.push(text)
     for (const name of names) if (!unknown.includes(name)) left.delete(name)
   }
-  const known = tools.flatMap(({ asks }) => asks?.tables ?? []).map(({ name }: AskableTable) => name)
+  const ofFiles = names.flatMap((name) => (given && Object.hasOwn(given.named, name) ? [name] : []))
+  if (ofFiles.length > 0) parts.push(markAsData(given!.source, ofFiles.map((name) => given!.named[name]!).join('\n\n')))
+  for (const name of ofFiles) left.delete(name)
+  const known = [...tools.flatMap(({ asks }) => asks?.tables ?? []).map(({ name }: AskableTable) => name), ...Object.keys(given?.named ?? {})]
   if (left.size > 0) parts.push(`There is no table ${[...left].map((name) => JSON.stringify(name)).join(', ')}. The tables are ${known.slice(0, 100).join(', ')}.`)
   return { kind: 'told', text: parts.join('\n\n'), isError: left.size === names.length, receipt: null, ms: 0 }
 }

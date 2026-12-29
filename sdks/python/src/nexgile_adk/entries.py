@@ -42,7 +42,7 @@ from nexgile_adk.part import (
     value_with,
     written,
 )  # fmt: skip
-from nexgile_adk.resources import Connection
+from nexgile_adk.resources import Connection, TableFile
 
 __all__ = [
     "Action", "Approved", "BusinessObject", "Check", "Example", "KnownAnswer", "Link", "Number", "Read", "Rule", "SentAs", "Source", "action", "approved", "ask_tables", "business_object", "check", "example", "found_by",
@@ -135,7 +135,7 @@ def business_object(
     *,
     title: str | None = None,
     description: str | None = None,
-    table: str | None = None,
+    table: TableFile | str | None = None,
     key: Sequence[str],
     fields: Mapping[str, Shape],
     questions: Questions | None = None,
@@ -155,18 +155,20 @@ def business_object(
             source=source("service", "ledgerly"), owner=role("finance-head"), valid_from="2027-01-01",
         )
 
-    ``key`` names the fields that make one of them different from all others, and ``table`` says where it lies in its source.
+    ``key`` names the fields that make one of them different from all others, and ``table`` says where it lies in its source: its name there, or
+    the ``table_file`` with its rows.
     ``data.field`` adds the column of a field, and whether it says something about a person. With ``questions``, agents may answer questions
     in plain language out of the table.
     """
+    used = Used()
     value = {
         **_head(id, "an object", title, description),
-        **written(table=table, key=key, fields=object_fields(fields), questions=None if questions is None else questions.value),
+        **written(table=used.id(table), key=key, fields=object_fields(fields), questions=None if questions is None else questions.value),
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
-    return BusinessObject(
-        id, value, place_of_caller(), () if questions is None or questions.connection is None else (questions.connection,)
-    )
+    if questions is not None and questions.connection is not None:
+        used.parts.append(questions.connection)
+    return BusinessObject(id, value, place_of_caller(), tuple(used.parts))
 
 
 class Link(Part):
@@ -377,6 +379,7 @@ def ask_tables(
     description: str | None = None,
     connection: Connection | str,
     about: Sequence[BusinessObject | str],
+    given_tables: Literal[True] | None = None,
     limit: int,
     person: Literal["row_rules"] | None = None,
     behind: Duration | None = None,
@@ -399,10 +402,13 @@ def ask_tables(
 
     The model writes a query over the names of the business map. A program checks it, puts the rows of the person and the limit in, and writes the
     SQL of the database. Each object of ``about`` says in ``questions`` which rows a role sees, and at its columns what agents may do with them.
-    ``limit`` is the most lines of an answer.
+    ``limit`` is the most lines of an answer. With ``given_tables`` and a connection of the kind ``tables``, the CSV and Excel files that somebody
+    adds to a conversation can be asked too, by that person alone: ``about`` may then be ``[]``.
     """
     used = Used()
-    asked: Json = written(question=[used.id(one) for one in about], person=person, limit=limit, behind=maybe_duration(behind))
+    asked: Json = written(
+        question=[used.id(one) for one in about], given_tables=given_tables, person=person, limit=limit, behind=maybe_duration(behind)
+    )
     value = {
         **_head(id, "questions about tables", title, description),
         **written(connection=used.id(connection), call=asked, input=shape_of(_QUERY), output=shape_of(_ANSWER)),

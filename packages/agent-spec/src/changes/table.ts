@@ -225,7 +225,7 @@ const READ_CALL: Shape = {
         },
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
-      question: { name: 'call', fields: { question: { as: 'set', one: gives() }, person: value(guards(), optional), ...rows } },
+      question: { name: 'call', fields: { question: { as: 'set', one: gives() }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
       search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, limit: value(more(count), optional) } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
@@ -1007,7 +1007,7 @@ const TEST: Shape = {
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has'], like: likeKept, one: neutral, optional: true },
     input: { as: 'values', one: neutral },
     // the messages stand in their order, so another order is another conversation
-    talk: value(guards(), { ...optional, covers: ['says', 'files', 'files.name', 'files.text', 'answer', 'answer.has', 'answer.has_not', 'answer.sources', 'answer.judge'] }),
+    talk: value(guards(), { ...optional, covers: ['says', 'files', 'files.name', 'files.text', 'answer', 'answer.has', 'answer.has_not', 'answer.sources', 'answer.rows', 'answer.in_order', 'answer.judge'] }),
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
     recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
@@ -1105,5 +1105,6 @@ export function changeKeys(): Map<string, ReadonlySet<ChangeKind>> {
   add('script', 'added', 'removed', 'renamed', 'changed')
   add('skill_file', 'added', 'removed', 'renamed', 'changed')
   add('template', 'added', 'removed', 'renamed', 'changed')
+  add('table_file', 'added', 'removed', 'renamed', 'changed')
   return keys
 }

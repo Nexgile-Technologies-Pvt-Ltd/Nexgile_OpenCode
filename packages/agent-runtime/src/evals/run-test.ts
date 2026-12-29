@@ -55,7 +55,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     await orderFaults(pkg, test, room)
     const planned = (test.answers ?? []).map((answer): Planned => ({ answer, ask: null, isUsed: false }))
     const play = (runId: string): Promise<People> => playWith(planned, room!, runId, pkg, test, over)
-    const talked = test.talk ? await talk(room, test, play) : null
+    const talked = test.talk ? await talk(room, pkg, test, play) : null
     if (talked?.runId === null) return { ...result, result: 'failed', failures: talked.failures, ms: Math.round(performance.now() - began) }
     result.runId = talked ? talked.runId! : await room.start(test)
     const people = talked ? talked.people! : await play(result.runId)

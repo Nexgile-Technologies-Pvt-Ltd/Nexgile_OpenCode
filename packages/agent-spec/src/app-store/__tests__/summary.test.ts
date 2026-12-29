@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { readPackage, type PackageFiles } from '../../files/index.ts'
+import { example } from '../../files/__tests__/helpers.ts'
 import { filesOfReady, summaryOf } from '../index.ts'
 
 const summary = (files: PackageFiles) => {
@@ -22,6 +23,10 @@ test('the documents of the project itself are no system to connect, and count as
   const { needs, holds } = summary(await filesOfReady('help-answers'))
   expect(needs.connections).toEqual([])
   expect(holds.documents).toBeGreaterThan(0)
+})
+
+test('neither are the tables that came with it as files', () => {
+  expect(summary(example('v1/targets')).needs.connections).toEqual([])
 })
 
 test('who is asked in a step and who approves an action are roles that a person must have', async () => {

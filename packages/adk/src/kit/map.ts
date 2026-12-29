@@ -21,7 +21,7 @@ export const MAP_FIELDS = {
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
   read: ['object', 'connection', 'call', 'use', 'input', 'output', ...ENTRY_FIELDS],
-  askTables: ['connection', 'about', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
+  askTables: ['connection', 'about', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
   table: ['fits', 'order', 'rows', 'otherwise'],
   row: ['id', 'when', 'then', 'note'],
@@ -47,7 +47,7 @@ export const MAP_FIELDS = {
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'wholeTable', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
-  questionCall: ['question', 'person', 'limit', 'behind'],
+  questionCall: ['question', 'givenTables', 'person', 'limit', 'behind'],
   searchCall: ['search', 'by', 'where', 'limit'],
   documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
@@ -112,8 +112,8 @@ export interface QuestionsSpec<F extends Shape> {
 }
 
 export interface ObjectSpec<F extends Shape> extends EntryFields {
-  /** Where it lies in its source, exactly as it is written there: "finance.invoices". */
-  table?: string
+  /** Where it lies in its source, exactly as it is written there: "finance.invoices". Of a table that came as a file: what `tableFile()` gave, or its id. */
+  table?: string | Ref<Entry<'tables'>>
   /** The fields that make one of them different from all others. */
   key: readonly (keyof F & string)[]
   /** The fields by name. */
@@ -156,7 +156,7 @@ export interface ObjectEntry<F extends Shape = Shape> extends Entry<'objects'> {
  * })
  */
 export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): ObjectEntry<F> {
-  return makeEntry('objects', id, { fields: spec?.fields }, () => {
+  return makeEntry('objects', id, { fields: spec?.fields }, (compiler) => {
     needs(spec, 'key', 'fields')
     only(spec, 'An object', MAP_FIELDS.object)
     const fields = objectOf(spec.fields).properties as unknown as Record<string, Record<string, unknown>>
@@ -171,7 +171,7 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
     for (const [name, mark] of marks(spec.personal)) known(name, 'personal').personal = mark
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
     const questions = spec.questions && questionsOf(spec.questions, spec.fields, `the object "${id}"`, (name) => known(name, 'questions.columns'))
-    return { ...headOf(id, spec), ...said({ table: spec.table }), key: [...spec.key], fields, ...said({ questions }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), ...said({ table: spec.table === undefined || typeof spec.table === 'string' ? spec.table : compiler.use(spec.table, 'table', 'tables').id }), key: [...spec.key], fields, ...said({ questions }), ...fieldsOf(spec) }
   })
 }
 
@@ -486,8 +486,10 @@ interface QueryCall {
   behind?: Duration
 }
 interface QuestionCall {
-  /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. */
+  /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. `[]` beside `givenTables`. */
   question: readonly Ref<ObjectEntry>[]
+  /** The CSV and Excel files that somebody adds to a conversation can be asked too, by that person alone. Only with a connection of the kind "tables". */
+  givenTables?: true
   /** The database has rules about rows of its own, and they hold beside those of the business map. */
   person?: 'row_rules'
   /** The most lines of an answer. */
@@ -733,7 +735,7 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
 function questionOf(call: QuestionCall, compiler: Compiler, place = 'call.question'): Record<string, unknown> {
   only(call, 'A call with "question"', MAP_FIELDS.questionCall)
   if (!Array.isArray(call.question)) throw new DescriptionError(`"${place}" is a list of business objects, such as [order, customer].`)
-  return said({ question: (call.question as Ref<ObjectEntry>[]).map((object, index) => compiler.use(object, `${place}[${index}]`, 'objects').id), person: call.person, limit: call.limit, behind: call.behind })
+  return said({ question: (call.question as Ref<ObjectEntry>[]).map((object, index) => compiler.use(object, `${place}[${index}]`, 'objects').id), given_tables: call.givenTables, person: call.person, limit: call.limit, behind: call.behind })
 }
 
 // --- Reads --------------------------------------------------------------------------------------------------------------------------------
@@ -809,8 +811,8 @@ export function askTables(id: string, spec: AskTablesSpec): ReadEntry<typeof QUE
   return makeEntry('reads', id, { input: QUERY, output: ANSWER }, (compiler) => {
     needs(spec, 'connection', 'about', 'limit')
     only(spec, 'A question about tables', MAP_FIELDS.askTables)
-    const { connection, about, limit, person, behind, ...entry } = spec
-    return { ...headOf(id, entry), connection, call: questionOf({ question: about, person, limit, behind } as QuestionCall, compiler, 'about'), input: objectOf(QUERY), output: dataOf(ANSWER), ...fieldsOf(entry) }
+    const { connection, about, givenTables, limit, person, behind, ...entry } = spec
+    return { ...headOf(id, entry), connection, call: questionOf({ question: about, givenTables, person, limit, behind } as QuestionCall, compiler, 'about'), input: objectOf(QUERY), output: dataOf(ANSWER), ...fieldsOf(entry) }
   })
 }
 

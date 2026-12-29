@@ -117,7 +117,9 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
       const values = own.map(([name]) => row[place(name)[1]] ?? null)
       if (values.includes(null) || !sees(as, row)) continue
       const key = JSON.stringify(values)
-      byKey.set(key, [...(byKey.get(key) ?? []), row])
+      const same = byKey.get(key)
+      if (same) same.push(row)
+      else byKey.set(key, [row])
     }
     lines = lines.flatMap((line) => {
       const values = own.map(([, name]) => line[place(name)[0]]?.[place(name)[1]] ?? null)

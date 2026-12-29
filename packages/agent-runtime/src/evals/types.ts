@@ -170,6 +170,8 @@ export interface Room {
   evidence(runId: string): Promise<Evidence>
   /** What the person who wrote the test should know of the systems of this room, such as an answer that nobody recorded. */
   notes?(): readonly string[]
+  /** What the reads have given that the agents asked in this run alone, the first one first. A refused one gave nothing. */
+  readsOf(runId: string): Promise<Array<{ read: string; output: Json }>>
   /** The same value with what the area hides in it, for a judge that is a program. */
   reveal(runId: string, value: Json): Promise<Json>
   /** The other way round: the value as a model may read it, by the rules of the area for what goes to a model. */

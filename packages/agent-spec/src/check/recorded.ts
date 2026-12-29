@@ -1,6 +1,7 @@
 /** Tests that hold what the business systems answered in a real case (docs/agents/tests.md#from-a-real-case): whether these answers still fit the package. */
-import { checkData, type DataSchema, DOCUMENT_KINDS, filePath, fitData, mayFindNothing, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, type PackageTest, type Recorded } from '../schema/index.ts'
+import { checkData, type DataSchema, filePath, fitData, HELD_KINDS, mayFindNothing, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, OWN_KINDS, type PackageTest, type Recorded } from '../schema/index.ts'
 import { otherCalls } from '../others/index.ts'
+import { madeUpRows } from '../own-tables/index.ts'
 import { type Add, HERE } from './finding.ts'
 import type { Known } from './known.ts'
 import { hint } from './names.ts'
@@ -12,11 +13,13 @@ export function checkRecorded(known: Known, add: Add): void {
   }
 }
 
-function checkTest(known: Known, { id, start = {} }: PackageTest, recorded: readonly Recorded[], add: Add): void {
+function checkTest(known: Known, test: PackageTest, recorded: readonly Recorded[], add: Add): void {
+  const { id, start = {} } = test
   const file = filePath('tests', id)
+  const made = madeUpRows(known.pkg, test)
   for (const connection of Object.keys(start)) {
     const kind = known.connection(connection)?.kind
-    if (kind === undefined || DOCUMENT_KINDS.has(kind)) continue
+    if (kind === undefined || HELD_KINDS.has(kind) || made.has(connection)) continue
     add({
       code: 'WRONG_CONNECTION', file, path: ['start', connection],
       message: `This test holds recorded answers, so it reaches no system, and "start" says what the system behind "${connection}" would hold.`,
@@ -31,11 +34,20 @@ function checkTest(known: Known, { id, start = {} }: PackageTest, recorded: read
     // a function has no file in the package, and a name that is not there is said already
     if (name === undefined || !tool) continue
     const leadsTo = known.connection(tool.connection)?.kind
-    if (leadsTo !== undefined && DOCUMENT_KINDS.has(leadsTo)) {
+    const asksMadeUp = made.has(tool.connection) && 'call' in tool && 'question' in tool.call
+    if (asksMadeUp) {
       add({
         code: 'WRONG_CONNECTION', file, path: ['recorded', index, kind],
-        message: `The ${kind} "${name}" looks into documents, and a test searches in them as a run does. So nobody asks for this answer.`,
-        fix: leadsTo === 'documents' ? 'Take this answer out.' : `Take this answer out, and write the documents under "${tool.connection}" in "start".`,
+        message: `The read "${name}" asks the rows below "start" of this test. So nobody asks for this answer.`,
+        fix: `Take this answer out, or the rows of "${tool.connection}" out of "start".`,
+      })
+      continue
+    }
+    if (leadsTo !== undefined && HELD_KINDS.has(leadsTo)) {
+      add({
+        code: 'WRONG_CONNECTION', file, path: ['recorded', index, kind],
+        message: `The ${kind} "${name}" ${leadsTo === 'tables' ? 'asks the tables of this package, and a test asks them' : 'looks into documents, and a test searches in them'} as a run does. So nobody asks for this answer.`,
+        fix: OWN_KINDS.has(leadsTo) ? 'Take this answer out.' : `Take this answer out, and write the documents under "${tool.connection}" in "start".`,
       })
       continue
     }
