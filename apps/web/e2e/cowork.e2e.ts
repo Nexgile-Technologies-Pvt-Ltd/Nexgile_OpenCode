@@ -177,7 +177,7 @@ test('email sign-up, verification and required terms lead straight to Home, and 
 
 test('Home layout uses the available width and stacks recent work and setup on phones', async ({ page }) => {
   const recent = [...RECENT, ...['Delivery options', 'Order summary', 'Payment confirmation'].map((specName, index) => ({
-    kind: 'spec' as const, at: RECENT[0]!.at, projectKey: 'CHK', projectName: 'Checkout', specSlug: `checkout-${index}`, specName,
+    kind: 'spec' as const, at: RECENT[0]!.at, projectKey: 'CHK', projectName: 'Checkout', specSlug: `checkout-${index}`, specName, document: null,
   }))]
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
