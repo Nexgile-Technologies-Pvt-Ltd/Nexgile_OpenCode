@@ -231,6 +231,8 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       const person = page.locator('[data-item-field="assignee"]')
       if ((await person.inputValue()) === '') {
         await expect(person).toBeFocused()
+        // seen also by who came with the mouse
+        await expect(person).toHaveCSS('outline-style', 'solid')
         expect(new URL(page.url()).search).toBe('')
       }
       await page.locator('[data-item-field="status"]').selectOption('in_progress')

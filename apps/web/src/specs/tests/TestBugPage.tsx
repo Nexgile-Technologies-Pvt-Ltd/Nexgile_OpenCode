@@ -54,6 +54,7 @@ import { navigateShell } from '../../shell/router'
 import { statusOf } from '../../shell/errors'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
+import { useAskedField } from '../components/asked-field'
 import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -308,6 +309,8 @@ export function TestBugView(props: TestBugViewProps) {
   const names = useMemo(() => new Map(people.map((p) => [p.userId, p.displayName])), [people])
   const person = useCallback((userId: string) => names.get(userId) ?? t('specs.tests.assignee.former'), [names, t])
   const writers = people.filter((p) => !p.role || WRITER_ROLES.includes(p.role))
+  // "Assign" on the home leads here
+  useAskedField('assignee', edit, () => document.getElementById(id('assignee')))
   const [declining, setDeclining] = useState(false)
   const [itemDraft, setItemDraft] = useState('')
   const [comment, setComment] = useState<ShownComment>(NO_COMMENT)

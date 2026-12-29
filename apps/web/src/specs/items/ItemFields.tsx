@@ -15,9 +15,9 @@ import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDay } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { apart, nameProps } from '../../shell/display'
+import { askedField, useAskedField } from '../components/asked-field'
 import { TextSave } from '../components/TextSave'
 import { MODEL_WORD_NAMES, mayChooseModel, modelWordTip } from '../model-words/model-words'
-import { ITEM_FIELD_PARAM } from '../paths'
 import { fieldsToAdd, ITEM_FIELDS, shownFields, type ItemField } from './item-fields'
 import { useKept } from './item-memory'
 import { ItemLink } from './ItemLink'
@@ -80,8 +80,6 @@ export const ITEM_FIELD_NAMES: Readonly<Record<ItemField, string>> = {
 
 /** The fields that are chosen from a list. */
 type ChoiceField = 'assignee' | 'priority' | 'phase' | 'type'
-/** The field that the address asks for (`assignItemPath`). */
-const fieldAsked = (): ItemField | null => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get(ITEM_FIELD_PARAM) === 'assignee' ? 'assignee' : null)
 const isChoice = (field: ItemField): field is ChoiceField => field === 'assignee' || field === 'priority' || field === 'phase' || field === 'type'
 
 /** So many items it waits for are named at once. */
@@ -223,7 +221,7 @@ export function ItemFields(props: ItemFieldsProps) {
   const uid = useId()
   const locale = i18n.language || 'en'
   /** The field that is being written: one of those that are shown, or a new one. */
-  const [open, setOpen] = useState<ItemField | null>(() => (canChange ? fieldAsked() : null))
+  const [open, setOpen] = useState<ItemField | null>(() => (canChange && askedField() === 'assignee' ? 'assignee' : null))
   const add = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   /** What was chosen from the menu, until the menu is gone. */
@@ -234,16 +232,8 @@ export function ItemFields(props: ItemFieldsProps) {
   const may = (field: ItemField) => canChange && !setInJira(item, field) && !(isOwned && (field === 'parent' || field === 'requirementIds'))
   const name = (field: ItemField) => t(ITEM_FIELD_NAMES[field])
 
-  // "Assign" on the home leads here: the person is chosen with the next press. Asked once: the address says it no longer
-  useEffect(() => {
-    const field = fieldAsked()
-    if (field === null) return
-    const url = new URL(window.location.href)
-    url.searchParams.delete(ITEM_FIELD_PARAM)
-    window.history.replaceState(window.history.state, '', url.toString())
-    if (canChange) focusSoon(() => list.current?.querySelector<HTMLElement>(`[data-item-field="${field}"]`) ?? null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once
-  }, [])
+  // "Assign" on the home leads here: the person is chosen with the next press
+  useAskedField('assignee', canChange, () => list.current?.querySelector<HTMLElement>('[data-item-field="assignee"]'))
 
   /** Where the field stood, there is nothing any more once it is empty. */
   const rescue = useCallback(() => focusSoon(() => (isFocusLost() ? add.current : null)), [])

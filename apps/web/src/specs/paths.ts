@@ -1565,8 +1565,9 @@ export function epicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/items/${EPICS_SEGMENT}`
 }
 
-/** QAL-2: in the address of an item, its field that is to be open: who gives work to somebody finds the choice of the person open. */
+/** QAL-2: in the address of an item or a bug, its field that is to be open: who gives work to somebody finds the choice of the person open. */
 export const ITEM_FIELD_PARAM = 'field'
+export const assignBugPath = (orgSlug: string, key: string, number: number): string => `${testBugPath(orgSlug, key, number)}?${ITEM_FIELD_PARAM}=assignee`
 export const assignItemPath = (orgSlug: string, key: string, itemKey: string): string => `${workItemPath(orgSlug, key, itemKey)}?${ITEM_FIELD_PARAM}=assignee`
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {

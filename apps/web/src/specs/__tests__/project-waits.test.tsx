@@ -263,6 +263,9 @@ describe('the lines', () => {
   test('QAL-2: the priority of wrong code is said when it is a high one; an old system says how many differences wait', () => {
     const wrong = WAITS.wrong_code as Extract<ProjectWait, { kind: 'wrong_code' }>
     expect([undefined, 'low', 'medium', 'high', 'urgent'].map((priority) => said({ ...wrong, priority } as ProjectWait).split(' · ')[0])).toEqual(['Nobody has it yet', 'Nobody has it yet', 'Nobody has it yet', 'High priority', 'Urgent'])
+    // a bug has its person on a page of its own
+    expect(waitHref({ ...wrong, place: 'bug', key: 'BUG-4' }, PLACE)).toBe('/o/acme/specs/NEX/tests/bugs/4?field=assignee')
+    expect(waitHref({ ...wrong, place: 'bug', key: 'BUG-4', isMine: true, action: 'begin' }, PLACE)).toBe('/o/acme/specs/NEX/tests/bugs/4')
     // somebody has it: there is nobody to choose
     expect(waitHref({ ...wrong, isMine: true, action: 'begin' }, PLACE)).toBe('/o/acme/specs/NEX/items/NEX-31')
     const old = WAITS.old_system as Extract<ProjectWait, { kind: 'old_system' }>
