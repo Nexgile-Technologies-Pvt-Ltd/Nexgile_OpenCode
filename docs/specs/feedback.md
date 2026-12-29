@@ -80,7 +80,7 @@ Under the question stand:
   open when something stands in it.
 
 **Sort messages** by dragging one onto a theme, or with its menu: **Move into a theme…** (one that is there, or a new one),
-**Choose several** to move them together, and **Decline it**. In a theme the menu of a message has **Take it out of this theme**: it is New
+**Choose several** (it stands over the list too) to move them together, and **Decline it**. In a theme the menu of a message has **Take it out of this theme**: it is New
 again. **Undo** takes each of these back. A message that somebody else changed meanwhile stays as it is, and the page says so.
 
 The list with all filters is under **All feedback** in the menu of the page (`/feedback?view=list`), and the list of themes under **All

@@ -104,6 +104,9 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
     [people, unnamed],
   )
 
+  /** The organisation lets them only view, so another role of a share changes nothing for them. */
+  const onlyViews = (userId: string): boolean => people.status === 'ready' && people.value.people.some(p => p.userId === userId && p.role === 'viewer')
+
   const exclude = useMemo(() => new Set([selfId, ...(shares.status === 'ready' ? shares.value.map(s => s.userId) : [])]), [selfId, shares])
 
   /** Runs one change; true when it went through. A failure is shown in the dialog. */
@@ -182,9 +185,12 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
               const name = nameOf(item.userId, item.displayName)
               return (
                 <li key={item.userId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-share-row={item.userId}>
-                  <span className="min-w-0 break-words text-label-sm font-medium" {...nameProps(name, 80)} />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="min-w-0 break-words text-label-sm font-medium" {...nameProps(name, 80)} />
+                    {onlyViews(item.userId) && <span className="text-label-sm text-foreground/70">{t('specs.shares.dialog.orgViewer')}</span>}
+                  </span>
                   <span className="flex items-center gap-2">
-                    <ShareRoleSelect value={item.role} label={t('specs.shares.dialog.roleOf', { name })} disabled={busy} onChange={role => void changeRole(item, role)} />
+                    {onlyViews(item.userId) ? <OnlyViewer /> : <ShareRoleSelect value={item.role} label={t('specs.shares.dialog.roleOf', { name })} disabled={busy} onChange={role => void changeRole(item, role)} />}
                     <SecondaryButton type="button" onClick={() => void remove(item)} disabled={busy} aria-disabled={busy} aria-label={t('specs.shares.dialog.removeOf', { name })} data-share-remove={item.userId}>
                       {t('common.remove')}
                     </SecondaryButton>
@@ -227,6 +233,12 @@ function OnePageInstead({ onClose }: { onClose(): void }) {
   )
 }
 
+/** The access of somebody who can only view: there is nothing to choose. */
+function OnlyViewer() {
+  const { t } = useTranslation()
+  return <span className="px-2 text-label-sm" data-share-role="viewer">{t(ROLE_KEYS.viewer)}</span>
+}
+
 function ShareRoleSelect({ value, label, disabled, onChange, id, className = 'h-8' }: { value: SpecsShareRole; label: string; disabled: boolean; onChange(role: SpecsShareRole): void; id?: string; className?: string }) {
   const { t } = useTranslation()
   return (
@@ -256,6 +268,8 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
   const [active, setActive] = useState(0)
   const [chosen, setChosen] = useState<Member | null>(null)
   const [role, setRole] = useState<SpecsShareRole>('commenter')
+  /** What is given to somebody whom the organisation lets only view. */
+  const onlyViews = chosen?.role === 'viewer'
   const input = useRef<HTMLInputElement>(null)
   const unnamed = t('specs.members.unnamed')
   const matches = useMemo(() => matchPeople(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
@@ -269,7 +283,7 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
 
   async function submit() {
     if (!chosen || busy) return
-    if (await onShare(chosen, role)) {
+    if (await onShare(chosen, onlyViews ? 'viewer' : role)) {
       setChosen(null)
       setQuery('')
       focusSoon(() => input.current)
@@ -361,14 +375,23 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
           </p>
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('specs.shares.dialog.access')}</label>
-          <ShareRoleSelect id={`${id}-role`} value={role} label={t('specs.shares.dialog.access')} disabled={busy} onChange={setRole} className="h-9" />
+          {onlyViews ? (
+            <>
+              <span className="text-label-sm font-medium">{t('specs.shares.dialog.access')}</span>
+              <span className="-ms-2 flex h-9 items-center"><OnlyViewer /></span>
+            </>
+          ) : (
+            <>
+              <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('specs.shares.dialog.access')}</label>
+              <ShareRoleSelect id={`${id}-role`} value={role} label={t('specs.shares.dialog.access')} disabled={busy} onChange={setRole} className="h-9" />
+            </>
+          )}
         </div>
         <PrimaryButton type="button" onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} className="h-9" data-share-button="">
           {busy ? t('specs.shares.dialog.sharing') : t('specs.shares.action')}
         </PrimaryButton>
       </div>
-      {chosen?.role === 'viewer' && role === 'commenter' && <p className="text-label-sm text-foreground/70" data-share-viewer-note="">{t('specs.shares.dialog.orgViewer')}</p>}
+      {onlyViews && <p className="text-label-sm text-foreground/70" data-share-viewer-note="">{t('specs.shares.dialog.orgViewer')}</p>}
       {people.status === 'ready' && people.value.truncated && <p className="text-label-sm text-foreground/70">{t('specs.members.truncated')}</p>}
       {people.status === 'error' && <SpecsProblemNotice problem={specsProblem(people.error)} />}
     </div>

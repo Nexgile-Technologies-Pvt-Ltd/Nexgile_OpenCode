@@ -29,7 +29,7 @@ import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
@@ -272,6 +272,70 @@ test('a service design: the diagram draws as typed, keeps the last drawing on an
   expect(preview!.y).toBeGreaterThanOrEqual(source!.y + source!.height - 1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await flow.screenshot({ path: test.info().outputPath('mermaid-narrow.png') })
+})
+
+test('QAL-1: who reads a design sees its drawing without its code; "Show code" brings it, and it stands where nothing could be drawn; who writes has both', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const [VIEWER, COMMENTER] = ['drawing-viewer@example.test', 'drawing-commenter@example.test']
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }, { email: COMMENTER, orgRole: 'editor' }])
+  const project = await createProject(team, { name: 'Design RD', key: 'RD', visibility: 'organisation' })
+  await addProjectMember(team, project.id, COMMENTER, 'commenter')
+  await billingDoc(team, project.id)
+  const viewer = team.people[VIEWER]!.page
+  const parts = (on: Page, i = 0) => ({
+    source: block(on, i).locator('.spec-mermaid-source'),
+    drawing: block(on, i).locator('[data-mermaid-preview] svg').first(),
+    code: block(on, i).locator('[data-mermaid-code-toggle]'),
+  })
+  const widthOf = async (what: Locator) => (await what.boundingBox())!.width
+
+  for (const width of [1280, 390]) {
+    await viewer.setViewportSize({ width, height: 800 })
+    await openDesignDoc(viewer, team, 'RD', 'billing')
+    const { source, drawing, code } = parts(viewer)
+    await expect(drawing).toBeVisible({ timeout: 30_000 })
+    // the code is there for a screen reader, one pixel large, and the drawing has its place
+    expect(await widthOf(source)).toBeLessThanOrEqual(1)
+    await expect(source).toContainText('flowchart LR')
+    expect(await widthOf(block(viewer, 0).locator('[data-mermaid-preview]'))).toBeGreaterThan(await widthOf(block(viewer, 0)) - 8)
+    await expect(code).toHaveText(en('specs.designDocs.mermaid.showCode'))
+    await expect(code).toHaveAttribute('aria-expanded', 'false')
+    await expectNoSeriousViolations(viewer, { include: '[data-spec-editor-content]' })
+    // with the keyboard, and back
+    await code.focus()
+    await viewer.keyboard.press('Enter')
+    await expect(code).toHaveText(en('specs.designDocs.mermaid.hideCode'))
+    await expect(code).toHaveAttribute('aria-expanded', 'true')
+    await expect.poll(() => widthOf(source)).toBeGreaterThan(200)
+    await expect(code).toBeFocused()
+    await expectNoSeriousViolations(viewer, { include: '[data-spec-editor-content]' })
+    await code.click()
+    await expect.poll(() => widthOf(source)).toBeLessThanOrEqual(1)
+    // a gantt is not drawn: its text is all there is, and nothing hides it
+    await expect(block(viewer, 1)).toHaveAttribute('data-mermaid-state', 'notDrawn')
+    await expect.poll(() => widthOf(parts(viewer, 1).source)).toBeGreaterThan(200)
+    await expect(parts(viewer, 1).code).toBeHidden()
+  }
+
+  // who suggests has the code as soon as the caret is in it
+  const commenter = team.people[COMMENTER]!.page
+  await openDesignDoc(commenter, team, 'RD', 'billing')
+  await expect(parts(commenter).drawing).toBeVisible({ timeout: 30_000 })
+  expect(await widthOf(parts(commenter).source)).toBeLessThanOrEqual(1)
+  await caretAfter(commenter, 'flowchart LR')
+  await expect.poll(() => widthOf(parts(commenter).source)).toBeGreaterThan(200)
+
+  // who writes has both beside each other, in Viewing the drawing alone
+  await openDesignDoc(page, team, 'RD', 'billing')
+  await expect(parts(page).drawing).toBeVisible({ timeout: 30_000 })
+  expect(await widthOf(parts(page).source)).toBeGreaterThan(200)
+  await expect(parts(page).code).toBeHidden()
+  await editorContent(page).focus()
+  await page.keyboard.press('ControlOrMeta+Alt+v')
+  await expect.poll(() => widthOf(parts(page).source)).toBeLessThanOrEqual(1)
+  await expect(parts(page).code).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+Alt+e')
+  await expect.poll(() => widthOf(parts(page).source)).toBeGreaterThan(200)
 })
 
 test('#1728: a pressed link opens the code on its host or the other document, for a Viewer with a press and for an Editor with Ctrl; one that leads nowhere says so', async ({ page, browser, specsTeam, fakeGithub }) => {

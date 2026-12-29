@@ -410,6 +410,24 @@ test('PGE-7: it fits at 1440, 1280, zoomed, 390 and 320 pixels, light, dark and 
   await page.evaluate(() => { document.documentElement.dir = 'rtl' })
   expect(await sideways(page)).toEqual([])
 
+  // QAL-1: beside a page with the beginning of its name, the summary is cut off before what tells the two apart
+  const whole = 'Returning things that were bought in a shop in another town'
+  const title = `${whole} on one page`
+  for (const [name, called] of [['returning', whole], ['returning-on-one-page', title]] as const) await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: s.project.id }, body: { kind: 'product', name, title: called } })
+  await openSummary(page, s)
+  await page.locator('[data-frame-open-tree]').click()
+  const inTree = page.locator('[data-tree-row]').filter({ hasText: title }).first()
+  await expect(inTree.locator('.tree-name-parts > span:last-child')).toHaveText(' on one page')
+  await inTree.scrollIntoViewIfNeeded()
+  const seen = await inTree.locator('.tree-name-parts').evaluate((name) => {
+    const [box, start, end] = [name, name.firstElementChild!, name.lastElementChild!].map((el) => el.getBoundingClientRect())
+    return { isCut: name.firstElementChild!.scrollWidth > name.firstElementChild!.clientWidth, isWhole: end!.right <= box!.right + 1 && end!.left >= start!.right - 1 }
+  })
+  expect(seen).toEqual({ isCut: true, isWhole: true })
+  await page.screenshot({ path: test.info().outputPath('names-in-the-tree.png') })
+  await expect(inTree).toHaveAccessibleName(new RegExp(title))
+  await expect(page.locator('[data-tree-row]').filter({ hasText: whole }).filter({ hasNot: page.locator('.tree-name-parts') }).first()).toBeVisible()
+
   // the keyboard alone: the button, the question, and back at the button
   await openSummary(page, s)
   await onePage(page).right.focus()

@@ -3,7 +3,7 @@
  * messages that nobody sorted yet. A message is dragged onto a theme, or moved with its menu or together with others. Below it
  * stands whether the agent sorts what comes in.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { AppWindow, ArrowRightLeft, ClipboardList, Headset, ListChecks, Mail, Plug, Siren, UserRound, X, Zap, type LucideIcon } from 'lucide-react'
@@ -75,7 +75,7 @@ function ThemeRow({ theme, place, isOpen, canTriage, now }: { theme: Theme; plac
   )
 }
 
-function NewRow({ item, props }: { item: FeedbackSummary; props: DeskListProps }) {
+function NewRow({ item, props, hasBoxes }: { item: FeedbackSummary; props: DeskListProps; hasBoxes: boolean }) {
   const { t, i18n } = useTranslation()
   const { place, canTriage, chosen, now } = props
   const movable = movableItem(item)
@@ -97,12 +97,12 @@ function NewRow({ item, props }: { item: FeedbackSummary; props: DeskListProps }
       data-desk-new={item.key}
     >
       <span className="relative mt-3 ml-3 flex size-4 shrink-0 items-center justify-center">
-        {/* the box takes the place of the symbol while somebody is at the row, and in all rows once something is chosen */}
-        <Icon aria-hidden="true" className={`size-4 text-secondary ${canTriage ? (chosen.size > 0 ? 'opacity-0' : 'group-focus-within/row:opacity-0 group-hover/row:opacity-0') : ''}`} />
+        {/* the box takes the place of the symbol while somebody is at the row, and in all rows with "Choose several" and once something is chosen */}
+        <Icon aria-hidden="true" className={`size-4 text-secondary ${canTriage ? (hasBoxes ? 'opacity-0' : 'group-focus-within/row:opacity-0 group-hover/row:opacity-0') : ''}`} />
         {canTriage && (
           <input
             type="checkbox"
-            className={`absolute inset-0 size-4 ${chosen.size > 0 ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100'}`}
+            className={`absolute inset-0 size-4 ${hasBoxes ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100'}`}
             checked={isChosen}
             disabled={isSaving}
             aria-label={t('specs.feedback.bulk.tick', { key: item.key })}
@@ -138,6 +138,13 @@ export function DeskList(props: DeskListProps) {
   const { place, news, openKey, canTriage, sorts, sortsWaiting = 0 } = props
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
+  // the boxes stand in every row before the first one is ticked; they go with the last one that is let go or moved
+  const [isChoosing, setChoosing] = useState(false)
+  const hadChosen = useRef(false)
+  useEffect(() => {
+    if (hadChosen.current && props.chosen.size === 0) setChoosing(false)
+    hadChosen.current = props.chosen.size > 0
+  }, [props.chosen.size])
   const themes = props.themes && growingThemes(props.themes, props.now)
   const isOpenHidden = themes?.slice(THEMES_SHOWN).some((theme) => theme.key === openKey) ?? false
   const shown = themes && (showsAll || isOpenHidden ? themes : themes.slice(0, THEMES_SHOWN))
@@ -157,13 +164,18 @@ export function DeskList(props: DeskListProps) {
       </section>
 
       <section aria-labelledby="desk-news" className="flex min-w-0 flex-col gap-1.5" data-desk-news={news.items.length}>
-        <h2 id="desk-news" className={HEADING}>{t('specs.feedback.desk.news.title')}</h2>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
+          <h2 id="desk-news" className={HEADING}>{t('specs.feedback.desk.news.title')}</h2>
+          {canTriage && props.chosen.size === 0 && news.items.length > 1 && (
+            <button type="button" aria-pressed={isChoosing} className={`${SPECS_LINK_ACTION} mx-3 text-label-sm`} onClick={() => setChoosing(!isChoosing)} data-desk-choose-several="">{t('specs.feedback.desk.move.select')}</button>
+          )}
+        </div>
         {news.status === 'loading' ? (
           <SkeletonRows rows={3} label={t('specs.feedback.inbox.loading')} />
         ) : news.items.length === 0 && !newsProblem ? (
           <p className="px-3 text-label-sm text-secondary" data-desk-news-none="">{t('specs.feedback.desk.news.none')}</p>
         ) : (
-          <ul className="flex min-w-0 flex-col gap-0.5">{news.items.map((item) => <NewRow key={item.id} item={item} props={props} />)}</ul>
+          <ul className="flex min-w-0 flex-col gap-0.5">{news.items.map((item) => <NewRow key={item.id} item={item} props={props} hasBoxes={isChoosing || props.chosen.size > 0} />)}</ul>
         )}
         <FeedbackProblemNotice problem={newsProblem} onRetry={props.onRetry} />
         {news.hasMore && <SecondaryButton className="mx-3 self-start text-label-sm" onClick={props.onMoreNews} disabled={news.loadingMore} data-desk-news-more="">{t(news.loadingMore ? 'specs.feedback.inbox.loadingMore' : 'specs.feedback.inbox.more')}</SecondaryButton>}

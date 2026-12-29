@@ -530,7 +530,7 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
 
 - **A new document** (a spec, a product, steering, system design or [feature](features.md) document, or a knowledge
   note): **Create** makes it as you, with its usual starter text, and the agent's text arrives in it as **Spec agent**
-  suggestions, one per top-level section, that you accept or reject like any other. A spec gets the text in its first
+  suggestions, one per top-level section, and one for each requirement of a spec's requirements, that you accept or reject like any other. A spec gets the text in its first
   document (the design of a design-first spec, the bug report of a bugfix spec, else the requirements), which starts
   with its title only (GRN-1.2): the agent's sections are its sections once you accept them, without the starter's
   placeholders beside them; the spec's other documents start as usual. A system design document starts with its

@@ -204,7 +204,7 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   await expect(editor.locator('[data-document-toolbar], .frame-page-bar')).toBeVisible()
   await expectNoDocumentAction(editor, 'shares.share')
 
-  // The organisation's view-only member: the dialog says Commenter means view only for them
+  // The organisation's view-only member: the dialog says that they can only view
   const page = team.owner.page
   await openDocument(page, team, target, 'requirements')
   await runDocumentAction(page, 'shares.share')
@@ -215,8 +215,13 @@ test('as Viewer the shared document is read only; the project Editor has no Shar
   await dialog.locator('[data-share-person]').pressSequentially(viewerName.slice(0, 4))
   await dialog.locator(`[data-share-option="${viewerId}"]`).click()
   await expect(dialog.locator('[data-share-viewer-note]')).toBeVisible()
+  // nothing to choose for them: neither before nor after does the dialog call them a Commenter
+  await expect(dialog.locator('select[data-share-role]')).toHaveCount(1)
   await dialog.locator('[data-share-button]').click()
-  await expect(dialog.locator(`[data-share-row="${viewerId}"]`)).toBeVisible()
+  const theirs = dialog.locator(`[data-share-row="${viewerId}"]`)
+  await expect(theirs.locator('[data-share-role]')).toHaveText(en('specs.members.role.viewer'))
+  await expect(theirs).toContainText(en('specs.shares.dialog.orgViewer'))
+  await expect(theirs.locator('select')).toHaveCount(0)
   const viewer = team.people[VIEWER]!.page
   await openShared(viewer, team, documentId)
   await expect(viewer.locator('[data-shared-notice="viewer"]')).toBeVisible()

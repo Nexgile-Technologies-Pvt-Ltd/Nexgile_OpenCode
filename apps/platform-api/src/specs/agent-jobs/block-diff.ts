@@ -10,6 +10,8 @@
  *   level is its top and the heading keeps its subheadings (a new "### Requirement 2" with its "#### Acceptance
  *   Criteria" is one suggestion); otherwise (a paragraph, or the document's level-1 title) the top is the smallest
  *   heading level after the first block.
+ * - In a requirements document each new requirement is apart in any case (`requirementsApart`): the first draft adds
+ *   "## Requirements" with four of them below it, and that is a heading and four suggestions, not all or nothing.
  * - A run that replaces blocks and goes on with new sections (a template's empty criteria filled in, and six more
  *   requirements after them) is the replacement alone, and then an insertion that is split as above.
  * - With a selection (Ask agent), only hunks that touch the selected blocks become suggestions; the others are
@@ -19,6 +21,7 @@
  *   goes after the base block before it, after this job's own pending blocks there, so a split run keeps its order.
  */
 import type { SuggestedSources } from '../requirement-sources.ts'
+import { requirementIdOfHeading } from '@nexgile/spec-editor/requirement-place'
 import { blockSuggestionOf, kindHasLanguageOnly, serializeSpecDoc, splitSpecBlocks, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { keepLanguageFrontMatter } from '@nexgile/spec-model/writing-language'
@@ -168,6 +171,35 @@ export function splitInsertion(hunk: BlockHunk, reply: readonly string[]): Block
   return out
 }
 
+/** Whether a block is the heading of a requirement (`### Requirement 2: Sign in`, `### REQ-CHK-002`), in any language. */
+const isRequirement = (block: string): boolean => {
+  const level = headingLevel(block)
+  return level >= 2 && level <= 4 && requirementIdOfHeading(blockKey(block).replace(/^ {0,3}#+[ \t]*/, '').replace(/[ \t]+#+$/, '')) !== null
+}
+
+/**
+ * Inserted blocks with several requirements, cut before each of them. What stands before the first one, such as the heading
+ * "Requirements", is apart too: whoever turns the first requirement down keeps the heading of the others.
+ */
+export function requirementsApart(hunk: BlockHunk, reply: readonly string[]): BlockHunk[] {
+  if (hunk.baseTo > hunk.baseFrom) return [hunk]
+  const found: number[] = []
+  for (let k = hunk.replyFrom; k < hunk.replyTo; k++) if (isRequirement(reply[k]!)) found.push(k)
+  // a numbered heading inside a requirement is a part of it
+  const level = Math.min(...found.map((k) => headingLevel(reply[k]!)))
+  const starts = found.filter((k) => headingLevel(reply[k]!) === level)
+  if (starts.length < 2) return [hunk]
+  const cuts = [...new Set([hunk.replyFrom, ...starts])]
+  return cuts.map((from, i) => ({ ...hunk, replyFrom: from, replyTo: cuts[i + 1] ?? hunk.replyTo }))
+}
+
+/** A section of a new requirements document as the suggestions it becomes: each of several requirements is one. */
+export function sectionApart(section: string): string[] {
+  const blocks = textBlocks(section, 'requirements')
+  const parts = requirementsApart({ baseFrom: 0, baseTo: 0, replyFrom: 0, replyTo: blocks.length }, blocks)
+  return parts.length < 2 ? [section] : parts.map((part) => blocks.slice(part.replyFrom, part.replyTo).join('').trim())
+}
+
 /**
  * The top-level blocks of `markdown` that hold text (`splitSpecBlocks` without the blank lines at the start of a
  * document, which SPC-15 keeps as an empty block of their own).
@@ -213,7 +245,7 @@ export function planSuggestions(input: { base: string; reply: string; kind: Spec
   // LNG-3: the front matter that says the document's language stays as it is, whatever the answer has in its place
   const reply = textBlocks(kindHasLanguageOnly(input.kind) ? keepLanguageFrontMatter(input.base, answer) : answer, input.kind)
   const eol = input.base.includes('\r\n') ? '\r\n' : '\n'
-  const hunks = diffBlocks(base, reply).flatMap((h) => splitReplacement(h, base, reply)).flatMap((h) => splitInsertion(h, reply))
+  const hunks = diffBlocks(base, reply).flatMap((h) => splitReplacement(h, base, reply)).flatMap((h) => splitInsertion(h, reply)).flatMap((h) => (input.kind === 'requirements' ? requirementsApart(h, reply) : [h]))
   let kept = hunks
   let skipped = 0
   if (input.selection) {

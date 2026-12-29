@@ -1074,7 +1074,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   }, [editor, synced])
 
   return (
-    <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready}>
+    <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready} data-editor-reads={ctx.mode === 'viewing' || !ctx.allowed.includes('document.edit') ? '' : undefined}>
       <EditorContent editor={editor} lang={lang} />
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}

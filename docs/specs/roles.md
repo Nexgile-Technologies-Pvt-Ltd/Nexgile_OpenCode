@@ -100,7 +100,8 @@ organisation gets from there straight to the invitation.
 
 - A share gives **Commenter** or **Viewer** on that document only: its text and Markdown, its live editing
   (read-only), its comments, suggestions (Commenter), versions and images. It counts with the person's project role,
-  if any: the higher of the two on that document.
+  if any: the higher of the two on that document. Somebody who is a Viewer of the organisation can only view, also with a share
+  as Commenter: the dialog lists them as **Viewer**.
 - It never gives anything on the project: the project, its members, its other documents, its activity and events,
   and the reads across documents (links and backlinks, checks, knowledge links) answer 404 as before. Accepting or
   rejecting a suggestion, resolving others' comments and editing take a project role.

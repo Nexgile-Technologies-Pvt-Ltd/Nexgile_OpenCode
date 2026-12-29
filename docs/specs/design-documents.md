@@ -707,6 +707,9 @@ outside), and the fence is stored exactly as typed.
 smaller, **Fit to the window** (0) shows all of it, **Copy as text** copies the text of the fence, and **Save as picture**
 downloads it as a PNG on light paper. Escape closes it.
 
+Who cannot change the document, or has it open in **Viewing**, sees the drawing without the text of its fence; **Show code** brings
+the text. It stands there from the start when nothing could be drawn or somebody commented on it, and a screen reader reads it in any case.
+
 **Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or **Link to code** in the document's menu (under **Add to the text**) or at selected text,
 opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a
 relative link from the document's own file, as the repository and GitHub read it (from the repository root while the

@@ -150,8 +150,9 @@ A step that cannot be done says why, and the run goes on with the next one:
   was not possible, and why: "Tests: Tests ran, but how many passed could not be read."
 - **Watch**, later **See what was done**, opens the page of the run: what started it, each step with its time, its numbers and a sentence of the
   agent, **Ask for a change** and **Read pull request 219**. While the pull request waits, the page says where a person merges it: **Merge it on
-  GitHub** (or the Git host that you use), and **Merge it in its thread** for who may open the workspace. Its address can be sent to anybody who
-  may see the item.
+  GitHub** (or the Git host that you use), and **Merge it in its thread** for who may open the workspace. Once it is merged, the page says that the
+  change is in the code, and that customers have it once a new version goes live, which Nexgile does not see. Its address can be sent
+  to anybody who may see the item.
 - **What it costs** is shown to people who may change the project's work items. A Viewer watches the same steps without amounts.
   A model of a server of your own has a price only when somebody entered it ([organisation-ai.md](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own)).
   Without one the run says "cost not known" instead of "$0 of $5" once something is built, because its limit stops nothing.

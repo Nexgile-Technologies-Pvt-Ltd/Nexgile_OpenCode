@@ -223,6 +223,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
               <WhereToMerge orgSlug={org.slug} run={run} />
             </div>
           )}
+          {stage === 'merged' && <p className="text-label-sm font-medium" data-run-in-code="">{t('specs.cloudRun.page.mergedNow')}</p>}
           {next}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>
         </section>
