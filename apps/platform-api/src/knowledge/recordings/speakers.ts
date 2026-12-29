@@ -29,8 +29,14 @@ const changed = () => new ApiError('conflict', 'The file changed meanwhile: read
 
 /** The file while its current version is the transcript of a recording (404), is `version` where one is named, and may be read (409). */
 async function transcriptOf(tx: OrgTx, fileId: string, opts: { lock?: boolean; version?: number } = {}): Promise<{ file: FileRow; objectId: string }> {
-  const file = await requireFile(tx, fileId, opts)
-  const recording = await recordingOf(tx, { fileId, version: file.currentVersion })
+  let file = await requireFile(tx, fileId, opts)
+  let recording = await recordingOf(tx, { fileId, version: file.currentVersion })
+  if (!recording) {
+    // somebody named the speakers in this very moment: between the two reads, the recording went to the version that this made
+    const read = file.currentVersion
+    file = await requireFile(tx, fileId)
+    if (file.currentVersion !== read) recording = await recordingOf(tx, { fileId, version: file.currentVersion })
+  }
   if (!recording?.finishedAt) throw new ApiError('not_found')
   if (opts.version !== undefined && file.currentVersion !== opts.version) throw changed()
   return { file, objectId: (await versionObject(tx, fileId, file.currentVersion)).objectId }
