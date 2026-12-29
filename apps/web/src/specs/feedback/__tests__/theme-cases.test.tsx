@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { EMPTY_THEME_CASE, isValueMeasurable, THEME_CASE_LIMITS, type ThemeCaseDecision, type ThemeCaseDetail, type ThemeCaseSummary, type ThemeDetail } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
 import {
   basisWords,
@@ -29,7 +29,7 @@ import {
 import { CompareCasesView } from '../CompareCasesPage'
 import { draftCaseShown } from '../draft-case'
 import { ThemeCaseSection } from '../theme-case'
-import { ThemesView } from '../ThemesPage'
+import { themesInBar, ThemesView } from '../ThemesPage'
 import { NO_ANSWER, NO_LOOK, NOT_LIVE, ORG, PROJECT, refused, scripted, T0, theme, uuid } from './fixtures'
 
 const SCRIPT = '<script>alert(1)</script>'
@@ -247,11 +247,13 @@ describe('Compare', () => {
   })
 
   test("the themes' list: a badge and the link only where a theme has a case", () => {
-    const list = (states: Array<'yes' | null>) => render(<ThemesView orgSlug="acme" projectKey="NEX" themes={states.map((caseState, i) => theme(i + 1, { caseState }))} status={null} problem={null} canTriage onStatus={noop} onNewTheme={noop} onRetry={noop} />)
-    expect(list([null, null])).not.toMatch(/data-case-state|data-themes-compare/)
+    const list = (states: Array<'yes' | null>) => render(<ThemesView orgSlug="acme" projectKey="NEX" themes={states.map((caseState, i) => theme(i + 1, { caseState }))} status={null} problem={null} onStatus={noop} onRetry={noop} />)
+    expect(list([null, null])).not.toContain('data-case-state')
     const some = list([null, 'yes'])
     expect(some.match(/data-case-state="yes"/g)).toHaveLength(1)
-    expect(some).toContain('href="/o/acme/specs/NEX/feedback/themes/compare"')
+    const compare = (states: Array<'yes' | null>) => themesInBar(i18n.t, { mayTriage: false, themes: states.map((caseState, i) => theme(i + 1, { caseState })), comparePath: '/o/acme/specs/NEX/feedback/themes/compare', onNew: noop }).entries!.filter(Boolean)
+    expect(compare([null, null])).toEqual([])
+    expect(compare([null, 'yes'])).toMatchObject([{ label: en('specs.cases.compareLink'), href: '/o/acme/specs/NEX/feedback/themes/compare' }])
   })
 })
 

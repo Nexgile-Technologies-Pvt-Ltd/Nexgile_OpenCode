@@ -5,7 +5,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 
 export type SkillUsesState = { status: 'loading'; uses: null } | { status: 'ready'; uses: SkillUseList } | { status: 'error'; uses: null }
 
-export function useSkillUses(client: SpecsClient, orgId: string, projectId: string, isWanted = true): { state: SkillUsesState; reload(): void } {
+export function useSkillUses(client: SpecsClient, orgId: string, projectId: string): { state: SkillUsesState; reload(): void } {
   const [state, setState] = useState<SkillUsesState>({ status: 'loading', uses: null })
   const newest = useRef(0)
   const reload = useCallback(() => {
@@ -21,10 +21,9 @@ export function useSkillUses(client: SpecsClient, orgId: string, projectId: stri
     )
   }, [client, orgId, projectId])
   useEffect(() => {
-    if (!isWanted) return
     const turn = newest
     reload()
     return () => void turn.current++
-  }, [reload, isWanted])
+  }, [reload])
   return { state, reload }
 }

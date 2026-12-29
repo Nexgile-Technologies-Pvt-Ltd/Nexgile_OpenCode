@@ -1,5 +1,5 @@
 /**
- * Epic PGE (#1851): the walk over its parts in one go, on the new screens (`setNewScreens`). The whole life of a small spec, without a guide:
+ * Epic PGE (#1851): the walk over its parts in one go. The whole life of a small spec, without a guide:
  * a person makes it, writes a rule, reads a comment and answers it, lets the agent suggest, accepts, asks for approval, and somebody
  * else approves. Once with the mouse at 1440 pixels, once with a finger at 390, once with the keyboard alone.
  *
@@ -18,7 +18,7 @@ import { asAgentInPanel } from './support/agent-acts.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { modesOffered, stepsOffered } from './support/document-actions.ts'
 import { showTab } from './support/side-panel.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const OLIVIA = 'owner@acme.test'
@@ -131,7 +131,6 @@ for (const way of ['mouse', 'finger', 'keyboard'] as const) {
     const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
     await addProjectMember(team, project.id, EDDIE, 'editor')
     await addProjectMember(team, project.id, VICTOR, 'viewer')
-    await setNewScreens(team, true)
     const context = await browser.newContext({ storageState: await team.owner.page.context().storageState(), viewport: way === 'finger' ? PHONE : DESK, ...(way === 'finger' ? { hasTouch: true, isMobile: true } : {}) })
     try {
       const page = await context.newPage()

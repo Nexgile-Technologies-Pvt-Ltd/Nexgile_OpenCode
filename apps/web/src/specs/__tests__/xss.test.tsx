@@ -6,6 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import type { MySetupHandover } from '@nexgile/platform-client'
+import { HandedOrg } from '../../shell/OrgRoute'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SpecList } from '../pages/SpecsSection'
 import { SpecsHomeView } from '../pages/SpecsHomePage'
@@ -14,6 +16,7 @@ import { listItem, project, ready, render, spec, textOf } from './fixtures'
 const IMG = '<img src=x onerror=alert(1)>'
 const SCRIPT = '<script>alert(1)</script>'
 const now = Date.parse('2026-12-01T12:00:00.000Z')
+const HANDOVER = { orgId: '01890000-0000-7000-8000-000000000001', slug: 'acme-dev', orgName: 'Acme Dev', step: 'ai' } as unknown as MySetupHandover
 
 function expectEscaped(html: string) {
   expect(html).not.toContain('<img')
@@ -30,17 +33,16 @@ describe('names and descriptions are text', () => {
   })
 
   test("a project's frame and its spec list", () => {
-    const frame = render(<ProjectFrame orgSlug="acme-dev" project={project({ name: IMG, description: SCRIPT })} current="specs"><p /></ProjectFrame>)
+    const frame = render(<HandedOrg handover={HANDOVER}><ProjectFrame orgSlug="acme-dev" project={project({ name: IMG, description: SCRIPT })} current={null}><p /></ProjectFrame></HandedOrg>)
     expectEscaped(frame)
-    expect(textOf(frame)).toContain(SCRIPT)
-    const list = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec({ title: IMG })])} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />)
+    const list = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec({ title: IMG })])} now={now} onRetry={() => {}} />)
     expectEscaped(list)
   })
 
   test('a name of the full 120 characters shows whole in the project heading and the Specs home (found by the live run)', () => {
     const name = `Bilingual Shopping App Launch — बाज़ार Cart ${'x'.repeat(120 - 'Bilingual Shopping App Launch — बाज़ार Cart '.length)}`
     expect(name).toHaveLength(120)
-    const frame = render(<ProjectFrame orgSlug="acme-dev" project={project({ name })} current="specs"><p /></ProjectFrame>)
+    const frame = render(<HandedOrg handover={HANDOVER}><ProjectFrame orgSlug="acme-dev" project={project({ name })} current={null}><p /></ProjectFrame></HandedOrg>)
     expect(textOf(frame)).toContain(name)
     expect(textOf(frame)).not.toContain('…')
     const home = render(<SpecsHomeView orgSlug="acme-dev" orgName="Acme Dev" mayCreate snapshot={ready([listItem({ name })])} now={now} onRetry={() => {}} />)

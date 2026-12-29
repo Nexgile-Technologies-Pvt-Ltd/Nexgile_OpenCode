@@ -1,5 +1,5 @@
 /**
- * KNW-1: every action of the Knowledge page of before on the new one, each tried once (a fresh organisation per test). What the windows and
+ * KNW-1: every action of the Knowledge page, each tried once (a fresh organisation per test). What the windows and
  * forms do in detail is told by the other `specs-knowledge-*.e2e.ts` files: they are the same ones.
  */
 import type { Page } from '@playwright/test'

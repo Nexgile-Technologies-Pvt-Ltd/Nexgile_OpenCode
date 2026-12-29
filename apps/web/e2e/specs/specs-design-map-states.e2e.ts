@@ -1,5 +1,5 @@
 /**
- * MAP-3 (#1937): what differs and what is being built, on the map of a system, on the local stack with the new screens. The made-up shop of
+ * MAP-3 (#1937): what differs and what is being built, on the map of a system, on the local stack. The made-up shop of
  * the plan's picture (`support/design-shop.ts`), in which the clearing job runs at another time than its design says.
  *
  * - A difference in a piece is on the piece, its part and the system; the line at the lower end leads to it; decided by somebody else, the map says

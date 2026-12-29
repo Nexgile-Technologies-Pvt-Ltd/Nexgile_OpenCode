@@ -70,7 +70,7 @@ function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: strin
   return wanted ? items : null
 }
 
-export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractPageHref, contractHref, buildHref, plan, details, plain, without, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
+export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractPageHref, contractHref, buildHref, plan, plain, sourcesHref, shown, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
   orgSlug: string
@@ -89,8 +89,6 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   buildHref?: string
   /** The page of the spec's plan, the type and the features, and the steps of a Quick spec (`WorkflowBar`). */
   plan?: PlanPlace | null
-  details?: ReactNode
-  without?: ReactNode
   /** The header without the approvals, while they are read and when that failed. */
   plain?: ReactNode
   /** The page of the sources to check (`WorkflowBar`). */
@@ -249,8 +247,6 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         contractHref={contractPageHref}
         buildHref={buildHref}
         plan={plan}
-        details={details}
-        without={without}
         sourcesHref={sourcesHref}
         items={items}
         shown={shown}

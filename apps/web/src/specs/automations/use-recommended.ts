@@ -1,6 +1,6 @@
 /**
  * What the Recommended automations of a project's Automations page need (AUTO-2.2): the catalogue, **Add** with its first check and its
- * knowledge file, and what came of it. The page of before and the one of the new screens (LRN-1) both use it.
+ * knowledge file, and what came of it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createIdempotencyKey } from '@nexgile/platform-client'

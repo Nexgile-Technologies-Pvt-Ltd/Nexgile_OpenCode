@@ -12,7 +12,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { formatShortDateTime } from '../../settings/format'
 import { ShellLink } from '../components/parts'
 import { knowledgeNotePath } from '../paths'
-import { DRAG_FILE, folderPath } from './folders-model'
+import { DRAG_FILE } from './folders-model'
 import { AttachedFiles } from './AttachedFiles'
 import { FileReadersLine } from './FileReaders'
 import { FileMeeting } from './arrivals/FileMeeting'

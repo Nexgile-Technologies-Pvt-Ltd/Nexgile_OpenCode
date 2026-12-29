@@ -1,5 +1,5 @@
 /**
- * Requirements, `/o/:orgSlug/specs/:projectKey/requirements` (SHL-1): the specs of the project on a page of their own on the new screens.
+ * Requirements, `/o/:orgSlug/specs/:projectKey/requirements` (SHL-1): the specs of the project on a page of their own.
  * The features and the product documents are one press away (`RequirementsNav`), until PGE-4 shows the three as one tree.
  */
 import { useState } from 'react'

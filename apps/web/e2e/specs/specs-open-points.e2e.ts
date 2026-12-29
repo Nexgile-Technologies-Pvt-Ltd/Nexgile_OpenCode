@@ -23,7 +23,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
 import { hasTool, openFilters, pressTool, toolOrMenu } from './support/own-bar.ts'
@@ -184,7 +184,7 @@ test('decide by keyboard only; the place names the point, then the decision; a s
   })
 
   await test.step('from the list to the decision, without the pointer', async () => {
-    await page.locator(HAS_NEW_SCREENS ? '[data-filters-open]' : '[data-point-filter-state="open"]').focus()
+    await page.locator('[data-filters-open]').focus()
     await tabTo(page, '[data-point-link]')
     await page.keyboard.press('Enter')
     await expect(view(page)).toBeVisible()
@@ -350,8 +350,7 @@ test('a Commenter adds and takes a point and decides nothing; a Viewer reads; a 
     await page.goBack()
     await expect(page.locator('[data-point-filter-owner]')).toHaveValue('none')
     await expect(page.locator('[data-point-row]')).toHaveCount(1)
-    if (HAS_NEW_SCREENS) await page.locator('[data-point-filter-state]').selectOption('decided')
-    else await page.locator('[data-point-filter-state="decided"]').click()
+    await page.locator('[data-point-filter-state]').selectOption('decided')
     await expect(page.locator('[data-points-empty="filter"]')).toBeVisible()
     await expectNoSeriousViolations(page)
     await page.setViewportSize({ width: 320, height: 700 })

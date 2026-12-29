@@ -24,7 +24,6 @@ import { restoreTargetOf } from '../privacy/restore-target'
 import { handoverOf, useSetupHandovers } from '../setup-step/handovers'
 import { STEP_ROLES, stepOfPath } from '../setup-step/steps'
 import { isHandledBySession, statusOf } from './errors'
-import { useFlagOffByDefault } from './flags'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { navigateShell, useShellHash, useShellPath } from './router'
@@ -106,16 +105,6 @@ function NotAMember({ slug, children }: { slug: string; children: ReactNode }) {
   return handover ? <HandedOrg handover={handover}>{children}</HandedOrg> : <GuestOrNobody slug={slug}>{children}</GuestOrNobody>
 }
 
-/**
- * The organisation as its guest sees it. A member's session says which screens they have (`me.productFlags`), a guest's does not: the page
- * waits for that answer, so that nobody sees the screens of before for a moment and then the new ones (SHL-1).
- */
-function GuestsOrg({ org, children }: { org: CurrentOrg; children: ReactNode }) {
-  const screens = useFlagOffByDefault('specs.new_screens', org.orgId)
-  if (screens === 'wait') return <LoadingScreen />
-  return <CurrentOrgContext.Provider value={org}>{children}</CurrentOrgContext.Provider>
-}
-
 /** Its guest goes to the guest's page, their project's or its search, anyone else finds nothing. */
 function GuestOrNobody({ slug, children }: { slug: string; children: ReactNode }) {
   const { status } = useGuestOrgs(true)
@@ -127,7 +116,7 @@ function GuestOrNobody({ slug, children }: { slug: string; children: ReactNode }
   useEffect(() => {
     if (guest && !theirs) navigateShell(guestHomePath(slug), { replace: true })
   }, [guest, theirs, slug])
-  if (value && theirs) return <GuestsOrg org={value}>{children}</GuestsOrg>
+  if (value && theirs) return <CurrentOrgContext.Provider value={value}>{children}</CurrentOrgContext.Provider>
   return guest || status === 'unknown' ? <LoadingScreen /> : <NotFoundPage />
 }
 

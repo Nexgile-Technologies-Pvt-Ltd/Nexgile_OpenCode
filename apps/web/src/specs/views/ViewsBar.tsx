@@ -34,7 +34,7 @@ export interface ViewsBarProps {
   onDelete(): Promise<boolean>
   onFix(): void
   /**
-   * WRK-4: on the new screens only the menu of the views stands here (and **Save changes** when there is something to save). To save a
+   * WRK-4: only the menu of the views stands here (and **Save changes** when there is something to save). To save a
    * new one, or to delete one, is asked for elsewhere on the page (`asked`), and `onAsked` hears when that is over.
    */
   quiet?: { asked: 'save' | 'delete' | null; onAsked(): void }

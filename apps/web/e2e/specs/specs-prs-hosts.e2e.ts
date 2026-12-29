@@ -80,7 +80,7 @@ test('merge requests on GitLab move their work items, with GitLab\'s names, its 
   await expect(row(page, first)).toBeVisible({ timeout: FOLLOW_MS })
   await expect(statusOf(page)).toHaveValue('in_review', { timeout: FOLLOW_MS })
   await expect(row(page, first).getByRole('link', { name: first })).toHaveAttribute('href', `${stack.fakeGitlab}/${repository}/-/merge_requests/1`)
-  // on the new screens the branch is a line of its own below it
+  // the branch is a line of its own below it
   await expect(page.locator('[data-pr-field="branch"]')).toHaveText('lockout')
   await expect((await itemHistory(page)).locator('[data-item-event="status"][data-item-event-source="gitlab"]')).toContainText(`GitLab · ${first}`, { timeout: FOLLOW_MS })
 

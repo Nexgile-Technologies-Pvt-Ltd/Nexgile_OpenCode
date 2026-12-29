@@ -1,7 +1,7 @@
 /**
  * The places of a project: every page that a person goes to by a link of the project itself, with its words, its symbol, its
- * address and who has it (SHL-1, plan #1848). The line of tabs of before and the side menu of the new screens both read this
- * list, so nobody has a place in one of them and not in the other.
+ * address and who has it (SHL-1, plan #1848). The side menu, All tools and the pages of a place all read this list, so nobody
+ * has a place in one of them and not in the other.
  *
  * - Eight places stand in the side menu, in four groups after Home (`MENU_GROUPS`): Requirements, Designs, Work, Tests, Feedback,
  *   Knowledge, Automations and Skills. Requirements holds what was three tabs: the specs, the features and the product documents
@@ -26,7 +26,7 @@ import {
 import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 
-/** The tabs of before, by which each page of a project says where it belongs. */
+/** The places that were tabs, by which each page of a project says where it belongs. */
 export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'questionSets' | 'topics' | 'sourcesToCheck' | 'demands' | 'scope' | 'releases' | 'changes' | 'history' | 'settings'
 export type PlaceId = ProjectTab | 'home' | 'tools' | 'differences' | 'recovery' | 'parity' | 'results'
 /** The numbers of `specs.projects.counts`. */
@@ -43,7 +43,6 @@ export interface PlaceAccess {
 
 export interface Place {
   id: PlaceId
-  /** Its name on the new screens. */
   name: string
   icon: LucideIcon
   path(orgSlug: string, project: PlaceProject): string
@@ -56,13 +55,13 @@ export interface Place {
   also?: string
   /** `G`, then this letter, opens it. */
   letter?: string
-  /** As it stands in the line of tabs of before; a place without one is new. */
-  tab?: { words: string; icon: LucideIcon; path?(orgSlug: string, project: PlaceProject): string }
+  /** The name it had when the places were a line of tabs, by which people still look for it. */
+  tab?: { words: string; icon: LucideIcon }
 }
 
 const on = (flag: FlagKey) => ({ isOn }: PlaceAccess) => isOn(flag)
 
-/** In the order of the tabs of before. */
+/** In the order of All tools. */
 export const PLACES: readonly Place[] = [
   { id: 'home', name: 'specs.menu.place.home', icon: House, letter: 'h', path: (org, { key }) => projectPath(org, key) },
   // SGN-4: the projects of a programme, before what is its own
@@ -73,7 +72,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: 'specs', name: 'specs.menu.place.requirements', icon: FileText, letter: 'r', counter: 'requirements', path: (org, { key }) => requirementsPath(org, key),
-    tab: { words: 'specs.project.tabs.specs', icon: FileText, path: (org, { key }) => projectPath(org, key) },
+    tab: { words: 'specs.project.tabs.specs', icon: FileText },
   },
   {
     id: 'items', name: 'specs.menu.place.work', icon: SquareKanban, letter: 'w', counter: 'work', path: (org, { key }) => workItemsPath(org, key),
@@ -167,7 +166,7 @@ export const TOOL_GROUPS: readonly PlaceGroup[] = [
   { id: 'history', name: 'specs.menu.group.history', places: ['history', 'ask'] },
 ]
 
-/** Requirements: three tabs of before, as three pages with links between them. */
+/** Requirements: what were three tabs, as three pages with links between them. */
 export const REQUIREMENT_PLACES: readonly PlaceId[] = ['specs', 'features', 'product']
 
 /** The places that the person has, in the order of `PLACES`. */

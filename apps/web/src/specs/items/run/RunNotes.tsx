@@ -1,5 +1,5 @@
 /**
- * What a cloud run waits for, why it ended, and the way on, in sentences: the same in the panel of the screens before, in the box of the
+ * What a cloud run waits for, why it ended, and the way on, in sentences: the same in the panel of a run without steps, in the box of the
  * item and on the run's page (CWK-2). `RunWays` are the buttons that go with them.
  */
 import { useTranslation } from 'react-i18next'
@@ -10,7 +10,6 @@ import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
 import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
 import { mayConnect } from '../../agent/missing-ai'
 import { ShellLink } from '../../components/parts'
-import { useNewScreens } from '../../hooks/useNewScreens'
 import { awaitsPullRequest, HELD_KEYS, openThreadHref, resumeHref, runEndKey, threadGoesOn, trustHref, waitsForOthers, waitsForRoom, waitsForWork } from '../cloud-run-model'
 
 export const RUN_LINK = 'inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-label-sm hover:bg-foreground/5'
@@ -33,7 +32,7 @@ export function RunNotes({ orgSlug, projectKey, run, now }: RunNotesProps) {
   const held = waitsForRoom(run)
   const wait = cloudRunAiWait(run)
   const org = useOptionalCurrentOrg()
-  const mayRepair = useNewScreens() && org !== null && mayConnect(org)
+  const mayRepair = org !== null && mayConnect(org)
   return (
     <>
       {run.statusSync === 'off' && <p className="text-label-sm" data-run-status-by-people="">{t('specs.cloudRun.panel.statusByPeople')}</p>}

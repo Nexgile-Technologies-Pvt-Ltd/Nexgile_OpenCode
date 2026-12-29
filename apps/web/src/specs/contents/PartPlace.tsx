@@ -3,7 +3,7 @@
  * in, each a link to that part of the index, its number, and the part before and after it. A part in no folder says so; a project
  * without folders, and an address where folders cannot be read, show nothing.
  *
- * Beside the tree of the new screens (PGE-2) nothing of it is drawn: the tree shows the folder and the parts around. Its menu says to
+ * Beside the tree of a document's frame (PGE-2) nothing of it is drawn: the tree shows the folder and the parts around. Its menu says to
  * which folder the part belongs, and moves it to another one.
  */
 import { useMemo, useState } from 'react'

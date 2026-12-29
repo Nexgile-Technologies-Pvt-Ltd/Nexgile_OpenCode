@@ -1,5 +1,5 @@
 /**
- * LRN-2: the skills of a project on the new screens (docs/specs/skills.md#how-often-a-skill-is-used), one line for each: what it does, how often
+ * LRN-2: the skills of a project (docs/specs/skills.md#how-often-a-skill-is-used), one line for each: what it does, how often
  * it was used this month, how people rated it, whether the project changed its copy, and everything that can be done with it. Above them the
  * three that are used most, and one that nobody uses though the project has work for it.
  *
@@ -28,7 +28,7 @@ import { librarySkillPath, skillPath, skillsLibraryPath, skillsPath } from '../p
 import type { SpecsProblem } from '../specs-errors'
 import { isLibraryCopy, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS } from './skills-model'
 import { AREA_ICONS } from './area-icons'
-import { isBegun, isLeft, SKILL_AREA_KEYS, SKILL_FILTERS, SKILL_ORDERS, areaOf, shownSkills, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, type SkillArea, type SkillFilter, type SkillOrder, type SkillsShown } from './skill-list'
+import { isBegun, isLeft, SKILL_AREA_KEYS, SKILL_FILTERS, SKILL_ORDERS, areaOf, shownSkills, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, type SkillFilter, type SkillOrder, type SkillsShown } from './skill-list'
 import { UsedMost } from './UsedMost'
 import type { SkillUsesState } from './use-skill-uses'
 

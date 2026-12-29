@@ -103,7 +103,7 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
 
   // the Owner sets the steps up without a mouse
   await openDocument(owner, team, target, 'requirements')
-  await focusInDocumentMenu(owner, '[data-approval-policy-open]', tabTo)
+  await focusInDocumentMenu(owner, '[data-approval-policy-open]')
   await owner.keyboard.press('Enter')
   const settings = settingsDialog(owner, 'approval-policy')
   await expect(settings).toBeVisible()
@@ -187,7 +187,7 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   // Legal approves in their step, with the keyboard
   await openDocument(legal, team, target, 'requirements')
   await expect(phase(legal, 'requirements').locator('[data-step-waits]')).toHaveCount(0)
-  await focusStep(legal, 'requirements', 'approve', tabTo)
+  await focusStep(legal, 'requirements', 'approve')
   await legal.keyboard.press('Enter')
   const approve = settingsDialog(legal, 'approve-phase')
   await expect(approve.locator('[data-approve-step]')).toHaveText(en('specs.approvals.approve.inStep', { step: 'Legal', done: 0, required: 1 }))

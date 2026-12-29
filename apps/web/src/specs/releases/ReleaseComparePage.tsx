@@ -25,18 +25,16 @@ import { nameWords } from '../approvals/name-words'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FILTER_SELECT } from '../components/specs-styles'
-import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
+import { SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
 import { isDocumentId, releaseComparePath, releaseDocumentPath, releasePath, releasesPath } from '../paths'
 import { ScopeChangeRow } from '../scope/frozen'
 import { CompareBody } from '../versions/CompareView'
 import { useVersionTimes } from '../versions/parts'
 import { compareCode, compareCodeShown } from './ask-agent'
-import { CompareCode } from './AskAgentButtons'
 import { changeKeys, compareSides, releaseProblem, REQUIREMENT_CHANGE_KEYS, requirementGroups, retryUnlessGone, sameEverywhere } from './model'
 import { ReleaseKindBadge, type ReleasesClient } from './parts'
-import { BackToReleases, useDocumentName, usePhaseWords } from './ReleasePage'
+import { useDocumentName, usePhaseWords } from './ReleasePage'
 import { useLoaded } from './useFrozenRelease'
 
 /** Requirements and documents shown before "Show more". */
@@ -69,7 +67,6 @@ function useSideName(): (name: string | null) => string {
 function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project: SpecProjectDetail; releaseId: string; client: ReleasesClient }) {
   const { t } = useTranslation()
   const id = useId()
-  const isNew = useNewScreens()
   // the bar is made again when the switches are known
   useFlag('specs.code_releases', org.orgId)
   const { dateTime } = useVersionTimes()
@@ -94,8 +91,8 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
   if (release.status === 'error' && releaseProblem(release.error).gone) return <NotFoundPage />
   if (release.status === 'ready' && release.value.release.projectId !== project.id) return <NotFoundPage />
   const name = release.status === 'ready' ? release.value.release.name : ''
-  // on the new screens each side is its words and its name on one line
-  const side = isNew ? 'flex min-w-0 flex-wrap items-center gap-2' : 'flex min-w-0 flex-1 flex-col gap-1'
+  // each side is its words and its name on one line
+  const side = 'flex min-w-0 flex-wrap items-center gap-2'
   const go = (nextTo: string | null, nextDocument: string | null) => navigateShell(releaseComparePath(org.slug, project.key, releaseId, nextTo, nextDocument))
   const other = others.status === 'ready' ? others.value.find((r) => r.id === to) : undefined
   // the two sides whose code the agent can compare: the older one first
@@ -112,12 +109,11 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
         entries: [{ id: 'releases', label: t('specs.releases.back'), icon: Package, href: releasesPath(org.slug, project.key), data: { 'data-releases-back': '' } }],
       }}
     >
-      {!isNew && <BackToReleases orgSlug={org.slug} projectKey={project.key} />}
       {release.status === 'loading' && <SkeletonRows rows={4} label={t('specs.releases.compare.loading')} />}
       {release.status === 'error' && <SpecsProblemNotice problem={releaseProblem(release.error)} onRetry={retryRelease} />}
       {release.status === 'ready' && (
         <div className="flex min-w-0 flex-col gap-5" data-release-compare-page={releaseId}>
-          <div className={isNew ? 'flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2' : `${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-end`}>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
             <div className={side}>
               <span className="text-label-sm text-foreground/70">{t(sides?.reversed ? 'specs.releases.compare.until' : 'specs.releases.compare.from')}</span>
               <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -128,14 +124,13 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
             </div>
             <div className={side}>
               <label htmlFor={`${id}-to`} className="text-label-sm text-foreground/70">{t('specs.releases.compare.to')}</label>
-              <select id={`${id}-to`} className={isNew ? `${SPECS_FILTER_SELECT} max-w-full min-w-0 sm:max-w-96 pointer-coarse:min-h-11` : SPECS_FIELD} value={to ?? 'current'} onChange={(event) => go(event.target.value === 'current' ? null : event.target.value, null)} data-compare-to="">
+              <select id={`${id}-to`} className={`${SPECS_FILTER_SELECT} max-w-full min-w-0 sm:max-w-96 pointer-coarse:min-h-11`} value={to ?? 'current'} onChange={(event) => go(event.target.value === 'current' ? null : event.target.value, null)} data-compare-to="">
                 <option value="current">{t('specs.releases.compare.now')}</option>
                 {to !== null && (others.status !== 'ready' || !others.value.some((r) => r.id === to)) && <option value={to}>{otherName}</option>}
                 {others.status === 'ready' && others.value.filter((r) => r.id !== releaseId || r.id === to).map((r) => <option key={r.id} value={r.id}>{t('specs.releases.compare.option', { name: r.name, time: dateTime(r.frozenAt!) })}</option>)}
               </select>
               {others.status === 'error' && <SpecsProblemNotice problem={releaseProblem(others.error)} />}
             </div>
-            {!isNew && code && <CompareCode orgId={org.orgId} from={code.from} to={code.to} />}
           </div>
           {documentId !== null && sides ? (
             <DocumentCompare key={`${to ?? ''}:${documentId}`} org={org} projectKey={project.key} releaseId={sides.from} to={sides.to} documentId={documentId} client={client} names={sides.reversed ? { from: sideName(otherName), to: name } : { from: name, to: sideName(otherName) }} change={compare.status === 'ready' ? compare.value.documents.find((d) => d.documentId === documentId) : undefined} onBack={() => go(to, null)} />

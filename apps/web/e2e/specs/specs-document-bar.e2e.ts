@@ -1,5 +1,5 @@
 /**
- * PGE-2 (#1878): one bar for a document, with the new screens (`setNewScreens`). `specs-document-frame.e2e.ts` tests the three parts around it.
+ * PGE-2 (#1878): one bar for a document. `specs-document-frame.e2e.ts` tests the three parts around it.
  *
  * - The bar says the name, the state and one fact, and has Connections, Share and three dots. Under it stands one line of 24 pixels with the
  *   documents of the spec: the open one is strong, pressing another one opens it.
@@ -12,7 +12,6 @@
  * - An action that the server refuses says so at the bar, and the text stays. An answer of three seconds shows that it waits, and pressing
  *   twice does it once.
  * - Shift+F10 on the name opens the menu. On a phone it fits, with every entry 44 pixels high, and the phases stand below the text.
- * - With the switch off it is the page of before.
  * - axe finds nothing serious with the menu, the bar at the text and the list open, light and dark.
  */
 import type { Page } from '@playwright/test'
@@ -23,7 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { chooseMode, documentActions, runDocumentAction, runSelectionAction, selectionActions } from './support/document-actions.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { commentsBeside, showTab } from './support/side-panel.ts'
 import { caretAtEndOf, documentText, editorContent, lockDocument, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -61,7 +60,6 @@ async function shop(team: SpecsTeam, text = TEXT) {
   const spec = await createSpec(team, project.id, { name: 'Saved basket', type: 'feature' })
   const documents = Object.fromEntries(spec.documents.map((d) => [d.kind, d.id]))
   await seedDocument(team, documents.requirements!, text)
-  await setNewScreens(team, true)
   return { project, spec, documents, requirements: documents.requirements!, url: (document = 'requirements', query = '') => `${specsPaths.spec(team.orgSlug, 'BAR', spec.slug, document)}${query}` }
 }
 
@@ -709,7 +707,7 @@ test('a phone, the keyboard and long words: the menu fits, everything is 44 pixe
   }
 })
 
-test('Shift+F10 on the name, a second tab, dark, and the switch off and on again', async ({ page, browser, context, specsTeam }) => {
+test('Shift+F10 on the name, a second tab, and dark', async ({ page, browser, context, specsTeam }) => {
   test.setTimeout(200_000)
   const team = await specsTeam(browser, TEAM)
   const { url, requirements } = await shop(team)
@@ -741,17 +739,6 @@ test('Shift+F10 on the name, a second tab, dark, and the switch off and on again
   await expectNoSeriousViolations(page)
   await page.emulateMedia({ colorScheme: 'light' })
 
-  // off: the page of before, with its buttons over the text; on again: one bar
-  await setNewScreens(team, false)
-  await reloadShown(page, team, ready(page))
-  await expect(page.locator('[data-document-toolbar]')).toBeVisible()
-  await expect(bar(page)).toHaveCount(0)
-  await expect(page.locator('[data-phase-line]')).toHaveCount(0)
-  await caretAtEndOf(page, SENTENCE)
-  await page.keyboard.type(' /')
-  await expect(slash(page)).toHaveCount(0)
-  await setNewScreens(team, true)
-  await reloadShown(page, team, ready(page))
   await expect(bar(page)).toBeVisible()
   await expect(page.locator('[data-document-toolbar]')).toHaveCount(0)
   await runDocumentAction(page, 'doc-files.download')

@@ -87,7 +87,6 @@ function OneSort({ client, params, sort, system, seq, named, filter, onFilter, i
   onStale(): void
   onShow(sort: CodeSort): void
 }) {
-  const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
   const at = { ...params, sortId: sort.id }

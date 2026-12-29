@@ -1,4 +1,4 @@
-/* LIV-5: the review bar of the new screens, and what stands at the change that it shows. In rem, so that they grow with the text
+/* LIV-5: the review bar, and what stands at the change that it shows. In rem, so that they grow with the text
    size of the browser. */
 
 /* Under the text of a `DocumentFrame` it has a strip of its own, which nothing scrolls under. On a page without a frame it lies over

@@ -206,7 +206,7 @@ describe('RVW-4: a change whose words are others by now', () => {
     const old = () => {
       const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
       const { editor, view } = fakeEditor(now)
-      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds: true })
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
       return [...commentHighlightsKey.getState(view.state)!.outdated]
     }
     expect(old()).toEqual([])
@@ -233,7 +233,7 @@ describe('RVW-4: a change whose words are others by now', () => {
     const old = (doc: CollabDoc) => {
       const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(doc, KIND), plugins: [ySyncPlugin(doc.getXmlFragment(SPEC_COLLAB_FIELD))] })
       const { editor, view } = fakeEditor(now)
-      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds: true })
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
       return [...commentHighlightsKey.getState(view.state)!.outdated]
     }
     const page = yjsAdapter.createDoc()
@@ -249,16 +249,11 @@ describe('RVW-4: a change whose words are others by now', () => {
     expect(old(page), 'and a change of its words').toEqual([lock.id])
   })
 
-  test('the page is told once, and without the new screens nothing is looked up', () => {
+  test('the page is told once', () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear', offer })
     const store = storeWith([lock])
     store.upsert(lock)
-    const { editor, view } = fakeEditor(state)
-    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
-    write(ydoc, 'the account', 'x')
-    view.dispatch(view.state.tr.setMeta(commentHighlightsKey, true))
-    expect(commentHighlightsKey.getState(view.state)!.outdated.size).toBe(0)
     let told = 0
     store.subscribe(() => told++)
     for (let i = 0; i < 3; i++) store.setPlaced(new Map(), new Set([lock.id]))
@@ -318,10 +313,10 @@ describe('RVW-5: the answer that a person looks at, drawn where it would go', ()
     const store = storeWith(threads)
     for (const one of threads) store.upsert(one)
     store.setPreview(preview)
-    return (kinds = true) => {
+    return () => {
       const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
       const { editor, view } = fakeEditor(now)
-      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds })
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
       const value = commentHighlightsKey.getState(view.state)!
       const drawn = value.decorations.find().filter((one) => String((one as never as { type: { attrs?: { class?: string } } }).type.attrs?.class ?? '').includes('spec-answer-old'))
       return { old: value.isPreviewOld, struck: drawn.map((one) => textAt(view.state, one)) }
@@ -335,7 +330,6 @@ describe('RVW-5: the answer that a person looks at, drawn where it would go', ()
     const wide = anchored(ydoc, state, 'must lock the account').anchor
     const draw = world(ydoc, [lock], { threadId: lock.id, anchor: wide, change, isOwn: false })
     expect(draw()).toEqual({ old: false, struck: ['must lock the account'] })
-    expect(draw(false)).toEqual({ old: false, struck: [] })
     write(ydoc, 'the account', 'x')
     expect(draw()).toEqual({ old: true, struck: [] })
   })

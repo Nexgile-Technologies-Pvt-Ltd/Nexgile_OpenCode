@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import type { ChangeRequestList, ChangeRequestQuarter, ChangeRequestSummary, ChangeRequestUrgentFix, SpecProjectDetail } from '@nexgile/platform-client'
 import { Download, GitPullRequestArrow, Plus, Settings } from 'lucide-react'
 import { formatNumber } from '../../format'
-import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { useFlag } from '../../shell/flags'
 import { nameProps } from '../../shell/display'
@@ -24,7 +24,6 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { fileNameOf } from '../demands/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import { WithProject } from '../pages/ProjectHomePage'
 import { changePath, newChangePath, urgentFixesPath, urgentFixPath } from '../paths'
@@ -146,7 +145,7 @@ export function RequiredNote({ required, hasFrozen, on }: { required: boolean; h
   return <p className="max-w-3xl text-label-sm font-medium" data-change-required-on="">{t(hasFrozen ? 'specs.changes.requiredOn' : 'specs.changes.requiredLater')}</p>
 }
 
-/** The states that leave some of the requests and not all, for the line above the list of the new screens; the one that is chosen stays. */
+/** The states that leave some of the requests and not all, for the line above the list; the one that is chosen stays. */
 export const statesToChoose = (counts: ChangeRequestList['counts'], chosen: StateFilter): readonly StateFilter[] => {
   const all = countOf(counts, 'all')
   const states = STATE_FILTERS.filter((s) => s === 'all' || s === chosen || (countOf(counts, s) > 0 && countOf(counts, s) < all))
@@ -159,7 +158,6 @@ const searchNow = () => (typeof window === 'undefined' ? '' : window.location.se
 
 function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const [filter, setFilter] = useState<StateFilter>(() => stateFilterOf(searchNow()))
   const [list, setList] = useState<List>({ status: 'loading' })
@@ -220,7 +218,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const value = list.status === 'ready' ? list.value : null
   const total = value ? countOf(value.counts, 'all') : 0
   const mayExport = value !== null && (total > 0 || value.urgentFixes.length > 0)
-  const states = !newScreens ? STATE_FILTERS : value ? statesToChoose(value.counts, filter) : []
+  const states = value ? statesToChoose(value.counts, filter) : []
   const own: OwnInBar = {
     fact: t('specs.changes.fact'),
     action: value !== null && value.mayCreate && { id: 'new', label: t('specs.changes.new'), icon: Plus, href: newChangePath(org.slug, project.key), data: { 'data-change-new-open': '' } },
@@ -232,36 +230,19 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="changes" own={own}>
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-change-requests="">
-        {newScreens ? (
-          <h2 id={`${id}-title`} className="sr-only">{t('specs.changes.title')}</h2>
-        ) : (
-          <div className="specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-              <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.changes.title')}</h2>
-              <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.changes.intro')}</p>
-              {value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
-            </div>
-            {value && (
-              <div className="flex min-w-0 flex-wrap gap-2">
-                {value.mayCreate && <ShellLink href={newChangePath(org.slug, project.key)} className={PRIMARY_BUTTON_CLASS} data-change-new-open="">{t('specs.changes.new')}</ShellLink>}
-                {mayExport && <SecondaryButton className="gap-1.5" onClick={download} disabled={csv.busy} aria-busy={csv.busy} data-change-export=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(csv.busy ? 'specs.changes.exporting' : 'specs.changes.exportCsv')}</SecondaryButton>}
-                {value.mayChangeSettings && <SecondaryButton onClick={() => setSetting(true)} data-change-settings-open="">{t('specs.changes.settings.open')}</SecondaryButton>}
-              </div>
-            )}
-          </div>
-        )}
-        {newScreens && value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
+      <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-change-requests="">
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.changes.title')}</h2>
+        {value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
         <SpecsProblemNotice problem={csv.problem} />
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
-        {states.length > 0 && <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments={newScreens ? 'compact' : 'filter'} className="flex min-w-0 flex-wrap gap-1">
+        {states.length > 0 && <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments="compact" className="flex min-w-0 flex-wrap gap-1">
           {states.map((s) => (
             <button
               key={s}
               type="button"
               aria-pressed={filter === s}
               onClick={() => setFilter(s)}
-              className={`${newScreens ? 'min-h-8 py-1' : 'min-h-9 py-1.5'} px-3 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+              className={`min-h-8 py-1 px-3 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
               data-change-filter={s}
             >
               {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: countOf(value.counts, s) }) : t(FILTER_KEYS[s])}

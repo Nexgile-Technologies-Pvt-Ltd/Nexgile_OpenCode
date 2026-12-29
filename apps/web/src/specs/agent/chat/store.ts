@@ -60,7 +60,7 @@
  *   stream is broken for longer than a moment, or the browser is offline, `connectingAgain` says so; a stream that brings
  *   nothing for a minute (the platform sends a sign of life every 25 s) is broken too, and is opened again.
  * - LIV-6: `readMemory()` reads how much of the open chat its agent still knows (`memory`), once for each state of the chat;
- *   the view asks for it on the new screens. `goOn(chatId)` has the platform make a chat that goes on from that one and opens it:
+ *   the view asks for it. `goOn(chatId)` has the platform make a chat that goes on from that one and opens it:
  *   its first answer, the summary, streams like any other. `correctSummary(text)` changes it before the first question,
  *   `declineGoOn()` is **Not now**.
  * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the

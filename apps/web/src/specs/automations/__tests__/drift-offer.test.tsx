@@ -11,7 +11,7 @@ import { PlatformApiError, type CodeDriftOffer, type CodeDriftOfferAnswer, type 
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { activityWords } from '../../components/ActivityList'
 import { createDriftOfferStore, driftCardAnswer, driftOfferStoreFor, repositoryWords, resetDriftOffers, type DriftOfferClient, type DriftOfferState, type DriftOfferStore } from '../drift-offer'
-import { DriftOfferCard, DriftOfferLine, type DriftOfferProps } from '../DriftOffer'
+import { DriftOfferCard, type DriftOfferProps } from '../DriftOffer'
 import { automationProblem } from '../model'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -169,7 +169,6 @@ describe('repositories in a sentence', () => {
 const store: Pick<DriftOfferStore, 'turnOn' | 'notNow'> = { turnOn: async () => {}, notNow: async () => {} }
 const props = (state: Partial<DriftOfferState>): DriftOfferProps => ({ state: { answer: null, busy: null, done: null, problem: null, ...state }, store, orgSlug: 'acme-dev', projectKey: 'NEX' })
 const card = (state: Partial<DriftOfferState>) => render(createElement(DriftOfferCard, props(state)))
-const line = (state: Partial<DriftOfferState>) => render(createElement(DriftOfferLine, props(state)))
 const at = { runAnswer: OFFERED.runAnswer }
 
 describe('the card', () => {
@@ -245,27 +244,6 @@ describe('the card', () => {
     const html = card({ answer: { ...OFFERED, offer: offer({ repositories: [{ repositoryId: REPO1, fullName: `acme/${SCRIPT}`, documents: 1, firstCheck: true }] }) } }) + card({ answer: { ...OFFERED, offer: null, ask: { documents: 2, people: [SCRIPT, 'محمد'] } } })
     expect(html).not.toContain('<script>')
     expect(textOf(html)).toContain('محمد')
-  })
-})
-
-describe('the Design page’s line', () => {
-  test('one sentence and two buttons; the costs only after Turn on', () => {
-    const html = line({ answer: OFFERED })
-    expect(textOf(html)).toBe('Nobody checks if these 14 documents still match the code. Turn on Not now')
-    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-drift-offer-open=""/)
-    expect(html).not.toContain('data-drift-offer-turn-on')
-    expect(textOf(line({ answer: { ...OFFERED, offer: offer({ documents: 1 }) } }))).toContain('Nobody checks if this document still matches the code.')
-  })
-
-  test('nothing for a person who may not turn it on, before it is read, or for a press on the card', () => {
-    expect(line({})).toBe('')
-    expect(line({ answer: { ...OFFERED, offer: null, ask: { documents: 14, people: ['Olivia Owner'] } } })).toBe('')
-    expect(line({ answer: NOTHING, done: { ...at, place: 'chat', what: 'hidden' } })).toBe('')
-  })
-
-  test('what a press on the page did, or why it was refused, stays there', () => {
-    expect(textOf(line({ answer: NOTHING, done: { ...at, place: 'page', what: 'on', turnedOn: [on()] } }))).toContain('Detect code drift is on for acme/api.')
-    expect(textOf(line({ answer: NOTHING, problem: { ...at, place: 'page', error: err(403, 'feature_disabled') } }))).toContain(en('specs.automations.errors.featureDisabled'))
   })
 })
 

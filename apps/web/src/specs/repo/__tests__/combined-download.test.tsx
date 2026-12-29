@@ -113,21 +113,19 @@ describe('the pages', () => {
     expect(pair([A], false).match(/disabled=""/g)?.length).toBe(3)
   })
 
-  test('the spec list renders the pair under its filters, for every role (reading is enough)', () => {
+  test('the spec list renders the pair under its rows, for every role (reading is enough)', () => {
     const html = render(
       createElement(SpecList, {
         orgSlug: 'acme-dev',
         projectKey: 'LED',
         snapshot: ready([spec()]),
         now: Date.now(),
-        mayCreate: false,
-        onNewSpec: () => undefined,
         onRetry: () => undefined,
         download: (specIds, isReady) => createElement(SpecsCombinedDownload, { orgId: ORG_ID, projectId: PROJECT_ID, projectKey: 'LED', specIds, ready: isReady }),
       }),
     )
-    expect(html.indexOf('data-combined-download-group="specs"')).toBeGreaterThan(html.indexOf('data-filter="phase"'))
-    expect(html.indexOf('data-combined-download-group="specs"')).toBeLessThan(html.indexOf('data-spec-list=""'))
+    expect(html).toContain('data-spec-list=""')
+    expect(html.indexOf('data-combined-download-group="specs"')).toBeGreaterThan(html.lastIndexOf('data-spec-row='))
     // no filter: every spec, so no ids
     expect(textOf(html)).toContain('Download as one file:')
   })

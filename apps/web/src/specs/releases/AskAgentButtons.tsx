@@ -22,7 +22,7 @@ export function AskAboutRelease({ orgId, release, of = false }: { orgId: string;
   )
 }
 
-export function CompareCode({ orgId, from, to }: { orgId: string; from: Named; to: Named | null }) {
+function CompareCode({ orgId, from, to }: { orgId: string; from: Named; to: Named | null }) {
   const { t } = useTranslation()
   useFlag('specs.code_releases', orgId)
   if (!compareCodeShown(orgId, from, to)) return null

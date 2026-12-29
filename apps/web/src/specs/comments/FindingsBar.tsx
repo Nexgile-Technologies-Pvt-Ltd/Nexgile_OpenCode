@@ -4,7 +4,7 @@
  * Without a finding there is no bar.
  *
  * It also draws the place that a finding contradicts in the side sheet (`PassageSheet`), because it stands on every page
- * with a document. `useNewScreens()` decides whether any of it is there.
+ * with a document.
  */
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +16,6 @@ import { KindChip } from '../components/KindChip'
 import { useSheet } from '../components/sheet-address'
 import { DifferenceSheets } from '../differences/DifferenceSheet'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { COMMENT_BUTTON } from './buttons'
 import { COMMENTS_PANEL_ID, showThreadText } from './attach'
 import { inOrder, isOpenFinding, type KindCounts } from './kinds'
@@ -55,7 +54,7 @@ export function showKind(ctx: Pick<SpecDocumentContext, 'editor'>, store: Commen
 }
 
 export function FindingsBar({ ctx }: { ctx: SpecDocumentContext }) {
-  return useNewScreens() ? <Bar ctx={ctx} /> : null
+  return <Bar ctx={ctx} />
 }
 
 function Bar({ ctx }: { ctx: SpecDocumentContext }) {

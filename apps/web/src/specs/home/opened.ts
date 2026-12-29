@@ -88,13 +88,13 @@ export function goOnEntries(recents: readonly RecentEntry[], opened: ProjectOpen
 }
 
 /** What the last opened things are now; read again with `refresh`. A failed question changes nothing. */
-export function useOpened(client: SpecsClient, orgId: string, projectId: string, recents: readonly RecentEntry[], isOn: boolean): { opened: ProjectOpened | null; refresh(): Promise<void> } {
+export function useOpened(client: SpecsClient, orgId: string, projectId: string, recents: readonly RecentEntry[]): { opened: ProjectOpened | null; refresh(): Promise<void> } {
   const [opened, setOpened] = useState<ProjectOpened | null>(null)
   const generation = useRef(0)
   const idsOf = (kind: RecentEntry['kind']) => recents.slice(0, Math.min(ASKED, PROJECT_HOME_LIMITS.opened)).flatMap((e) => (e.kind === kind ? [e.id] : [])).join(',')
   const [documents, workItems, files] = [idsOf('document'), idsOf('workItem'), idsOf('file')]
   const refresh = useCallback(async () => {
-    if (!isOn || (!documents && !workItems && !files)) return
+    if (!documents && !workItems && !files) return
     const gen = ++generation.current
     try {
       const answer = await client.call('specs.projects.opened', { params: { orgId, projectId }, query: { documents, workItems, files } })
@@ -102,7 +102,7 @@ export function useOpened(client: SpecsClient, orgId: string, projectId: string,
     } catch {
       // the list is there without it
     }
-  }, [client, orgId, projectId, documents, workItems, files, isOn])
+  }, [client, orgId, projectId, documents, workItems, files])
   useEffect(() => {
     const answers = generation
     void refresh()

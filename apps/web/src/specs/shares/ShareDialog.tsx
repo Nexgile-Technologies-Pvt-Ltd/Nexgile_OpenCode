@@ -8,7 +8,7 @@
  * shared with and the person themself are left out. An organisation's view-only member can only view, whatever is
  * chosen: the dialog says so before sharing. Each change is said aloud (`aria-live`).
  *
- * On the new screens it also says where somebody belongs who should write: in the project (**Members** of its settings).
+ * It also says where somebody belongs who should write: in the project (**Members** of its settings).
  *
  * SGN-2.2: under the organisation's people, the ones from outside (**Invite a guest**, `guests/ProjectGuests.tsx`),
  * while `specs.guests` is on and never in a personal space.
@@ -27,7 +27,6 @@ import { useSession } from '../../shell/session'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { GUESTS_FLAG } from '../guests/model'
 import { ProjectGuests } from '../guests/ProjectGuests'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
 import { projectOfPath, projectSettingsPath } from '../paths'
@@ -55,7 +54,6 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, featu
   const guestsOn = useFlag(GUESTS_FLAG, orgId)
   const org = useOptionalCurrentOrg()
   const personal = org?.personal === true
-  const newScreens = useNewScreens()
   const projectKey = projectOfPath(window.location.pathname)?.key
   const { session } = useSession()
   const selfId = session?.user.id ?? ''
@@ -148,7 +146,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, featu
         </SecondaryButton>
       }
     >
-      {newScreens && org && projectKey && !personal && (
+      {org && projectKey && !personal && (
         <p className="text-label-sm">
           {t('specs.shares.dialog.whoWrites')}{' '}
           <ShellLink href={projectSettingsPath(org.slug, projectKey, 'members')} className="rounded-sm text-accent underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-share-members="">{t('specs.shares.dialog.addToProject')}</ShellLink>

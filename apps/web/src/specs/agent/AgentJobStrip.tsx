@@ -2,7 +2,7 @@
  * The agent's work on the document (a draft, a change that was asked for) over the chats of the tab **Agent** (PGE-3). It is there
  * while somebody asks for it, then alone in the tab, while the agent works on it and while its text waits for an answer, and stays with
  * its result until the person closes it; a form that is cancelled goes at once. After that, and on the next visit, one line says what
- * the last work was and opens it again. What it shows is the panel of the screens of before. While the agent has no AI connection it
+ * the last work was and opens it again. While the agent has no AI connection it
  * can use there is nothing to start: the chats below say who sets it up, and what leads here goes to that card.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'

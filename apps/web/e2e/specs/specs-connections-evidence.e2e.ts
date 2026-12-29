@@ -1,5 +1,5 @@
 /**
- * LNK-4 (#1908): what is connected as a file to give away, from the lower end of the map, with the new screens (`setNewScreens`) on the
+ * LNK-4 (#1908): what is connected as a file to give away, from the lower end of the map, on the
  * local stack.
  *
  * - The sentence beside the button is the first one of the file. The file of a criterion holds the words, the source, the item, the test

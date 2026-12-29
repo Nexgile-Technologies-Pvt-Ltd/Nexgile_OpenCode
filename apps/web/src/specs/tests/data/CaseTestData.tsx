@@ -3,7 +3,7 @@
  * needs them: each table with its rows, and the files to load into the system that is tested. Whoever writes tests takes a table away
  * here, and finds more on the page Test data.
  *
- * In a run it says nothing while the case names no rows; the page shows nothing of it on the old screens.
+ * In a run it says nothing while the case names no rows.
  */
 import { useCallback, useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +19,6 @@ import { platform } from '../../../shell/platform'
 import { ShellLink, SpecsProblemNotice } from '../../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../../components/specs-styles'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
-import { useNewScreens } from '../../hooks/useNewScreens'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useSendOf } from '../../hooks/use-send'
 import { testDataPath, testDataSetPath } from '../../paths'
@@ -144,6 +143,5 @@ function CaseTestDataPanel({ orgId, projectId, caseId, at, place, client, onChan
 }
 
 export function CaseTestData(props: CaseTestDataProps) {
-  const isNew = useNewScreens()
-  return isNew ? <CaseTestDataPanel key={`${props.orgId}:${props.caseId}`} {...props} /> : null
+  return <CaseTestDataPanel key={`${props.orgId}:${props.caseId}`} {...props} />
 }

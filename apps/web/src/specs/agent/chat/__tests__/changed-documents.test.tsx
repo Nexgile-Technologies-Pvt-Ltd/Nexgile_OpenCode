@@ -1,5 +1,5 @@
 /**
- * The agent's box on the new screens (LIV-5), without a browser: which documents are being written, how each one stands, the lines
+ * The agent's box (LIV-5), without a browser: which documents are being written, how each one stands, the lines
  * while the agent works and after it, the numbers of the open document from its text, what a decision about every document did for Undo,
  * and the box as drawn for people who decide and who do not. How it fills while the agent works is in `e2e/specs/specs-review-dock.e2e.ts`.
  */

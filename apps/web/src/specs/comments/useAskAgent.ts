@@ -4,7 +4,6 @@ import type { PlatformClient, SpecCommentThread } from '@nexgile/platform-client
 import { useFlag } from '../../shell/flags'
 import type { AgentProblem } from '../agent/model'
 import type { SpecDocumentContext } from '../editor/registries'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { createAskDesk, isLookedAt, type AskDesk, type AskedAll } from './ask-agent'
 import type { CommentStore } from './store'
 
@@ -40,7 +39,6 @@ export interface AskAgent {
 export function useAskAgent(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumentContext, store: CommentStore): AskAgent | null {
   const desk = askDeskFor(client, store)
   useSyncExternalStore(desk.subscribe, desk.version, desk.version)
-  const isNew = useNewScreens()
   const isOn = useFlag('specs.agent_drafting', ctx.guest ? null : ctx.orgId)
   const isLooking = store.list().some(isLookedAt)
   useEffect(() => {
@@ -48,7 +46,7 @@ export function useAskAgent(client: Pick<PlatformClient, 'call'>, ctx: SpecDocum
     const timer = setInterval(() => void store.refresh(), LOOKING_POLL_MS)
     return () => clearInterval(timer)
   }, [isLooking, store])
-  if (!isNew || !isOn || !mayAskAgent(ctx)) return null
+  if (!isOn || !mayAskAgent(ctx)) return null
   return {
     isBusy: (thread) => desk.isAsking(thread.id) || isLookedAt(thread),
     problemOf: (thread) => desk.problemOf(thread.id),

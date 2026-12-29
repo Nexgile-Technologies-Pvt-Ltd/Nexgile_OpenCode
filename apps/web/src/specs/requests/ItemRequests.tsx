@@ -1,21 +1,17 @@
 /**
- * The requests on the page of a work item (SGN-5): those it waits for, with the date promised, those it answers, and
- * **Ask another project**. Of the other project it shows the name and the key of its work item, as the request does.
+ * The requests on the page of a work item (SGN-5): those it waits for, with the date promised, and those it answers. Of the other
+ * project it shows the name and the key of its work item, as the request does.
  */
-import { Forward } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, WorkItemDetail, WorkItemRequest } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../components/parts'
-import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
-import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ItemFold } from '../items/ItemFold'
 import { projectRequestPath } from '../paths'
 import { dayWords } from '../urgent/model'
-import { AskProjectButton } from './AskProject'
 import { RequestState, RequestWarnings } from './parts'
 
 function RequestRows({ requests, orgSlug, projectKey, linked, side }: { requests: readonly WorkItemRequest[]; orgSlug: string; projectKey: string; linked: boolean; side: 'asked' | 'answers' }) {
@@ -48,52 +44,34 @@ function RequestRows({ requests, orgSlug, projectKey, linked, side }: { requests
 interface ItemRequestsProps {
   org: CurrentOrg
   project: SpecProjectDetail
-  item: Pick<WorkItemDetail, 'id' | 'key' | 'status' | 'requests'>
-  client: SpecsClient
-  onSent(): void
-  /**
-   * On the new screens (WRK-2): a folded section with its number, not there without a request. It stands open while something has to be
-   * looked at, such as a date that is too late, and when a request was added. Asking stands in the menu of the item.
-   */
-  fold?: boolean
+  item: Pick<WorkItemDetail, 'requests'>
 }
 
 export function ItemRequests(props: ItemRequestsProps) {
   return <ItemRequestsSection {...props} on={useFlag('specs.project_requests', props.org.orgId)} />
 }
 
-/** The section, while `specs.project_requests` is `on` or off. */
-export function ItemRequestsSection({ org, project, item, client, onSent, on, fold = false }: ItemRequestsProps & { on: boolean }) {
+/**
+ * A folded section with its number, not there without a request. It stands open while something has to be looked at, such as a date that
+ * is too late, and when a request was added. Asking stands in the menu of the item. `on`: whether `specs.project_requests` is.
+ */
+export function ItemRequestsSection({ org, project, item, on }: ItemRequestsProps & { on: boolean }) {
   const { t } = useTranslation()
-  const id = useId()
   const { asked = [], answers = [] } = item.requests ?? {}
-  const open = item.status !== 'done' && item.status !== 'canceled'
   const [askedAtFirst] = useState(asked.length)
   // It does not fold under the eyes of whoever reads it, once there is nothing to look at any more
   const [seen, setSeen] = useState('')
   const toSee = [...new Set([...asked, ...answers].flatMap(r => r.warnings)), ...(asked.length > askedAtFirst ? [`asked ${asked.length}`] : [])].join(' ')
   if (toSee !== '' && toSee !== seen) setSeen(toSee)
+  if (asked.length + answers.length === 0) return null
   // with the switch off, what was agreed still shows, without its page
-  if (!on && asked.length + answers.length === 0) return null
   const rows = { orgSlug: org.slug, projectKey: project.key, linked: on }
-  if (fold) {
-    if (asked.length + answers.length === 0) return null
-    return (
-      <ItemFold name="requests" isOpen={seen !== '' && seen} title={t('specs.projectRequests.title')} count={asked.length + answers.length}>
-        <div className="flex min-w-0 flex-col gap-3" data-item-requests-section="">
-          {asked.length > 0 && <div className="flex flex-col gap-1.5"><p className="text-label-sm text-secondary">{t('specs.projectRequests.side.asked')}</p><RequestRows {...rows} side="asked" requests={asked} /></div>}
-          {answers.length > 0 && <div className="flex flex-col gap-1.5"><p className="text-label-sm text-secondary">{t('specs.projectRequests.item.answers')}</p><RequestRows {...rows} side="answers" requests={answers} /></div>}
-        </div>
-      </ItemFold>
-    )
-  }
   return (
-    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-item-requests-section="">
-      <h2 id={`${id}-h`} className={SPECS_HEADING}><Forward aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.projectRequests.title')}</h2>
-      {asked.length > 0 && <><h3 className="text-label font-semibold">{t('specs.projectRequests.side.asked')}</h3><RequestRows {...rows} side="asked" requests={asked} /></>}
-      {answers.length > 0 && <><h3 className="text-label font-semibold">{t('specs.projectRequests.item.answers')}</h3><RequestRows {...rows} side="answers" requests={answers} /></>}
-      {asked.length + answers.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.projectRequests.item.none')}</p>}
-      {open && <div><AskProjectButton org={org} project={project} client={client} subject={{ kind: 'item', id: item.id, key: item.key }} className="!px-3 text-label-sm" onSent={onSent} /></div>}
-    </section>
+    <ItemFold name="requests" isOpen={seen !== '' && seen} title={t('specs.projectRequests.title')} count={asked.length + answers.length}>
+      <div className="flex min-w-0 flex-col gap-3" data-item-requests-section="">
+        {asked.length > 0 && <div className="flex flex-col gap-1.5"><p className="text-label-sm text-secondary">{t('specs.projectRequests.side.asked')}</p><RequestRows {...rows} side="asked" requests={asked} /></div>}
+        {answers.length > 0 && <div className="flex flex-col gap-1.5"><p className="text-label-sm text-secondary">{t('specs.projectRequests.item.answers')}</p><RequestRows {...rows} side="answers" requests={answers} /></div>}
+      </div>
+    </ItemFold>
   )
 }

@@ -346,5 +346,5 @@ export const runInWorkspaceHref = (orgSlug: string, projectKey: string, itemKey:
   `${runInCloudHref(orgSlug, projectKey, itemKey)}&${CREATED_WORKSPACE_PARAM}=${workspaceId}`
 
 const FOLDED_PROBLEMS: ReadonlySet<string> = new Set(['workspaceForbidden', 'workspaceNotFound', 'branchInvalid', 'repositoryNotInWorkspace'].map(name => `specs.cloudRun.errors.${name}`))
-/** The refusal is about a choice that is folded away on the new screens. */
+/** The refusal is about a choice that is folded away. */
 export const isAboutFolded = (problem: Pick<SpecsProblem, 'key'> | null): boolean => problem !== null && FOLDED_PROBLEMS.has(problem.key)

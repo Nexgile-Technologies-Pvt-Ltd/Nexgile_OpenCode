@@ -1,5 +1,5 @@
 /**
- * What the bar of a frozen release or baseline says on the new screens (SHL-6): that it is frozen and since when, **Compare**, and
+ * What the bar of a frozen release or baseline says (SHL-6): that it is frozen and since when, **Compare**, and
  * the rest of what can be done with it in the menu. What it holds, its date and its code stand on one line under it.
  */
 import { useTranslation } from 'react-i18next'

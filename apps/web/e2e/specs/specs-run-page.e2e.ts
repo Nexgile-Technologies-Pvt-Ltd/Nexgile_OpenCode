@@ -7,7 +7,7 @@
  *   refused by the Git host, without a pull request, merged; light and dark, with axe.
  * - Answers that take seconds, that refuse and that never come; the same words sent twice are one request; a late answer
  *   does not bring a stopped run back.
- * - A story of five items, the runs before, a run from before there were steps, and the screens of before.
+ * - A story of five items, the runs before, a run from before there were steps.
  * - 1440 to 320 pixels, the zoom of 200 %, a finger, the keyboard alone, less motion.
  */
 import type { Page } from '@playwright/test'
@@ -15,7 +15,7 @@ import type { CloudRun } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { ago, ALL_DONE, answerCloudRuns, AT_TESTS, BUILT, checkedStep, cloudRunAnswer, leftOver, PLANNED, PULL_REQUEST, readyRun, runStep, triedLine, triedOut, withCheck, withTry, type RunPlace } from './support/cloud-run-answers.ts'
-import { clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
 const box = (page: Page) => page.locator('section.run-box')
@@ -29,7 +29,6 @@ async function anItem(browser: Parameters<SpecsTeamBuilder>[0], specsTeam: Specs
   const project = await createProject(team, { name: 'Shop', key: KEY })
   const client = clientOf(team)
   const made = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Take a voucher code at the checkout', description: { purpose: 'People pay less with a voucher.' } } })
-  await setNewScreens(team, true)
   await page.setViewportSize({ width: 1280, height: 900 })
   const item = specsPaths.item(team.orgSlug, KEY, made.key)
   return { team, at: { orgSlug: team.orgSlug, projectId: project.id, itemKey: made.key, userId: team.owner.userId }, item, pageOf: (run) => `${item}/runs/${run.id}` }
@@ -304,7 +303,7 @@ test('answers that take seconds, that refuse and that never come', async ({ page
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
 })
 
-test('a story of five items, the runs before, a run without steps, and the screens of before', async ({ page, browser, specsTeam }) => {
+test('a story of five items, the runs before, a run without steps', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const { team, at, item, pageOf } = await anItem(browser, specsTeam, page)
   const client = clientOf(team)
@@ -344,14 +343,6 @@ test('a story of five items, the runs before, a run without steps, and the scree
   answers.runs = [old]
   await openShown(page, team, item, page.locator('[data-cloud-run]'))
   await expect(box(page)).toHaveCount(0)
-
-  // The screens of before show a run with steps as every other, and the address of its page is the item
-  answers.runs = [cloudRunAnswer(at)]
-  await setNewScreens(team, false)
-  await openShown(page, team, item, page.locator('[data-cloud-run]'))
-  await expect(box(page)).toHaveCount(0)
-  await openShown(page, team, pageOf(story), page.locator('[data-cloud-run]'))
-  await expect(page.locator('.run-page')).toHaveCount(0)
 })
 
 test('every width, the zoom of 200 %, a finger, the keyboard alone and less motion', async ({ page, browser, specsTeam }, testInfo) => {

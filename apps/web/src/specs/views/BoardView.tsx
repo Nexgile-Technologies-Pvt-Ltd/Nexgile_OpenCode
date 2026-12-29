@@ -75,7 +75,6 @@ export interface BoardViewProps {
   /** `item.version` is the version the person saw: at the pickup of a drag, or when "Move to…" opened. */
   onMove(item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>): void
   /** WRK-1: a card opens its item beside the board; `shown` is the key of the one that is open. */
-  opensSheet?: boolean
   shown?: string | null
 }
 
@@ -121,7 +120,7 @@ interface Pending {
 export function BoardView(props: BoardViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const { field, lanes, sections, lookups, opensSheet = false, shown = null } = props
+  const { field, lanes, sections, lookups, shown = null } = props
   const nameOf = useColumnName(field, lookups.people)
   const statusList = lookups.statuses
   const statuses = useMemo(() => statusChoices(statusList, t, { order: 'board' }), [statusList, t])
@@ -278,7 +277,6 @@ export function BoardView(props: BoardViewProps) {
                     onToggle={props.onToggleColumn}
                     onMoveTo={setMoving}
                     onLoadMore={props.onLoadMore}
-                    opensSheet={opensSheet}
                     shown={shown}
                   />
                 ))}
@@ -301,7 +299,7 @@ export function BoardView(props: BoardViewProps) {
       <DragOverlay dropAnimation={null}>
         {dragged ? (
           <div className="flex w-72 cursor-grabbing flex-col gap-1.5 rounded-md border border-accent bg-background p-2.5 shadow-elev-2" data-drag-overlay="">
-            <CardFace item={dragged} orgSlug={props.orgSlug} />
+            <CardFace item={dragged} orgSlug={props.orgSlug} isCopy />
           </div>
         ) : null}
       </DragOverlay>

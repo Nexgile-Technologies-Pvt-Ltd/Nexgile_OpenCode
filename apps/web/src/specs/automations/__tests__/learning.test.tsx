@@ -4,11 +4,11 @@
  * those that are not shared any more. The browser test (`specs-improve-skills.e2e.ts`) uses the section as a person does.
  */
 import { describe, expect, test } from 'bun:test'
-import { LEARNING_PLACE_KINDS, type LearningCounts, type LearningPlaceKind, type LearningRead, type RecommendedAutomation } from '@nexgile/platform-client'
+import { LEARNING_PLACE_KINDS, type LearningCounts, type LearningPlaceKind, type LearningRead } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOL_NAMES } from '@nexgile/platform-client/mcp-tools'
 import { IMPROVE_SKILLS_ENTRY } from '@nexgile/spec-model/automations/recommended/improve-skills'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { countLines, LEARNING_ENTRY, onThePageOfBefore, PLACE_KIND_KEYS, placesOf, readsAfter, readsAgain } from '../learning-model'
+import { countLines, LEARNING_ENTRY, PLACE_KIND_KEYS, placesOf, readsAfter, readsAgain } from '../learning-model'
 import { LearningReadsView, type LearningReadsState, type LearningReadsViewProps } from '../LearningParts'
 import { SKIP_REASON_KEYS, toolWords } from '../model'
 
@@ -27,7 +27,6 @@ const ready = (items: LearningRead[], nextCursor: string | null = null): Learnin
 describe('what a run read', () => {
   test('the section belongs to the entry that learns, and its words are there', () => {
     expect(LEARNING_ENTRY).toBe(IMPROVE_SKILLS_ENTRY.id)
-    expect(onThePageOfBefore([{ id: LEARNING_ENTRY }, { id: 'weekly-decision-log' }] as RecommendedAutomation[]).map((e) => e.id)).toEqual(['weekly-decision-log'])
     for (const tool of ['read_learning_places', 'note_learning_patterns', 'propose_improvement']) expect(SPECS_MCP_TOOL_NAMES as readonly string[]).toContain(tool)
     for (const tool of ['note_learning_patterns', 'propose_improvement']) expect(toolWords(tool, en)).not.toBe(tool)
     expect(en(SKIP_REASON_KEYS.nothing_to_learn)).toContain('nothing new to learn from')

@@ -14,7 +14,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Anchor, CircleHelp, FileStack, Plus, SearchCheck } from 'lucide-react'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -29,7 +29,6 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { oldSpecsPath, openPointPath } from '../paths'
@@ -98,7 +97,6 @@ export interface PointFiltersBarProps {
 export function PointFiltersBar({ at, filters, counts, members, specs, me, view = null, onFilters }: PointFiltersBarProps) {
   const { t } = useTranslation()
   const id = useId()
-  const newScreens = useNewScreens()
   const owner = filters.owner === me ? 'me' : filters.owner
   const words = (state: PointFilters['state']) => (counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: countOf(counts, state) }) : t(POINT_STATE_KEYS[state]))
   const fields = (
@@ -141,7 +139,7 @@ export function PointFiltersBar({ at, filters, counts, members, specs, me, view 
       </div>
     </>
   )
-  if (newScreens) return (
+  return (
     <div className="min-w-0" data-point-filters="">
       <FilterFold
         count={[filters.kind, filters.verdict, filters.owner, filters.spec].filter(Boolean).length}
@@ -153,30 +151,6 @@ export function PointFiltersBar({ at, filters, counts, members, specs, me, view 
           {statesOf(filters.kind, view).map((state) => <option key={state} value={state}>{words(state)}</option>)}
         </select>
       </FilterFold>
-    </div>
-  )
-  return (
-    // by the width the page has here, which the agent's drawer beside it takes from
-    <div className="@container min-w-0" data-point-filters="">
-      <div className="flex min-w-0 flex-col gap-3 @6xl:flex-row @6xl:items-end @6xl:justify-between">
-        <div role="group" aria-label={t('specs.openPoints.filter.state')} className="flex min-w-0 flex-wrap gap-1">
-          {statesOf(filters.kind, view).map((state) => (
-            <button
-              key={state}
-              type="button"
-              aria-pressed={filters.state === state}
-              onClick={() => onFilters({ ...filters, state })}
-              className={`min-h-9 rounded-lg px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filters.state === state ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
-              data-point-filter-state={state}
-            >
-              {words(state)}
-            </button>
-          ))}
-        </div>
-        <div className={`grid min-w-0 grid-cols-1 gap-3 @md:grid-cols-2 @6xl:shrink-0 ${hasVerdict(filters.kind, view) ? '@2xl:grid-cols-4 @6xl:w-2xl' : '@2xl:grid-cols-3 @6xl:w-xl'}`}>
-          {fields}
-        </div>
-      </div>
     </div>
   )
 }
@@ -217,7 +191,6 @@ const searchNow = () => (typeof window === 'undefined' ? '' : window.location.se
 
 export function Points({ org, project, client, view = null }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; view?: PointView }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const me = useSession().session?.user.id ?? ''
   const [filters, setFilters] = useState<PointFilters>(() => pointFiltersOf(searchNow(), view))
@@ -292,25 +265,8 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="openPoints" own={own}>
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-open-points={view ?? ''}>
-        {!newScreens && <PointsNav at={at} current={view ?? 'points'} />}
-        {newScreens ? (
-          <h2 id={`${id}-title`} className="sr-only">{t(words.title)}</h2>
-        ) : (
-          <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t(words.title)}</h2>
-              <p className="max-w-3xl text-label-sm text-foreground/70">{t(words.intro)}</p>
-              {oldSpecsOn && <ShellLink href={oldSpecsPath(org.slug, project.key)} className="w-fit text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-old-specs-page="">{t('specs.oldSpecs.link')}</ShellLink>}
-            </div>
-            {mayAdd && (
-              <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
-                {mayFind && <SecondaryButton onClick={(e) => find(e.currentTarget)} data-points-find="">{t(words.find)}</SecondaryButton>}
-                <PrimaryButton onClick={() => setAdding(true)} data-point-add="">{t(words.add)}</PrimaryButton>
-              </div>
-            )}
-          </div>
-        )}
+      <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-open-points={view ?? ''}>
+        <h2 id={`${id}-title`} className="sr-only">{t(words.title)}</h2>
         <PointFiltersBar at={at} filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
         <PointsSection list={list} filters={filters} at={at} now={serverNow()} mayAdd={mayAdd} view={view} onMore={() => void more()} onRetry={() => void read(false)} />
       </section>

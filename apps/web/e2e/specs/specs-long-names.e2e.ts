@@ -12,7 +12,7 @@ import { sideways } from '../support/sideways.ts'
 import { steady } from '../support/waits.ts'
 import type { BigProject } from './support/big-project.ts'
 import { showTab } from './support/side-panel.ts'
-import { clientOf, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const WORD = 'Rücksendekostenerstattungsantragsformularbearbeitungsrichtlinien'
 /** `what`, then as many words as there is room for before the long one, so that the name has `chars` characters. */
@@ -172,7 +172,6 @@ const WIDTHS = [320, 390, 1280, 2560]
 test('names as long as they may be: nothing is wider than the window, every name can be read, and nothing lies over a button', async ({ browser, bigProject }) => {
   test.setTimeout(420_000)
   const shop = await bigProject({ isAlone: true, members: [{ email: ADA, orgRole: 'admin', role: 'admin' }] })
-  await setNewScreens(shop.team, true)
   const message = await rename(shop)
   const ada = shop.team.people[ADA]!
   const places = placesOf(shop, message)

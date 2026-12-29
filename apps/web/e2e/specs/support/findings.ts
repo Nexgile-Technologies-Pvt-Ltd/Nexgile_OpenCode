@@ -4,7 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import type { CommentOffer, CommentPlaceInput, FindingKind, SpecCommentThread } from '@nexgile/platform-client'
-import { clientOf, createSpec, setNewScreens, type SpecsTeam } from './specs-fixtures.ts'
+import { clientOf, createSpec, type SpecsTeam } from './specs-fixtures.ts'
 import { editorContent, editorSpec, seedDocuments, type EditorSpec } from './spec-editor.ts'
 
 export const MERGE = `# Basket merge
@@ -114,9 +114,8 @@ const withOffer = (finding: NewFinding): NewFinding => ({
   ...(finding.exact === 'add the numbers' && finding.other?.type === 'document' ? { other: { ...finding.other, offer: OFFER_THERE } } : {}),
 })
 
-/** The page with its findings, for the people of `roles`, with the new screens on. `hasOffers`: each finding offers the change of `OFFERS`; `isLong`: a page with 20 criteria. */
+/** The page with its findings, for the people of `roles`. `hasOffers`: each finding offers the change of `OFFERS`; `isLong`: a page with 20 criteria. */
 export async function findingsPage(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1], extra: readonly NewFinding[] = [], { hasOffers = false, isLong = false } = {}): Promise<FindingsPage> {
-  await setNewScreens(team, true)
   const made = await editorSpec(team, roles)
   const merge = await createSpec(team, made.project.id, { name: 'Basket merge', type: 'feature' })
   const target: EditorSpec = { project: made.project, spec: merge, documents: Object.fromEntries(merge.documents.map((d) => [d.kind, d.id])) }

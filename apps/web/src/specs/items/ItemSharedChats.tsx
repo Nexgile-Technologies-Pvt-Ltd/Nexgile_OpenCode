@@ -9,12 +9,11 @@
  * - Nothing here changes the chats themselves, and nothing is shared from here: a chat is shared from its own Share
  *   dialog by its owner.
  * - An address that names one (`#chat-<id>`, `sharedChatPath`) opens it and goes to it.
- * - LIV-4: on the new screens an answer that had helpers says so: a card for each, "Helper 1", with how it ended and its steps as
+ * - LIV-4: an answer that had helpers says so: a card for each, "Helper 1", with how it ended and its steps as
  *   the reader may see them. What each looked into and told the agent stays with the chat's owner; the copy does not have it.
  * - Read again with the item (`reload`), and when the drawer beside the page shares or unshares a chat on this item.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
-import { MessagesSquare } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -24,8 +23,6 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
-import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { HelperCards } from '../agent/chat/HelperCard'
 import { sharedChatAnchor } from '../paths'
@@ -42,8 +39,6 @@ export interface ItemSharedChatsProps {
   locale: string
   /** Raised when the item is read again (project events): the list is read again. */
   reload?: number
-  /** On the new screens (WRK-2): a folded section with its number, not there while no chat is shared. */
-  fold?: boolean
 }
 
 export type SharedChatsState = { status: 'loading' } | { status: 'ready'; items: SharedAgentChatSummary[] } | { status: 'error'; problem: ShareProblem }
@@ -52,7 +47,7 @@ type CopyState = { status: 'loading' } | { status: 'ready'; chat: SharedAgentCha
 const nothingToRead = () => undefined
 
 /** One message of a copy, read-only. `id`: names it among those of this browser, for the cards that a person opened. */
-export function SharedMessage({ message, place, id, withHelpers = false }: { message: SharedAgentChatMessage; place: { orgSlug: string; projectKey: string }; id: string; withHelpers?: boolean }) {
+export function SharedMessage({ message, place, id }: { message: SharedAgentChatMessage; place: { orgSlug: string; projectKey: string }; id: string }) {
   const { t } = useTranslation()
   const agent = message.role === 'agent'
   const steps = message.steps ?? []
@@ -63,7 +58,7 @@ export function SharedMessage({ message, place, id, withHelpers = false }: { mes
         {agent && message.status !== 'done' && <span className="ml-2 font-normal text-destructive">{t(message.status === 'failed' ? 'specs.workItems.sharedChats.failed' : 'specs.workItems.sharedChats.canceled')}</span>}
       </p>
       {message.skills.length > 0 && <p className="text-foreground/70">{t('specs.workItems.sharedChats.skills', { names: message.skills.join(', ') })}</p>}
-      {withHelpers && message.helpers && (
+      {message.helpers && (
         <HelperCards
           message={{ id, createdAt: message.createdAt, stepCount: steps.length, status: message.status }}
           helpers={message.helpers}
@@ -131,7 +126,6 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
   }, [anchor])
   const [copy, setCopy] = useState<CopyState | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const newScreens = useNewScreens()
   const { client, orgId, itemKey } = props
   useEffect(() => {
     if (!open) return
@@ -187,7 +181,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
         {open && copy?.status === 'ready' && (
           <ol className="flex flex-col gap-1.5" aria-label={t('specs.workItems.sharedChats.copyLabel', { title })} data-shared-chat-messages="">
             {copy.chat.messages.map((m, i) => (
-              <SharedMessage key={i} id={`${share.id}:${i}`} withHelpers={newScreens} message={m} place={{ orgSlug: props.orgSlug, projectKey: props.projectKey }} />
+              <SharedMessage key={i} id={`${share.id}:${i}`} message={m} place={{ orgSlug: props.orgSlug, projectKey: props.projectKey }} />
             ))}
           </ol>
         )}
@@ -229,12 +223,10 @@ export function SharedChatsList({ list, props, onRetry, onUnshare }: { list: Sha
 export function ItemSharedChats(props: ItemSharedChatsProps) {
   const { t } = useTranslation()
   const { client, orgId, itemKey, reload } = props
-  const id = useId()
   const [list, setList] = useState<SharedChatsState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [asking, setAsking] = useState<SharedAgentChatSummary | null>(null)
   const [said, setSaid] = useState('')
-  const heading = useRef<HTMLHeadingElement>(null)
   const section = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
@@ -295,36 +287,23 @@ export function ItemSharedChats(props: ItemSharedChatsProps) {
             drop(asking)
             setSaid(t('specs.workItems.sharedChats.unshared'))
             setAsking(null)
-            // its row (and the button that opened the dialog) is gone: the keyboard goes to the section's heading
-            focusSoon(() => heading.current ?? section.current?.parentElement?.querySelector<HTMLElement>('[data-item-fold="chats"] button') ?? document.querySelector<HTMLElement>('[data-item-comment-input]'))
+            // its row (and the button that opened the dialog) is gone: the keyboard goes to the section's button
+            focusSoon(() => section.current?.parentElement?.querySelector<HTMLElement>('[data-item-fold="chats"] button') ?? document.querySelector<HTMLElement>('[data-item-comment-input]'))
           }}
         />
       )}
     </>
   )
-  if (props.fold) {
-    const failed = list.status === 'error'
-    const isNamed = list.status === 'ready' && list.items.some((share) => named === `#${sharedChatAnchor(share.id)}`)
-    return (
-      <>
-        {(failed || (list.status === 'ready' && list.items.length > 0)) && (
-          <ItemFold name="chats" key={list.status} isOpen={failed || (isNamed && named)} title={t('specs.workItems.sharedChats.title')} count={failed ? null : list.items.length}>
-            <div data-item-shared-chats=""><SharedChatsList list={list} props={props} onRetry={() => setAttempt((n) => n + 1)} onUnshare={setAsking} /></div>
-          </ItemFold>
-        )}
-        {rest}
-      </>
-    )
-  }
+  const failed = list.status === 'error'
+  const isNamed = list.status === 'ready' && list.items.some((share) => named === `#${sharedChatAnchor(share.id)}`)
   return (
-    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-item-shared-chats="">
-      <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className={`${SPECS_HEADING} outline-none`}>
-        <MessagesSquare aria-hidden="true" className={SPECS_HEADING_ICON} />
-        {t('specs.workItems.sharedChats.title')}
-      </h2>
-      <p className="text-label-sm text-foreground/70">{t('specs.workItems.sharedChats.intro')}</p>
-      <SharedChatsList list={list} props={props} onRetry={() => setAttempt((n) => n + 1)} onUnshare={setAsking} />
+    <>
+      {(failed || (list.status === 'ready' && list.items.length > 0)) && (
+        <ItemFold name="chats" key={list.status} isOpen={failed || (isNamed && named)} title={t('specs.workItems.sharedChats.title')} count={failed ? null : list.items.length}>
+          <div data-item-shared-chats=""><SharedChatsList list={list} props={props} onRetry={() => setAttempt((n) => n + 1)} onUnshare={setAsking} /></div>
+        </ItemFold>
+      )}
       {rest}
-    </section>
+    </>
   )
 }

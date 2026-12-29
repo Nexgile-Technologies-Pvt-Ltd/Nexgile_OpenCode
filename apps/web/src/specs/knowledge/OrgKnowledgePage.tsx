@@ -13,7 +13,7 @@
  * DRD-9: under the files, whether a file with a secret is refused (RefuseSecretFilesPanel.tsx).
  * DRD-14: whether a recorded meeting is kept beside its text, while recordings are on (KeepRecordingsPanel.tsx).
  * DSI-6: under that, what the organisation does with personal data that is found (PersonalDataPanel.tsx).
- * OLD-8: and whether its owners may bring real data into tests (RealTestDataPanel.tsx), on the new screens.
+ * OLD-8: and whether its owners may bring real data into tests (RealTestDataPanel.tsx).
  */
 import { useEffect, useState } from 'react'
 import { ArrowRight, Database, FileX2, KeyRound, Mic, Scale, ShieldAlert } from 'lucide-react'
@@ -26,7 +26,6 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { standardsPath } from '../paths'
 import { TEST_DATA_FLAG } from '../tests/data/model'
 import { RealTestDataPanel } from '../tests/data/RealTestDataPanel'
@@ -61,8 +60,7 @@ export default function OrgKnowledgePage() {
   const canApprove = canConnectPlaces(org.role)
   const canErase = canEraseKnowledge(org.role)
   const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, org.orgId)
-  const isNew = useNewScreens()
-  const testDataOn = useFlag(TEST_DATA_FLAG, org.orgId) && isNew
+  const testDataOn = useFlag(TEST_DATA_FLAG, org.orgId)
   const [removedRound, setRemovedRound] = useState(0)
   useEffect(() => {
     if (canErase && window.location.hash === `#${REMOVED_ANCHOR}`) showRemoved()

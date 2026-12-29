@@ -56,7 +56,7 @@ async function openDrawerAt(page: Page, path: string): Promise<void> {
   await expect(box(page)).toBeVisible({ timeout: 60_000 })
 }
 
-/** On the new screens the agent is a tab of the panel beside the document, which has the button. */
+/** The agent is a tab of the panel beside the document, which has the button. */
 const closeDrawer = (page: Page) => page.locator('[data-agent-drawer-close], [data-frame-close-panel]').filter({ visible: true }).first().click()
 
 test('GRN-8: Are the requirements done? is a chip on requirements and feature documents, not on a design; by keyboard; a Viewer; skills off; 320 px', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {

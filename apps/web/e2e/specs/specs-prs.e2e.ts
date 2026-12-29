@@ -71,7 +71,7 @@ test('pull requests link, move and show their items; unlink sticks; settings and
   const firstName = `${repo!.fullName}#${first}`
   await expect(prRow(editor, firstName)).toBeVisible({ timeout: FOLLOW_MS })
   await expect(statusOf(editor)).toHaveValue('in_review', { timeout: FOLLOW_MS })
-  // On the new screens the branch has a line of its own
+  // The branch has a line of its own
   await expect(editor.locator('[data-pr-field="branch"]')).toHaveText('prs-1-lockout')
   await expect((await itemHistory(editor)).locator('[data-item-event="status"][data-item-event-source="github"]')).toContainText(firstName, { timeout: FOLLOW_MS })
 
@@ -85,7 +85,7 @@ test('pull requests link, move and show their items; unlink sticks; settings and
   await expectNoSeriousViolations(editor)
 
   // AC5: unlinked by a person, never linked again by its mentions
-  await prRow(editor, firstName).locator('[data-pr-unlink], [data-item-rest-off]').click()
+  await prRow(editor, firstName).locator('[data-item-rest-off]').click()
   await expect(prRow(editor, firstName)).toHaveCount(0)
   await specsPrs.editPullRequest(repo!.fullName, first, { body: 'Fixes PRS-1, and PRS-2 too.' })
   await expect.poll(async () => (await itemOf(owner, team, 'PRS-2')).links.filter(l => l.kind === 'pull_request').length, { timeout: FOLLOW_MS }).toBe(1)

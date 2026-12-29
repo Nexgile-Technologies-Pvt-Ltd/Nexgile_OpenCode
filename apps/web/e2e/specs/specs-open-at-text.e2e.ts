@@ -9,9 +9,9 @@ import { startInInterFont } from '../support/font.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { editorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, openSpec, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, openSpec, specsPaths, test } from './support/specs-fixtures.ts'
 
-/** On the new screens the properties of a design are among the facts under its name, and not shown at the top of its text. */
+/** The properties of a design are among the facts under its name, and not shown at the top of its text. */
 const firstLine = (page: Page) => page.locator('.ProseMirror > *').filter({ visible: true }).first()
 /** Whether the first 24 px of the text, one line, are in the window with nothing over them. */
 const lineShows = (page: Page) => firstLine(page).evaluate((element) => {
@@ -22,7 +22,7 @@ const steps = (page: Page) => page.locator('.spec-steps')
 /** Where the page of the project begins: under the app's header (less than 0) once it opened further down. */
 const fromTop = (page: Page) => page.locator('[data-project-page]').evaluate((element) => element.getBoundingClientRect().top - document.querySelector('.shell-header')!.getBoundingClientRect().bottom)
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
-/** The new screens (PGE-1): the text begins with the name, right under the bar; the steps are in the panel beside it. */
+/** The text (PGE-1) begins with the name, right under the bar; the steps are in the panel beside it. */
 const isInFrame = (page: Page) => page.locator('[data-document-frame]').isVisible()
 
 test('a spec and a design open at their first line: under the title on a desktop, under the steps on a phone', async ({ browser, specsTeam }) => {
@@ -76,31 +76,4 @@ test('a spec and a design open at their first line: under the title on a desktop
   await page.setViewportSize({ width: 390, height: 844 })
   await openShown(page, team, `${specsPaths.spec(team.orgSlug, spec.project.key, spec.spec.slug, 'requirements')}?thread=none`, firstLine(page))
   await expect(title(page).first()).toBeInViewport()
-})
-
-test('on a phone every link below the steps can be reached, and the steps keep their names in the window', async ({ browser, specsTeam }) => {
-  const team = await specsTeam(browser, [])
-  const spec = await editorSpec(team, {})
-  // the steps and the line below them are of the screens of before; what a phone has instead is in specs-document-bar
-  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
-  const page = team.owner.page
-  await page.setViewportSize({ width: 320, height: 720 })
-  await openSpec(page, team, spec.project.key, spec.spec.slug, 'requirements')
-  const more = page.locator('[data-spec-documents] nav')
-  await expect(more.locator('[data-scope-tab-link]')).toBeAttached()
-
-  // Safari and Firefox move the line only as far as the link needs, which 'nearest' does in every browser
-  const outside = await more.evaluate((line) => {
-    const box = line.getBoundingClientRect()
-    return [...line.querySelectorAll('a, button')].filter((link) => {
-      line.scrollLeft = 0
-      link.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      const at = link.getBoundingClientRect()
-      return at.left < box.left - 1 || at.right > box.right + 1
-    }).map((link) => link.textContent)
-  })
-  expect(outside).toEqual([])
-  const names = page.locator('.spec-steps b')
-  await expect(names).toHaveCount(4)
-  for (const name of await names.all()) expect(await name.evaluate((b) => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth)).toBe(true)
 })

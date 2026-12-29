@@ -15,7 +15,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const dialog = (page: Page, name: 'rename-item' | 'delete-item') => page.locator(`[data-settings-dialog="${name}"]`)
@@ -29,7 +29,7 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   const editor = team.people[EDITOR]!
   const spec = await createSpec(team, project.id, { name: 'Refnud reasons', type: 'feature', description: 'Kept text.' })
   const home = specsPaths.project(team.orgSlug, 'REN')
-  const list = HAS_NEW_SCREENS ? `${home}/requirements` : home
+  const list = `${home}/requirements`
 
   // the Editor: Rename, no Delete
   const as = editor.page

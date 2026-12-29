@@ -1,20 +1,20 @@
 /**
- * The Knowledge page of a project for the tests that hold on both: on the page of today every file is a row with everything in it; on the
- * new screens (KNW-1) the files are the rows of a tree, and everything about a file stands on its own page. A test says what it wants of a
- * file or of the search, and this says where that is.
+ * The Knowledge page of a project (KNW-1): the files are the rows of a tree, and everything about a file stands on its own page. The
+ * knowledge of the organisation, in its settings, is a list in which every file is a row with everything in it. A test says what it wants
+ * of a file or of the search, and this says where that is.
  */
 import type { Locator, Page } from '@playwright/test'
 import type { KnowledgeFile } from '@nexgile/platform-client'
 import { showTab } from './side-panel.ts'
 import { barTitle, dialogOf, giveName, homeOf, rowOf } from './knowledge-shop.ts'
 import { collabStatus, editorContent, pasteHtml } from './spec-editor.ts'
-import { expect, HAS_NEW_SCREENS, openShown, type SpecsTeam } from './specs-fixtures.ts'
+import { expect, openShown, type SpecsTeam } from './specs-fixtures.ts'
 
 /** Under this width the frame of a page shows one part at a time (`document-frame.ts`). */
 const PHONE_UNDER_PX = 640
 
-/** Whether the page is the one with the tree. The knowledge of the organisation, in its settings, is a list on both. */
-const hasTree = (page: Page): boolean => HAS_NEW_SCREENS && !page.url().includes('/settings/')
+/** Whether the page is the one with the tree. The knowledge of the organisation, in its settings, is a list. */
+const hasTree = (page: Page): boolean => !page.url().includes('/settings/')
 
 /**
  * What the page asks for about a file, a page or a folder that was just deleted: it hears of the deletion, at times before the answer to its own request, and
@@ -34,7 +34,7 @@ export const row = (page: Page, name: string): Locator =>
 /** The line of the file in the list, whatever is open beside it. */
 export const listed = (page: Page, name: string): Locator => (hasTree(page) ? rowOf(page, name) : row(page, name))
 
-/** Every file in the list; on the new screens those of the folders that are open. */
+/** Every file in the list; those of the folders that are open. */
 export const everyFile = (page: Page): Locator => page.locator(hasTree(page) ? '.document-tree > [data-kind="item"]' : '[data-knowledge-file]')
 
 /** The tree has its first rows and what is connected, or says that there is nothing. */
@@ -269,8 +269,8 @@ export async function deleteFile(page: Page, name: string): Promise<void> {
   await expect(listed(page, name)).toHaveCount(0)
 }
 
-/** Where a place of another system is connected: the page of today has the button for it, the new screens a page of its own. */
-export const connectPath = (knowledge: string): string => (HAS_NEW_SCREENS && !knowledge.includes('/settings/') ? `${knowledge}?source=new` : knowledge)
+/** Where a place of another system is connected: a page of its own in a project, and a button in the settings of the organisation. */
+export const connectPath = (knowledge: string): string => (!knowledge.includes('/settings/') ? `${knowledge}?source=new` : knowledge)
 
 /** What the organisation shares with the project, as the page names it: in the tree, which shows what was found while words stand in its search. */
 export async function sharedSources(page: Page): Promise<Locator> {
@@ -286,7 +286,7 @@ export const listedSource = (page: Page, name: string): Locator => page.locator(
 /** Opens what the page says of a source that is connected: its row among the others, or its own page. */
 export async function openSource(page: Page, team: SpecsTeam, knowledge: string, name: string): Promise<Locator> {
   const source = page.locator('[data-knowledge-connected], [data-knowledge-shared-source], [data-knowledge-script-source]').filter({ has: page.getByText(name, { exact: true }) })
-  if (!HAS_NEW_SCREENS || knowledge.includes('/settings/')) {
+  if (knowledge.includes('/settings/')) {
     await openShown(page, team, knowledge, source)
     return source
   }

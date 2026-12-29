@@ -46,7 +46,7 @@ import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { asOwner } from '../support/workspace.ts'
 import { fixtureShop, type FixtureShop } from './support/fixture-shop.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectBackAt, hasTool, pressTool, tool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -57,19 +57,18 @@ const { cases: CASES, password: PASSWORD } = RUN_TESTS_SCENARIO
 
 const runUrl = (team: SpecsTeam, key: string, runId: string, search = '') => `${specsPaths.project(team.orgSlug, key)}/tests/runs/${runId}${search}`
 const AGENT = '[data-run-agent]'
-/** The button, or the entry of the menu that it is on the new screens. */
+/** The entry of the bar's menu. */
 const agentButton = (page: Page) => tool(page, AGENT)
-/** Run with agent waits, and says why: in its tooltip, or on the new screens in a line below its name. */
+/** Run with agent waits, and says why in a line below its name. */
 async function agentWaits(page: Page, why: string): Promise<void> {
   // a page read again may not have heard the run's state yet
   await expect(async () => {
     const button = await agentButton(page)
     await expect(button).toHaveAttribute('data-run-agent', 'off', { timeout: 1_000 })
-    if (HAS_NEW_SCREENS) await expect(button).toContainText(en(why), { timeout: 1_000 })
-    else await expect(button).toHaveAttribute('title', en(why), { timeout: 1_000 })
+    await expect(button).toContainText(en(why), { timeout: 1_000 })
     await expect(button).toHaveAttribute('aria-disabled', 'true')
   }).toPass({ timeout: 20_000 })
-  if (HAS_NEW_SCREENS) await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
 }
 const DIALOG = 'dialog[data-settings-dialog="run-with-agent"]'
 const dialog = (page: Page) => page.locator(DIALOG)

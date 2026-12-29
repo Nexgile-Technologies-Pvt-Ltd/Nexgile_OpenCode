@@ -1,5 +1,5 @@
 /**
- * SHL-6 (#1883): every page of a project on the new screens, at every width, for everybody who may be there, in one project that is well
+ * SHL-6 (#1883): every page of a project, at every width, for everybody who may be there, in one project that is well
  * filled (`buildBigProject`).
  *
  * It begins at one page of each kind of thing and goes on where the pages lead: the project's menu, **All tools**, the settings and the links
@@ -25,7 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { openStill } from './support/measure.ts'
-import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { missedByThumb } from './support/thumb.ts'
 
@@ -226,14 +226,12 @@ test.afterEach(closeGuests)
 test('every page of a project fits every window, is made for a thumb on a phone, and is sound for axe in light and dark', async ({ browser, specsTeam }) => {
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   expect((await walkAs(browser, shop, 'the Owner', shop.team.owner.page, WHOLE, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
 })
 
 test('made larger by 200 and 400 percent, and with letters twice as large, every page fits the window and has room in it', async ({ browser, specsTeam }) => {
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   expect((await walkAs(browser, shop, 'the Owner, made larger', shop.team.owner.page, ZOOMED, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
 })
 
@@ -241,7 +239,6 @@ test('an Editor, a Viewer and a guest: what they see leads to pages that are the
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam, { members: [{ email: VIEWER, orgRole: 'viewer', role: 'viewer' }] })
   const { team, project } = shop
-  await setNewScreens(team, true)
   // the history of the project is not empty
   await clientOf(team).call('specs.versions.create', { params: { orgId: team.orgId, documentId: shop.documents.requirements! }, body: { name: 'For the review' } })
   const email = newAddress('guest')

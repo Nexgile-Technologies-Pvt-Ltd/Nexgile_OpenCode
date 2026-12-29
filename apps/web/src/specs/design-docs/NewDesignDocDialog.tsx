@@ -15,7 +15,6 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf, detailString } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { followTitle } from '../product-docs/NewProjectDocDialog'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -127,7 +126,6 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, onClose,
   })
   const [repositories, setRepositories] = useState<SpecProjectRepository[]>([])
   const [categories, setCategories] = useState<DesignCategory[]>([])
-  const newScreens = useNewScreens()
   /** The features without a design; null while they are not known. */
   const [features, setFeatures] = useState<FeatureChoice[] | null>(feature ? [feature] : null)
   const [touched, setTouched] = useState(false)
@@ -158,7 +156,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, onClose,
       open.current = false
     }
   }, [client, orgId, projectId])
-  const asksFeatures = newScreens && feature === undefined
+  const asksFeatures = feature === undefined
   useEffect(() => {
     if (!asksFeatures) return
     let isOpen = true

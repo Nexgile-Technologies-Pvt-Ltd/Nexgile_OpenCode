@@ -1,5 +1,5 @@
 /**
- * PGE-7 on the document pages, on the new screens: the bar of a one-page summary, and **One-page summary** in the menu of the product
+ * PGE-7 on the document pages: the bar of a one-page summary, and **One-page summary** in the menu of the product
  * overview and of a spec. In the browser only, and a hot reload removes the registration before the module runs again.
  */
 import { createElement } from 'react'

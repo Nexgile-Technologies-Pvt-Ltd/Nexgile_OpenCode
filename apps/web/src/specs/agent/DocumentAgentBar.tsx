@@ -11,7 +11,7 @@
  *
  * A page that the agent is writing already in the project's chat, once **New change** made it, offers no second draft (HLP-2).
  *
- * On the page of a document of the new screens (PGE-2) the first two are cards over the panel, and there is no line above
+ * In the frame of a document (PGE-2) the first two are cards over the panel, and there is no line above
  * the text at all.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'

@@ -11,7 +11,7 @@
  * - At 1280 px and wider it stands beside the page, which narrows; from 768 px it lies over the page's right side; below
  *   768 px it is a full-screen sheet. Its width (320 to 720 px, by dragging its edge or with the arrow keys on it) and
  *   whether it is open are kept per browser.
- * - PGE-1: on a document's page of the new screens it lies in the panel of that page (`s.seat`): without its header and its
+ * - PGE-1: on a document's page it lies in the panel of that page (`s.seat`): without its header and its
  *   own edge, because the panel has a tab and an edge for it.
  * - Not on the project's own Agent page, which shows the same chats in full.
  * - AGT-3.2: above the question box, the skills of the page's categories (a work item's, a requirements document's…).
@@ -22,7 +22,6 @@
  * - GRN-1.3: under its title, the progress strip of the project's Get started run while it is under way (`GetStarted.tsx`).
  */
 import { SpecsIcon } from '../../components/SpecsIcon'
-import { useNewScreens } from '../../hooks/useNewScreens'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Focus, X } from 'lucide-react'
@@ -192,7 +191,7 @@ const begun = new WeakSet<ChatStore>()
  * AGT-5: the drawer's tabs: the chats opened there (the open one joins them), kept per person and project in this
  * browser; a tab of a chat no longer in the list (deleted, archived) goes once the whole list is known.
  */
-function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: string; projectId: string }, goesOnAfterReload: boolean) {
+function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: string; projectId: string }) {
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const key = scope.userId ? chatTabsKey({ userId: scope.userId, orgId: scope.orgId, projectId: scope.projectId }) : null
   const [tabs, setTabs] = useState<{ key: string | null; ids: string[] }>(() => ({ key, ids: key ? readChatTabs(safeStorage(), key) : [] }))
@@ -212,11 +211,11 @@ function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: 
   const { chats } = state
   const isUntouched = chatId === null && state.draft === '' && state.references.length === 0
   useEffect(() => {
-    if (!goesOnAfterReload || !key || chats === undefined || begun.has(store)) return
+    if (!key || chats === undefined || begun.has(store)) return
     begun.add(store)
     const id = isUntouched ? chatThatGoesOn(chats, ids) : null
     if (id) void store.open(id)
-  }, [goesOnAfterReload, key, chats, isUntouched, ids, store])
+  }, [key, chats, isUntouched, ids, store])
   const byId = new Map<string, AgentChat>((state.chats ?? []).map((c) => [c.id, c]))
   if (state.current) byId.set(state.current.id, state.current)
   const whole = state.chats !== undefined && !state.nextCursor
@@ -312,7 +311,6 @@ function StandingHeader({ titleId, width }: { titleId: string; width: number }) 
 
 function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   const s = useAgentDrawer()
   const store = useMemo(() => chatStoreFor(client, { orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   // each time it opens, the list is read again (a chat started in another tab, or deleted there); a store made just
@@ -392,7 +390,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const sendOptions = useCallback(() => ({ context: questionContext(agentDrawerSnapshot()) }), [])
   // AGT-5: the chats opened here, as tabs
   const session = useKnownSession()
-  const drawerTabs = useDrawerTabs(store, { userId: session.session?.user.id ?? null, orgId: project.orgId, projectId: project.projectId }, isNew)
+  const drawerTabs = useDrawerTabs(store, { userId: session.session?.user.id ?? null, orgId: project.orgId, projectId: project.projectId })
   const tabs = (
     <ChatTabs
       tabs={drawerTabs.shown}
@@ -429,7 +427,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
         if (e.defaultPrevented && e.target instanceof Element && e.target.closest('a[href]')) agentPageLeft()
       }}
       style={s.seat === null ? ({ '--agent-drawer-w': `${s.width}px` } as CSSProperties) : s.seat === 'hidden' ? undefined : s.seat}
-      className={`${s.seat === null ? STANDING : 'agent-drawer-seated'} ${isNew ? 'specs-thumb' : ''}`}
+      className={`${s.seat === null ? STANDING : 'agent-drawer-seated'} specs-thumb`}
       data-agent-drawer=""
     >
       {s.seat === null

@@ -20,15 +20,15 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectBackAt, hasTool, pressTool, tool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const COPY = /\/api\/v1\/orgs\/[0-9a-f-]+\/spec-projects\/[0-9a-f-]+\/copy$/
 
-/** The page with the list of specs, where Copy project stands: on the screens of before it is the project's home. */
-const listPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}${HAS_NEW_SCREENS ? '/requirements' : ''}`
+/** The page with the list of specs, where Copy project stands. */
+const listPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/requirements`
 const dialog = (page: Page) => page.locator('[data-settings-dialog="copy-project"]')
 const OPEN = '[data-copy-project-open]'
 const nameField = (page: Page) => dialog(page).getByLabel(en('specs.project.form.name'), { exact: true })
@@ -93,15 +93,10 @@ test('an organisation editor copies a project from its home: the dialog\'s parts
   await expectNoSeriousViolations(editor)
   await open.click()
   await expect(editor).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'CHK2')}`)
-  await expect(HAS_NEW_SCREENS ? editor.locator('[data-project-switcher]').getByText('Checkout (copy)') : editor.getByRole('heading', { level: 1, name: 'Checkout (copy)' })).toBeVisible()
+  await expect(editor.locator('[data-project-switcher]').getByText('Checkout (copy)')).toBeVisible()
   await expect(editor.locator('[data-activity-verb="specs.project.copied"]')).toContainText('made the project as a copy of another project')
-  if (HAS_NEW_SCREENS) {
-    await editor.goto(listPath(team, 'CHK2'))
-    await expect(editor.locator('[data-place-empty="specs"]')).toBeVisible()
-  } else {
-    await expect(editor.locator('[data-project-page="CHK2"] [data-role]').first()).toHaveAttribute('data-role', 'owner')
-    await expect(editor.locator('[data-specs-empty="specs"]')).toBeVisible()
-  }
+  await editor.goto(listPath(team, 'CHK2'))
+  await expect(editor.locator('[data-place-empty="specs"]')).toBeVisible()
 
   // What the new project holds, as its owner reads it
   const client = clientOf(team, team.people[EDITOR]!)
@@ -118,12 +113,8 @@ test('an organisation editor copies a project from its home: the dialog\'s parts
   expect(record.parts).not.toContain('phases')
 
   // The Specs home lists it at once
-  if (HAS_NEW_SCREENS) {
-    await editor.locator('[data-project-switcher]').click()
-    await editor.locator('[data-all-projects]').click()
-  } else {
-    await editor.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link').first().click()
-  }
+  await editor.locator('[data-project-switcher]').click()
+  await editor.locator('[data-all-projects]').click()
   await expect(editor).toHaveURL(`${stack.web}${specsPaths.home(team.orgSlug)}`)
   await expect(editor.locator('[data-project-row="CHK2"]')).toBeVisible()
 

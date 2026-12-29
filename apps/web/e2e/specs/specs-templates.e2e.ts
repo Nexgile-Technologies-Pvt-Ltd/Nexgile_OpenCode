@@ -23,7 +23,7 @@ import { builtInTemplate } from '@nexgile/spec-model/templates'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 
 const VIEWER = 'viewer@acme.test'
@@ -91,8 +91,8 @@ test('edit, discard and save a template: the next spec starts from it, an existi
   // A new spec through the New spec dialog starts from the template
   await page.goto(`${specsPaths.project(team.orgSlug, 'TPL')}/requirements`)
   await page.locator('[data-new-spec]').click()
-  // on the new screens the button leads to New change, and the dialog stands behind its "More choices"
-  if (HAS_NEW_SCREENS) await page.locator('[data-more-choices]').click()
+  // the button leads to New change, and the dialog stands behind its "More choices"
+  await page.locator('[data-more-choices]').click()
   const dialog = page.locator('[data-settings-dialog="new-spec"]')
   await dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Dark mode')
   await dialog.getByLabel(en('specs.project.newSpec.description'), { exact: true }).fill('Switch themes at night.')

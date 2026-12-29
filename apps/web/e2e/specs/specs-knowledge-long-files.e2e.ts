@@ -9,7 +9,7 @@ import type { Page } from '@playwright/test'
 import { pdfFile } from '../../../../packages/file-readers/src/testing/pdf-file.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expectStatus, openFile, panel, row, searchFor } from './support/knowledge-page.ts'
-import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 /** A file of 900 pages is read within this on the local stack. */
@@ -46,7 +46,7 @@ test('a PDF of 900 pages is searched to its end, names the page that is missing,
   await expect((await search('quillwort')).first()).toContainText('Manual.pdf')
 
   // How far the new version is: the numbers the page is given while it is read, at a point of our own choice
-  const asked = HAS_NEW_SCREENS ? /\/orgs\/[^/]+\/knowledge\/[^/]+$/ : /\/spec-projects\/[^/]+\/knowledge(\?|$)/
+  const asked = /\/orgs\/[^/]+\/knowledge\/[^/]+$/
   type Read = { name: string; status: string; reading: unknown }
   let isHeld = true
   await page.route(asked, async (route) => {

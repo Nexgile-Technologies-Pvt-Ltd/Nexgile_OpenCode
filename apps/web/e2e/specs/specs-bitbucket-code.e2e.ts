@@ -26,7 +26,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const FLAG = 'cloud.bitbucket'
@@ -312,11 +312,11 @@ test('the webhook: a pull request that names a work item gets its drift check as
   await page.setViewportSize({ width: 1280, height: 800 })
 
   // the same pull request as an urgent fix, by its address
-  // on the new screens it stands behind the three dots of the page's bar
+  // it stands behind the three dots of the page's bar
   const record = page.locator('[data-urgent-fix-open]')
   const dots = page.locator('[data-page-bar-menu]')
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBE')}/items`, HAS_NEW_SCREENS ? dots : record)
-  if (HAS_NEW_SCREENS) await dots.click()
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBE')}/items`, dots)
+  await dots.click()
   await record.click()
   await page.locator('[data-urgent-text]').fill('Card payments over 100 euros failed')
   await page.locator('[data-urgent-pr]').fill(`https://bitbucket.org/${repo.fullName}/pull-requests/${opened!.id}/diff`)

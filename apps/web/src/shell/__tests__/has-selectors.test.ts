@@ -6,12 +6,12 @@
  *
  * Nor does a rule go on from `:has(…)` to a tag or to an attribute that half of the page has, as `li:has(:checked) > svg` does. Chromium keeps
  * one list for all such rules, of what they end in, and goes through it for each element added below anything that any `:has()` asks about.
- * Six rules that ended in `a`, `button`, `span`, `svg` and `[tabindex]` had it style 500 elements again, 25 times, while a spec opened on
- * the new screens: its text came 0.4 seconds later than on the old ones (2026-12-28). Such a rule ends in a class or a `data-` attribute of
+ * Six rules that ended in `a`, `button`, `span`, `svg` and `[tabindex]` had it style 500 elements again, 25 times, while a spec
+ * opened: its text came 0.4 seconds later than without them (2026-12-28). Such a rule ends in a class or a `data-` attribute of
  * its own, or the element with the `:has()` gets a custom property that the others read.
  *
  * Nor does it use Tailwind's `group-has-…` and `peer-has-…`, whatever they ask for: their rule ends in `*`, and one of them, which only
- * the example below named, took the roadmap on the new screens from 97 % of its frames on time to 13 % (2026-12-28).
+ * the example below named, took the roadmap from 97 % of its frames on time to 13 % (2026-12-28).
  */
 import { expect, test } from 'bun:test'
 import { Glob } from 'bun'

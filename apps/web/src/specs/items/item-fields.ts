@@ -1,5 +1,5 @@
 /**
- * What of a work item is shown on the new screens, and where (WRK-2), as data, so it is tested without a browser: a field without a
+ * What of a work item is shown, and where (WRK-2), as data, so it is tested without a browser: a field without a
  * value is not shown but listed under **Add a field**, the states that come next stand first in the menu of the state, and a
  * change that is on its way shows at once.
  */

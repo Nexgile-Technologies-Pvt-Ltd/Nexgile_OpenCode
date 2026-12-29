@@ -27,7 +27,6 @@ import type { Editor } from '@tiptap/core'
 import { SPEC_CHECK_SOURCES, type SpecCheckSeverity, type SpecCheckSource } from '@nexgile/spec-model/checks'
 import type { SpecDocumentContext } from '../editor/registries'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { isDocumentKind } from '../paths'
 import type { DocumentName } from '../phase'
 import { suggestionErrorKey } from '../suggestions/errors'
@@ -227,12 +226,11 @@ function ReplaceFinding({ finding, onReplace }: { finding: ShownFinding; onRepla
 
 /**
  * The findings at the caret, under the editor: what an underline's tooltip says, for a keyboard. Read again when the
- * selection or the underlines change; said politely when the findings at the caret change. On the new screens without the code of the
- * check, which stands in the list of the checks.
+ * selection or the underlines change; said politely when the findings at the caret change. Without the code of the check,
+ * which stands in the list of the checks.
  */
 export function CheckAtCaret({ editor }: { editor: Editor | null }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   const [here, setHere] = useState<CheckAt[]>([])
   useEffect(() => {
     if (!editor) return
@@ -255,7 +253,7 @@ export function CheckAtCaret({ editor }: { editor: Editor | null }) {
     <div aria-live="polite" className="min-h-0 text-label-sm" data-check-at-caret={here.length}>
       {here.map((f) => (
         <p key={f.id}>
-          <span className={`spec-check-badge spec-check-badge-${f.severity}`}>{t(SEVERITY_KEYS[f.severity])}</span> {!isNew && <><code className="font-mono">{f.code}</code>{' '}</>}{f.text}
+          <span className={`spec-check-badge spec-check-badge-${f.severity}`}>{t(SEVERITY_KEYS[f.severity])}</span> {f.text}
         </p>
       ))}
     </div>

@@ -17,7 +17,6 @@ import type { SpecDocumentContext } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { platform } from '../../shell/platform'
 import { useSheet } from '../components/sheet-address'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { connectionsPlace, documentOfRef, refOfPlace } from './connections-address'
 import { openConnections } from './ConnectionsSheet'
 import { placeMarkKey, setPlaceMark } from './place-mark'
@@ -51,7 +50,7 @@ export interface PlaceFollowerProps {
 export function PlaceFollower({ editor, ctx, isOpen }: PlaceFollowerProps) {
   const { t, i18n } = useTranslation()
   // the sheet is there for people of the whole project
-  const isOn = useNewScreens() && !ctx.shared && !ctx.guest && !ctx.part
+  const isOn = !ctx.shared && !ctx.guest && !ctx.part
   const { orgId, documentId, kind } = ctx
   const hasRequirements = hasPlaceNumbers(kind)
   const pressAt = useRef<(pos: number) => void>(() => undefined)

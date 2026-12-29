@@ -1,5 +1,5 @@
 /**
- * The page of a feature, a design, a product or steering page and a skill on the new screens (PGE-5): the same frame, bar and four tabs
+ * The page of a feature, a design, a product or steering page and a skill (PGE-5): the same frame, bar and four tabs
  * as the page of a spec (`editor/SpecPage.tsx`), so that people learn one page. What only one kind has stands
  *
  * - in the line of facts under the name (`FeatureFacts`, `ProjectDocFacts`), which opens on a press,

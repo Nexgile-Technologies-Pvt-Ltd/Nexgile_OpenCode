@@ -6,10 +6,10 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { ProjectDocumentSummary } from '@nexgile/platform-client'
 import { PlatformApiError } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { specsProblem } from '../../specs-errors'
 import { checkNewProjectDoc, followTitle, NEW_PROJECT_DOC_DEFAULTS, newProjectDocBody, NewProjectDocFields, type NewProjectDocValues } from '../NewProjectDocDialog'
-import { alwaysChars, ProductLists, type ProductListsProps } from '../ProductPage'
+import { alwaysChars, productInBar, ProductLists, type ProductListsProps } from '../ProductPage'
 
 let n = 0
 function doc(name: string, kind: 'product' | 'steering', inclusion: ProjectDocumentSummary['frontMatter']['inclusion'], promptChars: number): ProjectDocumentSummary {
@@ -83,7 +83,10 @@ describe('the Product page', () => {
     expect(markup).toContain('data-product-list="product"')
     expect(markup).toContain('data-product-list="steering"')
     expect(markup).not.toContain('data-set-up-product-docs')
-    expect(markup).toContain('data-new-project-doc')
+    const inBar = (mayCreate: boolean, count: number) => productInBar(i18n.t, { mayCreate, count, onNew: () => {} }).action
+    expect(inBar(true, items.length)).toMatchObject({ label: en('specs.productDocs.page.newDocument'), data: { 'data-new-project-doc': '' } })
+    // a project without a document has it in the empty place, and a reader nowhere
+    for (const none of [inBar(true, 0), inBar(false, items.length)]) expect(none).toBeFalsy()
     expect(markup).toContain('data-always-chars="2000"')
     expect(text).toContain(en('specs.productDocs.page.alwaysChars', { count: 2000, chars: '2,000' }))
     expect(text).toContain('tech.md')

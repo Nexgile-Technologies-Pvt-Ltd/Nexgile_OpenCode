@@ -10,7 +10,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEve
 import { useTranslation } from 'react-i18next'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
-import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { ShellLink } from '../components/parts'

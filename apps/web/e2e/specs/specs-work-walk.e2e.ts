@@ -15,7 +15,7 @@ import { sideways } from '../support/sideways.ts'
 import { BASKET } from './support/drawings.ts'
 import { itemField } from './support/item-screen.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, setNewScreens, specsPaths, test, type SpecsPrHelpers, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsPrHelpers, type SpecsTeam } from './support/specs-fixtures.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -34,7 +34,6 @@ async function shop(team: SpecsTeam, github: FakeGithubHelpers, prs: SpecsPrHelp
   const repo = app.repositories.find((one) => one.fullName.endsWith('/specs-demo'))!
   const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
   for (const [email, role] of [[EDDIE, 'editor'], [VICTOR, 'viewer']] as const) await addProjectMember(team, project.id, email, role)
-  await setNewScreens(team, true)
   const client = clientOf(team)
   const org = { orgId: team.orgId }
   const at = { ...org, projectId: project.id }
@@ -237,7 +236,6 @@ test('a slow save takes neither the Comment button nor the focus from somebody w
   const team = await specsTeam(browser, TEAM)
   const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
   await addProjectMember(team, project.id, EDDIE, 'editor')
-  await setNewScreens(team, true)
   await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Count what was merged', status: 'ready' } })
   const { page } = team.people[EDDIE]!
   await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/items`, row(page, 'SHOP-1'))

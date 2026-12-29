@@ -16,7 +16,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expectStatus, GONE_FILE, idOf, listed, openFile, panel, pressAction, row } from './support/knowledge-page.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -72,12 +72,10 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
     const viewer = team.people[VIEWER]!.page
     await openShown(viewer, team, knowledge, panel(viewer))
     const read = await openFile(viewer, FILE)
-    if (HAS_NEW_SCREENS) {
-      await read.locator('[data-bar-part="menu"]').click()
-      await expect(viewer.getByRole('menuitem').first()).toBeVisible()
-      await expect(viewer.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
-      await viewer.keyboard.press('Escape')
-    } else await expect(read.getByRole('button', { name: `Delete ${FILE}` })).toHaveCount(0)
+    await read.locator('[data-bar-part="menu"]').click()
+    await expect(viewer.getByRole('menuitem').first()).toBeVisible()
+    await expect(viewer.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
+    await viewer.keyboard.press('Escape')
     for (const email of [EDITOR, VIEWER]) {
       const refused = await clientOf(team, team.people[email]).call('specs.knowledgeRemovals.create', { params: { orgId: team.orgId, fileId } }, { idempotencyKey: crypto.randomUUID() }).then(() => 'done', (e: { code?: string }) => e.code)
       expect(refused).toBe('forbidden')
@@ -88,11 +86,11 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
     await admin.reload()
     await askDelete(admin, 'Our note.md')
     await expect(admin.locator('[data-knowledge-erase]')).toHaveCount(0)
-    // on the new screens the question is a window, which names the file
-    if (HAS_NEW_SCREENS) await admin.keyboard.press('Escape')
+    // the question is a window, which names the file
+    await admin.keyboard.press('Escape')
     await askDelete(admin, FILE)
     const open = admin.locator('[data-knowledge-erase]')
-    await expect(open).toHaveAccessibleName(HAS_NEW_SCREENS ? 'Delete for legal reasons…' : `Delete for legal reasons… ${FILE}`)
+    await expect(open).toHaveAccessibleName('Delete for legal reasons…')
     await fits320(admin)
     await open.focus()
     await admin.keyboard.press('Enter')
@@ -102,12 +100,12 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
     await fits320(admin)
     await admin.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
-    await expect(HAS_NEW_SCREENS ? admin.locator('[data-bar-part="menu"]') : open).toBeFocused()
+    await expect(admin.locator('[data-bar-part="menu"]')).toBeFocused()
     await expect(row(admin, FILE)).toBeVisible()
   })
 
   await test.step('it is gone at once, and the message leads to the report', async () => {
-    if (HAS_NEW_SCREENS) await askDelete(admin, FILE)
+    await askDelete(admin, FILE)
     await admin.locator('[data-knowledge-erase]').click()
     await admin.locator('[data-legal-deletion]').click()
     await expect(admin.locator('[data-knowledge-erased]')).toBeFocused()

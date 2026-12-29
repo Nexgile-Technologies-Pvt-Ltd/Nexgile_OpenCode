@@ -1,5 +1,5 @@
 /**
- * KNW-1: **Knowledge** of a project on the new screens, `/o/:orgSlug/specs/:projectKey/knowledge`: its files in a tree at the left, what
+ * KNW-1: **Knowledge** of a project, `/o/:orgSlug/specs/:projectKey/knowledge`: its files in a tree at the left, what
  * is open in the middle, the agent and what is known of the file at the side. The page stays from file to file; the address says what is
  * open:
  *

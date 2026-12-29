@@ -41,7 +41,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { caretAtEndOf, editorSpec, seedDocument, storedMarkdown, type EditorSpec } from './support/spec-editor.ts'
 import { BASKET_JOB, basketJob, basketShop, DESIGN as DESIGN_OF_BASKET, QUESTION, REQUIREMENT } from './support/differences.ts'
-import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -275,7 +275,6 @@ test.describe('drift checks with runner containers', () => {
       return { content: fencedJson({ items: [{ key: job.keys[0], verdict: 'differs', evidence: BASKET_JOB }], specUpdates: [], unexpected: [], differences: [difference, madeUp] }) }
     }, { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-    await setNewScreens(team, true)
     await shareConnection(team, model)
     const shop = await basketShop(team, fakeGithub, { [EDITOR]: 'editor' }, { days: 90 })
     const client = clientOf(team)
@@ -562,8 +561,6 @@ test.describe('drift checks with runner containers', () => {
 
 // ── SYNC-1.2: drift on push ────────────────────────────────────────────────
 
-const VIEWER = 'viewer@acme.test'
-const DRIFT = 'detect-code-drift'
 /** The design's limits passage, which the code contradicts once a push sets a limit of 100. */
 const DESIGN_LIMIT = 'A list holds at most 50 items.'
 /** The feature's passage on the same limit, in product words. */
@@ -573,7 +570,6 @@ const todoDesign = (file: string) => ['# Todo service', '', '## Limits', '', `${
 const todoFeature = (file: string) => ['# Todo lists', '', '## How many items', '', `${FEATURE_LIMIT} See [the code](/${file}).`, ''].join('\n')
 
 const automationsPage = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
-const usdText = (amount: number) => `$${amount.toFixed(2)}`
 
 /** A repository with the todo code, on one of the hosts, and a push to its default branch (the commit, once its webhook was sent). */
 interface PushRepository {
@@ -667,91 +663,6 @@ async function driftProject(team: SpecsTeam, todo: PushRepository, key: string, 
   return { project, demo, design: design.id, feature: feature.id }
 }
 
-test('SYNC-1.2: Add Detect code drift asks before its first check (what it reads, the cost, where a run stops; keyboard, 320 px, axe), then starts it and links its run; a repository with nothing to read adds it without asking; a Viewer reads it', async ({ browser, specsTeam, fakeGithub }) => {
-  test.setTimeout(300_000)
-  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
-  // the card under Recommended; on the new screens it is the line "Compare code and documents", which asks in its own words (specs-automation-lines)
-  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
-  const todo = await githubTodo(team, fakeGithub)
-  const { hello } = todo
-  const { project, demo } = await driftProject(team, todo, 'DA', hello)
-  const client = clientOf(team)
-  const listed = (await client.call('specs.automations.recommended', { params: { orgId: team.orgId, projectId: project.id } })).items.find(e => e.id === DRIFT)!
-  expect(listed.firstRun).toMatchObject({ documents: 1, repositories: [{ repositoryId: demo.id, documents: 1, estimatedCostUsd: 0.05 }] })
-  const automationsOf = async () => (await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: project.id } })).items
-
-  // a Viewer reads the entry, without Add
-  const viewer = team.people[VIEWER]!.page
-  await viewer.goto(automationsPage(team.orgSlug, project.key))
-  await expect(viewer.locator(`[data-recommended="${DRIFT}"] [data-recommended-name]`)).toHaveText('Detect code drift')
-  await expect(viewer.locator('[data-recommended-add]')).toHaveCount(0)
-
-  const page = team.owner.page
-  await page.goto(automationsPage(team.orgSlug, project.key))
-  const card = page.locator(`[data-recommended="${DRIFT}"]`)
-  await expect(card.locator('[data-recommended-trigger]')).toContainText(en('specs.automations.trigger.codePushDefaultLinked', { repository: en('specs.automations.recommended.yourRepository') }))
-  const picker = card.locator('[data-recommended-repository]')
-  await expect(picker).toHaveValue(demo.id)
-  const add = card.locator('[data-recommended-add]')
-  const ask = card.locator('[data-recommended-first-run]')
-
-  // Add asks first: one design document in specs-demo, 5 cents, the run's limit
-  await add.click()
-  await expect(ask).toHaveAttribute('data-recommended-first-run', '1')
-  await expect(ask.locator('[data-recommended-first-run-title]')).toBeFocused()
-  await expect(ask.locator('[data-recommended-first-run-what]')).toHaveText(en('specs.automations.recommended.firstRun.what_one', { repository: demo.fullName }))
-  await expect(ask.locator('[data-recommended-first-run-cost]')).toHaveText(en('specs.automations.recommended.firstRun.cost', { estimate: '$0.05', max: usdText(listed.firstRun!.maxCostUsd) }))
-  await expect(picker).toBeDisabled()
-  await expect(add).toHaveCount(0)
-  await expectNoSeriousViolations(page)
-  // Escape: nothing added, the focus back on Add; Enter asks again
-  await page.keyboard.press('Escape')
-  await expect(ask).toHaveCount(0)
-  await expect(add).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(ask.locator('[data-recommended-first-run-title]')).toBeFocused()
-  // at 320 px the question stays inside the page
-  const size = page.viewportSize()
-  await page.setViewportSize({ width: 320, height: 800 })
-  await ask.scrollIntoViewIfNeeded()
-  const box = (await ask.boundingBox())!
-  expect(box.x + box.width).toBeLessThanOrEqual(320)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  if (size) await page.setViewportSize(size)
-  await ask.locator('[data-recommended-first-run-cancel]').click()
-  await expect(ask).toHaveCount(0)
-  await expect(add).toBeFocused()
-  expect(await automationsOf()).toEqual([])
-
-  // Add and run the first check: the automation is off, the run started as the owner, the status links it
-  await add.click()
-  await ask.locator('[data-recommended-first-run-confirm]').click()
-  const status = page.locator('[data-recommended-added-status]')
-  await expect(status).toContainText(en('specs.automations.recommended.firstRun.started'))
-  await expect(status).toBeFocused()
-  const [made] = await automationsOf()
-  expect(made).toMatchObject({ name: 'Detect code drift', enabled: false, trigger: { type: 'code_push', repositoryId: demo.id, linkedFilesOnly: true }, recommended: { entryId: DRIFT, version: 2 } })
-  const runs = (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId: made!.id }, query: { limit: 25 } })).items
-  expect(runs.map(r => r.triggerSummary)).toEqual([{ type: 'first_run', repositoryId: demo.id, documents: 1 }])
-  expect(runs[0]!.requestedBy?.userId).toBe(team.owner.userId)
-  await status.locator('[data-recommended-first-run-open]').click()
-  await expect(page).toHaveURL(new RegExp(`/automations/runs/${runs[0]!.id}$`))
-  await expect(page.getByText(`The first check ${runs[0]!.requestedBy!.name} asked for when adding it: 1 design document`, { exact: true })).toBeVisible()
-  await expectNoSeriousViolations(page)
-
-  // hello-world has no design document with code links: Add adds it without asking, and starts nothing
-  await page.goto(automationsPage(team.orgSlug, project.key))
-  await expect(picker).toHaveValue(hello.id)
-  await add.click()
-  await expect(status).toContainText(en('specs.automations.recommended.addedOff', { name: 'Detect code drift' }))
-  await expect(status.locator('[data-recommended-first-run-status]')).toHaveCount(0)
-  await expect(card.locator('[data-recommended-every-repository]')).toBeVisible()
-  const both = await automationsOf()
-  expect(both.map(a => (a.trigger as { repositoryId?: string }).repositoryId).sort()).toEqual([demo.id, hello.id].sort())
-  const second = both.find(a => (a.trigger as { repositoryId?: string }).repositoryId === hello.id)!
-  expect((await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId: second.id }, query: { limit: 25 } })).items).toEqual([])
-})
-
 test.describe('drift on push with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
@@ -826,18 +737,11 @@ test.describe('drift on push with runner containers', () => {
     const threadsOn = async (documentId: string) => (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
     const mark = async (documentId: string) => (await threadsOn(documentId)).map(t => [t.kind, t.status, t.difference?.number, t.comments[0]!.body.split('\n')[0]])
 
-    // Add with the first run, from the page; on the new screens the line "Compare code and documents" is switched on, with its first run
+    // Add with the first run, from the page; the line "Compare code and documents" is switched on, with its first run
     await page.goto(automationsPage(team.orgSlug, project.key))
-    if (HAS_NEW_SCREENS) {
-      await page.getByRole('switch', { name: en('specs.automations.lines.compare.name'), exact: true }).click()
-      await page.locator('[data-line-ask="compare"] [data-line-yes]').click()
-      await expect(page.locator('[data-lines-said] a')).toHaveAttribute('href', /\/automations\/runs\//)
-    } else {
-      const card = page.locator(`[data-recommended="${DRIFT}"]`)
-      await card.locator('[data-recommended-add]').click()
-      await card.locator('[data-recommended-first-run-confirm]').click()
-      await expect(page.locator('[data-recommended-added-status] [data-recommended-first-run-status="started"]')).toBeVisible()
-    }
+    await page.getByRole('switch', { name: en('specs.automations.lines.compare.name'), exact: true }).click()
+    await page.locator('[data-line-ask="compare"] [data-line-yes]').click()
+    await expect(page.locator('[data-lines-said] a')).toHaveAttribute('href', /\/automations\/runs\//)
     const automationId = (await client.call('specs.automations.list', { params: at })).items[0]!.id
     const runsOf = async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })).items
     const startedAt = Date.now()
@@ -881,8 +785,8 @@ test.describe('drift on push with runner containers', () => {
     // the comments panel of the design: the mark, and the way to the difference
     await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/design/todo`)
     await openPanel(page, 'comments')
-    // on the new screens a mark with a kind is a card, and its words open the thread
-    await page.locator(HAS_NEW_SCREENS ? '[data-finding-open]' : '[data-comment-thread-author]').first().click()
+    // a mark with a kind is a card, and its words open the thread
+    await page.locator('[data-finding-open]').first().click()
     const thread = page.locator('[data-comment-thread-view]')
     await expect(thread).toContainText('The code says something else: 100 items.')
     await expect(thread).toContainText(`Source: commit ${commit.slice(0, 7)}, ${todo.file}`)
