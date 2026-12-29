@@ -28,10 +28,10 @@ const Line = ({ name, children }: { name: string; children: ReactNode }) => (
 )
 const moreWords = (t: TFunction, count: number): string => t('studio.agents.more', { count, number: formatNumber(count) })
 
-export function Nobody({ page: { nobody, moreNobody }, orgSlug, hasRegistry }: { page: StudioAllRuntimes; orgSlug: string; hasRegistry: boolean }) {
+export function Nobody({ page: { nobody, moreNobody }, orgSlug, seesAll, hasRegistry }: { page: StudioAllRuntimes; orgSlug: string; seesAll: boolean; hasRegistry: boolean }) {
   const { t } = useTranslation()
   return (
-    <Part name="nobody" title={t('studio.allRuntimes.nobody.title')} none={nobody.length === 0 ? t('studio.allRuntimes.nobody.none') : null} more={moreNobody > 0 ? moreWords(t, moreNobody) : null}>
+    <Part name="nobody" title={t('studio.allRuntimes.nobody.title')} none={nobody.length === 0 ? t(seesAll ? 'studio.allRuntimes.nobody.none' : 'studio.allRuntimes.nobody.noneSeen') : null} more={moreNobody > 0 ? moreWords(t, moreNobody) : null}>
       {nobody.map(({ project, id, title, places, morePlaces, lastRelease }) => (
         <Line key={`${project.id} ${id}`} name={id}>
           <div className="min-w-0">
@@ -52,10 +52,10 @@ export function Nobody({ page: { nobody, moreNobody }, orgSlug, hasRegistry }: {
   )
 }
 
-export function Behind({ page: { behind, moreBehind, rulesBehind }, orgSlug, hasRules }: { page: StudioAllRuntimes; orgSlug: string; hasRules: boolean }) {
+export function Behind({ page: { behind, moreBehind, rulesBehind }, orgSlug, seesAll, hasRules }: { page: StudioAllRuntimes; orgSlug: string; seesAll: boolean; hasRules: boolean }) {
   const { t } = useTranslation()
   return (
-    <Part name="behind" title={t('studio.allRuntimes.behind.title')} none={behind.length === 0 && !rulesBehind ? t('studio.allRuntimes.behind.none') : null} more={moreBehind > 0 ? moreWords(t, moreBehind) : null}>
+    <Part name="behind" title={t('studio.allRuntimes.behind.title')} none={behind.length === 0 && !rulesBehind ? t(seesAll ? 'studio.allRuntimes.behind.none' : 'studio.allRuntimes.behind.noneSeen') : null} more={moreBehind > 0 ? moreWords(t, moreBehind) : null}>
       {behind.map(({ project, package: name, newest, newestAt, places, morePlaces }) => (
         <Line key={project.id} name={name}>
           <div className="min-w-0">

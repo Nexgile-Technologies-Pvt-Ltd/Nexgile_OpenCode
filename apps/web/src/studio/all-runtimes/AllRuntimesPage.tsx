@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download, Search, Server } from 'lucide-react'
-import { STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type PlatformClient, type StudioAllRuntimes } from '@nexgile/platform-client'
+import { roleAllows, STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type PlatformClient, type StudioAllRuntimes } from '@nexgile/platform-client'
 import { formatDay, formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -63,6 +63,8 @@ export interface AllRuntimesViewProps {
   client: AllRuntimesClient
   orgId: string
   orgSlug: string
+  /** Nothing is left out for this person. Everybody else reads that something can be missing, also where nothing is: so nobody learns of a project that is shut to them. */
+  seesAll: boolean
   asked: Asked
   onAsked(next: Asked): void
   page: StudioAllRuntimes | null
@@ -74,7 +76,7 @@ export interface AllRuntimesViewProps {
   onRetry(): void
 }
 
-export function AllRuntimesView({ client, orgId, orgSlug, asked, onAsked, page, isOther, error, reading, now, onRetry }: AllRuntimesViewProps) {
+export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAsked, page, isOther, error, reading, now, onRetry }: AllRuntimesViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const heading = usePageHeadingFocus()
@@ -149,6 +151,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, asked, onAsked, page, 
             <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-label-sm text-secondary" data-lines-notes="">
               <li>{t('studio.allRuntimes.note.days', { from: formatDay(page.from) })}</li>
               <li>{t('studio.allRuntimes.note.marks', { percent: L.manyFailed, quality: L.lowQuality })}</li>
+              {!seesAll && <li data-note="seen">{t('studio.allRuntimes.note.seen')}</li>}
               {lacks(page.lines, 'not_known') && <li data-note="not_known">{t('studio.allRuntimes.note.notKnown')}</li>}
               {lacks(page.lines, 'kept_back') && <li data-note="kept_back">{t('studio.allRuntimes.note.keptBack')}</li>}
               {page.moreLines > 0 && <li data-note="more">{t('studio.allRuntimes.note.more', { count: page.moreLines, number: formatNumber(page.moreLines) })}</li>}
@@ -156,8 +159,8 @@ export function AllRuntimesView({ client, orgId, orgSlug, asked, onAsked, page, 
             </ul>
           </div>
           <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
-            <Nobody page={page} orgSlug={orgSlug} hasRegistry={hasRegistry} />
-            <Behind page={page} orgSlug={orgSlug} hasRules={hasRules} />
+            <Nobody page={page} orgSlug={orgSlug} seesAll={seesAll} hasRegistry={hasRegistry} />
+            <Behind page={page} orgSlug={orgSlug} seesAll={seesAll} hasRules={hasRules} />
           </div>
         </div>
       )}
@@ -166,7 +169,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, asked, onAsked, page, 
 }
 
 function OpenAllRuntimes({ client }: { client: AllRuntimesClient }) {
-  const { orgId, slug } = useCurrentOrg()
+  const { orgId, slug, role } = useCurrentOrg()
   const query = useShellSearch()
   const asked = useMemo(() => askedOf(query), [query])
   const { days } = asked
@@ -184,7 +187,7 @@ function OpenAllRuntimes({ client }: { client: AllRuntimesClient }) {
   if (off) return off
   return (
     <AllRuntimesView
-      client={client} orgId={orgId} orgSlug={slug} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} page={kept.page} isOther={kept.days !== days}
+      client={client} orgId={orgId} orgSlug={slug} seesAll={roleAllows(role, 'studio.runtime.manage')} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} page={kept.page} isOther={kept.days !== days}
       error={kept.tried === days ? kept.error : null} reading={reading} now={kept.at} onRetry={again}
     />
   )
