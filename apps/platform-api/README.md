@@ -4636,7 +4636,7 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 
 | Route | Id | Right |
 |---|---|---|
-| `POST /documents/:documentId/files` `{ format, include, timeZone, onePage }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `onePage` (`a4` or `letter`, PGE-7) puts everything on one page, or fails with `not_one_page`; `approvals` needs `specs.project.view` |
+| `POST /documents/:documentId/files` `{ format, include, timeZone, onePage }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `onePage` (`a4` or `letter`, PGE-7) puts everything on one page, or fails with `not_one_page`; `approvals` needs `specs.project.view`; `code_today` (QAL-2) says where the code does something else today, and nothing without `specs.project.view` |
 | `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, a parity plan (`parityPlanId`, RPL-1), or a page's documents with the filter of "Download as one file") | `specs.document.read` |
 | `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
 | `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |

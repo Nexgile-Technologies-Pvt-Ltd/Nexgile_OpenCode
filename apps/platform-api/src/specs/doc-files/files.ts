@@ -21,6 +21,7 @@ import type { JobContext } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import type { PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import type { SpecsCheck } from '../authz.ts'
 import { collectFile, hasRole, isCutover, isParity, resolveScope, type CollectEnv, type DocumentFileRequest } from './collect.ts'
 import type { DocFileJob, DocFileMade } from '../../doc-files/content.ts'
@@ -52,6 +53,8 @@ export interface DocumentFilesEnv {
   publicUrl: string
   now: () => number
   enabled: (orgId: string) => boolean
+  personScope: PersonScopeCheck
+  decisions: CollectEnv['decisions']
   /** Tests only. */
   maker?: RunMakerOptions
 }
@@ -218,7 +221,7 @@ export async function makeFile(env: DocumentFilesEnv, orgId: string, fileId: str
 }
 
 async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: AbortSignal): Promise<void> {
-  const collect: CollectEnv = { db: env.db, objects: env.objects, check: env.check, publicUrl: env.publicUrl, now: env.now }
+  const collect: CollectEnv = { db: env.db, objects: env.objects, check: env.check, publicUrl: env.publicUrl, now: env.now, personScope: env.personScope, decisions: env.decisions }
   await inMakerFolder(async (folder) => {
     const collected = isParity(row.request)
       ? await collectParityFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())

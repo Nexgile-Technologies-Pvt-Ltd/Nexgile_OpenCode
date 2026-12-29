@@ -26,8 +26,8 @@ export const DOCX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.
 export const PDF_CONTENT_TYPE = 'application/pdf'
 export const DOTX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.template'
 
-/** What a file may hold besides the accepted text. */
-export const DOCUMENT_FILE_PARTS = ['comments', 'suggestions', 'approvals', 'sources'] as const
+/** What a file may hold besides the accepted text. `code_today` (QAL-2): below each place, and as a list, where the code does something else today. */
+export const DOCUMENT_FILE_PARTS = ['comments', 'suggestions', 'approvals', 'sources', 'code_today'] as const
 export type DocumentFilePart = (typeof DOCUMENT_FILE_PARTS)[number]
 
 export const DOCUMENT_FILE_LIMITS = {

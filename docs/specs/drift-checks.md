@@ -679,6 +679,23 @@ A difference that waits for a person has a mark on every passage of a document t
   [for members only](comments.md#only-for-members) at first. In an organisation where the agent
   [reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with) it says only that the code says something else.
 
+### In files
+
+Whoever is given a file cannot open the project, and takes what it says for what the product does. So a file that is given away says **Careful**
+right below each place that the code does in another way today, how many there are at its beginning, and in a Word file or a PDF once more as a list at the
+end. This holds for [Word files and PDFs](word-and-pdf.md) (a choice of the dialog, ticked at first for the people of the project) and for the
+[published rules of an old system](publish-old-system.md) (always).
+
+| What is known | What the file says |
+|---|---|
+| Somebody decided that the code is wrong, about a difference or at an open point, and the code was not changed yet | What the code does as far as it is known, that a person decided that it is wrong, and the cards and bugs that will change it. A place that still says what the code does has what is right instead |
+| A difference that nobody has decided yet | What the code does, and that nobody has decided which of the two is right |
+| An agent read a rule beside its code and wrote it again, and nobody has accepted the new words | The new words |
+| The lines that a source of the place names were changed, and no check has compared the two since | On which day |
+
+A difference that a pull request would bring, one that was decided as none, and one where the text is what is wrong are in no file. What the code comes to stands there
+only for who [may see the code](#who-sees-what), and nothing of all this for somebody with whom only the document was shared.
+
 ### Who is asked
 
 One person looks after each difference: the first of this list who may decide in the project.

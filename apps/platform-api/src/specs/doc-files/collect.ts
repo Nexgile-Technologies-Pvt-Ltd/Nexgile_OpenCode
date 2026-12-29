@@ -14,6 +14,7 @@
  * - Signatures (SGN-11) are in every file of a signed text, whatever was asked for: a table at its end.
  * - The approvals are the open ones of each spec, by phase; the sources are those the person may open (TRC-1), and a
  *   source they may not open is said to be one.
+ * - Where the code does something else today (QAL-2) stands below each such place, and as a list at the end (`code-today.ts`).
  */
 import { join } from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
@@ -28,8 +29,10 @@ import { kindOfLabel } from '@nexgile/spec-model/skills/review'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { readApprovals } from '../approvals.ts'
+import type { PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { readableAttachment, type AttachmentRow } from '../attachments.ts'
 import { effectiveRole, findLiveDocumentProject, type SpecsCheck } from '../authz.ts'
+import type { CodeToday } from '../code-today/words.ts'
 import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
 import { listThreads, type ThreadView } from '../comments.ts'
 import { combinedContents, combinedFileStem, combinedFileTitle, combinedParts, combinedTitle, foldersBegun, numbered, type ChosenFolder, type CombinedEntry, type CombinedPart } from '../repo-sync/combined.ts'
@@ -40,7 +43,8 @@ import { chosenVariant, variantFileName, type ChosenVariant } from '../variants/
 import { savedName } from '@nexgile/spec-model/spec-names'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
-import { approverWord, fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
+import { othersOf, remarksOf, todayAppendix, todayOf, type OtherToday } from './code-today.ts'
+import { approverWord, fileWords, languageTag, NAMED_CHARS, namedPlace, phaseWord, sourceKindWord, type Translate } from './words.ts'
 
 interface FileOptions {
   format: DocumentFileFormat
@@ -77,6 +81,10 @@ export interface CollectEnv {
   check: SpecsCheck
   publicUrl: string
   now: () => number
+  /** The repositories whose code the person may open (QAL-2); asked outside a transaction. */
+  personScope: PersonScopeCheck
+  /** Whether what people decided at open points about rules is read. */
+  decisions: (who: { orgId: string; userId: string }) => boolean
 }
 
 export interface Collected {
@@ -169,21 +177,30 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: request.timeZone })
   const pictures = new PictureFolder(env, orgId, folder, (tx, id) => readableAttachment(tx, userId, id, env.check), userId)
 
+  const today = request.include.includes('code_today') ? await todayIn(env, orgId, userId, projectId, [...inFile]) : new Map<string, CodeToday[]>()
+  const day = (iso: string) => dates.format(new Date(iso))
+
   const items: DocFileItem[] = []
+  const others: Array<{ title: string | null; others: OtherToday[] }> = []
   const sources: DocFileAppendix['groups'] = []
   const signed: DocFileAppendix['groups'] = []
   const signatures = await inOrg((tx) => standingSignatures(tx, entries.flatMap((e) => (e.spec ? [e.document.id] : []))))
   let sample = ''
   for (const [i, { document, spec, first, place, chapters }] of entries.entries()) {
     const file = `document-${i + 1}.json`
-    const { content, revision, words, leftIds } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, scope.variant, dates, t))
+    const { content, revision, words, markdown, leftIds } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, scope.variant, dates, t))
     if (sample.length < DETECT_MAX_CHARS) sample += `${words.slice(0, DETECT_MAX_CHARS)}\n`
     const attached = await pictures.take('markdown' in content.text ? content.text.markdown : JSON.stringify(content.text.json))
     content.pictures = attached.pictures
     content.videos = attached.videos
     content.links = await inOrg((tx) => linksOf(tx, env, scope.project, document.id, inFile))
-    await Bun.write(join(folder, file), JSON.stringify(content))
     const named = one ? null : spec ? `${spec.title}: ${combinedTitle(document)}` : combinedTitle(document)
+    const own = othersOf({ id: document.id, kind: document.kind, markdown }, today, t, day)
+    if (own.length > 0) {
+      content.remarks = remarksOf(own, markdown, document.kind, content.text, t)
+      others.push({ title: named, others: own })
+    }
+    await Bun.write(join(folder, file), JSON.stringify(content))
     const given = signatures.get(document.id)
     if (given) signed.push(signatureGroup(named, given, await inOrg((tx) => storedSum(tx, document.id)), t, scope.variant?.name ?? null))
     if (request.include.includes('sources')) {
@@ -209,13 +226,16 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   if (request.include.includes('approvals')) appendices.push({ title: t('specs.docFiles.file.approvals.title'), groups: await approvalGroups(inOrg, scope, userId, one, dates, t) })
   if (request.include.includes('sources')) appendices.push({ title: t('specs.docFiles.file.sources.title'), groups: sources.length > 0 ? sources : [{ title: null, columns: sourceColumns(t), rows: [], empty: t('specs.docFiles.file.sources.none') }] })
 
+  const differs = others.reduce((n, o) => n + o.others.length, 0)
+  if (differs > 0) appendices.push(todayAppendix(others, t))
+
   const only = one ? { version: t('specs.docFiles.file.revision', { revision: items[0]!.revision }), state: await inOrg((tx) => stateOfOne(tx, entries[0]!, t)) } : { version: '', state: '' }
   const date = dates.format(new Date(env.now()))
   const job: DocFileJob = {
     format: request.format,
     head: {
       title: scope.title,
-      subtitles: [scope.project.name, ...(scope.variant ? [scope.variant.name] : []), [only.version, only.state, ...(one ? [] : [t('specs.docFiles.file.documents', { count: items.length })]), date].filter(Boolean).join(' · ')],
+      subtitles: [scope.project.name, ...(scope.variant ? [scope.variant.name] : []), [only.version, only.state, ...(one ? [] : [t('specs.docFiles.file.documents', { count: items.length })]), date].filter(Boolean).join(' · '), ...(differs > 0 ? [t('specs.codeToday.head', { count: differs })] : [])],
       ...only,
       project: scope.project.name,
       date,
@@ -250,18 +270,27 @@ async function stateOfOne(tx: OrgTx, { document, spec }: { document: CombinedEnt
 
 const versionLine = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): string => [t('specs.docFiles.file.revision', { revision: d.revision }), stateOf(d, spec, t)].filter(Boolean).join(' · ')
 
-/** `leftIds`: the rules that are not for the variant, whose sources are not named then. */
-async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document: CombinedEntry, include: readonly DocumentFilePart[], variant: ChosenVariant | null, dates: Intl.DateTimeFormat, t: Translate): Promise<{ content: DocFileDocument; revision: number; words: string; leftIds: readonly string[] }> {
+/** What the code does in another way than these documents say; nothing for who was only shared one of them. */
+async function todayIn(env: CollectEnv, orgId: string, userId: string, projectId: string, documentIds: readonly string[]): Promise<Map<string, CodeToday[]>> {
+  const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, run, { userId, name: 'specs.document_files.code_today' })
+  if (!(await inOrg((tx) => hasRole(tx, userId, projectId)))) return new Map()
+  const scope = await env.personScope({ orgId, projectId, userId })
+  return inOrg((tx) => todayOf(tx, userId, projectId, documentIds, { readable: scope?.readable ?? null, decisions: env.decisions({ orgId, userId }) }, new Date(env.now())))
+}
+
+/** `markdown`: the accepted text; `leftIds`: the rules that are not for the variant, whose sources are not named then. */
+async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document: CombinedEntry, include: readonly DocumentFilePart[], variant: ChosenVariant | null, dates: Intl.DateTimeFormat, t: Translate): Promise<{ content: DocFileDocument; revision: number; words: string; markdown: string; leftIds: readonly string[] }> {
   const rest = { pictures: {}, links: {}, videos: [] }
   if (!include.includes('comments') && !include.includes('suggestions')) {
     const [row] = await tx.named('specs.document_files.text')<{ markdown: string; revision: number }>`
       select markdown, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and id = ${document.id} and deleted_at is null`
     if (!row) throw new ApiError('not_found')
     const { markdown, leftIds } = variant ? variant.text(row.markdown, document.kind) : { markdown: row.markdown, leftIds: [] }
-    return { content: { text: { markdown }, changes: null, comments: [], ...rest }, revision: row.revision, words: markdown, leftIds }
+    return { content: { text: { markdown }, changes: null, comments: [], ...rest }, revision: row.revision, words: markdown, markdown, leftIds }
   }
   const loaded = await loadDocumentInTx(tx, document.id)
   if (!loaded) throw new ApiError('not_found')
+  const [stored] = await tx.named('specs.document_files.accepted_text')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${document.id}`
   const live = docOf(loaded)
   try {
     const node = yjsAdapter.read(live, loaded.kind)
@@ -284,7 +313,7 @@ async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document:
         })
         .sort(inTextOrder)
     }
-    return { content, revision: loaded.revision, words: node.textBetween(0, node.content.size, '\n'), leftIds: [] }
+    return { content, revision: loaded.revision, words: node.textBetween(0, node.content.size, '\n'), markdown: stored?.markdown ?? '', leftIds: [] }
   } finally {
     live.destroy()
   }
@@ -466,10 +495,23 @@ async function sourceRows(tx: OrgTx, userId: string, document: { id: string; pro
   return rowsOfSources(all.filter((s) => !without.has(s.anchor)), dates, t)
 }
 
-/** A row for each source, in the order of the document; a requirement begins with its number, as it stands in the text. */
+/**
+ * A row for each source, in the order of the document. The first of a requirement has its number and how it begins, the others the number alone. Of
+ * lines of code that were changed since they were read it says so, and what stands there now: the words are those of then.
+ */
 export function rowsOfSources(sources: readonly RequirementSource[], dates: Intl.DateTimeFormat, t: Translate): string[][] {
-  const named = (s: RequirementSource) => (kindOfAnchorId(s.anchor) === 'heading' ? s.anchorText : `${writtenAnchorId(s.anchor).id} ${s.anchorText}`)
   const place = (s: RequirementSource) => (s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'))
-  const words = (s: RequirementSource) => s.quote ?? s.code?.text ?? (s.passageRemovedAt ? t('specs.docFiles.file.sources.removed', { date: dates.format(new Date(s.passageRemovedAt)) }) : '')
+  const changed = (s: RequirementSource): string[] => {
+    if (s.code?.state !== 'changed') return []
+    const said = s.code.changedAt === null ? t('specs.docFiles.file.sources.changed') : t('specs.docFiles.file.sources.changedOn', { date: dates.format(new Date(s.code.changedAt)) })
+    return s.code.now ? [`${said} ${t('specs.docFiles.file.sources.now')}`, s.code.now.text] : [said]
+  }
+  const words = (s: RequirementSource) => s.quote ?? (s.code?.text ? [s.code.text, ...changed(s)].join('\n') : s.passageRemovedAt ? t('specs.docFiles.file.sources.removed', { date: dates.format(new Date(s.passageRemovedAt)) }) : '')
+  const said = new Set<string>()
+  const named = (s: RequirementSource) => {
+    const isFirst = !said.has(s.anchor)
+    said.add(s.anchor)
+    return isFirst || kindOfAnchorId(s.anchor) === 'heading' ? namedPlace(s.anchor, s.anchorText, NAMED_CHARS) : writtenAnchorId(s.anchor).id
+  }
   return [...sources].sort((a, b) => compareAnchorIds(a.anchor, b.anchor)).map((s) => [named(s), sourceKindWord(s.kind, t), place(s), words(s)])
 }

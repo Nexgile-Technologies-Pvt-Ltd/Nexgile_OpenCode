@@ -726,3 +726,110 @@ describe("the organisation's Word template", () => {
     expect((await w.call(P.owner, 'DELETE', `${org()}/word-template`)).status).toBe(204)
   })
 })
+
+describe('where the code does something else today (QAL-2)', () => {
+  let repository = ''
+  let numbers = 0
+  const REQUIREMENTS = '# Requirements\n\n## Requirement 1: Reminders\n\n**User Story:** As a clerk, I want reminders, so that people pay.\n\n### Acceptance Criteria\n\n1. WHEN a bill is 21 days late THE SYSTEM SHALL send a reminder\n2. WHEN a bill is 60 days late THE SYSTEM SHALL end the policy\n'
+  const RULES = '# Dues\n\nWhen people pay.\n\n## Behaviour and rules\n\n- REQ-DUE-001: A bill is due after 30 days.\n- REQ-DUE-002: A policy that was unpaid for 28 days ends.\n'
+
+  /** A project with a repository, a spec and a feature. */
+  async function dues() {
+    const project = await newProject()
+    if (!repository) {
+      const installation = Bun.randomUUIDv7()
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`
+        insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+        values (${installation}, ${A}, 'github', '4242', 'acme', 'organization', 'selected', ${{ contents: 'write', metadata: 'read' }}::jsonb, ${P.owner.userId}, now(), now())`
+      await w.t.admin`
+        insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+        values (${id}, ${A}, ${installation}, 'github', '64000', 'acme/dues', 'main', true, 'https://github.example/acme/dues', 'https://github.example/acme/dues.git', now())`
+      repository = id
+    }
+    await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, specs_root, steering_root, created_at, updated_at) values (${Bun.randomUUIDv7()}, ${A}, ${project.id}, ${repository}, '.nexgile/specs', '.nexgile/steering', now(), now())`
+    const spec = await newSpec(project.id, 'Reminders', { requirements: REQUIREMENTS })
+    const feature = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor(), project.id, { kind: 'feature', name: 'dues', title: 'Dues', markdown: RULES }), { userId: P.owner.userId })
+    return { project, spec, requirements: spec.docs.requirements!, feature: feature.id }
+  }
+  const difference = async (projectId: string, state: 'open' | 'code_wrong', at: { documentId: string; anchor: string; value: string }, does: string) => {
+    const id = Bun.randomUUIDv7()
+    const now = new Date(w.clock.now)
+    await w.t.admin`
+      insert into drift_differences (id, org_id, project_id, number, question, state, before_merge, sides, since, decided_at, created_at, updated_at)
+      values (${id}, ${A}, ${projectId}, ${++numbers}, 'How long?', ${state}, false, '{requirement,code}', ${now}, ${state === 'code_wrong' ? now : null}, ${now}, ${now})`
+    await w.t.admin`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, says, value) values (${A}, ${projectId}, ${id}, 1, 'requirement', ${at.documentId}, ${at.anchor}, ${at.value}, ${at.value})`
+    await w.t.admin`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, repository_id, commit_sha, path, line_from, line_to, says, value) values (${A}, ${projectId}, ${id}, 2, 'code', ${repository}, ${'c'.repeat(40)}, 'src/due.ts', 3, 3, ${does}, ${does})`
+    return numbers
+  }
+  const flat = (text: string) => text.replace(/\s+/g, ' ')
+  const follows = (text: string, ...words: string[]) => {
+    const at = words.map((x) => flat(text).indexOf(x))
+    expect([at, at.includes(-1) && flat(text)]).toEqual([at.toSorted((a, b) => a - b), false])
+  }
+
+  test('stands below each such place, under the title and as a list at the end, of a document and of a set, in Word and in a PDF; not when it is not asked for', async () => {
+    const { project, spec, requirements, feature } = await dues()
+    // nothing is known: the file has nothing of it
+    const none = await made(P.viewer, await ofDocument(P.viewer, requirements, ['code_today']))
+    expect(none.file.include).toEqual(['code_today'])
+    expect(flat(none.word.text)).not.toMatch(/something else|Careful/)
+
+    const open = await difference(project.id, 'open', { documentId: requirements, anchor: '1.1', value: '21 days' }, '14 days')
+    const wrong = await difference(project.id, 'code_wrong', { documentId: feature, anchor: 'REQ-DUE-002', value: '28 days' }, 'more than 45 days')
+    const [first, second] = [
+      `The code does something else today: “14 days”. Nobody has decided yet which of the two is right (difference ${open} of “Code and documents”).`,
+      `The code does something else today: “more than 45 days”. A person decided that the code is wrong (difference ${wrong} of “Code and documents”).`,
+    ]
+    const { word } = await made(P.viewer, await ofDocument(P.viewer, requirements, ['code_today']))
+    follows(word.text, '1 place in this file says something else than the code does today.', 'WHEN a bill is 21 days late', `Careful: ${first}`, 'WHEN a bill is 60 days late')
+    const list = flat(word.text).slice(flat(word.text).lastIndexOf('Where the code does something else today'))
+    expect(list).toContain('1.1 WHEN a bill is 21 days late THE SYSTEM SHALL send a reminder')
+    expect(list).toContain(first)
+    expect(list).not.toContain('60 days')
+
+    const pdf = await pdfFile((await finished(P.viewer, await pdfOf(P.viewer, feature, ['code_today']))).bytes)
+    follows(pdf.text, '1 place in this file says something else than the code does today.', 'REQ-DUE-001: A bill is due', 'REQ-DUE-002: A policy that was unpaid for 28 days ends.', `Careful: ${second}`)
+    // the contents name the list
+    expect(flat(pdf.pages[0]!.text)).toContain('Where the code does something else today')
+
+    const set = await made(P.viewer, await ofSet(P.viewer, project.id, { module: 'complete' }, ['code_today']))
+    expect(flat(set.word.text)).toContain('2 places in this file say something else than the code does today.')
+    for (const words of [`Careful: ${first}`, `Careful: ${second}`]) expect(flat(set.word.text)).toContain(words)
+    const ofSpec = await made(P.viewer, await ofSet(P.viewer, project.id, { specId: spec.id }, ['code_today']))
+    expect(flat(ofSpec.word.text)).toContain('1 place in this file')
+
+    // the text alone, as before
+    expect(flat((await made(P.viewer, await ofDocument(P.viewer, feature))).word.text)).not.toMatch(/something else|Careful/)
+  })
+
+  test('with comments and suggestions it stands at the same places, also below words that somebody wants to add to', async () => {
+    const { project, requirements } = await dues()
+    await difference(project.id, 'open', { documentId: requirements, anchor: '1.2', value: '60 days' }, '90 days')
+    await createThread(commentsEnv(w.deps), { userId: P.editor.userId, source: 'person' }, A, requirements, { anchor: { type: 'quote', quote: { exact: 'end the policy' } }, body: 'Who says so?' })
+    expect((await w.call(P.owner, 'POST', `${org()}/documents/${requirements}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'send a reminder' } }, text: 'send two reminders' })).status).toBe(201)
+    for (const include of [['code_today', 'comments'], ['code_today', 'comments', 'suggestions']] as DocumentFilePart[][]) {
+      const { word } = await made(P.viewer, await ofDocument(P.viewer, requirements, include))
+      follows(word.text, 'WHEN a bill is 21 days late', 'WHEN a bill is 60 days late', 'Careful: The code does something else today: “90 days”.')
+      expect(word.comments.map((x) => x.on)).toEqual(['end the policy'])
+      expect(word.inserted).toEqual(include.includes('suggestions') ? ['send two reminders'] : [])
+    }
+  })
+
+  test('who was only shared the document hears nothing of it; and who may not open the code hears that it does something else, and not what', async () => {
+    const { project, requirements } = await dues()
+    await difference(project.id, 'open', { documentId: requirements, anchor: '1.1', value: '21 days' }, '14 days')
+    await w.t.admin`delete from spec_project_members where project_id = ${project.id} and user_id = ${P.viewer.userId}`
+    await w.t.db.withOrg(A, (tx) => putShare(tx, sctx, actor(), requirements, P.viewer.userId, 'viewer'), { userId: P.owner.userId })
+    expect(flat((await made(P.viewer, await ofDocument(P.viewer, requirements, ['code_today']))).word.text)).not.toMatch(/something else|Careful|14 days/)
+
+    await w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access) values (${A}, true) on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      const { word } = await made(P.owner, await ofDocument(P.owner, requirements, ['code_today']))
+      expect(flat(word.text)).toContain('Careful: The code does something else today. Nobody has decided yet')
+      expect(word.text).not.toContain('14 days')
+    } finally {
+      await w.t.admin`delete from org_git_settings where org_id = ${A}`
+    }
+  })
+})

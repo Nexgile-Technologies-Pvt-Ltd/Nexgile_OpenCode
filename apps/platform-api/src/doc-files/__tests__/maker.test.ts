@@ -3,17 +3,20 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { documentTree } from '@nexgile/spec-editor'
+import { documentTree, parseSpecMarkdown, type TreeBlock } from '@nexgile/spec-editor'
 import type { DesignBlock } from '@nexgile/spec-model/design-blocks'
 import type { DocFileJob } from '../content.ts'
 import { designRows } from '../design-rows.ts'
 import { DiagramDrawer, DIAGRAM_LIMITS } from '../diagrams.ts'
-import { acceptedComments } from '../maker.ts'
+import { NO_PLACE, placesOf } from '../items.ts'
+import { acceptedComments, withRemarks } from '../maker.ts'
 import { inMakerFolder, MakerFailed, runMaker } from '../run-maker.ts'
 import { addedByWindows } from '../../__tests__/windows-environment.ts'
 import { fileWords, translator } from '../../specs/doc-files/words.ts'
 import { pdfFile } from './pdf-files.ts'
 import { wordFile } from './word-files.ts'
+import { WordEditor } from './word-editor.ts'
+import { readReturned } from '../word-returned.ts'
 
 const scripts = await mkdtemp(join(tmpdir(), 'maker-test-'))
 afterAll(() => rm(scripts, { recursive: true, force: true }))
@@ -181,4 +184,52 @@ test('a diagram is drawn once; one that is too long, too slow or in letters no f
     drawer.close()
     slow.close()
   }
+})
+
+describe('remarks below the words of a document (QAL-2)', () => {
+  const MARKDOWN = '# Dues\n\nWhen people pay.\n\n- REQ-DUE-001: A bill is due after 30 days.\n- REQ-DUE-002: The first reminder goes out after 21 days.\n\n| Id | Rule |\n| --- | --- |\n| REQ-DUE-003 | The second one after 35 days. |\n\n> REQ-DUE-004: Nobody is called.\n'
+  const blocks = documentTree(parseSpecMarkdown(MARKDOWN, 'feature').doc)
+  const remark = (place: number, id: string | null, ...lines: string[]) => ({ place, id, label: 'Careful', lines })
+  const REMARKS = [remark(0, null, 'The code is older.'), remark(3, 'REQ-DUE-002', 'The code does 14 days.', 'It is to be changed with DUE-7.'), remark(7, 'REQ-DUE-003', 'The code does 45 days.'), remark(8, 'REQ-DUE-004', 'The code calls.')]
+  const outline = (all: readonly TreeBlock[]): unknown[] =>
+    all.map((b) => (b.type === 'quote' ? ['quote', ...outline(b.blocks)] : b.type === 'list' ? ['list', ...b.items.map(outline)] : 'inline' in b ? b.inline.map((i) => ('text' in i ? i.text : '')).join('') : b.type))
+
+  test('each stands right below its block: in the point of a list, below a table with the number in front, in a quote', () => {
+    expect(outline(withRemarks(blocks, REMARKS))).toEqual([
+      'Dues',
+      ['quote', 'Careful: The code is older.'],
+      'When people pay.',
+      ['list', ['REQ-DUE-001: A bill is due after 30 days.'], ['REQ-DUE-002: The first reminder goes out after 21 days.', ['quote', 'Careful: The code does 14 days.', 'It is to be changed with DUE-7.']]],
+      'table',
+      ['quote', 'REQ-DUE-003: Careful: The code does 45 days.'],
+      ['quote', 'REQ-DUE-004: Nobody is called.', ['quote', 'Careful: The code calls.']],
+    ])
+    // the blocks of the document keep their numbers, on which its comments are
+    expect(placesOf(withRemarks(blocks, REMARKS)).filter((place) => place !== NO_PLACE)).toEqual(placesOf(blocks))
+    expect(withRemarks(blocks, [])).toBe(blocks)
+    expect(withRemarks(blocks, [remark(99, null, 'Nowhere.')])).toEqual([...blocks])
+  })
+
+  test('are in the Word file and in the PDF, and the Word file that comes back has them neither as text nor as a change', () =>
+    inMakerFolder(async (folder) => {
+      const content = { text: { markdown: MARKDOWN }, changes: null, comments: [{ place: 3, from: 13, to: 31, entries: [{ author: 'Eddie Editor', at: '2026-12-20T15:10:12.000Z', when: '20 December 2026', text: 'Who says so?' }] }], pictures: {}, links: {}, videos: [], remarks: REMARKS }
+      const make = async (format: 'docx' | 'pdf') => {
+        await Bun.write(join(folder, 'job.json'), JSON.stringify({ ...job(), items: [{ ...job().items[0]!, kind: 'feature' }], format }))
+        await Bun.write(join(folder, 'd0.json'), JSON.stringify(content))
+        expect(await runMaker<unknown>(folder, 'make')).toEqual({ ok: { headings: 1, comments: 1 } })
+        return Bun.file(join(folder, 'out')).bytes()
+      }
+      const bytes = await make('docx')
+      const [word, pdf] = [wordFile(bytes), await pdfFile(await make('pdf'))]
+      const inOrder = ['Dues', 'Careful: The code is older.', 'goes out after 21 days.', 'Careful: The code does 14 days.', 'It is to be changed with DUE-7.', 'The second one after 35 days.', 'REQ-DUE-003: Careful: The code does 45 days.', 'Nobody is called.', 'Careful: The code calls.']
+      for (const text of [word.text, pdf.text].map((t) => t.replace(/\s+/g, ' '))) { const at = inOrder.map((words) => text.indexOf(words)); expect([at, at.includes(-1) && text]).toEqual([at.toSorted((a, b) => a - b), false]) }
+      expect(word.comments.map((c) => c.on)).toEqual(['The first reminder'])
+
+      // somebody works on it in Word; a remark is no paragraph of the document
+      expect(() => new WordEditor(bytes).replace('14 days', '15 days')).toThrow('the file does not say')
+      const back = readReturned(new WordEditor(bytes).replace('21 days', '28 days').save())
+      expect(back.marks.some((m) => m.place === NO_PLACE)).toBe(false)
+      expect(back.marks).toHaveLength(placesOf(blocks).length)
+      expect(back.items.map((i) => [i.kind, i.words])).toEqual([['comment', 'The first reminder'], ['replace', '21 days']])
+    }))
 })

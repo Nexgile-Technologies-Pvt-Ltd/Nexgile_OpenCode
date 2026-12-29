@@ -19,15 +19,16 @@ link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what go
 Everyone who may read the documents can make a file, also of a document that is only shared with them (without the
 approvals of its spec). Knowledge notes have no such file, and an
 [API contract](api-contracts.md) downloads as the YAML or JSON file it is. The dialog asks for the type (**Word**, to work on it further,
-or **PDF**, to read, print or keep) and what to put in beside the text. Nothing is ticked at first: the file holds the
-accepted text and nothing else.
+or **PDF**, to read, print or keep) and what to put in beside the text. At first only **Where the code does something else today** is
+ticked, for the people of the project: a file about something that the code does as it is written holds the accepted text and nothing else.
 
 | Choice | In a Word file | In a PDF |
 |---|---|---|
 | **Open comments** | Each open thread as a Word comment on its words, with its answers and, in front, [what is wrong](comments.md#the-kind-of-a-comment) | A number at the words, in the order of the text, which leads to the thread at the end of the file and back |
 | **Open suggestions** | Each open suggestion as a tracked change of the person who made it | Added text underlined, deleted text struck through; the first page says so and names who suggested |
 | **Approvals** | A table at the end: who approved each phase or step, when, and with which note | The same |
-| **Sources** | A table at the end, in the order of the text: where each requirement comes from, with its number and the quoted words | The same |
+| **Sources** | A table at the end, in the order of the text: where each requirement comes from, with its number and the quoted words. The first row of a requirement has its words, the others its number. Lines of code that were changed since they were read say when, and what they are now | The same |
+| **Where the code does something else today** | [What is known](drift-checks.md#in-files) stands right below the words of each such place, and in a table at the end; a line under the title says how many there are. A file without such a place has nothing of it. Not for somebody with whom only the document was shared | The same |
 
 A parity plan and a switch-over have none of these choices: the file is the whole list.
 

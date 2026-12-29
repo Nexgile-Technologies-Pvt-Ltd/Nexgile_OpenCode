@@ -13,9 +13,12 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
+import { personScopeCheck } from '../agent-jobs/person-scope.ts'
 import { specsCheckOf } from '../authz.ts'
 import { storageOrigins } from '../attachments.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from '../http.ts'
+import { RULE_DECISIONS_FLAG } from '../open-points/behaviour.ts'
+import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { requireVariants } from '../variants/flag.ts'
 import type { DocumentFileRequest } from './collect.ts'
 import { DOCUMENT_FILES_FLAG, documentProject, fileToDownload, MAKE_ATTEMPTS, MAKE_JOB, makeFile, readFile, requestFile, SWEEP_EVERY_SECONDS, SWEEP_JOB, sweepFiles, type DocumentFilesEnv } from './files.ts'
@@ -38,6 +41,8 @@ export function documentFilesEnv(deps: AppDeps): DocumentFilesEnv {
     publicUrl: deps.config.publicUrl,
     now: deps.now,
     enabled: (orgId) => deps.flags.isEnabled(DOCUMENT_FILES_FLAG, { orgId }),
+    personScope: personScopeCheck({ db: deps.db, git: deps.git }),
+    decisions: (who) => deps.flags.isEnabled(OPEN_POINTS_FLAG, who) && deps.flags.isEnabled(RULE_DECISIONS_FLAG, who),
   }
 }
 

@@ -26,6 +26,21 @@ test('sources of one requirement keep the order in which they were named, and wh
   ])
 })
 
+test('the words of a requirement stand once, and shortened; of lines of code that were changed since it says so, with those of now', () => {
+  const long = `The clerk checks ${'the policy and every letter that was sent, '.repeat(10)}and signs.`
+  const code = (over: object) => ({ kind: 'code' as const, name: 'acme/policy src/due.ts:3', quote: null, code: { text: 'if (days > 14) remind()', state: 'as_read', changedAt: null, ...over } as unknown as RequirementSource['code'] })
+  const named = rows([
+    source('REQ-DUE-002', long),
+    source('REQ-DUE-002', long, code({})),
+    source('REQ-DUE-002', long, code({ state: 'changed', changedAt: '2026-12-24T10:00:00.000Z', now: { text: 'if (days > 21) remind()' } })),
+    source('REQ-DUE-002', long, code({ state: 'changed', now: null })),
+    source('#rules', 'Rules'),
+    source('#rules', 'Rules'),
+  ])
+  expect(named.map((row) => row[0]!.length < 180 && row[0])).toEqual([expect.stringMatching(/^REQ-DUE-002 The clerk checks the policy .+ …$/), 'REQ-DUE-002', 'REQ-DUE-002', 'REQ-DUE-002', 'Rules', 'Rules'] as never)
+  expect(named.slice(1, 4).map((row) => row[3])).toEqual(['if (days > 14) remind()', 'if (days > 14) remind()\nThese lines were changed on 24 December 2026. Now they are:\nif (days > 21) remind()', 'if (days > 14) remind()\nThese lines were changed since.'])
+})
+
 test('comments are numbered in the order in which a reader meets them: on the whole document first, then by where their words end', () => {
   const comments = [
     { n: 'late', place: 9, to: 4 },

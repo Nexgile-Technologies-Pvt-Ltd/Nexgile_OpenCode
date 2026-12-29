@@ -1,6 +1,7 @@
 /** The strings a made file adds to the documents (SGN-3), from en.json like the emails' (its one language today). */
 import type { SpecApprovals, RequirementSourceKind } from '@nexgile/platform-client'
 import { emailTranslator } from '../../notifications/email/templates/layout.ts'
+import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import type { DocFileWords } from '../../doc-files/content.ts'
 
@@ -116,4 +117,13 @@ export function languageTag(text: string): string {
   const start = text.slice(0, DETECT_MAX_CHARS)
   const share = (letters: RegExp) => (start.match(letters)?.length ?? 0) / Math.max(1, start.match(/\p{L}/gu)?.length ?? 0)
   return share(/\p{Script=Arabic}/gu) > 0.33 ? 'ar-SA' : share(/\p{Script=Hebrew}/gu) > 0.33 ? 'he-IL' : 'en-US'
+}
+
+/** How much of a requirement a list at the end of a file has: its words stand in the text. */
+export const NAMED_CHARS = 160
+
+/** A place of a document in a list: a requirement begins with its number, as it stands in the text. */
+export function namedPlace(anchor: string, text: string, max = Number.POSITIVE_INFINITY): string {
+  const short = text.length > max ? `${text.slice(0, text.lastIndexOf(' ', max) > max / 2 ? text.lastIndexOf(' ', max) : max).trimEnd()} …` : text
+  return kindOfAnchorId(anchor) === 'heading' ? short : `${writtenAnchorId(anchor).id} ${short}`
 }

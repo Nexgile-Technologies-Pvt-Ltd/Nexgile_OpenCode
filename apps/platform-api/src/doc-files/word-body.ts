@@ -14,7 +14,7 @@
 import { inlineText, placeFingerprint, type TreeBlock, type TreeChange, type TreeInline, type TreeText } from '@nexgile/spec-editor'
 import type { DocFileComment, DocFileWords } from './content.ts'
 import { designRows } from './design-rows.ts'
-import { cutInline, headingAnchors, linkTarget, placesOf, textOfTree, type DocumentParts } from './items.ts'
+import { cutInline, headingAnchors, linkTarget, NO_PLACE, placesOf, textOfTree, type DocumentParts } from './items.ts'
 import { CELL_PADDING, tableLayout, textWidthOf, WIDEST_PAGE, type PageSetup } from './page-layout.ts'
 import type { Picture } from './pictures.ts'
 import { eastAsianLanguage, isRightToLeft, scriptRuns } from './scripts.ts'
@@ -220,6 +220,7 @@ export class WordBody {
 
   /** The hidden bookmark of a text block, and the document's own one on its first. */
   private marksOf(place: number, text: string, shown = true): string[] {
+    if (place === NO_PLACE) return []
     const names = [bookmarkOfPlace(this.document.index, place, text, shown)]
     if (this.firstMark) names.unshift(this.firstMark)
     this.firstMark = null
