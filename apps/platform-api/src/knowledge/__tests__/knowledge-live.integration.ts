@@ -8,7 +8,7 @@
  * - A note that is typed is told once its text was read, and when personal data or a secret was found in it, not at each edit.
  * - A file that goes to another project is told in both; a file of the organisation, and another project's, in none.
  * - A project without any activity has a stream too. A stream that comes back with `Last-Event-ID` gets what the activity
- *   has, not these hints.
+ *   has: one hint for the files that were changed by hand meanwhile, none for what has no row.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -304,15 +304,21 @@ describe('the stream', () => {
     expect(here.text).toContain('id: 0\ndata: ')
   })
 
-  test('one that comes back gets the activity it missed, without the hints', async () => {
-    const fileId = await addFile()
+  test('one that comes back hears once that files were changed meanwhile, not of which, and nothing of what the activity does not have', async () => {
+    const [fileId, other] = [await addFile(), await addFile()]
     const before = await watch(P.viewer, projectA)
     await toldBy(before, projectA)
-    const last = /id: (\d+)\n/g
-    const id = [...before.text.matchAll(last)].at(-1)![1]!
+    const lastOf = (stream: Stream) => [...stream.text.matchAll(/id: (\d+)\n/g)].at(-1)![1]!
+    const id = lastOf(before)
     await before.close()
-    expect((await w.call(P.owner, 'PUT', file(fileId, '/state'), { state: 'draft' })).status).toBe(200)
+    for (const one of [fileId, other]) expect((await w.call(P.owner, 'PUT', file(one, '/state'), { state: 'draft' })).status).toBe(200)
     const again = await watch(P.viewer, projectA, id)
-    expect(await toldBy(again, projectA)).toEqual([])
+    expect(await toldBy(again, projectA)).toEqual([expect.objectContaining(hint(projectA))])
+    expect(again.text).not.toContain(fileId)
+    expect(again.text).not.toContain(other)
+    const seen = lastOf(again)
+    await again.close()
+    await w.t.db.withOrg(A, (tx) => tellKnowledgeChanged(tx, projectA))
+    expect(await toldBy(await watch(P.viewer, projectA, seen), projectA)).toEqual([])
   })
 })

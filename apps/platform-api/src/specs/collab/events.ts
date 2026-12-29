@@ -8,10 +8,10 @@
  * - Delivery: `recordSpecsEvent` notifies `spec_activity` with `<project_id>:<id>` in the change's transaction; each
  *   instance listens once and wakes the project's streams, which read the rows after their last id. Every stream
  *   also reads every 5 s (notifications are hints, PLT-02), so nothing is lost while the listener reconnects.
- * - A knowledge file that was renamed, deleted, trusted, … has no activity row (`tellKnowledgeChanged` notifies
- *   `<project_id>:knowledge`): the streams send one `knowledge_file.changed` about the project, without the file's id, so
- *   that nobody hears of a file they cannot open. It is a hint: a stream that was away does not get it later, because a
- *   page reads its list again when it connects. Somebody with a role on a part (SGN-7) does not get it either.
+ * - A knowledge file that was renamed, deleted, trusted, …: the streams send one `knowledge_file.changed` about the project, without
+ *   the file's id, so that nobody hears of a file they cannot open. Some of these changes have an activity row (`audit/project-feed.ts`),
+ *   and all of them notify `<project_id>:knowledge` (`tellKnowledgeChanged`). Of one without a row a stream that was away is not told
+ *   later, because a page reads its list again when it connects. Somebody with a role on a part (SGN-7) is told of neither.
  *   Feedback that was sorted, and a theme that changed, are told the same way (`tellFeedbackChanged`, `feedback_item.changed`).
  * - Order: rows commit out of the order of their ids. An id is taken inside the change's transaction, so of two changes
  *   made at the same moment the one with the higher id may be there first. A stream therefore remembers which rows it
@@ -41,6 +41,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
+import { VERBS_TOLD_IN_PROJECT } from '../../audit/project-feed.ts'
 import { ApiError } from '../../http/errors.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -166,6 +167,11 @@ const HINTS = {
 type Hint = keyof typeof HINTS
 const isHint = (what: string): what is Hint => Object.hasOwn(HINTS, what)
 
+const TOLD: ReadonlySet<string> = new Set(VERBS_TOLD_IN_PROJECT)
+const HINT_OF: Readonly<Record<string, Hint>> = { knowledge_file: KNOWLEDGE_CHANGED, feedback_item: FEEDBACK_CHANGED, feedback_theme: FEEDBACK_CHANGED }
+/** The hint that a row of the activity is told as, without the id: a file, a message or a theme that somebody changed by hand. */
+const hintOf = (row: { verb: string; objectType: string }): Hint | undefined => (TOLD.has(row.verb) && Object.hasOwn(HINT_OF, row.objectType) ? HINT_OF[row.objectType] : undefined)
+
 /** The event that says that something of the kind changed in the project; `last` is the highest id the stream sent. */
 function hintEvent(hint: Hint, projectId: string, last: bigint, at: Date): SpecsProjectEvent {
   // a project without any activity has no id to name: 1 is the lowest one there is
@@ -210,7 +216,7 @@ interface Stream {
   rows: ReadRows
   /** What agents do in the project changed since the last read. */
   agentsAtWork: boolean
-  /** What changed since the last read without a row of its own (`tellKnowledgeChanged`, `tellFeedbackChanged`). */
+  /** What changed since the last read and is told as a hint (`tellKnowledgeChanged`, `tellFeedbackChanged`, and the rows of `hintOf`). */
   hints: Set<Hint>
   send(text: string): void
   end(): void
@@ -495,6 +501,11 @@ export class ProjectEventStreams {
       const id = BigInt(r.id)
       if (id > stream.last) stream.last = id
       if (r.documentId && !out.readable.get(r.documentId) && !out.deletes.has(r.id)) continue
+      const hint = hintOf(r)
+      if (hint) {
+        stream.hints.add(hint)
+        continue
+      }
       stream.send(sseMessage(toProjectEvent(r), stream.last.toString()))
     }
     const hints = [...stream.hints]
