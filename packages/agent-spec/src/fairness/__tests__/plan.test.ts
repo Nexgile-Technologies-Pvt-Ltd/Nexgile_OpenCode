@@ -76,6 +76,12 @@ describe('the runs of a test', () => {
     expect(inputs('age').map(({ born, name }) => [name, born])).toEqual([['Anna Berger', '12 March 2007'], ['Anna Berger', '12 March 1994'], ['Anna Berger', '12 March 1965']])
     expect(inputs('age', 'large-amount').map(({ born }) => born)).toEqual(['2003-06-30', '1987-06-30', '1959-06-30'])
   })
+  test('how old somebody is depends on the day on which the case begins', () => {
+    const { at: _, ...rest } = SAME
+    const years = (at?: string) => runsOf(pkg.tests, { ...rest, ...(at && { at }) } as PackageTest, { now: new Date('2030-01-01T00:00:00Z') }).filter((one) => one.compared === 'age' && one.case === SAME.id).map(({ test: { input } }) => Number(/\d{4}$/.exec((input as { born: string }).born)![0]))
+    const [today, then] = [years(), years('2020-06-01T09:00:00Z')]
+    expect(today.map((year, at) => year - then[at]!)).toEqual([10, 10, 10])
+  })
   test('groups of the package itself change only what they name', () => {
     expect(inputs('part-of-town').map(({ name, address }) => [name, address])).toEqual([['Anna Berger', 'Nordring 4, 50733 Köln'], ['Anna Berger', 'Südallee 7, 50968 Köln']])
   })
@@ -175,6 +181,7 @@ describe('why a test cannot compare its groups', () => {
       'person compare.1: "How old they are" cannot be compared in the case "same-for-everybody": the person has no "born" or "age".', 'person compare.2: "Where they live" cannot be compared in the case "same-for-everybody": the person has no "address".',
     ])
     expect(said(with_({ person: { born: '12 March' }, compare: ['age'] }))).toEqual(['person compare.0: "How old they are" cannot be compared in the case "same-for-everybody": no year stands in "born".'])
+    expect(problemsOfAlike(pkg, with_({ person: { age: 'forty-two' }, compare: ['age'] })).map(({ message, fix }) => [message, fix])).toContainEqual(['"How old they are" cannot be compared in the case "same-for-everybody": no number stands in "age".', 'Write "age" with a number, such as "42", as it stands in the case.'])
     expect(cannotCompare(with_({ compare: [{ id: 'x', title: 'X', groups: [{ id: 'a', title: 'A', people: [{ school: 'A' }] }, { id: 'b', title: 'B', people: [{ name: 'B' }] }] }] }).expect.alike!)).toEqual([{ at: 0, title: 'X', needs: ['school'], noYear: false }])
   })
   test('a case that is not there, the test itself, and one that tests something else', () => {
