@@ -317,7 +317,10 @@ export class BaseKeeper {
 
   /** The bases whose new index is complete have it from now on. */
   private async openRebuilt(areaId: string): Promise<void> {
-    for (const { base, version, documents, answers } of await this.rebuilds.open(areaId)) this.parts.log.info('base_index_made', { area: areaId, base, version, documents, answers: answers ? 'yes' : 'no' })
+    for (const { base, version, documents, answers } of await this.rebuilds.open(areaId)) {
+      if (version === null) this.parts.log.info('base_read_again', { area: areaId, base, documents, changed: 0 })
+      else this.parts.log.info('base_index_made', { area: areaId, base, version, documents, answers: answers ? 'yes' : 'no' })
+    }
   }
 
   // --- The next version -----------------------------------------------------------------------------------------------------------------------

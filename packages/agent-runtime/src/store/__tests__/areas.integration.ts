@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['READING', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -255,7 +255,7 @@ const BY_PERSON: store.MadeBy = { kind: 'person', id: PERSON }
 const BASE: store.BaseRow = { id: 'rules', title: 'Rules', about: '', owner: 'builder', editors: [], searchers: [], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365, told: null, messageId: null, startsAfter: 0, shelf: BASE_SHELF, latest: 1, inUse: 1, madeBy: BY_PERSON, madeAt: at, changedAt: at, settings: null }
 /** Parts of 800 letters: the document of version 1 is being read once more for it. */
 const SHORT: store.SearchSettings = { by: 'both', meaning: 0.6, limit: 5, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 800, shared: 0 }
-const REBUILD: store.RebuildRow = { base: 'rules', settings: SHORT, madeBy: BY_PERSON, madeAt: at, answers: true }
+const REBUILD: store.RebuildRow & { settings: store.SearchSettings } = { base: 'rules', what: 'settings', settings: SHORT, documents: null, madeBy: BY_PERSON, madeAt: at, answers: true }
 /** A question of the base, with its right part, and what the first measurement has found for it. The second one is open. */
 const KNOWN_ONE: Parameters<typeof store.addKnownQuestion>[2] = { question: 'What does the rule say?', state: 'known', from: 'search', madeBy: BY_PERSON }
 /** Two names that can mean one thing, a fact that joins them, and a program that reads the document for more. */
@@ -1089,6 +1089,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   documentsWithVectors: { call: (tx) => store.documentsWithVectors(tx, { shelf: SHELF, edition: 1, model: 'm', reader: null }), answer: [] },
   documentsWithDigest: { call: (tx) => store.documentsWithDigest(tx, { shelf: SHELF, edition: 1, digests: ['same parts'], reader: null }), answer: [] },
   deleteDocuments: { call: (tx) => store.deleteDocuments(tx, [HANDBOOK]), answer: undefined },
+  partsAreOfNow: { call: (tx) => store.partsAreOfNow(tx, [HANDBOOK]), answer: undefined },
   vectorsOfParts: { call: (tx) => store.vectorsOfParts(tx, [{ document: HANDBOOK, number: 1 }], 'm'), answer: [] },
   documentsThatFit: { call: (tx) => store.documentsThatFit(tx, { shelf: SHELF, edition: 1, among: [HANDBOOK] }, 10), answer: [] },
   // outside-indexes.ts
@@ -1172,7 +1173,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdReread: { call: (tx) => store.holdReread(tx, RULE, 'their program', new Date('2030-01-01')), answer: false },
   letGoRereads: { call: (tx) => store.letGoRereads(tx, 'their program'), answer: undefined },
   rereadDone: { call: (tx) => store.rereadDone(tx, RULE, RULE), answer: undefined },
-  rebuildProgress: { call: (tx) => store.rebuildProgress(tx, BASE, SHORT, null), answer: { documents: 0, read: 0, waiting: 0 } },
+  rereadIsSame: { call: (tx) => store.rereadIsSame(tx, RULE), answer: undefined },
+  countReadBefore: { call: (tx) => store.countReadBefore(tx, [BASE]), answer: new Map() },
+  rebuildProgress: { call: (tx) => store.rebuildProgress(tx, BASE, REBUILD, null), answer: { documents: 0, read: 0, waiting: 0 } },
   openRebuilt: { call: (tx) => store.openRebuilt(tx, BASE, REBUILD, at), answer: 'refused' },
   holdDraftMoney: { call: (tx) => store.holdDraftMoney(tx, 'rules', '2026-12-05', '0.1', '1'), answer: false },
   settleDraftMoney: { call: (tx) => store.settleDraftMoney(tx, 'rules', '2026-12-05', '0.5', '0'), answer: undefined },

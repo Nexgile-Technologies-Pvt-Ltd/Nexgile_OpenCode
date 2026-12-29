@@ -280,6 +280,13 @@ A base says itself how it is searched, so that no package has to be changed for 
 
 **Another length needs a new index.** All documents are read again in the background, beside the ones that answer. Until the last one is done, everybody finds what they found before; then the new ones answer in one step. `rebuild` in the settings says how far it is. `DELETE …/settings/rebuild` gives it up. New documents come meanwhile as always, and go first. A document whose file is gone keeps its parts, with a note.
 
+**Documents that an older version of the Runtime has read** keep the parts that it made of them. A newer one can read some files better: each part of a long table names its columns now, for example. `readBefore` in the base and in its settings says how many documents are older ones, and the page of the base says it to those who change it.
+
+- **They are read again only when somebody asks for it:** `POST …/settings/rebuild`, or **Read them again** under "How it searches". The vectors of new parts cost money with a model that is paid by use.
+- It goes as with another length: beside the ones that answer, with `rebuild` in the settings (`what`: `read_again`) and with `DELETE …/settings/rebuild` to give it up. Settings that you change meanwhile hold at once.
+- **Only what comes out in another way is new.** A document whose file gives the same parts stays as it is, and nothing is paid for it. The others are the next version (`read_again`), which its owner approves like any other where the base has `needsApproval`, and from which you can go back. When all of them are as before, there is no new version.
+- A document whose file is gone, and one with pictures in an area that recognises none any more, keeps its parts, with a note.
+
 **Two people at once:** send `seen` of the settings that you have looked at. When somebody else was faster, nothing is changed and you hear it (409).
 
 **A base from before there were settings** is searched as it always was, until somebody changes a setting of it.

@@ -62,6 +62,7 @@ export function whyUnreadable(texts: T, why: string): string {
 export function whatChanged(texts: T, { what, backTo, added, changed, removed, named }: Pick<Version, 'what' | 'backTo' | 'added' | 'changed' | 'removed' | 'named'>): string {
   const { t, language } = texts
   if (what === 'settings') return t('bases.version.settings')
+  if (what === 'read_again') return changed === null ? t('bases.version.readAgain') : t('bases.version.readAgain.count', { count: changed })
   // whoever only searches in the base hears no number: it would tell of documents that are not for them
   if (added === null || changed === null || removed === null) return what === 'change' ? t('bases.version.documents') : t(what === 'back' ? 'bases.version.back' : 'bases.version.refused', { version: backTo ?? 0 })
   const counts = ([['added', added], ['changed', changed], ['removed', removed]] as const).filter(([, count]) => count > 0)

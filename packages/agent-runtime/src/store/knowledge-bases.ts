@@ -15,7 +15,7 @@ import { documentColumns, type RawDocument, toDocument, words } from './knowledg
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
 import { isSeenBy } from './source-readers.ts'
-import { cutName, deleteDocuments, takeShelf } from './search.ts'
+import { cutName, deleteDocuments, partsAreOfNow, READING, takeShelf } from './search.ts'
 
 /** One condition of a base on the fields of its documents. Only those for which all conditions are true are found in it. */
 export interface BaseCondition {
@@ -213,8 +213,8 @@ const letFilesGo = async (tx: AreaTx, which: ReturnType<ReturnType<typeof partOf
 
 export interface VersionRow {
   number: number
-  /** `change`: documents came, changed or went. `back`: the content of `backTo` once more. `refused`: what answers, after the owner has refused what waited. `settings`: the same documents, searched in another way. */
-  what: 'change' | 'back' | 'refused' | 'settings'
+  /** `change`: documents came, changed or went. `back`: the content of `backTo` once more. `refused`: what answers, after the owner has refused what waited. `settings`: the same documents, searched in another way. `read_again`: what an older reading of the program had made of some of them is made again. */
+  what: 'change' | 'back' | 'refused' | 'settings' | 'read_again'
   backTo: number | null
   added: number
   changed: number
@@ -632,6 +632,8 @@ interface ItemOnShelf {
   document: string | null
   before: string | null
   isSame: boolean
+  /** The one that stands there was read with an older reading. */
+  isBehind: boolean
 }
 
 /** Ends the next change of which every document is read, in one step: its documents are in the next version. Null: there is none. The base has to be held. */
@@ -647,11 +649,12 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
   // each document is looked up by itself: right after thousands came, PostgreSQL believes that the shelf is empty, and would go through all of it for each one
   const items = all(await sql<ItemOnShelf>`
     select i.name, i.state, i.says_readers as "saysReaders", to_jsonb(i.readers)::text as readers, i.file_id as file, n.id::text as document, o.id::text as before,
-      coalesce(o.digest = n.digest and o.title = n.title and o.said is not distinct from n.said and o.cut = n.cut, false) as "isSame"
+      coalesce(o.digest = n.digest and o.title = n.title and o.said is not distinct from n.said and o.cut = n.cut, false) as "isSame",
+      coalesce(o.reading < n.reading and n.reading = ${READING}, false) as "isBehind"
     from knowledge_items i
-    left join lateral (select d.id, d.digest, d.title, d.cut, ${aboutIt} as said from search_documents d where d.area_id = i.area_id and d.id = i.document_id limit 1) n on i.state = 'read'
+    left join lateral (select d.id, d.digest, d.title, d.cut, d.reading, ${aboutIt} as said from search_documents d where d.area_id = i.area_id and d.id = i.document_id limit 1) n on i.state = 'read'
     left join lateral (
-      select d.id, d.digest, d.title, d.cut, ${aboutIt} as said from search_documents d
+      select d.id, d.digest, d.title, d.cut, d.reading, ${aboutIt} as said from search_documents d
       where d.area_id = i.area_id and d.shelf_id = ${base.shelf}::uuid and d.name = i.name and d.editions @> ${base.latest}::int limit 1) o on true
     where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number}`)
   const read = items.flatMap(({ document, ...item }) => (item.state === 'read' && document !== null ? [{ ...item, document }] : []))
@@ -672,6 +675,7 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
 
   // the same text under the same name is nothing new
   const same = read.filter(({ isSame }) => isSame)
+  await partsAreOfNow(tx, same.flatMap(({ before, isBehind }) => (before !== null && isBehind ? [before] : [])))
   await deleteDocuments(tx, same.map(({ document }) => document))
   const fresh = read.filter(({ isSame }) => !isSame)
   const old = [...fresh, ...items.filter(({ state }) => state === 'remove')].flatMap(({ before }) => (before === null ? [] : [before]))

@@ -169,6 +169,25 @@ describe('with the switch on', () => {
     expect(await good(as('eddie', 'DELETE', `${settings}/rebuild`))).toMatchObject({ rebuild: null, settings: { length: 200 } })
   })
 
+  test('documents that an older version of the Runtime has read are counted for those who change the base, and one request has them read again (part of #1979)', async () => {
+    const base = await newBase()
+    const [one, settings] = [`${BASES}/${base}`, `${BASES}/${base}/settings`]
+    await good(send(base, 'limits', 'The refund is 80 euros for a night in one of our houses.'))
+    await good(send(base, 'office', 'The office opens at eight.'))
+    expect([(await good(as('eddie', 'GET', one))).readBefore, (await good(as('eddie', 'GET', settings))).readBefore]).toEqual([0, 0])
+    expect(await good(as('eddie', 'POST', `${settings}/rebuild`))).toMatchObject({ rebuild: null, readBefore: 0 })
+    // as an older version has left them: of one it had made other parts, of the other the same ones
+    await t.owner`update search_documents d set reading = 1, digest = case when d.name = 'limits' then 'older' else d.digest end from knowledge_bases b where b.id = ${base} and d.area_id = b.area_id and d.shelf_id = b.shelf_id`
+    expect([(await good(as('eddie', 'GET', one))).readBefore, (await good(as('ada', 'GET', settings))).readBefore]).toEqual([2, 2])
+    expect((await good(as('eddie', 'GET', BASES))).bases.find(({ id }: any) => id === base).readBefore).toBe(2)
+    expect([(await good(as('sven', 'GET', one))).readBefore, (await good(as('sven', 'GET', settings))).readBefore]).toEqual([null, null])
+    expect(await as('sven', 'POST', `${settings}/rebuild`)).toMatchObject({ status: 403 })
+    expect((await good(as('eddie', 'POST', `${settings}/rebuild`))).rebuild).toMatchObject({ what: 'read_again', by: { name: 'Eddie' }, documents: 2 })
+    await until('all are read', async () => (await good(as('eddie', 'GET', settings))).rebuild === null)
+    expect(await good(as('eddie', 'GET', one))).toMatchObject({ readBefore: 0, inUse: 3, latest: 3 })
+    expect((await good(as('eddie', 'GET', `${one}/versions`))).versions[0]).toMatchObject({ number: 3, what: 'read_again', changed: 1, added: 0, removed: 0, documents: 2, named: [{ name: 'limits', what: 'changed' }], by: { name: 'Eddie' } })
+  })
+
   test('whoever may change it tries other settings on one search, and nothing of them is kept (KBS-4)', async () => {
     const base = await newBase()
     await good(send(base, 'limits', 'The refund is 80 euros for a night in one of our houses, and whoever wants it writes a letter.'))

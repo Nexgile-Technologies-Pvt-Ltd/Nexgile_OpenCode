@@ -14,7 +14,7 @@ import { addAreaEvent } from '../record/index.ts'
 import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../search/index.ts'
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
-  addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
+  addBase, addChange, addRemovalOf, type AreaTx, countReadBefore, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
   forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
@@ -59,6 +59,8 @@ export interface BaseView extends BaseNow {
   worse: Worse | null
   /** Its meaning is compared slowly, because the database has no index for so many parts. Null: it is not. */
   slow: SlowSearch | null
+  /** So many documents were read by an older version of the program, and can be read again (`BaseSearching.readAgain`). Null: this one does not change the base. */
+  readBefore: number | null
   /** Names what somebody can say with `set`. Whoever sends it along changes nothing that they have not seen. */
   seen: string
 }
@@ -139,8 +141,9 @@ export class KnowledgeBases {
       const rows = (await listBases(tx)).map((row) => ({ row, may: rightsOf(row, asker) })).filter(({ may }) => may.see)
       const worse = await listWorse(tx, rows.map(({ row }) => row.id))
       const slow = await slowBases(tx, this.inDatabase(areaId, rows.map(({ row }) => row)))
+      const before = await countReadBefore(tx, rows.flatMap(({ row, may }) => (may.change ? [row] : [])))
       const views: BaseView[] = []
-      for (const { row, may } of rows) views.push(viewOf(await this.asSeen(tx, row, may, asker), may, users, worse, slow, this.indexOf(areaId, row.id)))
+      for (const { row, may } of rows) views.push(viewOf(await this.asSeen(tx, row, may, asker), may, users, worse, slow, before, this.indexOf(areaId, row.id)))
       return views
     }, 'bases.list')
   }
@@ -178,7 +181,7 @@ export class KnowledgeBases {
     return this.parts.store.inArea(areaId, async (tx) => {
       const { may } = await baseFor(tx, asker, id, 'see')
       const rows = await listBases(tx, [id])
-      return viewOf(await this.asSeen(tx, rows[0]!, may, asker), may, users, await listWorse(tx, [id]), await slowBases(tx, this.inDatabase(areaId, rows)), this.indexOf(areaId, id))
+      return viewOf(await this.asSeen(tx, rows[0]!, may, asker), may, users, await listWorse(tx, [id]), await slowBases(tx, this.inDatabase(areaId, rows)), await countReadBefore(tx, may.change ? rows : []), this.indexOf(areaId, id))
     }, 'bases.get')
   }
 
@@ -653,12 +656,12 @@ export class KnowledgeBases {
   }
 }
 
-function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>, slow: ReadonlyMap<string, SlowSearch>, index: IndexOfBase | null): BaseView {
+function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>, slow: ReadonlyMap<string, SlowSearch>, before: ReadonlyMap<string, number>, index: IndexOfBase | null): BaseView {
   // of an index of the company nothing is read here, and nothing of it waits. What waits can only be other settings of a base that had versions before
   const state: BaseState = index?.use === 'read' ? (row.latest > row.inUse ? 'waits' : 'ready') : row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
   // the numbers of a base go on after those of a deleted one with the same name, and without a version of its own it has none
   const own = (number: number): number => (number === row.startsAfter ? 0 : number)
-  return { ...row, inUse: own(row.inUse), latest: own(row.latest), index, state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, slow: slow.get(row.id) ?? null, seen: tokenOf(row) }
+  return { ...row, inUse: own(row.inUse), latest: own(row.latest), index, state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, slow: slow.get(row.id) ?? null, readBefore: may.change ? (before.get(row.shelf) ?? 0) : null, seen: tokenOf(row) }
 }
 
 /** How many documents there are, and how many came and went, is for whoever changes them, and for those who see every base of the area. */

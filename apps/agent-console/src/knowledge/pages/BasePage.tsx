@@ -19,6 +19,7 @@ import { useBaseDesk } from './AddFiles.tsx'
 import { Documents } from './Documents.tsx'
 import { Decision } from './Decision.tsx'
 import { StandsOutside } from './IndexPlace.tsx'
+import { ReadBefore } from './ReadBefore.tsx'
 import { Slow } from './Slow.tsx'
 import { Worse } from './Worse.tsx'
 
@@ -104,6 +105,11 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
           {base.slow && (
             <div className="mt-3 mb-4">
               <Slow slow={base.slow} timeZone={base.timeZone} />
+            </div>
+          )}
+          {!!base.readBefore && tab !== 'how' && (
+            <div className="mt-3 mb-4">
+              <ReadBefore area={area.id} base={base.id} count={base.readBefore} />
             </div>
           )}
           <Tabs label={t('bases.tabs')} tabs={TABS.filter((one) => one === tab || (one === 'sources' ? base.may.change : one === 'facts' ? hasFacts(area, base) : one !== 'versions' || !standsOutside(base) || base.latest > 0)).map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />

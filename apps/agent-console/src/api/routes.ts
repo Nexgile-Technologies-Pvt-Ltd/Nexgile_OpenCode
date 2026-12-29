@@ -6180,6 +6180,7 @@ export interface ApiRoutes {
           isBuilding: boolean
           percent: number | null
         } | null
+        readBefore: number | null
         may: {
           search: boolean
           change: boolean
@@ -6260,6 +6261,7 @@ export interface ApiRoutes {
         isBuilding: boolean
         percent: number | null
       } | null
+      readBefore: number | null
       may: {
         search: boolean
         change: boolean
@@ -6328,6 +6330,7 @@ export interface ApiRoutes {
         isBuilding: boolean
         percent: number | null
       } | null
+      readBefore: number | null
       may: {
         search: boolean
         change: boolean
@@ -6408,6 +6411,7 @@ export interface ApiRoutes {
         isBuilding: boolean
         percent: number | null
       } | null
+      readBefore: number | null
       may: {
         search: boolean
         change: boolean
@@ -6956,7 +6960,7 @@ export interface ApiRoutes {
       inUse: number
       versions: Array<{
         number: number
-        what: "change" | "back" | "refused" | "settings"
+        what: "change" | "back" | "refused" | "settings" | "read_again"
         backTo: number | null
         added: number | null
         changed: number | null
@@ -7061,7 +7065,7 @@ export interface ApiRoutes {
     }
     answer: {
       number: number
-      what: "change" | "back" | "refused" | "settings"
+      what: "change" | "back" | "refused" | "settings" | "read_again"
       backTo: number | null
       added: number | null
       changed: number | null
@@ -7137,7 +7141,7 @@ export interface ApiRoutes {
     }
     answer: {
       number: number
-      what: "change" | "back" | "refused" | "settings"
+      what: "change" | "back" | "refused" | "settings" | "read_again"
       backTo: number | null
       added: number | null
       changed: number | null
@@ -7198,6 +7202,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      version: number
       settings: {
         by: "words" | "meaning" | "both"
         meaning: number
@@ -7241,6 +7246,7 @@ export interface ApiRoutes {
         }
       } | null
       rebuild: {
+        what: "settings" | "read_again"
         settings: {
           by: "words" | "meaning" | "both"
           meaning: number
@@ -7270,6 +7276,7 @@ export interface ApiRoutes {
         read: number
         waiting: number
       } | null
+      readBefore: number | null
       drafts: {
         day: string
         usd: string
@@ -7311,6 +7318,7 @@ export interface ApiRoutes {
       seen?: string
     }
     answer: {
+      version: number
       settings: {
         by: "words" | "meaning" | "both"
         meaning: number
@@ -7354,6 +7362,7 @@ export interface ApiRoutes {
         }
       } | null
       rebuild: {
+        what: "settings" | "read_again"
         settings: {
           by: "words" | "meaning" | "both"
           meaning: number
@@ -7383,6 +7392,7 @@ export interface ApiRoutes {
         read: number
         waiting: number
       } | null
+      readBefore: number | null
       drafts: {
         day: string
         usd: string
@@ -7396,8 +7406,8 @@ export interface ApiRoutes {
       seen: string
     }
   }
-  /** Gives up the settings for which all documents are being read once more. It is searched as before. For the owner, the editors and an administrator. */
-  'knowledge_bases.stop_rebuild': {
+  /** Has the documents read once more that an older version of the Runtime has read (`readBefore`). Until that is done, everybody finds what they found before; then those with other parts are a new version. Only for them the vectors are made again, which costs money with a model that is paid by use. Nothing happens when there is none. For the owner, the editors and an administrator. */
+  'knowledge_bases.read_again': {
     params: {
       area: string
       base: string
@@ -7405,6 +7415,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      version: number
       settings: {
         by: "words" | "meaning" | "both"
         meaning: number
@@ -7448,6 +7459,7 @@ export interface ApiRoutes {
         }
       } | null
       rebuild: {
+        what: "settings" | "read_again"
         settings: {
           by: "words" | "meaning" | "both"
           meaning: number
@@ -7477,6 +7489,104 @@ export interface ApiRoutes {
         read: number
         waiting: number
       } | null
+      readBefore: number | null
+      drafts: {
+        day: string
+        usd: string
+        drafts: number
+      }
+      models: {
+        meaning: boolean
+        sorts: boolean
+        drafts: boolean
+      }
+      seen: string
+    }
+  }
+  /** Gives up the settings for which all documents are being read once more, or the reading again of those that an older version of the Runtime has read. It is searched as before. For the owner, the editors and an administrator. */
+  'knowledge_bases.stop_rebuild': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      version: number
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      }
+      isEarlier: boolean
+      answering: {
+        version: number
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+      } | null
+      rebuild: {
+        what: "settings" | "read_again"
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        documents: number
+        read: number
+        waiting: number
+      } | null
+      readBefore: number | null
       drafts: {
         day: string
         usd: string
@@ -20253,6 +20363,7 @@ knowledge_bases.withdraw POST ~/knowledge-bases/{base}/withdraw *
 knowledge_bases.back POST ~/knowledge-bases/{base}/back *
 knowledge_bases.settings GET ~/knowledge-bases/{base}/settings *
 knowledge_bases.set_settings PATCH ~/knowledge-bases/{base}/settings *
+knowledge_bases.read_again POST ~/knowledge-bases/{base}/settings/rebuild *
 knowledge_bases.stop_rebuild DELETE ~/knowledge-bases/{base}/settings/rebuild *
 knowledge_bases.search POST ~/knowledge-bases/{base}/search *
 knowledge_bases.index GET ~/knowledge-bases/{base}/index administrator

@@ -54,7 +54,7 @@ const REFUND = { refund: '# Refund\n\nA guest gets a refund for a night of the w
 describe('Each setting', () => {
   test('a new base is searched by words and by meaning, and a base from before as it was', async () => {
     await make()
-    expect(await get()).toEqual({ settings: USUAL_SETTINGS, isEarlier: false, answering: null, rebuild: null, drafts: { day: expect.any(String) as never, usd: '0', drafts: 0 }, models: { meaning: true, sorts: false, drafts: false }, seen: expect.any(String) as never })
+    expect(await get()).toEqual({ version: 0, settings: USUAL_SETTINGS, isEarlier: false, answering: null, rebuild: null, drafts: { day: expect.any(String) as never, usd: '0', drafts: 0 }, models: { meaning: true, sorts: false, drafts: false }, readBefore: 0, seen: expect.any(String) as never })
     await bring(REFUND)
     const { parts, ...rest } = await found('reimbursement')
     expect(parts).toMatchObject([{ document: { name: 'refund', version: '1' }, by: 'meaning', inWords: null, inMeaning: 1 }])

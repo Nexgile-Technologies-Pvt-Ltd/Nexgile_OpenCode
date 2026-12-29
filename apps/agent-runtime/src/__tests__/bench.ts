@@ -1045,6 +1045,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await until('the run is over', async () => ['done', 'failed'].includes((await runtime.store.inArea(area, (tx) => getRun(tx, result.runId)))!.state))
     return { id: result.runId }
   },
+  /** The documents of the base are as an older version of the Runtime has left them: of the ones in `others` it had made other parts than this one makes. */
+  async readBefore({ area, base, others = [] }: { area: string; base: string; others?: string[] }) {
+    await installation.owner`
+      update search_documents d set reading = 1, digest = case when d.name in (select jsonb_array_elements_text(${JSON.stringify(others)}::text::jsonb)) then 'older' else d.digest end
+      from knowledge_bases b where b.area_id = ${area} and b.id = ${base} and d.area_id = b.area_id and d.shelf_id = b.shelf_id and upper_inf(d.editions)`
+    return {}
+  },
   /** The model for the meaning answers nothing until this is said again with `false`, so an index of `papyrus` that is being made is not finished. `writesMs`: how long the other one takes for a text. */
   async holdMeaning({ isHeld = meaning.isHeld, writesMs = 0 }: { isHeld?: boolean; writesMs?: number }) {
     Object.assign(meaning, { isHeld, writesMs })

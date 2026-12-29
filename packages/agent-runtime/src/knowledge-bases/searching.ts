@@ -13,7 +13,7 @@ import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, type SearchAnswer, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
-  type AreaTx, type BaseDocumentRow, type BaseRow, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getBase, hiddenThere, sourcesWithRights, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
+  type AreaTx, type BaseDocumentRow, type BaseRow, countReadBefore, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getBase, hiddenThere, sourcesWithRights, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, settingsOutside } from './allowed.ts'
 import { approvedOn } from './approval.ts'
@@ -28,14 +28,21 @@ import { documentsIn, ONLY_HERE, type RightsThere, withoutDocuments } from './th
 import { settingsAnswer, settingsChanged } from './settings-version.ts'
 
 export interface HowItSearches {
+  /** The newest one. 0: the base has none yet. */
+  version: number
   /** Of the newest version: what is changed is changed from here, unless a new index is being made. */
   settings: SearchSettings
   /** It is from before a base had settings: each read says itself how it is searched, and these say what a read means that leaves it out. */
   isEarlier: boolean
   /** Of the version that answers, when that is another one: the newest waits for its owner. */
   answering: { version: number; settings: SearchSettings } | null
-  /** Other settings, for which all documents are being read once more. Until that is done, everybody finds what they found before. */
-  rebuild: (Pick<RebuildRow, 'settings' | 'madeBy' | 'madeAt'> & RebuildProgress) | null
+  /**
+   * Documents are being read once more: all of them for other settings, or those that an older version of the program has read (`read_again`, with the
+   * settings of now). Until that is done, everybody finds what they found before.
+   */
+  rebuild: (Pick<RebuildRow, 'what' | 'madeBy' | 'madeAt'> & { settings: SearchSettings } & RebuildProgress) | null
+  /** So many documents of the newest version were read by an older version of the program, which made other parts of some files. Null: this one does not change the base. */
+  readBefore: number | null
   /** What the drafted answers of this day have cost, in US dollars. */
   drafts: { day: string; usd: Decimal; drafts: number }
   /** For which of the settings a model is there. A setting without one changes nothing, and each answer says so. */
@@ -137,7 +144,7 @@ export class BaseSearching {
   constructor(private readonly parts: BaseSearchingParts) {}
 
   get(areaId: string, asker: Asker, id: string): Promise<HowItSearches> {
-    return this.parts.store.inArea(areaId, async (tx) => this.viewOf(tx, areaId, (await baseFor(tx, asker, id, 'see')).base), 'bases.settings')
+    return this.parts.store.inArea(areaId, async (tx) => this.viewOf(tx, areaId, await baseFor(tx, asker, id, 'see')), 'bases.settings')
   }
 
   /**
@@ -154,7 +161,7 @@ export class BaseSearching {
       const next: SearchSettings = { ...(now ?? EARLIER_SETTINGS), ...changed }
       const problem = settingsProblem(next)
       if (problem !== null) throw new BaseRefused('bad_settings', problem)
-      if (now !== null && Bun.deepEquals(now, next)) return this.viewOf(tx, areaId, base)
+      if (now !== null && Bun.deepEquals(now, next)) return this.viewOf(tx, areaId, { base, may })
       if (seen !== undefined && seen !== tokenOf(base, rebuild)) throw new BaseRefused('changed', 'Somebody else has changed how this knowledge base is searched since you have opened it. Look at it once more, and then change it.')
       const madeBy = madeByOf(asker)
       const at = clock.now()
@@ -162,31 +169,51 @@ export class BaseSearching {
         await setFirstSettings(tx, id, next, at)
         await this.note(tx, base, madeBy, { ...settingsChanged(base.settings, next), index: 'none' })
       } else if (await needsRebuild(tx, base, next)) {
-        await setRebuild(tx, base, { settings: next, madeBy, answers: may.approve }, at)
+        await setRebuild(tx, base, { what: 'settings', settings: next, documents: null, madeBy, answers: may.approve }, at)
         await this.note(tx, base, madeBy, { ...settingsChanged(now, next), index: 'begun' })
       } else {
-        // a new index was wanted for what is not wanted any more
-        if (await dropRebuild(tx, id)) await this.note(tx, base, madeBy, { ...settingsChanged(now, next), index: 'stopped' })
+        // a new index was wanted for what is not wanted any more. What is only read again goes on, and these settings hold at once
+        if (rebuild?.what === 'settings' && (await dropRebuild(tx, id))) await this.note(tx, base, madeBy, { ...settingsChanged(now, next), index: 'stopped' })
         if (base.settings === null || !Bun.deepEquals(base.settings, next)) await settingsAnswer(tx, clock, base, await makeSettingsVersion(tx, base, next, { madeBy, at }), { madeBy, mayApprove: may.approve })
       }
-      return this.viewOf(tx, areaId, (await baseFor(tx, asker, id, 'change')).base)
+      return this.viewOf(tx, areaId, await baseFor(tx, asker, id, 'change'))
     }, 'bases.set_settings')
     if (view.rebuild) ring()
     if (view.settings.sort || view.rebuild?.settings.sort) this.parts.wakeSorting?.(areaId)
     return view
   }
 
+  /**
+   * Has every document read once more that an older version of the program has read. Nothing happens when there is none, or when all of them are being
+   * read again already. The vectors of new parts cost money with some models, so nobody does it but a person or a program that asks for it.
+   */
+  async readAgain(areaId: string, asker: Asker, id: string): Promise<HowItSearches> {
+    const { store, clock, ring } = this.parts
+    const view = await store.inArea(areaId, async (tx) => {
+      const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
+      const documents = (await getRebuild(tx, id)) ? 0 : await this.readBefore(tx, base)
+      if (documents > 0) {
+        const madeBy = madeByOf(asker)
+        await setRebuild(tx, base, { what: 'read_again', settings: base.settings ?? EARLIER_SETTINGS, documents, madeBy, answers: may.approve }, clock.now())
+        await this.note(tx, base, madeBy, { before: {}, after: {}, index: 'begun', readAgain: documents })
+      }
+      return this.viewOf(tx, areaId, { base, may })
+    }, 'bases.read_again')
+    if (view.rebuild) ring()
+    return view
+  }
+
   /** No new index: it is searched as before, and what was read for it goes. */
   stopRebuild(areaId: string, asker: Asker, id: string): Promise<HowItSearches> {
     return this.parts.store.inArea(areaId, async (tx) => {
-      const { base } = await baseFor(tx, asker, id, 'change', { holds: true })
+      const { base, may } = await baseFor(tx, asker, id, 'change', { holds: true })
       const rebuild = await getRebuild(tx, id)
       if (rebuild) {
         await dropRebuild(tx, id)
         const { before, after } = settingsChanged(base.settings, rebuild.settings)
-        await this.note(tx, base, madeByOf(asker), { before: after, after: before, index: 'stopped' })
+        await this.note(tx, base, madeByOf(asker), { before: after, after: before, index: 'stopped', ...(rebuild.what === 'read_again' && { readAgain: rebuild.documents ?? 0 }) })
       }
-      return this.viewOf(tx, areaId, base)
+      return this.viewOf(tx, areaId, { base, may })
     }, 'bases.stop_rebuild')
   }
 
@@ -257,24 +284,29 @@ export class BaseSearching {
     return rightsOf(base, as).search ? readerOf(as) : null
   }
 
-  private async viewOf(tx: AreaTx, areaId: string, base: BaseRow): Promise<HowItSearches> {
+  private async readBefore(tx: AreaTx, base: BaseRow): Promise<number> {
+    return (await countReadBefore(tx, [base])).get(base.shelf) ?? 0
+  }
+
+  private async viewOf(tx: AreaTx, areaId: string, { base, may }: Pick<Awaited<ReturnType<typeof baseFor>>, 'base' | 'may'>): Promise<HowItSearches> {
     const { clock, modelsOf } = this.parts
     const { meaning, sorts, drafts } = modelsOf(areaId)
     const rebuild = await getRebuild(tx, base.id)
     const inUse = base.latest === base.inUse ? null : await getVersion(tx, base.id, base.inUse)
     const day = await today(tx, clock)
     return {
-      settings: base.settings ?? EARLIER_SETTINGS, isEarlier: base.settings === null,
+      version: base.latest === base.startsAfter ? 0 : base.latest, settings: base.settings ?? EARLIER_SETTINGS, isEarlier: base.settings === null,
       answering: inUse && { version: inUse.number, settings: inUse.settings ?? EARLIER_SETTINGS },
-      rebuild: rebuild && { settings: rebuild.settings, madeBy: rebuild.madeBy, madeAt: rebuild.madeAt, ...(await rebuildProgress(tx, base, rebuild.settings, meaning)) },
+      rebuild: rebuild && { what: rebuild.what, settings: rebuild.settings ?? EARLIER_SETTINGS, madeBy: rebuild.madeBy, madeAt: rebuild.madeAt, ...(await rebuildProgress(tx, base, rebuild, meaning)) },
+      readBefore: may.change ? await this.readBefore(tx, base) : null,
       drafts: { day, ...(await draftCostOf(tx, base.id, day)) },
       models: { meaning: meaning !== null, sorts, drafts },
       seen: tokenOf(base, rebuild),
     }
   }
 
-  /** `index`: whether all documents are read once more for it from now on, or not any more. */
-  private async note(tx: AreaTx, base: BaseRow, madeBy: MadeBy, details: ReturnType<typeof settingsChanged> & { index: 'none' | 'begun' | 'stopped' }): Promise<void> {
+  /** `index`: whether documents are read once more for it from now on, or not any more. `readAgain`: so many of them, and only because an older version of the program has read them. */
+  private async note(tx: AreaTx, base: BaseRow, madeBy: MadeBy, details: ReturnType<typeof settingsChanged> & { index: 'none' | 'begun' | 'stopped'; readAgain?: number }): Promise<void> {
     await addAreaEvent(tx, this.parts.clock, { type: 'base.search_changed', v: 1, actor: actorOf(madeBy), details: { base: base.id, ...details } })
   }
 }

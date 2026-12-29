@@ -121,6 +121,8 @@ const Base = z.object({
   worse: z.object({ /** Of the measurement. */ number: z.int(), version: z.int(), lost: z.int(), won: z.int(), /** The version is the same as before, and another model compares the meaning. */ isOfModel: z.boolean() }).nullable(),
   /** Its meaning is compared slowly: the database has no index yet for so many parts, and compares a question with each of them. Null: it is not slow. `percent`: so much is read for the index that is being built, and null when that is not counted. */
   slow: z.object({ since: Time, isBuilding: z.boolean(), percent: z.int().nullable() }).nullable(),
+  /** So many of its documents were read by an older version of the Runtime, which did not read every kind of file as well. `knowledge_bases.read_again` has them read again. Null: the caller does not change the base. */
+  readBefore: z.int().nullable(),
   /** What the caller may do with it. */
   may: May,
   /** The agents and workflows that search in it, for whoever looks after the base or sees the whole area. */
@@ -147,14 +149,21 @@ export const Searching = z.object({
   shared: z.int(),
 })
 const HowSearched = z.object({
+  /** The number of the newest version. 0: there is none yet. */
+  version: z.int(),
   /** Of the newest version, or of an empty base for its first one. */
   settings: Searching,
   /** The base is from before there were settings: what a read of a package leaves out means these. Whoever changes one of them keeps all of them. */
   isEarlier: z.boolean(),
   /** Of the version that answers, while a newer one waits for the owner. */
   answering: z.object({ version: z.int(), settings: Searching }).nullable(),
-  /** Another length of the parts is wanted, so all documents are read once more. Until that is done, everybody finds what they found before. */
-  rebuild: z.object({ settings: Searching, by: Maker, at: Time, documents: z.int(), read: z.int(), /** Read, and without their vectors yet. */ waiting: z.int() }).nullable(),
+  /**
+   * Documents are being read once more. `settings`: all of them, because another length of the parts is wanted. `read_again`: those that an older version
+   * of the Runtime had read, for the settings of now. Until that is done, everybody finds what they found before.
+   */
+  rebuild: z.object({ what: z.enum(['settings', 'read_again']), settings: Searching, by: Maker, at: Time, documents: z.int(), read: z.int(), /** Read, and without their vectors yet. */ waiting: z.int() }).nullable(),
+  /** So many documents were read by an older version of the Runtime, which did not read every kind of file as well: they can be read again. Null: the caller does not change the base. */
+  readBefore: z.int().nullable(),
   /** What the drafted answers of this day cost. */
   drafts: z.object({ day: Day, usd: z.string(), drafts: z.int() }),
   /** Whether the area has a model for the meaning, for the second sort, and for the drafts. Without one, the setting changes nothing. */
@@ -189,8 +198,8 @@ const Found = z.object({
 const NamedDocument = z.object({ name: z.string(), title: z.string(), what: z.enum(['added', 'changed', 'removed']) })
 const Version = z.object({
   number: z.int(),
-  /** `change`: documents came, changed or went. `back`: those of `backTo` once more. `refused`: what answered before, after the owner had refused what waited. `settings`: the same documents, searched in another way. */
-  what: z.enum(['change', 'back', 'refused', 'settings']),
+  /** `change`: documents came, changed or went. `back`: those of `backTo` once more. `refused`: what answered before, after the owner had refused what waited. `settings`: the same documents, searched in another way. `read_again`: `changed` of them had been read by an older version of the Runtime, and have better parts now. */
+  what: z.enum(['change', 'back', 'refused', 'settings', 'read_again']),
   backTo: z.int().nullable(),
   /** So many documents came, changed or went, and so many are there. Null: the caller only searches in the base. */
   added: z.int().nullable(),
@@ -332,7 +341,7 @@ const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...p
 export const named = (changed: { [Name in keyof SearchSettings]?: SearchSettings[Name] | undefined }): Partial<SearchSettings> => Object.fromEntries(Object.entries(changed).filter(([, value]) => value !== undefined))
 async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { rebuild, ...how }: HowItSearches): Promise<z.input<typeof HowSearched>> {
   const maker = await makersIn(runtime, area, [rebuild?.madeBy ?? null])
-  return { ...how, rebuild: rebuild && { settings: rebuild.settings, by: maker(rebuild.madeBy), at: rebuild.madeAt, documents: rebuild.documents, read: rebuild.read, waiting: rebuild.waiting } }
+  return { ...how, rebuild: rebuild && { what: rebuild.what, settings: rebuild.settings, by: maker(rebuild.madeBy), at: rebuild.madeAt, documents: rebuild.documents, read: rebuild.read, waiting: rebuild.waiting } }
 }
 async function peopleAmong({ runtime, area }: Pick<Context, 'runtime' | 'area'>, readers: readonly string[]): Promise<Array<{ id: string; name: string | null }>> {
   const people = readers.flatMap((reader) => (reader.startsWith('person:') ? [reader.slice('person:'.length)] : []))
@@ -854,12 +863,23 @@ export const knowledgeBaseRoutes = [
     },
   }),
   route({
+    id: 'knowledge_bases.read_again',
+    method: 'POST',
+    path: `${ONE}/settings/rebuild`,
+    who,
+    feature,
+    summary: 'Has the documents read once more that an older version of the Runtime has read (`readBefore`). Until that is done, everybody finds what they found before; then those with other parts are a new version. Only for them the vectors are made again, which costs money with a model that is paid by use. Nothing happens when there is none. For the owner, the editors and an administrator.',
+    params: BasePath,
+    answer: HowSearched,
+    handle: async (ctx) => howOf(ctx, await asked(ctx.runtime.searching.readAgain(...at(ctx)))),
+  }),
+  route({
     id: 'knowledge_bases.stop_rebuild',
     method: 'DELETE',
     path: `${ONE}/settings/rebuild`,
     who,
     feature,
-    summary: 'Gives up the settings for which all documents are being read once more. It is searched as before. For the owner, the editors and an administrator.',
+    summary: 'Gives up the settings for which all documents are being read once more, or the reading again of those that an older version of the Runtime has read. It is searched as before. For the owner, the editors and an administrator.',
     params: BasePath,
     answer: HowSearched,
     handle: async (ctx) => howOf(ctx, await asked(ctx.runtime.searching.stopRebuild(...at(ctx)))),

@@ -33,6 +33,12 @@ export interface NewSearchPart {
 /** How the text of a document is cut, as a name: letters of a part, and how many of them stand in the next one again. */
 export const cutName = ({ length, shared }: { length: number; shared: number }): string => `${length}/${shared}`
 
+/**
+ * How well the program reads files. Whoever changes the parts that come out of a file makes it one more (`documents/__tests__/reading.test.ts` says
+ * when), and a knowledge base then says how many of its documents were read with an earlier one. They stay as they are until a person has them read again.
+ */
+export const READING = 2
+
 export interface NewSearchDocument {
   id: string
   name: string
@@ -107,9 +113,9 @@ export async function addSearchDocument(tx: AreaTx, shelf: string, document: New
   const sql = sqlOf(tx)
   const { id, name, title, digest, about, parts, fromEdition = 1, fields = {}, cut = null, isLast = false } = document
   await sql`
-    insert into search_documents (area_id, id, shelf_id, name, title, digest, about, parts, words, editions, fields, cut)
+    insert into search_documents (area_id, id, shelf_id, name, title, digest, about, parts, words, editions, fields, cut, reading)
     values (${tx.area}, ${id}::uuid, ${shelf}::uuid, ${name}, ${madeSaveable(title)}, ${digest}, ${JSON.stringify(about)}::text::jsonb, ${parts.length}, ${parts.reduce((sum, part) => sum + part.length, 0)}, case when ${fromEdition}::int is null then '{}'::int4multirange else int4multirange(int4range(${fromEdition}::int, null)) end,
-      ${saveableJson(fields)}::text::jsonb, coalesce(${cut}, '1600/0'))`
+      ${saveableJson(fields)}::text::jsonb, coalesce(${cut}, '1600/0'), ${READING})`
   const word = shelfWord(shelf)
   for (let from = 0; from < parts.length; from += PARTS_AT_ONCE) {
     const rows = parts.slice(from, from + PARTS_AT_ONCE).map(({ place, text, length, words }, i) => ({ number: from + i + 1, place: madeSaveable(place), text: madeSaveable(text), length, words: [...words, word] }))
@@ -125,10 +131,22 @@ export async function addSearchDocument(tx: AreaTx, shelf: string, document: New
   }
 }
 
-/** With their parts and vectors. */
+/** With their parts and vectors, and with what was read again of them for a knowledge base. */
 export async function deleteDocuments(tx: AreaTx, documents: readonly string[]): Promise<void> {
   if (documents.length === 0) return
-  await sqlOf(tx)`delete from search_documents where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid))`
+  const sql = sqlOf(tx)
+  const ids = partOf(tx)`select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid`
+  // a program can write at this moment what it has read again of one of them (`holdReread`): it ends first, and the next statement sees what it wrote
+  await sql`select 1 from search_documents where area_id = ${tx.area} and id = any(array(${ids})) order by id for update`
+  await sql`
+    delete from search_documents where area_id = ${tx.area}
+      and id = any(array(${ids} union all select document_id from knowledge_rereads where area_id = ${tx.area} and document_id is not null and of = any(array(${ids}))))`
+}
+
+/** The reading of this program makes the same parts of their files, so nothing has to be made again. */
+export async function partsAreOfNow(tx: AreaTx, documents: readonly string[]): Promise<void> {
+  if (documents.length === 0) return
+  await sqlOf(tx)`update search_documents set reading = ${READING} where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid)) and reading < ${READING}`
 }
 
 export interface ShelfModelRow {

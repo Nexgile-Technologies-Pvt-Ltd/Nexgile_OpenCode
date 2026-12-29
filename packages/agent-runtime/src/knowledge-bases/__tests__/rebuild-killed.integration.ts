@@ -63,3 +63,50 @@ test('200 documents and 50 kills: the new index is whole, and the old one answer
     await w.drop()
   }
 }, 110_000)
+
+test('documents of an older version of the program, and 30 kills: each is read again, and the next version has those that came out in another way, once', async () => {
+  const [documents, kills] = [120, 30]
+  const w = await basesWorld()
+  const program = async () => {
+    const one = Bun.spawn([process.execPath, '--no-env-file', `${import.meta.dir}/keeper-program.ts`], { env: { ...process.env, KEEPER: JSON.stringify({ url: w.t.ownerUrl, folder: w.t.folder, heldMs: 400 }) }, stdout: 'pipe', stderr: 'inherit' })
+    await one.stdout.getReader().read()
+    return one
+  }
+  let programs: Array<Awaited<ReturnType<typeof program>>> = []
+  try {
+    await w.bases.make(AREA, ADA, { id: 'rules', ...RULES })
+    await w.bases.change(AREA, EDDIE, 'rules', { put: Array.from({ length: documents }, (_, at) => ({ key: `doc-${at}`, text: `# Rule ${at}\n\nRule number ${at} says something about a lantern.` })) })
+    await w.read()
+    // of every second one, the older version had made other parts
+    await w.sql`update search_documents set reading = 1, digest = case when substr(name, 5)::int % 2 = 0 then 'older ' || name else digest end`
+    expect((await w.searching.readAgain(AREA, EDDIE, 'rules')).rebuild).toMatchObject({ documents, read: 0 })
+
+    const settings = () => w.searching.get(AREA, EDDIE, 'rules')
+    programs = await Promise.all([program(), program()])
+    for (let killed = 0; killed < kills; killed++) {
+      for (const until = performance.now() + 5_000; performance.now() < until; await Bun.sleep(2)) {
+        const { rebuild } = await settings()
+        if (rebuild === null || rebuild.read >= (killed * documents) / kills) break
+      }
+      await Bun.sleep(Math.random() * 30)
+      const one = programs.shift()!
+      one.kill('SIGKILL')
+      await one.exited
+      programs.push(await program())
+      const { version, parts } = await w.searching.search(AREA, EDDIE, 'rules', { question: `rule number ${killed * 3}`, by: 'words', limit: 50 })
+      expect({ version: [1, 2].includes(version), once: parts.filter(({ document }) => document.name === `doc-${killed * 3}`).length }).toEqual({ version: true, once: 1 })
+    }
+    for (const until = performance.now() + 30_000; (await settings()).rebuild !== null && performance.now() < until; ) await Bun.sleep(50)
+
+    expect(await settings()).toMatchObject({ version: 2, rebuild: null, readBefore: 0 })
+    expect((await w.bases.versions(AREA, EDDIE, 'rules')).map(({ number, what, documents, changed }) => [number, what, documents, changed])).toEqual([[2, 'read_again', documents, documents / 2], [1, 'change', documents, 0]])
+    const [rest] = (await w.sql`
+      select (select count(*)::int from search_documents where isempty(editions)) as outside, (select count(*)::int from search_documents) as documents, (select count(*)::int from search_documents where editions @> 2) as new,
+        (select count(*)::int from search_documents where editions @> 2 and editions @> 1) as stayed, (select count(*)::int from search_documents where editions @> 2 and reading = 1) as older,
+        (select count(*)::int from knowledge_rereads) + (select count(*)::int from knowledge_rebuilds) as waiting`) as unknown[]
+    expect(rest).toEqual({ outside: 0, documents: documents * 1.5, new: documents, stayed: documents / 2, older: 0, waiting: 0 })
+  } finally {
+    for (const one of programs) one.kill('SIGKILL')
+    await w.drop()
+  }
+}, 110_000)

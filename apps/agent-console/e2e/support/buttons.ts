@@ -3555,6 +3555,14 @@ export const BUTTONS: Record<string, PressedButton> = {
       }, count: async () => (await its()).latest - 1 }
     },
   },
+  'documents of an older version that are read again': {
+    route: 'knowledge_bases.read_again',
+    hears: /^The older documents are being read again now\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '/how', { changes: [[rule('late')]] }, (_send, id) => bench.tell('readBefore', { area: BASE_AREA, base: id, others: ['late'] }))
+      return { page, ...(await confirm('Read them again', 'Read them again')), shows: () => expect(main(page)).toContainText('Those with other parts are a new version now.'), count: async () => (await its()).latest - 1 }
+    },
+  },
   'a new length of the parts that is given up': {
     route: 'knowledge_bases.stop_rebuild',
     hears: /^The new length is given up\./,

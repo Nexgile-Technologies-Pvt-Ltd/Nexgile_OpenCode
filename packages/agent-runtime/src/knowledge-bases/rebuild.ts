@@ -2,15 +2,18 @@
  * Settings that need another index (KBS-4): every document of the newest version is read once more and cut in the new way, beside the one that answers.
  * When all of them are there, with their vectors, one step makes the next version of them. Until then everybody finds what they found before.
  *
+ * In the same way somebody has those documents read again that an older reading of the program has read (`READING`). One whose file gives the same text in
+ * the same parts stays as it is: no vector is made for it, and the next version does not name it. When that is so for all of them, there is none.
+ *
  * - Changes go on meanwhile, and go first. A document that comes in the meantime is read again too, and the one of a document that went goes.
  * - Restart: what was read stays read. A document that was being read is read again from its beginning.
  * - Several Runtimes share the work, document by document.
  */
 import type { Clock } from '../contracts/index.ts'
 import { type Cutting, isInPart, type NoteCode, type Part } from '../documents/index.ts'
-import { putDocument } from '../search/index.ts'
+import { digestOf, putDocument } from '../search/index.ts'
 import {
-  type AboutBaseDocument, type BaseRow, cutName, cutOf, getBase, getRebuild, holdReread, letGoRereads, listRebuilds, openRebuilt, planRereads, readDocumentParts, rebuildProgress, rereadDone, type RereadRow, type SearchSettings, type SourceAbout, type Store, takeReread,
+  type AboutBaseDocument, type BaseRow, cutName, cutOf, getBase, getRebuild, holdReread, letGoRereads, listRebuilds, openRebuilt, planRereads, readDocumentParts, rebuildProgress, type RebuildProgress, rereadDone, rereadIsSame, type RereadRow, type SearchSettings, type SourceAbout, type Store, takeReread,
 } from '../store/index.ts'
 import { settingsAnswer } from './settings-version.ts'
 
@@ -19,6 +22,8 @@ const PLANNED = 1_000
 /** So many programs have ended while they read it, and it stays as it is cut now. */
 const MOST_TRIES = 5
 const NOT_AGAIN = 'It could not be read again when the length of its parts was changed, so its parts are as long as before.'
+const NOT_BETTER = 'It could not be read again, so its parts are as an older version of the program has made them.'
+const isNotAgain = (note: string): boolean => note === NOT_AGAIN || note === NOT_BETTER
 
 export const cuttingOf = (settings: SearchSettings | null): Cutting => (settings ? { length: settings.length, shared: settings.shared } : { length: 1_600, shared: 0 })
 
@@ -45,7 +50,8 @@ export interface RebuildsParts {
 
 export interface OpenedRebuild {
   base: string
-  version: number
+  /** Null: every file gave what it gave before, so nothing is different. */
+  version: number | null
   documents: number
   answers: boolean
 }
@@ -76,31 +82,39 @@ export class Rebuilds {
   hold = (areaId: string, of: string, until: Date): Promise<boolean> => this.parts.store.inArea(areaId, (tx) => holdReread(tx, of, this.parts.holder, until), 'rebuild.hold')
   letGo = (areaId: string, of: string | null = null, until: Date | null = null): Promise<void> => this.parts.store.inArea(areaId, (tx) => letGoRereads(tx, this.parts.holder, of, until), 'rebuild.let_go')
 
-  /** Reads one document again. `later`: nobody could look at its file now. `gone`: nobody wants it any more. */
-  async read(areaId: string, one: RereadRow, signal: AbortSignal, until: () => Date): Promise<'read' | 'as_before' | 'later' | 'gone'> {
+  /** Reads one document again. `same`: it gave what it gave before. `as_before`: it cannot be read any more. `later`: nobody could look at its file now. `gone`: nobody wants it any more. */
+  async read(areaId: string, one: RereadRow, signal: AbortSignal, until: () => Date): Promise<'read' | 'same' | 'as_before' | 'later' | 'gone'> {
     const { store, clock, holder } = this.parts
     const rebuild = await store.inArea(areaId, (tx) => getRebuild(tx, one.base), 'rebuild.get')
     if (!rebuild) return 'gone'
     const cutting = cuttingOf(rebuild.settings)
     const { file } = one.about
-    const found: ReadAgain = file === null || one.tries > MOST_TRIES ? { kind: 'unreadable' } : await this.parts.read(areaId, file, cutting, signal)
+    const read: ReadAgain = file === null || one.tries > MOST_TRIES ? { kind: 'unreadable' } : await this.parts.read(areaId, file, cutting, signal)
     signal.throwIfAborted()
-    if (found.kind === 'later') return 'later'
+    if (read.kind === 'later') return 'later'
+    // the area recognises no pictures any more: what was read in them must not go because somebody wants the text to be better
+    const found: ReadAgain = rebuild.what === 'read_again' && read.kind === 'text' && one.about.recognised && !read.left.recognised ? { kind: 'unreadable' } : read
     return store.inArea(areaId, async (tx) => {
       // somebody can have changed the settings again, or taken the document out
       if (!(await holdReread(tx, one.of, holder, until()))) return 'gone'
       const wanted = await getRebuild(tx, one.base)
-      if (!wanted || cutOf(wanted.settings) !== cutName(cutting)) {
+      if (!wanted || wanted.what !== rebuild.what || cutOf(wanted.settings) !== cutName(cutting)) {
         await letGoRereads(tx, holder, one.of)
         return 'gone'
       }
       const base = (await getBase(tx, one.base))!
       // a document must not go because its file cannot be read any more
-      const { parts, left, fields } = found.kind === 'text' ? found : { parts: await readDocumentParts(tx, one.of), left: { ...leftOut(one.about), notes: [...one.about.notes.filter((note) => note !== NOT_AGAIN), NOT_AGAIN] }, fields: one.about.fields }
+      const note = wanted.what === 'read_again' ? NOT_BETTER : NOT_AGAIN
+      const { parts, left, fields } = found.kind === 'text' ? found : { parts: await readDocumentParts(tx, one.of), left: { ...leftOut(one.about), notes: [...one.about.notes.filter((said) => !isNotAgain(said)), note] }, fields: one.about.fields }
       const all = found.kind === 'text' ? { ...fields, ...one.about.set } : fields
       // what was recognised before is told only when it is again
-      const { recognised: _, ...about } = one.about
-      const id = await putDocument(tx, base.shelf, { name: one.name, title: one.title, about: { ...about, ...(found.kind === 'text' ? withPage(left, one.about.page) : left), fields: all }, parts }, clock.now(), { fromEdition: null, fields: all, cut: cutName(cutting), isLast: true })
+      const { recognised: _, ...before } = one.about
+      const about: AboutBaseDocument = { ...before, ...(found.kind === 'text' ? withPage(left, one.about.page) : left), fields: all }
+      if (wanted.what === 'read_again' && found.kind === 'text' && digestOf({ parts }) === one.digest && Bun.deepEquals(about, one.about)) {
+        await rereadIsSame(tx, one.of)
+        return 'same'
+      }
+      const id = await putDocument(tx, base.shelf, { name: one.name, title: one.title, about, parts }, clock.now(), { fromEdition: null, fields: all, cut: cutName(cutting), isLast: true })
       await rereadDone(tx, one.of, id)
       return found.kind === 'text' ? 'read' : 'as_before'
     }, 'rebuild.read')
@@ -115,9 +129,16 @@ export class Rebuilds {
         const base: BaseRow | null = await getBase(tx, id, { holds: true })
         const rebuild = base && (await getRebuild(tx, id))
         if (!rebuild || (await planRereads(tx, base, rebuild.settings, clock.now(), PLANNED)) > 0) return null
-        const { documents, read, waiting } = await rebuildProgress(tx, base, rebuild.settings, modelOf(areaId))
-        if (read < documents || waiting > 0) return null
+        const progress = () => rebuildProgress(tx, base, rebuild, modelOf(areaId))
+        const isDone = ({ documents, read, waiting }: RebuildProgress) => read >= documents && waiting === 0
+        if (!isDone(await progress())) return null
+        // from here on nobody writes a document for it. One that was written until now can still wait for its vectors
+        await getRebuild(tx, id, { holds: true })
+        const now = await progress()
+        if (!isDone(now)) return null
+        const { documents } = now
         const next = await openRebuilt(tx, base, rebuild, clock.now())
+        if (!next) return { base: id, version: null, documents, answers: true }
         return { base: id, version: next.number, documents, answers: await settingsAnswer(tx, clock, base, next, { madeBy: rebuild.madeBy, mayApprove: rebuild.answers }) }
       }, 'rebuild.open')
       if (version) opened.push(version)

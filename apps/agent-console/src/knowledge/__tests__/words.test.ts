@@ -47,6 +47,12 @@ test('a version says what it changed: one document by its title, more by their n
   ])
 })
 
+test('older documents that were read again are told as that, with how many came out in other parts', () => {
+  const said = (texts: typeof en, changed: number | null) => whatChanged(texts, { what: 'read_again', backTo: null, added: changed === null ? null : 0, changed, removed: changed === null ? null : 0, named: [] }) as string
+  expect([1, 1_200, null].map((changed) => said(en, changed))).toEqual(['Older documents read again, 1 with other parts', 'Older documents read again, 1,200 with other parts', 'Older documents were read again'])
+  expect(said(de, 3)).toBe('Ältere Dokumente noch einmal gelesen, 3 mit anderen Teilen')
+})
+
 test('whoever only searches in a base hears of no number, and still what a version is', () => {
   const said = (more: Partial<Parameters<typeof whatChanged>[1]>) => whatChanged(en, { what: 'change', backTo: null, added: null, changed: null, removed: null, named: [], ...more })
   expect([said({}), said({ what: 'back', backTo: 4 }), said({ what: 'refused', backTo: 2 }), said({ what: 'settings' })] as string[]).toEqual(['Documents came, changed or went', 'Back to version 4', 'Refused, so again as version 2', 'How it is searched'])

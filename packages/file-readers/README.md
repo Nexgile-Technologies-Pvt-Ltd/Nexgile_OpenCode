@@ -12,5 +12,9 @@ case, of a knowledge base and of a package.
   (`scripts/ci/agent-packages-scope.ts`).
 - **Tests:** `bun test ./packages/file-readers`. `src/testing` makes the files that they read, and `src/__tests__/fixtures` has files
   that other programs wrote.
+- **After a change of what a reader gives:** `STORE_TEXTS=1 bun test ./packages/file-readers/src/__tests__/same-text.test.ts`, and look at
+  what else is different. Then make `READING` in `packages/agent-runtime/src/store/search.ts` one more, so that a knowledge base can say that
+  its documents were read by an older version ([knowledge bases](../../docs/agents/knowledge-bases.md)). `reading.test.ts` there says when
+  it was forgotten.
 
 What each reader keeps, marks and leaves out is described in [platform-api's README](../../apps/platform-api/README.md), section Knowledge.
