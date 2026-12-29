@@ -11513,6 +11513,7 @@ export interface ApiRoutes {
         } | null
         recordDays: number | null
       }
+      timeZone: string
     }
   }
   /** Deletes files whose case is over, for ever and with every copy of their text here. The record of each case stays and says who deleted which file, when and why. What cannot go stays, and the answer says why. */
@@ -11558,6 +11559,7 @@ export interface ApiRoutes {
         }
         at: string
       }>
+      timeZone: string
     }
   }
   /** Keeps a case for a legal case: from now on nothing deletes its files, its record or its personal data, not by hand, not after their time and not by the command that forgets a person. Work goes on. */

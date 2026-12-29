@@ -18,6 +18,7 @@ export const LATE = [
   'agents.tool',
   'alerts',
   'answer',
+  'areaFiles',
   'bases',
   'bases.index',
   'bases.known',

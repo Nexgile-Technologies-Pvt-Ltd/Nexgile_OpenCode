@@ -226,6 +226,7 @@ export const areaFileRoutes = [
       /** Those that the filter finds. Null: there is no filter. */
       found: z.object({ files: z.number(), bytes: z.number() }).nullable(),
       time: TimeOfFiles,
+      timeZone: z.string(),
     }),
     async handle({ runtime, area, caller, query }) {
       const { ofArea } = runtime.files
@@ -238,7 +239,7 @@ export const areaFileRoutes = [
       ])
       return {
         files, bytes, most, state: most === null || bytes < most * TIGHT ? 'free' as const : bytes < most ? 'tight' as const : 'full' as const, found: found && { files: found.files, bytes: found.bytes },
-        time: { ...time, recordDays: record?.days ?? null },
+        time: { ...time, recordDays: record?.days ?? null }, timeZone: zoneOf(runtime, area),
       }
     },
   }),
@@ -286,11 +287,12 @@ export const areaFileRoutes = [
         by: ChangedBy,
         at: Time,
       })),
+      timeZone: z.string(),
     }),
     async handle({ runtime, area }) {
       const holds = await runtime.files.ofArea.holds(area)
       const names = await namesIn(runtime, area, holds.map(({ person }) => person))
-      return { holds: holds.map(({ id, kind, target, about, runId, package: pkg, files, reason: why, person, at }) => ({ id, kind, target, case: about, run: runId, package: pkg, files, reason: why, by: { id: person, name: names.get(person) ?? null }, at })) }
+      return { holds: holds.map(({ id, kind, target, about, runId, package: pkg, files, reason: why, person, at }) => ({ id, kind, target, case: about, run: runId, package: pkg, files, reason: why, by: { id: person, name: names.get(person) ?? null }, at })), timeZone: zoneOf(runtime, area) }
     },
   }),
   route({

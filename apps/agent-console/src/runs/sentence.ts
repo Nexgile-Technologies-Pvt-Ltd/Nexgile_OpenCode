@@ -124,6 +124,15 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'other_agent.answered':
       return answeredSentence(event, words)
+    case 'file.deleted': {
+      const { name, size, because, reason, days, madeFrom } = event
+      const values = { size: sizeOf(words.texts.language, size) }
+      const text =
+        madeFrom !== null ? sentence('runs.story.fileDeletedWith', values)
+        : because === 'person' ? sentence('runs.story.fileDeleted', { ...values, who: words.person('id' in actor ? actor.id : '') })
+        : sentence('runs.story.fileDeletedByTime', { ...values, count: days ?? 0 })
+      return say('plain', text, fact('runs.fact.file', name || null), fact('runs.fact.reason', reason || null))
+    }
     case 'file.made': {
       const { name, mediaType, size, lookedBy, replaces } = event
       const values = { agent: 'id' in actor ? words.agent(actor.id) : '', kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }

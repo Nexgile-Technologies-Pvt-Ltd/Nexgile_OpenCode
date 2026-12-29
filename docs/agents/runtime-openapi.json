@@ -92397,6 +92397,9 @@
                         "recordDays"
                       ],
                       "additionalProperties": false
+                    },
+                    "timeZone": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -92405,7 +92408,8 @@
                     "most",
                     "state",
                     "found",
-                    "time"
+                    "time",
+                    "timeZone"
                   ],
                   "additionalProperties": false
                 }
@@ -92814,10 +92818,14 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "timeZone": {
+                      "type": "string"
                     }
                   },
                   "required": [
-                    "holds"
+                    "holds",
+                    "timeZone"
                   ],
                   "additionalProperties": false
                 }

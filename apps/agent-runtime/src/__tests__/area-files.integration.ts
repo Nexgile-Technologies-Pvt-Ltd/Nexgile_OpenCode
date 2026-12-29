@@ -91,8 +91,8 @@ describe('the list', () => {
 
   test('says how much room the files take, and how many a filter finds', async () => {
     const time = { days: null, next: null, recordDays: null }
-    expect((await shop.ask('GET', '/files-space')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: null, time })
-    expect((await shop.ask('GET', '/files-space?only=bank')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: { files: 1, bytes: 50 }, time })
+    expect((await shop.ask('GET', '/files-space')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: null, time, timeZone: 'Europe/Berlin' })
+    expect((await shop.ask('GET', '/files-space?only=bank')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: { files: 1, bytes: 50 }, time, timeZone: 'Europe/Berlin' })
     // whoever sets the time sees how much there is, and not what
     expect((await shop.ask('GET', '/files-space', undefined, shop.ada)).body).toMatchObject({ files: 3 })
     expect((await shop.ask('GET', '/files-space?search=M%C3%BCller', undefined, shop.ada)).status).toBe(403)

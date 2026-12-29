@@ -65,6 +65,28 @@ exports[`every event has a sentence in every language en 1`] = `
     What it was called there: 01ADA"
 ,
   
+"file.deleted: refund deleted a file for ever: 34 kB.
+    (plain)
+    File: Letter of Ada Example.docx
+    Reason: Ada Example asked for it."
+,
+  
+"file.deleted: A file was deleted, because files stay for 90 days after the end of their case: 34 kB.
+    (plain)
+    File: Letter of Ada Example.docx"
+,
+  
+"file.deleted: A file was deleted, because files stay for 1 day after the end of their case: 34 kB.
+    (plain)
+    File: Letter of Ada Example.docx"
+,
+  
+"file.deleted: A file went with the one that it was made from: 51 kB.
+    (plain)
+    File: Letter of Ada Example.pdf
+    Reason: Ada Example asked for it."
+,
+  
 "file.sent: A file goes to “freight”: PDF, 1 kB.
     (plain)
     File: Papers of Ada Example.pdf"
@@ -2144,6 +2166,28 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.taken_away: Eine Datei wurde aus „contracts“ entfernt.
     (plain)
     So hieß sie dort: 01ADA"
+,
+  
+"file.deleted: refund hat eine Datei für immer gelöscht: 34 kB.
+    (plain)
+    Datei: Letter of Ada Example.docx
+    Begründung: Ada Example asked for it."
+,
+  
+"file.deleted: Eine Datei wurde gelöscht, weil Dateien 90 Tage nach dem Ende ihres Falls bleiben: 34 kB.
+    (plain)
+    Datei: Letter of Ada Example.docx"
+,
+  
+"file.deleted: Eine Datei wurde gelöscht, weil Dateien 1 Tag nach dem Ende ihres Falls bleiben: 34 kB.
+    (plain)
+    Datei: Letter of Ada Example.docx"
+,
+  
+"file.deleted: Eine Datei ging mit der, aus der sie gemacht war: 51 kB.
+    (plain)
+    Datei: Letter of Ada Example.pdf
+    Begründung: Ada Example asked for it."
 ,
   
 "file.sent: Eine Datei geht an „freight“: PDF, 1 kB.
