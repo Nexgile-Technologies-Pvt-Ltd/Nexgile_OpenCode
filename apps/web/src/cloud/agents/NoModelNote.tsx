@@ -18,6 +18,11 @@ export interface MissingModel {
 /** What the last read said: a start is drawn by several pages in turn, and the note stays between them. */
 let last: { orgId: string; missing: MissingModel | null } | null = null
 
+/** Somebody connected one here just now. */
+export function modelConnected(orgId: string): void {
+  last = { orgId, missing: null }
+}
+
 /**
  * Null while a model answers, and until that is known: a failed read is no reason to say anything. Asked only for a first
  * chat, because whoever had one before knows it from there, or has a key of their own in it. `isForNobody`: the caller knows

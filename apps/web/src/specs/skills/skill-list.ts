@@ -74,6 +74,9 @@ export const usesBySkill = (uses: SkillUseList | null): UseOf | null => (uses ? 
 export const usedNow = (row: SkillUseRow | undefined): number => row?.uses.at(-1) ?? 0
 export const usedInYear = (row: SkillUseRow | undefined): number => row?.uses.reduce((sum, n) => sum + n, 0) ?? 0
 
+/** It came to the project within the months that are counted: nobody can have used it a year ago. */
+export const isYoung = (skill: Pick<SkillSummary, 'createdAt'>, uses: Pick<SkillUseList, 'months'> | null): boolean => skill.createdAt.slice(0, 7) >= (uses?.months[0] ?? '')
+
 /** How a skill is used. */
 export const MONTH_WAYS = ['chat', 'automation', 'job', 'test'] as const
 export const monthUses = (month: SkillUseMonth): number => MONTH_WAYS.reduce((sum, way) => sum + month[way], 0)

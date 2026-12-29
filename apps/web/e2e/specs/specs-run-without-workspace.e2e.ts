@@ -2,7 +2,8 @@
  * QAL-1 (#1954): **Run in cloud** and **Build the next one** for somebody who has no workspace and never heard of one. The first test needs
  * runner containers and a scripted model: one press makes the workspace, its page asks about the repository, and the run starts by itself.
  * For the others the platform's answers about workspaces and runs are given by the test: what happens when something is in the way, before
- * and after the workspace was made, and what the dialog looks like.
+ * and after the workspace was made, and what the dialog looks like. The last test is of an organisation without an AI provider: the dialog
+ * says so before anything is made, and the owner connects one there.
  */
 import type { Page, Request, Route } from '@playwright/test'
 import type { CloudRunOptions, Workspace } from '@nexgile/platform-client'
@@ -13,8 +14,9 @@ import { askedBy } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { answerCloudRuns, cloudRunAnswer } from './support/cloud-run-answers.ts'
+import { connectModel } from './support/connect-model.ts'
 import { stepOf } from './support/run-thread.ts'
-import { clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const [BOX, NEW] = ['01a2bb6e-0000-7000-8000-00000000aa01', '01a2bb6e-0000-7000-8000-00000000aa02']
 const [SHOP, SITE] = ['01a2bb6e-0000-7000-8000-00000000bb01', '01a2bb6e-0000-7000-8000-00000000bb02']
@@ -26,6 +28,8 @@ const newWorkspace = (page: Page) => dialog(page).locator('[data-run-new-workspa
 const more = (page: Page) => dialog(page).locator('[data-run-more]')
 const problem = (page: Page) => dialog(page).locator('[data-run-problem]')
 const button = (page: Page) => page.locator('[data-run-in-cloud]').first()
+
+const model = (page: Page) => dialog(page).locator('[data-run-model]')
 
 async function shop(team: SpecsTeam) {
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
@@ -158,6 +162,7 @@ async function madeOne(page: Page): Promise<string> {
 
 test('what was chosen comes through the page of the workspace, and starts once', async ({ browser, page, specsTeam }) => {
   const all = await shop(await specsTeam(browser, []))
+  await connectModel(all.team)
   const said = await answers(page, all)
   said.options.repositories = [...said.options.repositories, { id: SITE, fullName: 'acme-dev/site', defaultBranch: 'trunk' }]
   await openShown(page, all.team, all.path, button(page))
@@ -201,6 +206,7 @@ test('what was chosen comes through the page of the workspace, and starts once',
 test('something is in the way after the workspace was made: it is said, and nothing starts over the head of the person', async ({ browser, page, specsTeam }) => {
   test.setTimeout(120_000)
   const all = await shop(await specsTeam(browser, []))
+  await connectModel(all.team)
   const said = await answers(page, all)
   const empty = said.options
   const again = async () => {
@@ -259,6 +265,7 @@ test('something is in the way after the workspace was made: it is said, and noth
 
 test('refusals: a workspace that may not be made, and a branch that is not there, which opens what is folded away', async ({ browser, page, specsTeam }) => {
   const all = await shop(await specsTeam(browser, []))
+  await connectModel(all.team)
   const said = await answers(page, all)
   await openShown(page, all.team, all.path, button(page))
   await button(page).click()
@@ -293,6 +300,7 @@ test('refusals: a workspace that may not be made, and a branch that is not there
 test('the keyboard alone, a thumb, 1440 to 320 pixels, light and dark; axe finds nothing serious', async ({ browser, page, specsTeam }, testInfo) => {
   test.setTimeout(180_000)
   const all = await shop(await specsTeam(browser, []))
+  await connectModel(all.team)
   const said = await answers(page, all)
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
@@ -329,4 +337,91 @@ test('the keyboard alone, a thumb, 1440 to 320 pixels, light and dark; axe finds
   expect(heights.length).toBeGreaterThan(5)
   expect(heights.filter(([, height]) => height < 40)).toEqual([])
   await phone.close()
+})
+
+test('no AI provider is connected: it is said before anything is made, and connected right there', async ({ browser, page, specsTeam, scriptedModel }) => {
+  test.setTimeout(180_000)
+  const EDITOR = 'editor@acme.test'
+  const answering = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+  const all = await shop(await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }]))
+  await addProjectMember(all.team, all.project.id, EDITOR, 'editor')
+  const said = await answers(page, all)
+  const form = page.locator('[data-settings-dialog="add-ai-connection"]')
+  const of = (name: string) => form.locator(`[data-ai-field="${name}"]`)
+
+  await test.step('an Editor reads who can connect one, and nothing can be started that would fail', async () => {
+    const editor = all.team.people[EDITOR]!
+    const theirs = await answers(editor.page, all)
+    editor.consoleGuard.allow(/\/cloud-runs$|\/workspaces$/)
+    await openShown(editor.page, all.team, all.path, button(editor.page))
+    await button(editor.page).click()
+    await expect(model(editor.page)).toContainText(en('cloud.start.noModel.title'))
+    await expect(model(editor.page).locator('[data-ai-connect]')).toHaveCount(0)
+    await expect(start(editor.page)).toBeDisabled()
+    await field(editor.page, 'budget').press('Enter')
+    await expectNoSeriousViolations(editor.page)
+    expect(theirs.workspaces).toHaveLength(0)
+  })
+
+  await test.step('the owner: a workspace that is there may have its own key, so it is only said', async () => {
+    const none = said.options
+    said.options = { ...none, workspaces: [{ id: BOX, name: 'mine', state: 'running', repositories: [SHOP] }], defaultWorkspaceId: BOX }
+    await openShown(page, all.team, all.path, button(page))
+    await button(page).click()
+    await expect(model(page)).toContainText(en('specs.agent.missing.none'))
+    await expect(model(page)).toContainText(en('specs.cloudRun.dialog.ownKey'))
+    await expect(start(page)).toBeEnabled()
+    said.options = none
+    await page.keyboard.press('Escape')
+    await expect(dialog(page)).toHaveCount(0)
+  })
+
+  await test.step('without a workspace the button waits; on a phone all of it fits', async () => {
+    await button(page).click()
+    await expect(newWorkspace(page)).toBeVisible()
+    await expect(model(page).locator('[data-ai-connect]')).toBeVisible()
+    await expect(model(page)).not.toContainText(en('specs.cloudRun.dialog.ownKey'))
+    await expect(start(page)).toBeDisabled()
+    await field(page, 'budget').press('Enter')
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      expect(await dialog(page).evaluate((box) => box.scrollWidth - box.clientWidth), `${width} px`).toBeLessThanOrEqual(0)
+      await expectNoSeriousViolations(page)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    expect(said.workspaces).toHaveLength(0)
+  })
+
+  await test.step('the form closed again leaves the dialog as it was', async () => {
+    await field(page, 'budget').fill('12')
+    await model(page).locator('[data-ai-connect]').click()
+    await expect(of('preset')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(form).toHaveCount(0)
+    await expect(model(page).locator('[data-ai-connect]')).toBeFocused()
+    await expect(field(page, 'budget')).toHaveValue('12')
+  })
+
+  await test.step('connected: the button works, with what was chosen before', async () => {
+    await model(page).locator('[data-ai-connect]').click()
+    await of('preset').selectOption('custom')
+    await of('apiKey').fill('e2e-fake-model-key')
+    await of('baseUrl').fill(answering.baseUrl)
+    await of('models').fill(answering.model)
+    await of('models').press('Tab')
+    await form.locator('[data-ai-connection-save]').click()
+    await expect(model(page)).toHaveAttribute('data-run-model', 'connected', { timeout: 30_000 })
+    await expect(start(page)).toBeEnabled()
+    expect(said.workspaces).toHaveLength(0)
+    await start(page).click()
+    await expect(page).toHaveURL(new RegExp(`/agents/w/${NEW}`))
+    expect(said.workspaces).toHaveLength(1)
+  })
+
+  await test.step('and nobody is told again', async () => {
+    said.forget()
+    await openShown(page, all.team, `${all.path}?runInCloud=1`, field(page, 'budget'))
+    await expect(start(page)).toBeEnabled()
+    await expect(model(page)).toHaveCount(0)
+  })
 })

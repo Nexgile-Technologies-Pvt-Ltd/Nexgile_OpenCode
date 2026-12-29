@@ -12,6 +12,7 @@
  * - Open items it waits for are listed as a warning, and the button reads **Start anyway** (`force`).
  * - On the new screens (`RunInCloudFields`) the button also works without a workspace: it makes one, whose page shows what the
  *   repository brings along and comes back here, where the run starts by itself (`keepRun`, `keptRun`).
+ * - On the new screens it says when no AI provider is connected (`run-model.tsx`), and waits for one where the workspace is made for the run.
  * - One `Idempotency-Key` per submission (`Submitter`): a retry after a lost answer creates one run.
  * - A refusal is said in words (`createProblem`) with what comes next: **View run** for `run_active`, **Take over and
  *   run** for `assigned_to_other`, **Start anyway** for new open items it waits for.
@@ -38,6 +39,7 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { choiceFor, createProblem, createWorkspaceHref, forgetRun, isAboutFolded, keepRun, keptRun, parseBudget, runInWorkspaceHref, workspaceAfterRepository, workspacesFor, type CreateProblem } from './cloud-run-model'
 import { runSentences, type Words } from './model'
+import { mustConnectFirst, RunNeedsModel, useRunModel } from './run-model'
 import { RunInCloudFields } from './RunInCloudFields'
 import { RunWarnings } from './RunWarnings'
 
@@ -259,6 +261,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
   const open = useRef(true)
   const params = useMemo(() => ({ orgId, key: itemKey }), [orgId, itemKey])
   const modelWords = useModelWords(client, orgId, projectId)
+  const runModel = useRunModel(orgId, isNew)
   const [submitter] = useState(() => new Submitter<CreateCloudRunBody, { run: CloudRun }>((body, idempotencyKey) => client.call('specs.cloudRuns.create', { params, body }, { idempotencyKey })))
 
   useEffect(() => {
@@ -289,7 +292,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
   const options = load.kind === 'ready' ? load.options : null
   const activeRunId = problem?.next === 'view' ? (problem.runId ?? options?.activeRunId ?? null) : (options?.activeRunId ?? null)
   const waits = (options?.waitsForOpen.length ?? 0) > 0
-  const ready = !!options && !!values && (isNew || values.workspaceId !== '') && values.repositoryId !== '' && !activeRunId
+  const ready = !!options && !!values && (isNew || values.workspaceId !== '') && values.repositoryId !== '' && !activeRunId && !mustConnectFirst(runModel, values.workspaceId)
 
   async function start(extra: { takeOver?: boolean; force?: boolean } = {}) {
     if (!values || !options || busy) return
@@ -400,6 +403,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectId, projectKey
       {load.kind === 'loading' && <LoadingStatus>{t('specs.cloudRun.dialog.loading')}</LoadingStatus>}
       {load.kind === 'failed' && <SpecsProblemNotice problem={load.problem} onRetry={() => setAttempt(n => n + 1)} />}
       {options && activeRunId && <Notice tone="info"><span data-run-active="">{t('specs.cloudRun.errors.runActive')}</span></Notice>}
+      {isNew && fields && fields.options.repositories.length > 0 && <RunNeedsModel model={runModel} workspaceId={fields.values.workspaceId} />}
       {fields && (isNew ? <RunInCloudFields {...fields} showFolded={isAboutFolded(problem)} /> : <RunInCloudForm {...fields} />)}
       {/* A run that is active and whose id the answer left out can't be opened from here, so the words stay */}
       {problem && !activeRunId && (

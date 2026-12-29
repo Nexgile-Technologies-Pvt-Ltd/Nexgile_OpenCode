@@ -102,8 +102,10 @@ stay for people to decide.
 The agent works on the organisation's shared AI connection (see "What the agent sees and keeps"). When it has none it
 can use, the **Agent** tab and **Ask the agent** show a card in place of the agent's controls, and **Draft with
 agent**, **Refine with agent** and **Ask agent** open that card instead of sending anything (ACC-2). The tab **Agent**
-holds the agent's work on the document and the chats, so the card is there once, with the chats, and those three lead the
-keyboard to its first button:
+holds the agent's work on the document and the chats, so the card is there once, with the chats. When it stands there
+already, every button of a page that asks the agent has the card answer: the form that connects a provider opens for
+who may do that, and what was asked waits in the box; everybody else is led to the card's first button, with a ring
+around the card:
 
 - An organisation owner or admin with no default connection reads **Set up the AI the agent uses**. **Set up** opens
   the AI settings page's own dialog on the document, shared with every workspace; on **Save** the connection becomes

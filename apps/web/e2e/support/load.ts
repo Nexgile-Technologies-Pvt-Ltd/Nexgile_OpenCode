@@ -125,7 +125,7 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
  * A lazily loaded module of the app's own origin that Chromium cut short: "Failed to fetch dynamically imported
  * module" (React's error boundary note beside it goes with it). `loadUntilShown` allows it only once a load was cut.
  */
-export const CUT_IMPORT = /^TypeError: Failed to fetch dynamically imported module: https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+$/
+export const CUT_IMPORT = /^(?:TypeError: Failed to fetch dynamically imported module: https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+$|Error: Unable to preload CSS for https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+\.css(?:\s|$))/
 
 export interface LoadUntilShownOptions {
   /** The test's console guard: it allows `CUT_IMPORT` once a load was cut short (default: the page's own, `rescueCutLoads`). */

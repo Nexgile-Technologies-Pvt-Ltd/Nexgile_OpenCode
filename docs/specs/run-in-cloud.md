@@ -35,6 +35,10 @@ what you chose. Your browser tab remembers the choice for an hour and uses it on
 one now, somebody else has it), the dialog says so first and starts nothing. To choose the size of the workspace or put several repositories into
 it, open the folded part and press **Choose its size and repositories yourself**.
 
+While the organisation has no AI provider, the dialog says so before anything is made. An owner or admin presses **Connect an AI provider** and
+stays in the dialog; everybody else reads who can connect one. A workspace that would be made for the run has no key, so the button waits until
+there is a provider. A workspace that is there may have a key of its own, so there it is only said. The plan's **Build** does the same.
+
 | Field | What it does |
 |---|---|
 | Repository | One of the repositories connected to the project. The first choice is where the work of the item's spec went so far: the repository of the last run that opened a pull request, for this item or another of the spec, else of the last run; when nothing of the spec ran yet, the repository the spec was written for, else where the project's last pull request of a run is. A project without one shows **Connect a repository** (Project settings → Repositories). |
