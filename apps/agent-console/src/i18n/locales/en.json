@@ -9944,6 +9944,7 @@
   "runs.head.repeatedBy": "Repeated by",
   "runs.head.repeats": "Repeats",
   "runs.head.revoked": "The version of the agent package that made this run was taken back later.",
+  "runs.head.startedAt": "Started at",
   "runs.head.startedBy": "Started by",
   "runs.head.state": "State",
   "runs.head.test": "This is a test. It worked with made-up systems.",

@@ -234,7 +234,7 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
             ))}
           </ul>,
         ],
-    ['runs.head.began', times.moment(run.createdAt)],
+    [run.state === 'queued' ? 'runs.head.startedAt' : 'runs.head.began', times.moment(run.createdAt)],
     run.endedAt === null ? (run.deadlineAt === null ? null : ['runs.head.deadline', times.moment(run.deadlineAt)]) : ['runs.head.ended', times.moment(run.endedAt)],
     Number(run.costUsd) === 0 ? null : ['runs.head.cost', <Cost usd={run.costUsd} />],
     !run.hasDecisionRecord

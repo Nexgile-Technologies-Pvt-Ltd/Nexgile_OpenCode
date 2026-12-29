@@ -212,6 +212,8 @@ test('a run that waits says why and until when on its page, without an amount, a
   const says = 'The budget of this area for this month is used up. The run begins by itself on '
   await hears(olga, says)
   await expect(main(olga)).toContainText('It has not begun yet')
+  await expect(main(olga).getByText('Started at', { exact: true })).toBeVisible()
+  await expect(main(olga).getByText('Began', { exact: true })).toHaveCount(0)
   await expect(main(olga)).toContainText(says)
   await expect(main(olga)).toContainText('or when an administrator gives more.')
   await expect(main(olga)).not.toContainText(/USD\s3/)
@@ -233,6 +235,7 @@ test('a run that waits says why and until when on its page, without an amount, a
   await expect(budgets(page)).toContainText('There is no budget yet')
   await expect(main(page).getByRole('region', { name: /is at its end$/ })).toHaveCount(0)
   await expect(main(olga)).not.toContainText('It has not begun yet', { timeout: 40_000 })
+  await expect(main(olga).getByText('Began', { exact: true })).toBeVisible()
   // the next one of the same kind has a history of its own
   await make(page, { amount: '4', per: 'a month' })
   const names = (await (await page.request.get(`${bench.address}/api/v1/areas/bursary/budgets`)).json()).budgets.map(({ id }: { id: string }) => id)

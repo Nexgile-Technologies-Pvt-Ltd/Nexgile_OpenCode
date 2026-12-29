@@ -9944,6 +9944,7 @@
   "runs.head.repeatedBy": "Wiederholt von",
   "runs.head.repeats": "Wiederholt",
   "runs.head.revoked": "Die Version des Agentenpakets, mit der dieser Lauf lief, wurde später zurückgenommen.",
+  "runs.head.startedAt": "Gestartet am",
   "runs.head.startedBy": "Gestartet von",
   "runs.head.state": "Stand",
   "runs.head.test": "Das ist ein Test. Er arbeitete mit erfundenen Systemen.",
