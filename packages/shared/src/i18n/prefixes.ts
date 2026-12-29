@@ -560,6 +560,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.setup.handed.*': 'apps/web/src/home/setup-steps.ts',
   'web.notifications.inbox.stepDone.*': 'apps/web/src/notifications/catalogue.ts',
   'web.notifications.inbox.stepEnds.*': 'apps/web/src/notifications/catalogue.ts',
+  // Why an automation of a Specs project paused itself.
+  'web.notifications.inbox.automationPaused.*': 'apps/web/src/notifications/catalogue.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
