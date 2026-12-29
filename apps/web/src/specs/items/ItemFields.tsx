@@ -88,9 +88,10 @@ const NAMED = 5
 export const openOnEnter = (event: KeyboardEvent<HTMLSelectElement>) => {
   // The list closes with Escape, and the sheet around the item stays
   if (event.key === 'Escape' && isPickerOpen(event.currentTarget)) return event.stopPropagation()
-  if (event.key !== 'Enter' || isPickerOpen(event.currentTarget)) return
+  // Safari has no `showPicker` for a list, and opens it with Enter by itself
+  if (event.key !== 'Enter' || isPickerOpen(event.currentTarget) || !('showPicker' in event.currentTarget)) return
   event.preventDefault()
-  event.currentTarget.showPicker?.()
+  event.currentTarget.showPicker()
 }
 const isPickerOpen = (select: HTMLSelectElement): boolean => {
   try {

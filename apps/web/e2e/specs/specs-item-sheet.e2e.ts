@@ -20,7 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInNew } from '../support/people.ts'
 import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
-import { addToItem, inItemMenu, itemField, itemRow, setItemField, shownDay } from './support/item-screen.ts'
+import { addToItem, drawsItsList, inItemMenu, itemField, itemRow, setItemField, shownDay } from './support/item-screen.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -785,7 +785,8 @@ test.describe('a work item beside its list', () => {
       await page.keyboard.press('Tab')
     }
     await expect(field(page, 'status')).toBeFocused()
-    for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
+    // Safari opens a list with Enter and Space, not with an arrow key
+    for (const key of [(await drawsItsList(field(page, 'status'))) ? 'Enter' : 'ArrowDown', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
     await expect.poll(async () => (await item('SHOP-1')).status).toBe('ready')
     await expect(cell(page, 'SHOP-1', 'status')).toHaveText(en('specs.workItems.status.ready'))
     await expect(field(page, 'status')).toBeFocused()
