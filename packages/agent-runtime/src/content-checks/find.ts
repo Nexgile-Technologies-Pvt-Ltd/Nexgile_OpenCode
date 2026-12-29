@@ -333,7 +333,7 @@ const findPhonesInLinks = (text: string, out: Found): Rest =>
         const written = m[0].replace(/(?!^)\+/g, ' ')
         const [, beside, name] = /(^|[^\w.%[\]-])([\w.%[\]-]{1,40})=$/.exec(before(text, m.index)) ?? ['', '', '']
         const isWithCountry = /^\+ ?[1-9]/.test(m[0]) && digitsOf(written).length >= 8 && (!/[\s"']/.test(beside!) || text[m.index + m[0].length] === '&')
-        if (DATE.test(written) || !(isWithCountry || wordsInField(name!).replace(/_/g, ' ').search(PHONE_FIELD) !== -1)) return
+        if (DATE.test(written) || !(isWithCountry || wordsInField(name!).search(PHONE_FIELD) !== -1)) return
         out('phone', m.index, m.index + m[0].length, written)
       })
     : null

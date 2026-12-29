@@ -6,6 +6,7 @@
 import { atOnce } from '../../clock/index.ts'
 import { plainOf } from './features.ts'
 import { type Labelled, labelledIn, type LabelledValue } from './labels.ts'
+import { withPlainFields } from './plain-fields.ts'
 import { chanceOf, chancesOf, hitsOf, type Weights } from './model.ts'
 import { type Word, wordsOf } from './words.ts'
 
@@ -141,6 +142,8 @@ interface Seen {
   wholes: Set<string>
   /** How many words those have that begin with these two: `petra maria` 3. */
   lengths: Map<string, Set<number>>
+  /** What a value is with a word before it: `Name: Koch`. */
+  alone: Map<string, 'name' | 'user_name' | null>
 }
 
 export function findMeanings(text: string, weights: Weights): FoundMeaning[] {
@@ -149,7 +152,7 @@ export function findMeanings(text: string, weights: Weights): FoundMeaning[] {
 
 /** The same with a rest after each window, so that a short text does not wait for a long one. */
 export function* findInWindows(text: string, weights: Weights): Generator<void, FoundMeaning[]> {
-  const seen: Seen = { words: new Set(), wholes: new Set(), lengths: new Map() }
+  const seen: Seen = { words: new Set(), wholes: new Set(), lengths: new Map(), alone: new Map() }
   // the head of a table can stand far above its lines
   const labels = [...labelledIn(text)]
   if (text.length <= WINDOW) return findIn(text, weights, labels, seen)
@@ -182,7 +185,7 @@ function windowEnd(text: string, from: number): number {
 }
 
 function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>, seen: Seen): FoundMeaning[] {
-  const words = wordsOf(text)
+  const words = wordsOf(withPlainFields(text))
   if (words.length === 0) return []
   const chances = chancesOf(words, weights)
   const hits = hitsOf(chances, SURE)
@@ -289,7 +292,17 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     names.push({ first: from, last: to })
   }
 
-  const labelled: Record<Exclude<Labelled, 'maybe_name'>, Array<{ start: number; end: number }>> = { name: [], address: [], user_name: [], nobody: [] }
+  /** What a value is when `Name:` or `Created by:` stands before it on a line of its own. */
+  const behind = (label: string, value: string): 'name' | 'user_name' | null => {
+    const line = `${label}: ${value}`
+    let is = seen.alone.get(line)
+    if (is === undefined) {
+      const [first] = findIn(line, weights, [], { words: new Set(), wholes: new Set(), lengths: new Map(), alone: seen.alone }).filter(({ kind, start, end }) => kind !== 'address' && start === label.length + 2 && end === line.length)
+      seen.alone.set(line, (is = (first?.kind as 'name' | 'user_name' | undefined) ?? null))
+    }
+    return is
+  }
+  const labelled: Record<Exclude<Labelled, 'maybe_name' | 'maybe_user'>, Array<{ start: number; end: number }>> = { name: [], address: [], user_name: [], nobody: [] }
   for (const { what, start, end } of labels) {
     const value = text.slice(start, end)
     if (what === 'nobody') {
@@ -300,12 +313,16 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
       if (/\p{L}{2}/u.test(value) && value.length <= 160 && !/[[\]{}<>]/.test(value)) labelled.address.push({ start, end })
     } else if (what === 'user_name') {
       if (/^[\p{L}\p{N}][\p{L}\p{N}._@+-]{1,63}$/u.test(value) && /\p{L}/u.test(value) && !value.includes('@')) labelled.user_name.push({ start, end })
+    } else if (what === 'maybe_user' && /^[\p{L}\p{N}][\p{L}\p{N}._-]{1,63}$/u.test(value) && behind('Created by', value) === 'user_name') {
+      labelled.user_name.push({ start, end })
     } else {
       const inside = wordsAt(words, start, end)
       const isName = inside.last > inside.first && inside.last - inside.first <= 8 && words.slice(inside.first, inside.last).every((word, k) => LETTER.test(word.text) || /^[.,+]$/.test(word.text) || isSpaceOfLink(words, inside.first + k)) && isLarge(words[inside.first]) && !FIRM.has(plainOf(words[inside.first]!.text)) && !COMPANY.has(plainOf(words[inside.last - 1]!.text))
       const knows = (i: number) => inLists(i, 'first', 'family') || !isNoun(i)
       // `Name: Drucker` says little: every word has to be one that people are called
-      if (isName && (what === 'name' || (inside.last - inside.first >= 2 && inside.last - inside.first <= 5 && words.slice(inside.first, inside.last).every((word, k) => !LETTER.test(word.text) || PARTICLES.has(plainOf(word.text)) || knows(inside.first + k)) && [...Array(inside.last - inside.first).keys()].some((k) => inLists(inside.first + k, 'first'))))) names.push(inside)
+      const isSure = isName && (what === 'name' || (inside.last - inside.first >= 2 && inside.last - inside.first <= 5 && words.slice(inside.first, inside.last).every((word, k) => !LETTER.test(word.text) || PARTICLES.has(plainOf(word.text)) || knows(inside.first + k)) && [...Array(inside.last - inside.first).keys()].some((k) => inLists(inside.first + k, 'first'))))
+      // under the head of a column nothing stands beside the word: then it is read as a line of its own
+      if (isSure || (isName && behind(what === 'maybe_user' ? 'Created by' : 'Name', value) === 'name')) names.push(inside)
     }
   }
 
@@ -535,6 +552,8 @@ function addressesIn(text: string, hits: ReadonlyArray<Place & { isStreet: boole
   for (const hit of hits) {
     if (!hit.isStreet) continue
     let { start, end } = hit
+    // cells of two lines of a table: `by`, `4711;aberger;import`, `4712`
+    if (/;\S[^;]*;\S/.test(text.slice(start, end)) && text.slice(start, end).includes('\n')) continue
     // the form of the street says better where it begins: `Oliver Castellano, 79 West 3rd Street`
     const street = sure.find((one) => one.start < end && start < one.end)
     if (street && !/^(?:\s|\p{L}+\.?\s?[\p{N}\p{L}]{1,4}\s*,)*$/u.test(text.slice(start, Math.max(start, street.start)))) start = Math.max(start, street.start)

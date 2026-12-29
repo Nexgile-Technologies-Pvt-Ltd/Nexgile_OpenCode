@@ -6,8 +6,8 @@ import { SPACES, tablesIn } from '../beside.ts'
 import { namedCellsIn } from '../cells.ts'
 import { plainOf } from './features.ts'
 
-/** `nobody`: the value is something else, also where people are called so: `City: Florence`, `Farbe: Rose`. */
-export type Labelled = 'name' | 'maybe_name' | 'address' | 'user_name' | 'nobody'
+/** `nobody`: the value is something else, also where people are called so: `City: Florence`, `Farbe: Rose`. `maybe_user`: `created by` a person, or by `import`. */
+export type Labelled = 'name' | 'maybe_name' | 'address' | 'user_name' | 'maybe_user' | 'nobody'
 
 const list = (words: string): string[] => words.trim().split(/\s*,\s*/)
 
@@ -32,6 +32,9 @@ const LABELS: ReadonlyMap<string, Labelled> = new Map([
     ville, commune, pays, departement, agence, magasin, saison, mois, jour, statut, etape, priorite, categorie, groupe, produit, nom du produit, marque, modele, couleur, taille, unite, devise, langue, secteur, service, bateau,
     ciudad, municipio, pueblo, pais, comunidad, provincia, sucursal, tienda, estacion, temporada, mes, dia, estado, etapa, fase, prioridad, tipo, categoria, clase, grupo, producto, nombre del producto, articulo, marca, modelo, color, talla, unidad, moneda, idioma, sector, departamento, servicio, barco,
     citta, comune, paese, mese, prodotto, colore, plaats, stad, maand, kleur, miasto, kraj, miesiac, produkt, kolor`).map((word) => [word, 'nobody'] as const),
+  ...list(`created by, updated by, last updated by, changed by, modified by, last modified by, edited by, entered by, approved by, closed by, opened by, signed by, requested by, submitted by, assigned to, assignee, author, creator, editor, owner,
+    erstellt von, angelegt von, geandert von, zuletzt geandert von, bearbeitet von, erfasst von, freigegeben von, zugewiesen an, bearbeiter, bearbeiterin, autor, autorin, ersteller, erstellerin, verfasser, verfasserin,
+    cree par, modifie par, auteur, creado por, modificado por, asignado a`).map((word) => [word, 'maybe_user'] as const),
 ])
 
 /** `customerLastName`, `customer_last_name`, `Last name (as in the passport)` and `**Last name**` are `customer last name` and `last name`. */
@@ -66,7 +69,7 @@ export interface LabelledValue {
   end: number
 }
 
-const JSON_FIELD = /"([^"\\\n]{1,60})"\s{0,3}:\s{0,3}"((?:[^"\\\n]|\\.){1,200})"/g
+const JSON_FIELD = /"([^"\\\n]{1,60})"\s{0,3}:\s{0,3}"(?!\s{0,8}[[{])((?:[^"\\\n]|\\.){1,200})"/g
 /** `'last_name': 'Klein'`, `lastName: "Klein"`, `:last_name => "Klein"`: as the languages of programs write it. */
 const IN_PROGRAM = /(?<=[\s,{(:])(['"]?)([\p{L}_][\p{L}\p{N}_.-]{1,40})\1\s{0,2}(?::|=>)\s{0,2}(['"])((?:(?!\3)[^\\\n]|\\.){1,200})\3/gu
 const LINE = /^[^\S\n]*(?:[-*>•]\s+|\d{1,2}[.)]\s+)?[*_]{0,3}([\p{L}][^:\n|;=\t]{0,50}?)[*_]{0,3}\s?[:=][*_]{0,3}[^\S\n]+([^\n|;\t]{1,200})$/gmu
@@ -75,12 +78,14 @@ const XML = /<([\p{L}][\p{L}\p{N}_:-]{1,40})(?:\s[^<>]{0,200})?>([^<>\n]{1,200})
 const ATTRIBUTE = /(?<=[\s,;(])([\p{L}][\p{L}\p{N}_:.-]{1,40})=["']([^"'<>\n]{1,200})["']/gu
 /** A filled form: `<input name="lastName" value="Klein">` */
 const INPUT = /<input\s[^<>]{0,200}?(?<=\s)name=["']([^"'<>\n]{1,60})["'][^<>]{0,200}?(?<=\s)value=["']([^"'<>\n]{1,200})["']/giu
-/** `https://shop.example/thanks?first_name=Petra&last_name=Klein`, and what a form sends */
-const IN_LINK = /(?<=[?&]|(?<![^\s"'])(?=[\w.%[\]-]{1,40}=[^\s&]{1,200}&))([\w.%[\]-]{1,40})=([^\s&#"'<>]{1,200})/g
+/** `https://shop.example/thanks?first_name=Petra&last_name=Klein`, and what a form sends. A value of several words is one where the next field follows. */
+const IN_LINK = /(?:(?<=[?&])|(?<![^\s"'])(?=[\w.%+[\]-]{1,40}=[^\s&][^&\n]{0,400}&))([\w.%+[\]-]{1,40})=([^\s&#"'<>]{1,200}(?:(?: [^\s&#"'<>=]{1,60}){1,6}(?=&[\w.%+[\]-]{1,40}=))?)/g
 /** `level=info user=pklein` */
 const LOG_FIELD = /(?<=^|[^\S\n])([\p{L}][\p{L}\p{N}_.]{1,40})=([\p{L}\p{N}][^\s"'<>=(){}[\];,&]{0,80})(?=$|\s)/gmu
 
-export function* labelledIn(text: string): Generator<LabelledValue> {
+export function* labelledIn(written: string): Generator<LabelledValue> {
+  // `\"name\": \"Klein\"`: JSON in a text of JSON, with as many characters
+  const text = /\\["']/.test(written) ? written.replace(/\\{1,8}(?=["'])/g, (signs) => ' '.repeat(signs.length)) : written
   const value = (what: Labelled, start: number, end: number): LabelledValue => {
     const written = text.slice(start, end)
     const [before, behind] = [/^[\s"'“„«*_]*/.exec(written)![0].length, /(?<![\s"'”“»*_,;])[\s"'”“»*_,;]*$/.exec(written)![0].length]

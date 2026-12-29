@@ -48,7 +48,7 @@ const findMachineReadable = (text: string, out: Found): Rest =>
 
 const MONTH = String.raw`(?:jan(?:uary|uar|vier)?|j[äa]nner|feb(?:ruary|ruar)?|f[ée]vrier|f[ée]vr|mar(?:ch|s|zo|zec|ca)?|m[äa]rz|maart|mrt|apr(?:il|ile)?|avr(?:il)?|may|mai|mei|mayo|maggio|maja|june?|juni|juin|junio|giugno|czerwca|july?|juli|juillet|julio|luglio|lipca|aug(?:ust|ustus)?|ao[ûu]t|agosto|ago|sierpnia|sep(?:t(?:ember|embre|iembre)?)?|settembre|setiembre|wrze[śs]nia|o[ck]t(?:ober|obre|ubre)?|ottobre|pa[źz]dziernika|nov(?:ember|embre|iembre)?|listopada|de[cz](?:ember|embre)?|diciembre|dicembre|d[ée]cembre|grudnia|enero|ene|gennaio|gen|stycznia|febrero|febbraio|lutego|abril|abr|aprile|kwietnia)\.?`
 const DATE = String.raw`(?:(?:18|19|20)\d{2}(?:-\d{1,2}-|/\d{1,2}/|\.\d{1,2}\.)\d{1,2}|(?:19|20)\d{2} ?年 ?\d{1,2} ?月 ?\d{1,2} ?[日号號]|\d{1,2} ?[./-] ?\d{1,2} ?[./-] ?(?:(?:18|19|20)\d{2}|\d{2})(?!\p{N})|\d{1,2}(?:\.|st|nd|rd|th|er|º)?[ -](?:of |de |di )?${MONTH},?(?:[ -]de[l]?)?[ -](?:18|19|20)\d{2}|${MONTH} \d{1,2}(?:st|nd|rd|th)?,? (?:18|19|20)\d{2})`
-const BORN = String.raw`date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am| op)?|geb\.?(?: am)?|geburtsdat(?:um|\.)?|geburtstag|geb[.-]{0,2}dat(?:um|\.)?|geboortedatum|date[ _]de[ _]naissance|naissance|n[ée]e?(?:\(e\))?(?: le)?|nacid[oa](?:\/a)?(?: el)?|nac(?:i[óo]|[íi])(?: el)?|fecha[ _]de[ _]nacimiento|f\. ?nac\.?|nat[oa](?: il)?|data[ _]di[ _]nascita|data[ _]urodzenia|urodzon[ya](?: dnia)?|ur\.`
+const BORN = String.raw`date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am| op)?|geb\.?(?: am)?|geburtsdat(?:um|\.)?|geburtstag|geb[ ._-]{0,2}dat(?:um|\.)?|geboortedatum|date[ _]de[ _]naissance|naissance|n[ée]e?(?:\(e\))?(?: le)?|nacid[oa](?:\/a)?(?: el)?|nac(?:i[óo]|[íi])(?: el)?|fecha[ _]de[ _]nacimiento|f\. ?nac\.?|nat[oa](?: il)?|data[ _]di[ _]nascita|data[ _]urodzenia|urodzon[ya](?: dnia)?|ur\.`
 /** `1980-05-04T00:00:00Z` is a day, too. */
 const DATE_END = String.raw`(?:(?=T\d{2}:?\d{2})|(?![\p{LC}\p{N}]))`
 /** Only right behind the word: `19800504`, `04-May-80`, `05/1980`, `vierten Mai 1980`, and as programs count: `/Date(326246400000)/`, `326246400`. */
@@ -69,8 +69,8 @@ const LAST_BIRTH_YEAR = 2015
 /** Behind a date of birth: `not 25 December 1983`, `but it is 25 December 1982`. */
 const OR_RATHER = new RegExp(String.raw`,? (?:(?:and |und )?not|but|instead of|rather than|(?:und )?nicht|sondern|statt|mais|et non|sino|y no)${MEANWHILE} (${DATE})${DATE_END}`, 'iuy')
 const BORN_HEAD = new RegExp(String.raw`(?<![\p{L}])(?:${BORN})(?![\p{L}])`, 'giu')
-/** `Date of birth of the applicant: 4 May 1980`, and not `Born in the USA, sold on 4 May 1980`. */
-const BEFORE_BIRTH = /^[^,.;]{0,40}[:=]\s*["'*]{0,3}$|^[\s"'*_:=(-]*$/u
+/** `Date of birth of the applicant: 4 May 1980` and `name="dob" value="1980-05-04"`, and not `Born in the USA, sold on 4 May 1980` or `dob="…" sent="…"`. */
+const BEFORE_BIRTH = /^[^,.;"=&]{0,40}[:=]\s*["'*]{0,3}$|^["']\s{1,3}value=["']$|^[\s"'*_:=(-]*$/u
 const ANY_DATE = new RegExp(String.raw`(?<![\p{LC}\p{N}./-])${DATE}${DATE_END}`, 'giu')
 
 /** `19800504` in a column of its own. */

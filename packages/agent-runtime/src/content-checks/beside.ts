@@ -85,8 +85,8 @@ export function besideIn(text: string): Beside {
   }
 }
 
-/** `customerBirthDate` is `customer Birth Date`. */
-export const wordsInField = (text: string): string => text.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ')
+/** `customerBirthDate` is `customer Birth Date`, and `customer_tax_id` is `customer tax id`. */
+export const wordsInField = (text: string): string => text.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ').replaceAll('_', ' ')
 
 const cellsBefore = (line: string, cellEnd: string): number => {
   if (cellEnd === SPACES) return line.match(/\S {2,}/g)?.length ?? 0
@@ -124,7 +124,7 @@ function linesIn(text: string): { tables: Table[]; open: Table | null } {
     else {
       if (open && open.end > open.start) tables.push(open)
       open = null
-      const cellEnd = CELL_ENDS.find((one) => line.includes(one)) ?? (areHeadsInSpaces(line) ? SPACES : undefined)
+      const cellEnd = FIELD_OF_JSON.test(line) ? undefined : (CELL_ENDS.find((one) => line.includes(one)) ?? (areHeadsInSpaces(line) ? SPACES : undefined))
       const count = cellEnd ? cellsIn(line, cellEnd) : 0
       if (cellEnd && count > 0 && count <= COLUMNS_MAX) open = { start, end: start, cellEnd, cells: count, heads: headsOf(line, cellEnd) }
     }
@@ -132,6 +132,9 @@ function linesIn(text: string): { tables: Table[]; open: Table | null } {
   }
   return { tables, open }
 }
+
+/** `"born": "1984-03-12",`: lines of JSON have one comma each, and the first one is no head of the others. */
+const FIELD_OF_JSON = /^\s{0,80}(["'])[^"'\n]{1,60}\1\s{0,3}:/
 
 /** Not two sentences with two spaces between them. */
 const areHeadsInSpaces = (line: string): boolean => /\S {2,}\S/.test(line) && !/[.!?:](?: {2,}|$)/.test(line)

@@ -56,7 +56,7 @@ const PERCENT = String.raw`%(?<=[\p{L}\p{N}_=/&?.:;,+~%-]%)(?:0[aAdD]|2[0-9a-fA-
  * A space in what a form sends, `?iban=DE89+3704`. One directly behind the `=` stands before a phone number, and one in `ada+news@acme.test` before the
  * rest of a mailbox: there somebody forgot to write it as `%2B`.
  */
-const PLUS = String.raw`\+(?<=[?&][\w.%[\]-]{1,40}=[^\s&#=]{1,200}\+)(?![\w.+-]{0,64}(?:@|%40))`
+const PLUS = String.raw`\+(?<=(?:[?&]|(?<![^\s"'])(?=[^\s=]{1,40}=[^\s=]{1,400}&[\w.%[\]-]{1,40}=))[\w.%[\]-]{1,40}=[^\s&#=]{1,200}\+)(?![\w.+-]{0,64}(?:@|%40))`
 
 const SPECIAL = new RegExp(`[${INVISIBLE}${TAGS}${SPACES}${DASHES}${LINE_ENDS}${SHAPES}]|(?![0-9])\\p{Nd}|${WRITTEN}|${ESCAPE}|${ENTITY}|${PERCENT}|${PLUS}`, 'gu')
 const MAYBE_SPECIAL = /[^\x00-\x7F]|\\|[&%+]/

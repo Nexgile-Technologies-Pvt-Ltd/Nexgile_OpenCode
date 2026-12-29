@@ -43,6 +43,7 @@ try a text or the text of a file, with the version that holds, with the draft, o
 
 - **The code is that of a run.** Studio's server looks at the text with the content checks of the Runtime itself
   (`@nexgile/agent-runtime/content-checks/alone`), with the same small models for names and harmful content.
+- **It can be the record of a system,** too: JSON, XML, a table or what a form sends is judged like the fields of a case.
 - **The text is kept nowhere:** not in a table, a log or an error. That holds for what the agent has read, too. Only what somebody keeps as an [example](#examples-that-must-stay-right) is stored.
 - **What only the network of the company can look for** is named as such: subjects, for which a model of an area is asked, and the
   [servers of the company](company-checks.md). Whoever may change a project can ask a connected Runtime for these. The text goes there and back

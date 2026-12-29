@@ -40,6 +40,7 @@ import {
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
 import { fieldOfCells, fieldsAt, FieldWords, headsBeside } from './field-words.ts'
+import { besideWords } from './find-more.ts'
 import { asksForMore, cardInNumber, findAll, keptValue, sameValueKey, withMore } from './find.ts'
 import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
@@ -48,7 +49,7 @@ import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './har
 import { wholeSentences } from './harm/sentences.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
-import { labelOf } from './meaning/labels.ts'
+import { labelOf, wordsOfField } from './meaning/labels.ts'
 import { namesSomebody, respelled } from './meaning/respelled.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
 import { findOwn, type OwnHit, type OwnRule, OwnWork } from './own-rules.ts'
@@ -222,7 +223,7 @@ function placesOf(words: readonly PersonalWord[], text: string): ContentHit[] {
 }
 
 /** The names of fields that a program gave: `customerName`, `order_id`, `KUNNR`, `Name`. A name that somebody wrote there looks otherwise. */
-const isNameOfField = (key: string): boolean => /^[\p{Ll}_$@#][\p{L}\p{N}_$.:-]*$/u.test(key) || /^[\p{Lu}\p{N}_]+$/u.test(key) || labelOf(key) !== null
+const isNameOfField = (key: string): boolean => /^[\p{Ll}_$@#][\p{L}\p{N}_$.:-]*$/u.test(key) || /^[\p{Lu}\p{N}_]+$/u.test(key) || labelOf(key) !== null || besideWords(wordsOfField(key))
 
 /** Counts with their first places. */
 class Places<K extends string> {
@@ -605,10 +606,10 @@ function numberToLookAt(node: number, own: readonly OwnRule[], asked: ReadonlySe
   return cardInNumber(node) ?? (own.length > 0 || asksForMore(asked) || asked.has('phone') ? String(node) : null)
 }
 
-/** What is hidden in a text. Where a value and a word of the area lie over each other, one sign takes the place of both. */
 /** Letters as an address or a page writes them: `M%C3%BCller`, `M&uuml;ller`. The value that is kept is what they mean, because an action can write it elsewhere. */
 const FOR_PROGRAMS = /%[0-9a-f]{2}|&(?:#\w{2,7}|[a-z]{3,8});/i
 
+/** What is hidden in a text. Where a value and a word of the area lie over each other, one sign takes the place of both. */
 function together(text: string, hits: readonly ContentHit[], own: readonly OwnHit[]): Hidden[] {
   return own.length === 0 ? [...hits] : merged(text, [...hits, ...own.map(({ start, end, read }): Hidden => ({ kind: 'own', start, end, value: FOR_PROGRAMS.test(text.slice(start, end)) ? read : text.slice(start, end) }))])
 }

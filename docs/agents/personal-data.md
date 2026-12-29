@@ -67,9 +67,12 @@ A system says beside a value what it is, each in its own way. These are read, fo
 | The first cell of a row | `[["Nachname", "Klein"], ["Telefon", "0431 1234567"]]` |
 | The head of a column in a text | Files of a sheet, tables with `|`, tabs, or two and more spaces between the columns |
 | A web page | The head of a column, the cell before, a term before its value, the fields of a form |
-| A text that a program wrote | JSON, XML and its attributes, YAML, settings, lines of a log, objects of a programming language |
+| A text that a program wrote | JSON, XML and its attributes, YAML, settings, lines of a log, objects of a programming language, what a form sends (`name=Koch&tax_id=…`) |
 | A link, and what a form sends | `?last_name=Klein&phone=0431%201234567`, `?name=J%C3%BCrgen+Sch%C3%B6n` |
 | A message of a hospital (HL7 version 2) | The fields of the patient, the next of kin, who pays and who is insured |
+
+A record is judged alike as fields and as a text: `{"name": "Koch"}` that a tool gives back, the same in a file, and the same that somebody pastes on the
+page [Try the rules](content-rules.md#try-the-rules). Behind `created_by`, `author` or `Bearbeiter` a person or a user name is hidden, and `import` or `system` stays.
 
 The names of fields stay as they are: `MailingPostalCode` is nobody. Where the names are those of people (`{"Petra Klein": 3}`), they are hidden.
 
