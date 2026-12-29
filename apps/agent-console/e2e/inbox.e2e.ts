@@ -829,7 +829,8 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
   await bench.signInAs(third, 'Otto', { finance: ['auditor'] })
   const reads = await third.newPage()
   await reads.goto(`${bench.address}/areas/finance/runs/${run}`)
-  await saves(reads, main(reads).getByRole('definition').filter({ hasText: `letter: ${file}` }))
+  // the sentence names the file, and not its number
+  await saves(reads, main(reads).getByRole('definition').filter({ hasText: 'letter: <b>Notice gpj.html' }))
   await fits(reads)
   await reads.goto(`${bench.address}/areas/finance/runs/${run}/events`)
   const event = main(reads).locator('details').filter({ hasText: 'question.answered' })

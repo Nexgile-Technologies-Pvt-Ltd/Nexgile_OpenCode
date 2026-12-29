@@ -343,6 +343,27 @@ test('a file goes with a message where the area takes some', async ({ page, org 
   }
 })
 
+test('an agent that knows who writes hears whom somebody plays, and a wrong address is told before anything is sent', async ({ page, org }) => {
+  const knows = example('helpdesk').map((file) => (file.path === 'agents/refunds.yaml' ? { ...file, content: file.content.replace('  open_to: [role:employee]\n', '  open_to: [role:employee]\n  knows: [name, email]\n') } : file))
+  const project = await helpdesk(page, org, knows)
+  const runtime = await connect(page, org)
+  await page.goto(triesPath(org, project, { chat: 'new' }))
+  const played = page.locator('[data-played]')
+  await played.getByLabel('Their name').fill('Mia Member')
+  await played.getByLabel('Their email address').fill('mia.member')
+  await send(page, 'Hello')
+  await expect(played.getByRole('alert').or(played.locator('[aria-invalid="true"]')).first()).toBeVisible()
+  await expect(page.locator('[data-chat-turn]')).toHaveCount(0)
+  await played.getByLabel('Their email address').fill('mia.member@acme.test')
+  await send(page, 'Hello')
+  const [order] = await runtime.take()
+  expect(chatOf(order!)).toEqual({ text: 'Hello', as: { roles: ['employee'], name: 'Mia Member', email: 'mia.member@acme.test' } })
+  await answers(runtime, order!, 'Hello Mia Member.')
+  await expect(lastAnswer(page)).toContainText('Hello Mia Member.')
+  await expect(page.getByText('Mia Member, mia.member@acme.test')).toBeVisible()
+  await expectAccessible(page)
+})
+
 test('without anybody to talk with the page says what is missing, and leads there', async ({ page, org }) => {
   test.slow()
   const silent = example('helpdesk').filter(({ path }) => !path.startsWith('tests/')).map((file) => (file.path === 'agents/refunds.yaml' ? { ...file, content: file.content.replace(/^chat:\n(?: .*\n)+/m, '') } : file))
