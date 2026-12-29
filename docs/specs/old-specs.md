@@ -19,6 +19,8 @@ that the project may read. **Look at the files** sorts them, which takes no agen
 - Of [near-copies](knowledge.md) only the newest is compared whole. Of the others the agent reads only what the newest does not have.
 
 The page then says how many files are left, in about how many runs, and what they will cost. Nothing has started yet.
+Until three runs have ended the cost is a first guess, and the page says so; after that it goes by what the runs did cost. While the project has no
+rules of the code yet, the page says that looking for them in the files will cost more.
 
 ## Comparing
 

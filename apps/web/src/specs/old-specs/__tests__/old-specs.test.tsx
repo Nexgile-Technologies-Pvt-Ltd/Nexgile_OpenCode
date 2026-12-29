@@ -27,7 +27,7 @@ const plan = (over: Partial<OldSpecPlan> = {}): OldSpecPlan =>
     budgetUsd: null,
     spentUsd: 0,
     runs: 0,
-    estimate: { runs: 6, files: 58, rules: 0, lowUsd: 3, highUsd: 9.4 },
+    estimate: { runs: 6, files: 58, rules: 0, lowUsd: 3, highUsd: 9.4, measured: true },
     createdBy: { id: id(7), name: 'Eddie Editor' },
     startedBy: null,
     startedAt: null,
@@ -94,6 +94,19 @@ describe('where the comparison stands', () => {
     expect(textOf(html)).toContain('Cost so far: $1.25 of $10.00, in 3 runs.')
     expect(html).toContain('data-old-specs-stop')
     expect(html).not.toContain('data-old-specs-start')
+  })
+  test('what it costs is said to be a guess until runs were measured, and to grow once there are rules to look for', () => {
+    const estimate = { runs: 6, files: 58, rules: 0, lowUsd: 3, highUsd: 9.4, measured: false }
+    const [guess, more] = ['This is a first guess: after three runs it goes by what they cost.', 'There are no rules of the code yet.']
+    const rules = (all: number) => ({ all, looked: 0, failed: 0 })
+    const says = (over: Partial<OldSpecPlan>) => [guess, more].map((w) => textOf(summary(plan(over))).includes(w))
+    // the switch of the rules is off: they are not looked for, whatever the code has
+    expect(says({ estimate, rules: null })).toEqual([true, false])
+    expect(says({ estimate, rules: rules(0) })).toEqual([true, true])
+    expect(says({ estimate: { ...estimate, rules: 124 }, rules: rules(124) })).toEqual([true, false])
+    expect(says({ estimate: { ...estimate, measured: true }, rules: rules(124) })).toEqual([false, false])
+    // nothing is left to pay for
+    expect(says({ state: 'done', estimate: null, rules: rules(0) })).toEqual([false, false])
   })
   test('the reader sees it without a button', () => {
     expect(summary(plan({ allowed: [] }))).not.toContain('<button')
@@ -239,13 +252,13 @@ describe('where the old specs are', () => {
 describe('what it may cost', () => {
   test('the dialog offers enough for what is left, in whole dollars, with what was spent', () => {
     expect(budgetOffered(plan())).toBe(10)
-    expect(budgetOffered(plan({ estimate: { runs: 1, files: 1, rules: 0, lowUsd: 0.1, highUsd: 0.4 } }))).toBe(1)
+    expect(budgetOffered(plan({ estimate: { runs: 1, files: 1, rules: 0, lowUsd: 0.1, highUsd: 0.4, measured: true } }))).toBe(1)
     expect(budgetOffered(plan({ budgetUsd: 40, spentUsd: 12 }))).toBe(40)
     // too little for what is left, or spent: more is offered
     expect(budgetOffered(plan({ budgetUsd: 15, spentUsd: 12 }))).toBe(22)
     expect(budgetOffered(plan({ budgetUsd: 12, spentUsd: 12.3, estimate: null }))).toBe(13)
     expect(budgetOffered(plan({ spentUsd: 12, estimate: null }))).toBe(13)
-    expect(budgetOffered(plan({ estimate: { runs: 1, files: 1, rules: 0, lowUsd: 9_000, highUsd: 90_000 } }))).toBe(10_000)
+    expect(budgetOffered(plan({ estimate: { runs: 1, files: 1, rules: 0, lowUsd: 9_000, highUsd: 90_000, measured: true } }))).toBe(10_000)
   })
   test('an amount that is none, too small or not more than what was spent', () => {
     for (const typed of ['', ' ', 'ten', '-5', '0', '0.99', '10000.01', '1e3', '5.123']) expect(budgetFault(typed, 0)).toBe('wrong')

@@ -162,6 +162,12 @@ export function leftWords(estimate: Pick<NonNullable<OldSpecPlan['estimate']>, '
   return estimate.rules > 0 ? [...files, { key: 'specs.oldSpecs.now.rulesLeft', values: n(estimate.rules) }] : files
 }
 
+/** What the sum of an estimate does not say: that it is a guess, and that it grows once there are rules to look for. */
+export const costWords = (plan: Pick<OldSpecPlan, 'estimate' | 'rules'>): string[] => [
+  ...(plan.estimate && !plan.estimate.measured ? ['specs.oldSpecs.now.costGuess'] : []),
+  ...(plan.estimate && plan.rules?.all === 0 ? ['specs.oldSpecs.now.costNoRules'] : []),
+]
+
 /** The state of the open point of a difference that has none (yet). */
 export function pointWords(point: NonNullable<OldSpecFinding['point']>): string {
   if (point.state === 'refused') return point.error === RESTRICTED_SOURCES_REASON ? 'specs.oldSpecs.finding.pointRestricted' : 'specs.oldSpecs.finding.pointRefused'

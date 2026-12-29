@@ -160,7 +160,7 @@ async function moneyOf(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer:
     return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: Math.max(0, estimate.lowUsd - spentUsd), highUsd: Math.max(0, estimate.highUsd - spentUsd), measured: estimate.basis === 'measured' } }
   }
   const { budgetUsd, spentUsd, estimate } = await planJson(tx, plan!, { userId, enabled: true, mayRun: true, rulesOn: env.flagEnabled(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()))
-  return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: estimate.lowUsd, highUsd: estimate.highUsd, measured: plan!.runs > 0 } }
+  return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: estimate.lowUsd, highUsd: estimate.highUsd, measured: estimate.measured } }
 }
 
 async function systemJson(env: OldSystemEnv, tx: OrgTx, system: SystemRow, viewer: OldSystemViewer): Promise<OldSystem> {
