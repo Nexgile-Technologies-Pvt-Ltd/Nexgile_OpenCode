@@ -15,6 +15,7 @@ interface Said {
 
 export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   urgent_fix: { weight: 'urgent', action: 'settle' },
+  late_items: { weight: 'urgent', action: 'finish' },
   approval: { weight: 'stops_others', action: 'review' },
   comment: { weight: 'stops_others', action: 'answer' },
   blocked_item: { weight: 'stops_others', action: 'unblock' },

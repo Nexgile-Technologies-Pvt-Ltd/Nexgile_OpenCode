@@ -6,7 +6,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck } from 'lucide-react'
 import { PROJECT_WAIT_KINDS, type ProjectWait, type ProjectWaitKind, type ProjectWaitList, type SpecProjectDetail } from '@nexgile/platform-client'
-import { formatList, formatNumber } from '../../format'
+import { browserTimeZone, formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -143,7 +143,7 @@ function Waits({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const shown = waitsShownOf(useShellSearch())
   const [about, setAbout] = useState<WaitsListProps['about']>(null)
   const [snapshot, list] = usePagedList<ProjectWait>(`${org.orgId}:${project.id}:${shown}`, async (cursor) => {
-    const query = { limit: PAGE, ...(cursor ? { cursor } : {}), ...(shown === 'put_off' ? { show: shown } : shown ? { kind: shown } : {}) }
+    const query = { limit: PAGE, tz: browserTimeZone() ?? 'UTC', ...(cursor ? { cursor } : {}), ...(shown === 'put_off' ? { show: shown } : shown ? { kind: shown } : {}) }
     const page = await client.call('specs.projects.waits', { params: { orgId: org.orgId, projectId: project.id }, query })
     setAbout(page)
     return page

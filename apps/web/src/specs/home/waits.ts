@@ -5,9 +5,10 @@
  * A button leads to the place where the thing is done, never only to its page: the comment is open, the suggestion or the passage
  * is in view, the proposal is open in its panel.
  */
+import { dateInTimeZone } from '@nexgile/platform-client'
 import type { FindingKind, HomePageAlert, ProjectWait, ProjectWaitAction, ProjectWaitKind, SkillProposalKind } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { formatDateTime, formatNumber, startSentence } from '../../format'
+import { browserTimeZone, formatDateTime, formatNumber, startSentence } from '../../format'
 import { memberQuestionsPath } from '../../guest/paths'
 import { apart } from '../../shell/display'
 import { documentPath } from '../agent/chat/answer-changes'
@@ -16,7 +17,7 @@ import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
 import { NO_FILTERS, POINT_KIND_KEYS, pointFiltersSearch } from '../open-points/model'
-import { alertHref, askedApprovalPath, askPath, automationRunPath, differencePath, feedbackConnectPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -31,6 +32,7 @@ export const ACTION_KEYS: Readonly<Record<ProjectWaitAction, string>> = {
   unblock: 'specs.project.waits.action.unblock',
   assign: 'specs.project.waits.action.assign',
   begin: 'specs.project.waits.action.begin',
+  finish: 'specs.project.waits.action.finish',
   draft_tests: 'specs.alerts.draftTests',
   ask_approval: 'specs.alerts.askApproval',
   go_on: 'specs.oldSystem.next.goOn',
@@ -39,6 +41,7 @@ export const ACTION_KEYS: Readonly<Record<ProjectWaitAction, string>> = {
 /** The word on the chip of a line. */
 export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> | 'code_differs', string>> = {
   urgent_fix: 'specs.project.waits.chip.urgentFix',
+  late_items: 'specs.project.waits.chip.lateItems',
   approval: 'specs.project.waits.chip.approval',
   comment: 'specs.project.waits.chip.comment',
   blocked_item: 'specs.project.waits.chip.blockedItem',
@@ -76,6 +79,7 @@ const ALERT_KEYS: Readonly<Record<HomePageAlert, { chip: string; why: string }>>
 /** All of a kind together: the choices above the whole list, and what a list that could not be read is called. */
 export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   urgent_fix: 'specs.project.waits.kind.urgentFix',
+  late_items: 'specs.project.waits.kind.lateItems',
   approval: 'specs.project.waits.kind.approval',
   comment: 'specs.project.waits.kind.comment',
   blocked_item: 'specs.project.waits.kind.blockedItem',
@@ -104,7 +108,7 @@ export type ChipTone = 'urgent' | 'approve' | 'differs' | 'proposed' | 'plain'
 /** What a line's chip shows: what is wrong with a passage has the look it has everywhere (UIK-3). */
 export type WaitChip = { finding: FindingKind } | { key: string; tone: ChipTone }
 
-const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', wrong_code: 'differs', meeting: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
+const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', late_items: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', wrong_code: 'differs', meeting: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
 
 export function chipOf(wait: ProjectWait): WaitChip {
   if (wait.kind === 'comment' && wait.finding) return { finding: wait.finding }
@@ -120,6 +124,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
   switch (wait.kind) {
     case 'urgent_fix':
       return urgentFixPath(orgSlug, projectKey, wait.fixId)
+    case 'late_items':
+      return wait.key ? workItemPath(orgSlug, projectKey, wait.key) : lateItemsPath(orgSlug, projectKey)
     case 'approval':
       return wait.document.specSlug ? askedApprovalPath(orgSlug, projectKey, wait.document.specSlug, wait.phase) : pathOf(wait.document)
     case 'comment':
@@ -206,6 +212,8 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
       return wait.title ?? t('specs.project.waits.title.comment', { document: homeDocumentLabel(wait.document) })
     case 'skill_proposal':
       return t(LEARNED_KEYS[wait.change], { name: apart(wait.title ?? '') })
+    case 'late_items':
+      return wait.key ? [wait.key, apart(wait.title ?? '')].filter(Boolean).join(' ') : t('specs.project.waits.lateItems', { count: wait.waiting })
     case 'proposed_point':
       return wait.title ?? t('specs.project.waits.points', { count: wait.waiting })
     case 'open_point':
@@ -230,12 +238,16 @@ const LEARNED_KEYS: Readonly<Record<SkillProposalKind, string>> = {
 
 const SIDE_KEYS = { requirement: 'specs.project.waits.side.requirement', design: 'specs.project.waits.side.design', code: 'specs.project.waits.side.code' } as const
 
+const IS_WORK: ReadonlySet<ProjectWaitKind> = new Set(['late_items', 'blocked_item', 'wrong_code'])
+
 /** Why it waits, who asked and since when, in short parts. `late`: its last day is over. */
 export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale: string): Array<{ text: string; late?: boolean }> {
   const when = relativeTime(wait.since, now, locale) ?? ''
   const name = wait.person ? (wait.person.name ?? t('specs.approvals.someone')) : null
   const asked = { text: name ? t('specs.project.attention.askedBy', { name, when }) : t('specs.project.attention.asked', { when }) }
-  const isLate = wait.dueOn !== null && wait.dueOn < todayOf(now)
+  // a work item is late where the reader is, as on the page Work; every other last day is meant in UTC
+  const today = IS_WORK.has(wait.kind) ? dateInTimeZone(now, browserTimeZone() ?? 'UTC') : todayOf(now)
+  const isLate = wait.dueOn !== null && wait.dueOn < today
   const date = wait.dueOn === null ? '' : dayWords(wait.dueOn, locale)
   const due = wait.dueOn === null ? [] : [{ text: t(isLate ? 'specs.project.attention.clauseOverdue' : 'specs.project.attention.clauseDue', { date }), late: isLate }]
   switch (wait.kind) {
@@ -257,6 +269,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
         ...(wait.quote ? [{ text: t('specs.project.waits.about', { quote: wait.quote }) }] : []),
       ]
     }
+    case 'late_items':
+      return wait.waiting === 1 ? due : [{ text: t('specs.project.waits.lateItemsFirst', { date }), late: true }]
     case 'blocked_item':
       return [
         { text: wait.reason || t('specs.project.waits.noReason') },

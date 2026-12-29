@@ -23,6 +23,7 @@ export type MakeWait =
   | ['aComment', documentId: string, of?: { body?: string; quote?: string }]
   | ['aSuggestion', documentId: string]
   | ['anApproval', of?: { title?: string }]
+  | ['aLateItem', of?: { title?: string; dueOn?: string | null; status?: string }]
   | ['aBlockedItem', of?: { title?: string; reason?: string; dueOn?: string; priority?: 'urgent' | 'high' | 'medium' | 'low' }]
 
 /** What `oneOfEach` answers: the ids that the list names them by; `anApproval`: its request, spec and document; the others an id. */

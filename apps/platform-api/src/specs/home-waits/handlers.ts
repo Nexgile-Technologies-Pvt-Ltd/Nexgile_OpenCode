@@ -27,12 +27,12 @@ const MOST = 1000
 export const waitsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string, userId: string): boolean => deps.flags.isEnabled(NEW_SCREENS_FLAG, { orgId, userId })
 
 /** The project as the person has it, with what is offered to them; 404 for anybody else. */
-export async function waitsAccess(tx: OrgTx, deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, actor: SpecsActor, projectId: string): Promise<{ project: SpecsProjectRef; reader: WaitReader }> {
+export async function waitsAccess(tx: OrgTx, deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, actor: SpecsActor, projectId: string, timeZone?: string): Promise<{ project: SpecsProjectRef; reader: WaitReader }> {
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
   const { role, allowed, areas, guest } = await allowedSpecsActions(tx, actor, project)
   if (!role) throw new ApiError('not_found')
-  return { project, reader: waitReader(deps, tx.orgId, { userId: actor.userId, role, allowed: new Set(allowed), seesNoCode: areas === true || guest === true }) }
+  return { project, reader: waitReader(deps, tx.orgId, { userId: actor.userId, role, allowed: new Set(allowed), seesNoCode: areas === true || guest === true }, timeZone) }
 }
 
 /** The first of the list and how long it is, in the transaction of the caller. */
@@ -84,24 +84,24 @@ type WaitRoutes = Pick<typeof SPECS_HOME_ROUTES, 'specs.projects.waits' | 'specs
 export function waitHandlers(deps: AppDeps): Handlers<WaitRoutes> {
   const authz = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' } as const
   /** Runs `use` in one transaction of the person. */
-  const asPerson = <T>(ctx: Parameters<typeof actorOf>[0], params: { orgId: string; projectId: string }, name: string, use: (tx: OrgTx, at: { project: SpecsProjectRef; reader: WaitReader }) => Promise<T>): Promise<T> => {
+  const asPerson = <T>(ctx: Parameters<typeof actorOf>[0], params: { orgId: string; projectId: string }, name: string, timeZone: string | undefined, use: (tx: OrgTx, at: { project: SpecsProjectRef; reader: WaitReader }) => Promise<T>): Promise<T> => {
     traceProject(ctx, params.projectId)
     const actor = actorOf(ctx)
-    return deps.db.withOrg(params.orgId, async (tx) => use(tx, await waitsAccess(tx, deps, actor, params.projectId)), { userId: actor.userId, name })
+    return deps.db.withOrg(params.orgId, async (tx) => use(tx, await waitsAccess(tx, deps, actor, params.projectId, timeZone)), { userId: actor.userId, name })
   }
   return {
     'specs.projects.waits': {
       authz,
       rateLimit: READS,
       audit: null,
-      handle: (ctx, { params, query }) => asPerson(ctx, params, 'specs.projects.waits', (tx, { project, reader }) => listWaits({ logger: ctx.log }, tx, project, reader, query)),
+      handle: (ctx, { params, query }) => asPerson(ctx, params, 'specs.projects.waits', query.tz, (tx, { project, reader }) => listWaits({ logger: ctx.log }, tx, project, reader, query)),
     },
     'specs.projects.wait': {
       authz,
       rateLimit: READS,
       audit: null,
-      handle: (ctx, { params }) =>
-        asPerson(ctx, params, 'specs.projects.wait', async (tx, { project, reader }) => {
+      handle: (ctx, { params, query }) =>
+        asPerson(ctx, params, 'specs.projects.wait', query.tz, async (tx, { project, reader }) => {
           const waits = (await readWait(tx, project, reader, params)) !== null
           return { waits, done: waits ? null : await whoDidIt(tx, project, reader, params) }
         }),
@@ -112,7 +112,7 @@ export function waitHandlers(deps: AppDeps): Handlers<WaitRoutes> {
       rateLimit: WRITES,
       audit: { none: 'hides an entry of the list from the caller only, until their next day; nothing anyone else sees changes' },
       handle: (ctx, { params, body }) =>
-        asPerson(ctx, params, 'specs.projects.put_off', async (tx, { project, reader }) => {
+        asPerson(ctx, params, 'specs.projects.put_off', body.timeZone, async (tx, { project, reader }) => {
           // what does not wait for them cannot be put off, so nothing is kept about it
           if (body.putOff && !(await readWait(tx, project, reader, params))) throw new ApiError('not_found')
           const until = body.putOff ? nextDay(reader.now.getTime(), body.timeZone) : null

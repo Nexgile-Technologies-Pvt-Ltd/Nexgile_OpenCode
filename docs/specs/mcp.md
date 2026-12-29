@@ -2939,6 +2939,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (#1955):** `read_spec_document` says of a rule that was reworded since its code was read which lines those are and what the rule said
   then (`ruleCertainty.rules[].earlier`), and `list_test_cases` says it of the lines it names (`needed.list[].codeOfEarlierWords`). Before, such a
   rule stood among those "without evidence", and an agent said that it has no code.
+- **2026-12 (#1865):** `read_what_waits` answers one more kind of thing, `late_items`: the person's own work whose last day is over, all of it as one
+  entry, with the action `finish`. A blocked work item of a deleted spec is not among what waits any more.
 - **2026-12 (#1955):** a result of `search_specs` that is of a spec has `specTitle`, what people call the spec, beside its `specSlug`.
 - **2026-12 (CWK-8):** `get_next_work_item`, a read tool of every client, and `start_next_work_item`, a write tool of every client but the
   Ask the agent chat: which item to build next and why, and taking it. To make room for the first in a turn's list, the descriptions of

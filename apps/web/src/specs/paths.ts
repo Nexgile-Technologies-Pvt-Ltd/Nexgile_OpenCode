@@ -137,7 +137,7 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PAGE_ALERT_KINDS, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type PageAlertKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, LATE_ITEM_STATUSES, PAGE_ALERT_KINDS, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type PageAlertKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -1531,6 +1531,9 @@ export function specOfPath(pathname: string): { orgSlug: string; key: string; sl
 export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'board' | 'roadmap' = 'table'): string {
   return `${projectPath(orgSlug, key)}/items${view === 'table' ? '' : `/${view}`}`
 }
+
+/** The person's own work whose last day is over, without what is blocked: as many as the line on the project's home says (SHL-3). */
+export const lateItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=mine&status=${LATE_ITEM_STATUSES.join(',')}&assignee=me&due=overdue`
 
 /** One **Check against code** (SAG-08) in its panel above the work items, and the proposal of it that is in view (SHL-3). */
 export interface AskedCheck {

@@ -50,6 +50,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   page_alert: 'something that is not finished on a page they look after',
   old_system: 'an old system whose reading does not go on without a person',
   suggestion: 'suggestions to change a document',
+  late_items: 'work items of theirs that are not done and whose last day is over',
   proposed_point: 'open points that their agent proposed, which nobody accepted or dismissed yet',
   status_proposal: 'a proposal to change the status of a work item, after a check against the code',
   skill_proposal: 'something that the agents learned from the work here, and propose',
@@ -63,6 +64,7 @@ const ACTION_WORDS: Readonly<Record<ProjectWaitAction, string>> = {
   unblock: 'say how it goes on',
   assign: 'say who does it, or take it',
   begin: 'begin it, or have the coding agent build it',
+  finish: 'finish it, or say another day for it',
   draft_tests: 'have test cases drafted, or write them',
   ask_approval: 'read it once more, and ask for its approval',
   go_on: 'open it, and do the step that is next',
@@ -128,6 +130,8 @@ function facts(wait: ProjectWait): string[] {
       return [`the list: ${quoted(wait.listName)}`, ...(wait.number ? [`its number: ${wait.number}`] : []), wait.delivery === 'in_work' ? 'work on it has begun' : 'work on it has not begun']
     case 'open_point':
       return [`its number: OP-${wait.number}`, `what it is: ${wait.isQuestion ? 'a question that nobody answered yet' : POINT_WORDS[wait.pointKind]}`, ...(wait.standsInFor ? [`they stand in for ${quoted(wait.standsInFor.name ?? 'somebody who left')}, who was asked`] : [])]
+    case 'late_items':
+      return [many(wait.waiting, 'work item', 'work items'), ...(wait.key ? [`its key: ${wait.key}`] : [])]
     case 'proposed_point':
       return [many(wait.waiting, 'point', 'points'), ...(wait.number === null ? [] : [`its number: OP-${wait.number}`])]
     case 'refused_feedback':

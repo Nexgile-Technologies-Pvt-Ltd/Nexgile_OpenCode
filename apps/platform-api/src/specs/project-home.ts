@@ -295,7 +295,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const actor = actorOf(ctx)
         const { userId } = actor
         const { orgId } = params
@@ -334,7 +334,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
         }
         const env = { db: deps.db, now: deps.now, logger: ctx.log }
         const stagesOf = stageReader(deps, orgId, userId, { areas, guest })
-        const waitsOf = isNew ? waitReader(deps, orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }) : null
+        const waitsOf = isNew ? waitReader(deps, orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }, query.tz) : null
         const workOf = isNew ? workReader(deps, orgId, { userId, role, allowed, areas, guest }) : null
         // Side by side: the lists alone take about as long as the rest, and nothing of the page is there before all of it is
         const [home, stages, waits, agentsAtWork] = await Promise.all([

@@ -12,9 +12,8 @@
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { testsActionsOf } from '../../testing/authz.ts'
 import type { WaitReader } from './read.ts'
-import { dayOf } from '../urgent-fixes/store.ts'
 
-type Reader = Pick<WaitReader, 'userId' | 'role' | 'allowed' | 'now' | 'isOn'>
+type Reader = Pick<WaitReader, 'userId' | 'role' | 'allowed' | 'workDay' | 'isOn'>
 
 /** The bugs of the reader, and those of nobody that they hand out: all where they run the project, else what they decided themselves. */
 export function wrongCode(tx: OrgTx, projectId: string, reader: Reader): SqlFragment {
@@ -35,7 +34,7 @@ export function wrongCode(tx: OrgTx, projectId: string, reader: Reader): SqlFrag
       select item_id, bug_id, min(at) as since, (array_agg(by order by at, by))[1] as by, bool_or(by is not distinct from ${me}::uuid) as "byMe" from decided group by item_id, bug_id
     )
     select w.id, 'item' as place, sp.key || '-' || w.number::text as key, w.title, '' as description, w.assignee_user_id is not null as "isMine", g.by, g.since, w.due_date::text as "dueOn",
-      (w.priority = 'urgent' or coalesce(w.due_date < ${dayOf(reader.now.getTime())}::date, false)) as "isUrgent"
+      (w.priority = 'urgent' or coalesce(w.due_date < ${reader.workDay}::date, false)) as "isUrgent"
     from g join work_items w on w.org_id = ${tx.orgId} and w.id = g.item_id join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
     where w.project_id = ${projectId} and w.status in ('backlog', 'ready') and ${isTheirs(tx.fragment`w.assignee_user_id`)}
       and (w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))

@@ -12,7 +12,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -68,6 +68,8 @@ export interface WaitReader {
   seesNoCode: boolean
   deputies: DeputiesAt
   now: Date
+  /** The day where the person is (`YYYY-MM-DD`): a work item is late once its last day is before it. Every other date is meant in UTC. */
+  workDay: string
   /** The kinds that are switched on for them. */
   offers: ReadonlySet<ProjectWaitKind>
   /** The same for the alerts of their pages. */
@@ -77,11 +79,12 @@ export interface WaitReader {
   logger: Pick<Logger, 'warn'>
 }
 
-export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; seesNoCode: boolean }): WaitReader {
+export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; seesNoCode: boolean }, timeZone = 'UTC'): WaitReader {
   const at = { orgId, userId: who.userId }
   const may = (action: SpecsAction) => who.allowed.has(action)
   const offered: Record<ProjectWaitKind, boolean> = {
     urgent_fix: may('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId }),
+    late_items: may('workItem.write'),
     approval: true,
     comment: true,
     blocked_item: true,
@@ -113,6 +116,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     ...who,
     deputies: deputiesNow(deps, orgId),
     now: new Date(deps.now()),
+    workDay: dateInTimeZone(deps.now(), timeZone),
     offers: new Set(PROJECT_WAIT_KINDS.filter((kind) => offered[kind])),
     alerts: alertsReader(deps, orgId, { userId: who.userId, seesPart: who.seesNoCode }),
     isOn: (flag) => deps.flags.isEnabled(flag, at),
@@ -143,6 +147,8 @@ const NOTHING: Found = { count: 0, items: [] }
 /** Whether the row whose id is `column` is asked for. */
 const asked = ({ tx, show, hidden, only }: Question, column: SqlFragment): SqlFragment =>
   only === undefined ? tx.fragment`((${column} = any(${uuidArray(hidden)}::uuid[])) = ${show === 'put_off'}::boolean)` : tx.fragment`${column} = ${only}::uuid`
+/** The work item `w` is of no spec, or of one that was not deleted: the others are on no page. */
+const ofLiveSpec = (tx: OrgTx): SqlFragment => tx.fragment`(w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))`
 const isAsked = ({ show, hidden, only }: Question, id: string): boolean => (only === undefined ? hidden.includes(id) === (show === 'put_off') : id === only)
 
 interface Counted {
@@ -247,9 +253,9 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     const rows = await tx.named('specs.home.waits.blocked_items')<Counted & { id: string; key: string; title: string; reason: string | null; by: string | null; byAgent: boolean; hasBy: boolean; since: Date; dueOn: string | null; isUrgent: boolean }>`
       select w.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, left(w.blocked_reason, 2000) as reason, w.updated_at as since, w.due_date::text as "dueOn",
         w.blocked_by is not null and w.blocked_by <> ${reader.userId}::uuid as "hasBy", (select left(p.display_name, 200) from users p where p.id = w.blocked_by) as by,
-        coalesce(w.blocked_source, 'person') <> 'person' as "byAgent", (w.priority = 'urgent' or coalesce(w.due_date < ${dayOf(reader.now.getTime())}::date, false)) as "isUrgent", count(*) over ()::int as total
+        coalesce(w.blocked_source, 'person') <> 'person' as "byAgent", (w.priority = 'urgent' or coalesce(w.due_date < ${reader.workDay}::date, false)) as "isUrgent", count(*) over ()::int as total
       from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
-      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status = 'blocked' and ${asked(q, tx.fragment`w.id`)}
+      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status = 'blocked' and ${ofLiveSpec(tx)} and ${asked(q, tx.fragment`w.id`)}
       order by "isUrgent" desc, w.updated_at, w.id
       limit ${q.limit}`
     return found(rows, (r) => ({
@@ -264,6 +270,25 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       key: r.key,
       reason: firstLine(r.reason ?? '', 200),
     }))
+  },
+
+  /**
+   * One entry for all the work of the person whose last day is over, as many as the list of the work shows behind it. What is blocked has
+   * a line of its own, which is urgent once its day is over.
+   */
+  async late_items(q) {
+    const { tx, project, reader } = q
+    if (!isAsked(q, project.id)) return NOTHING
+    const [row] = await tx.named('specs.home.waits.late_items')<{ waiting: number; first: string | null; key: string; title: string }>`
+      select count(*)::int as waiting, min(w.due_date)::text as first, min(sp.key) || '-' || min(w.number)::text as key, left(min(w.title), 300) as title
+      from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
+      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.due_date < ${reader.workDay}::date and w.status = any(${`{${LATE_ITEM_STATUSES.join(',')}}`}::text[])
+        and ${ofLiveSpec(tx)}`
+    if (!row?.first) return NOTHING
+    const isOne = row.waiting === 1
+    return foundAll(q, [
+      { id: `late_items:${project.id}`, kind: 'late_items', ...weighed('late_items'), title: isOne ? row.title : null, person: null, byAgent: false, since: startOf(row.first, 1), dueOn: row.first, waiting: row.waiting, key: isOne ? row.key : null },
+    ])
   },
 
   /** An agent stands still until the person decides; urgent on the last day before the call is dropped. */

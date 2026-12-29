@@ -1,10 +1,10 @@
 /**
- * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each of the fifteen kinds; the lines and the
+ * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each kind; the lines and the
  * card in each state (nothing yet, nothing, one, five of more, put off, a kind that is missing, an error), and the page of the whole
  * list. The order is the server's (home-waits/__tests__/order.test.ts); each button is pressed in `e2e/specs/specs-home-waits.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import { HOME_PAGE_ALERTS, PROJECT_WAIT_KINDS, type HomePageAlert, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
+import { HOME_PAGE_ALERTS, LATE_ITEM_STATUSES, PROJECT_WAIT_KINDS, type HomePageAlert, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
 import { isWalkAddress } from '../comments/walk/model'
 import type { RecentEntry } from '../home/recent'
 import { fasterWords, movedOut, stillToGo, type PutOffChanges, type PutOffs } from '../home/use-waits'
@@ -12,6 +12,7 @@ import { ACTION_KEYS, CHIP_KEYS, chipOf, faceOf, KIND_KEYS, reviewWalksFrom, wai
 import { WaitRows } from '../home/WaitRows'
 import { WaitsForYou, type WaitsForYouProps } from '../home/WaitsForYou'
 import { alertOf, askedApprovalPath, asksForApprovals, asksForRulesFirst, matchSpecsRoute, waitsPath } from '../paths'
+import { readViewSearch } from '../views/model/query-url'
 import { en, render, textOf } from './fixtures'
 
 const PLACE = { orgSlug: 'acme', projectKey: 'NEX' }
@@ -25,6 +26,7 @@ const every = (kind: ProjectWaitKind, n = 9) => ({ id: `${kind}:${ID(n)}`, weigh
 /** One of each kind, as the server answers them. */
 const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   urgent_fix: { ...every('urgent_fix'), kind: 'urgent_fix', weight: 'urgent', action: 'settle', title: 'The server was down', dueOn: '2026-12-17', fixId: ID(9), key: 'NEX-7' },
+  late_items: { ...every('late_items'), kind: 'late_items', weight: 'urgent', action: 'finish', title: 'Print the receipt', person: null, dueOn: '2026-12-17', waiting: 1, key: 'NEX-8' },
   approval: { ...every('approval'), kind: 'approval', action: 'review', title: 'Gift cards', phase: 'design', document: inSpec('design', 'Design'), standsInFor: null, comments: { open: 0, settled: 2 } },
   comment: { ...every('comment'), kind: 'comment', action: 'answer', title: 'How long is it kept?', threadId: ID(9), finding: null, document: inSpec('requirements', 'Requirements'), quote: 'the basket' },
   blocked_item: { ...every('blocked_item'), kind: 'blocked_item', action: 'unblock', title: 'Send the receipt', key: 'NEX-12', reason: 'The bank has not answered.' },
@@ -55,6 +57,7 @@ describe('the words of a line', () => {
     urgent_fix: ['Spec is late', 'NEX-7 The server was down', 'Fixed without its spec, which Eddie Editor owed by Dec 17, 2026', 'Settle'],
     approval: ['Approve', 'Design: Gift cards', 'Eddie Editor asked 3 hours ago · 2 comments are settled', 'Review'],
     comment: ['Comment', 'How long is it kept?', 'Eddie Editor wrote in Saved baskets › Requirements 3 hours ago · about “the basket”', 'Answer'],
+    late_items: ['Late', 'NEX-8 Print the receipt', 'Overdue, was due Dec 17, 2026', 'Finish'],
     blocked_item: ['Blocked', 'NEX-12 Send the receipt', 'The bank has not answered. · Eddie Editor blocked it 3 hours ago', 'Unblock'],
     automation_call: ['Automation', 'Read what people say', 'Triage feedback items', 'Decide'],
     question_set: ['Questions', 'Before we build the basket', 'Eddie Editor asked 3 hours ago · 4 questions · Due Dec 24, 2026', 'Answer'],
@@ -108,6 +111,11 @@ describe('the words of a line', () => {
     expect(said({ ...WAITS.comment, person: { name: null }, quote: null })).toBe('Someone wrote in Saved baskets › Requirements 3 hours ago')
     expect(said({ ...WAITS.comment, byAgent: true, quote: null })).toBe('The agent wrote in Saved baskets › Requirements 3 hours ago')
     expect(waitTitle({ ...WAITS.comment, title: null }, en)).toBe('A comment in Saved baskets › Requirements')
+    // several late work items are one line, which leads to the list of just these
+    const late = { ...(WAITS.late_items as Extract<ProjectWait, { kind: 'late_items' }>), title: null, key: null, waiting: 3 }
+    expect([waitTitle(late, en), said(late)]).toEqual(['3 of your work items are late', 'The first was due Dec 17, 2026'])
+    const { state, refused } = readViewSearch(new URL(waitHref(late, PLACE), 'http://x.test').search)
+    expect([waitHref(late, PLACE).split('?')[0], state, refused]).toEqual(['/o/acme/specs/NEX/items', { view: 'mine', filters: { status: [...LATE_ITEM_STATUSES], assignee: ['me'], due: 'overdue' }, sort: [], group: null }, []])
     expect(said({ ...WAITS.blocked_item, reason: '', person: null })).toBe('Nobody said why · blocked 3 hours ago')
     expect(said({ ...WAITS.blocked_item, byAgent: true })).toContain('the agent blocked it 3 hours ago')
     expect(said({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }], pullRequest: null })).toBe('Found 3 hours ago')
@@ -158,6 +166,7 @@ describe('where a button leads', () => {
     urgent_fix: `/o/acme/specs/NEX/urgent-fixes/${ID(9)}`,
     approval: '/o/acme/specs/NEX/s/saved-baskets/design?panel=approvals',
     comment: `/o/acme/specs/NEX/s/saved-baskets/requirements?thread=${ID(9)}`,
+    late_items: '/o/acme/specs/NEX/items/NEX-8',
     blocked_item: '/o/acme/specs/NEX/items/NEX-12',
     automation_call: `/o/acme/specs/NEX/automations/runs/${ID(9)}`,
     question_set: `/answer/acme/${ID(9)}`,

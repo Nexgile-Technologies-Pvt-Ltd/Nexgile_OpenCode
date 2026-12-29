@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { AGENT_CHAT_LIMITS, type ProjectHome, type ProjectHomePrompt } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { formatNumber } from '../../format'
+import { browserTimeZone, formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -67,7 +67,7 @@ export function useProjectHome(orgId: string, projectId: string, client: SpecsCl
     const gen = ++generation.current
     const asked = nextQuestion()
     try {
-      const home = await client.call('specs.projects.home', { params: { orgId, projectId } })
+      const home = await client.call('specs.projects.home', { params: { orgId, projectId }, query: { tz: browserTimeZone() ?? 'UTC' } })
       if (gen === generation.current) setSnapshot({ status: 'ready', home, error: null, asked })
     } catch (error) {
       if (gen !== generation.current) return

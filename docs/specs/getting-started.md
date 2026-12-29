@@ -300,7 +300,8 @@ the heaviest first. You see the first five, and **Show all** opens the rest.
 
 The order is always the same, for everybody and for the agent:
 
-1. **Urgent, or its last day is over**: an urgent fix whose spec is owed; a blocked work item that has the priority Urgent or is
+1. **Urgent, or its last day is over**: an urgent fix whose spec is owed; your own work items that are late, together as one line
+   ("3 of your work items are late") that opens the list of just these; a blocked work item that has the priority Urgent or is
    overdue; a clause of a contract, a set of questions or an open point whose last day is over; a call of an automation that is
    dropped within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
@@ -333,6 +334,7 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
+| **Finish** | your work item that is late, or the list of them when there are several: finish it, or give it another day |
 | **Assign** | the bug about wrong code that nobody has: choose who does it, or take it yourself |
 | **Begin** | your bug about wrong code: read it, and have the agent build it or say that you are at it |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |

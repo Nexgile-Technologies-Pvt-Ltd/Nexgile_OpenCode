@@ -209,6 +209,7 @@ export async function blockedItemsFor(tx: OrgTx, projectId: string, userId: stri
     from work_items w
     join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
     where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.assignee_user_id = ${userId}::uuid and w.status = 'blocked'
+      and (w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))
     order by w.updated_at desc, w.number desc
     limit ${ITEMS}`
   const list = listOf(rows)

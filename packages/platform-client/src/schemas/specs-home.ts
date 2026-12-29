@@ -386,6 +386,7 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
  */
 export const PROJECT_WAIT_KINDS = [
   'urgent_fix',
+  'late_items',
   'approval',
   'comment',
   'blocked_item',
@@ -424,7 +425,7 @@ export const PROJECT_WAIT_WEIGHTS = ['urgent', 'stops_others', 'differs', 'unfin
 export type ProjectWaitWeight = (typeof PROJECT_WAIT_WEIGHTS)[number]
 
 /** What the person does with it: the word on its button. */
-export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock', 'assign', 'begin', 'draft_tests', 'ask_approval', 'go_on'] as const
+export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock', 'assign', 'begin', 'finish', 'draft_tests', 'ask_approval', 'go_on'] as const
 export type ProjectWaitAction = (typeof PROJECT_WAIT_ACTIONS)[number]
 
 /** `<kind>:<id>`: what it is about, so that it is the same entry each time it is read. */
@@ -458,6 +459,8 @@ export const ProjectWaitCommon = z.strictObject(WaitFields)
 /** One thing that waits for the person, with what its line says and where its button leads. */
 export const ProjectWait = z.discriminatedUnion('kind', [
   z.strictObject({ ...WaitFields, kind: z.literal('urgent_fix'), fixId: Id, key: z.string().max(40).nullable() }),
+  /** The person's own work whose last day is over, without what is blocked: `title` and `key` are those of the item when it is one alone, `dueOn` the first of the days. */
+  z.strictObject({ ...WaitFields, kind: z.literal('late_items'), waiting: z.number().int().min(1), key: z.string().max(40).nullable() }),
   z.strictObject({
     ...WaitFields,
     kind: z.literal('approval'),
@@ -552,11 +555,14 @@ export type ProjectWaitList = z.infer<typeof ProjectWaitList>
 
 export const PROJECT_WAIT_SHOWS = ['waiting', 'put_off'] as const
 export type ProjectWaitShow = (typeof PROJECT_WAIT_SHOWS)[number]
+/** The time zone of the reader's device: a work item is late once its last day is over where they are, as on the page Work. Without it: UTC. */
+const WorkDay = { tz: TimeZone.optional() }
 export const ListProjectWaitsQuery = z.strictObject({
   kind: z.enum(PROJECT_WAIT_KINDS).optional(),
   show: z.enum(PROJECT_WAIT_SHOWS).default('waiting'),
   limit: z.coerce.number().int().min(1).max(PROJECT_HOME_LIMITS.waitRows).default(50),
   cursor: z.string().min(1).max(512).optional(),
+  ...WorkDay,
 })
 
 /** One entry, asked for when its button is pressed: whether it still waits, and else who did it and when, as far as that is known. */
@@ -706,6 +712,7 @@ export const SPECS_HOME_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/home',
     params: z.strictObject({ orgId: Id, projectId: Id }),
+    query: z.strictObject(WorkDay),
     response: ProjectHome,
     auth: 'session',
     scope: 'org',
@@ -741,6 +748,7 @@ export const SPECS_HOME_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id',
     params: ProjectWaitParams,
+    query: z.strictObject(WorkDay),
     response: ProjectWaitState,
     auth: 'session',
     scope: 'org',
