@@ -32,8 +32,8 @@ export function shapeOf(known: StepKind | null, width: number, height: number): 
     case 'rank': return { outline: rounded(width, height, 22), more: `M${width - 20} ${height / 2 - 12}H${width - 5}M${width - 20} ${height / 2}H${width - 9}M${width - 20} ${height / 2 + 12}H${width - 13}` }
     // Several answers behind each other
     case 'improve': return { outline: rounded(width - 5, height - 5, 20, 0, 5), behind: rounded(width - 5, height - 5, 20, 5, 0) }
-    // Soft, with one line that becomes three: it shares its work out
-    case 'plan': return { outline: rounded(width, height, 22), more: `M${width - 24} ${height / 2}H${width - 6}M${width - 15} ${height / 2 - 14}V${height / 2 + 14}M${width - 15} ${height / 2 - 14}H${width - 6}M${width - 15} ${height / 2 + 14}H${width - 6}` }
+    // Soft, with one line that becomes three beside its text: it shares its work out
+    case 'plan': return { outline: rounded(width, height, 22), more: `M${width - 10} ${height / 2 - 14}V${height / 2 + 14}M${width - 10} ${height / 2 - 14}H${width - 3}M${width - 10} ${height / 2}H${width - 3}M${width - 10} ${height / 2 + 14}H${width - 3}` }
     case 'read': return { outline: corners([10, 0], [width, 0], [width - 10, height], [0, height]) }
     case 'rule': return { outline: corners([12, 0], [width - 12, 0], [width, height / 2], [width - 12, height], [12, height], [0, height / 2]) }
     case 'action': return { outline: rounded(width, height, 4), more: `M6 0V${height}` }
