@@ -32,6 +32,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople } from '../authz.ts'
+import { refuseChangedSince } from '../changed-since.ts'
 import { notifyRightsChanged } from '../collab/rights.ts'
 import { followDeletedDocuments } from '../demands/link-rows.ts'
 import { deputiesToTell, standsInFor, type DeputiesAt } from '../deputies/store.ts'
@@ -344,6 +345,10 @@ export async function decideWork(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const { doc, plan, at } = await heldPlan(tx, ctx, documentId, undefined, actor)
   const id = body.id.toLowerCase()
   if (!(await store.isOpenWork(tx, doc.id, plan.specId, body.kind, id))) throw new ApiError('not_found', 'This is not open work on the feature.')
+  if (body.expectedUpdatedAt !== undefined) {
+    const now = (await store.workAnswers(tx, plan.id)).find((a) => (body.kind === 'spec' ? a.specId : a.workItemId) === id)
+    refuseChangedSince(body.expectedUpdatedAt, now?.decidedAt)
+  }
   await store.writeAnswer(tx, plan, body.kind === 'spec' ? { specId: id } : { workItemId: id }, body.decision && { decision: body.decision, note: body.note ?? null, by: actor.userId, at })
   await said(tx, ctx, eventActor(actor), doc, 'work_decided', actor.meta)
 }

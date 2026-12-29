@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
-import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, orgHomePath, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
+import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, orgHomePath, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_IN_MESSAGE, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
 
 const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' }
 const ACME = { orgId: '00000000-0000-4000-8000-0000000000a1', slug: 'acme-dev', name: 'Acme Dev', role: 'owner' as const }
@@ -33,7 +33,11 @@ function harness(pagePath?: () => string) {
   const calls: Array<{ id: string; input: unknown }> = []
   const answers: Array<() => Promise<unknown>> = []
   const csrf: Array<string | null> = []
+  /** What the other tabs were told: that a session is over, and apart from it that one is there. */
   const posted: unknown[] = []
+  const saidSignedIn: unknown[] = []
+  /** Whose unsent words were kept and given back, with the state of the tab at that moment. */
+  const unsent: string[] = []
   const assigned: string[] = []
   const remembered: string[] = []
   const timers: Array<{ fn: () => void; ms: number }> = []
@@ -61,7 +65,7 @@ function harness(pagePath?: () => string) {
   store = new SessionStore({
     ...(pagePath ? { pagePath } : {}),
     client: client as never,
-    channel: { postMessage: m => void posted.push(m), addEventListener: (_type, fn) => void (listener = fn) },
+    channel: { postMessage: m => void (m === SIGNED_IN_MESSAGE ? saidSignedIn : posted).push(m), addEventListener: (_type, fn) => void (listener = fn) },
     now: () => clock,
     assign: url => {
       events.push(`assign ${url}`)
@@ -71,6 +75,7 @@ function harness(pagePath?: () => string) {
     random: () => 0,
     rememberReauth: page => void remembered.push(page),
     hidden: () => hidden,
+    unsent: { keep: who => void unsent.push(`keep ${who} ${store.snapshot().state}`), giveBack: who => void unsent.push(`back ${who}`) },
     clearBrowserData: (signsOut) => {
       clearings++
       signedOut.push(signsOut)
@@ -90,6 +95,8 @@ function harness(pagePath?: () => string) {
     calls,
     csrf,
     posted,
+    saidSignedIn,
+    unsent,
     assigned,
     remembered,
     timers,
@@ -266,7 +273,7 @@ describe('signed out', () => {
     h.answer(me())
     await h.store.ensureLoaded()
     h.store.unauthorized(null)
-    expect(h.store.snapshot()).toEqual({ state: 'signed-out' })
+    expect(h.store.snapshot()).toEqual({ state: 'signed-out', ended: true })
     expect(h.csrf).toEqual(['csrf-1', null])
     // the platform ended it (not the person): `ended`, still a sign-out for every tab
     expect(h.posted).toEqual([SESSION_ENDED_MESSAGE])
@@ -341,6 +348,73 @@ describe('signed out', () => {
     const expiredThere = await signedIn()
     expiredThere.deliver(SESSION_ENDED_MESSAGE)
     expect([expired.signedOut, expiredThere.signedOut]).toEqual([[false], [false]])
+  })
+
+  test('what stands unsent is kept before the session is forgotten, only when it ended by itself, and given back at the next sign-in', async () => {
+    const ended = harness()
+    ended.answer(me())
+    await ended.store.ensureLoaded()
+    ended.store.unauthorized(null)
+    ended.store.unauthorized(null)
+    expect(ended.unsent).toEqual([`back ${USER.id}`, `keep ${USER.id} signed-in`])
+    // kept before the browser's data is cleared, not after it
+    expect(ended.events[0]).toBe('clear started')
+    ended.answer(me())
+    await ended.store.refresh()
+    expect(ended.unsent.at(-1)).toBe(`back ${USER.id}`)
+    expect(ended.store.snapshot().ended).toBeUndefined()
+    // a refresh of a tab that is signed in gives nothing back
+    ended.answer(me())
+    await ended.store.refresh()
+    expect(ended.unsent).toHaveLength(3)
+
+    const signedOut = harness()
+    signedOut.answer(me())
+    await signedOut.store.ensureLoaded()
+    signedOut.answer({ endSessionUrl: null })
+    await signedOut.store.signOut()
+    expect(signedOut.unsent).toEqual([`back ${USER.id}`])
+    expect(signedOut.store.snapshot().ended).toBeUndefined()
+
+    const again = harness(() => '/o/acme-dev/specs/NEX')
+    again.answer(me())
+    await again.store.ensureLoaded()
+    again.store.unauthorized('/api/v1/auth/sign-in?prompt=login')
+    expect(again.unsent.at(-1)).toBe(`keep ${USER.id} signed-in`)
+  })
+
+  test('a tab that signs in says so once; one that was signed out reads the session, and no other does', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer(me())
+    await h.store.refresh()
+    expect(h.saidSignedIn).toHaveLength(1)
+    // signed in already, or not yet asked: nothing to do
+    h.deliver(SIGNED_IN_MESSAGE)
+    const idle = harness()
+    idle.deliver(SIGNED_IN_MESSAGE)
+    expect([h.meCalls(), idle.meCalls()]).toEqual([2, 0])
+    h.store.unauthorized(null)
+    h.answer(me())
+    h.deliver(SIGNED_IN_MESSAGE)
+    await Promise.resolve()
+    await Bun.sleep(0)
+    expect(h.meCalls()).toBe(3)
+    expect(h.store.snapshot().state).toBe('signed-in')
+    expect(h.assigned).toEqual([])
+  })
+
+  test('somebody else signs in after a session that ended: the page is loaded anew, so nothing of the person before is left in it', async () => {
+    const h = harness(() => '/sign-in?returnTo=%2Fo%2Facme-dev%2Fspecs')
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.unauthorized(null)
+    h.answer(me({ user: { ...USER, id: '00000000-0000-4000-8000-000000000002' } }))
+    await h.store.refresh()
+    expect(h.assigned).toEqual(['/sign-in?returnTo=%2Fo%2Facme-dev%2Fspecs'])
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.unsent.filter(one => one.startsWith('back'))).toHaveLength(1)
   })
 
   test('a me.get in flight when the tab is signed out does not sign it back in', async () => {

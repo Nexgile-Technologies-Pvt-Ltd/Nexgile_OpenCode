@@ -319,8 +319,9 @@ Security, Integrations or Data model: **Project settings → Design categories**
 name (at most 60 characters, unique in the project in any case) and an optional starting text (Markdown, at most
 20,000 characters). **New design document** offers each category; a new document of a category starts with its title
 and then the category's starting text, as the project wrote it then (a later change of the starting text does not
-change documents already written). Renaming a category moves its documents with it. Deleting one keeps its documents:
-the Design page lists them under **No category**. A project has at most 50 categories.
+change documents already written). When two admins change the same category, a change of the name and one of the
+starting text both stay; whoever changes the same field second reads the other one's words first, and saves again to
+replace them. Renaming a category moves its documents with it. Deleting one keeps its documents: the Design page lists them under **No category**. A project has at most 50 categories.
 
 ## Decision log
 

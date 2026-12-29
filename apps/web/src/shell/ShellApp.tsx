@@ -24,6 +24,7 @@ import { FlagGate } from './FlagGate'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { OrgRoute } from './OrgRoute'
+import { KeptTyping } from './KeptTyping'
 import { ReauthNotice } from './ReauthNotice'
 import { RestrictedAskHost } from './RestrictedAskHost'
 import { RouteAnnouncer } from './RouteAnnouncer'
@@ -102,6 +103,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
         </ShellFrame>
       )}
       <ReauthNotice />
+      <KeptTyping />
       <RestrictedAskHost />
       <RouteAnnouncer />
       <NotificationsRuntime toaster={!definition?.fullScreen && definition?.area !== 'workspace'} />

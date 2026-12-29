@@ -18,6 +18,7 @@ import {
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { SavedMeanwhile, useOpenedWith } from '../components/SavedMeanwhile'
 import { FilePicker, type ChosenFile } from '../demands/FilePicker'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
 import { useOneAction } from '../hooks/useOneAction'
@@ -184,6 +185,7 @@ export function RiskDialog({ client, params, platform, way, onClose, onStale, on
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSend(onStale)
+  const { send, isTold } = useOpenedWith(way.changed?.at ?? null)
   const [risk, setRisk] = useState<PlatformRisk>(way.risk)
   const [reason, setReason] = useState(way.changed?.reason ?? '')
   const [tried, setTried] = useState(false)
@@ -202,7 +204,10 @@ export function RiskDialog({ client, params, platform, way, onClose, onStale, on
       onSubmit={() => {
         setTried(true)
         if (wrong) return focus(`${id}-reason`)
-        void run(async () => onDone(await client.call('specs.platform.risk', { params, body: { platform, way: way.way, change: isUsual ? null : { risk, reason: reason.replace(/\s+/g, ' ').trim() } } })))
+        void run(async () => {
+          const body = { platform, way: way.way, change: isUsual ? null : { risk, reason: reason.replace(/\s+/g, ' ').trim() } }
+          onDone(await send((expectedUpdatedAt) => client.call('specs.platform.risk', { params, body: { ...body, expectedUpdatedAt } })))
+        })
       }}
       actions={
         <>
@@ -222,6 +227,7 @@ export function RiskDialog({ client, params, platform, way, onClose, onStale, on
         </Labelled>
       )}
       <SpecsProblemNotice problem={problem} />
+      {isTold && <SavedMeanwhile by={way.changed?.by?.name}>{way.changed && [t(RISK_KEYS[way.risk]), way.changed.reason].join('\n')}</SavedMeanwhile>}
     </SettingsDialog>
   )
 }

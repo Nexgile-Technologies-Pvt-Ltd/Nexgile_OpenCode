@@ -234,6 +234,21 @@ describe('the steps', () => {
     expect(await dates()).toEqual(['2027-01-02', '2027-01-17', '2027-03-04', null])
   })
 
+  test('two people say who owns the same kind of record: the second is told, whatever else changed in the step', async () => {
+    const p = await aPlan()
+    const step = (await addStep(p, { name: 'One' })).steps[0]!
+    const [order, address] = [await addRecord(p, 'Order'), await addRecord(p, 'Address')]
+    const own = (id: string, rule: object | null, was: object | null, who = P.editor) => set(p, step.id, { records: { ids: [id], rule, was } }, who)
+    const first = { owner: 'new', share: 'copies_back', delay: 'an hour', conflict: 'the shop wins' }
+    expect((await own(order.id, first, null)).status).toBe(200)
+    expect((await own(address.id, { owner: 'old', share: 'none' }, null, P.second)).status).toBe(200)
+    expect(reasonOf(await own(order.id, { owner: 'both', share: 'none' }, null, P.second))).toEqual([409, 'version_conflict'])
+    expect(reasonOf(await own(order.id, null, { ...first, delay: 'a day' }, P.second))).toEqual([409, 'version_conflict'])
+    expect((await table(p)).steps[0]!.records.find((r) => r.recordId === order.id)).toMatchObject(first)
+    expect((await own(order.id, null, first, P.second)).status).toBe(200)
+    expect(reasonOf(await own(order.id, first, first))).toEqual([409, 'version_conflict'])
+  })
+
   test('two people fill different cells of one step at once, and both are kept; what is no feature of the plan is refused', async () => {
     const p = await aPlan()
     const other = await aPlan(['Elsewhere'])

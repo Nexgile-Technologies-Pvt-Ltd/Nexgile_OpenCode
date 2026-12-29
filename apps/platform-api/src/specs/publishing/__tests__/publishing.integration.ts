@@ -499,6 +499,19 @@ describe('what a project publishes', () => {
     expect(errorOf(await call(P.owner, 'PUT', projectPath(), { targetId: target.id, specs: 'all', timeZone: 'Mars/Base' })).slice(0, 2)).toEqual([400, 'validation_failed'])
   })
 
+  test('one changes the place and another which specs: both stay, and turning it off keeps nothing', async () => {
+    const [first, second] = [await addTarget(), await addTarget()]
+    await publishTo(first.id)
+    const save = async (who: typeof P.owner, body: object) => good(await call(who, 'PUT', projectPath(), { timeZone: 'UTC', ...body })).body as { target: { id: string } | null; specs: string }
+    expect(await save(P.owner, { targetId: second.id })).toMatchObject({ target: { id: second.id }, specs: 'all' })
+    expect(await save(P.admin, { specs: 'chosen' })).toMatchObject({ target: { id: second.id }, specs: 'chosen' })
+    expect(await save(P.owner, { targetId: first.id })).toMatchObject({ target: { id: first.id }, specs: 'chosen' })
+    expect(await save(P.owner, { targetId: null })).toMatchObject({ target: null, specs: 'all' })
+    // which specs says nothing while there is no place
+    expect(await save(P.admin, { specs: 'chosen' })).toMatchObject({ target: null, specs: 'all' })
+    expect(errorOf(await call(P.owner, 'PUT', projectPath(), { timeZone: 'UTC' })).slice(0, 2)).toEqual([400, 'validation_failed'])
+  })
+
   test('a spec that is in the trash, and a project that is archived, are published no more', async () => {
     await publishing()
     const spec = await newSpec()

@@ -66,6 +66,7 @@ function Correct({ box, from, text, busy, locale, onText, onSave, onSaved, onCan
         aria-describedby={`${example ? `${id}-links ` : ''}${id}-count`}
         className={`w-full min-w-0 resize-y rounded-md border border-border bg-background px-2 py-1.5 text-body ${PRESSED}`}
         data-summary-text=""
+        data-keeps-itself=""
       />
       {example && <p id={`${id}-links`} className="text-label-sm wrap-anywhere text-foreground/70">{t('specs.agent.chat.summary.links', { example })}</p>}
       <p id={`${id}-count`} className={`text-label-sm ${isTooLong || corrected === '' ? 'text-destructive' : 'text-foreground/65'}`} data-summary-count="">

@@ -13,6 +13,8 @@ export interface FieldDraft {
   type(next: string): void
   /** The field shows what is stored now (Escape). */
   back(): void
+  /** What stands in the field is what is stored: with `data-is-stored` on the field nothing of it is kept when the sign-in ends (`shell/kept-typing.ts`). */
+  isStored: boolean
   /** What the person typed is what they began from: nothing is meant, also when something else is stored by now. */
   isAsBefore(): boolean
   /** This text is sent now, so it is no longer something begun. */
@@ -55,6 +57,7 @@ export function useFieldDraft(value: string, version = 0): FieldDraft {
     draft,
     type: setDraft,
     back: follow,
+    isStored: draft.trim() === value.trim(),
     isAsBefore: () => draft.trim() === from.trim(),
     send(next) {
       sent.current = next

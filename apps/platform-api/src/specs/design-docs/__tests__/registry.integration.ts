@@ -407,6 +407,22 @@ describe('design categories', () => {
     expect((renamed.body as DesignCategory).name).toBe('Interfaces 🔌')
   })
 
+  test('two Admins change one at the same time: each field on its own, and never over what somebody has not seen', async () => {
+    const m = await aProject()
+    const cat = (await w.call(P.admin, 'POST', `${org()}/spec-projects/${m.projectId}/design-categories`, { name: 'Integrations', startingText: 'What we connect to.' })).body as DesignCategory
+    const save = (who: Person, body: object) => w.call(who, 'PATCH', `${org()}/design-categories/${cat.id}`, body)
+    w.clock.now += 1_000
+    const named = (await save(P.owner, { name: 'Interfaces', expectedUpdatedAt: cat.updatedAt })).body as DesignCategory
+    expect(named).toMatchObject({ name: 'Interfaces', startingText: 'What we connect to.' })
+    const late = await save(P.admin, { startingText: 'Which systems, and why.', expectedUpdatedAt: cat.updatedAt })
+    expect([late.status, (late.body as { error: { code: string } }).error.code]).toEqual([409, 'version_conflict'])
+    const both = await save(P.admin, { startingText: 'Which systems, and why.', expectedUpdatedAt: named.updatedAt })
+    expect(both.body).toMatchObject({ name: 'Interfaces', startingText: 'Which systems, and why.' })
+    // the same words again are no change, whoever wrote them
+    expect((await save(P.owner, { name: 'Interfaces', expectedUpdatedAt: cat.updatedAt })).status).toBe(200)
+    expect((await save(P.owner, { expectedUpdatedAt: cat.updatedAt })).status).toBe(400)
+  })
+
   test('names: trimmed, unique in any case, 60 characters at most, no control characters; 50 a project', async () => {
     const m = await aProject()
     const path = `${org()}/spec-projects/${m.projectId}/design-categories`

@@ -15,7 +15,7 @@
  */
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { SPECS_AREA_LIMITS, SpecAreaMembersList, SpecAreaReaders, SpecPersonSees, SpecProjectDetail, SpecProjectsPage, type SpecsAreaRole } from '@nexgile/platform-client'
+import { SPECS_AREA_LIMITS, SpecAreaMember, SpecAreaMembersList, SpecAreaReaders, SpecPersonSees, SpecProjectDetail, SpecProjectsPage, type SpecsAreaRole } from '@nexgile/platform-client'
 import type { Person, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, putMember } from '../../store.ts'
@@ -85,6 +85,31 @@ describe('giving a role on a part', () => {
     // there is nothing to take from somebody without such a role
     expect((await remove(s.P.lead, s.P.nora)).status).toBe(404)
     expect(await rows()).toEqual(before)
+  })
+
+  test('two Admins have the same part open: the second is told, and what the first took away does not come back unseen', async () => {
+    const { shipping, pricing } = s.features
+    const save = (by: Person, role: SpecsAreaRole, documentIds: string[], expectedUpdatedAt: string | null) => s.w.call(by, 'PUT', s.of(`/area-members/${s.P.nora.userId}`), { role, documentIds, expectedUpdatedAt })
+    const now = async () => (await members()).items.find((m) => m.userId === s.P.nora.userId)
+    try {
+      // both give it to somebody who has none
+      const given = SpecAreaMember.parse((await save(s.P.lead, 'viewer', [shipping, pricing], null)).body)
+      expect(said(await save(s.P.owner, 'editor', [shipping], null))).toEqual([409, 'version_conflict'])
+      expect((await now())!.role).toBe('viewer')
+      // one takes a feature away while the other has the form open
+      s.w.clock.now += 1_000
+      const less = SpecAreaMember.parse((await save(s.P.owner, 'viewer', [shipping], given.updatedAt)).body)
+      expect(said(await save(s.P.lead, 'editor', [shipping, pricing], given.updatedAt))).toEqual([409, 'version_conflict'])
+      expect(await now()).toEqual(less)
+      expect((await save(s.P.lead, 'editor', [shipping], less.updatedAt)).status).toBe(200)
+      // the whole part is taken away meanwhile: also then it does not come back
+      const last = (await now())!
+      expect((await remove(s.P.owner, s.P.nora)).status).toBe(204)
+      expect(said(await save(s.P.lead, 'viewer', [shipping, pricing], last.updatedAt))).toEqual([409, 'version_conflict'])
+      expect(await now()).toBeUndefined()
+    } finally {
+      await remove(s.P.lead, s.P.nora)
+    }
   })
 
   test('refused: people it would mean nothing for, features that are not there, a wrong role, too many', async () => {

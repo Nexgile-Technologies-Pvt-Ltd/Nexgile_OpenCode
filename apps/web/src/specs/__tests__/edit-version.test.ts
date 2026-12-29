@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { render } from './fixtures'
-import { bothChanged, useEditVersion, useEditVersions, withTheirs } from '../edit-version'
+import { bothChanged, listWithTheirs, useEditVersion, useEditVersions, withTheirs } from '../edit-version'
 
 interface Step { version: number; name: string; minutes: number; waitsFor: string[] }
 const WAS: Step = { version: 1, name: 'Copy', minutes: 10, waitsFor: ['a'] }
@@ -21,6 +21,15 @@ describe('two people change the same thing', () => {
     expect(bothChanged(WAS, { ...WAS, version: 2, name: 'Copy it' }, { name: 'Copy all' })).toBe(true)
     expect(bothChanged(WAS, { ...WAS, version: 2, name: 'Copy all' }, { name: 'Copy all' })).toBe(false)
     expect(bothChanged(WAS, { ...WAS, version: 2, waitsFor: [] }, { waitsFor: ['a', 'b'], after: null })).toBe(true)
+  })
+
+  test('a list keeps what the other one put in or took out, and what this person did', () => {
+    expect(listWithTheirs(['a', 'b'], ['a', 'b'], ['a', 'b'])).toEqual(['a', 'b'])
+    expect(listWithTheirs(['a', 'b'], ['a'], ['a', 'b', 'c'])).toEqual(['a', 'c']) // they took b, this person put in c
+    expect(listWithTheirs(['a', 'b'], ['a', 'b', 'd'], ['b'])).toEqual(['b', 'd']) // this person took a, they put in d
+    expect(listWithTheirs(['a', 'b'], ['b', 'c'], ['a', 'c'])).toEqual(['c']) // each took one, both put in c
+    expect(listWithTheirs(['a'], [], ['a', 'b'])).toEqual(['b']) // they took all of it
+    expect(listWithTheirs([], ['a'], ['b'])).toEqual(['a', 'b']) // both began it
   })
 
   test('the form sends the version it was opened with, once, when both changed the same field; else the newest one', () => {

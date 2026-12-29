@@ -11,6 +11,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/pag
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { nameProps } from '../../../shell/display'
 import { SpecsProblemNotice } from '../../components/parts'
+import { SavedMeanwhile, useOpenedWith } from '../../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import { useEditVersion } from '../../edit-version'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
@@ -391,6 +392,8 @@ export function OwnerDialog({ client, params, step, record, now, onClose, onSave
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
+  const there = now.own ? { owner: now.owner, share: now.share, delay: now.delay, conflict: now.conflict } : null
+  const { send, isTold } = useOpenedWith(there)
   const [owner, setOwner] = useState<TransitionOwner | 'before'>(now.own ? now.owner : 'before')
   const [share, setShare] = useState<TransitionShare>(now.share)
   const [delay, setDelay] = useState(now.delay ?? '')
@@ -414,7 +417,7 @@ export function OwnerDialog({ client, params, step, record, now, onClose, onSave
         const wrong = faults.delay ? 'delay' : faults.conflict ? 'conflict' : null
         if (wrong) return document.getElementById(`${id}-${wrong}`)?.focus()
         const rule = owner === 'before' ? null : { owner, share: one ? share : ('none' as const), delay: asksDelay ? delay.trim() || null : null, conflict: asksConflict ? conflict.trim() || null : null }
-        void run(async () => onSaved(await client.call('specs.transition.set', { params: { ...params, stepId: step.id }, body: { records: { ids: [record.id], rule } } })))
+        void run(async () => onSaved(await send((was) => client.call('specs.transition.set', { params: { ...params, stepId: step.id }, body: { records: { ids: [record.id], rule, was } } }))))
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={t('specs.parity.form.save')} />}
     >
@@ -441,6 +444,7 @@ export function OwnerDialog({ client, params, step, record, now, onClose, onSave
         </Field>
       )}
       <SpecsProblemNotice problem={problem} />
+      {isTold && <SavedMeanwhile>{there && [t(OWNER_KEYS[there.owner]), there.owner !== 'both' && t(SHARE_KEYS[there.owner][there.share]), there.delay, there.conflict].filter(Boolean).join('\n')}</SavedMeanwhile>}
     </SettingsDialog>
   )
 }

@@ -465,6 +465,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: DOC epic (the plan against 8090).
   designCategories: 'specs',
   mentions: 'specs',
+  // QAL: what somebody else saved while this person had the same form open.
+  meanwhile: 'specs',
   // Specs product: SSK epic (project skills of the Specs agent).
   skills: 'specs',
 }

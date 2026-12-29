@@ -18,7 +18,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
 
 export const PLATFORM_LIMITS = {
   /** Files of one repository whose text is read; what is beyond is named with the repository. */
@@ -306,6 +306,8 @@ export const SetPlatformRiskBody = z.strictObject({
   way: z.enum(PLATFORM_WAYS),
   /** Null: the usual risk again. */
   change: z.strictObject({ risk: z.enum(PLATFORM_RISKS), reason: line(PLATFORM_LIMITS.reasonChars) }).nullable(),
+  /** The `at` of `changed` as the form was opened with it; null: the risk was the usual one. */
+  expectedUpdatedAt: OpenedAt,
 })
 export type SetPlatformRiskBody = z.infer<typeof SetPlatformRiskBody>
 

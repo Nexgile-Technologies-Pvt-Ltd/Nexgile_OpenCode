@@ -72,8 +72,8 @@ Everyone who reads the project reads the table. Editors, admins and owners of th
 project is not needed, because the table has names and never the words of a rule. A feature that is gone on the old side
 stays in the table, marked, while a step or a kind of record names it.
 
-Two people can fill different cells of one step at the same time. A step or a kind of record that somebody changed while your dialog was
-open is not saved over: the page says so and keeps what you typed.
+Two people can fill different cells of one step at the same time. A step, a kind of record, or who owns one in a step, that
+somebody changed while your dialog was open is not saved over: the page says so and keeps what you typed.
 
 ## Limits
 

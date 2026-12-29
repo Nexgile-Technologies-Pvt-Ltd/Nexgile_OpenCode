@@ -343,6 +343,7 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
           ref={setBox}
           id={id}
           rows={isDocked ? 2 : 3}
+          data-keeps-itself=""
           value={value}
           onChange={(e) => {
             onDraft(e.target.value, e.target.selectionStart)

@@ -3,11 +3,12 @@
  * order of threads (where their text is in the document, then when they were started), who wrote a comment (a source
  * badge for programs, "Deleted user" once the account is gone), the `@` the caret is in while typing a mention, the
  * link of a thread, the sentence of a failed call, and drafts kept in `sessionStorage` (a convenience: they survive a
- * reload, nothing more).
+ * reload, and a sign-in that ended by itself (`shell/kept-typing.ts`), nothing more).
  */
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
+import { COMMENT_DRAFT_PREFIX } from '../../security/clear-browser-data'
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
@@ -261,13 +262,11 @@ export function commentErrorKey(error: unknown, membersOnly = false): string {
   return 'specs.comments.errors.notSent'
 }
 
-export const DRAFT_PREFIX = 'nexgile.specs.comment.draft.'
-
 /** RVW-2: the kind that a new comment is written with, kept beside its words. */
-export const kindKey = (documentId: string) => `${DRAFT_PREFIX}${documentId}.new.kind`
+export const kindKey = (documentId: string) => `${COMMENT_DRAFT_PREFIX}${documentId}.new.kind`
 
 /** Where a draft is kept: per document, and per thread (`new` for a new thread). */
-export const draftKey = (documentId: string, threadId: string | null) => `${DRAFT_PREFIX}${documentId}.${threadId ?? 'new'}`
+export const draftKey = (documentId: string, threadId: string | null) => `${COMMENT_DRAFT_PREFIX}${documentId}.${threadId ?? 'new'}`
 
 /** Where it is kept that the new comment of a document is for members only: its words that come back after a reload are not suddenly for guests. */
 export const audienceKey = (documentId: string) => `${draftKey(documentId, null)}.members`

@@ -426,6 +426,9 @@ That copy holds the document's text, including edits not saved yet, on the perso
 - when they discard old offline edits at the 14-day prompt;
 - when they clear the site's data in the browser.
 
+What stood unsent in other fields of the page, such as a comment or an open point, waits in the tab for the same person when the
+sign-in ends by itself: see [what a person sees](../cloud/sign-in.md#expiry).
+
 People who use a shared or public computer should sign out when they are done. The privacy policy (OPS-14) covers
 this copy.
 

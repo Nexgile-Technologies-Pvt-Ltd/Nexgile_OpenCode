@@ -92,6 +92,7 @@ function CommitInput({ value, version, label, type, onCommit, busy, ...data }: {
     <input
       type={type}
       value={field.draft}
+      data-is-stored={field.isStored ? '' : undefined}
       aria-label={label}
       readOnly={busy}
       aria-disabled={busy || undefined}

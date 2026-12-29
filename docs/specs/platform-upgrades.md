@@ -48,6 +48,7 @@ SAP's own code last. A package in the repository counts as **Settings and texts*
 are there.
 
 **Change the risk** when it is another one in your project. A reason is needed, and the page shows it with your name.
+When somebody else changed it while your dialog was open, the dialog shows what they said, and you save again to replace it.
 
 A repository that could not be read, or only a part of it, is named above everything else, since a missing component would
 otherwise look like none. Up to 10,000 files of a repository and 20,000 components of a project are kept. Nexgile keeps names,

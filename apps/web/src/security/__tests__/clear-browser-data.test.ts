@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { PENDING_INVITATION_KEY } from '../../shell/invite-token'
 import { offlineDatabaseName } from '@nexgile/spec-editor'
 import { recentKey } from '../../specs/home/recent'
-import { clearWorkspaceDataFromBrowser, OFFLINE_PERSON_KEY, STUDIO_DRAFTS_DATABASE } from '../clear-browser-data'
+import { clearWorkspaceDataFromBrowser, COMMENT_DRAFT_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX, OFFLINE_PERSON_KEY, STUDIO_DRAFTS_DATABASE, STUDIO_UNSENT_PREFIX } from '../clear-browser-data'
 
 /** A Map behind the Storage interface. */
 function storage(entries: Record<string, string>, options: { refuse?: boolean } = {}) {
@@ -103,6 +103,17 @@ describe('clearWorkspaceDataFromBrowser', () => {
     const signedOut = storage(entries)
     await clearWorkspaceDataFromBrowser({ local: signedOut, session: null, caches: null, drafts: null })
     expect([...signedOut.map.keys()]).toEqual(['nexgile.specs.agentDrawer'])
+  })
+
+  test('session: what somebody typed and did not send goes when they sign out, and stays when the session ended by itself', async () => {
+    const unsent = { [`${KEPT_TYPING_PREFIX}u1`]: '{}', [KEPT_CHAT_KEY]: '{}', [`${STUDIO_UNSENT_PREFIX}u1.rules`]: '"x"' }
+    const entries = { ...unsent, [`${COMMENT_DRAFT_PREFIX}d1.new`]: 'of nobody', other: 'x' }
+    const ended = storage(entries)
+    await clearWorkspaceDataFromBrowser({ local: null, session: ended, caches: null, drafts: null, keepsUnsent: true })
+    expect(Object.fromEntries(ended.map)).toEqual(unsent)
+    const signedOut = storage(entries)
+    await clearWorkspaceDataFromBrowser({ local: null, session: signedOut, caches: null, drafts: null })
+    expect(signedOut.map.size).toBe(0)
   })
 
   test('Cache Storage: every cache', async () => {
