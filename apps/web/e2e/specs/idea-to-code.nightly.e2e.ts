@@ -81,7 +81,7 @@ async function shareConnection(team: SpecsTeam, model: RealModel): Promise<void>
   const client = clientOf(team)
   await client.call('ai.connections.create', {
     params: { orgId: team.orgId },
-    body: { slug: 'real', name: 'Real model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-proxy-adds-the-key', workspaceScope: 'all' },
+    body: { slug: 'real', name: 'Real model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], modelDetails: { [model.model]: { contextWindow: model.contextWindow } }, defaultModel: model.model, apiKey: 'e2e-proxy-adds-the-key', workspaceScope: 'all' },
   })
   const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
   await client.call('ai.policy.put', {
