@@ -208,10 +208,10 @@ Only `rules end` at the server takes the rules away, for a company that was sold
 ## At the server
 
 ```sh
-nexgile-agents rules status
-nexgile-agents rules take --file version-8.json --by "Olivia"
-nexgile-agents rules studio --takes yes --reason "We follow the rules of the company"
-nexgile-agents rules end --reason "This Runtime moves to another company"
+nexgile-agent-runtime rules status
+nexgile-agent-runtime rules take --file version-8.json --by "Olivia"
+nexgile-agent-runtime rules studio --takes yes --reason "We follow the rules of the company"
+nexgile-agent-runtime rules end --reason "This Runtime moves to another company"
 ```
 
 The program may run meanwhile and works with the change within seconds. Each change stands in the record of every area:

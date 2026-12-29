@@ -428,7 +428,7 @@ They run once, also when two people press at the same moment, or when a program 
 
 There is no button when
 
-- the Runtime is not connected with Studio, or its settings do not take [`tests`](connect-studio.md#what-the-administrator-of-the-runtime-decides) from it. Without Studio, run [`nexgile-agents test --release`](test-report.md) and [sign the same files again](releases.md#sign-the-same-files-again) with the new report;
+- the Runtime is not connected with Studio, or its settings do not take [`tests`](connect-studio.md#what-the-administrator-of-the-runtime-decides) from it. Without Studio, run [`nexgile-agents test --report`](test-report.md) and [sign the same files again](releases.md#sign-the-same-files-again) with the new report;
 - you are no operator or administrator of an area for tests of this Runtime. The tests cost money there and here, and nobody starts them in an area where they may start nothing else;
 - this is an area for tests itself: its releases need no report.
 

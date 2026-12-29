@@ -235,7 +235,7 @@ kubectl exec deployment/agents -- nexgile-agent-runtime try-models
 
 ### 10. Start the first agent
 
-1. Make a key that signs your packages: `nexgile-agents keys` ([command-line.md](command-line.md)). Its public half is `release.pub` of step 5.
+1. Make a key that signs your packages: `nexgile-agents keygen release` ([command-line.md](command-line.md)). Its public half is `release.pub` of step 5.
 2. Sign a package and [install its release](releases.md#four-ways-to-install). An area with real work takes only one with a [test report](test-report.md). To try things out, make a second area with `forTests: true` and without a connection to a system with real work.
 3. Say for each agent [who answers for it and which systems it may use](identities.md#what-an-administrator-sets). Until then, nothing leaves for it.
 4. [Start a run](starts.md), and look at it in the Console.

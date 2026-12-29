@@ -201,7 +201,7 @@ whatever Studio looked at.
 ### The tests of a draft
 
 Somebody who builds agents starts them on the page [Releases](studio-releases.md#started-from-here) of Studio, and the report that comes back is
-the one that a release needs. The Runtime runs them as [`nexgile-agents test --release`](test-report.md) does, in a process of their own that
+the one that a release needs. The Runtime runs them as [`nexgile-agents test --report`](test-report.md) does, in a process of their own that
 has nothing of the real work:
 
 - **A new database for each run,** which is deleted at the end. `studio.testDatabase` names the server: `ownerUrl` is a login that may make

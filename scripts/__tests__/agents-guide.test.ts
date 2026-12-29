@@ -85,3 +85,20 @@ test.each([...pagesIn(DOCS), ...GUIDE])('$name: every request that it names is t
   // what a Runtime asks Studio is no interface for others: runtimes.integration.ts of platform-api has the list
   expect(named.filter(([method, address]) => !address.startsWith('/api/v1/studio-link/') && !isARequest(method, address)).map((one) => one.join(' '))).toEqual([])
 })
+
+/** The rows of the page about the command line, which has every command with every option (page.test.ts of the kit). */
+const COMMANDS = Map.groupBy(readFileSync(join(DOCS, 'command-line.md'), 'utf8').match(/^\| `[a-z][^\n]*/gm)!, (row) => /[a-z-]+/.exec(row)![0])
+const OF_THE_RUNTIME = new Set(/const COMMANDS = '([^']+)'/.exec(readFileSync(join(ROOT, 'apps/agent-runtime/src/main.ts'), 'utf8'))![1]!.split(', '))
+const TYPED = /(nexgile-agents|nexgile-agent-runtime|agent-runtime\/src\/main\.ts) ([a-z][a-z-]*)([^`|&#\n]*)/g
+
+test.each([...pagesIn(DOCS), ...GUIDE])('$name: every command that somebody types is there, with its options', ({ text }) => {
+  // a command stands in a line of its own or in code; in a sentence, "nexgile-agents" is only the name
+  const code = [...text.matchAll(/^ *```[\s\S]*?^ *```|`[^`\n]+`/gm)].map(([one]) => one).join('\n')
+  const wrong = [...code.matchAll(TYPED)].filter(([, program, name, rest]) => {
+    if (program !== 'nexgile-agents') return !OF_THE_RUNTIME.has(name!)
+    // `map` has a row for each of its parts
+    const rows = COMMANDS.get(name!)?.join()
+    return rows === undefined || (rest!.match(/--[a-z][a-z-]*/g) ?? []).some((option) => !['--help', '--json'].includes(option) && !rows.includes(option))
+  })
+  expect(wrong.map(([line]) => line)).toEqual([])
+})
