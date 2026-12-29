@@ -59,6 +59,17 @@ describe('the words of the five numbers', () => {
     expect(said({ ...all, work: { ...counted(3, 2, 1), inProgress: 0 } }).work).toBe('2 | of 3 done | 1 blocked')
   })
 
+  test('designs of which somebody decided what is right: said once none is left that nobody decided', () => {
+    const designs = (waiting: number, decided?: number) => said({ ...TARGET, designs: { ...counted(5, 3, waiting), ...(decided === undefined ? {} : { decided }) } }).designs
+    expect([designs(0, 1), designs(0, 2), designs(1, 2), designs(0, 0), designs(0)]).toEqual([
+      '3 | of 5 agreed | 1 decided, the change is still to come',
+      '3 | of 5 agreed | 2 decided, the change is still to come',
+      '3 | of 5 agreed | 1 no longer matches',
+      '3 | of 5 agreed',
+      '3 | of 5 agreed',
+    ])
+  })
+
   test('a number over 9,999 is written with its commas', () => {
     expect(said({ ...TARGET, work: { ...counted(12_345, 10_000, 1_200), inProgress: 1_100 } }).work).toBe('10,000 | of 12,345 done | 1,100 in progress, 1,200 blocked')
     expect(said({ ...TARGET, tests: counted(1_000_000, 0, 1_000_000) }).tests).toBe('0 | of 1,000,000 criteria | 1,000,000 criteria have no test')
@@ -185,6 +196,16 @@ describe('the list behind a number', () => {
     expect(text).toContain(en('specs.project.stages.list.flag'))
     expect(html).toMatch(/href="[^"]*\?show=done"[^>]* aria-current="page"/)
     expect(html.match(/aria-current/g)).toHaveLength(1)
+  })
+
+  test('a design with a decision says that the change is still to come, not that it no longer matches', () => {
+    const [noMatch, decided] = [en('specs.project.stages.list.noMatch'), en('specs.project.stages.list.decided')]
+    const chips = (row: Partial<ProjectStageRow>) => {
+      const html = list({ stage: 'designs', show: 'all', counts: null, snapshot: { items: [of({ kind: 'design', ...row })], status: 'ready', error: null, hasMore: false, loadingMore: false } })
+      const rows = textOf(html.slice(html.indexOf('data-stage-rows')))
+      return [rows.includes(noMatch), rows.includes(decided)]
+    }
+    expect([chips({ waiting: true }), chips({ done: true, decided: true }), chips({ decided: true }), chips({ done: true })]).toEqual([[true, false], [false, true], [false, true], [false, false]])
   })
 
   test('nothing to show, a failure and a next page say so', () => {
