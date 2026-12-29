@@ -32,6 +32,8 @@ export interface GivenTokens {
   /** A token is renewed a while before its end. */
   renewAt: number
   endsAt: number
+  /** The service says nothing about an end, so these two are only a guess. */
+  isEndGuessed?: true
 }
 
 const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
@@ -122,7 +124,7 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text
   const seconds = Number(expires_in ?? USUAL_LIFE_S)
-  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, scope: typeof scope === 'string' ? scope : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at) }
+  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, scope: typeof scope === 'string' ? scope : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at), ...((expires_in ?? null) === null && { isEndGuessed: true }) }
 }
 
 interface Asking {
@@ -166,3 +168,5 @@ export function lifeOf(seconds: number, at: Date): Pick<GivenTokens, 'renewAt' |
   const life = seconds * 1000
   return { renewAt: at.getTime() + Math.max(life - BEFORE_END_MS, life * 0.75), endsAt: at.getTime() + life }
 }
+/** A token that holds until the system refuses it. */
+export const UNTIL_REFUSED: Pick<GivenTokens, 'renewAt' | 'endsAt'> = { renewAt: Number.MAX_SAFE_INTEGER, endsAt: Number.MAX_SAFE_INTEGER }

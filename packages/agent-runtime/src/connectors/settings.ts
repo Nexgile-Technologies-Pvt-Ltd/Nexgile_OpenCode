@@ -53,9 +53,10 @@ const page = { authorize_url: addressSchema('https://login.example.com/oauth2/au
 export const PersonSignInSchema = TokenServiceSchema.extend(page)
 /**
  * What only the catalogue of ready connections says. `extra`: more for the address of the page. `saysNoRights`: what the service writes beside a
- * token about its rights cannot be used. `asksInJson`: it takes no form. `knowsNoPkce`: it refuses the fields of PKCE.
+ * token about its rights cannot be used. `asksOtherwise`: nor can what was asked for, because the page has other words than the actions for what an
+ * access may do. `asksInJson`: it takes no form. `knowsNoPkce`: it refuses the fields of PKCE.
  */
-type OfCatalogue = { extra?: Readonly<Record<string, string>>; saysNoRights?: true; asksInJson?: true; knowsNoPkce?: true }
+type OfCatalogue = { extra?: Readonly<Record<string, string>>; saysNoRights?: true; asksOtherwise?: true; asksInJson?: true; knowsNoPkce?: true }
 export type AppConsentSignIn = z.infer<typeof PersonSignInSchema> & OfCatalogue
 export const McpPersonSignInSchema = McpTokenServiceSchema.extend({
   ...page,

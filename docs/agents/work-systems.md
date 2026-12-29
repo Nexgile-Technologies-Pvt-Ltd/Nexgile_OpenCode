@@ -5,7 +5,7 @@ This page says how an administrator connects each system in which teams plan and
 ## What holds for all of them
 
 - **Texts are Markdown, in both directions.** Headings, lists, tables, code, links and mentions keep their form. The system writes them in its own way, and the connection translates. When a text holds something that Markdown cannot say, such as a picture or a panel, a change of the whole text is refused and the answer names what would be lost. Where an action has the field `mayLose`, `true` allows it. "Add text" only writes something at the end and loses nothing.
-- **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again. GitHub, Asana, Trello and ClickUp have no place for such a number. There the Runtime writes down before the change what is there already, and looks afterwards for what is new.
+- **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again. GitHub, Asana, Trello, ClickUp and Notion have no place for such a number. There the Runtime writes down before the change what is there already, and looks afterwards for what is new.
 - **Nobody overwrites a colleague.** When a change follows a read, it carries the version that was read. When somebody was faster, nothing is changed, and the step says so.
 - **What somebody writes stays a value.** Quotes, wildcards and words of the search language in a field are looked for as they stand there. They are never a command.
 - **The fields that your company has added** come in the field `more`, by their names. A package gets those that it names. How it names them: [fields that a company has added](ready-connections.md#fields-that-a-company-has-added). A choice that does not exist is refused before anything leaves, with the choices that do.
@@ -435,3 +435,49 @@ tasks:
 | There is no list "…" | It has another name, or the account does not see it | Look at "Find lists", or put the account into the space |
 | "Time in Status ClickApp is not enabled" | ClickUp does not keep since when a task has its state | An administrator switches on the ClickApp "Total time in Status" |
 | Somebody has changed this task since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+
+## Notion
+
+### Two ways to sign in
+
+```yaml
+wiki:
+  kind: app
+  settings:
+    app: notion
+    sign_in: key
+    actions: [find-pages, read-page, find-rows, read-row, make-row, change-row, write-comment]
+    only: { make-row: { database: [16db09a8-0f45-4f51-af30-5a6561f0dd92] } }   # agents make rows in this database and in no other one
+  secret: { env: NOTION_TOKEN }
+```
+
+- **An internal connection** is the best way for work that no single person does. An owner of the workspace opens [My connections](https://app.notion.com/developers/connections), makes one with the access that agents need (read, update and insert content, read and insert comments, and read user information with email addresses), and copies its secret. It begins with `ntn_`. It sees nothing at first: on each page or database that agents need, somebody opens the menu "•••", "Connections", and adds it. Everything below that page comes with it.
+- **The own account of each person**, or one account to which an administrator agrees: the owner of the workspace makes a public connection on the same page and enters `https://<address of the Runtime>/connect/callback` as its redirect URI. The connection gets the `client_id` and the secret. When a person agrees, Notion asks which pages they share, and only those are there. What it may do stands in the settings of the connection at Notion, so the page asks for no single rights.
+
+A personal access token of one person works as `key` too. It may do what the person may, but it cannot read who else is in the workspace.
+
+### What to know
+
+- **Pages, databases and rows.** A row of a database is a page: whatever a package can do with a page, such as writing a comment or adding a file, it can do with a row. "Find rows", "Read a row", "Make a row" and "Change a row" know the fields of the database beside that. Every one of them takes a number or the address of the page. A database can have more than one table; then the step names the tables with their numbers.
+- **Finding pages** looks in titles only, as the interface of Notion does, and a new page is found some seconds later. "Find rows" takes conditions on every field, such as `{ field: Status, is: same, value: Done }`, and is exact at once.
+- **Texts** come as Markdown. Files, embedded pages, dates, colours, boxes and columns stand in it as parts that a package leaves where they are. A change of the whole text that would lose one is refused, and so is one that leaves out a page below, because Notion puts that page into the trash. `mayLose: true` allows it.
+- **Mentions** are `[Mia](mention:<mail address>)`, and `me` is the account of the connection. Without the right to read user information, or with a personal token, only the numbers of people work, as they stand in the fields of a row.
+- **Choices and states** have to be there already. Notion itself would make a new choice of a wrong word, for everybody. A state is never empty.
+- **People, relations and dates** in the field `more` are texts: `mia@example.com, adam@example.com`, the numbers or addresses of the rows, and `2027-05-01` or `2027-05-01T08:00:00Z/2027-05-01T10:00:00Z`. Formulas, numbers that Notion counts, and files are read and not written. `add-file` puts a file into the text of the page.
+- **Moving a page into a database** keeps the values of the fields that have the same name and kind there. The step says which values are gone.
+- **Somebody else was faster.** Notion has no versions, and tells the time of a change only to the minute. So the Runtime compares the page itself, its text and its fields, right before it changes something.
+- **Lost answers.** A page or a comment carries no number of the attempt. Before a new one, the Runtime writes down which ones the account has made already with this title or these words. When the answer gets lost, a further one is the one.
+- **Files** can be up to 20 MB large in both directions.
+- **Starts** ask every five minutes: a new row, a changed row, a new comment on a page. `field` and `value` hold a start to the rows with a state, such as `Status` and `Done`. Changes within one minute are told once, when the minute is over. Comments on single words of a text are not told.
+- **Limits.** Notion takes 180 calls a minute of one connection, and three questions a second to one database. The connection waits by itself.
+
+### When something is refused
+
+| What the step says | What it means | What to do |
+| --- | --- | --- |
+| "API token is invalid" | The secret was made anew or taken away | Copy the new one and enter it on the page of the connection |
+| "Could not find page with ID …" | The page is not shared with the connection, or it does not exist. Notion does not say which | On the page, "•••", "Connections", add it |
+| "Insufficient permissions for this endpoint" | The connection may not do this in Notion | On the page of the connection at Notion, tick the capability |
+| This account may not see who is in Notion | The right to read user information is missing, or the key is a personal token | Tick it, or name people by their numbers |
+| The text that is there has something that would be gone | A change of the whole text would lose a picture, a page below, or a comment on words | Leave the parts where they are, use "add text", or allow it with `mayLose` |
+| Somebody has changed this page since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |

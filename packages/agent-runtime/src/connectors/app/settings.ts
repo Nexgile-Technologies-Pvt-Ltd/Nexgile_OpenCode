@@ -158,7 +158,7 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
   const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, scope: given, told_in, asks_in, asks_rights, pkce } = app.sign_in.consent!
   const { client_id, acts_for } = 'area' in signIn ? signIn.area : signIn.person
   const scope = given === undefined ? [...new Set([...always, ...(asks_rights === false ? [] : rightsNeeded(app, allowed, { hasMailboxes: acts_for !== undefined }))])].join(between_rights) : filledLine(given, { settings: fields })
-  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(told_in === 'nowhere' && { saysNoRights: true as const }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }) }
+  const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(told_in === 'nowhere' && { saysNoRights: true as const, ...(rightsLackingIn({ app, allowed, way: 'area' in signIn ? 'area' : 'person', acts_for }, scope) !== null && { asksOtherwise: true as const }) }), ...(asks_in === 'json' && { asksInJson: true as const }), ...(pkce === false && { knowsNoPkce: true as const }) }
   return 'area' in signIn ? { area: consent } : { person: consent }
 }
 

@@ -334,13 +334,18 @@ interface Written { field: RecordField; type: string; id: string; value: Json }
 function checkedMore({ input }: Pick<FunctionParts, 'input'>, kind: RecordKind, isNew: boolean): Written[] {
   const more = isObject(input.more) ? input.more : {}
   const written = writtenFields(kind, more, { isNew })
-  return Object.keys(more).map((name) => {
+  return Object.keys(more).flatMap((name) => {
     const field = kind.fields.find((each) => each.name === name)!
     const { type, id } = thereOf(field.key!)
     const value = written[field.key!]!
+    // a state is never empty: Notion puts its first one there, and nobody would know which
+    if (type === 'status' && isNothing(value)) {
+      if (isNew) return []
+      throw new BadInput(`"${name}" is never empty. There is ${named((field.choices ?? []).map((choice) => choice.value))}.`)
+    }
     if (type === 'date' && isText(value)) dateFor(name, value)
     if (type === 'relation' && isText(value)) numbersOfPages(name, value)
-    return { field, type, id, value }
+    return [{ field, type, id, value }]
   })
 }
 const isNothing = (value: Json): boolean => value === null || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0)

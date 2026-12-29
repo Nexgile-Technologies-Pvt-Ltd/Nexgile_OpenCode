@@ -207,6 +207,9 @@ describe('pages and databases', () => {
     later(5_000)
     expect(await of({ or: [{ property: 'Due', date: { equals: '2027-04-20' } }, { property: 'Order number', rich_text: { contains: 'a-1' } }] })).toHaveLength(2)
     expect(await of({ timestamp: 'created_time', created_time: { on_or_after: '2027-03-24T00:00:00Z' } })).toEqual(['Write the page about prices'])
+    later(5_000)
+    const { number } = (await get(`/pages/${there(MENU).id}`)).body.properties.Number.unique_id
+    expect(await of({ property: 'Number', unique_id: { equals: number } })).toEqual([MENU])
     const byDue = await query(undefined, { sorts: [{ property: 'Due', direction: 'descending' }] })
     expect(titles(byDue).slice(0, 2)).toEqual(['Write the page about prices', MENU])
   })
@@ -316,6 +319,12 @@ describe('comments and files', () => {
     const { body } = await attach(await upload())
     expect(body.results[0]).toMatchObject({ type: 'file', file: { type: 'file', name: 'a.txt' }, has_children: false })
     expect((await ask(file(body.results[0].file.file.url))).text).toBe('Hello')
+    // a block goes with its number, and only for whoever may change the page
+    const block = body.results[0].id
+    const gone = (id: string, person?: string) => call('DELETE', `/blocks/${id}`, undefined, person)
+    expect(await notRefused([['a reader', () => gone(block, 'victor'), 403, 'restricted_resource']])).toEqual([])
+    expect((await gone(block)).body).toMatchObject({ id: block, in_trash: true })
+    expect(await notRefused([['a block that is gone', () => gone(block), 404, 'object_not_found']])).toEqual([])
     const late = await upload()
     later(61 * MINUTE)
     expect(await notRefused([['a file after an hour', () => attach(late), 400, 'expired']])).toEqual([])

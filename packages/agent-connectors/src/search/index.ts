@@ -30,6 +30,16 @@ const stem = (word: string): string => {
 }
 export const wordsIn = (text: string): string[] => (plain(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !EMPTY.has(word)).map(stem)
 
+/** What somebody wants to be told of: "When a card gets to Done, …", „Starte, wenn …“. In the middle of a sentence it is only a condition. */
+const AS_IT_HAPPENS = /^(?:start\p{L}*,?\s+)?(?:when(?:ever)?|once|as soon as|each time|every time|wenn|sobald|immer wenn|jedes mal)\s/iu
+/** What somebody wants to know. */
+const A_QUESTION = /^(?:who|what|which|where|has|have|did|does|is|are|how|look (?:up|for|at)|find|show|search|read|list|wer|was|welche\p{L}*|wo|hat|haben|ist|sind|wie|gibt|schau\p{L}*|such\p{L}*|finde?|zeig\p{L}*|lies)\s/iu
+/** German puts the first part of a verb at the end of the sentence: „Lege eine Aufgabe an“ means „anlegen“. */
+const BEHIND = /^(\p{L}+)\s.*\s(ab|an|auf|aus|ein|hinzu|nach|um|vor|weg|zu|zurück)[.!]?$/isu
+const wholeVerb = (text: string): string[] => { const [, verb, before] = BEHIND.exec(text.trim()) ?? []; return verb && before ? wordsIn(`${before}${verb}`) : [] }
+/** Said in few words, it can be either. */
+const SAYS_ENOUGH = 4
+
 /** How much of the word somebody means is in the word that stands there: 1 is the same word, 0 another one. */
 export function likeness(asked: string, there: string): number {
   if (asked === there) return 1
@@ -53,6 +63,8 @@ interface Line {
   words: string[]
 }
 interface Entry extends Omit<Found, 'score'> {
+  /** Null for a system and for a start. */
+  changes: boolean | null
   group: Group
   /** The words of the system's name. */
   name: string[]
@@ -77,11 +89,12 @@ export class CatalogueSearch {
       const own = [line(1, app.name), ...both(app.words).map((one) => line(0.35, one))]
       const part = (kind: 'action' | 'start') => ({ id: part, title, words, about }: { id: string; title: AppSummary['short']; words: AppSummary['words']; about?: AppSummary['short'] }): Entry => ({
         app: id, group, name, id: part, kind,
+        changes: null,
         lines: [...own, line(1, title.en), line(1, title.de), ...both(words).map((one) => line(0.95, one)), ...(about ? [line(0.4, about.en), line(0.4, about.de)] : [])],
       })
       return [
-        { app: id, group, name, id: null, kind: 'app', lines: [line(1, app.name), ...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
-        ...app.actions.map(part('action')),
+        { app: id, group, name, id: null, kind: 'app', changes: null, lines: [line(1, app.name), ...both(app.words).map((one) => line(0.9, one)), line(0.9, app.short.en), line(0.9, app.short.de)] },
+        ...app.actions.map((action) => ({ ...part('action')(action), changes: action.changes })),
         ...app.starts.map(part('start')),
       ]
     })
@@ -93,7 +106,8 @@ export class CatalogueSearch {
    * tickets and customers, and then those of the company come first, unless the text names another one.
    */
   find(text: string, { kinds, group, most = 20, connected = NONE }: { kinds?: readonly Found['kind'][]; group?: Group; most?: number; language?: Language; connected?: Pick<ReadonlySet<string>, 'has'> } = {}): Found[] {
-    const asked = [...new Set(wordsIn(text))]
+    const asked = [...new Set([...wordsIn(text), ...wholeVerb(text)])]
+    const wanted = meantBy(text.trim())
     if (asked.length === 0) return []
     // most words stand in many entries, so each is compared once
     const near = new Map(asked.map((word) => [word, this.near(word)]))
@@ -102,14 +116,14 @@ export class CatalogueSearch {
     const whole = [...worth.values()].reduce((sum, one) => sum + one, 0)
     return this.entries
       .filter((entry) => (!kinds || kinds.includes(entry.kind)) && (!group || entry.group === group))
-      .map(({ app, id, kind, name, lines }): Found => {
+      .map(({ app, id, kind, changes, name, lines }): Found => {
         let score = 0
         for (const word of asked) score += worth.get(word)! * Math.max(0, ...lines.map((line) => line.weight * Math.max(0, ...line.words.map((there) => like(word, there)))))
         // a line that is said in full means more than its words here and there
         const said = Math.max(0, ...lines.map(({ weight, words }) => (words.length === 0 ? 0 : (weight * words.filter((there) => asked.some((word) => like(word, there) >= 0.6)).length ** 1.5) / words.length)))
         // whoever writes the name of a system means that one
         const isNamed = name.length > 0 && name.every((there) => asked.some((word) => like(word, there) >= 0.7))
-        return { app, id, kind, score: score / whole + 0.35 * said + (isNamed ? 0.5 : 0) }
+        return { app, id, kind, score: score / whole + 0.35 * said + (isNamed ? 0.5 : 0) + wanted({ kind, changes }) }
       })
       .filter(({ score }) => score > 0.25)
       .map((found) => (connected.has(found.app) ? { ...found, score: found.score + OF_THE_COMPANY } : found))
@@ -132,6 +146,14 @@ export class CatalogueSearch {
     for (const [there, like] of near) if (like >= 0.6) count += this.common.get(there)!
     return Math.log(1 + this.entries.length / (1 + count)) + 0.1
   }
+}
+
+/** How well something fits to the form of the sentence: something that happens, a question, or an order. */
+function meantBy(text: string): (one: Pick<Entry, 'kind' | 'changes'>) => number {
+  if (AS_IT_HAPPENS.test(text)) return ({ kind }) => (kind === 'start' ? 0.35 : 0)
+  const isLong = text.split(/\s+/).length >= SAYS_ENOUGH
+  if (A_QUESTION.test(text) || text.endsWith('?')) return ({ kind, changes }) => (kind === 'start' ? -0.1 : changes === false ? 0.15 : 0)
+  return ({ kind, changes }) => (!isLong ? 0 : kind === 'start' ? -0.15 : changes === false ? -0.08 : 0)
 }
 
 const both = ({ en, de }: { en: readonly string[]; de: readonly string[] }): string[] => [...en, ...de]

@@ -314,6 +314,7 @@ export const StartDescriptionSchema = z
         every: DurationSchema,
         prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request.').optional(),
         open_end: z.literal(true).describe('For a request that a function makes: it names no end, so a shorter time gives no fewer entries.').optional(),
+        whole_minutes: z.literal(true).describe('The system tells a time only to the minute. What happens in the minute in which the workflow is switched on is then told too, also when it was some seconds before.').optional(),
         request: RequestSchema.optional(),
         code: IdSchema.describe('In place of a request: the function in src/run/<app>.ts that gives the entries of this time.').optional(),
         answer: AnswerSchema.optional(),

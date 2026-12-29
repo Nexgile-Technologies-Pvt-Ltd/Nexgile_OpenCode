@@ -638,7 +638,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const whole = read.filter((one) => one !== null)
           const wanted = whole.filter(({ output }) => isWanted(system.settings, { start, name: named.start, chosen }, output))
           const toldByItself = await renewed(system, start, given, [areaId, connection, named.start])
-          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(toldByItself !== undefined && { toldByItself }) }
+          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(start.ask.whole_minutes && { wholeMinutes: true }), ...(toldByItself !== undefined && { toldByItself }) }
           return { kind: 'done', output: null, at: at.toISOString(), version: null, more, notes: [] }
         })
       }, signal))

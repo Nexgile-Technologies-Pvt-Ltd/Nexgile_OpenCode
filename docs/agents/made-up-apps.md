@@ -1115,7 +1115,7 @@ It follows these documents, read on 2026-12-29: [developers.notion.com/reference
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/notion/page` | `{ "title": "…", "person"?: "mia", "database"?: "Tasks", "below"?: "Handbook", "text"?: "Markdown", "values"?: { "Status": "Done", "Effort": 3 } }` makes a page as a person, a row when it names a database |
+| `POST /_dev/notion/page` | `{ "title": "…", "person"?: "mia", "database"?: "Tasks", "below"?: "Handbook", "text"?: "Markdown", "values"?: { "Status": "Done", "Effort": 3 } }` makes a page as a person or as "connection", a row when it names a database |
 | `POST /_dev/notion/change` | `{ "page": "its number or title", "person"?: "mia", "title"?, "text"?: "Markdown", "values"?: { "Status": "Done" } }` changes a page as a person |
 | `POST /_dev/notion/comment` | `{ "page": "its number or title", "text": "Markdown in one line", "person"?: "mia", "answerTo"?: "the number of a comment" }` comments on a page as a person |
 | `POST /_dev/notion/trash` | `{ "page": "its number or title", "out"?: true }` puts a page into the trash, or takes it out |

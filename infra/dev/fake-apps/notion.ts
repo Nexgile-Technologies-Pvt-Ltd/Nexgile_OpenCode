@@ -14,6 +14,8 @@ const APP = 'app.notion.com'
 const FILES = 's3.us-west-2.amazonaws.com'
 const VERSION = '2026-12-01'
 const WORKSPACE = uuidOf('notion/workspace')
+/** A page that everybody of Acme may write below. */
+export const NOTION_HANDBOOK = uuidOf('notion/handbook')
 export const DEV_NOTION = { clientId: uuidOf('notion/program'), clientSecret: 'made-up-notion-secret' } as const
 
 /** "All other plans: 180 requests per minute" */
@@ -101,7 +103,7 @@ class World {
       'Welcome to <b>Acme</b>. This page says how we work.', '## Holidays', 'Ask <mention url="user://PERSON" /> before the <date start="2027-04-30" />, see <mention url="https://app.notion.com/p/PLAN">Plan</mention>.',
       '- Write it down\n  - in the calendar\n- Tell the team', '- [x] Read this page\n- [ ] Ask your questions', '| Country | Days |\n| --- | --- |\n| Germany | 30 |\n| France | 28 |', '```sh\nopen https://intranet.acme.test\n```', '> Rest is work too.',
       '<callout icon="💡" color="yellow_bg">\nNot sure? Ask.\n</callout>', 'The rule is <span color="red" discussion-urls="discussion://TALK">new</span>.',
-    ].join('\n\n').replace('PERSON', userId('olivia')).replace('PLAN', bare(uuidOf('notion/plan'))).replace('TALK', uuidOf('notion/discussion/new')))
+    ].join('\n\n').replace('PERSON', userId('olivia')).replace('PLAN', bare(uuidOf('notion/plan'))).replace('TALK', uuidOf('notion/discussion/new')), { id: NOTION_HANDBOOK })
     page('Plan', 'adam', 20, { page: handbook.id }, 'What we do in spring.', { id: uuidOf('notion/plan') })
     page('Travel', 'mia', 15, { page: handbook.id }, 'By train.')
     const picture: Stored = { id: uuidOf('notion/file/menu.png'), name: 'menu.png', type: 'image/png', bytes: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), at: at(9), by: 'mia', state: 'uploaded', isUsed: true }
@@ -411,7 +413,7 @@ class Asked {
       if (one.type !== 'child') return { ...one, rich, children }
       const id = dashed(/([0-9a-f]{32})(?:[?#].*)?$/.exec((one.data.url ?? '').replaceAll('-', ''))?.[1] ?? '')
       if (!page?.blocks.some(({ data }) => data.id === id) && !this.at.page(id)) throw wrong('Markdown errors blocked parsing: this made-up copy makes no new page from a tag.')
-      return { ...one, rich: [], children: [], data: { kind: one.data.kind!, id } }
+      return { ...one, rich: this.at.page(id)?.title ?? text(this.at.database(id)?.title ?? ''), children: [], data: { kind: one.data.kind!, id } }
     })
   }
 
@@ -1089,7 +1091,10 @@ export function createNotion(around: Around): AppService {
     }))
   }
   const written = (markdown: string): Block[] => {
-    try { return readMarkdown(markdown).blocks } catch (error) { throw new BadCommand(error instanceof Error ? error.message : String(error)) }
+    let blocks: Block[]
+    try { blocks = readMarkdown(markdown).blocks } catch (error) { throw new BadCommand(error instanceof Error ? error.message : String(error)) }
+    if (JSON.stringify(blocks).includes('"type":"child"')) throw new BadCommand('a page or a database below another one is made with "below"')
+    return blocks
   }
   const DOCS = 'https://developers.notion.com'
 

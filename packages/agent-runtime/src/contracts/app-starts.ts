@@ -30,7 +30,7 @@ export interface AskForStart extends AppStartWanted {
 
 export type AskedForStart =
   /** The oldest first. `more`: there are more in this time than anybody reads at once. `hasUntil`: the system can be asked for a shorter time. `unread`: how many nobody can read. */
-  | { ok: true; system: string; entries: AppEntry[]; more: boolean; hasUntil: boolean; unread: number; /** The system was asked to go on telling what is new by itself: null when it said yes, and else why not. */ toldByItself?: string | null }
+  | { ok: true; system: string; entries: AppEntry[]; more: boolean; hasUntil: boolean; unread: number; /** The times of this system are cut to the minute. */ wholeMinutes?: true; /** The system was asked to go on telling what is new by itself: null when it said yes, and else why not. */ toldByItself?: string | null }
   | { ok: false; code: string; message: string }
 
 /** An event as it came. */

@@ -22,8 +22,8 @@ import { findMessage, lockChat, storeProposals } from './store.ts'
 import { ENDED, fenced, inTurn, list, plural, ToolRefusal, type Said, type StudioTurnRef, type ToolsEnv } from './tools.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
-/** Names in one answer: what fits stands first. */
-const FOUND = 12
+/** Names in one answer: what fits stands first. More than one system does most things, and the person chooses the system. */
+const FOUND = 16
 /** A longer file of connections is not read here. */
 const CONNECTIONS_CHARS = 200_000
 /** Entries of a list, when the model does not write a number of its own. */

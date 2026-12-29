@@ -307,6 +307,7 @@ actions:
     undo: trash-page
     repeat: look
     right: [insert_content, read_content]
+    bounds: { parent: { of: values } }
     input:
       type: object
       properties:
@@ -331,6 +332,7 @@ actions:
     undo: trash-page
     repeat: look
     right: [insert_content, read_content]
+    bounds: { database: { of: values } }
     input: { type: object, properties: { database: *database, title: *title, text: *text, more: &more { type: object, title: Fields of the database, properties: {} } }, required: [database, title] }
     output: *made
     record: rows/{database}
@@ -396,6 +398,7 @@ actions:
     undo: null
     repeat: look
     right: *writes
+    bounds: { database: { of: values } }
     input: { type: object, properties: { database: *database, page: *page, title: *title, more: *more }, required: [database, page] }
     output: *one
     record: page/{page}
@@ -416,6 +419,7 @@ actions:
     undo: null
     repeat: look
     right: [update_content, insert_content, read_content]
+    bounds: { toPage: { of: values }, toDatabase: { of: values } }
     input:
       type: object
       properties:
@@ -544,7 +548,7 @@ starts:
   row-made:
     version: "1"
     title: { en: There is a new row in a database, de: Es gibt eine neue Zeile in einer Datenbank }
-    about: { en: "What is made in the minute in which the workflow is switched on can be missing: Notion tells times only to the minute.", de: "Was in der Minute des Einschaltens entsteht, kann fehlen: Notion nennt Zeiten nur auf die Minute." }
+    about: { en: "Notion tells times only to the minute, so a row that was made some seconds before the workflow was switched on is told too.", de: "Notion nennt Zeiten nur auf die Minute: Eine Zeile, die Sekunden vor dem Einschalten entstand, wird auch gemeldet." }
     words:
       en: [when an entry is made, new record in Notion, new task in a database, form was sent]
       de: [wenn ein Eintrag angelegt wird, neuer Datensatz in Notion, neue Aufgabe in einer Datenbank, Formular wurde gesendet]
@@ -560,7 +564,7 @@ starts:
       required: [database]
     output: { type: object, properties: *fields, required: *there }
     fields: *from
-    ask: { every: 5m, id: "{page}", time: madeAt, open_end: true, code: rows-made, answer: { list: rows } }
+    ask: { every: 5m, id: "{page}", time: madeAt, open_end: true, whole_minutes: true, code: rows-made, answer: { list: rows } }
 
   row-changed:
     version: "1"
@@ -574,7 +578,7 @@ starts:
     input: { type: object, properties: { database: *database, field: *only_field, value: *only_value, alsoOwn: *alsoOwn }, required: [database] }
     output: { type: object, properties: { <<: *fields, change: { type: string, title: Number of the change }, changedBy: { type: string, title: Number of whoever changed it } }, required: [page, title, link, madeAt, changedAt, change, changedBy] }
     fields: *from
-    ask: { every: 5m, id: "{change}", time: changedAt, open_end: true, code: rows-changed, answer: { list: changes } }
+    ask: { every: 5m, id: "{change}", time: changedAt, open_end: true, whole_minutes: true, code: rows-changed, answer: { list: changes } }
 
   comment-written:
     version: "1"
@@ -588,4 +592,4 @@ starts:
     input: { type: object, properties: { page: *page, alsoOwn: *alsoOwn }, required: [page] }
     output: { type: object, properties: { page: *number, title: { type: string, title: Title of the page }, <<: *comment, link: *link }, required: [page, title, comment, thread, text, at, link] }
     fields: *comment_from
-    ask: { every: 5m, id: "{comment}", time: at, open_end: true, code: new-comments, answer: { list: comments } }
+    ask: { every: 5m, id: "{comment}", time: at, open_end: true, whole_minutes: true, code: new-comments, answer: { list: comments } }
