@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { stepsOf } from '../facts.ts'
-import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
+import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
 import { waitingStep } from '../waiting.ts'
 
 const ID = '01a2273d-97a2-7000-9e62-918f72541c90'
@@ -428,6 +428,27 @@ describe('the step that waits on the home of the project (SHL-3)', () => {
     // it goes on with a comparison by itself, and not with a run that somebody paused
     expect(waits({ compare }, { goesOn: true })).toBeNull()
     expect(waits({ write: write(run('paused', { pause: 'person' })) }, { goesOn: true })).toBe('write')
+  })
+
+  test('asked only for what is next, the sorting and the writing answer before the steps after them are read', () => {
+    const first = (more: Partial<Steps>, on = ON) => nextOfWriting(steps(more), on)
+    const answered: Array<[Partial<Steps>, string]> = [
+      [{ read: read({ sorted: [], languages: [] }), sort: sort(), write: write(null) }, 'read'],
+      [{ sort: sort(aSort({ state: 'draft', waiting: 10, sorted: 0 })), write: write(null) }, 'sort'],
+      [{ write: write(null) }, 'write'],
+      [{ write: write(run('paused', { pause: 'person' })) }, 'write'],
+    ]
+    for (const [more, step] of answered) {
+      const next = first(more)
+      if (next === null || next === 'later') throw new Error(`${step}: the writing should say what is next, not ${next}`)
+      for (const goesOn of [false, true]) expect([step, goesOn, waitingStep({ steps: null, next }, { goesOn }, ID)]).toEqual([step, goesOn, waits(more, { goesOn })])
+      expect(waitingStep({ steps: null, next }, { goesOn: false }, ID)).toBe(step as never)
+    }
+    // the steps after them decide, or a person does: then all of them are read
+    expect(first({})).toBe('later')
+    expect(first({ write: write(null) }, { ...ON, write: false })).toBe('later')
+    expect(first({ write: write(run('running')) })).toBeNull()
+    for (const step of ['read', 'sort', 'write'] as const) expect(first({ write: write(null), [step]: unavailable(step) })).toBeNull()
   })
 
   test('nothing without a rule or where it is switched off, and nothing is guessed when a step cannot be read', () => {

@@ -260,13 +260,9 @@ export interface Next {
 /** Pauses that end when somebody starts the step again. */
 const AGAIN: ReadonlySet<OldSystemReason | null> = new Set(['person', 'stopped', 'budget', 'failures', 'agent_unavailable'])
 
-/**
- * The step to go on with, in their order; null while the one before it works, or waits for something else than a start.
- * `on`: the switches of the steps; one that is off is passed over.
- */
-export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; check: boolean; compare: boolean }): Next | null {
-  const { read, sort, write, check, compare } = steps
-  if ([read, sort, write, compare].some((s) => s.state === 'unavailable')) return null
+/** What {@link nextOf} says when the sorting or the writing decide it; `later`: the steps after them do. */
+export function nextOfWriting({ read, sort, write }: Pick<Steps, 'read' | 'sort' | 'write'>, on: { sort: boolean; write: boolean }): Next | null | 'later' {
+  if ([read, sort, write].some((s) => s.state === 'unavailable')) return null
   if (on.sort) {
     const { all, read: done, failed } = read.numbers!.repositories
     if (read.state !== 'going' && sort.numbers!.sortIds.length === 0 && all > 0) return { step: 'sort', action: 'plan', id: null, mayStartItself: true }
@@ -285,6 +281,18 @@ export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; check:
     if (write.state === 'needs_you' && AGAIN.has(write.reason)) return { step: 'write', action: 'continue', id: runId, mayStartItself: write.reason === 'budget' }
     if (toReview + toAccept > 0) return null
   }
+  return 'later'
+}
+
+/**
+ * The step to go on with, in their order; null while the one before it works, or waits for something else than a start.
+ * `on`: the switches of the steps; one that is off is passed over.
+ */
+export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; check: boolean; compare: boolean }): Next | null {
+  const { write, check, compare } = steps
+  if (compare.state === 'unavailable') return null
+  const first = nextOfWriting(steps, on)
+  if (first !== 'later') return first
   if (on.check) {
     if (check.state === 'going' || check.numbers === null) return null
     const { runId, rules } = check.numbers

@@ -45,8 +45,9 @@ interface Marked {
   last: { row: Outcome; isSame: boolean } | null
 }
 
-async function marked(tx: OrgTx, projectId: string, documentIds: readonly string[], versions: boolean): Promise<Marked[]> {
-  const rules = documentIds.length === 0 ? [] : await rulesWithCode(tx, projectId, documentIds)
+async function marked(tx: OrgTx, projectId: string, documentIds: readonly string[], versions: boolean, read?: readonly RuleWithCode[]): Promise<Marked[]> {
+  const wanted = new Set(documentIds)
+  const rules = documentIds.length === 0 ? [] : (read?.filter((r) => wanted.has(r.documentId)) ?? (await rulesWithCode(tx, projectId, documentIds)))
   const known = new Map<string, Outcome[]>()
   for (const o of rules.length === 0 ? [] : await outcomesOf(tx, projectId, rules.map((r) => r.textKey), versions)) for (const key of new Set([o.wordingKey, o.beforeKey])) known.set(key, [...(known.get(key) ?? []), o])
   return rules.map((rule) => {
@@ -114,10 +115,11 @@ export async function checkedRules(tx: OrgTx, projectId: string, documentIds: re
 
 const COUNTED = { decided: 'decided', hidden: 'hidden', not_checked: 'left' } as const satisfies Partial<Record<CodeCheckStand, keyof CodeCheckCounts>>
 
-export async function countChecked(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<CodeCheckCounts> {
+/** `read`: the rules of these features and maybe of others, for a caller that has them already. */
+export async function countChecked(tx: OrgTx, projectId: string, documentIds: readonly string[], read?: readonly RuleWithCode[]): Promise<CodeCheckCounts> {
   const n: CodeCheckCounts = { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0 }
   const waiting: Outcome[] = []
-  for (const m of await marked(tx, projectId, documentIds, false)) {
+  for (const m of await marked(tx, projectId, documentIds, false, read)) {
     const stand = standOf(m)
     if (stand === null) {
       n.noCode++

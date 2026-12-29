@@ -25,9 +25,9 @@ export function isTechnical(line: Pick<EvidenceLines, 'path' | 'from' | 'to'>, f
   return at > line.to
 }
 
-/** The rules of the project's features that lines of code are named for, without those that are about technical code only. */
-export async function businessRules(tx: OrgTx, projectId: string): Promise<RuleWithCode[]> {
-  const rules = await rulesWithCode(tx, projectId)
+/** The rules of the project's features that lines of code are named for, without those that are about technical code only. `read`: `rulesWithCode` of the project, for a caller that has it. */
+export async function businessRules(tx: OrgTx, projectId: string, read?: readonly RuleWithCode[]): Promise<RuleWithCode[]> {
+  const rules = read ?? (await rulesWithCode(tx, projectId))
   const paths = new Map<string, Set<string>>()
   for (const l of rules.flatMap((r) => r.evidence)) if (l.repositoryId) paths.set(l.repositoryId, (paths.get(l.repositoryId) ?? new Set()).add(l.path))
   const technical = new Map<string, Map<string, TechnicalFile>>()
@@ -49,9 +49,9 @@ async function rulesThatDiffer(tx: OrgTx, planId: string): Promise<Set<string>> 
 }
 
 /** What is known of every rule now, read up to their texts. Nothing of the plan is written. */
-export async function lookAtRules(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId' | 'agentJobId'>, files: readonly ComparedFile[], at: Date): Promise<SortedRules & { now: RuleWithCode[] }> {
+export async function lookAtRules(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId' | 'agentJobId'>, files: readonly ComparedFile[], at: Date, read?: readonly RuleWithCode[]): Promise<SortedRules & { now: RuleWithCode[] }> {
   await syncProjectRules(tx, plan.projectId, at)
-  const now = (await businessRules(tx, plan.projectId)).slice(0, L.rules)
+  const now = (await businessRules(tx, plan.projectId, read)).slice(0, L.rules)
   const differ = await tx.readFilesAs('platform', () => rulesThatDiffer(tx, plan.id))
   const sorted = sortRules(await readRules(tx, plan.id), now.map((r) => ({ id: r.id, textKey: r.textKey, differs: differ.has(`${r.id} ${r.textKey}`) })), files, { isWorking: plan.agentJobId !== null, at })
   return { ...sorted, now }

@@ -12,7 +12,7 @@ import { SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import type { ProjectParams } from '../old-system/useOldSystem'
-import { areasFound, FIND_FROM, figureLine, FIRST_FORM, FORM_HINT_KEYS, FORM_KEYS, formFault, formOf, nowBody, publishBody, publishProblem, RULES_HINT_KEYS, RULES_KEYS, toggled, type PublishForm as Form } from './model'
+import { areasFound, areasInAll, FIND_FROM, figureLine, FIRST_FORM, FORM_HINT_KEYS, FORM_KEYS, formFault, formOf, nowBody, publishBody, publishProblem, RULES_HINT_KEYS, RULES_KEYS, toggled, type PublishForm as Form } from './model'
 import { useHolds, type Counted } from './usePublications'
 
 const TICK = 'mt-0.5 size-4 shrink-0 accent-accent-solid'
@@ -66,7 +66,7 @@ function Areas({ areas, chosen, busy, fault, onChange }: { areas: OldSystemFiles
         value={chosen === null ? 'all' : 'some'}
         busy={busy}
         options={[
-          { value: 'all', name: t('specs.oldSystemFiles.form.areasAll', n(areas.length)) },
+          { value: 'all', name: t('specs.oldSystemFiles.form.areasAll', n(areasInAll(areas))) },
           { value: 'some', name: t('specs.oldSystemFiles.form.areasSome') },
         ]}
         onPick={(value) => onChange(value === 'all' ? null : [])}

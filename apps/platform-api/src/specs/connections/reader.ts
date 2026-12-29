@@ -100,12 +100,17 @@ function thingOf(tx: OrgTx, projectId: string, start: Start): SqlFragment {
   }
 }
 
+/**
+ * The thing, its project, and how the statements after this one are planned. The one for the links of a step has an arm for each kind of
+ * link: PostgreSQL takes 60 ms to plan it and 5 to answer it, and plans it anew each time unless it is told to keep the plan. The things
+ * of a step are one JSON value to it, so a plan made for their values would be no other one.
+ */
 async function readStart(tx: OrgTx, projectId: string, userId: string, start: Start): Promise<{ ref: string; context: StepContext; roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>; hasPersonAccess: boolean; isGuest: boolean; slugs: ReadonlySet<string> }> {
   const [row] = await tx.named('specs.connections.start')<StartRow>`
     select p.key as "projectKey", array(select g.slug from org_slugs g where g.org_id = p.org_id union select o.slug from organizations o where o.id = p.org_id) as slugs, ${firstRootsSql(tx, projectId)} as roots,
       coalesce((select g.agent_reads_person_access from org_git_settings g where g.org_id = p.org_id), false) as "hasPersonAccess",
       exists (select 1 from guest_projects(${userId}::uuid) g where g.project_id = p.id) as "isGuest",
-      (${thingOf(tx, projectId, start)}) as thing
+      (${thingOf(tx, projectId, start)}) as thing, set_config('plan_cache_mode', 'force_generic_plan', true)
     from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId}`
   const thing = row?.thing
   if (!row || !thing || thing.ref === null || thing.ref.startsWith('closed:')) throw new ApiError('not_found')

@@ -129,6 +129,26 @@ describe('placing findings', () => {
     expect(placed.map((f) => textAt(doc, f.from, f.to))).toEqual(['Find the open files', 'Find the open files', 'Cancel', 'a note', 'Cancel', 'Tidy up', 'After.'])
   })
 
+  test('each line of a list of 1,500 finds its own item, also among many alike, and the list is read once', () => {
+    const items = Array.from({ length: 1_500 }, (_, i) => (i % 3 === 0 ? 'THE shop SHALL send a letter' : `THE **shop** SHALL send letter ${i} of [the box](https://x.test/${i})`))
+    const doc = stateOf(['# Rules', '', ...items.map((text, i) => `${i + 1}. ${text}`), ''].join('\n')).doc
+    let read = 0
+    doc.child(1).descendants((node) => {
+      const each = node.forEach.bind(node)
+      if (node.isTextblock) node.forEach = (f) => (read++, each(f))
+    })
+    const lines = items.map((_, i) => i + 3)
+    // not in their order, as findings by their weight are
+    const asked = [...lines.filter((l) => l % 2 === 0).reverse(), ...lines.filter((l) => l % 2 === 1)]
+    const { markdown, blockLines } = serializeSpecDocWithLines(doc)
+    read = 0
+    const placed = placeLines(asked, { doc, markdown, blockLines })
+    expect(read).toBeLessThanOrEqual(items.length)
+    const at: number[] = []
+    doc.child(1).descendants((node, pos) => void (node.isTextblock && at.push(doc.child(0).nodeSize + 1 + pos + 1)))
+    expect(placed.map((p) => at.indexOf(p!.from))).toEqual(asked.map((l) => l - 3))
+  })
+
   describe('a line whose change waits for a decision', () => {
     const note = '   _Quality target: Answer time. Measured by: load test_'
     const NOTED = [
