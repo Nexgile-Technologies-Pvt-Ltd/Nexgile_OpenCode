@@ -456,6 +456,32 @@ test('isolation: another person\'s notification and one of an organisation the p
   }
 })
 
+test('a toast from an organisation that the person came into while the page was open names it, and View leads there', async ({ page, org, addMember }) => {
+  await openAgents(page, org)
+  const other = await signedInRequestContext('owner@acme.test')
+  const hex = randomBytes(4).toString('hex')
+  const made = (await platformClient(other.request).call('orgs.create', { body: { name: `E2E inbox joined ${hex}`, slug: `e2e-inbox-joined-${hex}` } })).org
+  const joined: TestOrg = { id: made.id, slug: made.slug, name: made.name, owner: { email: other.user.email, userId: other.user.id } }
+  recordOrg(joined)
+  try {
+    const userId = await addMember(joined, org.owner.email, 'editor')
+    const client = platformClient(other.request)
+    const project = await client.call('specs.projects.create', { params: { orgId: joined.id }, body: { key: 'NEW', name: 'Web shop', visibility: 'private', description: null } })
+    await client.call('specs.members.put', { params: { orgId: joined.id, projectId: project.id, userId }, body: { role: 'editor' } })
+
+    // the page was never loaded again: it learns where the person belongs from the notification
+    const toast = toasts(page).filter({ hasText: title('specs.member.added') })
+    await expect(toast).toContainText('Web shop')
+    await expect(toast).toContainText(joined.name)
+    await toast.getByRole('button', { name: en('web.notifications.toast.view') }).click()
+    await expect(page).toHaveURL((url) => url.pathname.startsWith(`/o/${joined.slug}/specs/NEW`))
+    await expect(page.getByRole('main')).toBeVisible()
+  } finally {
+    await deleteOrg(joined).catch(() => {})
+    await other.request.dispose()
+  }
+})
+
 test('leaving pages while the notification code loads leaves no error, and the next page has the bell', async ({ page, org }) => {
   // The dev server's module or the built chunk of each part, and the store they share
   const late = /\/(?:NotificationBell|ShellToaster|runtime|inbox-store)[^/]*\.(?:tsx?|js)(?:\?|$)/

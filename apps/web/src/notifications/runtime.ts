@@ -24,13 +24,14 @@ import { alertOf, alertSubject, isSaidOn, showBrowserNotification, type Alert, t
 import { isEmailOnly, lineWords, linesOf, notificationTypeInfo, titleKeyOf } from './catalogue'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
+import { NewOrgs } from './new-org'
 import { pausedUntil } from './paused'
 import { isThreadInView } from '../specs/comments/read-event'
 // SPC-16: the `specs.` links register here too, so the inbox and alerts have them before the Specs area ever loaded
 import '../specs/notification-links'
 // #1580: and those of Studio
 import '../studio/notification-links'
-import { NOTIFICATIONS_CHANNEL, NotificationCenter, type ChannelLike, type LockManagerLike } from './stream'
+import { NOTIFICATIONS_CHANNEL, NotificationCenter, type CenterEvent, type ChannelLike, type LockManagerLike } from './stream'
 
 const notificationsPage: NotificationsPage = {
   storage: () => {
@@ -174,6 +175,42 @@ export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
 /** About a comment thread that the person has open: they see the comment itself. */
 const isInOpenThread = (item: InboxItem): boolean => item.type.startsWith('specs.comment.') && typeof item.payload.threadId === 'string' && isThreadInView(item.payload.threadId)
 
+/** Alerts the person of what came in, if it calls for it. */
+function alertEvent(event: CenterEvent): void {
+  alertOf(event, {
+    isLeader: () => notificationCenter.isLeader(),
+    isPaused: () => pausedUntil(sessionStore.snapshot().session?.user.id) !== null,
+    isVisible: () => document.visibilityState === 'visible',
+    browserNotificationsAllowed: () => browserNotifications.state() === 'granted' && browserSwitchOn(),
+    shownInApp: type => {
+      const info = notificationTypeInfo(type)
+      return !info || !isEmailOnly(info)
+    },
+    describe: describeItem,
+    isOnScreen: (item, link) => document.visibilityState === 'visible' && document.hasFocus() && (isSaidOn(item.type, link, window.location) || isInOpenThread(item)),
+    markRead: item => void markItemRead(item),
+    toast: alert =>
+      withToast(toast =>
+        toast(alert.title, {
+          id: `nexgile-notification-${alert.item.id}`,
+          ...(alert.subject ? { description: alert.subject } : {}),
+          ...(alert.link ? { action: { label: i18n.t('web.notifications.toast.view'), onClick: () => openItem(alert.item) } } : {}),
+        }),
+      ),
+    browserNotification: alert =>
+      showBrowserNotification(notificationsPage.notificationApi() as unknown as NotificationConstructor | undefined, alert, () => {
+        window.focus()
+        openItem(alert.item)
+      }),
+    breadcrumb,
+  })
+}
+
+const newOrgs = new NewOrgs({
+  knows: orgId => orgOfItem({ orgId }) !== null,
+  ask: () => Promise.all([sessionStore.refresh(), guestOrgs.refresh()]),
+})
+
 let alertsOff: (() => void) | null = null
 
 /** Starts the stream and the alerts (signed in). */
@@ -183,32 +220,9 @@ export function startNotifications(): void {
   alertsOff = notificationCenter.subscribe(event => {
     // `OrgRoute` then closes the pages of an organisation that they do not belong to any more
     if (event.kind === 'me') void sessionStore.refresh()
-    alertOf(event, {
-      isLeader: () => notificationCenter.isLeader(),
-      isPaused: () => pausedUntil(sessionStore.snapshot().session?.user.id) !== null,
-      isVisible: () => document.visibilityState === 'visible',
-      browserNotificationsAllowed: () => browserNotifications.state() === 'granted' && browserSwitchOn(),
-      shownInApp: type => {
-        const info = notificationTypeInfo(type)
-        return !info || !isEmailOnly(info)
-      },
-      describe: describeItem,
-      isOnScreen: (item, link) => document.visibilityState === 'visible' && document.hasFocus() && (isSaidOn(item.type, link, window.location) || isInOpenThread(item)),
-      markRead: item => void markItemRead(item),
-      toast: alert =>
-        withToast(toast =>
-          toast(alert.title, {
-            id: `nexgile-notification-${alert.item.id}`,
-            ...(alert.subject ? { description: alert.subject } : {}),
-            ...(alert.link ? { action: { label: i18n.t('web.notifications.toast.view'), onClick: () => openItem(alert.item) } } : {}),
-          }),
-        ),
-      browserNotification: alert =>
-        showBrowserNotification(notificationsPage.notificationApi() as unknown as NotificationConstructor | undefined, alert, () => {
-          window.focus()
-          openItem(alert.item)
-        }),
-      breadcrumb,
+    newOrgs.whenKnown(event, () => {
+      // signed out meanwhile
+      if (alertsOff) alertEvent(event)
     })
   })
 }
