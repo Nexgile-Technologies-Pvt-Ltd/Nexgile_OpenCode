@@ -593,7 +593,7 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0, extr
 export type ThemeFilters = Omit<ThemesQuery, 'sort' | 'assignee'> & { assignee?: string | 'none' }
 
 /**
- * The project's themes, by number (oldest first), filtered by status and FB-2's type, priority, feature, assignee and
+ * The project's themes (the newest 1,000), by number (oldest first), filtered by status and FB-2's type, priority, feature, assignee and
  * label (a name, any case). `sort` puts the themes with the most quotes or items first, or orders them by one of FB-2's
  * fields (`sortThemes`).
  */
@@ -619,7 +619,7 @@ export async function listThemes(tx: OrgTx, projectId: string, filters: ThemeFil
       and (${filters.label ?? null}::text is null or exists (
         select 1 from feedback_theme_labels tl join work_item_labels l on l.org_id = tl.org_id and l.id = tl.label_id
         where tl.org_id = t.org_id and tl.theme_id = t.id and lower(l.name) = lower(${filters.label ?? null}::text)))
-    order by number
+    order by number desc
     limit 1000`
   const ids = rows.map((r) => r.id)
   const counts = await themeCounts(tx, ids)
