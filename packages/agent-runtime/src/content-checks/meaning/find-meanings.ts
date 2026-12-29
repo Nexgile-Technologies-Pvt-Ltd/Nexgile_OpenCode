@@ -71,6 +71,8 @@ const ROLES = set(`
 /** Behind these somebody is named: `der Fahrer hieß Kaiser`. */
 const NAMED = set("hiess heisst heisse namens genannt named called s'appelle s'appelait m'appelle nomme nommee llama llamaba llamo llamado llamada gezeichnet gez signed firmado signe")
 
+/** What one does with a thing, and a name too: `Read an invoice`, as the title of a tool says it. `Pierre a signé` is none of them. */
+const COMMANDS = set('read bill grant chase pick page pack mark trace skip carry cook hunt sue pat hope ward bond peg')
 /** `one of many`, and so nobody in particular. */
 const ARTICLES = set('ein eine einen einem einer eines kein keine keinen a an un une una unos unas')
 
@@ -205,6 +207,8 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
 
   const inLists = (i: number, ...names: Array<keyof typeof lists>) => names.some((name) => knows(lists, name, plainOf(words[i]!.text)))
   const isNoun = (i: number) => isCommon(i) || inLists(i, 'large')
+  /** At the beginning of a sentence, before the thing that somebody shall do it with. */
+  const isCommand = (i: number) => COMMANDS.has(plainOf(words[i]!.text)) && /^an?$/.test(words[i + 1]?.text ?? '') && !/[\p{L}\p{N},]/u.test(words[i - 1]?.text ?? '')
   // `Swetlana Sommer`, `Hugo enviará`: the lists know the name, and the model does not speak against it
   for (let i = 0; i < words.length; i++) {
     if (titled.has(i) || !isLarge(words[i]) || ROLES.has(plainOf(words[i]!.text))) continue
@@ -214,7 +218,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     if (isPair && inLists(i, 'firstOften', 'first') && (inLists(i + 1, 'family') || !isNoun(i + 1)) && nameChance(i) + nameChance(i + 1) >= (isNoun(i) && isNoun(i + 1) ? 0.4 : inLists(i, 'firstOften') && !isNoun(i) ? (isCommon(i + 1) && next!.text.length < 4 ? 0.1 : 0) : 0.1)) {
       names.push({ first: i, last: i + 2 })
       i++
-    } else if (isNamed ? inLists(i, 'first', 'family') : inLists(i, 'firstOften') && nameChance(i) >= (isNoun(i) ? 0.2 : 0.05)) names.push({ first: i, last: i + 1 })
+    } else if (isNamed ? inLists(i, 'first', 'family') : !isCommand(i) && inLists(i, 'firstOften') && nameChance(i) >= (isNoun(i) ? 0.2 : 0.05)) names.push({ first: i, last: i + 1 })
   }
 
   // `Petra` at the end of a line and `Ziegenhals` at the beginning of the next
@@ -253,6 +257,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     if (to - from === 1 && !titled.has(from) && isNoun(from) && nameChance(from) < 0.4) continue
     if (COMPANY.has(plainOf(words[to]?.text ?? ''))) continue
     if (to - from === 1 && !titled.has(from)) {
+      if (isCommand(from)) continue
       if (THINGS.has(plainOf(words[from]!.text))) continue
       // `RDS`, `OIDC`: letters that stand for something else, unless a list knows the name
       if (isLoud(words[from]) && !inLists(from, 'firstOften', 'familyOften')) continue

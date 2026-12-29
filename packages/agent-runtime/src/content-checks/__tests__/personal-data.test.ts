@@ -120,6 +120,14 @@ describe('in the checks', () => {
       expect([text, await named(text!)]).toEqual([text, names])
   })
 
+  test('what one does with a thing is nobody, although people are called so: "Read an invoice", as the title of a tool says it', async () => {
+    const plain = 'Read an invoice. It only reads.\nBill a customer. Grant a discount. Chase an answer: Pick an offer. "Page an engineer"'
+    expect((await all(plain)).value as string).toBe(plain)
+    // somebody with this name is still found, whatever stands behind it
+    expect((await all('Grant Miller a signé.\nFrau Read an der Kasse. Mr Grant a customer. Today, Read signed the contract.')).value as string).not.toMatch(/Miller|Read|Grant a/)
+    expect((await all('Read an Klaus geschickt. Herr Read ist da.')).value as string).not.toContain('Read')
+  })
+
   test('a word behind "account" or "user" is no user name, also where the sentence ends', async () => {
     const plain = 'Find the new account yourself. Ask the user first... Der Benutzer wartet. Does the account exist?'
     expect((await all(plain)).value as string).toBe(plain)
