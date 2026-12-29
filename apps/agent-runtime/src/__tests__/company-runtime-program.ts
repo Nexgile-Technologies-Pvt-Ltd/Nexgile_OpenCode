@@ -1,10 +1,12 @@
 /**
- * One of several Runtimes of a large company as a program, for apps/web/e2e/studio/walk-administrator.e2e.ts (FIN-3, #2089): the real program
+ * One of several Runtimes of a large company as a program, for the walks in apps/web/e2e/studio (walk-administrator, walk-content-rules): the real program
  * with its Console, an area for work and one for the tests of drafts, the made-up finance system, a sign-in service with the test people, and
  * a model that follows a script and reads the letters of the template "Refund from a letter". It has a database of its own on the server of
  * TEST_DATABASE_URL, which goes with it.
  *
  *     bun apps/agent-runtime/src/__tests__/company-runtime-program.ts <what, as JSON>
+ *
+ * With `talks` people also talk with an agent there (the deed `helpdesk`), and a server of the company is asked about everything that leaves.
  *
  * It says "ready" with its address when it is connected. Then it takes a line for each deed of `DEEDS`, `<name> <number> <JSON>`, and says
  * `did <number>` with what came of it. It ends with SIGTERM.
@@ -14,17 +16,19 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
-import { startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
+import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
+import { readsLetters, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { readSettings } from '../settings.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { freePort } from './free-port.ts'
+import { helpdeskIn } from './helpdesk.ts'
 import { createInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-const { studio, code, publicKey, area, name, timeZone, keepsBack = [] } = JSON.parse(process.argv[2] ?? '{}') as
-  { studio: string; code: string; publicKey: string; area: string; name: string; timeZone: string; keepsBack?: string[] }
+const { studio, code, publicKey, area, name, timeZone, keepsBack = [], talks = false } = JSON.parse(process.argv[2] ?? '{}') as
+  { studio: string; code: string; publicKey: string; area: string; name: string; timeZone: string; keepsBack?: string[]; talks?: boolean }
 if (!studio || !code || !publicKey || !area) throw new Error('Needed: the address of Studio, a pairing code, the public key of the releases and the area.')
 
 const [business, port] = [await startFakeBusiness({ port: 0 }), await freePort()]
@@ -33,12 +37,26 @@ const signIn = await startFakeSignIn({
   users: [['owner', 'Olivia Owner'], ['admin', 'Adam Admin'], ['editor', 'Eddie Editor'], ['member', 'Mia Member'], ['viewer', 'Victor Viewer']].map(([who, name]) => ({ email: `${who}@acme.test`, name: name! })),
 })
 const model = startScriptedModel()
+/** What the model has read, for a walk that looks for a word there. */
+const heard: string[] = []
+model.script = (request) => {
+  heard.push([request.system, ...request.asked, ...request.answers].join('\n'))
+  // it says again what a person at the help desk has written last
+  return request.system.includes('help desk') ? { says: `You wrote: ${request.asked.at(-1)}` } : readsLetters(request)
+}
+/** The company's own check: a customer to whom nothing goes, and one about whom a person decides. */
+let isAway: 'for_actions' | null = null
+const exportControl = await companyServer(({ value, tool }) => {
+  if (isAway && tool?.kind === 'action') throw new Error('It is away.')
+  const text = JSON.stringify(value)
+  return text.includes('Sperberhof') ? { decision: 'stop', reason: 'Nothing goes to Sperberhof.' } : text.includes('Kranichfeld') ? { decision: 'ask', reason: 'Somebody has to look at Kranichfeld.' } : { decision: 'go_on' }
+})
 /** Whom an alert calls: what came is kept as it came. */
 const calls: unknown[] = []
 const onCall = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (request) => (calls.push(await request.json()), Response.json({})) })
 
 const ledgerly = (more = '') => `connections: { ledgerly: { kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY }${more} } }`
-const priced = (id: string) => `    ${id}: { main: { connection: made-up, model: made-up-1, prices: { input: "25.00", output: "50.00" } } }`
+const priced = (id: string) => `    ${id}: { ${['main', ...(talks ? ['reserve'] : [])].map((role, n) => `${role}: { connection: made-up, model: made-up-${n + 1}, prices: ${talks ? '{ input: "5.00", output: "25.00" }' : '{ input: "25.00", output: "50.00" }'} }`).join(', ')} }`
 let text = ''
 const t = await createInstallation((sound) => `${sound.slice(0, sound.indexOf('studio:'))
   .replace('https://tools.example.com/agents', `http://127.0.0.1:${port}/agents`)
@@ -46,18 +64,19 @@ const t = await createInstallation((sound) => `${sound.slice(0, sound.indexOf('s
   .replace('https://sign-in.example.com', signIn.issuer)}studio:
   address: ${studio}
   orders: [releases, try, tests, rules]
-  contentRules: true
+  contentRules: true${talks ? '\n  tellsConsole: true' : ''}
   keepsBack: [${keepsBack.join(', ')}]
   testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }
 network: { noProxy: [127.0.0.1] }
 releases:
   keys:
     - { name: Nordwerk, publicKey: { file: ./studio-key.pem } }
-areas:
+    - { name: test, publicKey: { file: ./release-key.pem } }
+${talks ? `checks:\n  exports: { kind: http, name: Export control, url: "${exportControl.url}", requireTls: false, secret: { env: CHECK_SECRET } }\n` : ''}areas:
   ${area}:
     name: ${name}
     timeZone: ${timeZone}
-    features: [alerts, budgets, quality, settings, connections, usage]
+    features: [alerts, budgets, quality, settings, connections, usage${talks ? ', chat, files, answer_sources, runs' : ''}]${talks ? '\n    checks: { exports: { places: [to_system], away: ask } }' : ''}
     roles: { administrator: { people: [admin@acme.test] }, auditor: { people: [viewer@acme.test] } }
     ${ledgerly()}
   try-out:
@@ -74,7 +93,7 @@ ${[area, 'try-out'].map(priced).join('\n')}
 `)
 writeFileSync(join(t.folder, 'studio-key.pem'), publicKey)
 const beside = (url: string) => Object.assign(new URL(url), { pathname: '/postgres' }).href
-const env = { ...t.env, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, TESTS_URL: beside(t.env.DB_URL!), TESTS_OWNER_URL: beside(t.env.DB_OWNER_URL!) }
+const env = { ...t.env, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, CHECK_SECRET: COMPANY_SECRET, TESTS_URL: beside(t.env.DB_URL!), TESTS_OWNER_URL: beside(t.env.DB_OWNER_URL!) }
 Object.assign(t.env, env)
 t.settings((made) => (text = made))
 const file = join(t.folder, 'runtime.yaml')
@@ -110,18 +129,28 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { id: release.id, version: release.version }
   },
   /** A letter comes in. It answers with the run as it is when it asks a person or is over. */
-  async letter({ invoice = 'inv-1001', amount, customer = 'cus-1001' }: { invoice?: string; amount: string; customer?: string }) {
-    const { runId } = await ask('POST', '/workflows/refund/runs', { input: { letterId: `letter-${crypto.randomUUID().slice(0, 8)}`, customerId: customer, letter: `The chairs of invoice ${invoice} arrived broken. I want my ${amount} euros back.` } })
+  async letter({ invoice = 'inv-1001', amount, customer = 'cus-1001', words = '' }: { invoice?: string; amount: string; customer?: string; /** At its end. */ words?: string }) {
+    const { runId } = await ask('POST', '/workflows/refund/runs', { input: { letterId: `letter-${crypto.randomUUID().slice(0, 8)}`, customerId: customer, letter: `The chairs of invoice ${invoice} arrived broken. I want my ${amount} euros back.${words && ` ${words}`}` } })
     let state = ''
     let asks = false
     await until('it asks a person, waits, or is over', async () => {
       state = (await ask('GET', `/runs/${runId}`)).state
-      asks = (await ask('GET', '/inbox?kind=approval')).entries.some((entry: { run: string }) => entry.run === runId)
+      // in the record, because the helper has no role that would see it in the inbox
+      asks = (await ask('GET', `/runs/${runId}/events?limit=500`)).events.some(({ event }: { event: { type: string } }) => event.type === 'approval.asked')
       return asks || ['done', 'failed', 'canceled', 'waiting'].includes(state)
     })
     return { runId, state, asks }
   },
   ask: ({ method, path, body }: { method: string; path: string; body?: unknown }) => ask(method, path, body),
+  /** The agent of the help desk works there, and everybody with a role of an employee can talk with it. */
+  helpdesk: async () => void (await helpdeskIn(program!, { models: { main: 'made-up-1', reserve: 'made-up-2' } }, area)),
+  /** The words that the model has read since the last time. */
+  heard: async () => heard.splice(0),
+  /** The company's check does not answer any more, to nothing or only about actions, or it does again. */
+  check: async ({ away }: { away: 'for_all' | 'for_actions' | null }) => {
+    exportControl.fails('gone', away === 'for_all' ? Number.POSITIVE_INFINITY : 0)
+    isAway = away === 'for_actions' ? away : null
+  },
   mails: async () => mails(),
   calls: async () => calls,
   onCall: async () => ({ address: `${onCall.url.origin}/agents` }),
@@ -136,7 +165,7 @@ async function stop(exit: number): Promise<void> {
   if (isStopping) return
   isStopping = true
   await t.drop()
-  await Promise.all([business.stop(), model.stop(), signIn.close(), onCall.stop(true)])
+  await Promise.all([business.stop(), model.stop(), signIn.close(), onCall.stop(true), exportControl.stop()])
   process.exit(exit)
 }
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void stop(0))
