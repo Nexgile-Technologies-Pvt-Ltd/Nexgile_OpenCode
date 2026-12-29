@@ -226,7 +226,8 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await page.keyboard.press('Enter')
   await expect.poll(() => asked(page).longerThanMs).toBe('1500')
 
-  await page.goto(`${bench.address}/areas/vista/runs`)
+  // "found by what stands in the record" above leaves a run of another workflow here, and it is the newest
+  await page.goto(`${bench.address}/areas/vista/runs?workflow=pay`)
   await rows(page).nth(0).getByRole('checkbox').press('Space')
   await expect(main(page).getByText('Choose a second one to compare them.')).toBeVisible()
   await rows(page).nth(1).getByRole('checkbox').press('Space')

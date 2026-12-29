@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { howToAnswer } from '@nexgile/agent-spec/a2a'
 import type { Actor, BoxLimit, CodeRefusal, ComputerDoes, ComputerEnd, ContentGapKind, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, LeftOut, NotAsked, PassedOver, PassedOverReason, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
+import { indexRun } from '../run-index.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
 import { eachOnce } from '../used.ts'
@@ -430,6 +431,28 @@ test('a search in a knowledge base has the way to what it found, for whoever may
   expect(links(writes!)).toEqual([])
   expect(links(done!, NAMES)).toEqual([])
   for (const id of ['constructor', 'toString']) expect(links(done!, { ...NAMES, searches: { [id]: () => '/never' } })).toEqual([])
+})
+
+test('what is said about one file of thirty names it, for whoever may read the names', () => {
+  const about: RunEvent[] = [
+    { type: 'file.read', v: 1, file: 'file-1', pages: 1, words: 12, unsure: 0, unread: 0 },
+    { type: 'file.read', v: 2, file: 'file-1', why: 'password', holds: [{ what: 'files', count: 1 }], noticed: [], recognised: null },
+    { type: 'file.rows', v: 1, step: 'read-letter', file: 'file-1', result: 'ordered', sheet: null, rows: 3 },
+    { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 7, was: 'l2', now: '12' },
+    { type: 'file.shown', v: 1, step: 'read-letter', file: 'file-1', pages: [1], unread: [], covered: 0 },
+  ]
+  const told = (first: RunEvent, language: 'en' | 'de' = 'en') => {
+    const all = views([first, ...about])
+    const index = indexRun(all, NAMES)
+    return all.slice(1).map((view) => sentenceOf(view, index, wordsFor(language, all)).facts.filter(({ label }) => label === (language === 'en' ? 'File' : 'Datei')).flatMap(({ values }) => values.map(({ value }) => value)))
+  }
+  const given: RunEvent = { type: 'file.given', v: 1, file: 'file-1', field: 'papers.7', name: 'claim.zip', mediaType: 'application/zip', size: 2_938, digest: 'd', lookedBy: null }
+  expect(told(given)).toEqual(about.map(() => ['claim.zip']))
+  expect(told(given, 'de')).toEqual(about.map(() => ['claim.zip']))
+  expect(told({ type: 'file.came', v: 1, requestKey: 'read', connection: 'archive', file: 'file-1', field: 'find.file', name: 'contract.pdf', mediaType: 'application/pdf', size: 9, digest: 'd', lookedBy: null })).toEqual(about.map(() => ['contract.pdf']))
+  // without the right to it, the name is empty, and a file of another run has none here
+  expect(told({ ...given, name: '' })).toEqual(about.map(() => []))
+  expect(told({ ...given, file: 'file-2' })).toEqual(about.map(() => []))
 })
 
 test('a page of the web that was read has the way to it, once, and a document of a knowledge base the way to the one of then', () => {

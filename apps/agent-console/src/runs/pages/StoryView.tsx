@@ -4,7 +4,7 @@ import { withLateTexts } from '../../i18n/index.ts'
 import { byName, GivenFiles, nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
-import type { StoryGroup, StoryItem, StoryLine } from '../story.ts'
+import { keyOf, type StoryGroup, type StoryItem, type StoryLine } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { ValueState } from '../types.ts'
 import type { Fact } from '../words.ts'
@@ -48,8 +48,6 @@ export function StoryView({ items, ...shown }: Shown & { items: readonly StoryIt
     </LongList>
   )
 }
-
-const keyOf = (item: StoryItem): string => (item.kind === 'group' ? `group ${item.key}` : `line ${item.number}`)
 
 function Item({ item, ...shown }: Shown & { item: StoryItem }) {
   return (

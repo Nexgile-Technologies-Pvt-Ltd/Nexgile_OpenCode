@@ -43,6 +43,8 @@ export interface Asked {
   pressOf?(requestKey: string): string | null | undefined
   /** The title of a job in the plan of a step. */
   titleOfJob?(planKey: string, job: string): string | undefined
+  /** What a file of the run is called. */
+  nameOfFile?(id: string): string | undefined
 }
 
 type Said = ReadonlyArray<Fact | null | Fact[]>
@@ -78,6 +80,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     return request ? words.tool(request.tool) : words.t(asked.pressOf?.(requestKey) === undefined ? 'runs.anAction' : 'runs.aPress')
   }
   const isRead = (requestKey: string): boolean => asked.action(requestKey)?.tool.kind === 'read'
+  /** A run can have thirty files, and an event about one of them has only its number. */
+  const whichFile = (file: string): Fact | null => fact('runs.fact.file', asked.nameOfFile?.(file) ?? null)
 
   /**
    * Whether a person looked at the system, because nobody knew how an attempt had ended. Who takes an action back does that in their own name,
@@ -167,7 +171,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'file.read': {
       const recognised = event.v === 1 ? event : event.recognised
-      const about = event.v === 1 ? [] : [fact('runs.fact.holds', holdsText(words, event.holds) || null), fact('runs.fact.noticed', noticedTexts(words, event.noticed).join(', ') || null)]
+      const about = event.v === 1 ? [whichFile(event.file)] : [whichFile(event.file), fact('runs.fact.holds', holdsText(words, event.holds) || null), fact('runs.fact.noticed', noticedTexts(words, event.noticed).join(', ') || null)]
       if (recognised === null) {
         const why = event.v === 1 ? null : event.why
         return say('plain', why === null ? sentence('runs.story.fileText') : sentence('runs.story.fileNoText', { why: whyText(words, why) }), ...about)
@@ -177,16 +181,17 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', count === 0 ? sentence(unread === 0 ? 'runs.story.fileEmpty' : 'runs.story.fileUnread') : unread === 0 ? sentence('runs.story.fileRead', values) : sentence('runs.story.fileReadPartly', values), ...about)
     }
     case 'file.rows':
-      return say('plain', sentence('runs.story.fileRows', { step: words.step(event.step), count: event.rows }), fact('runs.fact.result', event.result), fact('runs.fact.sheet', event.sheet))
+      return say('plain', sentence('runs.story.fileRows', { step: words.step(event.step), count: event.rows }), whichFile(event.file), fact('runs.fact.result', event.result), fact('runs.fact.sheet', event.sheet))
     case 'file.corrected': {
       const { page, was, now } = event
       const noWord = was === '' && now === '' ? null : words.t('runs.value.noWord')
-      return say('plain', sentence('runs.story.wordChecked', { who: words.person('id' in actor ? actor.id : ''), page }), fact('runs.fact.wordWas', was || noWord), fact('runs.fact.wordNow', now || noWord))
+      return say('plain', sentence('runs.story.wordChecked', { who: words.person('id' in actor ? actor.id : ''), page }), whichFile(event.file), fact('runs.fact.wordWas', was || noWord), fact('runs.fact.wordNow', now || noWord))
     }
     case 'file.shown': {
       const { pages, unread, covered } = event
       const values = { step: words.step(event.step), count: pages.length }
       const about = [
+        whichFile(event.file),
         fact('runs.fact.pages', pages.join(', ')),
         fact('runs.fact.pagesUnread', unread.join(', ') || null),
         fact('runs.fact.covered', covered || null),

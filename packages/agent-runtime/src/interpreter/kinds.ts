@@ -118,6 +118,8 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     const pauseAfter = (code?: string): number => busyPauseMs(busy + 1, `${run.scope.runId}/${name.key}`, code)
     const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true | string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
+      // somebody has answered: a system can take a minute, and nobody waits for a person meanwhile
+      if (round > 0) await journal.stepWorks(run.scope, name)
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { decimalOf, indexRun, unitsOf } from '../run-index.ts'
 import { stepLines } from '../steps.ts'
-import { storyOf, type StoryLine } from '../story.ts'
+import { keyOf, storyOf, type StoryItem, type StoryLine } from '../story.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
 import { placeOf } from '../words.ts'
 import { begin, end, finished, lines, minutes, NAMES, started, views, wordsFor } from './made-up.ts'
@@ -37,6 +37,16 @@ const REFUND: RunEvent[] = [
   begin('booked', 'end'), end('booked'), end('allowed'),
   finished,
 ]
+
+test('at every moment of a run each line of its story has a key of its own, also the branch that was taken beside its first step', () => {
+  const keysOf = (items: readonly StoryItem[]): string[][] => [items.map(keyOf), ...items.flatMap((item) => (item.kind === 'group' ? keysOf(item.items) : []))]
+  const events = views(REFUND)
+  const twice = events.flatMap((_, at) => keysOf(storyOf(events.slice(0, at + 1), wordsFor('en', events))).filter((keys) => new Set(keys).size < keys.length))
+  expect(twice).toEqual([])
+  // both stand there while the first step of the branch is under way, with the number of the same event
+  const now = events.slice(0, REFUND.findIndex((event) => event.type === 'step.started' && event.step === 'book') + 1)
+  expect(tell(now).slice(-2)).toEqual(['  Allowed or not: The refund is allowed.', '… “Book the refund” is under way.'])
+})
 
 describe('somebody outside the company is asked', () => {
   const invited = (id: string, about: 'question' | 'approval', askedId: string): RunEvent => ({ type: 'outside.asked', v: 1, outsideId: id, about, askedId, address: 'jonas@weber.test', name: 'Jonas Weber', language: 'en', until: deadline, link: 1, by: null, refused: null })
