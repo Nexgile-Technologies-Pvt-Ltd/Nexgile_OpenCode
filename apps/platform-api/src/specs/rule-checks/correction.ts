@@ -14,6 +14,7 @@ import { N, proposeSuggestion, suggestionMark, suggestionPartKind, type CollabDo
 import { typedCodeNames } from '@nexgile/spec-model/code-names'
 import { plainRuleText, splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { rewordedRule, rulesWithValues, ruleWords } from '@nexgile/spec-model/rule-values'
+import { featureHeadingLanguage } from '@nexgile/spec-model/features'
 import { removedRuleNote } from '@nexgile/spec-model/urgent-fix'
 import { wordingKey } from '../rule-certainty.ts'
 import { textBlocks, type LiveDoc } from '../rule-ids.ts'
@@ -95,14 +96,14 @@ export function lineAt(doc: ReturnType<CollabDocAdapter['read']>, start: number)
 }
 
 /** Writes on the line `lineOf` of the text (from 0). The writer answers false when there is none, or the line is being taken away. */
-export function onLine(lineOf: (markdown: string) => number | null | undefined, write: (tr: Parameters<SuggestionWriter>[0], id: string, line: TextLine) => boolean): LiveWriter {
+export function onLine(lineOf: (markdown: string) => number | null | undefined, write: (tr: Parameters<SuggestionWriter>[0], id: string, line: TextLine, markdown: string) => boolean): LiveWriter {
   return (live, adapter, kind) => {
     const { markdown, of } = textBlocks(live, adapter, kind)
     const line = lineOf(markdown) ?? null
     const block = line === null ? null : of(line)
     return (tr, id) => {
       const text = block && !block.leaving ? lineAt(tr.doc, block.pos) : null
-      return text !== null && write(tr, id, text)
+      return text !== null && write(tr, id, text, markdown)
     }
   }
 }
@@ -138,11 +139,11 @@ export const correctRule = (rule: RuleInText, right: string): LiveWriter =>
 
 /** Puts a line in italics that says why in the place of the rule, its id included. The writer answers false also when anything on the line waits for a decision. */
 export const takeRuleOut = (rule: RuleInText, why: string): LiveWriter =>
-  onLine(ruleLine(rule), (tr, id, { letters, inserted }) => {
+  onLine(ruleLine(rule), (tr, id, { letters, inserted }, markdown) => {
     if (letters.length === 0 || inserted.length > 0 || letters.some((l) => l.fixed && l.char !== '\ufffc' && l.char !== '\n')) return false
     const { schema } = tr.doc.type
     const to = letters.at(-1)!.pos + 1
     tr.addMark(letters[0]!.pos, to, suggestionMark(schema, 'delete', id))
-    tr.insert(to, schema.text(removedRuleNote(why).slice(1, -1), [schema.marks.italic!.create(), suggestionMark(schema, 'insert', id)]))
+    tr.insert(to, schema.text(removedRuleNote(why, featureHeadingLanguage(markdown, 'en')).slice(1, -1), [schema.marks.italic!.create(), suggestionMark(schema, 'insert', id)]))
     return true
   })

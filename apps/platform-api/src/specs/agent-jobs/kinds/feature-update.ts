@@ -28,10 +28,12 @@ import { AGENT_JOB_LIMITS } from '@nexgile/platform-client'
 import { explainSpecAgentDocumentReply, parseWorkflowState } from '@nexgile/spec-model'
 import { keepUnlinkedRules, type RuleChangeAction } from '@nexgile/spec-model/feature-rules'
 import { buildFeatureUpdatePrompt } from '@nexgile/spec-model/features'
+import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { ApiError } from '../../../http/errors.ts'
 import { authorizeSpecs } from '../../authz.ts'
 import { changesForUpdate, landUnchanged } from '../../feature-rules.ts'
 import { settledFeatureText } from '../../rule-ids.ts'
+import { projectWritingStandard } from '../../templates.ts'
 import { planSuggestions } from '../block-diff.ts'
 import { AgentJobTargetGone, invalidTarget, promptDocuments, readSpec, writeBlockSuggestions } from '../document-kinds.ts'
 import { registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../service.ts'
@@ -106,6 +108,8 @@ export const featureUpdateKind: AgentJobKind = {
     if (!doc) throw new AgentJobTargetGone('document_deleted')
     const state = parseWorkflowState(spec.workflow)
     const documents = await promptDocuments(tx, job, spec)
+    const project = (await projectWritingStandard(tx, job.projectId)).language
+    const language = writingLanguageOf({ kind: 'feature', markdown: doc.markdown }, [], project)
     const rules = ctx.ruleStates ? await changesForUpdate(tx, spec.id, doc.id, ctx.ruleStates.at) : []
     const prompt = buildFeatureUpdatePrompt({
       feature: { name: doc.name ?? 'feature', title: doc.title, markdown: doc.markdown },
@@ -114,6 +118,8 @@ export const featureUpdateKind: AgentJobKind = {
       flow: state?.flow ?? 'quick',
       documents,
       ...(rules.length > 0 ? { rules } : {}),
+      // LNG-3: the feature stays in its language, whatever the spec is in; nothing is said while all is English
+      ...(language === 'en' && project === 'en' ? {} : { language }),
       // DSI-4: the team's words for what the feature and the spec are about
       ...(ctx.terms ? { terms: await ctx.terms({ texts: [doc.markdown, spec.title, ...documents.map((d) => d.markdown)] }) } : {}),
     })

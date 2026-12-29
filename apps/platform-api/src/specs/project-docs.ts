@@ -48,7 +48,7 @@ import {
   starterProjectDoc,
   steeringPromptChars,
 } from '@nexgile/spec-model/project-docs'
-import { MAX_FEATURES_PER_PROJECT, newFeatureMarkdown } from '@nexgile/spec-model/features'
+import { MAX_FEATURES_PER_PROJECT, newFeatureHeading, newFeatureMarkdown } from '@nexgile/spec-model/features'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { MAX_SKILL_BYTES, MAX_SKILLS_PER_PROJECT, newSkillMarkdown, SkillFrontMatterInvalid, withSkillFrontMatter, type SkillCategory } from '@nexgile/spec-model/skills'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
@@ -333,7 +333,7 @@ function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: st
   }
   if (input.kind === 'skill') return skillMarkdownOf(input)
   if (input.kind === 'feature' && input.markdown !== undefined) return input.markdown
-  if (input.kind === 'feature') return input.titleOnly ? `# ${input.title.replace(/\s+/g, ' ').trim() || 'Untitled feature'}\n` : newFeatureMarkdown(input.title)
+  if (input.kind === 'feature') return input.titleOnly ? `${newFeatureHeading(input.title, language)}\n` : newFeatureMarkdown(input.title, language)
   const start = newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)
   return input.markdown === undefined ? start : `${start.slice(0, start.indexOf('\n# ') + 1)}${input.markdown}`
 }
@@ -452,8 +452,9 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const at = new Date(ctx.now())
   const templateType = templateTypeOf(input)
   const projectTemplate = templateType ? await projectTemplateText(tx, projectId, templateType) : undefined
-  // LNG-3: a system design document starts in the language of the project's documents
-  const language = input.kind === 'system_design' && projectTemplate === undefined ? (await projectWritingStandard(tx, projectId)).language : undefined
+  // LNG-3: a system design document and a feature start in the language of the project's documents
+  const isTextGiven = projectTemplate !== undefined || (input.kind === 'feature' && input.markdown !== undefined)
+  const language = (input.kind === 'system_design' || input.kind === 'feature') && !isTextGiven ? (await projectWritingStandard(tx, projectId)).language : undefined
   let doc: ProjectDocRow | null
   try {
     doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, { projectTemplate, category, language, feature })

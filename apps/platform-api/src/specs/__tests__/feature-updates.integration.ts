@@ -305,6 +305,34 @@ describe('DOC-1.2: a finished spec updates its features', () => {
     expect((await agentJobs(checkout.id))[0]!.suggestionCount).toBeGreaterThan(0)
   })
 
+  test('LNG-3: a German feature is brought up to date in German, by its own sections, also from a spec in English', async () => {
+    const projectId = await aProject()
+    const update = async (feature: { id: string }, name: string): Promise<string> => {
+      const spec = await aSpec(projectId, name, [feature.id])
+      const before = requests.length
+      const text = await featureText(feature.id)
+      script = () => ({ reply: replyWith(text) })
+      expect((await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/agent-jobs`, { kind: 'feature_update', specId: spec.id, documentId: feature.id })).status).toBe(202)
+      await settle()
+      expect(requests).toHaveLength(before + 1)
+      return requests.at(-1)!.prompt
+    }
+    // all in English: the prompt says nothing of a language
+    const english = await aFeature(projectId, 'checkout', 'Checkout')
+    expect(await update(english, 'Saved cards')).not.toContain('Write all of it in')
+    expect((await w.call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/writing-standard`, { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'de' })).status).toBe(200)
+    const prompt = await update(await aFeature(projectId, 'kasse', 'Kasse'), 'Saved cards again')
+    expect(prompt).toContain("Keep the document's sections (Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang)")
+    expect(prompt).toContain('Write all of it in German (Deutsch)')
+    // the feature written in English stays in English, whatever the project writes now
+    await w.t.admin`update spec_documents set markdown = '# Checkout\n\n## Overview\n\nThe page where the buyer pays with a card that is saved for the next time.\n\n## Requirements\n\n- The buyer pays by card.\n' where id = ${english.id}`
+    const kept = await update(english, 'Karten sichern')
+    expect(kept).toContain("Keep the document's sections (Overview, Terminology, Requirements, ")
+    expect(kept).toContain('Write all of it in English, also where')
+    // the organisation may run a few workspaces at once, and the tests after this one need theirs
+    await w.t.admin`update workspaces set desired_state = 'stopped', state = 'stopped' where spec_project_id = ${projectId}`
+  })
+
   test('AC4: a phase reopened and the spec finished again runs a new job (a new finish); a finish is never run twice', async () => {
     const projectId = await aProject()
     const checkout = await aFeature(projectId)

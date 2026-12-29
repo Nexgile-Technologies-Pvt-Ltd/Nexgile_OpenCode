@@ -8,7 +8,9 @@
  * untrusted data, wrapped in `<untrusted_…>` tags as every Specs prompt wraps them.
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
+import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { featureRuleSectionOf, namedRuleLine, parseFeatureRules, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
+import { featureHeadingLanguage } from './features.ts';
 
 // ── dates ───────────────────────────────────────────────────────────────────
 
@@ -194,7 +196,7 @@ export function buildUrgentFixPrompt(input: UrgentFixPromptInput): string {
     '3. Behaviour that no rule covers and that a person would want written down is a new rule, under the feature it belongs to.',
     '4. Name the test files the pull request added or changed that would fail without the fix.',
     'A fix that only brings back what the rules say already changes no rule: answer with an empty `changes`. When you are not sure what the product did before, say so in `behaviour` instead of guessing a rule.',
-    'Write in the present tense, in the words the feature uses, one sentence for each rule, with the values as the code has them.',
+    'Write in the present tense, in the words and the language the feature uses, one sentence for each rule, with the values as the code has them.',
     '',
     '## Data',
     '',
@@ -353,8 +355,10 @@ const ORDERED = /^(\s*)(\d{1,9})([.)])([ \t]+)/;
 /** A model's words as one Markdown line of a list: they cannot open a block of their own. */
 const asLine = (text: string): string => text.replace(/^(#{1,6}[ \t]|>|[-*+][ \t]|\d{1,9}[.)][ \t]|```|~~~|\|)/, '\\$1');
 
+const REMOVED: Readonly<Record<SpecLanguage, string>> = { en: 'Removed', de: 'Entfernt', fr: 'Supprimé' };
+
 /** The line of the feature that says what became of a removed rule: in italics, so it is no rule itself. */
-export const removedRuleNote = (why: string): string => `*Removed${why ? `: ${why.replace(/[*_\\]/g, '').replace(/\.+$/, '')}` : ''}.*`;
+export const removedRuleNote = (why: string, language: SpecLanguage = 'en'): string => `*${REMOVED[language]}${why ? `${EARS_LANGUAGES[language].beforeColon}: ${why.replace(/[*_\\]/g, '').replace(/\.+$/, '')}` : ''}.*`;
 
 /**
  * `markdown` with `changes` made: a changed rule keeps its list marker and its id, a removed one leaves a line in
@@ -364,6 +368,8 @@ export const removedRuleNote = (why: string): string => `*Removed${why ? `: ${wh
 export function applyUrgentFixChanges(markdown: string, changes: readonly UrgentFixChange[]): string {
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
   const lines = markdown.split(/\r?\n/);
+  // LNG-3: what this writes itself is in the language of the document's own headings
+  const language = featureHeadingLanguage(lines.join('\n'), 'en');
   // from the last line up, so the places before an edit stay right
   const edits: Array<{ from: number; to: number; with: string[] }> = [];
   for (const c of changes) {
@@ -371,7 +377,7 @@ export function applyUrgentFixChanges(markdown: string, changes: readonly Urgent
     const [, marker = '', rest = ''] = MARKER.exec(lines[c.rule.line] ?? '') ?? [];
     if (c.action === 'remove') {
       // a heading that is a rule: its id leaves with it, the lines under it are rules of their own
-      edits.push({ from: c.rule.line, to: c.rule.endLine, with: [`${marker.trimStart().startsWith('#') ? '' : marker}${removedRuleNote(c.why)}`] });
+      edits.push({ from: c.rule.line, to: c.rule.endLine, with: [`${marker.trimStart().startsWith('#') ? '' : marker}${removedRuleNote(c.why, language)}`] });
       continue;
     }
     const ref = splitRuleRef(rest).lead;
@@ -379,14 +385,14 @@ export function applyUrgentFixChanges(markdown: string, changes: readonly Urgent
   }
   for (const section of ['requirements', 'behaviour'] as const) {
     const added = changes.filter((c): c is Extract<UrgentFixChange, { action: 'add' }> => c.action === 'add' && c.section === section).map((c) => c.text);
-    if (added.length > 0) edits.push(additions(lines, parseFeatureRules(markdown), section, added));
+    if (added.length > 0) edits.push(additions(lines, parseFeatureRules(markdown), section, added, language));
   }
   // two edits at one line (a rule changed, and one added after it): the later one in the list is made first
   for (const e of edits.map((edit, i) => ({ edit, i })).sort((a, b) => b.edit.from - a.edit.from || b.i - a.i).map((x) => x.edit)) lines.splice(e.from, e.to - e.from, ...e.with);
   return lines.join(eol);
 }
 
-function additions(lines: readonly string[], rules: readonly FeatureRule[], section: FeatureRuleSection, texts: readonly string[]): { from: number; to: number; with: string[] } {
+function additions(lines: readonly string[], rules: readonly FeatureRule[], section: FeatureRuleSection, texts: readonly string[], language: SpecLanguage): { from: number; to: number; with: string[] } {
   const last = rules.filter((r) => r.section === section && /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]/.test(lines[r.line] ?? '')).at(-1);
   if (last) {
     const line = lines[last.line]!;
@@ -399,7 +405,8 @@ function additions(lines: readonly string[], rules: readonly FeatureRule[], sect
   if (heading < 0) {
     let end = lines.length;
     while (end > 0 && !lines[end - 1]!.trim()) end--;
-    return { from: end, to: end, with: ['', section === 'requirements' ? '## Requirements' : '## Behaviour and rules', '', ...items] };
+    const { requirements, behaviourRules } = EARS_LANGUAGES[language].headings;
+    return { from: end, to: end, with: ['', `## ${(section === 'requirements' ? requirements : behaviourRules).text}`, '', ...items] };
   }
   // after what the section holds: its guidance, a paragraph, a table
   let end = heading + 1;

@@ -43,6 +43,12 @@ A new feature starts with five sections, each with a line of guidance in italics
 | Behaviour and rules | How it behaves in each case: limits, errors, who may do what, and what happens at the edges |
 | Out of scope | What it does not do, so nobody assumes it |
 
+In a project that writes its documents in German or French ([Language of documents](templates.md)), the sections and
+their lines are in that language: Überblick, Begriffe, Anforderungen, Verhalten und Regeln, Nicht im Umfang; Vue
+d'ensemble, Terminologie, Exigences, Comportement et règles, Hors périmètre. The lines under **Requirements** and
+**Behaviour and rules** are rules in all three languages, whatever the project's setting is. The agent that brings a
+feature up to date keeps the sections and the language the feature has, also when the spec is in another one.
+
 Select a line of guidance and write over it, or press Enter at its end: what you write is
 [plain text](editing.md#lines-of-guidance), not in italics. A line that is all in italics counts as guidance and is no rule.
 
