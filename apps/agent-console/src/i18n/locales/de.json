@@ -2996,7 +2996,7 @@
   "bases.known.places.add": "Weitere Stelle",
   "bases.known.places.missing": "Sagen Sie, in welchem Dokument dieser Text steht.",
   "bases.known.places.more": "Nennen Sie das Dokument, und kopieren Sie die Sätze mit der Antwort daraus. Ohne Text ist jeder Teil des Dokuments richtig.",
-  "bases.known.places.remove": "Stelle {{number}} herausnehmen",
+  "bases.known.places.remove": "Stelle {{number}} entfernen",
   "bases.known.reject": "Verwerfen",
   "bases.known.remove": "Löschen",
   "bases.known.remove.go": "Löschen",
