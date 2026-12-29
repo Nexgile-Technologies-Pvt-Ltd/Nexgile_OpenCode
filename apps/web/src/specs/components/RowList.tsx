@@ -15,6 +15,7 @@ import { eachRow, withRow } from '../views/model/grid-nav'
 import { clickRow } from '../views/model/selection'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { hasMenu, ListRow, type RowAction, type RowStop, type RowWords } from './ListRow'
+import { useListInPage } from './long-list'
 
 /** A longer list draws only the rows in view. */
 export const ROWS_DRAWN_AT_ONCE = 200
@@ -37,12 +38,6 @@ export interface RowListProps<T> {
   /** What a refused action of a row says. */
   problemOf?(error: unknown): SpecsProblem
   className?: string
-}
-
-/** What scrolls the list: the nearest element around it that does. */
-function scrollerOf(element: HTMLElement | null): HTMLElement | null {
-  for (let box = element?.parentElement; box; box = box.parentElement) if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return box
-  return document.scrollingElement as HTMLElement | null
 }
 
 /** Where a key takes the focus from row `at` of `count`; null when the list does not move with it. */
@@ -193,27 +188,20 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
 
   const isLong = rows.length > ROWS_DRAWN_AT_ONCE
   const isPrinting = usePrinting()
-  const [margin, setMargin] = useState(0)
+  const page = useListInPage(list, isLong)
   const rowHeight = isLong && window.matchMedia(FINGER).matches ? ROW_HEIGHT_TOUCH : ROW_HEIGHT
   const window_ = useVirtualizer<HTMLElement, HTMLLIElement>({
     count: rows.length,
     enabled: isLong,
-    getScrollElement: () => scrollerOf(list.current),
+    getScrollElement: page.scroller,
     estimateSize: () => rowHeight,
     getItemKey: (index) => order[index]!,
     overscan: 14,
-    scrollMargin: margin,
+    scrollMargin: page.margin,
     // The row with the Tab stop is drawn also when it is out of sight, so that Tab finds the list
     rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(rows.length) : withRow(defaultRangeExtractor(range), at)), [isPrinting, rows.length, at]),
   })
-  // The list does not begin where its page does, and what stands above it can grow
-  useBeforePaint(() => {
-    const [box, scroller] = [list.current, isLong ? scrollerOf(list.current) : null]
-    if (!box || !scroller) return
-    const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top
-    const next = Math.round(box.getBoundingClientRect().top - top + scroller.scrollTop)
-    if (Math.abs(next - margin) > 1) setMargin(next)
-  })
+  page.window.current = window_
 
   const isChoosing = chosen !== undefined && order.some((id) => chosen.has(id))
   const drawn = (index: number) => {
@@ -246,7 +234,7 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
       >
         {isLong
           ? window_.getVirtualItems().map(({ index, key, start }) => (
-              <li key={key} ref={window_.measureElement} data-index={index} data-row-index={index} data-row={rows[index]!.id} aria-setsize={rows.length} aria-posinset={index + 1} className="absolute inset-x-0 top-0" style={{ transform: `translateY(${start - margin}px)` }}>
+              <li key={key} ref={window_.measureElement} data-index={index} data-row-index={index} data-row={rows[index]!.id} aria-setsize={rows.length} aria-posinset={index + 1} className="absolute inset-x-0 top-0" style={{ transform: `translateY(${start - page.margin}px)` }}>
                 {drawn(index)}
               </li>
             ))
