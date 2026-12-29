@@ -215,7 +215,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   }
   return (
     <StartLayout
-      product="specs" title={t('specs.start.title')} line={t('specs.start.line')} heading={heading} aside={aside}
+      product="specs" title={t('specs.start.title')} line={t(missingModel ? 'specs.start.lineAlone' : 'specs.start.line')} heading={heading} aside={aside}
       below={project && <ProjectSpecs key={project.id} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}
     >
       <form className="start-box" onSubmit={event => void start(event)} aria-busy={busy} data-spec-start="" {...(hasDocuments && !busy ? files.drop : {})}>

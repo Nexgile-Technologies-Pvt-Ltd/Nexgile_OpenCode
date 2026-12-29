@@ -33300,6 +33300,7 @@
   "specs.start.go": "Write the first draft",
   "specs.start.goAlone": "Begin the page",
   "specs.start.line": "One or two sentences are enough. The agent asks for the rest.",
+  "specs.start.lineAlone": "One or two sentences are enough to begin.",
   "specs.start.newProject": "A new project",
   "specs.start.next.approves": "A person approves",
   "specs.start.next.build": "Build",

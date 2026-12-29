@@ -225,6 +225,7 @@ test('on the new screens: the project and its documents are made here, and the w
   await pick(page, [RULES, { name: 'Whiteboard.jpg', mimeType: 'image/jpeg', buffer: DAMAGED }])
   await expect(page.locator('[data-chat-files-damaged]')).toHaveText(en('cloud.start.files.damaged_one', { names: 'Whiteboard.jpg' }))
   await expect(go(page)).toHaveText(en('specs.start.goAlone'))
+  await expect(page.locator('main')).toContainText(en('specs.start.lineAlone'))
   await expect(page.locator('[data-no-model]')).toContainText(en('specs.start.noModel'))
   await expectNoSeriousViolations(page)
   await page.getByLabel(en('specs.start.projectName')).fill('Shop')
