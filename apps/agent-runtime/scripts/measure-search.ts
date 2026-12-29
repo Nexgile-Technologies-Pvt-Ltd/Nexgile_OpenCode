@@ -1,10 +1,11 @@
 /**
  * Measures how long a search in many documents takes (#1994, docs/agents/search.md#measured): made-up parts with made-up vectors on one shelf,
  * asked by words, by meaning and by both, through the search that agents use. Then by both as a knowledge base can want it (#1997): in the order of
- * its settings, with no part twice, and with only a tenth of the documents, or a single one of them.
+ * its settings, with no part twice, with only a tenth of the documents, or a single one of them, and for somebody who may read one in a hundred.
  *
  *     TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts              100,000 parts
  *     … --parts 50000   another number        --without-pgvector   as on a server that has none        --most 200   the target in milliseconds
+ *     … --parts 1000000 --most 300            (#1964) takes half an hour, 10 GB of disk, and a server with 2.3 GB in `maintenance_work_mem`
  *     … --read docs     how long the model on this machine reads 1,000 pages (of 1,800 characters) of the Markdown files in a folder, and how many
  *                       of the nearest parts the index of PostgreSQL finds there. --pages 200   another number        --processes 2   others work too
  *
@@ -20,7 +21,7 @@ import type { Json } from '@nexgile/agent-runtime/contracts'
 import { DocumentSearch, type HowToOrder, modelHere, SearchIndexer, type SearchQuestion, type ShelvedDocument, type VectorModel } from '@nexgile/agent-runtime/search'
 import { partsOfDocument } from '@nexgile/agent-spec/documents'
 import { SEARCH_WAYS, type SearchWay } from '@nexgile/agent-spec/schema'
-import { migrateStore, nearestParts, shelfWord, type Store, takeShelf } from '@nexgile/agent-runtime/store'
+import { buildSearchIndexes, migrateStore, nearestParts, shelfWord, type Store, takeShelf } from '@nexgile/agent-runtime/store'
 import { createTestStore } from '@nexgile/agent-runtime/store/testing'
 import { devModelDir } from '@nexgile/text-vectors/model'
 
@@ -76,8 +77,8 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
     await owner`insert into search_models (area_id, shelf_id, model, uses, made_at, ready_at) values ('finance', ${shelf}, ${model}, '{}', now(), now())`
     for (let first = 0; first < parts; first += AT_ONCE) {
       const documents = Array.from({ length: Math.ceil(Math.min(AT_ONCE, parts - first) / PARTS_IN_A_DOCUMENT) }, () => Bun.randomUUIDv7())
-      await owner`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words, fields)
-        select 'finance', x::uuid, ${shelf}, x, 'Text', x, ${PARTS_IN_A_DOCUMENT}, ${PARTS_IN_A_DOCUMENT * WORDS_IN_A_PART}, jsonb_build_object('tenth', jsonb_build_array((n % 10)::text), 'number', jsonb_build_array((n + ${first / PARTS_IN_A_DOCUMENT})::text))
+      await owner`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words, fields, readers)
+        select 'finance', x::uuid, ${shelf}, x, 'Text', x, ${PARTS_IN_A_DOCUMENT}, ${PARTS_IN_A_DOCUMENT * WORDS_IN_A_PART}, jsonb_build_object('tenth', jsonb_build_array((n % 10)::text), 'number', jsonb_build_array((n + ${first / PARTS_IN_A_DOCUMENT})::text)), array['role:most'] || case when n % 100 = 1 then array['role:few'] else '{}' end
         from jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb) with ordinality o (x, n)`
       for (let from = 0; from < documents.length; from += 10) {
         const rows = documents.slice(from, from + 10).flatMap((id) =>
@@ -95,7 +96,8 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
     begun = performance.now()
     if (!neverPgvector) {
       await owner`create extension vector`
-      await migrateStore({ url: t.ownerUrl, version: '0.0.0-test' })
+      const { left, problem } = await buildSearchIndexes(t.ownerUrl, { onProgress: ({ index, percent }) => console.log(`${index}: ${percent ?? '?'} %`) })
+      if (left.length > 0) throw new Error(`No index: ${left.join(', ')}. ${problem ?? ''}`)
       said('the indexes over the vectors', begun)
     }
     for (const table of ['search_parts', 'search_vectors', 'search_documents']) await owner.unsafe(`vacuum analyze ${table}`)
@@ -112,9 +114,10 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
     let isFast = true
     const how: HowToOrder = { meaning: 0.6, least: 0, once: true, sort: false }
     const only = (field: string, value: string) => ({ how, where: [{ field, is: 'equals' as const, orEmpty: false, values: [value] }] })
-    const ways: Array<[string, Pick<SearchQuestion, 'by' | 'how' | 'where'>]> = [
+    const ways: Array<[string, Pick<SearchQuestion, 'by' | 'how' | 'where' | 'reader'>]> = [
       ...SEARCH_WAYS.map((by): [string, { by: SearchWay }] => [by, { by }]),
       ['both, by settings', { by: 'both', how }], ['both, in a tenth of the documents', { by: 'both', ...only('tenth', '3') }], ['both, in one document', { by: 'both', ...only('number', '7') }],
+      ['both, for one who may read each', { by: 'both', reader: ['role:most'] }], ['both, for one who may read one in a hundred', { by: 'both', reader: ['role:few'] }],
     ]
     for (const [name, asks] of ways) {
       const times: number[] = []

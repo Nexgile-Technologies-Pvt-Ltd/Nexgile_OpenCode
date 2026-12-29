@@ -2,18 +2,31 @@
  * The search by words in the index (#1994). PostgreSQL finds the parts that have a word of the question or something that begins like it, and the
  * same count that orders the parts of a package in memory (`chooseParts`) orders them. As long as no word is in very many parts, both ways give the
  * same parts in the same order.
+ *
+ * To read all parts that have a word takes PostgreSQL a tenth of a second for a million of them, and a word that so many have says next to nothing.
+ * So in a large shelf the rare words are counted in all of their parts, and the best of these are looked at for the frequent ones (#1964).
  */
 import { chooseParts, Finder, searchWords, startOf, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
-import type { AreaTx, FieldsWhere, FoundDocumentRow, NewSearchPart, PartKey, Reader } from '../store/index.ts'
-import { partsWithWords, readParts, readSearchDocuments } from '../store/index.ts'
+import type { AreaTx, AskedWords, FieldsWhere, FoundDocumentRow, FoundWords, NewSearchPart, PartKey, Reader } from '../store/index.ts'
+import { bestPartsWithWords, guessPartsWithWords, isOneByOne, readParts, readSearchDocuments } from '../store/index.ts'
 import { codesOf } from './codes.ts'
 
 /** As long as a word of a question can be. */
 const MOST_LETTERS = 60
-/** Of the parts with one word, so many at the most are looked at: a word that more of them have says little. */
-const MOST_HITS = 2_000
-/** So many parts are read and counted. */
-const MOST_READ = 300
+/** How much PostgreSQL reads for one question. */
+export interface WordLimits {
+  /** Nobody counts the parts of a word that more of them have than this. */
+  ofAWord: number
+  /** The parts of all rare words of a question, each counted by itself. */
+  counted: number
+  /** So many of the best parts by the rare words are looked at for the frequent ones. */
+  look: number
+  /** So many parts are read and compared. */
+  read: number
+}
+const LIMITS: WordLimits = { ofAWord: 10_000, counted: 20_000, look: 600, read: 300 }
+/** So many of the frequent words are looked for together, the rarest of them. */
+const MOST_TOGETHER = 4
 
 export const short = (word: string): string => [...word].slice(0, MOST_LETTERS).join('')
 /** The words by which a part is found. */
@@ -46,31 +59,33 @@ export interface ByWords {
   more: boolean
 }
 
-/** `size`: all that stands in this edition. */
-export async function findByWords(tx: AreaTx, { shelf, edition, question, most, size, reader = null, where = [], signal }: { shelf: string; edition: number; question: string; most: number; size: { parts: number; words: number }; reader?: Reader; where?: FieldsWhere; signal?: AbortSignal }): Promise<ByWords> {
+/** `size`: all that stands in this edition. `fits`: how many of its parts this one may read, when they fit the conditions. */
+export async function findByWords(tx: AreaTx, { shelf, edition, question, most, size, fits = size.parts, reader = null, where = [], limits = LIMITS, signal }: { shelf: string; edition: number; question: string; most: number; size: { parts: number; words: number }; fits?: number; reader?: Reader; where?: FieldsWhere; limits?: WordLimits; signal?: AbortSignal }): Promise<ByWords> {
   const words = [...new Set(tellingWords(searchWords(question)))]
   if (words.length === 0) return { parts: [], more: false }
-  const codes = codesOf(question).map((code) => [...new Set(wordsOf(code).map(short))])
-  // a part with all words together, or with a code, must not be missed because each of its words alone is in very many parts
-  const together = [...(words.length > 1 ? [words.map(anyForm)] : []), ...codes.filter((code) => code.length > 1).map((code) => code.map(exactly))].map((all) => all.join(' & '))
-  const found = await partsWithWords(tx, { shelf, edition, reader, where, asked: [...words.map(anyForm), ...together], most: MOST_HITS + 1 })
-  const hits = found.map(({ asked, ...part }): Hit => ({ ...part, has: asked <= words.length ? [asked - 1] : 'all' }))
+  const codes = codesOf(question).map((code) => [...new Set(wordsOf(code).map(short))]).filter((code) => code.length > 1)
+  // a part with a code must not be missed because each of its words alone is in very many parts
+  const whole = codes.map((code) => code.map(exactly).join(' & '))
+  // for somebody who may read only a little of a large shelf, no word is in many parts
+  const oneByOne = fits < size.parts && isOneByOne(fits, size.parts)
+  const often = oneByOne ? new Map<number, number>() : await oftenWords(tx, shelf, words, size.parts, limits)
+  const lookFor = (few: readonly number[]): Promise<FoundWords> =>
+    bestPartsWithWords(tx, { shelf, edition, reader, where, asked: { ...askedFor(words, few, often, size.parts), whole, oneByOne }, size: size.parts, cap: limits.ofAWord, look: limits.look, enough: limits.read, take: limits.read })
 
-  const counts = words.map(() => 0)
-  for (const { asked } of found) if (asked <= words.length) counts[asked - 1]!++
-  const often = counts.flatMap((count, i) => (count > MOST_HITS ? [i] : []))
-  // the rarest of those that are everywhere, by twos: what has two of them says more than what has one
-  if (often.length > 1) {
-    const some = often.slice(0, 4)
-    const pairs = some.flatMap((a, i) => some.slice(i + 1).map((b) => [a, b]))
-    const asked = pairs.map((pair) => pair.map((one) => anyForm(words[one]!)).join(' & '))
-    hits.push(...(await partsWithWords(tx, { shelf, edition, reader, where, asked, most: MOST_READ })).map(({ asked: at, ...part }): Hit => ({ ...part, has: pairs[at - 1]! })))
-  }
-  const candidates = candidatesOf(hits, counts, size.parts)
-  if (candidates.length === 0) return { parts: [], more: false }
+  const few = words.flatMap((_, i) => (often.has(i) ? [] : [i]))
+  let found = await lookFor(few)
+  const counted = new Map(few.map((i, at) => [i, found.counts[at]!]))
+  // PostgreSQL did not know that so many parts have these, and only some of them were counted
+  const tooMany = few.filter((i) => counted.get(i)! > limits.ofAWord)
+  for (const i of tooMany) often.set(i, limits.ofAWord + 1)
+  const rare = few.filter((i) => !often.has(i) && counted.get(i)! > 0)
+  // the best parts may have several of these words: they are looked for together, unless enough parts have a rarer one
+  if (tooMany.length > 1 && rare.reduce((sum, i) => sum + counted.get(i)!, 0) < limits.read) found = await lookFor(rare)
+  if (found.candidates === 0) return { parts: [], more: false }
+  const counts = words.map((_, i) => often.get(i) ?? counted.get(i)!)
 
-  const isWhole = often.length === 0 && candidates.length <= MOST_READ
-  const chosen = candidates.slice(0, MOST_READ)
+  const isWhole = often.size === 0 && found.candidates <= limits.read
+  const chosen = found.parts
   const documents = new Map((await readSearchDocuments(tx, chosen.map(({ document }) => document))).map((one) => [one.id, one]))
   const texts = await readParts(tx, chosen)
   // two documents with the same parts are one source: the first one stands for both
@@ -82,18 +97,52 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
     .filter(({ of, parts }) => parts.some(({ place, text }) => finder.countIn(wordsOf(`${of.title} ${place} ${text}`)).size > 0))
   const among = isWhole
     ? { parts: shelved.reduce((sum, { of }) => sum + of.parts, 0), words: shelved.reduce((sum, { of }) => sum + of.words, 0) }
-    : { parts: size.parts, words: size.words, having: words.map((_, i) => (counts[i]! > MOST_HITS ? Math.max(MOST_HITS, size.parts / 4) : counts[i]!)) }
+    : { parts: size.parts, words: size.words, having: counts }
   const { chosen: best, more } = await chooseParts(words.join(' '), shelved, most, { among, ...(signal && { signal }) })
-  const rare = rarityOf(counts, size.parts)
-  const all = rare.reduce((sum, one) => sum + one, 0)
+  const says = rarityOf(counts, size.parts)
+  const all = says.reduce((sum, one) => sum + one, 0)
   return {
     parts: best.map((one) => {
       const has = [...finder.countIn(wordsOf(`${one.of.title} ${one.place} ${one.text}`)).keys()]
-      return { ...one, share: has.length / Math.max(1, words.length), weighed: has.reduce((sum, word) => sum + rare[word]!, 0) / all }
+      return { ...one, share: has.length / Math.max(1, words.length), weighed: has.reduce((sum, word) => sum + says[word]!, 0) / all }
     }),
     more: more || !isWhole,
   }
 }
+
+/** No word begins like it. What PostgreSQL guesses for it is what it guesses for every word that it does not know as a frequent one. */
+const NO_WORD = "' ':*"
+
+/** The words that are in so many parts that nobody wants to count them, with a guess of how many. */
+async function oftenWords(tx: AreaTx, shelf: string, words: readonly string[], parts: number, { ofAWord, counted }: WordLimits): Promise<Map<number, number>> {
+  if (parts * words.length <= counted) return new Map()
+  const [unknown, ...guesses] = (await guessPartsWithWords(tx, shelf, [NO_WORD, ...words.map(anyForm)])) as [number, ...number[]]
+  let left = counted
+  const often = new Map<number, number>()
+  for (const { guess, i } of guesses.map((guess, i) => ({ guess, i })).sort((a, b) => a.guess - b.guess || a.i - b.i)) {
+    if (guess <= unknown) continue
+    if (guess > ofAWord || guess > left) often.set(i, Math.min(guess, parts))
+    else left -= guess
+  }
+  return often
+}
+
+/** Which words are counted, for which ones the best parts are looked at, and what is looked for together. */
+export function askedFor(words: readonly string[], few: readonly number[], often: ReadonlyMap<number, number>, parts: number): Omit<AskedWords, 'whole' | 'oneByOne'> {
+  const frequent = [...often].sort(([i, a], [j, b]) => a - b || i - j).map(([i, count]) => ({ asked: anyForm(words[i]!), says: rarityOf([count], parts)[0]!, count }))
+  // to look for a word that is in more than half of the parts takes the longest, and says the least
+  const telling = frequent.filter(({ count }) => count <= parts / 2).slice(0, MOST_TOGETHER)
+  const and = (some: ReadonlyArray<{ asked: string }>) => some.map(({ asked }) => asked).join(' & ')
+  return {
+    few: few.map((i) => anyForm(words[i]!)),
+    often: frequent.map(({ asked, says }) => ({ asked, says })),
+    together: telling.length === 0 ? null : and(telling),
+    some: subsets(frequent.slice(0, MOST_TOGETHER)).map((some) => ({ asked: and(some), says: some.reduce((sum, { says }) => sum + says, 0) })).sort((a, b) => b.says - a.says).map(({ asked }) => asked),
+  }
+}
+
+/** All ways to take some of these. */
+const subsets = <T>(all: readonly T[]): T[][] => all.reduce<T[][]>((so, one) => [...so, ...so.map((some) => [...some, one])], [[]]).slice(1)
 
 const byName = (a: FoundDocumentRow, b: FoundDocumentRow): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
 export function firstOfEach(documents: readonly FoundDocumentRow[]): FoundDocumentRow[] {

@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['buildSearchIndexes', 'isWebPage', 'stateOfComputer', 'WRONG_ANSWERS', 'tookTooLong', 'ANY_MODEL', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['buildSearchIndexes', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'WRONG_ANSWERS', 'tookTooLong', 'ANY_MODEL', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -231,6 +231,7 @@ const COMPUTER: Omit<Parameters<typeof store.beginComputer>[1], 'runId'> = { ste
 const MOST: store.OfferLimits = { workers: 10, offers: 10, since: at }
 const SHELF = '01950000-0000-7000-8000-000000000001'
 const HANDBOOK = '01950000-0000-7000-8000-000000000002'
+const NO_WORDS = { parts: [], candidates: 0, counts: [0] }
 /** Its vectors are still to be made. */
 const NEWS = '01950000-0000-7000-8000-000000000003'
 /** One memory with an entry that is read whole, one that has only its words, and one that nobody has read. */
@@ -1064,7 +1065,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listShelfStates: { call: (tx) => store.listShelfStates(tx), answer: [] },
   sizeOfEdition: { call: (tx) => store.sizeOfEdition(tx, SHELF, 1), answer: { documents: 0, parts: 0, words: 0 } },
   // the function of PostgreSQL behind it works with the rights of the owner of the tables, and holds itself to the area
-  partsWithWords: { call: (tx) => Promise.all([null, ['role:builder']].map((reader) => store.partsWithWords(tx, { shelf: SHELF, edition: 1, asked: ["'refund'"], most: 10, reader }))), answer: [[], []] },
+  bestPartsWithWords: {
+    call: (tx) => {
+      const asked = { few: ["'refund'"], often: [{ asked: "'refund'", says: 1 }], together: "'refund'", some: ["'refund'"], whole: ["'refund'"] }
+      return Promise.all([null, ['role:builder']].flatMap((reader) => [false, true].map((oneByOne) => store.bestPartsWithWords(tx, { shelf: SHELF, edition: 1, asked: { ...asked, oneByOne }, size: 1, cap: 10, look: 10, enough: 10, take: 10, reader }))))
+    },
+    answer: [NO_WORDS, NO_WORDS, NO_WORDS, NO_WORDS],
+  },
+  // PostgreSQL's own guess about the table, which it has read nothing for
+  countPartsThatFit: { call: (tx) => store.countPartsThatFit(tx, { shelf: SHELF, edition: 1 }), answer: 0 },
+  guessPartsWithWords: { call: async (tx) => (await store.guessPartsWithWords(tx, SHELF, ["'refund'"])).length, answer: 1 },
   readParts: { call: (tx) => store.readParts(tx, [{ document: HANDBOOK, number: 1 }]), answer: [] },
   readDocumentParts: { call: (tx) => store.readDocumentParts(tx, HANDBOOK), answer: [] },
   readSearchDocuments: { call: (tx) => store.readSearchDocuments(tx, [HANDBOOK]), answer: [] },

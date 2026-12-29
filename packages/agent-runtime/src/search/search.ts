@@ -11,7 +11,7 @@ import type { FixedCondition } from '@nexgile/agent-spec/documents'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Json } from '../contracts/index.ts'
 import {
-  type AreaTx, documentsWithDigest, type FoundDocumentRow, listShelfModels, type NearPart, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
+  type AreaTx, countPartsThatFit, documentsWithDigest, type FoundDocumentRow, isOneByOne, listShelfModels, type NearPart, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorsOfParts, vectorSupport,
 } from '../store/index.ts'
 import { bestOf, type Found, type HowToOrder, weightsOf } from './best-of.ts'
 import { codesOf, hasCode, saysSomething } from './codes.ts'
@@ -195,7 +195,10 @@ export class DocumentSearch {
     const { store } = this.parts
     const shelf = await store.inArea(areaId, async (tx) => {
       const row = await takeShelf(tx, kind, owner)
-      return row && { ...row, models: await listShelfModels(tx, row.id), size: await this.sizeOf(tx, row.id, edition) }
+      if (!row) return null
+      const size = await this.sizeOf(tx, row.id, edition)
+      const isLimited = reader !== null || fits.length > 0
+      return { ...row, models: await listShelfModels(tx, row.id), size, fits: isLimited && !isOneByOne(size.parts, size.parts) ? await countPartsThatFit(tx, { shelf: row.id, edition, reader, where: fits }) : size.parts }
     }, 'search.shelf')
     if (!shelf) return null
     const where = { edition, reader, where: fits }
@@ -230,11 +233,11 @@ export class DocumentSearch {
     return size
   }
 
-  private byWords(areaId: string, shelf: { id: string; size: { parts: number; words: number } }, where: Where, question: string, signal?: AbortSignal): Promise<ByWords> {
-    return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, ...where, question, most: NEAREST, size: shelf.size, ...(signal && { signal }) }), 'search.words')
+  private byWords(areaId: string, shelf: { id: string; size: Size; fits: number }, where: Where, question: string, signal?: AbortSignal): Promise<ByWords> {
+    return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, ...where, question, most: NEAREST, size: shelf.size, fits: shelf.fits, ...(signal && { signal }) }), 'search.words')
   }
 
-  private async byMeaning({ areaId, forRelease }: Asker, shelf: { id: string; kind: ShelfKind; owner: string; models: readonly ShelfModelRow[]; size: { parts: number } }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
+  private async byMeaning({ areaId, forRelease }: Asker, shelf: { id: string; kind: ShelfKind; owner: string; models: readonly ShelfModelRow[]; size: Size; fits: number }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
     if (!saysSomething(question)) return { without: 'only_codes' }
     const model = this.modelFor(areaId, shelf.models)
     if (typeof model === 'string') return this.without(areaId, model, '')
@@ -246,7 +249,7 @@ export class DocumentSearch {
     const vector = between ?? asked.vector
     const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST }
     const own = shelf.kind === 'base' ? await this.parts.ownIndexes?.nearest(areaId, { ...what, base: shelf.owner }, signal) : null
-    const near = own || (await this.nearestInTime(areaId, { ...what, parts: shelf.size.parts }, signal))
+    const near = own || (await this.nearestInTime(areaId, { ...what, parts: shelf.fits, of: shelf.size.parts }, signal))
     if (!near) return this.without(areaId, 'too_slow', '')
     return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null, savedMs: asked.savedMs + (drafted && 'vector' in drafted ? drafted.savedMs : 0) }
   }

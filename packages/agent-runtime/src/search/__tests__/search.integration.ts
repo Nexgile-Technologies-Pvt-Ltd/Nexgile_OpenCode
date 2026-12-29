@@ -11,7 +11,7 @@ import { makeSearchIndexes } from '../../store/vector-indexes.ts'
 import { addShelfModel, addVectors, type AreaTx, endSearchWork, nearestParts, partsWithoutVector, sizeOfEdition, StoreError, takeSearchWork, takeShelf } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { madeUpMeaning, madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
-import { DocumentSearch, findByWords, ofLengthOne, type SearchQuestion, Shelves, type ShelvedDocument, VectorProblem } from '../index.ts'
+import { askedFor, DocumentSearch, findByWords, ofLengthOne, type SearchQuestion, Shelves, type ShelvedDocument, VectorProblem } from '../index.ts'
 
 const hasVector = await serverHasVector()
 const at = new Date('2026-12-28T10:00:00Z')
@@ -103,6 +103,114 @@ describe('the words', () => {
   test('are found with signs that mean something to PostgreSQL', async () => {
     const shelf = await shelve('words-signs', [document('a', "O'Brien & Sons", "The contract of O'Brien: 100% | a:b*c \\ d, C++ and C#, a_b, <b>bold</b>")])
     for (const question of ["O'Brien", "contract' & 'x", 'a:b*', 'C++', '100%', 'bold</b>']) expect({ question, found: titles(await searchWith().ask({ areaId: 'finance', shelf, question, by: 'words', limit: 10 })).length }).toEqual({ question, found: 1 })
+  })
+})
+
+describe('the words of a large shelf (#1964)', () => {
+  /** As if 100 parts were very many. */
+  const limits = { ofAWord: 100, counted: 200, look: 100, read: 50 }
+  type Asked = Partial<Parameters<typeof findByWords>[1]>
+  const idOf = async (shelf: SearchQuestion['shelf']) => (await t.store.inArea('finance', (tx) => takeShelf(tx, shelf.kind, shelf.owner)))!.id
+  const ask = (shelf: string, question: string, more: Asked = {}) =>
+    t.store.inArea('finance', async (tx) => findByWords(tx, { shelf, edition: 1, question, most: 5, size: await sizeOfEdition(tx, shelf, 1), limits, ...more }))
+  const named = ({ parts }: Awaited<ReturnType<typeof ask>>) => parts.map(({ of, number }) => `${of.name}#${number}`)
+  /** Every part says "office", most say "printer" or "invoice", and only one says both and "toner" too. */
+  const office = (name: string) =>
+    shelve(name, Array.from({ length: 40 }, (_, d) => document(`d${String(d).padStart(2, '0')}`, `Text ${d}`, ...Array.from({ length: 20 }, (_, i) =>
+      d === 31 && i === 7 ? 'In this office the toner of the printer stands on the invoice.' : `The office ${d % 2 === 0 ? 'printer' : 'invoice'} has the number ${1000 + d * 20 + i}.${d < 6 ? ' Its toner is black.' : ''}`,
+    ))), { withVectors: false })
+
+  test('most of the best parts are found, although nobody counts the parts of a frequent word', async () => {
+    const random = randomFrom(1964)
+    const vocabulary = Array.from({ length: 1500 }, () => Array.from({ length: 4 + random.below(7) }, () => 'abcdefghijklmnopqrstuvwxyz'[random.below(26)]).join(''))
+    // as in a language: a few words are nearly everywhere, and most are rare. And each document has words that it says again and again
+    const word = () => vocabulary[Math.floor(vocabulary.length ** (random.below(1_000_000) / 1_000_000)) - 1]!
+    const documents = Array.from({ length: 100 }, (_, d) => {
+      const subject = Array.from({ length: 6 }, word)
+      return document(`d${String(d).padStart(3, '0')}`, 'Text', ...Array.from({ length: 20 }, () => Array.from({ length: 20 + random.below(40) }, () => (random.below(5) === 0 ? random.pick(subject) : word())).join(' ')))
+    })
+    const shelf = await idOf(await shelve('large', documents, { withVectors: false }))
+    await owner`analyze search_parts`
+    const inMemory = documents.map((of) => ({ ...of, parts: of.parts.map((part, i) => ({ ...part, number: i + 1 })) }))
+    let [all, found, first] = [0, 0, 0]
+    for (let i = 0; i < 60; i++) {
+      const text = random.pick(random.pick(documents).parts).text.split(' ')
+      const question = [...Array.from({ length: 1 + random.below(4) }, () => random.pick(text)), ...Array.from({ length: random.below(4) }, word)].join(' ')
+      const best = (await searchDocuments(question, inMemory, 5)).chosen.map(({ of, text }) => `${of.name} ${text}`)
+      const got = (await ask(shelf, question)).parts.map(({ of, text }) => `${of.name} ${text}`)
+      expect(got).toHaveLength(5)
+      all += best.length
+      found += got.filter((one) => best.includes(one)).length
+      if (got[0] === best[0]) first++
+    }
+    // as each word was looked up by itself, and only some of its parts were taken, these were 45 of 100 and 54 of 100
+    expect(found / all).toBeGreaterThan(0.75)
+    expect(first / 60).toBeGreaterThan(0.75)
+  }, 60_000)
+
+  test('of parts with a rare word, those that have the frequent ones as well come first', async () => {
+    const shelf = await idOf(await office('rare and frequent'))
+    await owner`analyze search_parts`
+    // 121 parts have "toner". The one with all three words is the last of them, and would not be among those that are looked at
+    expect(named(await ask(shelf, 'toner of the printer on an invoice', { limits: { ...limits, ofAWord: 200, look: 60 } }))[0]).toBe('d31#8')
+    // a word that nobody has written changes nothing
+    expect(named(await ask(shelf, 'toner of the printer on an invoice of zebras', { limits: { ...limits, ofAWord: 200, look: 60 } }))[0]).toBe('d31#8')
+    // only these parts have the rare word, and all say "office"
+    const answer = await ask(shelf, 'office 1005')
+    expect(named(answer)[0]).toBe('d00#6')
+    expect(answer).toMatchObject({ more: true })
+  })
+
+  test('a question of frequent words alone finds the parts that have all of them, also right after the documents came, when PostgreSQL knows nothing of them yet', async () => {
+    await owner`delete from pg_statistic where starelid = 'search_parts'::regclass`
+    const shelf = await idOf(await office('only frequent'))
+    for (const known of [false, true]) {
+      if (known) await owner`analyze search_parts`
+      expect({ known, best: named(await ask(shelf, 'printer invoice'))[0] }).toEqual({ known, best: 'd31#8' })
+      expect({ known, best: named(await ask(shelf, 'invoice toner printer office'))[0] }).toEqual({ known, best: 'd31#8' })
+      // a single word that is everywhere: some of the parts, and that there are more
+      const office = await ask(shelf, 'office')
+      expect({ known, parts: office.parts.length, more: office.more }).toEqual({ known, parts: 5, more: true })
+    }
+  }, 20_000)
+
+  test('nobody finds what they may not read or what does not fit, whichever way it goes', async () => {
+    const shelf = await idOf(await office('for some'))
+    await owner`update search_documents set readers = case name when 'd31' then array['role:hr'] when 'd01' then array['role:hr', 'role:it'] else array['role:it'] end, fields = jsonb_build_object('even', jsonb_build_array((right(name, 1)::int % 2 = 0)::text)) where shelf_id = ${shelf}::uuid`
+    await owner`analyze search_parts`
+    const even = [{ field: 'even', is: 'equals', orEmpty: false, values: ['true'] }]
+    for (const question of ['printer invoice', 'toner printer invoice office', '1005 office', 'office', 'toner 1627']) {
+      const it = await ask(shelf, question, { reader: ['role:it'], most: 50 })
+      expect(it.parts.length).toBeGreaterThan(0)
+      expect({ question, hidden: named(it).filter((one) => one.startsWith('d31')) }).toEqual({ question, hidden: [] })
+      expect({ question, odd: named(await ask(shelf, question, { where: even, most: 50 })).filter((one) => Number(one.slice(1, 3)) % 2 === 1) }).toEqual({ question, odd: [] })
+      // two of the 40 documents: each part is looked at, or the index is asked, and both say the same
+      const [each, index] = [await ask(shelf, question, { reader: ['role:hr'], most: 50, fits: 40 }), await ask(shelf, question, { reader: ['role:hr'], most: 50 })]
+      expect({ question, others: named(each).filter((one) => !/^d(31|01)/.test(one)) }).toEqual({ question, others: [] })
+      expect({ question, best: named(index).slice(0, 1) }).toEqual({ question, best: named(each).slice(0, 1) })
+      expect({ question, nobody: named(await ask(shelf, question, { reader: ['role:nobody'] })) }).toEqual({ question, nobody: [] })
+    }
+  }, 20_000)
+
+  test('a code is found, although each of its words is everywhere', async () => {
+    const shelf = await idOf(await shelve('codes everywhere', Array.from({ length: 30 }, (_, d) => document(`d${d}`, `Text ${d}`, ...Array.from({ length: 20 }, (_, i) => (d === 17 && i === 3 ? 'The rule AB-12 holds.' : i % 2 === 0 ? 'The rule AB says so.' : 'It takes 12 days.')))), { withVectors: false }))
+    await owner`analyze search_parts`
+    expect(named(await ask(shelf, 'What does AB-12 say?'))[0]).toBe('d17#4')
+  })
+
+  test('what is asked for: the rare words, how much the frequent ones say, and these together', () => {
+    const words = ['toner', 'printer', 'invoice', 'office']
+    const { few, often, together, some } = askedFor(words, [0], new Map([[3, 1000], [1, 500], [2, 100]]), 1000)
+    expect(few).toEqual(["'tone':*"])
+    expect(often.map(({ asked }) => asked)).toEqual(["'invoi':*", "'print':*", "'offic':*"])
+    // each says less than the one before, and what is in every part says nearly nothing, so nobody waits for it
+    expect(often.map(({ says }) => Math.round(says * 100) / 100)).toEqual([2.3, 0.69, 0])
+    expect(together).toBe("'invoi':* & 'print':*")
+    expect(some).toEqual(["'invoi':* & 'print':* & 'offic':*", "'invoi':* & 'print':*", "'invoi':* & 'offic':*", "'invoi':*", "'print':* & 'offic':*", "'print':*", "'offic':*"])
+    // no more than four of them are taken together, however long the question is
+    const long = askedFor(Array.from({ length: 12 }, (_, i) => `word${i}`), [], new Map(Array.from({ length: 12 }, (_, i) => [i, 100 + i])), 1000)
+    expect([long.often.length, long.together!.split(' & ').length, long.some.length]).toEqual([12, 4, 15])
+    expect(askedFor(['toner'], [0], new Map(), 1000)).toEqual({ few: ["'tone':*"], often: [], together: null, some: [] })
   })
 })
 
