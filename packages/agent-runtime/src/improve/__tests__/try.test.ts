@@ -194,7 +194,7 @@ describe('without an answer', () => {
     const away: Reply = (request, place) => (request.instructions.startsWith('You look for one mistake') ? { fails: 'rate_limited' } : reply(request, place))
     const { report } = await tried({}, { model: away })
     expect(resultsOf(report.state.before)).toEqual(['unknown', 'unknown', 'unknown'])
-    expect(compareChange(report.state)).toMatchObject({ verdict: 'same', cases: { before: { good: 0, of: 0 }, after: { good: 0, of: 0 } } })
+    expect(compareChange(report.state)).toMatchObject({ verdict: 'unknown', unjudged: 3, cases: { before: { good: 0, of: 0 }, after: { good: 0, of: 0 } } })
   })
   test('without a model for the role, it does not begin', async () => {
     await expect(tried({}, { modelOf: () => null })).rejects.toBeInstanceOf(NoTry)
