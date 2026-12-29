@@ -37,7 +37,7 @@ describe('how far a project is', () => {
       'Waits for the yes of a second person', 'Approved, only the signature is missing', 'Version 1.2.0 is released',
     ])
     expect([[place('Finance')], [place('Finance'), place('Shop')], [place('Finance'), place('Shop'), place('Trials', true), place('Law')], [place('Trials', true)], [place('Trials', true), place('More', true)]].map((places) => words({ places }))).toEqual([
-      'At work in Finance', 'At work in Finance and one more place', 'At work in Finance and 2 more places', 'On trial in Trials', 'On trial in Trials and one more place',
+      'At work in Finance', 'At work in Finance and one more place', 'At work in Finance and 2 more places', 'On trial in the area “Trials”', 'On trial in the area “Trials” and one more place',
     ])
     // a trial says less than a request that somebody has to answer
     expect(words({ release: release('asked'), places: [place('Trials', true)] })).toBe('Waits for the yes of a second person')
