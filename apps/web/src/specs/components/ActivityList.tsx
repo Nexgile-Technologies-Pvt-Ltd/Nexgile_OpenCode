@@ -697,12 +697,13 @@ const SAME_WORK_MS = 10 * 60_000
 /**
  * The rows of the list: entries that follow each other and say the same are one row with their number. So are entries that say the same with
  * others of the same person or agent between them, soon after each other: an agent writes a suggestion and its source, and again, and again.
+ * `placeOf` is what a row names beside its sentence: entries about two places are two rows then.
  */
-export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string): ActivityRow[] {
+export function activityRows(entries: readonly SpecActivityEntry[], lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, placeOf: (entry: SpecActivityEntry) => string = () => ''): ActivityRow[] {
   const rows: Array<ActivityRow & { sentence: string; oldest: number }> = []
   for (const entry of entries) {
     const words = activityWords(entry, lookup, t)
-    const sentence = t(words.key, words.values)
+    const sentence = `${t(words.key, words.values)}\n${placeOf(entry)}`
     const at = Date.parse(entry.at)
     let same = rows.length - 1
     while (same >= 0 && rows[same]!.sentence !== sentence) {

@@ -1,7 +1,19 @@
 /** The project timeline's filters and links (SPC-06 step 6), apart from React so they are tested on their own. */
-import { DOCUMENT_VERSION_KINDS, type DocumentVersionKind, type DocumentVersionSummary, type ProjectVersionTimelineQuery } from '@nexgile/platform-client'
+import {
+  CHANGE_REQUEST_KEY_PATTERN,
+  DOCUMENT_VERSION_KINDS,
+  type DocumentVersionKind,
+  type DocumentVersionSummary,
+  OPEN_POINT_KEY_PATTERN,
+  type ProjectVersionTimelineQuery,
+  SPEC_ACTIVITY_PROGRAMS,
+  type SpecActivityEntry,
+  type SpecActivityQuery,
+  TEST_BUG_KEY_PATTERN,
+  TEST_CASE_KEY_PATTERN,
+} from '@nexgile/platform-client'
 import { apart } from '../../shell/display'
-import { knowledgeNotePath, ownDocPath, SPEC_DOCUMENT_KINDS, specContractPath, specPath } from '../paths'
+import { changePath, isDocumentKind, knowledgeNotePath, openPointPath, ownDocPath, SPEC_DOCUMENT_KINDS, specContractPath, specPath, testBugPath, testCasePath, workItemPath } from '../paths'
 
 export interface TimelineFilters {
   specId: string
@@ -33,6 +45,49 @@ export function filtersOfSearch(search: string): TimelineFilters {
 export function searchOfFilters(filters: TimelineFilters): string {
   const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ''))
   return params.size > 0 ? `?${params}` : ''
+}
+
+/** On the new screens the page **What happened** begins with everything that was done in the project; the versions of its documents are beside it. */
+export type HistoryShows = 'all' | 'versions'
+
+/** A filter that only versions have leads to them, as in the link of a document's History tab. */
+export function showsOfSearch(search: string): HistoryShows {
+  const { specId, documentId, kind } = filtersOfSearch(search)
+  return new URLSearchParams(search).get('show') === 'versions' || specId || documentId || kind ? 'versions' : 'all'
+}
+
+/** The address of the versions with these filters, on the new screens. */
+export function searchOfVersions(filters: TimelineFilters): string {
+  return `?show=versions${searchOfFilters(filters).replace('?', '&')}`
+}
+
+export interface ActivityFilters extends Pick<TimelineFilters, 'userId' | 'since' | 'until'> {
+  /** What an agent, or an automation, did; '' for everyone. */
+  by: (typeof SPEC_ACTIVITY_PROGRAMS)[number] | ''
+}
+
+export function activityFiltersOfSearch(search: string): ActivityFilters {
+  const { userId, since, until } = filtersOfSearch(search)
+  const by = SPEC_ACTIVITY_PROGRAMS.find((one) => one === new URLSearchParams(search).get('by')) ?? ''
+  return { userId: by ? '' : userId, by, since, until }
+}
+
+export function searchOfActivity(filters: Partial<ActivityFilters>): string {
+  const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ''))
+  return params.size > 0 ? `?${params}` : ''
+}
+
+export function activityQuery(filters: ActivityFilters, limit: number, cursor?: string | null): SpecActivityQuery {
+  const since = filters.since ? dayBoundary(filters.since, false) : null
+  const until = filters.until ? dayBoundary(filters.until, true) : null
+  return {
+    limit,
+    ...(cursor ? { cursor } : {}),
+    ...(filters.userId ? { userId: filters.userId } : {}),
+    ...(filters.by ? { source: filters.by } : {}),
+    ...(since ? { since } : {}),
+    ...(until ? { until } : {}),
+  }
 }
 
 /** The start of a local day, or the start of the day after it (`until` takes the whole day), as an instant. */
@@ -98,4 +153,34 @@ export function timelineDocuments(
   // KB-3: the knowledge notes, in the editor
   for (const note of notes) out.set(note.id, { id: note.id, label: note.name, href: knowledgeNotePath(orgSlug, note.id), specId: null })
   return out
+}
+
+const numberOf = (key: string) => Number(key.slice(key.lastIndexOf('-') + 1))
+/** Where an entry names something by its key, and the page of that key. */
+const KEYED: ReadonlyArray<[field: string, pattern: RegExp, path: (orgSlug: string, projectKey: string, key: string) => string]> = [
+  ['item', /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/, workItemPath],
+  ['bug', TEST_BUG_KEY_PATTERN, (org, project, key) => testBugPath(org, project, numberOf(key))],
+  ['case', TEST_CASE_KEY_PATTERN, (org, project, key) => testCasePath(org, project, numberOf(key))],
+  ['request', CHANGE_REQUEST_KEY_PATTERN, (org, project, key) => changePath(org, project, numberOf(key))],
+  ['point', OPEN_POINT_KEY_PATTERN, (org, project, key) => openPointPath(org, project, numberOf(key))],
+]
+
+/** What a line of **What happened** leads to: a work item, a bug, a test case, a change or a point by its key, else the document or the spec it is about. */
+export function placeOfEntry(
+  entry: SpecActivityEntry,
+  at: { orgSlug: string; projectKey: string; specs: ReadonlyArray<{ id: string; slug: string; title: string }>; documents: ReadonlyMap<string, TimelineDocument> },
+): { label: string; href: string } | null {
+  // what was deleted has no page any more
+  if (entry.verb.endsWith('.deleted')) return null
+  const { orgSlug, projectKey } = at
+  for (const [field, pattern, path] of KEYED) {
+    const key = entry.data[field]
+    if (typeof key === 'string' && pattern.test(key)) return { label: key, href: path(orgSlug, projectKey, key) }
+  }
+  const document = entry.documentId === undefined ? undefined : at.documents.get(entry.documentId)
+  if (document) return { label: document.label, href: document.href }
+  const specId = entry.specId ?? (entry.objectType === 'spec' ? entry.objectId : null)
+  const spec = at.specs.find((one) => one.id === specId)
+  const phase = typeof entry.data.phase === 'string' && isDocumentKind(entry.data.phase) ? entry.data.phase : null
+  return spec ? { label: spec.title, href: specPath(orgSlug, projectKey, spec.slug, phase) } : null
 }
