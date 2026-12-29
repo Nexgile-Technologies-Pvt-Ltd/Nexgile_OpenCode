@@ -48,7 +48,7 @@ export function MappingPart({ input, draft, event, isShape, wrong, wrongText, se
           <p className="text-label text-secondary">{t('starts.form.nothing')}</p>
         ) : (
           <div className="rounded-lg border">
-            <div aria-hidden className="hidden gap-3 border-b border-subtle px-3 py-2 text-label text-secondary sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,5fr)]">
+            <div aria-hidden className="hidden gap-3 border-b border-subtle px-3 py-2 text-label text-secondary sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
               <span>{t('addresses.map.value')}</span>
               <span>{t('addresses.map.from')}</span>
             </div>
@@ -101,7 +101,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
   )
   const said = [description && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   return (
-    <li data-field={`input.${name}`} data-wrong={error ? '' : undefined} className="gap-3 px-3 py-3 sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,5fr)]">
+    <li data-field={`input.${name}`} data-wrong={error ? '' : undefined} className="gap-3 px-3 py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]">
       <div className="min-w-0 text-label max-sm:mb-2">
         <span id={`${id}-name`} className="font-medium break-words">
           {visible(title)}
@@ -116,7 +116,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           {sources.length > 1 && (
-            <select id={`${id}-from`} aria-label={t('addresses.map.source', { title: visible(title) })} value={draft.from} onChange={({ target }) => set({ ...draft, from: target.value as Source })} className={`${FIELD} max-w-44`}>
+            <select id={`${id}-from`} aria-label={t('addresses.map.source', { title: visible(title) })} value={draft.from} onChange={({ target }) => set({ ...draft, from: target.value as Source })} className={`${FIELD} w-auto max-w-44`}>
               {sources.map((source) => (
                 <option key={source} value={source}>
                   {t(`addresses.map.source.${source}`)}
@@ -137,7 +137,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
               aria-describedby={said}
               value={draft.place}
               onChange={({ target }) => set({ ...draft, place: target.value })}
-              className={`${FIELD} min-w-40 flex-1 font-mono text-mono-ui`}
+              className={`${FIELD} min-w-36 flex-1 font-mono text-mono-ui`}
             />
           )}
         </div>
@@ -147,6 +147,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
           </p>
         )}
         {draft.from === 'value' && written(draft.value, (value) => set({ ...draft, value }))}
+        {event && draft.from === 'place' && draft.place.trim() !== '' && <There name={name} event={event} isShape={isShape} />}
         {draft.from === 'place' && mayWrite && (
           <label className="flex min-h-7 items-start gap-2 text-label pointer-coarse:min-h-11">
             <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={draft.hasOr} onChange={({ target }) => set({ ...draft, hasOr: target.checked })} />
@@ -154,7 +155,6 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
           </label>
         )}
         {draft.from === 'place' && draft.hasOr && <div className="sm:ps-6">{written(draft.or, (or) => set({ ...draft, or }))}</div>}
-        {event && draft.from === 'place' && draft.place.trim() !== '' && <There name={name} event={event} isShape={isShape} />}
       </div>
     </li>
   )

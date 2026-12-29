@@ -207,8 +207,11 @@ describe('the page', () => {
     expect(await look(ada)).toMatchObject({ problems: [], events: [{ event: 'order.returned', eventId: null, isTaken: true, input: { order: 'text', note: 'text' }, caseKey: null, hasCase: true }] })
     const both = await addPerson(program, 'Bea', { finance: ['administrator', 'operator'] })
     expect(await look(both)).toMatchObject({ events: [{ eventId: 'evt-1', input: { note: 'geheim' } }] })
-    expect((await ask('POST', '/look', { name: NAME, value: VALUE, body: { id: 'B-1' } })).body).toMatchObject({ events: [{ input: { order: 'B-1', note: 'none' }, caseKey: 'B-1' }], example: { id: 'example', note: 'example' } })
-    expect((await ask('POST', '/look', { name: NAME, value: VALUE, body: {}, arrival: id })).status).toBe(400)
+    // of a message that arrived only its own route tells the body
+    expect((await look(both)).events[0].body).toBeNull()
+    expect((await ask('POST', '/look', { name: NAME, value: VALUE, text: '{"id":"B-1"}' })).body).toMatchObject({ noMessage: null, events: [{ body: { id: 'B-1' }, input: { order: 'B-1', note: 'none' }, caseKey: 'B-1' }] })
+    expect((await ask('POST', '/look', { name: NAME, value: VALUE, text: '{"id":' })).body).toEqual({ problems: [], events: null, noMessage: 'not_read' })
+    expect((await ask('POST', '/look', { name: NAME, value: VALUE, text: '{}', arrival: id })).status).toBe(400)
     // the same for the message itself
     const seen = async (who: TestCaller) => (await ask('GET', `/${BY_SHOP}/arrivals/${id}`, undefined, who)).body
     expect(await seen(ada)).toMatchObject({ message: { isShape: true, body: { type: 'text', note: 'text' } }, canAgain: true, keepDays: 14 })
@@ -271,7 +274,7 @@ describe('the buttons', () => {
   })
 
   test('"Send an example" goes the way of every other event, and the same request twice is the same event', async () => {
-    await set(NAME, VALUE)
+    await set(NAME, { ...VALUE, take: ['order.returned'] })
     const body = { event: 'order.returned', body: '{"type":"order.returned","id":"X-1"}' }
     expect(await ask('POST', `/${BY_SHOP}/example`, body)).toMatchObject({ status: 409, body: { error: { reason: 'no_secret' } } })
     await secretFor()
@@ -280,7 +283,11 @@ describe('the buttons', () => {
     expect(first.body.results).toMatchObject([{ outcome: 'started', runId: expect.any(String) }])
     expect(second.body.results).toMatchObject([{ outcome: 'again', runId: first.body.results[0].runId }])
     expect((await ask('POST', `/${BY_SHOP}/example`, { ...body, body: '{"type":"order.returned"}' }, otto)).body.results).toMatchObject([{ outcome: 'refused', status: 422, place: 'body.id', field: 'order' }])
-    expect((await arrivals())[2]).toMatchObject({ isExample: true, by: { name: 'Otto' } })
+    expect((await arrivals())[2]).toMatchObject({ isExample: true, by: { name: 'Otto' }, run: { id: first.body.results[0].runId, caseKey: 'X-1', subject: null } })
+    // the one that the page writes for the address is taken by it
+    const { example } = await one()
+    expect(example).toMatchObject({ event: 'order.returned', contentType: 'application/json' })
+    expect((await ask('POST', `/${BY_SHOP}/example`, example, otto)).body.results).toMatchObject([{ outcome: 'started' }])
   })
 })
 

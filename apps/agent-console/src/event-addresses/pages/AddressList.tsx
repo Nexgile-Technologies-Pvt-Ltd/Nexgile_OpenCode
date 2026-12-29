@@ -2,7 +2,7 @@
 import type { Answer } from '../../api/client.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { None } from '../../schedules/pages/ScheduleList.tsx'
-import { dayTime } from '../../schedules/words.ts'
+import { dayTime } from '../../schedules/clock.ts'
 import { useNow, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Pill } from '../../ui/Pill.tsx'
@@ -24,7 +24,7 @@ export function AddressList({ data, area, asked }: { data: Addresses; area: stri
         { id: 'sign', name: t('addresses.form.sign'), className: 'w-[21%]' },
         { id: 'came', name: t('addresses.column.came') },
         { id: 'last', name: t('addresses.column.last') },
-        { id: 'state', name: t('schedules.column.state'), className: 'w-[9rem]' },
+        { id: 'state', name: t('schedules.column.state'), className: 'w-[11.5rem]' },
       ]}
     >
       {data.addresses.map((one) => (

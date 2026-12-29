@@ -103,6 +103,14 @@ const seconds = (now: Date): string => String(Math.floor(now.getTime() / 1000))
 const one = (names: Array<string | null>, id: string | null, at: Date | null, body: Json, isHello = false): FoundEvent[] => [
   { names: names.filter((name) => name !== null), id, at, body, ...(isHello && { isHello }) },
 ]
+/** What somebody has written into an example. Null: it is no JSON, and the address will say so. */
+function jsonOf(text: string): Json {
+  try {
+    return JSON.parse(text) as Json
+  } catch {
+    return null
+  }
+}
 const json = (example: Example): Record<string, string> => ({ ...example.headers, 'content-type': example.contentType })
 
 const standard: Form<SignOf<'standard'>> = {
@@ -134,11 +142,16 @@ const github: Form<SignOf<'github'>> = {
     const action = textAt(body, 'action')
     return one([name && action ? `${name}.${action}` : null, name], message.headerOf('x-github-delivery'), null, body, name === 'ping')
   },
-  example: (_, secret, example) => ({
-    headers: { ...json(example), 'x-github-event': example.event.split('.')[0]!, 'x-github-delivery': example.id, 'x-hub-signature-256': `sha256=${hmac('sha256', secret, example.body).toString('hex')}` },
-    query: {},
-    body: example.body,
-  }),
+  example(_, secret, example) {
+    // `issues.opened` is `issues` in the header and `opened` in the message. Without that, the header says all of it
+    const action = textAt(jsonOf(example.body), 'action')
+    const name = action !== null && example.event.endsWith(`.${action}`) ? example.event.slice(0, -action.length - 1) : example.event
+    return {
+      headers: { ...json(example), 'x-github-event': name, 'x-github-delivery': example.id, 'x-hub-signature-256': `sha256=${hmac('sha256', secret, example.body).toString('hex')}` },
+      query: {},
+      body: example.body,
+    }
+  },
 }
 
 /** GitLab signs with a token that it makes itself, `whsec_…`, in the form of Standard Webhooks. An older secret token stands in a header as it is. */
@@ -291,7 +304,8 @@ const graph: Form<SignOf<'graph'>> = {
       return { names, id: textAt(entry, 'id'), at: null, body: rest, ...(about !== null && LIFECYCLE.includes(about) && { isHello: true }) }
     }),
   example(_, secret, example) {
-    const read = JSON.parse(example.body) as Json
+    const read = jsonOf(example.body)
+    if (read === null) return { headers: json(example), query: {}, body: example.body }
     const all = entriesOfGraph(read)
     const value = (all.length > 0 ? all : [read]).map((entry) => ({ id: example.id, ...(asObject(entry) ?? {}), clientState: secret }))
     return { headers: json(example), query: {}, body: JSON.stringify({ value }) }

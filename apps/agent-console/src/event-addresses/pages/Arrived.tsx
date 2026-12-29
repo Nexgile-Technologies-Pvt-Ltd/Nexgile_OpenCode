@@ -1,7 +1,7 @@
 /** What arrived at an address: each event, what the other system was answered, and the run that came of it. Below it stands the message of the one that is looked at. */
 import { useState } from 'react'
 import { Dot } from '../../runs/pages/StateMark.tsx'
-import { dayTime } from '../../schedules/words.ts'
+import { nameOfRun } from '../../runs/name.ts'
 import { None } from '../../schedules/pages/ScheduleList.tsx'
 import { useAfter } from '../../schedules/pages/use-soon.ts'
 import { areaPath } from '../../state/address.ts'
@@ -15,7 +15,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { type Asked, pathTo } from '../asked.ts'
 import type { Address } from '../form.ts'
-import { answerWords, type Arrival, FILTERS, isBad, nameOf, toneOf } from '../words.ts'
+import { answerWords, type Arrival, arrivedAt, eventWords, FILTERS, nameOf, shortEvent, toneOf } from '../words.ts'
 import { TakeAgain, type TakenAgain } from './TakeAgain.tsx'
 
 /** So many stand beside the form. */
@@ -81,8 +81,8 @@ export function Arrived({ area, address, asked, open, mayAct, changes, onTaken }
               { id: 'time', name: t('addresses.column.time'), className: 'w-[5.5rem]' },
               { id: 'event', name: t('addresses.column.event') },
               { id: 'answer', name: t('addresses.column.answer') },
-              { id: 'run', name: t('addresses.column.run'), className: 'w-[5.5rem]' },
-              { id: 'do', name: t('addresses.column.do'), isUnseen: true, className: 'w-[7.5rem]' },
+              { id: 'run', name: t('addresses.column.run'), className: 'w-[22%]' },
+              { id: 'do', name: t('addresses.column.do'), isUnseen: true, className: 'w-[8.5rem]' },
             ]}
           >
             {arrivals.map((one) => (
@@ -100,19 +100,14 @@ export function Arrived({ area, address, asked, open, mayAct, changes, onTaken }
   )
 }
 
-/** `order.returned · 88213`. */
-export function eventWords({ t }: Pick<ReturnType<typeof useTexts>, 't'>, { event, eventId, outcome }: Pick<Arrival, 'event' | 'eventId' | 'outcome'>): string {
-  const said = [event, eventId].filter((part) => part !== null).map((part) => visible(part!))
-  return said.length > 0 ? said.join(' · ') : t(outcome === 'not_proven' ? 'addresses.event.unknown' : 'addresses.event.noName')
-}
-
 function OneArrival({ area, address, arrival, asked, isOpen, mayAct, onTaken }: Pick<ArrivedProps, 'area' | 'address' | 'asked' | 'mayAct' | 'onTaken'> & { arrival: Arrival; isOpen: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const now = useNow()
-  const { at, run, by, isExample, hasMessage } = arrival
+  const { at, run, by, isExample, hasMessage, outcome } = arrival
   const words = eventWords(texts, arrival)
-  const time = dayTime(texts, at, now, Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const time = arrivedAt(texts, at, now)
+  const names = { event: words, at: time }
   const look = pathTo(area, { ...asked, open: { kind: 'address', address: address.id, event: arrival.id } })
   return (
     <Row data-arrival={arrival.id}>
@@ -120,7 +115,9 @@ function OneArrival({ area, address, arrival, asked, isOpen, mayAct, onTaken }: 
         <time dateTime={at}>{time}</time>
       </RowName>
       <Cell of="event">
-        <span className={isOpen ? 'font-semibold' : undefined}>{words}</span>
+        <Link to={look} title={words} aria-current={isOpen ? 'true' : undefined} className={`wrap-anywhere underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : ''}`}>
+          {shortEvent(texts, arrival)}
+        </Link>
         {by && <span className="block text-secondary">{t(isExample ? 'addresses.event.example' : 'addresses.event.again', { who: by.name === null ? t('shell.somebody') : visible(by.name) })}</span>}
       </Cell>
       <Cell of="answer">
@@ -129,20 +126,21 @@ function OneArrival({ area, address, arrival, asked, isOpen, mayAct, onTaken }: 
       </Cell>
       <Cell of="run">
         {run ? (
-          <Link to={areaPath(area, 'runs', run.id)} aria-label={t('addresses.run.of', { event: words })} className="underline underline-offset-2 hover:no-underline">
-            {t('addresses.run')}
+          <Link to={areaPath(area, 'runs', run.id)} className="wrap-anywhere underline underline-offset-2 hover:no-underline">
+            {visible(nameOfRun(run))}
           </Link>
         ) : (
           <None text={t('addresses.run.none')} />
         )}
       </Cell>
       <Cell className="sm:text-end max-sm:mt-2">
-        <span className="inline-flex flex-wrap gap-2 sm:justify-end">
-          <LinkButton to={look} aria-current={isOpen ? 'true' : undefined} aria-label={t('addresses.look.of', { event: words, at: time })}>
+        {mayAct && outcome === 'refused' && hasMessage ? (
+          <TakeAgain area={area} address={address.id} arrival={arrival.id} label={t('addresses.again.of', names)} onTaken={onTaken} />
+        ) : (
+          <LinkButton to={look} aria-current={isOpen ? 'true' : undefined} aria-label={t('addresses.look.of', names)}>
             {t('addresses.look')}
           </LinkButton>
-          {mayAct && isBad(arrival) && hasMessage && <TakeAgain area={area} address={address.id} arrival={arrival.id} label={t('addresses.again.of', { event: words, at: time })} onTaken={onTaken} />}
-        </span>
+        )}
       </Cell>
     </Row>
   )

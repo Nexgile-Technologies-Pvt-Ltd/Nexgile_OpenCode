@@ -11313,7 +11313,7 @@ export interface ApiRoutes {
       name: string
       value: unknown
       arrival?: string
-      body?: unknown
+      text?: string
     }
     answer: {
       problems: Array<{
@@ -11334,9 +11334,9 @@ export interface ApiRoutes {
         }>
         caseKey: string | null
         hasCase: boolean
+        body: unknown
       }> | null
       noMessage: "not_there" | "not_kept" | "over" | "no_key" | "not_read" | null
-      example: Record<string, unknown>
     }
   }
   /** One address, and what the area says about it. */
@@ -11387,7 +11387,11 @@ export interface ApiRoutes {
       }
       value: Record<string, unknown> | null
       input: Record<string, unknown> | null
-      example: Record<string, unknown>
+      example: {
+        event: string
+        contentType: "application/json" | "text/xml"
+        body: string
+      } | null
       setting: {
         name: string
         value: unknown
@@ -11596,6 +11600,8 @@ export interface ApiRoutes {
           id: string
           state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
           startedAt: string
+          caseKey: string
+          subject: string | null
         } | null
       }>
       next: string | null
@@ -11635,6 +11641,8 @@ export interface ApiRoutes {
           id: string
           state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
           startedAt: string
+          caseKey: string
+          subject: string | null
         } | null
       }
       message: {

@@ -15,7 +15,7 @@ import { hasFeature } from '../features.ts'
 import { actorOf, type Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { mostOfAnEvent } from '../http/event-size.ts'
-import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
+import { Cursor, cursorOf, Id, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { maySeeValues, rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
@@ -107,7 +107,7 @@ const Arrival = z.object({
   againOf: Id.nullable(),
   /** Its message is here still. */
   hasMessage: z.boolean(),
-  run: z.object({ id: Id, state: z.enum(['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue']), startedAt: Time }).nullable(),
+  run: z.object({ id: Id, state: z.enum(['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue']), startedAt: Time, ...RunNames }).nullable(),
 })
 const Result = Arrival.pick({ outcome: true, why: true, place: true, field: true, status: true }).extend({ /** The line that says it. */ arrival: Id.nullable(), runId: Id.nullable(), /** For whoever pressed the button. */ message: z.string().nullable() })
 
@@ -126,7 +126,7 @@ function toSee({ settings }: Runtime, area: string, { value, proof, secret, ...a
   }
 }
 const lineToSee = ({ run, runId, messageId, by, ...line }: EventArrivalToSee, who: Who): z.input<typeof Arrival> => ({
-  ...line, by: by === null ? null : who(by), hasMessage: messageId !== null, run: run && { id: runId!, state: run.state, startedAt: run.createdAt },
+  ...line, by: by === null ? null : who(by), hasMessage: messageId !== null, run: run && { id: runId!, state: run.state, startedAt: run.createdAt, ...runNames(run) },
 })
 const notThere = (): HttpError => new HttpError('not_found', 'There is no such address in this area.')
 const noArrival = (): HttpError => new HttpError('not_found', 'There is no such event at this address.')
@@ -149,13 +149,13 @@ const params = z.object({ area: z.string(), /** As `event_addresses.list` has it
 const oneArrival = params.extend({ arrival: Id })
 
 /** Null: whoever may not see values gets only what kind each one is. */
-async function shownLook(runtime: Runtime, area: string, events: EventLook[] | null, seesValues: boolean): Promise<z.input<typeof Look>[] | null> {
+async function shownLook(runtime: Runtime, area: string, events: EventLook[] | null, { seesValues, isWritten }: { seesValues: boolean; isWritten: boolean }): Promise<z.input<typeof Look>[] | null> {
   if (!events) return null
   const shown: z.input<typeof Look>[] = []
-  for (const { names, id, input, caseKey, ...event } of events.slice(0, 10)) {
+  for (const { names, id, input, caseKey, body, ...event } of events.slice(0, 10)) {
     const { value } = seesValues ? await runtime.eventAddresses.hide<Json>(area, crypto.randomUUID(), [names[0] ?? null, id, input, caseKey]) : { value: [names[0] ?? null, null, kindsIn(input), null] }
     const [name, shownId, shownInput, shownKey] = value as [string | null, string | null, JsonObject | null, string | null]
-    shown.push({ ...event, event: name, eventId: shownId, input: shownInput, caseKey: shownKey, hasCase: caseKey !== null })
+    shown.push({ ...event, event: name, eventId: shownId, input: shownInput, caseKey: shownKey, hasCase: caseKey !== null, body: isWritten ? body : null })
   }
   return shown
 }
@@ -172,6 +172,8 @@ const Look = z.object({
   /** Of the case. Null: there is none, or the caller may not see values. */
   caseKey: z.string().nullable(),
   hasCase: z.boolean(),
+  /** The event itself, in whose places the values stand, for a message that was written. Null for one that has arrived: `event_addresses.arrival` has it. */
+  body: z.unknown(),
 })
 
 const OF_SECRET = {
@@ -279,9 +281,9 @@ export const eventAddressRoutes = [
       value: z.unknown(),
       /** A line of what arrived at this address. */
       arrival: Id.optional(),
-      /** A message as JSON, in its place. */
-      body: z.unknown().optional(),
-    }).refine(({ arrival, body }) => arrival === undefined || body === undefined, { path: ['body'], message: 'stands beside "arrival": one of the two is enough' }),
+      /** The body of a message, as the other system sends it. */
+      text: z.string().min(1).max(1024 * 1024).optional(),
+    }).refine(({ arrival, text }) => arrival === undefined || text === undefined, { path: ['text'], message: 'stands beside "arrival": one of the two is enough' }),
     answer: z.object({
       /** What `settings.set` would refuse, by the place in the value. The words repeat no value. */
       problems: z.array(z.object({ field: z.string(), message: z.string() })),
@@ -289,17 +291,15 @@ export const eventAddressRoutes = [
       events: z.array(Look).nullable(),
       /** Why the message that was named is not here. */
       noMessage: z.enum(['not_there', 'not_kept', 'over', 'no_key', 'not_read']).nullable(),
-      /** A message with which the address can be tried. */
-      example: z.record(z.string(), z.unknown()),
     }),
-    async handle({ runtime, area, caller, body: { name, value = null, arrival, body } }) {
+    async handle({ runtime, area, caller, body: { name, value = null, arrival, text } }) {
       const say = (problems: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }>) => problems.map(({ path, message }) => ({ field: path.join('.'), message }))
       const reading = readValue<EventAddress>(addressSchema, value as Json)
       const wrong = reading.ok ? problemsOfAddress(isOwnAddress(name), reading.value) : reading.problems
-      if (!reading.ok || wrong.length > 0) return { problems: say(wrong), events: null, noMessage: null, example: {} }
-      const message = arrival !== undefined ? { arrivalId: arrival } : body !== undefined ? { body: body as Json } : undefined
+      if (!reading.ok || wrong.length > 0) return { problems: say(wrong), events: null, noMessage: null }
+      const message = arrival !== undefined ? { arrivalId: arrival } : text !== undefined ? { text } : undefined
       const look = await runtime.eventAddresses.look(area, name, reading.value, message).catch(orKeyAway)
-      return { problems: say(look.problems), events: await shownLook(runtime, area, look.events, arrival === undefined || maySeeValues(caller, area)), noMessage: look.noMessage, example: look.madeUp }
+      return { problems: say(look.problems), events: await shownLook(runtime, area, look.events, { seesValues: arrival === undefined || maySeeValues(caller, area), isWritten: text !== undefined }), noMessage: look.noMessage }
     },
   }),
   route({
@@ -316,8 +316,8 @@ export const eventAddressRoutes = [
       value: z.record(z.string(), z.unknown()).nullable(),
       /** What the workflow of the address wants to know, as its file has it. Null: no active release has it. */
       input: z.record(z.string(), z.unknown()).nullable(),
-      /** A message with which the address can be tried: every value of the run stands where the address looks for it. */
-      example: z.record(z.string(), z.unknown()),
+      /** A message with which the address can be tried: every value of the run stands where the address looks for it. Null: no active release has its workflow. */
+      example: z.object({ /** For a system that names it in a header. */ event: z.string(), contentType: z.enum(['application/json', 'text/xml']), body: z.string() }).nullable(),
       /** Its setting, as `settings.list` has it, for whoever can change it. Null for everybody else. */
       setting: Setting.nullable(),
       /** The change that waits for another administrator. Null: none does. */
@@ -334,11 +334,11 @@ export const eventAddressRoutes = [
       const address = await eventAddresses.one(area, id)
       if (!address) throw notThere()
       const name = `eventAddresses.${address.name}`
-      const [workflow, { madeUp }, waits] = await Promise.all([eventAddresses.workflow(area, address), eventAddresses.look(area, address.name, address.value ?? { sign: { form: 'standard' } }), store.inArea(area, (tx: AreaTx) => getSettingProposal(tx, { waitsFor: name }), 'event_addresses.proposal')])
+      const [workflow, example, waits] = await Promise.all([eventAddresses.workflow(area, address), eventAddresses.madeUp(area, address.name, address.value ?? { sign: { form: 'standard' } }), store.inArea(area, (tx: AreaTx) => getSettingProposal(tx, { waitsFor: name }), 'event_addresses.proposal')])
       const who = await whoOf(runtime, area, [...makersOf([address]), waits?.by ?? null])
       const isForThem = hasFeature(settings, area, 'settings') && rolesOf(caller, area).has('administrator')
       return {
-        address: toSee(runtime, area, address, who), value: address.value && { ...address.value }, input: workflow && { ...workflow.input }, example: madeUp,
+        address: toSee(runtime, area, address, who), value: address.value && { ...address.value }, input: workflow && { ...workflow.input }, example,
         setting: isForThem ? (await settingsToSee(runtime, area, [settingsDesk.one(area, name)]))[0]! : null, waits: waits && { by: who(waits.by), at: waits.at, reason: waits.reason },
         mayChange: mayChange(runtime, area, caller), mayAct: mayAct(caller, area), maySeeValues: maySeeValues(caller, area),
       }

@@ -84,3 +84,6 @@ function xmlIn(text: string): ReadMessage {
 /** What people see of it, and what is kept of one of many events in a message. */
 export const textOfBody = (body: Json): string => JSON.stringify(body, null, 2)
 export const asObject = (body: Json): JsonObject | null => (typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as JsonObject) : null)
+
+/** What kind of message somebody has written down who has only its text. */
+export const typeOfText = (text: string): string => (/^\s*</.test(text) ? 'text/xml' : /^\s*[\w.%+-]+=/.test(text) ? 'application/x-www-form-urlencoded' : 'application/json')

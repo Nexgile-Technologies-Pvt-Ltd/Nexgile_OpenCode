@@ -564,7 +564,11 @@ describe('before somebody saves', () => {
     const [line] = (await desk().arrivals(area.id, SHOP, {}))!
     expect(await desk().look(area.id, NAME, ORDER, { arrivalId: line!.id })).toMatchObject({ problems: [], noMessage: null, events: [{ names: ['order.returned'], id: 'evt-1', isTaken: true, input: { order: 'A-1', note: 'none', pieces: 1 }, problems: [], caseKey: 'A-1' }] })
     expect(await desk().look(area.id, NAME, { ...ORDER, take: ['refund.*'] }, { arrivalId: line!.id })).toMatchObject({ events: [{ isTaken: false, input: null }] })
-    expect(await desk().look(area.id, NAME, ORDER, { body: { type: 'x' } })).toMatchObject({ events: [{ problems: [{ field: 'order', place: 'body.id' }], caseKey: null }] })
+    expect(await desk().look(area.id, NAME, ORDER, { text: '{"type":"x"}' })).toMatchObject({ noMessage: null, events: [{ problems: [{ field: 'order', place: 'body.id' }], caseKey: null, body: { type: 'x' } }] })
+    expect(await desk().look(area.id, NAME, ORDER, { text: '{"type":' })).toEqual({ problems: [], events: null, noMessage: 'not_read' })
+    // XML and the fields of a form are read as if they had arrived
+    expect(await desk().look(area.id, NAME, { ...ORDER, input: { order: { from: 'body.order.no' } } }, { text: ' <order><no>A-1</no></order>' })).toMatchObject({ events: [{ input: { order: 'A-1' } }] })
+    expect(await desk().look(area.id, NAME, { ...ORDER, input: { order: { from: 'body.no' } } }, { text: 'no=A-1&kind=x' })).toMatchObject({ events: [{ input: { order: 'A-1' } }] })
     expect(await desk().look(area.id, NAME, ORDER, { arrivalId: crypto.randomUUID() })).toMatchObject({ events: null, noMessage: 'not_there' })
     expect(await area.runs()).toBe(0)
   })
@@ -577,19 +581,23 @@ describe('before somebody saves', () => {
     expect(await problems(ORDER, 'orders_returns_by-hand')).toEqual([': No active release of this area has a start by events of this name.'])
   })
 
-  test('the example that is made for an address fits it', async () => {
-    await setUp({ ...ORDER, input: { order: { from: 'body.data[1].id' }, pieces: { from: 'body.data[0].count' }, note: { value: 'fixed' } } })
-    const { madeUp } = await desk().look(area.id, NAME, (await desk().one(area.id, SHOP))!.value!)
-    expect(await desk().look(area.id, NAME, (await desk().one(area.id, SHOP))!.value!, { body: madeUp })).toMatchObject({ events: [{ problems: [], isTaken: true }] })
+  test('a message that somebody writes has no headers, so an event whose name comes in one is read as one that is taken', async () => {
+    const isTaken = async (value: Partial<EventAddress>, text = '{"id":"A-1"}') => (await desk().look(area.id, NAME, { ...ORDER, take: ['order.returned'], ...value }, { text })).events!.map((one) => one.isTaken)
+    for (const form of ['github', 'shopify'] as const) expect(await isTaken({ sign: { form }, event: undefined, id: undefined })).toEqual([true])
+    expect(await isTaken({ sign: { form: 'hmac', header: 'x-signature' }, event: 'headers.x-topic' })).toEqual([true])
+    // the others name it in the message, and there it is missing or another one
+    expect(await isTaken({ sign: { form: 'stripe' }, event: undefined, id: undefined })).toEqual([false])
+    expect(await isTaken({ sign: { form: 'hmac', header: 'x-signature' }, event: 'body.kind' }, '{"id":"A-1","kind":"order.paid"}')).toEqual([false])
+    expect(await isTaken({ sign: { form: 'github' }, event: 'body.kind' })).toEqual([false])
   })
 
-  test('has the name and an id of its own where the address looks for them, and never where the run wants something else', async () => {
-    const madeUp = async (value: Partial<EventAddress>) => (await desk().look(area.id, NAME, { ...ORDER, sign: { form: 'hmac', header: 'x-signature' }, ...value })).madeUp
-    const own = { event: 'body.kind', id: 'body.id', take: ['order.*'], input: { order: { from: 'body.id' } } }
-    const [one, other] = [await madeUp(own), await madeUp(own)]
-    expect(one).toEqual({ kind: 'order.example', id: expect.stringMatching(/^example-[0-9a-f]{8}$/) })
-    expect(other.id).not.toBe(one.id)
-    expect(await madeUp({ ...own, take: undefined, event: 'headers.x-topic', id: 'body.count', input: { order: { from: 'body.id' }, pieces: { from: 'body.count' } } })).toEqual({ id: 'example', count: expect.any(Number) })
+  test('the example that is made for an address fits it', async () => {
+    await setUp({ ...ORDER, input: { order: { from: 'body.data[1].id' }, pieces: { from: 'body.data[0].count' }, note: { value: 'fixed' } } })
+    const value = (await desk().one(area.id, SHOP))!.value!
+    const { body } = (await desk().madeUp(area.id, NAME, value))!
+    expect(await desk().look(area.id, NAME, value, { text: body })).toMatchObject({ events: [{ problems: [], isTaken: true }] })
+    expect(await desk().madeUp(area.id, 'orders_other__k3f9a2xy', value)).toMatchObject({ contentType: 'application/json' })
+    expect(await desk().madeUp(area.id, 'nobody_returns__k3f9a2xy', value)).toBeNull()
   })
 })
 

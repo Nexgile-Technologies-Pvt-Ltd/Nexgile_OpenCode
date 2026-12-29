@@ -208,20 +208,24 @@ export async function countEventArrival(tx: AreaTx, id: string, { times, at }: {
 export interface EventArrivalToSee extends EventArrivalRow {
   triggerId: string
   size: number | null
-  run: { state: RunState; workflow: string; createdAt: Date } | null
+  run: { state: RunState; workflow: string; createdAt: Date; caseKey: string; subject: string | null } | null
 }
 
-type RawArrival = Omit<EventArrivalToSee, 'run'> & { state: RunState | null; workflow: string | null; createdAt: Date | null }
-const toSee = ({ state, workflow, createdAt, ...row }: RawArrival): EventArrivalToSee => ({ ...row, run: state && { state, workflow: workflow!, createdAt: createdAt! } })
+type RawArrival = Omit<EventArrivalToSee, 'run'> & { state: RunState | null; workflow: string; createdAt: Date; caseKey: string; subject: string | null }
+const toSee = ({ state, workflow, createdAt, caseKey, subject, ...row }: RawArrival): EventArrivalToSee => ({ ...row, run: state && { state, workflow, createdAt, caseKey, subject } })
 const columns = (tx: AreaTx) => partOf(tx)`
   a.id, a.trigger_id as "triggerId", a.at, a.message_id as "messageId", a.part, a.event, a.event_id as "eventId", a.outcome, a.why, a.place, a.field, a.status, a.times, a.secret, a.run_id as "runId", a.again_of as "againOf",
-  a.by, a.is_example as "isExample", m.size, r.state, r.workflow, r.created_at as "createdAt"`
+  a.by, a.is_example as "isExample", m.size, r.state, r.workflow, r.created_at as "createdAt", c.key as "caseKey", r.subject`
+/** Each line with its message and its run. */
+const joined = (tx: AreaTx) => partOf(tx)`
+  event_arrivals a left join event_messages m on m.area_id = a.area_id and m.id = a.message_id
+    left join runs r on r.area_id = a.area_id and r.id = a.run_id left join cases c on c.area_id = r.area_id and c.id = r.case_id`
 
 /** The newest first, from the one after `after` on. `find`: a name or an id that begins so. */
 export async function listEventArrivals(tx: AreaTx, triggerId: string, { outcomes, find, after, limit }: { outcomes?: readonly EventOutcome[]; find?: string; after?: { at: Date; id: string }; limit?: number }): Promise<EventArrivalToSee[]> {
   const part = partOf(tx)
   return (await sqlOf(tx)<RawArrival>`
-    select ${columns(tx)} from event_arrivals a left join event_messages m on m.area_id = a.area_id and m.id = a.message_id left join runs r on r.area_id = a.area_id and r.id = a.run_id
+    select ${columns(tx)} from ${joined(tx)}
     where a.area_id = ${tx.area} and a.trigger_id = ${triggerId}
       ${outcomes ? part`and a.outcome = any(array(select jsonb_array_elements_text(${JSON.stringify(outcomes)}::text::jsonb)))` : part``}
       ${find ? part`and (starts_with(lower(a.event), lower(${find})) or starts_with(a.event_id, ${find}) or a.run_id = ${find})` : part``}
@@ -231,7 +235,7 @@ export async function listEventArrivals(tx: AreaTx, triggerId: string, { outcome
 
 export async function getEventArrival(tx: AreaTx, triggerId: string, id: string): Promise<EventArrivalToSee | null> {
   const row = one(await sqlOf(tx)<RawArrival>`
-    select ${columns(tx)} from event_arrivals a left join event_messages m on m.area_id = a.area_id and m.id = a.message_id left join runs r on r.area_id = a.area_id and r.id = a.run_id
+    select ${columns(tx)} from ${joined(tx)}
     where a.area_id = ${tx.area} and a.trigger_id = ${triggerId} and a.id = ${id}`)
   return row && toSee(row)
 }
