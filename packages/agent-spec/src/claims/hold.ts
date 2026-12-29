@@ -400,7 +400,7 @@ function squeezed(texts: readonly string[]): { text: string; begins: Uint8Array;
 }
 
 /** "two days" and "EUR 192.00", as a person reads it: the number alone says little. */
-function withUnit(sentence: string, { kind, text, unit, start, end }: Fact): string {
+export function withUnit(sentence: string, { kind, text, unit, start, end }: Fact): string {
   if (kind !== 'number' || unit === null) return text
   const behind = /^[\s\u00a0-]?(?:(?:working|business|calendar|full|whole)\s)?([^\s\p{P}]+|%)/iu.exec(sentence.slice(end))
   if (behind && unitOf(behind[1]!) === unit) return sentence.slice(start, end) + behind[0]

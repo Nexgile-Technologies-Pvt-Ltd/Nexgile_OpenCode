@@ -110,6 +110,15 @@ describe('names', () => {
     expect(said('select region from order join order on true')[0]).toStartWith('two_meanings: Two tables are called "order" here.')
   })
 
+  test('a number of the company inside of a sum or a condition is named as one, so that the next query has it alone', () => {
+    const words = (name: string) => `not_allowed: "${name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${name} FROM order, and never inside of sum() or another function. A condition over it stands in HAVING.`
+    expect(said("select sum(turnover) from order where during(order_day, 'last month')")).toEqual([words('turnover')])
+    expect(said('select region from order where turnover > 100')).toEqual([words('turnover')])
+    expect(said('select region, turnover from order group by region having turnover > 100')).toEqual([])
+    // of a column that is in no table nothing else is said than before
+    expect(said('select sum(turnovr) from order')[0]).toStartWith('unknown_field: There is no column "turnovr" in order.')
+  })
+
   test('all mistakes of a query are said at once, and at most five', () => {
     expect(said("select regoin, sum(region) from order where state = 'closed' and order_day > 'soon'").map((one) => one.split(':')[0])).toEqual(['never_equal', 'bad_date', 'unknown_field', 'wrong_type'])
     expect(refused(`select ${['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `${name}_x`).join(', ')} from order`).length).toBe(5)
@@ -122,7 +131,12 @@ describe('what agents may do with a column', () => {
   })
 
   test('it is shown, grouped, added up and joined only when its table says so', () => {
-    expect(said('select product_no, count(*) from product group by product_no')).toEqual(['not_allowed: Nothing may be grouped by "product_no". It may only be shown and join two tables.'])
+    expect(said('select product_no, count(*) from product group by product_no')).toEqual(['not_allowed: Nothing may be grouped by "product_no". It may only be shown and join two tables. Group by another column of it: product.name, product.group.'])
+    expect(said('select o.customer, turnover from order o group by o.customer')).toEqual([
+      'not_allowed: Nothing may be grouped by "customer". It may only be shown and join two tables. Write JOIN customer ON o.customer = customer.customer_no, and group by customer.name, customer.segment, customer.city, customer.since, customer.blocked.',
+    ])
+    // what the message says can be written
+    expect(said('select customer.name, turnover from order o join customer on o.customer = customer.customer_no group by customer.name')).toEqual([])
     expect(said('select sum(list_price) from product')).toEqual(['not_allowed: "list_price" may not be added up: a sum of it means nothing. It may only be shown.'])
     expect(said('select avg(list_price) from product')[0]).toStartWith('not_allowed: "list_price" may not be added up')
     expect(said('select min(list_price), max(list_price), count(distinct product_no) from product')).toEqual([])

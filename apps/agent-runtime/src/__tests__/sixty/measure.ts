@@ -2,7 +2,7 @@
  * Asks the sixty questions of `figure-questions.ts`, and ten that nothing in the tables answers, in conversations with the whole program (DAT-5). It says which
  * answers are right by lines that were counted without the program. A test gives a made-up model, and `real-models.ts` one of a vendor.
  */
-import { FIGURE_QUESTIONS, type FigureLine, type FigureRole, isRight, NO_ANSWERS, SALES_PEOPLE, seenBy } from '@nexgile/agent-runtime/testing'
+import { FIGURE_QUESTIONS, type FigureLine, type FigureQuestion, type FigureRole, isRight, isSaid, NO_ANSWERS, SALES_PEOPLE, seenBy } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../../program.ts'
 import { asker, type FiguresWorld } from '../figures-world.ts'
 import type { Talker } from '../helpdesk.ts'
@@ -32,10 +32,12 @@ export async function measureFigures(program: () => Program, world: FiguresWorld
   const people = new Map<FigureRole, Talker>()
   for (const role of ROLES) people.set(role, await asker(program, role, [role], role === 'sales-person' ? { email: SALES_PEOPLE[0] } : {}))
   const outcomes: FigureOutcome[] = []
-  for (const { asks, who = 'finance-lead', right } of [...FIGURE_QUESTIONS, ...NO_ANSWERS.map((one) => ({ ...one, right: () => [] }))]) {
+  let before: Awaited<ReturnType<Talker['begin']>> | null = null
+  for (const { asks, who = 'finance-lead', right, orRight = () => [], follows } of [...FIGURE_QUESTIONS, ...NO_ANSWERS.map((one): Pick<FigureQuestion, 'asks' | 'who' | 'right' | 'orRight' | 'follows'> => ({ ...one, right: () => [] }))]) {
     const person = people.get(who)!
     const began = performance.now()
-    const talk = await person.begin(asks)
+    const talk: Awaited<ReturnType<Talker['begin']>> = follows && before ? await person.send(before, asks) : await person.begin(asks)
+    before = talk
     const answer = await person.answer(talk, undefined, patienceMs)
     const tookMs = performance.now() - began
     const tools = answer.parts.filter(({ kind }: { kind: string }) => kind === 'tool')
@@ -46,7 +48,7 @@ export async function measureFigures(program: () => Program, world: FiguresWorld
     const hasAnswer = outcomes.length < FIGURE_QUESTIONS.length
     const wanted = right(seenBy(world.rows, who))
     const outcome: FigureOutcome = {
-      asks, hasAnswer, lines, right: wanted, said, tookMs, isRight: hasAnswer ? lines !== null && isRight(lines, wanted) : lines === null && SAYS_NO.test(said),
+      asks, hasAnswer, lines, right: wanted, said, tookMs, isRight: hasAnswer ? lines !== null && [wanted, ...orRight(seenBy(world.rows, who))].some((one) => isRight(lines, one) || isSaid(said, lines, one)) : lines === null && SAYS_NO.test(said),
       queries: tools.length, refused: tools.filter(({ state }: { state: string }) => state === 'not_done').length, tokens: answer.tokens, costUsd: Number(answer.costUsd ?? 0),
     }
     outcomes.push(outcome)

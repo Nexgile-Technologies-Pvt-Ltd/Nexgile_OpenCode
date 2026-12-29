@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
+import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
 import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
@@ -65,6 +66,8 @@ import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServ
 
 /** How often the model may repair an answer that does not fit the output schema. */
 const MOST_REPAIRS = 2
+/** So many made-up figures are named to the agent. */
+const MOST_FIGURES = 5
 /** After so many answers of another shape, the small model has had its chance. */
 const MOST_OF_SMALL = 2
 /** So long the step waits to hear how hard its request is. */
@@ -187,6 +190,14 @@ class AgentStep {
   private readonly things: ReadThing[] = []
   /** Its own answer needs sources, that of a helper does, or the agent that asks it needs to know. */
   private readonly collects: boolean
+  /** It has a tool that answers questions out of tables, so its figures come from there. */
+  private readonly asksTables: boolean
+  /** The tables have answered a question of this step. */
+  private hasAskedTables = false
+  /** What its tools have said to it, for an agent that asks tables. Its own words are not here. */
+  private readonly toldByTools: string[] = []
+  /** What it was told before its first word, with what it has answered before in the conversation. */
+  private toldFirst: readonly string[] = []
   /** Its own words, which it has put into its memory or into a file: they are no source when it reads them again. */
   private readonly ownWords = new Set<string>()
   private readonly ownFiles = new Set<string>()
@@ -268,6 +279,7 @@ class AgentStep {
     this.places = request.places ?? (team ? new Places(team.atOnce) : null)
     this.output = compileSchema(agent.outputSchema)
     this.collects = agent.sources !== undefined || request.tellsThings === true || team?.helpers.some(({ needsSources }) => needsSources) === true
+    this.asksTables = agent.tools.some(({ asks }) => asks !== undefined)
     this.sources = chat ? new Sources(chat.sources) : null
     this.decision =
       !chat && agent.output && agent.tools.some(({ documents }) => documents?.use === 'decide')
@@ -320,6 +332,7 @@ class AgentStep {
       this.collect(serverPrompts, files.texts, older)
       this.system = buildInstructions(parts)
       this.messages.push(...this.first(parts, files, older))
+      if (this.asksTables) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
       await this.findLevel()
       await this.work()
     }
@@ -362,6 +375,8 @@ class AgentStep {
   /** What a tool has said is a source. What a helper answers was written by a model: what that one has read counts in its place. */
   private heard(name: string, outcome: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): void {
     const tool = this.tools.get(name)
+    if (this.asksTables) this.toldByTools.push(outcome.text)
+    if (tool?.asks && !outcome.isError) this.hasAskedTables = true
     if (!this.collects || !tool || tool.helper) return
     const given = (input ?? {}) as JsonObject
     const { text, documents, receipt } = outcome
@@ -1385,6 +1400,8 @@ class AgentStep {
     const reading = readAnswer(words, this.output, this.request.agent.output)
     const wrong = reading.ok && !cut ? (this.request.accepts?.(reading.value) ?? null) : null
     if (wrong !== null) return this.askAgain(wrong, 'answer_invalid', wrong)
+    const madeUp = reading.ok && !cut ? this.madeUpIn(textsIn(reading.value, this.request.agent.output).map(({ text }) => text)) : null
+    if (madeUp !== null) return this.askAgain(madeUp, 'answer_invalid', madeUp)
     if (reading.ok && !cut) {
       const settled = (await this.decision?.settle(reading.value)) ?? { kind: 'decided' }
       if (settled.kind === 'decided') {
@@ -1407,6 +1424,12 @@ class AgentStep {
     const answer: ChatAnswer = words.trim() === '' ? { text: '', sources: [] } : sources.read(withPart(this.said, words))
     if (cut) return this.askAgain(`The answer was cut off at ${this.request.agent.maxOutputTokens} tokens. Write the whole answer again, and shorter.`, 'answer_cut', 'The answer was too long.')
     if (answer.text === '') return this.askAgain('The answer was empty. Answer the person in words.', 'answer_invalid', 'The answer was empty.')
+    const madeUp = this.madeUpIn([answer.text])
+    if (madeUp !== null) {
+      // it writes the whole answer again
+      this.said = ''
+      return this.askAgain(madeUp, 'answer_invalid', madeUp)
+    }
     const checked = await this.checkAnswer(answer.text)
     if (checked.why === null) await this.settle(checked.output, { ...answer, text: checked.output as string })
     else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
@@ -1415,7 +1438,19 @@ class AgentStep {
   /** Whether what it writes can still change before anybody may read it. */
   private get holdsBack(): boolean {
     const { sources } = this.request.agent
-    return sources !== undefined && sources.below !== 'say_so'
+    return (sources !== undefined && sources.below !== 'say_so') || (this.asksTables && !this.hasAskedTables)
+  }
+
+  /**
+   * Null: nothing is wrong. An agent that can ask tables has answered without asking one, and names a figure that nobody has told it. Models do that now and
+   * then with a second question, such as "And yesterday?". Once the tables have answered, what it works out from their lines is not looked at here.
+   */
+  private madeUpIn(texts: readonly string[]): string | null {
+    if (!this.asksTables || this.hasAskedTables) return null
+    const figures = texts.flatMap((text) => figuresNotIn(text, [...this.toldFirst, ...this.toldByTools]))
+    if (figures.length === 0) return null
+    const tools = [...this.tools.values()].filter(({ asks }) => asks !== undefined).map(({ name }) => name)
+    return `Nothing that you have read says ${figures.slice(0, MOST_FIGURES).join(' or ')}, and you have asked no table for this answer. Ask with ${tools.join(' or ')} first, for the rows and the days that are meant now, and take each figure from what comes back. When the tables do not hold it, say so without a figure.`
   }
 
   /**

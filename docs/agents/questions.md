@@ -231,6 +231,11 @@ What is refused, each time with a sentence that says what to write instead:
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
    for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
    100, and the person sees them all.
+6. **An answer without a query names no figure that nobody has said.** Asked "And yesterday?" after an answer about last week, two models of a vendor made up a sum in 7 of 48
+   tries, and said it as if they had looked. So a program goes through each answer for which the tables were not asked. A figure in it has to stand in what the agent was told: the
+   messages of the person, its own earlier answers, its instructions, what another tool has said. Else the agent hears which figure it is and that it has to ask first. The person
+   reads nothing of such an answer. After three of them the step ends with `answer_invalid`. Days, years, "the last 12 months" and "the top 10" are no figures here. When the tables
+   were asked, this program no longer looks: a share that the model works out from the lines goes out. With [`sources`](sources-of-answers.md) every sentence is held against them.
 
 **The [record](record.md#what-is-in-it) holds the query that ran**, as the program wrote it, with its values beside it, and what the model wrote. What the
 [content checks](content-checks.md) hide from the model stands there as a sign too.
@@ -343,6 +348,17 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sixty/real
 
 It prints for each model how many are right, how many queries were put right, the time, the tokens and the price, and ends with an error below 54 of 60, or when one of the ten gets a number. With `--with-examples` behind it, ten [examples of right answers](#examples-of-right-answers) are
 approved before, and the end is an error below 57.
+
+Two models of DeepSeek on 2026-12-29. An answer counts as right when its lines are the right ones, or when they stand among more and the text names the right numbers:
+
+| Model | Right, of 60 | With ten examples | Of the ten without an answer, those that heard only that | Half of the answers within | US dollars for a question |
+| --- | --- | --- | --- | --- | --- |
+| deepseek-v4-pro | 57 | 58 | 10 | 4.2 seconds | 0.006 |
+| deepseek-flash | 57 | 57 | 8, and with the examples 7 | 2.5 seconds | 0.001 |
+
+To the others of the ten the small model also said that the tables do not hold it, and showed lines that it had found on the way. What was wrong was wrong in one of these ways: the model took another
+period than the one that was meant (all of last year in place of last year up to today), it forgot a condition of the question, or it asked back where the map has one meaning. The page shows the
+query, the days and the condition below each answer, so whoever reads it can see that. Your tables have other names than these: try it with twenty questions of your own whose answers you know.
 
 In a [test of the package](tests.md) a question goes the same way: the map and the rows of the person of the test hold there too. The person needs a role:
 `person: { account: mia, roles: [role:sales-de] }`. A [try in Studio](try-a-draft.md#talk-with-an-agent) shows the same card below the answer. The person of a try is made up and has a role and no

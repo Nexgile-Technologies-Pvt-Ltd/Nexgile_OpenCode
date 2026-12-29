@@ -102,6 +102,10 @@ export class Decisions {
     engines.push(engine)
     await engine.start({ runId: scope.runId, program: 'step', input: null })
     const run = () => engine.store.runs.get(scope.runId)
+    // With a model of a vendor the time goes on. Else a step that waits ten seconds after an answer that broke off would wait for ever
+    if (patienceMs !== undefined) {
+      const goes = setInterval(() => (run()?.end != null ? clearInterval(goes) : void (engine.clock as ManualClock).advance(1_000)), 1_000)
+    }
     const books = async (agentId: string | null, observationIds: string[]): Promise<[string, number]> => {
       w.finance.writes.length = 0
       const number = `${++this.booked}`

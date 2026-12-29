@@ -6,6 +6,7 @@
 export { type AskedAnswer, readTitleOfAsked, titleOfAsked } from './asked.ts'
 export { asHeldAnswer, type HeldAnswer, heldByProgram, type HeldByProgram, type HeldClaim } from './by-program.ts'
 export { factsIn, type Fact, type FactKind } from './facts.ts'
+export { figuresNotIn } from './figures.ts'
 export { givenSources, titleLine } from './given.ts'
 export { type Claim, claimsOf, type Elsewhere, type NumberedPassage, ReadIndex, type ReadSource } from './hold.ts'
 export { type CheckedTexts, linesOf, type SentenceLine } from './lines.ts'
