@@ -9,6 +9,7 @@ import { useAfter } from '../../schedules/pages/use-soon.ts'
 import { Box } from '../../starts/pages/Box.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -67,7 +68,7 @@ export function BySystems({ area, me, tabs, others }: { area: AreaOfMe; me: { id
   }
   const isSearched = asked.search !== '' || asked.state !== ''
   const isLong = useIsLong(isSearched || (data?.count ?? 0) > FEW)
-  const nothing = t(isSearched || asked.after !== '' ? 'addresses.nothing' : mayChange ? 'addresses.none' : 'addresses.none.see')
+  const nothing = nothingOn(t, asked.after, t(isSearched ? 'addresses.nothing' : mayChange ? 'addresses.none' : 'addresses.none.see'))
   const below = { area, me, asked, refreshList: refresh, say }
   return (
     <Page

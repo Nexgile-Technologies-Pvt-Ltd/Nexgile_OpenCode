@@ -47,7 +47,7 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
   const last = useRef<Space | null>(null)
   if (space.data) last.current = space.data
   const found = isLooking(looked) ? space.data?.found : null
-  const nothing = isLooking(looked) ? t('areaFiles.nothing') : before !== '' ? t('areaFiles.noMore') : t('areaFiles.empty')
+  const nothing = before !== '' ? t('areaFiles.noMore') : t(isLooking(looked) ? 'areaFiles.nothing' : 'areaFiles.empty')
   useHeard(() => (data === undefined ? null : data.files.length === 0 ? nothing : t(`shell.list.${before === '' ? 'shows' : 'goesOn'}${data.next === null ? '' : '.more'}`, { count: data.files.length })), { when: lookKey + before })
   return (
     <>

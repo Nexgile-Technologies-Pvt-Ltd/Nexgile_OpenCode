@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { addressOf } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { ButtonLink } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -44,7 +45,7 @@ export function OneMeasurement({ area, base, part }: OfBase) {
     const to = { only, after, ...next }
     address.go(measurementPath(area.id, base.id, number, { ...to, only: to.only === 'all' ? '' : to.only }))
   }
-  const nothing = t(only === 'all' ? 'bases.measured.noneYet' : 'bases.measured.none')
+  const nothing = nothingOn(t, after, t(only === 'all' ? 'bases.measured.noneYet' : 'bases.measured.none'))
   return (
     <section aria-labelledby={id}>
       <BackToTest area={area.id} base={base.id} />

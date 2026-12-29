@@ -6,6 +6,7 @@ import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { sizeOf } from '../../ui/size.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -104,7 +105,8 @@ function DocumentList(of: OfBase) {
   const lookKey = JSON.stringify(looked)
   /** What is chosen, also while the next page is not there yet. Another look begins anew: nobody takes out what they do not see any more. */
   const [chosen, setChosen] = useState<{ of: string; names: ReadonlySet<string> | 'every' }>({ of: lookKey, names: new Set() })
-  const nothing = t(isLooking ? 'bases.documents.found' : 'bases.documents.empty', { count: 0 })
+  // a whole page can be closed to this person in the system that the documents come from, and the next one has some
+  const nothing = nothingOn(t, after || (data?.next ?? null), t(isLooking ? 'bases.documents.found' : 'bases.documents.empty', { count: 0 }))
   return (
     <section aria-label={t('bases.tab.documents')} data-tour-at="documents">
       {isLong && (
@@ -140,7 +142,7 @@ function DocumentList(of: OfBase) {
         <NotAsked sources={data?.notAsked ?? []} />
         {data && data.documents.length === 0 && (
           <p className="text-label">
-            {after !== '' ? t('bases.documents.noMore') : nothing}{' '}
+            {nothing}{' '}
             {(isLooking || after !== '') && (
               <Link to={basePath(area.id, base.id)} className="underline underline-offset-2">
                 {t('bases.showAll')}
@@ -164,12 +166,14 @@ function DocumentList(of: OfBase) {
               onChosen={(names) => setChosen({ of: lookKey, names })}
               refresh={async () => void (await Promise.all([ofBase.refresh(), known.refresh()]))}
             />
-            <ListPages
-              label={t('bases.documents.pages')}
-              back={after === '' ? null : { text: t('bases.documents.first'), go: () => go({ after: '' }) }}
-              on={data.next === null ? null : { text: t('bases.documents.next'), go: () => go({ after: data.next! }) }}
-            />
           </>
+        )}
+        {data && (
+          <ListPages
+            label={t('bases.documents.pages')}
+            back={after === '' ? null : { text: t('bases.documents.first'), go: () => go({ after: '' }) }}
+            on={data.next === null ? null : { text: t('bases.documents.next'), go: () => go({ after: data.next! }) }}
+          />
         )}
       </KnownPart>
     </section>

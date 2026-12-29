@@ -4,7 +4,7 @@
  */
 import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, reasonOf } from '@nexgile/agent-runtime/alerts'
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
+import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { addressProblems } from '../alert-problems.ts'
 import { hasFeature } from '../features.ts'
@@ -326,11 +326,11 @@ export const alertRoutes = [
     }),
     answer: z.object({ timeZone: z.string(), entries: z.array(Told), next: z.string().nullable() }),
     async handle(context) {
-      const { runtime, area, query: { after, days, ...query } } = context
+      const { runtime, area, query: { after, days, limit, ...query } } = context
       const since = days === undefined ? {} : { since: new Date(runtime.clock.now().getTime() - days * 24 * 60 * 60_000) }
-      const [rows, packages] = await Promise.all([runtime.store.inArea(area, (tx) => listToldAlerts(tx, { ...query, ...since, before: after, ...heldTo(context) }), 'alerts.told'), packagesForTitles(runtime, area)])
+      const [found, packages] = await Promise.all([runtime.store.inArea(area, (tx) => listToldAlerts(tx, { ...query, limit: limit + 1, ...since, before: after, ...heldTo(context) }), 'alerts.told'), packagesForTitles(runtime, area)])
       const titles = titlesIn(packages)
-      const last = rows.length === query.limit ? rows.at(-1) : undefined
+      const { page: rows, last } = pageOf(found, limit)
       return { timeZone: zoneOf(runtime, area), entries: rows.map((row) => shownTold(row, titles)), next: last ? cursorOf(last.openedAt!, last.id) : null }
     },
   }),

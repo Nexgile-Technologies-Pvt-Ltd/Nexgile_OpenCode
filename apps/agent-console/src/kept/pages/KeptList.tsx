@@ -2,6 +2,7 @@
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -30,7 +31,7 @@ export function KeptList({ area }: { area: AreaOfMe }) {
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(areaPath(area.id, 'memory', 'values') + (text && `?${text}`))
   }
-  const nothing = t(search || workflow || after ? 'keeps.nothing' : 'keeps.empty')
+  const nothing = nothingOn(t, after, t(search || workflow ? 'keeps.nothing' : 'keeps.empty'))
   const workflows = new Map(data?.workflows.map((one) => [`${one.package}/${one.workflow}`, one]))
   /** Two packages can have a workflow of the same name. */
   const names = [...workflows.values()].map(workflowName)

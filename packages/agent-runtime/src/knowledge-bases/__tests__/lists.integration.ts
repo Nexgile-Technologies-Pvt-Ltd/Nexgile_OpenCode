@@ -56,6 +56,9 @@ describe('Looking for documents', () => {
     expect(await look({ only: 'own_readers', words: 'sec', types: typesOfWord('text') })).toEqual([1, ['secret']])
     // the count is that of all pages
     expect(await look({ limit: 2, after: 'scan' })).toEqual([5, ['secret', 'travel/100%_rules']])
+    // a list that ends with its page says so, and does not lead to an empty one
+    const next = async (page: { limit: number; after?: string }) => (await w.bases.documents(AREA, EDDIE, base, page)).next
+    expect([await next({ limit: 5 }), await next({ limit: 4 }), await next({ limit: 2, after: 'secret' }), await next({ limit: 2, after: 'scan' })]).toEqual([null, 'travel/100%_rules', null, 'travel/100%_rules'])
   })
 
   test('says nothing about a document that is not for this reader, also not by the number', async () => {
@@ -150,7 +153,8 @@ describe('What is different between two versions', () => {
     // before the first version there was nothing
     expect(await w.bases.compare(AREA, EDDIE, base, { from: 0, to: 1 })).toMatchObject({ added: 4, changed: 0, removed: 0 })
     // the numbers are those of all pages
-    expect(await w.bases.compare(AREA, EDDIE, base, { from: 1, to: 2, after: 'b', limit: 1 })).toMatchObject({ added: 1, changed: 2, removed: 1, documents: [{ name: 'c' }] })
+    expect(await w.bases.compare(AREA, EDDIE, base, { from: 1, to: 2, after: 'b', limit: 1 })).toMatchObject({ added: 1, changed: 2, removed: 1, documents: [{ name: 'c' }], next: 'c' })
+    expect(await w.bases.compare(AREA, EDDIE, base, { from: 1, to: 2, limit: 4 })).toMatchObject({ documents: { length: 4 }, next: null })
   })
 
   test('is for whoever changes documents, because it names all of them', async () => {

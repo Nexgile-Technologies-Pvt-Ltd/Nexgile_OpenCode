@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button, ButtonLink } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -46,7 +47,7 @@ export function KnownQuestions({ area, base }: OfBase) {
     address.go(questionsPath(area.id, base.id, { ...to, state: to.state === 'known' ? '' : to.state }))
   }
   const isLong = useIsLong(search !== '' || (data !== undefined && data.count > 10))
-  const nothing = t(search !== '' ? 'bases.known.foundNone' : state === 'draft' ? 'bases.known.noDrafts' : 'bases.known.noneYet')
+  const nothing = nothingOn(t, after, t(search !== '' ? 'bases.known.foundNone' : state === 'draft' ? 'bases.known.noDrafts' : 'bases.known.noneYet'))
   const refresh = (): Promise<void> => known.refresh()
   const act = useAct(known)
   const stopping = useAct(known)
@@ -123,12 +124,14 @@ export function KnownQuestions({ area, base }: OfBase) {
                 <QuestionCard key={one.id} area={area.id} base={base} question={one} at={known.at} isThere={(which) => data.questions.some((other) => other.id === which)} refresh={refresh} isBusy={act.isBusy} onDecided={decide} />
               ))}
             </ul>
-            <ListPages
-              label={t('bases.known.pages')}
-              back={after === '' ? null : { text: t('bases.known.newest'), go: () => go({ after: '' }) }}
-              on={data.next === null ? null : { text: t('bases.known.next'), go: () => go({ after: data.next! }) }}
-            />
           </>
+        )}
+        {data && (
+          <ListPages
+            label={t('bases.known.pages')}
+            back={after === '' ? null : { text: t('bases.known.newest'), go: () => go({ after: '' }) }}
+            on={data.next === null ? null : { text: t('bases.known.next'), go: () => go({ after: data.next! }) }}
+          />
         )}
       </KnownPart>
     </section>

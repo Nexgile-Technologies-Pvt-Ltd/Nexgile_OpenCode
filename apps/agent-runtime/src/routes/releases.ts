@@ -3,7 +3,7 @@ import { CHANGE_KINDS, RISKS } from '@nexgile/agent-spec/changes'
 import { explainReport } from '@nexgile/agent-spec/test-report'
 import { WHY_NOT } from '@nexgile/agent-runtime/others'
 import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type InstallResult, type Missing as ReleaseMissing, type Refused, type ReleaseProblem } from '@nexgile/agent-runtime/releases'
-import { countOpenRuns, getActiveRelease, getRelease, listActiveReleases, listPackageUses, listReleases, listReleasesBefore, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
+import { countOpenRuns, getActiveRelease, getRelease, listActiveReleases, listPackageUses, listReleases, listReleasesBefore, namesOfIds, pageOf, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
 import { MAIL_KINDS } from '@nexgile/agent-spec/mails'
 import { z } from 'zod'
 import { actorOf } from '../http/caller.ts'
@@ -199,8 +199,7 @@ export const releaseRoutes = [
     answer: z.object({ releases: z.array(Release.extend({ openRuns: z.int() })), next: z.string().nullable(), space: z.object({ releases: z.int(), bytes: z.int() }), /** The packages of all of them, by name. */ packages: z.array(Id) }),
     handle: ({ runtime, area, query: { package: name, only, before, limit } }) =>
       runtime.store.inArea(area, async (tx) => {
-        const rows = await listReleases(tx, { limit, isActive: only === 'active', ...(name === undefined ? {} : { package: name }), ...(before ? { before: { installedAt: before.at, id: before.id } } : {}) })
-        const last = rows.length === limit ? rows.at(-1) : undefined
+        const { page: rows, last } = pageOf(await listReleases(tx, { limit: limit + 1, isActive: only === 'active', ...(name === undefined ? {} : { package: name }), ...(before ? { before: { installedAt: before.at, id: before.id } } : {}) }), limit)
         const shown = await described(tx, rows)
         const { packages, ...space } = await releaseSpace(tx)
         return { releases: shown.map((release, index) => ({ ...release, openRuns: rows[index]!.openRuns })), next: last ? cursorOf(last.installedAt, last.id) : null, space, packages }

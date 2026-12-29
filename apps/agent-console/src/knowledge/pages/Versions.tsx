@@ -35,10 +35,12 @@ function VersionList(of: OfBase) {
   const { t, language } = texts
   const { address } = useConsole()
   const after = numberIn(address.query(), 'after')
-  const known = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE, ...(after !== null && { after }) } })
-  const { versions = [] } = known.data ?? {}
+  const known = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE + 1, ...(after !== null && { after }) } })
+  // one more than the page has: whether there are older ones
+  const versions = known.data?.versions.slice(0, ON_A_PAGE) ?? []
+  const hasOlder = (known.data?.versions.length ?? 0) > ON_A_PAGE
   // on the first page of the list it is the same answer
-  const newest = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE } })
+  const newest = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE + 1 } })
   const { may, timeZone, latest } = base
   const id = useId()
   const refresh = (): void => void Promise.all([known.refresh(), newest.refresh(), ofBase.refresh()])
@@ -104,7 +106,7 @@ function VersionList(of: OfBase) {
         <ListPages
           label={t('bases.versions.pages')}
           back={after === null ? null : { text: t('bases.versions.first'), go: () => address.go(basePath(area.id, base.id, 'versions')) }}
-          on={versions.length < ON_A_PAGE ? null : { text: t('bases.versions.next'), go: () => address.go(basePath(area.id, base.id, 'versions', { after: versions.at(-1)!.number })) }}
+          on={!hasOlder ? null : { text: t('bases.versions.next'), go: () => address.go(basePath(area.id, base.id, 'versions', { after: versions.at(-1)!.number })) }}
         />
       </KnownPart>
       <p className="mt-2 max-w-prose text-label text-secondary">{t('bases.versions.runs', { count: base.keepDays })}</p>

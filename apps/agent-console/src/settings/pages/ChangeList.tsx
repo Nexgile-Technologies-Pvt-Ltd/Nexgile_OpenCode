@@ -3,6 +3,7 @@ import type { ConsolePageProps } from '../../pages/index.ts'
 import { timesIn, type Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -35,7 +36,7 @@ export function ChangeList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) 
   }
   const isFiltered = search !== '' || name !== '' || before !== ''
   const isLong = useIsLong(isFiltered || changes.length > FEW || list.data?.next != null)
-  const nothing = t(isFiltered ? 'changes.nothing' : 'changes.empty')
+  const nothing = nothingOn(t, before, t(isFiltered ? 'changes.nothing' : 'changes.empty'))
   const timeZone = known.data?.timeZone ?? 'UTC'
   const now = new Date().toISOString()
   const times = timesIn(language, timeZone, changes.at(-1)?.at ?? now, now)

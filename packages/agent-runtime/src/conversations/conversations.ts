@@ -426,7 +426,8 @@ export class Conversations {
         if (excerpt !== undefined) excerpts.set(row.id, excerpt)
         if (excerpts.size === limit) break
       }
-      if (!isMore && excerpts.size < limit) next = undefined
+      // nothing stands behind the last one of all
+      if (!isMore && next?.id === rows.at(-1)?.id) next = undefined
     }
     const views = excerpts.size === 0 ? [] : await this.mine(areaId, personId, { ids: [...excerpts.keys()], limit: excerpts.size })
     return { found: views.map((view) => ({ ...view, excerpt: excerpts.get(view.id) ?? null })), next: next ?? null }

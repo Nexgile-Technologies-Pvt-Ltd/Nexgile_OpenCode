@@ -2,6 +2,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -46,7 +47,7 @@ function Groups({ area, base, view }: { area: string; base: OneBase; view: Facts
       <KnownPart known={known} isSecond>
         {data && (
           <>
-            {data.documents.length === 0 && <p className="text-label text-secondary">{t('bases.facts.waiting.none')}</p>}
+            {data.documents.length === 0 && <p className="text-label text-secondary">{nothingOn(t, after, t('bases.facts.waiting.none'))}</p>}
             <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
               {data.documents.map(({ document, title, source, count }) => (
                 <li key={document} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-label">
@@ -156,7 +157,7 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
       <KnownPart known={known} isSecond>
         {data && (
           <>
-            {facts.length === 0 && <p className="text-label text-secondary">{t(state === 'draft' ? 'bases.facts.ofDocument.done' : 'bases.facts.ofDocument.none')}</p>}
+            {facts.length === 0 && <p className="text-label text-secondary">{nothingOn(t, after, t(state === 'draft' ? 'bases.facts.ofDocument.done' : 'bases.facts.ofDocument.none'))}</p>}
             <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
               {facts.map((fact) => (
                 <li key={fact.id} data-fact={fact.id} className="flex items-start gap-3 px-4 py-3 text-label">

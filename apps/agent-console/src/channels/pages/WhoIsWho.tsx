@@ -4,6 +4,7 @@ import type { Answer } from '../../api/client.ts'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { useLostRemoval } from '../../state/lost.ts'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -30,7 +31,7 @@ export function WhoIsWho({ area, asked, go }: { area: AreaOfMe; asked: AskedLink
   const heading = useRef<HTMLHeadingElement>(null)
   const [undone, setUndone] = useState<{ name: string; channel: string } | null>(null)
   const mayUndo = maySee({ needs: 'channel_links.undo' }, area.roles)
-  const nobody = t(isAsked ? 'channels.who.nobody' : 'channels.who.none')
+  const nobody = nothingOn(t, asked.after, t(isAsked ? 'channels.who.nobody' : 'channels.who.none'))
   const isLinked = ({ id }: Link): boolean => data?.links.some((one) => one.id === id && one.person !== null) !== false
   const [onUndone, onLost] = useLostRemoval(JSON.stringify(asked), at, isLinked, ({ name, channelTitle }) => {
     setUndone({ name, channel: channelTitle })

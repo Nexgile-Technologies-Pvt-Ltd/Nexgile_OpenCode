@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { Texts } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -27,7 +28,7 @@ export function History({ area, connection, timeZone }: { area: string; connecti
       </h2>
       <KnownPart known={known} isSecond>
         {changes.length === 0 ? (
-          <p>{t('connections.history.none')}</p>
+          <p>{nothingOn(t, before, t('connections.history.none'))}</p>
         ) : (
           <ol className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
             {changes.map((one) => (

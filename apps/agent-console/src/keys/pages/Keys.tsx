@@ -4,6 +4,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { useLostRemoval } from '../../state/lost.ts'
 import { EVERY_KEY, keysQuery, type AskedKeys } from '../../people/asked.ts'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -30,7 +31,7 @@ export function Keys({ area, asked, go }: { area: AreaOfMe; asked: AskedKeys; go
     // a list of all keys has those that were taken back too, and one that is not there stands on another page
     return key ? key.revokedAt === null : asked.only !== 'working'
   }
-  const nothing = t(isAsked ? 'access.keys.nothing' : 'access.noKeys')
+  const nothing = nothingOn(t, asked.before, t(isAsked ? 'access.keys.nothing' : 'access.noKeys'))
   const [onTaken, onLost] = useLostRemoval(JSON.stringify(asked), known.at, isWorking, ({ name }) => {
     setTaken({ name })
     // its button is not there any more

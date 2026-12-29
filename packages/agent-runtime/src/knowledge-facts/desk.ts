@@ -17,7 +17,7 @@ import { addAreaEvent } from '../record/index.ts'
 import type { OutsideOfBases } from '../search/index.ts'
 import {
   type AreaTx, type BaseRow, beginFactReading, countAllFacts, countByLink, countFacts, countPairs, countToRead, decideFacts, decidePair, type DocumentsToRead, endFactReading, type FactCounts, type FactGroup, type FactReader, type FactReadingRow, type FactRow,
-  factsAround, type FactState, getArea, getFactMap, getFactReading, getThing, isCompared, listFactReadings, listFactsOfDocument, listPairs, listSources, listThings, listWaitingDocuments, type PairRow, pauseFactReading, resumeFactReading, setFactMap, type Store, type ThingRow,
+  factsAround, type FactState, getArea, getFactMap, getFactReading, getThing, isCompared, listFactReadings, listFactsOfDocument, listPairs, listSources, listThings, listWaitingDocuments, pageOf, type PairRow, pauseFactReading, resumeFactReading, setFactMap, type Store, type ThingRow,
 } from '../store/index.ts'
 import { contradicting, type FactAnswer, FactQuestions, type FactQuestionsParts } from './ask.ts'
 import { BY_HAND, type FactMap, FactMapSchema } from './map.ts'
@@ -197,16 +197,16 @@ export class KnowledgeFacts {
 
   /** The documents of which facts wait for a person. */
   async waiting(areaId: string, asker: Asker, id: string, { after = null, limit = FACT_LIMITS.page }: { after?: { count: number; document: string } | null; limit?: number } = {}): Promise<{ groups: FactGroup[]; next: { count: number; document: string } | null }> {
-    const { found } = await this.read(areaId, asker, id, (tx, { who }) => listWaitingDocuments(tx, who, { after, limit }), (groups) => groups.map(({ name }) => name), 'facts.waiting')
-    const last = found.at(-1)
-    return { groups: found, next: last && found.length === limit ? { count: last.count, document: last.document } : null }
+    const { found } = await this.read(areaId, asker, id, (tx, { who }) => listWaitingDocuments(tx, who, { after, limit: limit + 1 }), (groups) => groups.map(({ name }) => name), 'facts.waiting')
+    const { page, last } = pageOf(found, limit)
+    return { groups: page, next: last ? { count: last.count, document: last.document } : null }
   }
 
   /** What one document says, in the order in which it stands there. */
   async ofDocument(areaId: string, asker: Asker, id: string, document: string, { states = ['draft'], after = null, limit = FACT_LIMITS.page }: { states?: readonly FactState[]; after?: { part: number; id: string } | null; limit?: number } = {}): Promise<{ facts: FactRow[]; next: { part: number; id: string } | null }> {
-    const { found } = await this.read(areaId, asker, id, (tx, { who }) => listFactsOfDocument(tx, who, document, { states, after, limit }), (facts) => facts.map((fact) => fact.document.name), 'facts.of_document')
-    const last = found.at(-1)
-    return { facts: found, next: last && found.length === limit ? { part: last.part, id: last.id } : null }
+    const { found } = await this.read(areaId, asker, id, (tx, { who }) => listFactsOfDocument(tx, who, document, { states, after, limit: limit + 1 }), (facts) => facts.map((fact) => fact.document.name), 'facts.of_document')
+    const { page, last } = pageOf(found, limit)
+    return { facts: page, next: last ? { part: last.part, id: last.id } : null }
   }
 
   /** A person has compared these facts with the document, or takes back what they have said (`draft`). How many they have changed: others were faster with the rest. */
@@ -227,11 +227,10 @@ export class KnowledgeFacts {
     const wanted = find === undefined ? '' : keyOf(find)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { who } = await this.open(tx, areaId, asker, id, 'search')
-      const rows = await listThings(tx, who, { find: wanted === '' ? null : wanted, kind, after, limit })
-      const last = rows.at(-1)
+      const { page: rows, last } = pageOf(await listThings(tx, who, { find: wanted === '' ? null : wanted, kind, after, limit: limit + 1 }), limit)
       // two names of one thing that both fit are one line
       const things = [...new Map(rows.map(({ key: _, nameId: __, ...thing }) => [thing.id, thing])).values()]
-      return { things, next: last && rows.length === limit ? { key: last.key, id: last.nameId } : null }
+      return { things, next: last ? { key: last.key, id: last.nameId } : null }
     }, 'facts.things')
   }
 
@@ -254,9 +253,8 @@ export class KnowledgeFacts {
   async pairs(areaId: string, asker: Asker, id: string, { state = 'open', after = null, limit = FACT_LIMITS.page }: { state?: PairRow['state']; after?: { one: string; two: string } | null; limit?: number } = {}): Promise<{ pairs: PairRow[]; count: number; next: { one: string; two: string } | null }> {
     return this.parts.store.inArea(areaId, async (tx) => {
       const { who } = await this.open(tx, areaId, asker, id, 'search')
-      const pairs = await listPairs(tx, who, state, { after, limit })
-      const last = pairs.at(-1)
-      return { pairs, count: await countPairs(tx, who, state), next: last && pairs.length === limit ? { one: last.one.id, two: last.two.id } : null }
+      const { page: pairs, last } = pageOf(await listPairs(tx, who, state, { after, limit: limit + 1 }), limit)
+      return { pairs, count: await countPairs(tx, who, state), next: last ? { one: last.one.id, two: last.two.id } : null }
     }, 'facts.pairs')
   }
 

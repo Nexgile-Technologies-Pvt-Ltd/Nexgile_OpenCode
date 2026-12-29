@@ -121,6 +121,8 @@ describe('a day of work', () => {
         [some, 3, 50, '1 of 2 sentences rests on a source. No source says "We send you a voucher.": no passage speaks about it.'],
         [all, 5, 100, 'A source says its one sentence.'],
       ])
+      // a list that ends with its page says so, and does not lead to an empty one
+      expect([(await get(people.olga, '/quality/runs?limit=3')).next, (await get(people.olga, '/quality/runs?limit=2')).next]).toEqual([null, expect.any(String)])
     } finally {
       world.judge.script = judged
     }

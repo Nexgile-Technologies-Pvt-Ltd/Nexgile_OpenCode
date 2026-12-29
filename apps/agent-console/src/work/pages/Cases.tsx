@@ -17,6 +17,7 @@ import { Waits } from '../../runs/pages/Waits.tsx'
 import { NoSuchPage } from '../../shell/NoSuchPage.tsx'
 import { workPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -123,7 +124,7 @@ function OwnCases({ area }: { area: string }) {
   const runs = known.data?.runs ?? []
   const times = useTimes(runs.at(-1)?.createdAt, runs[0]?.createdAt)
   const isAll = search === '' && state === '' && before === ''
-  const nothing = t(isAll ? 'work.cases.none' : 'work.cases.notFound')
+  const nothing = nothingOn(t, before, t(isAll ? 'work.cases.none' : 'work.cases.notFound'))
   const go = (query: Record<string, string>): void => {
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(workPath(area, 'cases') + (text && `?${text}`))

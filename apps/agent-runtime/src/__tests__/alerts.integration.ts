@@ -279,6 +279,7 @@ describe('whoever was told', () => {
     const first = (await ask('GET', '/told-alerts?limit=1')).body
     const second = (await ask('GET', `/told-alerts?limit=1&after=${encodeURIComponent(first.next)}`)).body
     expect([first.entries[0].alert, second.entries[0].alert].toSorted()).toEqual(['of-a-package', 'runs-fail'])
+    expect(second.next).toBeNull()
     // what is not over stands there however long ago it was told
     await w.t.owner`update alert_times set opened_at = opened_at - interval '8 days', since = since - interval '8 days' where area_id = 'finance'`
     expect(await names('?days=7')).toEqual(['of-a-package', 'runs-fail'])

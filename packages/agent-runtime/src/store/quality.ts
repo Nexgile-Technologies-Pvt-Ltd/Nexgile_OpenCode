@@ -372,8 +372,8 @@ export interface JudgedRunRow extends AgentOfPackage {
   scores: ScoreRow[]
 }
 
-/** `forPerson`: only those in the name of this person. `runId`: what is known of one run. The newest day first. */
-export async function listJudgedRuns(tx: AreaTx, { of, runId, low, before, limit, forPerson }: { of?: AgentOfPackage; runId?: string; low?: boolean; before?: { day: string; runId: string }; limit?: number; forPerson?: string }): Promise<JudgedRunRow[]> {
+/** `forPerson`: only those in the name of this person. `runId`: what is known of one run. The newest day first. A run in which two agents were judged stands there twice, and a page may end between them. */
+export async function listJudgedRuns(tx: AreaTx, { of, runId, low, before, limit, forPerson }: { of?: AgentOfPackage; runId?: string; low?: boolean; before?: { day: string; runId: string; agent?: string | undefined }; limit?: number; forPerson?: string }): Promise<JudgedRunRow[]> {
   const sql = sqlOf(tx)
   const rows = all(
     await sql<Omit<JudgedRunRow, 'scores'> & { scores: string }>`
@@ -382,7 +382,8 @@ export async function listJudgedRuns(tx: AreaTx, { of, runId, low, before, limit
       from quality_runs q join runs r on r.area_id = q.area_id and r.id = q.run_id
       where q.area_id = ${tx.area} and (${runId ?? null}::text is null or q.run_id = ${runId ?? null}) and (not ${low ?? false}::boolean or q.is_low)
         and (${of?.package ?? null}::text is null or (q.package = ${of?.package ?? null} and q.agent = ${of?.agent ?? null}))
-        and (${before?.day ?? null}::text is null or (q.day, q.run_id) < (${before?.day ?? null}::text::date, ${before?.runId ?? null}))
+        and (${before?.day ?? null}::text is null or ((q.day, q.run_id) <= (${before?.day ?? null}::text::date, ${before?.runId ?? null})
+          and ((q.day, q.run_id) <> (${before?.day ?? null}::text::date, ${before?.runId ?? null}) or q.agent > ${before?.agent ?? null}::text)))
         and (${forPerson ?? null}::text is null or exists (select 1 from starts s where s.area_id = r.area_id and s.run_id = r.id and s.for_person = ${forPerson ?? null}))
       order by q.day desc, q.run_id desc, q.agent limit ${pageSize(limit)}`,
   )

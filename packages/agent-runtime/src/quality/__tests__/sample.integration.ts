@@ -304,6 +304,20 @@ describe('what people think of a run', () => {
       await sql`delete from action_attempts`
     })
   })
+  test('are read page by page: a run in which two agents were judged stands there twice, and a page that ends between them leaves none out', async () => {
+    await sample(0, 3)
+    await owner`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, chosen_at) select area_id, run_id, 'reader', package, day, version, why, place || '-reader', chosen_at from quality_runs`
+    const all = (await inArea((tx) => listJudgedRuns(tx, {}))).map(({ runId, agent }) => `${runId} ${agent}`)
+    expect(all).toHaveLength(6)
+    const read: string[] = []
+    for (let before: { day: string; runId: string; agent: string } | undefined; ;) {
+      const [row] = await inArea((tx) => listJudgedRuns(tx, { ...(before && { before }), limit: 1 }))
+      if (!row) break
+      read.push(`${row.runId} ${row.agent}`)
+      before = row
+    }
+    expect(read).toEqual(all)
+  })
   test('can be compared with the judges: in how many runs both say the same', async () => {
     await sample(0, 4)
     const runs = [(await take())!, (await take())!, (await take())!, (await take())!]

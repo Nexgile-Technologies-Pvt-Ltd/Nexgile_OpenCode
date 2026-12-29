@@ -308,6 +308,13 @@ describe('with the switch on', () => {
     for (const one of questions) await good(as('eddie', 'POST', `${BASES}/${base}/questions`, one), 201)
     const { number } = await measured(base)
     const { questions: rows } = await good(as('eddie', 'GET', `${BASES}/${base}/measurements/${number}?limit=100`))
+    // both lists have fifty on a page. They end here, and do not lead to an empty page
+    for (const list of ['questions', `measurements/${number}`]) {
+      expect(await good(as('eddie', 'GET', `${BASES}/${base}/${list}`))).toMatchObject({ count: 50, next: null, questions: { length: 50 } })
+      const { questions: page, next } = await good(as('eddie', 'GET', `${BASES}/${base}/${list}?limit=49`))
+      expect((await good(as('eddie', 'GET', `${BASES}/${base}/${list}?limit=49&after=${next}`))).questions).toHaveLength(1)
+      expect(page).toHaveLength(49)
+    }
     await activated({ base, by: null, limit: null })
     const differ: unknown[] = []
     for (const { question } of questions) {

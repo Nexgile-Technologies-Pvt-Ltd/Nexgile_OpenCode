@@ -5,6 +5,7 @@ import { Dot } from '../../runs/pages/StateMark.tsx'
 import { areaPath } from '../../state/address.ts'
 import type { Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -45,7 +46,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
     address.go(areaPath(area.id, 'agents') + (text && `?${text}`))
   }
   const holding = stops.data?.stops ?? []
-  const nothing = t(search || only || from ? 'agents.list.nothing' : 'agents.list.empty')
+  const nothing = nothingOn(t, from, t(search || only ? 'agents.list.nothing' : 'agents.list.empty'))
   const hasMore = ({ agents, found }: Answer<'agents.list'>): boolean => from + agents.length < found
   return (
     <Page

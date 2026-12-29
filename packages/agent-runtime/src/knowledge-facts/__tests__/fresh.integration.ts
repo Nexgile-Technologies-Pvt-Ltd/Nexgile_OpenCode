@@ -47,6 +47,10 @@ test(`a document with ${FACTS} facts that was read a moment ago: each step of a 
   expect(first.facts.map(({ part }) => part)).toEqual(Array.from({ length: 50 }, (_, i) => i + 2))
   const next = await timed('the next ones', () => w.facts.ofDocument(...at, DOCUMENT, { after: first.next }))
   expect(next.facts[0]!.part).toBe(52)
+  // a list that ends with its page says so, and does not lead to an empty one
+  expect((await w.facts.ofDocument(...at, DOCUMENT, { limit: FACTS })).next).toBeNull()
+  expect((await w.facts.ofDocument(...at, DOCUMENT, { limit: FACTS - 1 })).next).not.toBeNull()
+  expect([(await w.facts.waiting(...at, { limit: 1 })).next, (await w.facts.pairs(...at, { limit: FACTS - 2 })).next, (await w.facts.pairs(...at, { limit: FACTS - 3 })).next]).toEqual([null, null, expect.any(Object)])
   expect((await timed('the names', () => w.facts.pairs(...at))).pairs.length).toBeGreaterThan(0)
   await w.sql`update knowledge_facts set state = 'approved', decided_by = 'eddie', decided_at = now()`
   expect((await timed('a thing with all of them', () => w.facts.around(...at, '1'))).counts.map(({ count }) => count)).toEqual([FACTS / 2, FACTS / 2])

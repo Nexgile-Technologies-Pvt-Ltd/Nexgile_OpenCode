@@ -94,6 +94,25 @@ test('the list: filters in the address, new entries wait behind a button, and on
   await expect(entries).toHaveText([/INV-0/, /INV-2/, /INV-3/])
 })
 
+test('the page after a full one begins behind the last entry that somebody has seen, also when others have answered some meanwhile', async ({ context, bench }) => {
+  const role = newRole()
+  const asked = await Promise.all(Array.from({ length: 53 }, (_, at) => bench.tell('ask', { role, caseKey: `INV-${at + 1}.`, hours: 30 + at })))
+  const { page } = await open(bench, context, role)
+  const entries = main(page).getByRole('listitem').filter({ hasText: 'INV-' })
+  await expect(entries).toHaveCount(50)
+  const { id: ben } = await bench.tell('person', { name: 'Ben', roles: { finance: ['approver', role] } })
+  await bench.tell('decide', { approval: asked[0]!.id, person: ben, answer: 'yes' })
+  await expect(entries.first()).toContainText('Not open any more')
+  await expect(main(page).getByRole('button', { name: 'Show 1 new entry' })).toBeVisible()
+  await main(page).getByRole('button', { name: 'Later ones' }).click()
+  await expect(entries).toHaveText([/INV-51\./, /INV-52\./, /INV-53\./])
+  // the last page: nothing leads on, and one way back
+  await expect(main(page).getByRole('button', { name: 'Later ones' })).toHaveCount(0)
+  await main(page).getByRole('button', { name: 'To the first' }).click()
+  await expect(entries).toHaveCount(50)
+  await expect(entries.first()).toContainText('INV-2.')
+})
+
 test('decided by somebody else, over, or not needed any more: the page says so by itself, and no button is left', async ({ context, bench }) => {
   const role = newRole()
   const { id: ben } = await bench.tell('person', { name: 'Ben Weber', roles: { finance: ['approver', role] } })
@@ -574,7 +593,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await settled(asked)
   await main(asked).getByRole('textbox').fill('No, never.')
   await asked.getByRole('button', { name: 'Send the answer' }).click()
-  await expect(asked.getByText('Your answer to')).toBeVisible()
+  await expect(main(asked).getByText('Your answer to')).toBeVisible()
   // who started it reads the approval, and cannot decide it
   await asked.goto(place(bench, id))
   await expect(asked.getByText('You started this, you made the key that started it, or it happens in your name. Another person has to decide.')).toBeVisible()
@@ -602,7 +621,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await expect(stands.getByText('You stand in for')).toBeVisible()
   await settled(stands)
   await yes(stands).click()
-  await expect(stands.getByText('You said yes to')).toBeVisible()
+  await expect(main(stands).getByText('You said yes to')).toBeVisible()
   expect((await stateOf(page, bench, id)).state).toBe('given')
   await Promise.all([starts.close(), second.close()])
 })

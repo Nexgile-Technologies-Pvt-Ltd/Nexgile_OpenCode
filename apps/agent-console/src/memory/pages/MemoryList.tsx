@@ -4,6 +4,7 @@ import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -34,7 +35,7 @@ export function MemoryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name:
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(areaPath(area, 'memory') + (text && `?${text}`))
   }
-  const nothing = t(search || agent || after ? 'memory.nothing' : 'memory.empty')
+  const nothing = nothingOn(t, after, t(search || agent ? 'memory.nothing' : 'memory.empty'))
   const shown = found ? { count: found.entries.length + found.about.length, hasMore: found.more, nothing } : listed && { count: listed.memories.length, hasMore: listed.next !== null, nothing }
   // one that has nothing any more is still what the address asks for
   const agents = [...new Set([...(data?.agents.map((one) => `${one.package}/${one.agent}`) ?? []), ...(agent ? [agent] : [])])].sort()

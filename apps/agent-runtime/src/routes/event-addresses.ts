@@ -8,7 +8,7 @@ import {
   ADDRESS_KEY, addressSchema, type AddressToSee, DEFAULT_PER_MINUTE, type EventAddress, type EventLook, isOwnAddress, kindsIn, MOST_KEEP_DAYS, MOST_KILOBYTES, MOST_PER_MINUTE, problemsOfAddress, secretOfForm, SIGN_FORMS,
 } from '@nexgile/agent-runtime/event-addresses'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, EVENT_OUTCOMES, type EventArrivalToSee, type EventOutcome, getSettingProposal, ROLES } from '@nexgile/agent-runtime/store'
+import { type AreaTx, EVENT_OUTCOMES, type EventArrivalToSee, type EventOutcome, getSettingProposal, pageOf, ROLES } from '@nexgile/agent-runtime/store'
 import { LEAST_SECRET_BYTES } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
@@ -226,13 +226,13 @@ export const eventAddressRoutes = [
     }),
     async handle({ runtime, area, caller, query: { search, state, after, limit } }) {
       const all = (await runtime.eventAddresses.list(area)).toSorted((a, b) => nameToSort(a).localeCompare(nameToSort(b), 'en') || (a.id < b.id ? -1 : 1))
-      const found = all.filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search)))
-      // whoever has seen one that is gone since then goes on at the beginning
-      const from = after === undefined ? 0 : found.findIndex(({ id }) => id === after) + 1
-      const page = found.slice(from, from + limit)
+      // The last one that somebody has seen may not fit any more, such as when it was paused since then: they go on behind its place all the same.
+      // Whoever has seen one that is gone goes on at the beginning
+      const place = after === undefined ? 0 : all.findIndex(({ id }) => id === after) + 1
+      const { page, last } = pageOf(all.slice(place).filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search))), limit)
       const who = await whoOf(runtime, area, makersOf(page))
       return {
-        addresses: page.map((one) => toSee(runtime, area, one, who)), next: found.length > from + limit ? page.at(-1)!.id : null, count: all.length, noSecret: all.filter((one) => one.state === 'no_secret').length,
+        addresses: page.map((one) => toSee(runtime, area, one, who)), next: last?.id ?? null, count: all.length, noSecret: all.filter((one) => one.state === 'no_secret').length,
         mayChange: mayChange(runtime, area, caller), mayAct: mayAct(caller, area),
       }
     },

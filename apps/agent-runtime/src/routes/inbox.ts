@@ -9,7 +9,7 @@
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
-import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, Id, RoleName, RunNames, runNames, Search, Time } from '../http/fields.ts'
@@ -138,9 +138,8 @@ export const inboxRoutes = [
       })
       const withAskedBack = query.for !== 'role' && query.role === undefined
       return await runtime.store.inArea(area, async (tx) => {
-        const entries = await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), until: query.until, search: query.search, after: query.after, limit: query.limit })
+        const { page: entries, last } = pageOf(await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), until: query.until, search: query.search, after: query.after, limit: query.limit + 1 }), query.limit)
         const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))], limit: 200 })).map((run) => [run.id, run]))
-        const last = entries.length === query.limit ? entries.at(-1) : undefined
         return {
           entries: entries.map((entry) => {
             const run = runs.get(entry.runId)

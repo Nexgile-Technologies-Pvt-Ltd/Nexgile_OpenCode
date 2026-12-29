@@ -8,6 +8,7 @@ import { LongText } from '../../inbox/pages/Values.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -69,7 +70,7 @@ export function ServiceDifferences({ area: { id: area, roles } }: { area: AreaOf
       {data && (
         <div className="max-w-3xl">
           {data.entries.length === 0 ? (
-            <Notice>{t('memoryService.differences.none')}</Notice>
+            <Notice>{nothingOn(t, after, t('memoryService.differences.none'))}</Notice>
           ) : (
             <>
               <p className="mb-4 max-w-prose text-secondary">{t('memoryService.differences.what')}</p>
