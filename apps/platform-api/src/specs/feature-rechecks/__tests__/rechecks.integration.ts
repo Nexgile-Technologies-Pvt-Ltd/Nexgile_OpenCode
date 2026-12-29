@@ -50,6 +50,7 @@ import { sharedTrees } from '../../design-docs/link-check.ts'
 import { treeReadDeps } from '../../design-docs/routes.ts'
 import { rebuildDocumentLinks } from '../../design-docs/store.ts'
 import { registerTreeReadJobs, TREE_READ_JOB } from '../../design-docs/tree-store.ts'
+import { forgetNameInReasons } from '../../rule-checks/privacy.ts'
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
 import { codeCheckEnv } from '../../rule-evidence/env.ts'
 import { EVIDENCE_PUSH_JOB, registerEvidencePushes, registerEvidencePushJobs } from '../../rule-evidence/pushes.ts'
@@ -981,6 +982,16 @@ test('a confirmed rule changes only when a person says so, and who confirmed it 
   const notes = (await Promise.all(features.map((f) => suggestionsOf(f.id)))).map(([x]) => x!.note)
   const date = new Date(w.clock.now).toISOString().slice(0, 10)
   expect(notes[0]).toBe(`Confirmed by Anna Arndt on ${date}: “${RULES[0]}” The code changed since.\nThe limit is 700.`)
+  // when her account is deleted, her name goes out of the reasons, also where somebody else is called the same
+  const [editor] = await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.editor.userId}`
+  await w.t.admin`update users set display_name = 'Anna Arndt' where id = ${P.editor.userId}`
+  try {
+    expect(await forgetNameInReasons(w.t.db, P.editor.userId)).toBe(0)
+    expect(await forgetNameInReasons(w.t.db, P.anna.userId)).toBeGreaterThanOrEqual(3)
+  } finally {
+    await w.t.admin`update users set display_name = ${editor!.name} where id = ${P.editor.userId}`
+  }
+  expect((await Promise.all(features.map((f) => suggestionsOf(f.id)))).map(([x]) => x!.note)).toEqual(notes.map((x) => x!.replace('Anna Arndt', 'someone who has left')))
   // the rules are what Anna said they are, until a person decides
   for (const f of features) expect(await certainty(f)).toEqual([[true, RULES[0]], [true, RULES[1]]])
 

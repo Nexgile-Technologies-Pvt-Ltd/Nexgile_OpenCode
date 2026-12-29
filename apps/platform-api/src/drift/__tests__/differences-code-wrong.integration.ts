@@ -48,7 +48,7 @@ const work = (s: Scene, who = P.owner, number = 1) => app.call(who, 'POST', path
 const count = async (s: Scene, table: 'work_items' | 'test_cases') => Number(((await w.t.admin.unsafe(`select count(*)::int as n from ${table} where project_id = '${s.projectId}'`)) as unknown as Array<{ n: number }>)[0]!.n)
 
 describe('the bug', () => {
-  test('has all of it: the question, both texts, file, line, commit, who decided and why, the criterion; for the author, with a test', async () => {
+  test('has all of it: the question, both texts, file, line, commit, that a person decided and why, the criterion; for the author, with a test', async () => {
     const s = await withBasket()
     const before = await one(s, 1, P.owner)
     expect(before.plan).toMatchObject({ assignee: { userId: P.editor.userId }, test: 'draft', item: null })
@@ -71,7 +71,11 @@ describe('the bug', () => {
       reason: 'Buyers were promised 90 days.',
     }
     expect(Object.entries(all).filter(([, words]) => !purpose.includes(words) || !brief!.includes(words))).toEqual([])
-    expect(purpose).toContain('decided that the code is wrong')
+    // who decided is the author of the item, and is not named in a text that stays when their account is deleted
+    expect(purpose).toContain('A person decided that the code is wrong.')
+    const [who] = await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.owner.userId}`
+    expect(who!.name).not.toBe('')
+    for (const text of [purpose, ...acceptance, (await testOf(d.test!.id)).description]) expect(text).not.toContain(who!.name)
     expect(purpose).toContain('pull request #214')
     expect(purpose).toContain(`/differences/1)`)
     expect(acceptance).toEqual(['The code does what 2.2 in the requirements of Baskets says: The shop SHALL keep a saved basket for 90 days.', `\`${s.file}\` and the documents come to the same: 90 days.`])
@@ -245,7 +249,7 @@ describe('one answer, one bug', () => {
     const same = await codeWrong(s)
     expect([same.item!.key, await count(s, 'work_items')]).toEqual([d.item!.key, 1])
     // whoever waited for the new answer reads that it is there
-    expect((await comments(d.item!.key)).at(-1)!.body).toMatch(/^\[Difference 1\]\(\S+\) is decided again: .+ says that the code is wrong\. What this item says still counts\.$/)
+    expect((await comments(d.item!.key)).at(-1)!.body).toMatch(/^\[Difference 1\]\(\S+\) is decided again: a person says that the code is wrong\. What this item says still counts\.$/)
   })
 
   test('decided again after the words changed: the bug that somebody works on says the new ones; their own words stay', async () => {

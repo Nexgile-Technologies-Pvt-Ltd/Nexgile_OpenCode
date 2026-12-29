@@ -33,9 +33,11 @@ import { WebSocketRouteRegistry } from '../../../server.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { expireGuests, guestExpiryEnv } from '../../guests/expiry.ts'
 import { createProjectDoc } from '../../project-docs.ts'
+import { indexOpenPoint } from '../../search/indexer.ts'
 import { archiveProject, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { reminderDue, runQuestionSets, workingDayBefore } from '../daily.ts'
 import { questionSetsEnv } from '../env.ts'
+import { forgetAnswerer } from '../privacy.ts'
 import { raiseDifferences } from '../settle.ts'
 
 setDefaultTimeout(60_000)
@@ -430,6 +432,23 @@ describe('the answers side by side', () => {
     const events = (await w.t.admin`select e.body from open_point_events e join open_points o on o.id = e.point_id where o.project_id = ${p.id} and e.event = 'comment'`) as Array<{ body: string }>
     expect(events.map((e) => e.body)).toEqual([expect.stringContaining('Sales Person (Sales): Never')])
     expect(await audits(p, 'specs.question.settled')).toEqual([1, 2].map(() => ({ project_id: p.id, outcome: 'open_point', answers: 2, by_itself: true })))
+
+    // when the account of one of them is deleted, their name goes out of the note, the comment and the search; what they said stays
+    const [{ id: pointId }] = (await w.t.admin`select id from open_points where project_id = ${p.id}`) as [{ id: string }]
+    await w.t.db.withOrg(A, (tx) => indexOpenPoint(tx, pointId))
+    const found = async () => ((await w.t.admin`select text from spec_search_chunks where object_id = ${pointId}`) as Array<{ text: string }>)[0]!.text
+    expect(await found()).toContain('Dispatch Person (Dispatch)')
+    const texts = async () => ((await w.t.admin`select o.note, e.body from open_points o join open_point_events e on e.point_id = o.id where o.project_id = ${p.id} and e.event = 'comment'`) as Array<{ note: string; body: string }>)[0]!
+    const was = await texts()
+    expect(await forgetAnswerer(w.t.db, Bun.randomUUIDv7())).toBe(0)
+    expect(await texts()).toEqual(was)
+    expect(await forgetAnswerer(w.t.db, people[0]!.userId)).toBeGreaterThanOrEqual(2)
+    const gone = (text: string) => text.replaceAll('Dispatch Person (Dispatch)', 'Someone who has left (Dispatch)')
+    expect(await texts()).toEqual({ note: gone(was.note), body: gone(was.body) })
+    expect(gone(was.body)).not.toBe(was.body)
+    expect(await found()).not.toContain('Dispatch Person')
+    expect(await found()).toContain('Sales Person (Sales)')
+    expect(await forgetAnswerer(w.t.db, people[0]!.userId)).toBe(0)
   })
 
   test('two people who answer at the same moment make one point', async () => {
@@ -530,6 +549,13 @@ describe('the answers side by side', () => {
     for (let i = 0; i < 100 && !(await text()).includes('Requirement 2: Reminders'); i++) await Bun.sleep(50)
     expect(await text()).toContain('WHEN an invoice is unpaid for 14 days THEN THE system SHALL send a reminder.')
     expect((await sources()).map((s) => s.active)).toEqual([true])
+    // the account of one of them is deleted: the source says so, and still what they answered
+    const [{ user_id: answered }] = (await w.t.admin`
+      select p.user_id::text from question_set_people p join question_sets s on s.id = p.set_id join users u on u.id = p.user_id where s.project_id = ${p.id} and u.display_name = 'Warehouse Person' limit 1`) as [{ user_id: string }]
+    expect(await forgetAnswerer(w.t.db, answered)).toBeGreaterThanOrEqual(1)
+    const quote = `Answers to "${days.text}", ${dayFrom(0)}: 14 days (Accounting Person (Accounting), Someone who has left (Accounting))`
+    expect(await sources()).toEqual([{ anchor: '2', kind: 'statement', quote, active: true }])
+    expect((await w.t.admin`select quote_sha256 = encode(sha256(convert_to(quote, 'UTF8')), 'hex') as same from requirement_sources where org_id = ${A} and document_id = ${p.documentId}`) as Array<{ same: boolean }>).toEqual([{ same: true }])
     expect((await merged(p)).items[0]!.toSettle).toBe(false)
   })
 

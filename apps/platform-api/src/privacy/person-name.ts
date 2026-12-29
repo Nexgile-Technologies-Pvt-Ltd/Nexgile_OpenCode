@@ -31,6 +31,8 @@ export async function organisationsNaming(db: Db, userId: string): Promise<reado
         union select org_id from org_guests where user_id = u.id
         union select org_id from notifications where actor_id = u.id and org_id is not null
         union select org_id from rule_checks where expert_user_id = u.id
+        union select org_id from feature_rules where confirmed_by = u.id
+        union select org_id from expert_interviews where expert_user_id = u.id
       ) o
       where u.id = ${userId} and u.display_name <> ''
       order by o.org_id`,

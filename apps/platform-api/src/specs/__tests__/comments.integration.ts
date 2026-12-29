@@ -11,14 +11,16 @@ import { COMMENT_LIMITS, commentMention, SkillRatings, SpecComment, SpecCommentT
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Transaction } from '@tiptap/pm/state'
 import * as Y from 'yjs'
-import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
 import type { ExportPartContext } from '../../privacy/index.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../server.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
+import { forgetMentions } from '../comments-privacy.ts'
 import { commentsEnv, createThread, EDIT_WINDOW_MS, editComment, startComments, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { commentsPart } from '../comments-export.ts'
 import { createProjectDoc } from '../project-docs.ts'
+import { indexThread } from '../search/indexer.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(30_000)
@@ -682,6 +684,32 @@ describe('resolving, editing and deleting', () => {
       ['specs.comment.deleted', P.ana.userId],
       ['specs.comment.deleted', P.editor.userId],
     ])
+  })
+
+  test('QAL-1: when an account is deleted, the mentions of that person in the comments of others say "Deleted user", here and in the search', async () => {
+    const doc = await newDoc('Who decides?')
+    const gone = await w.signIn(uniqueEmail('mentioned'))
+    await addMember(w, A, gone, 'editor')
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, gone.userId, 'editor'), { userId: P.owner.userId })
+    // somebody else is called the same, and is mentioned in the same comment
+    const [kim, ben] = [commentMention(gone.userId, 'Kim Quokkason'), commentMention(P.ben.userId, 'Kim Quokkason')]
+    const t = await newThread(P.ana, doc, kept(`${kim} or ${ben}, who decides? I asked Kim before.`))
+    const other = await reply(P.chen, t.body.id, kept(`Not ${kim}, I think`))
+    expect([t.status, other.status]).toEqual([201, 201])
+    const words = async () => ((await w.t.admin`select text from spec_search_chunks where object_type = 'comment' and document_id = ${doc.id} order by text`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+    await w.t.db.withOrg(A, (tx) => indexThread(tx, t.body.id))
+    expect((await words()).match(/Kim Quokkason/g)).toHaveLength(3)
+
+    expect(await forgetMentions(w.t.db, gone.userId)).toBe(2)
+    const after = (await one(P.viewer, doc, t.body.id)).comments
+    expect(after.map((x) => [x.authorUserId, x.body, x.mentions, x.editedAt])).toEqual([
+      [P.ana.userId, `@Deleted user or ${ben}, who decides? I asked Kim before.`, [P.ben.userId], null],
+      [P.chen.userId, 'Not @Deleted user, I think', [], null],
+    ])
+    expect((await words()).match(/Kim Quokkason/g)).toHaveLength(1)
+    // again, and for somebody whom nobody mentions
+    expect(await forgetMentions(w.t.db, gone.userId)).toBe(0)
+    expect(await forgetMentions(w.t.db, Bun.randomUUIDv7())).toBe(0)
   })
 })
 

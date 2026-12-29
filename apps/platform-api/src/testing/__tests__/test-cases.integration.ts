@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
+import { forgetMentions } from '../../specs/comments-privacy.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -807,6 +808,11 @@ describe('the discussion', () => {
     const commented = (await auditRows(w.t.admin, A, 'specs.test_case.commented')).filter((r) => r.details.caseId === tc.id)
     expect(commented.map((r) => r.details)).toEqual([{ projectId: p.id, caseId: tc.id, case: tc.key, commentId: posted.body.comment.id, source: 'person', body_chars: expect.any(Number), mentions: 2 }])
     expect(JSON.stringify(commented)).not.toContain('check step 2')
+    // when an account is deleted, its mention says "Deleted user"; the other one stays
+    const commentOf = async () => ((await w.t.admin`select body, mentions::text[] as mentions from test_comments where id = ${posted.body.comment.id}`) as Array<{ body: string; mentions: string[] }>)[0]
+    expect(await forgetMentions(w.t.db, P.editor2.userId)).toBe(1)
+    expect(await commentOf()).toEqual({ body: `Can @Deleted user and ${mention(P.viewer, 'Vic')} check step 2?`, mentions: [P.viewer.userId] })
+    expect(await forgetMentions(w.t.db, P.editor2.userId)).toBe(0)
     // someone without a role on the private project
     expect(errorOf(await call(P.commenter, 'POST', `${casePath(tc.id)}/comments`, { body: `Hey ${mention(P.stranger, 'S')}` }))).toEqual([422, 'mention_not_member'])
     // a credential

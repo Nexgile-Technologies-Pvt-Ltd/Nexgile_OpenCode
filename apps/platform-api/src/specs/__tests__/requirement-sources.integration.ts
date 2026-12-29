@@ -14,6 +14,7 @@ import { changeFlag } from '../../flags/store.ts'
 import { deleteFile, updateFile } from '../../knowledge/files.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
+import { forgetMentions } from '../comments-privacy.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(30_000)
@@ -251,6 +252,12 @@ describe('adding a source', () => {
     const comment = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'comment', commentId: thread.body.comments[0].id } })
     // a person it mentions is a name there, without the address of the mention
     expect(comment).toMatchObject({ kind: 'comment', quote: '@Eddie Editor fourteen days, please.', comment: { source: 'person', sourceRef: {} } })
+    // what somebody said in a comment is a statement with its words: when the account of a person it mentions is deleted, their name goes out of both
+    await w.t.admin`update requirement_sources set ref_id = ${thread.body.comments[0].id}, quote = '@Eddie Editor fourteen days, please.' where id = ${said.id}`
+    expect(await forgetMentions(w.t.db, P.editor.userId)).toBeGreaterThanOrEqual(1)
+    const [statement] = (await w.t.admin`select quote, quote_sha256 = encode(sha256(convert_to(quote, 'UTF8')), 'hex') as same from requirement_sources where id = ${said.id}`) as Array<{ quote: string; same: boolean }>
+    expect(statement!.same).toBe(true)
+    expect([statement!.quote, (await list(P.viewer, doc.id)).find((s) => s.kind === 'comment')!.quote]).toEqual(['@Deleted user fourteen days, please.', '@Deleted user fourteen days, please.'])
     // what an agent wrote for somebody is not said to be theirs
     await w.t.admin`update spec_comments set source = 'agent', source_ref = '{"model":"m"}' where id = ${thread.body.comments[0].id}`
     expect((await list(P.viewer, doc.id)).find((s) => s.kind === 'comment')).toMatchObject({ name: comment.name, comment: { source: 'agent', sourceRef: { model: 'm' } } })

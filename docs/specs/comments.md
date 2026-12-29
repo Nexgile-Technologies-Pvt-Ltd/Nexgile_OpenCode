@@ -109,7 +109,8 @@ It is one of the four tabs of every document, and holds the suggestions too. The
 | MCP | a coding agent connected over MCP, for the person who connected it |
 | API | a program using a person's API token |
 
-- A comment whose author's account was deleted shows "Deleted user"; the comment stays with the organisation.
+- A comment whose author's account was deleted shows "Deleted user"; the comment stays with the organisation. A mention of that person in
+  the comments of others says "@Deleted user" from then on.
 
 ## The kind of a comment
 

@@ -187,7 +187,7 @@ export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: Difference
   const canDraft = criterion !== null && writesTests
   const there = await onSameLines(tx, row, mistakeOf(row, known.places, known.right))
   // as `makeBug` does it, for the answer that the first side is right
-  const again = earlier && known.right && (isWorkedOn(earlier) || !there.item) ? await wordsAgain(tx, row, earlier, wordsOf(await bugOf(tx, env, { ...known, row: { ...row, decidedBy: reader.userId } }, known.right, criterion))) : null
+  const again = earlier && known.right && (isWorkedOn(earlier) || !there.item) ? await wordsAgain(tx, row, earlier, wordsOf(await bugOf(tx, env, { ...known, row }, known.right, criterion))) : null
   const joins = again ? null : there.item
   const hasTest = criterion !== null && (await hasActiveTest(tx, row.projectId, criterion))
   const runsOn = env.runsOn(tx.orgId)
@@ -217,8 +217,8 @@ async function bugOf(tx: OrgTx, env: DifferenceWorkEnv, k: Known, right: PlaceRo
   const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess || less.parts || less.guests
   const code = otherPlacesOf(right, places, 'code')
   const repositories = await repositoriesOf(tx, row.projectId, [...code.flatMap((p) => p.repositoryId ?? []), ...(row.prRepositoryId ? [row.prRepositoryId] : [])])
-  const [about] = await tx.named('drift.differences.bug_about')<{ slug: string; key: string; decidedBy: string | null }>`
-    select o.slug, p.key, (select left(u.display_name, 200) from users u where u.id = ${row.decidedBy}::uuid) as "decidedBy" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
+  const [about] = await tx.named('drift.differences.bug_about')<{ slug: string; key: string }>`
+    select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
   const others = otherPlacesOf(right, places, 'text')
   const specOf = (p: PlaceRow) => documents.get(p.documentId ?? '')?.specId ?? null
   const shown = less.parts ? others.filter((p) => specOf(p) !== null && specOf(p) === specOf(right)) : others
@@ -239,7 +239,6 @@ async function bugOf(tx: OrgTx, env: DifferenceWorkEnv, k: Known, right: PlaceRo
     others: shown.map(text),
     hasMore: shown.length < others.length,
     pullRequest: row.prNumber === null ? null : { number: row.prNumber, url: pr ? pullRequestPage(pr, row.prNumber) : null, author: row.prAuthor, mergedAt: row.prMergedAt },
-    decidedBy: about!.decidedBy,
     reason: row.decideReason,
     criterion: criterion?.id ?? null,
   }
@@ -337,7 +336,7 @@ async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActo
   for (const { id } of there.bugs) await planIn(tx, env, by, id, item)
   if (!criterion) return
   if ((await hasActiveTest(tx, row.projectId, criterion)) || (await draftedTests(tx, item.id, criterion)).length > 0) return
-  const draft = draftTest({ number: bug.number, url: bug.url, question: bug.question, decidedBy: bug.decidedBy, criterion, language: criterion.language })
+  const draft = draftTest({ number: bug.number, url: bug.url, question: bug.question, criterion, language: criterion.language })
   try {
     await createTestCase(tx, env.tests, by, row.projectId, { ...draft, status: 'draft', workItems: [keyOf(item)], criteria: [`${criterion.specSlug}:${criterion.id}`] })
   } catch (err) {

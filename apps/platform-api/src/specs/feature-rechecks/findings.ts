@@ -29,6 +29,7 @@ import { codeSource, conclusionSource, type SuggestedSources } from '../requirem
 import { RULES, wordingKey } from '../rule-certainty.ts'
 import { correctRule, takeRuleOut, type RuleInText } from '../rule-checks/correction.ts'
 import { notifySent } from '../rule-checks/notify.ts'
+import { confirmedBy } from '../rule-checks/reasons.ts'
 import { confirmersOf, mayAnswer, propose, type NewProposal } from '../rule-checks/store.ts'
 import type { RuleChecksEnv } from '../rule-checks/service.ts'
 import { checkCodeSources, type CodeCheckEnv } from '../rule-evidence/check.ts'
@@ -135,8 +136,6 @@ export function placeOfNewRule(markdown: string, section: FeatureRuleSection, te
   }
 }
 
-const dateOf = (at: Date) => at.toISOString().slice(0, 10)
-
 /** Writes the findings as suggestions; answers each as it is kept, and an error that ended the writing. */
 export async function writeFindings(env: FindingsEnv, input: FindingsInput): Promise<{ findings: StoredFinding[]; made: number; error: string | null }> {
   const { job, requestedBy, document, rules, commits } = input
@@ -184,7 +183,7 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
     const people = rule ? (confirmers.get(rule.ruleId) ?? []) : []
     const note = cutText(
       [
-        ...(people.length > 0 && f.verdict !== 'new' ? [`${people.map((p) => `Confirmed by ${p.name ?? 'someone who has left'} on ${dateOf(p.at)}`).join('. ')}: “${cutText(f.rule.text, 400)}” The code changed since.`] : []),
+        ...(people.length > 0 && f.verdict !== 'new' ? [`${confirmedBy(people, cutText(f.rule.text, 400))} The code changed since.`] : []),
         ...(why ? [why] : []),
       ].join('\n'),
       SUGGESTION_LIMITS.noteChars,

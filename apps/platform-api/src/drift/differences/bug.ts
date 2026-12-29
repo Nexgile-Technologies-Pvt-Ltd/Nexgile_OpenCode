@@ -1,10 +1,13 @@
 /**
  * DFT-4: the words of what is made when a person says that the code is wrong: the bug, whole enough that nobody has to look for
- * anything (the question, what both sides say, repository, file, line and commit, who decided and why), and the draft of a test for
+ * anything (the question, what both sides say, repository, file, line and commit, that a person decided and why), and the draft of a test for
  * the words that are right. Written here and not by the agent, so that it is there at once and without an AI connection.
  *
  * What documents, code and people say is quoted: it stands there as it is, and none of it is a link, a mention or a heading of the
  * bug. The rows it comes from have their secrets hidden already (words.ts, decide.ts).
+ *
+ * Who decided is not named in any of these texts: they stay when that person's account is deleted, or when they are called something else. The
+ * item, the comment and the test have that person as their author, and the page of the difference says it.
  */
 import { COMMENT_LIMITS, TEST_LIMITS, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { parseEarsStatement } from '@nexgile/spec-model/ears'
@@ -41,7 +44,6 @@ export interface BugInput {
   /** Another document says something else too, which not everybody who reads the bug may open. */
   hasMore?: boolean
   pullRequest: { number: number; url: string | null; author: string | null; mergedAt: Date | null } | null
-  decidedBy: string | null
   reason: string | null
   /** The criterion that is right, by its id in its document. */
   criterion: string | null
@@ -76,7 +78,7 @@ export function bugTitle(b: Pick<BugInput, 'code' | 'right' | 'question'>): stri
 
 function purposeWith(b: BugInput, max: number): string {
   const said = (t: BugText): string => (t.says ? quoted(cut(t.says, max)) : t.value ? quoted(t.value) : '> (it says nothing about it)')
-  const out = [`**${plain(oneLine(b.question))}**`, `The documents and the code said different things. ${plain(oneLine(b.decidedBy ?? 'Somebody'))} decided that the code is wrong.`]
+  const out = [`**${plain(oneLine(b.question))}**`, 'The documents and the code said different things. A person decided that the code is wrong.']
   if (b.reason) out.push('Why:', quoted(cut(b.reason, max)))
   out.push(`**What is right**, in ${plain(b.right.what)}:`, said(b.right))
   if (b.code === null) out.push(`**What the code says** stands on the page of ${link(`difference ${b.number}`, b.url)}, for everybody who may open its repository.`)
@@ -107,7 +109,7 @@ export function bugPurpose(b: BugInput): string {
  */
 export function bugAlso(b: BugInput, isShort = false): string {
   const what = link(`Difference ${b.number}`, b.url)
-  const by = `${plain(oneLine(b.decidedBy ?? 'Somebody'))} decided that the code is wrong.`
+  const by = 'A person decided that the code is wrong.'
   if (isShort) return [`${what} is about the same mistake. ${by}`, endOf(b)].join('\n\n')
   return withRight(b, (max) => `${what} is about the same mistake: **${plain(oneLine(cut(b.question, max)))}** ${by}`)
 }
@@ -118,7 +120,7 @@ export function bugAlso(b: BugInput, isShort = false): string {
  * (`own`), so that what is right stands here.
  */
 export function bugAgain(b: BugInput, words: 'same' | 'new' | 'own', isShort = false): string {
-  const start = `${link(`Difference ${b.number}`, b.url)} is decided again: ${plain(oneLine(b.decidedBy ?? 'somebody'))} says that the code is wrong.`
+  const start = `${link(`Difference ${b.number}`, b.url)} is decided again: a person says that the code is wrong.`
   if (words === 'same') return `${start} What this item says still counts.`
   if (words === 'new') return `${start} This item says now what is right.`
   if (isShort) return `${start} Somebody wrote into this item, so its words stay. What is right by the new answer stands on the page of the difference.`
@@ -157,7 +159,7 @@ export interface DraftTest {
 }
 
 /** The draft of a test for the criterion that is right, in its own words: what it waits for is the step, what the system shall do is expected. */
-export function draftTest(b: Pick<BugInput, 'number' | 'url' | 'question' | 'decidedBy'> & { criterion: { id: string; text: string }; language: SpecLanguage }): DraftTest {
+export function draftTest(b: Pick<BugInput, 'number' | 'url' | 'question'> & { criterion: { id: string; text: string }; language: SpecLanguage }): DraftTest {
   const text = oneLine(b.criterion.text)
   const said = parseEarsStatement(text, b.language)
   const before = [said?.feature, said?.state].flatMap((part) => (part ? [capital(plain(oneLine(part)))] : []))
@@ -166,7 +168,7 @@ export function draftTest(b: Pick<BugInput, 'number' | 'url' | 'question' | 'dec
   const expected = said && b.language === 'en' ? `${capital(said.system)} shall ${said.negative ? 'not ' : ''}${said.response}` : text
   return {
     title: cut(oneLine(`${b.question} (${b.criterion.id})`), TEST_LIMITS.titleChars),
-    description: [`A draft for the bug of ${link(`difference ${b.number}`, b.url)}: ${plain(oneLine(b.decidedBy ?? 'somebody'))} decided that this is right and the code is wrong.`, quoted(cut(b.criterion.text, 1000))].join('\n\n'),
+    description: [`A draft for the bug of ${link(`difference ${b.number}`, b.url)}: a person decided that this is right and the code is wrong.`, quoted(cut(b.criterion.text, 1000))].join('\n\n'),
     preconditions: before.join('\n\n'),
     steps: [{ action: cut(when ? capital(oneLine(when)) : `Go through what ${b.criterion.id} describes`, TEST_LIMITS.stepChars), expected: cut(expected, TEST_LIMITS.stepChars) }],
   }

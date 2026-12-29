@@ -40,6 +40,7 @@ import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { forgetNameInPoints } from '../privacy.ts'
 import { remindRuleChecks, sentBefore } from '../reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from '../service.ts'
+import { indexOpenPoint } from '../../search/indexer.ts'
 
 setDefaultTimeout(60_000)
 
@@ -756,6 +757,11 @@ describe('two people', () => {
     const { note, updatedAt } = await noteOf(2)
     expect((await w.call(P.editor, 'PATCH', `${org()}/spec-projects/${project.id}/open-points/2`, { note: `${note}\nBen Beck, please ask the shop.`, updatedAt })).status).toBe(200)
     const step = (who: { userId: string }) => forgetNameInPoints(w.t.db, who.userId)
+    // the search finds a point by its note
+    const [{ id: pointId }] = (await w.t.admin`select id from open_points where project_id = ${project.id} and number = 1`) as [{ id: string }]
+    await w.t.db.withOrg(A, (tx) => indexOpenPoint(tx, pointId))
+    const found = async () => ((await w.t.admin`select text from spec_search_chunks where object_id = ${pointId}`) as Array<{ text: string }>)[0]!.text
+    expect(await found()).toContain('Ben Beck: it is not right')
 
     // Cleo is called the same for a moment and answered nothing here: no note of this project is known to be about them
     const [cleo] = (await w.t.admin`select display_name as name from users where id = ${P.cleo.userId}`) as Array<{ name: string }>
@@ -769,6 +775,7 @@ describe('two people', () => {
       await w.t.admin`update users set display_name = ${cleo!.name} where id = ${P.cleo.userId}`
     }
     expect((await noteOf(1)).note).toBe(`Anna Arndt: the rule is right as it is.\nSomeone who has left: it is not right, this is: Ben Beck: the ${SECRET} is his.`)
+    expect(await found()).not.toContain('Ben Beck: it is not right')
     expect((await noteOf(2)).note).toBe('Anna Arndt: the rule is right as it is.\nSomeone who has left: it is not right. What is, they did not say.\nBen Beck, please ask the shop.')
     expect(await step(P.ben)).toBe(0)
   })

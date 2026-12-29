@@ -7,9 +7,9 @@ const bug = (more: Partial<BugInput> = {}): BugInput => ({
   number: 3, url: 'https://app.test/o/acme/specs/PA/differences/3', question: 'After how many days does a contract end?',
   right: { what: 'REQ-PRL-005 in Premium reminders', says: 'A contract ends after *60* days.', value: '60 days' },
   code: [{ repository: 'acme/pa', path: 'cobol/PRMDUE02.cbl', from: 75, to: 75, commit: 'a'.repeat(40), url: null, says: 'IF WS-DAYS-LATE > 45', value: '45 days' }],
-  others: [], pullRequest: null, decidedBy: 'Olivia Owner', reason: null, criterion: 'REQ-PRL-005', ...more,
+  others: [], pullRequest: null, reason: null, criterion: 'REQ-PRL-005', ...more,
 })
-const START = '[Difference 3](https://app.test/o/acme/specs/PA/differences/3) is decided again: Olivia Owner says that the code is wrong.'
+const START = '[Difference 3](https://app.test/o/acme/specs/PA/differences/3) is decided again: a person says that the code is wrong.'
 
 describe('a difference that is answered again', () => {
   test('the bug says it already, or since now: one sentence', () => {
