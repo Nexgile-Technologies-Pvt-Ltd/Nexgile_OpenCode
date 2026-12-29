@@ -34,17 +34,18 @@ export function fieldProblems({ name, settings = {}, addresses, sign_in }: Pick<
 
 /**
  * How a connection signs in: with a key, as a program with a secret or with a certificate, with the account to which an administrator of the area
- * agreed, with that of each person, or with a service account that works in the name of the people on a list.
+ * agreed, with that of each person, with a service account that works in the name of the people on a list, or as the bot of a channel of the area.
  */
-export type SignInWay = 'key' | 'program' | 'certificate' | 'area' | 'person' | 'service_account'
+export type SignInWay = 'key' | 'channel' | 'program' | 'certificate' | 'area' | 'person' | 'service_account'
 
 /** The ways that a system has, the one for most areas first. */
-export const waysOf = ({ sign_in: { key, program, certificate, consent, service_account } }: Pick<AppDescription, 'sign_in'>): SignInWay[] => [
-  ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(certificate ? (['certificate'] as const) : []), ...(key ? (['key'] as const) : []), ...(service_account ? (['service_account'] as const) : []),
+export const waysOf = ({ sign_in: { key, channel, program, certificate, consent, service_account } }: Pick<AppDescription, 'sign_in'>): SignInWay[] => [
+  ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(certificate ? (['certificate'] as const) : []), ...(channel ? (['channel'] as const) : []), ...(key ? (['key'] as const) : []), ...(service_account ? (['service_account'] as const) : []),
 ]
 
-/** What somebody has to give as its secret: a key, a password, the secret of the program that is registered over there, or the key with which it signs. */
+/** What somebody has to give as its secret. For the bot of a channel nothing, because the area has its key already. Else a key, a password, the secret of the program that is registered over there, or the key with which it signs. */
 export function secretsOfWay({ sign_in: { key, program, certificate, consent } }: Pick<AppDescription, 'sign_in'>, way: SignInWay): SecretPart[] {
+  if (way === 'channel') return []
   if (way === 'key') return partsFor({ sign_in: key?.as === 'user' ? 'key_as_user' : key?.as })
   if (way === 'certificate' || way === 'service_account') return partsFor({ sign_in: { oauth: { signed: { certificate_as: way === 'certificate' ? certificate?.certificate_as : undefined } } } })
   const { client_in } = (way === 'program' ? program : consent) ?? {}
@@ -53,7 +54,7 @@ export function secretsOfWay({ sign_in: { key, program, certificate, consent } }
 
 export interface ExampleSettings {
   app: string
-  sign_in: 'key' | Partial<Record<Exclude<SignInWay, 'key' | 'service_account'>, { client_id: string; user?: string }>> | { service_account: { acts_for: string[] } }
+  sign_in: 'key' | 'channel' | Partial<Record<Exclude<SignInWay, 'key' | 'channel' | 'service_account'>, { client_id: string; user?: string }>> | { service_account: { acts_for: string[] } }
   fields?: Record<string, string>
 }
 
@@ -63,7 +64,7 @@ export const isInstalled = ({ sign_in: { certificate } }: Pick<AppDescription, '
 /** Settings in the right form, to be filled in: each field that has to be there, with its example. Without a way, the one that needs the least before a first try. */
 export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : sign_in.certificate ? 'certificate' : 'person'): ExampleSettings {
   const fields = Object.entries(settings).flatMap(([field, { example, optional }]) => (optional ? [] : [[field, example] as const]))
-  return { app: id, sign_in: way === 'key' ? 'key' : way === 'service_account' ? { service_account: { acts_for: ['service-desk@example.com'] } } : { [way]: { client_id: 'the-id-of-your-program', ...(way === 'certificate' && sign_in.certificate?.account && { user: sign_in.certificate.account.example }) } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+  return { app: id, sign_in: way === 'key' || way === 'channel' ? way : way === 'service_account' ? { service_account: { acts_for: ['service-desk@example.com'] } } : { [way]: { client_id: 'the-id-of-your-program', ...(way === 'certificate' && sign_in.certificate?.account && { user: sign_in.certificate.account.example }) } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
 }
 
 /**
@@ -93,8 +94,8 @@ export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'setti
     '  kind: app',
     '  settings:',
     `    app: ${app.id}`,
-    `    sign_in: ${sign_in === 'key' ? 'key' : 'service_account' in sign_in ? `{ service_account: { acts_for: [${sign_in.service_account.acts_for.join(', ')}] } }` : `{ ${way}: { ${Object.entries(sign_in[way as keyof typeof sign_in]!).map(([field, value]) => `${field}: ${/^\d+$/.test(String(value)) ? `"${value}"` : value}`).join(', ')} } }`}`,
+    `    sign_in: ${typeof sign_in === 'string' ? sign_in : 'service_account' in sign_in ? `{ service_account: { acts_for: [${sign_in.service_account.acts_for.join(', ')}] } }` : `{ ${way}: { ${Object.entries(sign_in[way as keyof typeof sign_in]!).map(([field, value]) => `${field}: ${/^\d+$/.test(String(value)) ? `"${value}"` : value}`).join(', ')} } }`}`,
     ...(lines.length > 0 ? ['    fields:', ...lines] : []),
-    `  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' || way === 'service_account' || way === 'certificate' ? 'KEY' : 'SECRET'} }`,
+    ...(way === 'channel' ? [] : [`  secret: { env: ${name.toUpperCase().replaceAll('-', '_')}_${way === 'key' || way === 'service_account' || way === 'certificate' ? 'KEY' : 'SECRET'} }`]),
   ].join('\n')
 }

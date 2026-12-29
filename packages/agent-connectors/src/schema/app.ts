@@ -38,7 +38,10 @@ const KeySignInSchema = z.strictObject({
   as: z.union([
     z.literal('bearer'),
     z.literal('user').describe('The key stands in the place of the name of the user (HTTP Basic), and the password says nothing.'),
-    z.strictObject({ header: z.union([z.literal('Authorization'), HeaderNameSchema]) }).describe('The key stands in this header as it is. With "Authorization", there is no word in front of it.'),
+    z
+      .strictObject({ header: z.union([z.literal('Authorization'), HeaderNameSchema]), word: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,29}$/, { error: 'Write one word, such as "Bot".' }).describe('What stands in front of the key, with a space between: "Bot".').optional() })
+      .describe('The key stands in this header as it is, or behind a word of the system.'),
+    z.strictObject({ path: z.string().regex(/^\/[a-z][a-z0-9-]{0,29}$/, { error: 'Write what stands in front of the key in the address, such as "/bot".' }) }).describe('The key is a part of the address, right behind this: "https://api.example.com/bot<key>/messages".'),
     z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
   ]),
   title: WordsSchema.describe('What the key is called over there.'),
@@ -133,7 +136,7 @@ const RefusalsSchema = z.strictObject({
   says_no: SaysNoSchema.describe('For a system that answers every question of one kind with a good status, such as in GraphQL: it holds where an answer has no "says_no" of its own, and for each question of a function.').optional(),
   resets: z.array(z.strictObject({
     header: HeaderNameSchema,
-    in: z.enum(['seconds', 'milliseconds']).describe('The header has the time as that many since 1970.'),
+    in: z.enum(['seconds', 'milliseconds', 'seconds_from_now']).describe('The header has the time as that many since 1970, or says how many seconds are left.'),
     while: z.strictObject({ header: HeaderNameSchema, is: line(100) }).describe('Only when this header says this, such as that no call is left.').optional(),
   })).min(1).max(3).describe('Headers with the time at which a limit ends, for a system that does not send "Retry-After".').optional(),
 })
@@ -364,7 +367,7 @@ export const AppDescriptionSchema = z
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
       .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
-    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
+    sign_in: z.strictObject({ key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
     /** Where an administrator of that system gives a right. `{client}` is the id of the program. */
     rights_page: link,

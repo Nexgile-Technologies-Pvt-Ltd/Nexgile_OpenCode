@@ -41,7 +41,8 @@ function ofWay(signIn: unknown): Part[] {
   // a page asks before anybody has checked the settings
   const given = (typeof said === 'object' && said !== null ? said : {}) as Record<string, unknown>
   switch (way) {
-    case 'header': return [need('key')]
+    case 'header':
+    case 'path': return [need('key')]
     case 'basic':
     case 'soap_header': return [need('password')]
     case 'signed_body': return [need('key')]

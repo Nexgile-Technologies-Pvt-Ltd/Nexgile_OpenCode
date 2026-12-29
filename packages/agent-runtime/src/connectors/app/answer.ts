@@ -35,7 +35,7 @@ function untilReset(refusals: AppDescription['refusals'], headers: Headers, now:
   const all = (refusals?.resets ?? []).flatMap(({ header, in: unit, while: only }) => {
     const value = headers.get(header)?.trim() ?? ''
     if (!/^\d{1,15}(?:\.\d+)?$/.test(value) || (only && headers.get(only.header)?.trim() !== only.is)) return []
-    return [Math.ceil(Number(value) * (unit === 'seconds' ? 1000 : 1)) - now.getTime()]
+    return [Math.ceil(Number(value) * (unit === 'milliseconds' ? 1 : 1000)) - (unit === 'seconds_from_now' ? 0 : now.getTime())]
   })
   return all.length === 0 ? null : Math.max(0, ...all)
 }

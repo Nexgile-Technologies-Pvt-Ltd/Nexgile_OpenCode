@@ -157,9 +157,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const kind = isRead ? 'read' : 'write'
     const { at, path, query, headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
-    // the link to a file holds the right to it, and whoever keeps the files is told nothing of our sign-in
+    // the link to a file, or to the place for one, holds the right to it, and whoever keeps the files is told nothing of our sign-in
     const isStore = system.settings.app.stores?.includes(at) === true
-    if (isStore && (how.link === undefined || method !== 'GET')) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link.`)
+    if (isStore && (how.link === undefined || (method !== 'GET' && !(method === 'POST' && how.bytes)))) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link.`)
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)

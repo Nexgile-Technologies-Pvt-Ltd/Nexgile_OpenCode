@@ -1,0 +1,108 @@
+# What Calendly gets and what it answers, in the form of its documents. People, companies and dates are made up.
+account:
+  request: &me_asked { method: GET, path: /users/me }
+  answer: &me
+    resource: { uri: "https://api.calendly.com/users/AAAAAAAAAAAAAAAA", name: Mia Member, slug: mia-acme, email: member@acme.test, scheduling_url: "https://calendly.com/mia-acme", timezone: Europe/Berlin, time_notation: 24h, avatar_url: null, created_at: "2025-01-02T03:04:05.678123Z", updated_at: "2027-01-02T03:04:05.678123Z", current_organization: "https://api.calendly.com/organizations/BBBBBBBBBBBBBBBB", resource_type: User, locale: de }
+  name: Mia Member
+  id: "https://api.calendly.com/users/AAAAAAAAAAAAAAAA"
+
+actions:
+  list-date-types:
+    - input: {}
+      before: [{ request: *me_asked, answer: *me }]
+      request: { method: GET, path: /event_types, query: { user: "https://api.calendly.com/users/AAAAAAAAAAAAAAAA", active: "true", count: "100" } }
+      answer:
+        collection:
+          - { uri: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", name: Erstgespräch, active: true, admin_managed: false, booking_method: instant, slug: erstgespraech, scheduling_url: "https://calendly.com/mia-acme/erstgespraech", duration: 30, kind: solo, pooling_type: null, type: StandardEventType, color: "#0000ff", secret: false, description_plain: "Wir lernen uns kennen.", description_html: "<p>Wir lernen uns kennen.</p>", internal_note: null, position: 0, locale: de, is_paid: false, custom_questions: [], locations: null, deleted_at: null, created_at: "2026-01-02T03:04:05.678123Z", updated_at: "2027-01-02T03:04:05.678123Z" }
+          - { uri: "https://api.calendly.com/event_types/DDDDDDDDDDDDDDDD", name: null, active: true, admin_managed: false, booking_method: instant, slug: null, scheduling_url: "https://calendly.com/d/abc-def-ghi", duration: 45, kind: solo, pooling_type: null, type: StandardEventType, color: "#0000ff", secret: true, description_plain: null, description_html: null, internal_note: null, position: 1, locale: en, is_paid: false, custom_questions: [], locations: null, deleted_at: null, created_at: "2026-01-02T03:04:05.678123Z", updated_at: "2027-01-02T03:04:05.678123Z" }
+        pagination: &last { count: 2, next_page: null, previous_page: null, next_page_token: null, previous_page_token: null }
+      output:
+        - { type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", title: Erstgespräch, minutes: 30, text: Wir lernen uns kennen., link: "https://calendly.com/mia-acme/erstgespraech", isHidden: false }
+        - { type: "https://api.calendly.com/event_types/DDDDDDDDDDDDDDDD", title: null, minutes: 45, text: null, link: "https://calendly.com/d/abc-def-ghi", isHidden: true }
+    - title: Of the whole company
+      input: { ofEverybody: true }
+      before: [{ request: *me_asked, answer: *me }]
+      request: { method: GET, path: /event_types, query: { organization: "https://api.calendly.com/organizations/BBBBBBBBBBBBBBBB", active: "true", count: "100" } }
+      answer: { collection: [], pagination: *last }
+      output: []
+  find-free-times:
+    - input: { type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", from: "2027-04-05T08:00:00+02:00", until: "2027-04-09T18:00:00+02:00" }
+      request: { method: GET, path: /event_type_available_times, query: { event_type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", start_time: "2027-04-05T06:00:00.000Z", end_time: "2027-04-09T16:00:00.000Z" } }
+      answer:
+        collection:
+          - { status: available, invitees_remaining: 1, start_time: "2027-04-05T07:00:00Z", scheduling_url: "https://calendly.com/mia-acme/erstgespraech/2027-04-05T07:00:00Z?month=2027-04&date=2027-04-05" }
+      output: [{ at: "2027-04-05T07:00:00Z", link: "https://calendly.com/mia-acme/erstgespraech/2027-04-05T07:00:00Z?month=2027-04&date=2027-04-05", places: 1 }]
+    - title: From now on, for seven days
+      input: { type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", from: "2027-03-01T08:00:00Z" }
+      request: { method: GET, path: /event_type_available_times, query: { event_type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", start_time: "2027-03-30T11:01:01.000Z", end_time: "2027-04-06T11:01:01.000Z" } }
+      answer: { collection: [] }
+      output: []
+  make-link:
+    - input: { type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC" }
+      request: { method: POST, path: /scheduling_links, body: { max_event_count: 1, owner: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", owner_type: EventType } }
+      prepares: true
+      repeats: true
+      status: 201
+      answer: { resource: { booking_url: "https://calendly.com/s/1234567890abcdef", owner: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", owner_type: EventType } }
+      output: { link: "https://calendly.com/s/1234567890abcdef" }
+  list-dates:
+    - input: { from: "2027-04-01T00:00:00+02:00", until: "2027-05-01T00:00:00+02:00", mail: kim@customer.test, state: booked }
+      before: [{ request: *me_asked, answer: *me }]
+      request: { method: GET, path: /scheduled_events, query: { user: "https://api.calendly.com/users/AAAAAAAAAAAAAAAA", min_start_time: "2027-03-31T22:00:00.000Z", max_start_time: "2027-04-30T22:00:00.000Z", invitee_email: kim@customer.test, status: active, sort: "start_time:asc", count: "100" } }
+      answer:
+        collection:
+          - { uri: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE", name: Erstgespräch, meeting_notes_plain: null, status: active, start_time: "2027-04-05T07:00:00.000000Z", end_time: "2027-04-05T07:30:00.000000Z", event_type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", location: { type: google_conference, status: pushed, join_url: "https://meet.example.com/abc" }, invitees_counter: { total: 1, active: 1, limit: 1 }, created_at: "2027-03-30T09:00:00.000000Z", updated_at: "2027-03-30T09:00:00.000000Z", event_memberships: [{ user: "https://api.calendly.com/users/AAAAAAAAAAAAAAAA" }], event_guests: [], calendar_event: null }
+          - { uri: "https://api.calendly.com/scheduled_events/FFFFFFFFFFFFFFFF", name: null, status: active, start_time: "2027-04-06T07:00:00.000000Z", end_time: "2027-04-06T07:45:00.000000Z", event_type: "https://api.calendly.com/event_types/DDDDDDDDDDDDDDDD", location: { type: physical, location: "Hafenstraße 4, Köln" }, invitees_counter: { total: 1, active: 1, limit: 1 }, created_at: "2027-03-30T09:00:00.000000Z", updated_at: "2027-03-30T09:00:00.000000Z", event_memberships: [{ user: "https://api.calendly.com/users/AAAAAAAAAAAAAAAA" }], event_guests: [], calendar_event: null }
+        pagination: *last
+      output:
+        - { date: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE", title: Erstgespräch, state: booked, begins: "2027-04-05T07:00:00.000000Z", ends: "2027-04-05T07:30:00.000000Z", type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC", link: "https://meet.example.com/abc", guests: 1 }
+        - { date: "https://api.calendly.com/scheduled_events/FFFFFFFFFFFFFFFF", title: null, state: booked, begins: "2027-04-06T07:00:00.000000Z", ends: "2027-04-06T07:45:00.000000Z", type: "https://api.calendly.com/event_types/DDDDDDDDDDDDDDDD", place: "Hafenstraße 4, Köln", guests: 1 }
+  list-guests:
+    - input: { date: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE" }
+      request: { method: GET, path: /scheduled_events/EEEEEEEEEEEEEEEE/invitees, query: { count: "100" } }
+      answer:
+        collection:
+          - &kim { uri: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE/invitees/GGGGGGGGGGGGGGGG", email: kim@customer.test, first_name: null, last_name: null, name: Kim Kunde, status: active, questions_and_answers: [{ question: Worum geht es?, answer: "Ein Angebot & zwei Fragen", position: 0 }], timezone: Europe/Berlin, event: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE", created_at: "2027-03-30T09:00:00.000000Z", updated_at: "2027-03-30T09:00:00.000000Z", tracking: {}, text_reminder_number: null, rescheduled: false, old_invitee: null, new_invitee: null, cancel_url: "https://calendly.com/cancellations/GGGGGGGGGGGGGGGG", reschedule_url: "https://calendly.com/reschedulings/GGGGGGGGGGGGGGGG", routing_form_submission: null, payment: null, no_show: null, reconfirmation: null, scheduling_method: null, invitee_scheduled_by: null }
+        pagination: { count: 1, next_page: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE/invitees?count=100&page_token=t2", previous_page: null, next_page_token: t2, previous_page_token: null }
+      output:
+        - { name: Kim Kunde, mail: kim@customer.test, state: booked, timezone: Europe/Berlin, answers: [{ question: Worum geht es?, answer: "Ein Angebot & zwei Fragen" }] }
+        - { name: Lee Kunde, mail: lee@customer.test, state: canceled, timezone: null, answers: [] }
+      then:
+        - request: { method: GET, path: /scheduled_events/EEEEEEEEEEEEEEEE/invitees, query: { count: "100", page_token: t2 } }
+          answer: { collection: [{ uri: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE/invitees/HHHHHHHHHHHHHHHH", email: lee@customer.test, name: Lee Kunde, status: canceled, questions_and_answers: [], timezone: null, event: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE", created_at: "2027-03-30T09:00:00.000000Z", updated_at: "2027-03-30T09:00:00.000000Z" }], pagination: *last }
+    - title: Nobody
+      input: { date: "https://api.calendly.com/scheduled_events/FFFFFFFFFFFFFFFF" }
+      request: { method: GET, path: /scheduled_events/FFFFFFFFFFFFFFFF/invitees, query: { count: "100" } }
+      answer: { collection: [], pagination: *last }
+      output: []
+  cancel-date:
+    - input: { date: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE", reason: "Die Halle ist zu. Es tut uns leid." }
+      request: { method: GET, path: /scheduled_events/EEEEEEEEEEEEEEEE }
+      answer: { resource: { uri: "https://api.calendly.com/scheduled_events/EEEEEEEEEEEEEEEE", name: Erstgespräch, status: active, start_time: "2027-04-05T07:00:00.000000Z", end_time: "2027-04-05T07:30:00.000000Z", event_type: "https://api.calendly.com/event_types/CCCCCCCCCCCCCCCC" } }
+      output: { by: Mia Member, reason: "Die Halle ist zu. Es tut uns leid.", at: "2027-03-30T10:00:01.000000Z" }
+      then:
+        - request: { method: POST, path: /scheduled_events/EEEEEEEEEEEEEEEE/cancellation, body: { reason: "Die Halle ist zu. Es tut uns leid." } }
+          repeats: true
+          takes: [403]
+          status: 201
+          answer: { resource: { canceled_by: Mia Member, reason: "Die Halle ist zu. Es tut uns leid.", canceler_type: host, created_at: "2027-03-30T10:00:01.000000Z" } }
+    - title: Canceled already
+      input: { date: "https://api.calendly.com/scheduled_events/FFFFFFFFFFFFFFFF" }
+      request: { method: GET, path: /scheduled_events/FFFFFFFFFFFFFFFF }
+      answer: { resource: { uri: "https://api.calendly.com/scheduled_events/FFFFFFFFFFFFFFFF", name: null, status: canceled, start_time: "2027-04-06T07:00:00.000000Z", end_time: "2027-04-06T07:45:00.000000Z", event_type: "https://api.calendly.com/event_types/DDDDDDDDDDDDDDDD", cancellation: { canceled_by: Kim Kunde, reason: null, canceler_type: invitee, created_at: "2027-03-29T10:00:01.000000Z" } } }
+      output: { by: Kim Kunde, reason: null, at: "2027-03-29T10:00:01.000000Z" }
+
+tasks:
+  - { language: en, text: which kinds of dates can people book, finds: list-date-types }
+  - { language: de, text: Welche Terminarten haben wir?, finds: list-date-types }
+  - { language: en, text: when is there time next week, finds: find-free-times }
+  - { language: en, text: show me the open slots, finds: find-free-times }
+  - { language: de, text: Wann ist der nächste freie Termin?, finds: find-free-times }
+  - { language: en, text: make a booking link for the customer, finds: make-link }
+  - { language: de, text: Dem Kunden einen Termin anbieten, finds: make-link }
+  - { language: en, text: which meetings were booked this week, finds: list-dates }
+  - { language: de, text: Hat der Kunde einen Termin gebucht?, finds: list-dates }
+  - { language: en, text: who booked the date, finds: list-guests }
+  - { language: de, text: Wer hat den Termin gebucht und was hat er geantwortet?, finds: list-guests }
+  - { language: en, text: call off the meeting because the hall is closed, finds: cancel-date }
+  - { language: de, text: Den Termin absagen, finds: cancel-date }

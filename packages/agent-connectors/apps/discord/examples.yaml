@@ -1,0 +1,51 @@
+# What Discord gets and what it answers, in the form of its documents. People, channels and numbers are made up.
+account:
+  request: { method: GET, path: "/users/@me", headers: &h { user-agent: "DiscordBot (https://code.nexgile.com, 1.0)" } }
+  answer: &me { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+  name: nexgile-agents
+  id: "1100000000000000900"
+
+actions:
+  send-message:
+    - input: { channel: "1100000000000000001", text: "@everyone Gate 4 is open 🚚\nSee [our plan](https://acme.test/plan).", answerTo: "1620380000000000001" }
+      request:
+        method: POST
+        path: /channels/1100000000000000001/messages
+        headers: *h
+        body: { content: "@everyone Gate 4 is open 🚚\nSee [our plan]\\(https://acme.test/plan).", nonce: "03i1ys5moax8f4jyl42wo0e81", enforce_nonce: true, allowed_mentions: { parse: [] }, flags: 4, message_reference: { message_id: "1620380000000000001" } }
+      answer: { id: "1620387150000000007", type: 19, channel_id: "1100000000000000001", content: "@everyone Gate 4 is open 🚚\nSee [our plan]\\(https://acme.test/plan).", nonce: "03i1ys5moax8f4jyl42wo0e81", author: *me, timestamp: "2027-03-30T10:00:01.234000+00:00", edited_timestamp: null, tts: false, mention_everyone: false, mentions: [], mention_roles: [], attachments: [], embeds: [], pinned: false, flags: 4, message_reference: { message_id: "1620380000000000001", channel_id: "1100000000000000001", guild_id: "1100000000000000000" } }
+      output: { message: "1620387150000000007", channel: "1100000000000000001", at: "2027-03-30T10:00:01.234000Z" }
+      look:
+        request: { method: GET, path: "/users/@me", headers: *h }
+        answer: *me
+        output: { message: "1620387150000000007", channel: "1100000000000000001", at: "2027-03-30T10:00:01.234000Z" }
+        then:
+          - request: { method: GET, path: /channels/1100000000000000001/messages, query: { after: "1620386890899259392", limit: "100" }, headers: *h }
+            answer:
+              - { id: "1620387150000000009", type: 0, channel_id: "1100000000000000001", content: Thanks, author: { id: "1100000000000000801", username: mia, discriminator: "0", global_name: Mia, avatar: null }, timestamp: "2027-03-30T10:00:20.000000+00:00", edited_timestamp: null, tts: false, mention_everyone: false, mentions: [], mention_roles: [], attachments: [], embeds: [], pinned: false }
+              - { id: "1620387150000000007", type: 19, channel_id: "1100000000000000001", content: "@everyone Gate 4 is open 🚚\nSee [our plan]\\(https://acme.test/plan).", nonce: "03i1ys5moax8f4jyl42wo0e81", author: *me, timestamp: "2027-03-30T10:00:01.234000+00:00", edited_timestamp: null, tts: false, mention_everyone: false, mentions: [], mention_roles: [], attachments: [], embeds: [], pinned: false, flags: 4 }
+  read-messages:
+    - input: { channel: "1100000000000000001" }
+      limit: 2
+      request: { method: GET, path: /channels/1100000000000000001/messages, query: { limit: "3" }, headers: *h }
+      answer:
+        - { id: "1620387150000000009", type: 19, channel_id: "1100000000000000001", content: Grüße aus Köln, author: { id: "1100000000000000801", username: mia, discriminator: "0", global_name: Mia, avatar: null }, timestamp: "2027-03-30T10:00:20.000000+00:00", edited_timestamp: null, tts: false, mention_everyone: false, mentions: [], mention_roles: [], attachments: [{ id: "1620387150000000010", filename: plan.pdf, size: 12345, url: "https://cdn.discordapp.com/attachments/1/2/plan.pdf", proxy_url: "https://media.discordapp.net/attachments/1/2/plan.pdf" }], embeds: [], pinned: false, message_reference: { message_id: "1620387150000000007", channel_id: "1100000000000000001" } }
+        - { id: "1620387150000000007", type: 0, channel_id: "1100000000000000001", content: Gate 4 is open, author: *me, timestamp: "2027-03-30T10:00:01.234000+00:00", edited_timestamp: null, tts: false, mention_everyone: false, mentions: [], mention_roles: [], attachments: [], embeds: [], pinned: false, flags: 4 }
+      output:
+        - { message: "1620387150000000009", from: mia, person: "1100000000000000801", text: Grüße aus Köln, at: "2027-03-30T10:00:20.000000Z", answerTo: "1620387150000000007", files: [{ name: plan.pdf, bytes: 12345 }] }
+        - { message: "1620387150000000007", from: nexgile-agents, person: "1100000000000000900", isBot: true, text: Gate 4 is open, at: "2027-03-30T10:00:01.234000Z", files: [] }
+    - title: Nothing, or the bot may not read what was written before
+      input: { channel: "1100000000000000002" }
+      request: { method: GET, path: /channels/1100000000000000002/messages, query: { limit: "100" }, headers: *h }
+      answer: []
+      output: []
+
+tasks:
+  - { language: en, text: post in the Discord channel that the gate is open, finds: send-message }
+  - { language: en, text: announce the new version to the community, finds: send-message }
+  - { language: en, text: reply to a message in a channel, finds: send-message }
+  - { language: de, text: Schreib in den Kanal, finds: send-message }
+  - { language: de, text: im Thread antworten, finds: send-message }
+  - { language: en, text: what was written in the channel, finds: read-messages }
+  - { language: en, text: read the latest posts of the channel, finds: read-messages }
+  - { language: de, text: Was wurde zuletzt im Kanal geschrieben?, finds: read-messages }
