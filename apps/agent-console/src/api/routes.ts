@@ -10472,6 +10472,11 @@ export interface ApiRoutes {
         most: number
         lookedBy: string | null
       } | null
+      examples: Array<{
+        id: string
+        title: string
+        input: Record<string, unknown>
+      }>
     }
   }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again. */
